@@ -5,13 +5,14 @@ import '../../projects/support/folders.dart';
 /// A repository whose checks have a server part, which runs
 /// ruddr_server/test/chats, and an app part, which runs
 /// ruddr_flutter/test/shell, each set up with what [serverNeeds] and
-/// [appNeeds] say, and which holds [files], empty, and [written], each its
-/// path and its text.
+/// [appNeeds] say, and with [hcNeeds] a job hc too, set up with it, and
+/// which holds [files], empty, and [written], each its path and its text.
 Future<String> repositoryOfTwoParts({
   required String serverNeeds,
   required String appNeeds,
   required List<String> files,
   Map<String, String> written = const {},
+  String? hcNeeds,
 }) async {
   final repository = await scratchFolder('atlas');
   for (final tests in [
@@ -36,7 +37,12 @@ jobs:
     steps:
       - uses: ./.github/actions/setup
         with: { needs: $appNeeds, packages: ruddr_flutter }
-''',
+${hcNeeds == null ? '' : '''
+  hc:
+    steps:
+      - uses: ./.github/actions/setup
+        with: { needs: $hcNeeds, packages: ruddr_client ruddr_server }
+'''}''',
     for (final file in files) file: '',
     ...written,
   }.entries) {
@@ -45,3 +51,14 @@ jobs:
   }
   return repository;
 }
+
+/// A test file with a test tagged hc and one with no tag, each passing.
+const startsACoreToo = """
+import 'package:test/test.dart';
+
+void main() {
+  test('counts', () {});
+
+  test('starts a core', () {}, tags: ['hc']);
+}
+""";

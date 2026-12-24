@@ -7,7 +7,10 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../../tool/ci_flakes.dart' show flakeFolder;
+import '../../tool/ci_try.dart' show tryAskedIn, tryDeal;
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/ci_repository.dart';
 import 'support/try_team.dart';
 
 /// `ruddr unit try` (S679; team/p33 A): a member's tests run on GitHub's
@@ -83,7 +86,7 @@ void main() {
                 expect(
                   log.trim(),
                   'try: server-implementer-${numberIn(printed)}\n\n'
-                  'machines 3\n'
+                  'machines 4\n'
                   'test',
                 );
               },
@@ -677,6 +680,74 @@ void main() {
           );
         },
       );
+
+      test(
+        'Given a repository whose job hc is set up with hc, and whose ruddr_server/test/pairing/both_test.dart has a test tagged hc and one with no tag, '
+        'when its server-implementer asks for a try of that file alone, '
+        'then its commit deals the file to a machine of the server part\'s and to one of hc\'s (S704).',
+        () async {
+          const both = 'ruddr_server/test/pairing/both_test.dart';
+          final team = await TryTeam.start(
+            sessionBuilder,
+            tries: _byTryYml,
+            committed: {..._main, both: startsACoreToo},
+          );
+          final repository = await repositoryOfTwoParts(
+            serverNeeds: 'grok',
+            appNeeds: 'chromium',
+            hcNeeds: 'hc shells',
+            files: ['ruddr_server/test/chats/a_test.dart'],
+            written: {
+              'ruddr_server/dart_test.yaml':
+                  'tags:\n  hc:\n    skip: starts a core\n',
+              both: startsACoreToo,
+            },
+          );
+
+          final message = await _messageOf(team, [both]);
+          final (:jobs, :left) = tryDeal(repository, tryAskedIn(message));
+
+          expect(
+            [
+              {for (final job in jobs) flakeFolder(job): job.runs},
+              left,
+            ],
+            [
+              {
+                'server-1': ['files:test/pairing/both_test.dart'],
+                'hc-1': ['files:test/pairing/both_test.dart'],
+              },
+              <String, String>{},
+            ],
+          );
+        },
+      );
+
+      test(
+        'Given a repository with a test file of each of the five parts its tests are run by, '
+        'when its server-implementer asks for a try of the five, '
+        'then it may take six machines, one a part and one for the server\'s that start hc\'s core (S704).',
+        () async {
+          const files = [
+            'ruddr_server/test/chats/a_test.dart',
+            'ruddr_server/test/units/a_test.dart',
+            'ruddr_flutter/test/shell/a_test.dart',
+            'ruddr_client/test/a_test.dart',
+            'tool/test/a_test.dart',
+          ];
+          final team = await TryTeam.start(
+            sessionBuilder,
+            tries: _byTryYml,
+            committed: {..._main, for (final file in files) file: 'a\n'},
+          );
+
+          final (:machines, :paths) = tryAskedIn(
+            await _messageOf(team, files),
+          );
+
+          expect([machines, paths], [6, files]);
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
@@ -691,6 +762,22 @@ const _main = {
   'test/a_test.dart': 'a\n',
   'test/b_test.dart': 'b\n',
 };
+
+/// The message of the commit by which [team]'s server-implementer asks
+/// GitHub for a try of [paths], from a folder at main.
+Future<String> _messageOf(TryTeam team, List<String> paths) async {
+  final printed = await team.world.tries.ask(
+    team.implementer.token,
+    await team.folder('lands'),
+    paths,
+  );
+  return team.world.git(team.lands.remote, [
+    'log',
+    '-1',
+    '--format=%B',
+    'try/server-implementer-${numberIn(printed)}',
+  ]);
+}
 
 /// The words [asking] is refused with; null for one that isn't.
 Future<String?> _refusalOf(Future<String> asking) async {

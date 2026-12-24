@@ -1181,8 +1181,10 @@ class _ProjectDetail extends ConsumerWidget {
 /// scroll in the room those leave, once they're taller, with no scrollbar,
 /// as the wheel and a drag glide everywhere (the owner, machine-r2 n25;
 /// L211), a line under the bar once a row has gone under it (polish.md,
-/// *13*). In the phone's sheet, which scrolls whole and hands a pull down
-/// past its top to the sheet, they stand in it as they are.
+/// *13*), and what a row draws past the list's sides, its ground and a
+/// working face's ring, whole ([_LineRow.past]). In the phone's sheet, which
+/// scrolls whole and hands a pull down past its top to the sheet, they
+/// stand in it as they are.
 class _Rows extends StatelessWidget {
   const _Rows({required this.child});
 
@@ -1192,7 +1194,11 @@ class _Rows extends StatelessWidget {
   Widget build(BuildContext context) => Popover.inSheet(context)
       ? child
       : Flexible(
-          child: GlideScrollView(bars: BarsAt.head, child: child),
+          child: GlideScrollView(
+            bars: BarsAt.head,
+            past: _LineRow.past,
+            child: child,
+          ),
         );
 }
 
@@ -1387,6 +1393,9 @@ class _List extends HookWidget {
         if (line.under.isNotEmpty)
           Fold(
             key: ValueKey(('under', key)),
+            // Open, its rows draw past the list's sides as those over it do
+            // ([_LineRow.past]).
+            cutsOpen: false,
             child: opened
                 // Its rows come and go in place too.
                 ? GlideColumn(
@@ -1530,6 +1539,10 @@ class _LineRow extends HookWidget {
   static const fact = 112.0;
   static const chevron = 12.0;
   static const gap = 10.0;
+
+  /// How far past its ends its ground reaches (page 24's `.wr`), which a
+  /// working face's ring at its start keeps within ([Avatar.reach]).
+  static const past = 6.0;
 
   /// On the phone, its mark's column.
   static const sheetMark = 22.0;
@@ -1692,11 +1705,11 @@ class _LineRow extends HookWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            // The page's row reaches 6 px past the list on each side.
+            // The page's row reaches past the list on each side.
             if (!sheet)
               Positioned(
-                left: -6,
-                right: -6,
+                left: -past,
+                right: -past,
                 top: 0,
                 bottom: 0,
                 // Its ground fades in as a hover's does (app.css).

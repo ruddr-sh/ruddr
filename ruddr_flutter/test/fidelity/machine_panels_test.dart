@@ -9,6 +9,7 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../shell/face_rings_test.dart' show leaveWindow, pcAtWork;
 import 'machine_test.dart' show page24Backend, showSearchWithMachine;
 
 // Captures of Providers and This PC as page 66 draws them
@@ -161,6 +162,50 @@ void main() {
         turnOf(tester, inMachinePanel(findGlyph(Glyphs.reload))),
         isNot(closeTo(0, 1e-6)),
       );
+    },
+  );
+
+  testWidgets(
+    'Given This PC on Memory in a window 1280 by 600, too short for its rows, its agents at work and the window away, in the light theme, '
+    'when the window is captured, '
+    'then the capture is as large as the window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final frame = FakeFrame();
+      await showDesktop(
+        tester,
+        pcAtWork(),
+        window: const Size(1280, 600),
+        frame: frame,
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      await leaveWindow(tester, frame);
+
+      final size = await captureWindow(tester, 'machine-memory-away.light');
+
+      expect(size, const Size(1280, 600));
+    },
+  );
+
+  testWidgets(
+    'Given This PC on Memory in a window 1280 by 600, too short for its rows, its agents at work and the window away, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is as large as the window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final frame = FakeFrame();
+      await showDesktop(
+        tester,
+        pcAtWork(),
+        window: const Size(1280, 600),
+        frame: frame,
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      await leaveWindow(tester, frame);
+
+      final size = await captureWindow(tester, 'machine-memory-away.dark');
+
+      expect(size, const Size(1280, 600));
     },
   );
 }

@@ -427,46 +427,116 @@ projects:
     },
   );
 
-  test(
-    'Given a repository of this one\'s CI filters, '
-    'when a version, which writes CHANGELOG.md and takes an entry out of changelog.d, is asked its parts, '
-    'then it touches the wire alone, whose check reads the newest install there (L549).',
-    () async {
-      final repository = await gitRepository();
-      await commitChanges(
-        repository,
-        'Its parts',
-        branch: 'main',
-        at: '2026-12-24T09:00:00Z',
-        files: {
-          ciPartsFile: inRepository('tool/ci/parts.txt').readAsStringSync(),
-          'CHANGELOG.md': '# Changelog\n',
-          'changelog.d/20261224090000-S80.md': '- feat: Adds S80.\n',
-        },
-      );
-      await commitChanges(
-        repository,
-        'Ruddr 0.1.1',
-        branch: 'main',
-        at: '2026-12-24T09:10:00Z',
-        files: {
-          'CHANGELOG.md': '# Changelog\n\n## 0.1.1\n\n- feat: Adds S80.\n',
-          'changelog.d/20261224090000-S80.md': null,
+  group(
+    'Given a repository of this one\'s CI filters, its changelog, the wire\'s check at tool/wire_check.dart and what that imports at tool/changelog_versions.dart,',
+    () {
+      late String repository;
+
+      setUp(() async {
+        repository = await gitRepository();
+        await commitChanges(
+          repository,
+          'Its parts',
+          branch: 'main',
+          at: '2026-12-24T09:00:00Z',
+          files: {
+            ciPartsFile: inRepository('tool/ci/parts.txt').readAsStringSync(),
+            'CHANGELOG.md': '# Changelog\n',
+            'changelog.d/20261224090000-S80.md': '- feat: Adds S80.\n',
+            'tool/wire_check.dart': "import 'changelog_versions.dart';\n",
+            'tool/changelog_versions.dart': '',
+          },
+        );
+      });
+
+      test(
+        'when a version, which writes CHANGELOG.md and takes an entry out of changelog.d, is asked its parts, '
+        'then it touches the wire alone, whose check reads the newest install there (L549).',
+        () async {
+          await commitChanges(
+            repository,
+            'Ruddr 0.1.1',
+            branch: 'main',
+            at: '2026-12-24T09:10:00Z',
+            files: {
+              'CHANGELOG.md': '# Changelog\n\n## 0.1.1\n\n- feat: Adds S80.\n',
+              'changelog.d/20261224090000-S80.md': null,
+            },
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(
+            [
+              for (final (part, touches) in touched)
+                if (touches) part,
+            ],
+            ['wire'],
+          );
         },
       );
 
-      final touched = await ciPartsTouched(
-        repository,
-        from: 'HEAD^1',
-        to: 'HEAD',
+      test(
+        'when a change to wire_check.dart alone is asked its parts, '
+        'then it touches the wire alone, so the check it changes runs (S704).',
+        () async {
+          await commitChanges(
+            repository,
+            'Its check',
+            branch: 'main',
+            at: '2026-12-24T09:10:00Z',
+            files: {
+              'tool/wire_check.dart':
+                  "import 'changelog_versions.dart';\n\nvoid main() {}\n",
+            },
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(
+            [
+              for (final (part, touches) in touched)
+                if (touches) part,
+            ],
+            ['wire'],
+          );
+        },
       );
 
-      expect(
-        [
-          for (final (part, touches) in touched)
-            if (touches) part,
-        ],
-        ['wire'],
+      test(
+        'when a change to changelog_versions.dart alone is asked its parts, '
+        'then it touches the wire alone, as its check finds the newest install by it (S704).',
+        () async {
+          await commitChanges(
+            repository,
+            'Its versions',
+            branch: 'main',
+            at: '2026-12-24T09:10:00Z',
+            files: {'tool/changelog_versions.dart': 'void main() {}\n'},
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(
+            [
+              for (final (part, touches) in touched)
+                if (touches) part,
+            ],
+            ['wire'],
+          );
+        },
       );
     },
   );

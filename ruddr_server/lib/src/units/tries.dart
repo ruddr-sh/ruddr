@@ -87,10 +87,12 @@ final class Tries {
   static const pushWait = Duration(seconds: 30);
 
   /// How many of its files a try has a machine for at most, and how many
-  /// machines more, as each part it touches takes one at least: what it may
-  /// take, until its run says what it took.
+  /// machines more, as each part it touches takes one at least, and so do
+  /// its files' tests that need another setup than their part's, as those
+  /// that start hc's core (S704): what it may take, until its run says what
+  /// it took.
   static const _filesAMachine = 20;
-  static const _machinesMore = 4;
+  static const _machinesMore = 5;
 
   /// How many machines the tries of a project have whatever its lands hold
   /// (S692), when GitHub runs as many for it.
@@ -317,7 +319,8 @@ final class Tries {
       machines: min(
         tries.machines,
         min(
-          files.length,
+          // One file's tests can need two setups.
+          files.length + 1,
           (files.length / _filesAMachine).ceil() + _machinesMore,
         ),
       ),

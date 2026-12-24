@@ -306,8 +306,8 @@ void main() {
   );
 
   group(
-    'Given a repository whose dart_test.yaml skips the tests tagged hc as they start a core, '
-    'and whose ruddr_server/test/pairing holds pairs_test.dart, here_test.dart, tagged here, core_test.dart, tagged hc, and mac_test.dart, which runs on a Mac alone (@TestOn),',
+    'Given a repository whose dart_test.yaml skips the tests tagged service as they build it, '
+    'and whose ruddr_server/test/pairing holds pairs_test.dart, here_test.dart, tagged here, built_test.dart, tagged service, and mac_test.dart, which runs on a Mac alone (@TestOn),',
     () {
       late String repository;
 
@@ -318,12 +318,12 @@ void main() {
           files: ['ruddr_server/test/chats/a_test.dart'],
           written: {
             'ruddr_server/dart_test.yaml':
-                'tags:\n  here: {}\n  hc:\n    skip: starts a core\n',
+                'tags:\n  here: {}\n  service:\n    skip: builds it\n',
             'ruddr_server/test/pairing/pairs_test.dart': testPasses,
             'ruddr_server/test/pairing/here_test.dart':
                 "@Tags(['here'])\nlibrary;\n\n$testPasses",
-            'ruddr_server/test/pairing/core_test.dart':
-                "@Tags(['hc'])\nlibrary;\n\n$testPasses",
+            'ruddr_server/test/pairing/built_test.dart':
+                "@Tags(['service'])\nlibrary;\n\n$testPasses",
             'ruddr_server/test/pairing/mac_test.dart':
                 "@TestOn('mac-os')\nlibrary;\n\n$testPasses",
           },
@@ -331,13 +331,13 @@ void main() {
       });
 
       test(
-        'when a try of core_test.dart and pairs_test.dart is dealt, '
-        'then a machine runs pairs_test.dart, and core_test.dart is left out, with the tag that keeps it from there.',
+        'when a try of built_test.dart and pairs_test.dart is dealt, '
+        'then a machine runs pairs_test.dart, and built_test.dart is left out, with the tag that keeps it from there.',
         () {
           final (:jobs, :left) = tryDeal(repository, (
             machines: 20,
             paths: [
-              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/built_test.dart',
               'ruddr_server/test/pairing/pairs_test.dart',
             ],
           ));
@@ -349,8 +349,8 @@ void main() {
                 'server-1': ['test/pairing/pairs_test.dart'],
               },
               {
-                'ruddr_server/test/pairing/core_test.dart':
-                    'is tagged hc, which dart_test.yaml skips: starts a core',
+                'ruddr_server/test/pairing/built_test.dart':
+                    'is tagged service, which dart_test.yaml skips: builds it',
               },
             ],
           );
@@ -385,14 +385,14 @@ void main() {
       );
 
       test(
-        'when a try of here_test.dart, core_test.dart and the folder ruddr_server/test/chats is dealt, '
+        'when a try of here_test.dart, built_test.dart and the folder ruddr_server/test/chats is dealt, '
         'then a machine runs the folder\'s file, and the two are left out, each with why.',
         () {
           final (:jobs, :left) = tryDeal(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/pairing/here_test.dart',
-              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/built_test.dart',
               'ruddr_server/test/chats',
             ],
           ));
@@ -406,8 +406,8 @@ void main() {
               {
                 'ruddr_server/test/pairing/here_test.dart':
                     'is tagged here, so it runs on a machine of yours alone',
-                'ruddr_server/test/pairing/core_test.dart':
-                    'is tagged hc, which dart_test.yaml skips: starts a core',
+                'ruddr_server/test/pairing/built_test.dart':
+                    'is tagged service, which dart_test.yaml skips: builds it',
               },
             ],
           );
@@ -415,19 +415,19 @@ void main() {
       );
 
       test(
-        'when a try of here_test.dart, core_test.dart and mac_test.dart alone is dealt, '
+        'when a try of here_test.dart, built_test.dart and mac_test.dart alone is dealt, '
         'then it\'s refused, naming each with why.',
         () {
           expect(
             _refusalOf(repository, [
               'ruddr_server/test/pairing/here_test.dart',
-              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/built_test.dart',
               'ruddr_server/test/pairing/mac_test.dart',
             ]),
             'ruddr_server/test/pairing/here_test.dart is tagged here, so it '
             'runs on a machine of yours alone\n'
-            'ruddr_server/test/pairing/core_test.dart is tagged hc, which '
-            'dart_test.yaml skips: starts a core\n'
+            'ruddr_server/test/pairing/built_test.dart is tagged service, '
+            'which dart_test.yaml skips: builds it\n'
             'ruddr_server/test/pairing/mac_test.dart runs on mac-os alone, '
             'not on linux',
           );
@@ -435,12 +435,12 @@ void main() {
       );
 
       test(
-        'when a try of core_test.dart, pairs_test.dart and a file that isn\'t there is dealt, '
+        'when a try of built_test.dart, pairs_test.dart and a file that isn\'t there is dealt, '
         'then it\'s refused, naming the one that isn\'t there alone.',
         () {
           expect(
             _refusalOf(repository, [
-              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/built_test.dart',
               'ruddr_server/test/pairing/pairs_test.dart',
               'ruddr_server/test/pairing/gone_test.dart',
             ]),
@@ -458,7 +458,7 @@ void main() {
             paths: [
               'ruddr_server/test/pairing/pairs_test.dart',
               'ruddr_server/test/pairing/here_test.dart',
-              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/built_test.dart',
               'ruddr_server/test/pairing/mac_test.dart',
             ],
           ));
@@ -471,8 +471,8 @@ void main() {
           expect(result['left'], {
             'ruddr_server/test/pairing/here_test.dart':
                 'is tagged here, so it runs on a machine of yours alone',
-            'ruddr_server/test/pairing/core_test.dart':
-                'is tagged hc, which dart_test.yaml skips: starts a core',
+            'ruddr_server/test/pairing/built_test.dart':
+                'is tagged service, which dart_test.yaml skips: builds it',
             'ruddr_server/test/pairing/mac_test.dart':
                 'runs on mac-os alone, not on linux',
           });
@@ -543,8 +543,8 @@ void main() {
             );
 
             expect(result['left'], {
-              'ruddr_server/test/pairing/core_test.dart':
-                  'is tagged hc, which dart_test.yaml skips: starts a core',
+              'ruddr_server/test/pairing/built_test.dart':
+                  'is tagged service, which dart_test.yaml skips: builds it',
               'ruddr_server/test/pairing/here_test.dart':
                   'is tagged here, so it runs on a machine of yours alone',
               'ruddr_server/test/pairing/mac_test.dart':
@@ -553,6 +553,163 @@ void main() {
           },
         );
       });
+    },
+  );
+
+  group(
+    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 8 machines in a check, whose job hc is set up with hc and shells, and whose dart_test.yaml skips the tests tagged hc, '
+    'and whose ruddr_server/test/pairing holds pairs_test.dart, core_test.dart, tagged hc, both_test.dart, with a test tagged hc and one with no tag, and suite_test.dart, tagged hc and suite,',
+    () {
+      late String repository;
+
+      setUpAll(() async {
+        repository = await repositoryOfTwoParts(
+          serverNeeds: 'grok',
+          appNeeds: 'chromium',
+          hcNeeds: 'hc shells',
+          files: [
+            for (var n = 10; n < 26; n++)
+              'ruddr_server/test/chats/s${n}_test.dart',
+          ],
+          written: {
+            'ruddr_server/dart_test.yaml':
+                'tags:\n  hc:\n    skip: starts a core\n  suite: {}\n',
+            'ruddr_server/test/pairing/pairs_test.dart': testPasses,
+            'ruddr_server/test/pairing/core_test.dart':
+                "@Tags(['hc'])\nlibrary;\n\n$testPasses",
+            'ruddr_server/test/pairing/both_test.dart': startsACoreToo,
+            'ruddr_server/test/pairing/suite_test.dart':
+                "@Tags(['hc', 'suite'])\nlibrary;\n\n$testPasses",
+          },
+        );
+      });
+
+      test(
+        'when a try of both_test.dart is dealt, '
+        'then a machine runs it as the server part\'s, and one of hc\'s own too, set up as the job hc is (S704).',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_server/test/pairing/both_test.dart'],
+          ));
+
+          expect(
+            [
+              filesOf(jobs),
+              {for (final job in jobs) job.part: (job.needs, job.packages)},
+              left,
+            ],
+            [
+              {
+                'server-1': ['test/pairing/both_test.dart'],
+                'hc-1': ['test/pairing/both_test.dart'],
+              },
+              {
+                'server': ('grok', 'ruddr_server'),
+                'hc': ('hc shells', 'ruddr_client ruddr_server'),
+              },
+              <String, String>{},
+            ],
+          );
+        },
+      );
+
+      group('when a try of ruddr_server/test/pairing is dealt,', () {
+        late TryDeal deal;
+
+        setUpAll(() {
+          deal = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_server/test/pairing'],
+          ));
+        });
+
+        test(
+          'then hc\'s machine runs core_test.dart and both_test.dart, and the server part\'s both_test.dart and pairs_test.dart (S704).',
+          () {
+            expect(filesByPart(deal.jobs), {
+              'server': [
+                'test/pairing/both_test.dart',
+                'test/pairing/pairs_test.dart',
+              ],
+              'hc': [
+                'test/pairing/both_test.dart',
+                'test/pairing/core_test.dart',
+              ],
+            });
+          },
+        );
+
+        test(
+          'then suite_test.dart alone is left out, as the night\'s.',
+          () {
+            expect(deal.left, {
+              'ruddr_server/test/pairing/suite_test.dart':
+                  'is tagged suite, which the night alone runs',
+            });
+          },
+        );
+      });
+
+      test(
+        'when a try of core_test.dart alone is dealt, '
+        'then hc\'s machine runs it, and no other machine starts (S704).',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_server/test/pairing/core_test.dart'],
+          ));
+
+          expect(
+            [filesOf(jobs), left],
+            [
+              {
+                'hc-1': ['test/pairing/core_test.dart'],
+              },
+              <String, String>{},
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a try of ruddr_server/test/chats and both_test.dart is dealt, 5 machines at most, '
+        'then it takes 5, hc\'s one of them and the server part\'s 17 files over the other 4 (S704).',
+        () {
+          final (:jobs, left: _) = tryDeal(repository, (
+            machines: 5,
+            paths: [
+              'ruddr_server/test/chats',
+              'ruddr_server/test/pairing/both_test.dart',
+            ],
+          ));
+
+          expect(
+            [
+              [for (final job in jobs) flakeFolder(job)],
+              filesByPart(jobs)['server']!.length,
+            ],
+            [
+              ['server-1', 'server-2', 'server-3', 'server-4', 'hc-1'],
+              17,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a try of both_test.dart is dealt, 1 machine at most, '
+        'then it\'s refused, as its tests need one of each part\'s (S704).',
+        () {
+          expect(
+            _refusalOf(repository, [
+              'ruddr_server/test/pairing/both_test.dart',
+            ], machines: 1),
+            'its tests are of 2 parts, server, hc, a machine each at least, '
+            'and it may take 1',
+          );
+        },
+      );
     },
   );
 
@@ -723,6 +880,67 @@ ruddr_flutter/test/shell
     },
   );
 
+  group(
+    'Given the server\'s test/pairing/both_test.dart, whose test tagged hc fails, saying "no core", and whose test with no tag passes, '
+    'when a try\'s two machines of it run, the server part\'s and hc\'s, and what it came to is told,',
+    () {
+      late Map<String, Object?> result;
+
+      setUpAll(() async {
+        final checkout = await JobCheckout.make(
+          tests: {
+            for (final folder in ['transcripts', 'chats', 'agents', 'machine'])
+              'ruddr_server/test/$folder/a_test.dart': testPasses,
+            'ruddr_server/test/pairing/both_test.dart': _startsNoCore,
+          },
+          changes: const {},
+        );
+        FlakeJob machine(String part) => (
+          part: part,
+          place: 1,
+          from: 'ruddr_server',
+          needs: '',
+          packages: '',
+          runs: ['files:test/pairing/both_test.dart'],
+        );
+        final jobs = [machine('server'), machine('hc')];
+        late Directory reports;
+        for (final job in jobs) {
+          reports = await checkout.machineRuns(
+            job.part,
+            flakeFolder(job),
+            job.runs,
+          );
+        }
+        result = tryResult((jobs: jobs, left: const {}), reports);
+      });
+
+      test('then each of its two tests ran once (S704).', () {
+        expect(result['tests'], 2);
+      });
+
+      test(
+        'then it didn\'t pass, and names the test tagged hc, with its own words (S704).',
+        () {
+          expect(
+            [result['passed'], result['failed'], result['outside']],
+            [
+              false,
+              [
+                {
+                  'file': 'ruddr_server/test/pairing/both_test.dart',
+                  'name': 'starts a core',
+                  'words': 'no core',
+                },
+              ],
+              <Object?>[],
+            ],
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given a try on two machines, the first passing its one test, the second lost with no word, '
     'when what it came to is told, '
@@ -776,10 +994,26 @@ ruddr_flutter/test/shell
   );
 }
 
-/// Why a try of [paths] in [repository] is refused; null for one that isn't.
-String? _refusalOf(String repository, List<String> paths) {
+/// [startsACoreToo] whose test tagged hc fails, saying "no core".
+const _startsNoCore = """
+import 'package:test/test.dart';
+
+void main() {
+  test('counts', () {});
+
+  test('starts a core', () => fail('no core'), tags: ['hc']);
+}
+""";
+
+/// Why a try of [paths] in [repository], [machines] at most, is refused;
+/// null for one that isn't.
+String? _refusalOf(
+  String repository,
+  List<String> paths, {
+  int machines = 20,
+}) {
   try {
-    tryDeal(repository, (machines: 20, paths: paths));
+    tryDeal(repository, (machines: machines, paths: paths));
   } on FlakesException catch (error) {
     return error.message;
   }

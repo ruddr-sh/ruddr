@@ -286,20 +286,52 @@ class _TeamSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final chat = chats.where((each) => each.id == coordinator).firstOrNull;
+    return chat == null
+        ? const MenuPanel(children: [])
+        : _TeamSheetRows(
+            coordinator: chat,
+            members: membersOf(chat, chats),
+            onOpened: onOpened,
+          );
+  }
+}
+
+/// The rows of [_TeamSheet], which say of each of [members] what the desktop's
+/// strip does, but its units' dots ([useTeamRows]).
+class _TeamSheetRows extends HookConsumerWidget {
+  const _TeamSheetRows({
+    required this.coordinator,
+    required this.members,
+    required this.onOpened,
+  });
+
+  final Chat coordinator;
+  final List<Chat> members;
+  final VoidCallback onOpened;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final rows = useTeamRows(
+      context,
+      ref,
+      coordinator: coordinator,
+      members: members,
+    );
     return MenuPanel(
       children: [
-        if (chat != null)
-          for (final member in membersOf(chat, chats))
-            StripRow(
-              key: ValueKey(member.id),
-              member: member,
-              name: teamNameOf(member, chat),
-              ground: palette.surface,
-              onOpened: onOpened,
-            ),
+        for (final member in members)
+          StripRow(
+            key: ValueKey(member.id),
+            member: member,
+            name: teamNameOf(member, coordinator),
+            ground: palette.surface,
+            waits: rows.waitsOf(teamNameOf(member, coordinator)),
+            word: rows.word,
+            onOpened: onOpened,
+          ),
       ],
     );
   }
