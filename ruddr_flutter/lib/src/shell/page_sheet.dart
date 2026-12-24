@@ -1073,7 +1073,7 @@ class _Dropped extends HookConsumerWidget {
 /// review, Add review comment once a review waits. Its placeholder says
 /// where its words go, and no words stand under it. Preview on its card's
 /// head shows its words as the thread will draw them ([BoxPreview]).
-class _NoteField extends HookConsumerWidget {
+class _NoteField extends ConsumerWidget {
   const _NoteField({
     required this.page,
     required this.box,
@@ -1114,8 +1114,6 @@ class _NoteField extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final refusal = useState<String?>(null);
     final github = this.github;
     final note = this.note;
     final key = box;
@@ -1154,26 +1152,11 @@ class _NoteField extends HookConsumerWidget {
         ref.watch(
           agentPageProvider(page).select((row) => row?.review ?? false),
         );
-    final refused = switch (refusal.value) {
-      final reason? => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Text(
-          'Not sent: $reason',
-          style: TextStyle(
-            fontSize: FontSizes.xs,
-            height: 1.35,
-            color: palette.ink3,
-          ),
-        ),
-      ),
-      null => null,
-    };
     Future<void> send(
       String words,
       List<YourImage> images,
       List<MessageChip> chips,
     ) async {
-      refusal.value = null;
       final kept = trimmedWithChips(words, chips);
       // Read before the send: you may leave the thread while it goes, its
       // box gone before the server answers.
@@ -1253,7 +1236,6 @@ class _NoteField extends HookConsumerWidget {
     }
 
     Future<void> askDraft() async {
-      refusal.value = null;
       // Its words go as you click, as Send's do, so what you write while
       // the server takes them stays in the box. They stay out of it until
       // the server takes them, an answer lost on the way sent again under
@@ -1284,12 +1266,8 @@ class _NoteField extends HookConsumerWidget {
         // Back ahead of what you wrote since, as a message that didn't go
         // ([ComposerDrafts.restore]).
         composer.restore(key, words);
-        if (context.mounted) {
-          refusal.value = switch (error) {
-            Refused(:final reason) => reason,
-            _ => "the server didn't take it",
-          };
-        }
+        // With no words of yours too, as a draft asked for alone is.
+        composer.notSent(key, whyNotSent(error));
         if (error is! Refused) {
           FlutterError.reportError(
             FlutterErrorDetails(
@@ -1303,58 +1281,48 @@ class _NoteField extends HookConsumerWidget {
       }
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MessageBox(
-          draft: key,
-          look: BoxLook.card,
-          send: composes ? BoxSend.none : BoxSend.whileWritten,
-          growsUp: false,
-          typeIn: ask?.typeIn,
-          hint: switch ((github, comments)) {
-            (_?, true) => 'Write a reply for GitHub',
-            (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
-            _ when open => 'Reply…',
-            _ => 'Write here and the note opens again',
-          },
-          // For the page's chat's agent (shortcuts.md, *Whose lists*).
-          lists: listsForChat(ref, chat),
-          onSend: send,
-          onNotSent: (reason) {
-            if (context.mounted) refusal.value = reason;
-          },
-          preview: composes && previewing ? BoxPreview(box: key) : null,
-          foot: !composes
-              ? null
-              : (tools) => CardFoot(
-                  tools: tools,
-                  // GitHub takes a comment's words alone (S516).
-                  pictures: !comments,
-                  suggestion: switch (suggested) {
-                    final lines? => suggestionOf(lines),
-                    null => null,
-                  },
-                  buttons: [
-                    if (drafts && !comments)
-                      DraftCommentChip(
-                        drafted: draft != null,
-                        onAsk: () => unawaited(askDraft()),
-                      ),
-                    Button(
-                      label: comments
-                          ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
-                          : CardFoot.replyLabel,
-                      look: ButtonLook.ink,
-                      small: true,
-                      onPressed: tools.written ? () => tools.send(send) : null,
-                    ),
-                  ],
+    return MessageBox(
+      draft: key,
+      look: BoxLook.card,
+      send: composes ? BoxSend.none : BoxSend.whileWritten,
+      growsUp: false,
+      typeIn: ask?.typeIn,
+      hint: switch ((github, comments)) {
+        (_?, true) => 'Write a reply for GitHub',
+        (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
+        _ when open => 'Reply…',
+        _ => 'Write here and the note opens again',
+      },
+      // For the page's chat's agent (shortcuts.md, *Whose lists*).
+      lists: listsForChat(ref, chat),
+      onSend: send,
+      preview: composes && previewing ? BoxPreview(box: key) : null,
+      foot: !composes
+          ? null
+          : (tools) => CardFoot(
+              tools: tools,
+              // GitHub takes a comment's words alone (S516).
+              pictures: !comments,
+              suggestion: switch (suggested) {
+                final lines? => suggestionOf(lines),
+                null => null,
+              },
+              buttons: [
+                if (drafts && !comments)
+                  DraftCommentChip(
+                    drafted: draft != null,
+                    onAsk: () => unawaited(askDraft()),
+                  ),
+                Button(
+                  label: comments
+                      ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
+                      : CardFoot.replyLabel,
+                  look: ButtonLook.ink,
+                  small: true,
+                  onPressed: tools.written ? () => tools.send(send) : null,
                 ),
-        ),
-        ?refused,
-      ],
+              ],
+            ),
     );
   }
 }

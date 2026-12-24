@@ -300,6 +300,34 @@ void main() {
         inExclusiveRange(0, 1),
       );
     });
+
+    testWidgets('when you send what you wrote, then clear it, '
+        'then nothing stands under the box.', (tester) async {
+      await pumpApp(tester, backend: FailingSends(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await tester.enterText(field, 'B it is.');
+      await ctrlEnter(tester);
+      await settle(tester);
+
+      await tester.enterText(field, '');
+      await settle(tester);
+
+      expect(notSentUnderBox('The server is down.'), findsNothing);
+    });
+
+    testWidgets('when you send what you wrote, then write more, '
+        'then why still stands under the box.', (tester) async {
+      await pumpApp(tester, backend: FailingSends(chats: ChatState.atRest));
+      await showChat(tester, ChatState.search.id);
+      await tester.enterText(field, 'B it is.');
+      await ctrlEnter(tester);
+      await settle(tester);
+
+      await tester.enterText(field, 'B it is, as drawn.');
+      await settle(tester);
+
+      expect(notSentUnderBox('The server is down.'), findsOneWidget);
+    });
   });
 
   group('Given Search open, its field taking what you write,', () {

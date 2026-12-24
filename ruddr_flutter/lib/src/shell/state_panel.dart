@@ -1515,7 +1515,7 @@ class _Entry extends StatelessWidget {
 /// takes each id once (A347); one the server refuses, or whose answer is
 /// lost where it can't go again, comes back to the box, with why under it.
 /// What you write keeps for the block while the app runs.
-class _Ask extends HookConsumerWidget {
+class _Ask extends ConsumerWidget {
   const _Ask({required this.chat, required this.block});
 
   final ChatId chat;
@@ -1523,68 +1523,37 @@ class _Ask extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final refusal = useState<String?>(null);
-    final refused = refusal.value;
     return Padding(
       // At the history's words, which it follows.
       padding: EdgeInsets.fromLTRB(StateHistory.wordsAt, 0, phone ? 12 : 10, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MessageBox(
-            draft: ('ask', chat, block.id),
-            look: BoxLook.card.at(FontSizes.s),
-            send: BoxSend.whileWritten,
-            growsUp: false,
-            hint: 'Ask about ${block.title ?? block.name}…',
-            // A question on a block lists @ alone (A175: no lists here).
-            onSend: (words, images, _) async {
-              refusal.value = null;
-              // Trimmed as every message of yours is, a picture's space
-              // kept (A343).
-              final kept = trimmedWithChips(words, const []).text;
-              final backend = ref.read(backendProvider);
-              // Its rule read from the providers above, as each answer is
-              // lost: you may have left the block by then.
-              final providers = ProviderScope.containerOf(
-                context,
-                listen: false,
-              );
-              await sendUnderId(
-                backend.reach,
-                (sendId) => backend.askState(
-                  chat,
-                  block.id,
-                  kept,
-                  images: images,
-                  sendId: sendId,
-                ),
-                again: () => providers.read(sendsAgainProvider),
-              );
-            },
-            onNotSent: (reason) {
-              if (context.mounted) refusal.value = reason;
-            },
-          ),
-          // Why it didn't go opens in under your words, and folds away as
-          // you send again.
-          Fold(
-            child: refused == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Not sent: $refused',
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ),
-          ),
-        ],
+      child: MessageBox(
+        draft: ('ask', chat, block.id),
+        look: BoxLook.card.at(FontSizes.s),
+        send: BoxSend.whileWritten,
+        growsUp: false,
+        hint: 'Ask about ${block.title ?? block.name}…',
+        // A question on a block lists @ alone (A175: no lists here).
+        onSend: (words, images, _) async {
+          // Trimmed as every message of yours is, a picture's space
+          // kept (A343).
+          final kept = trimmedWithChips(words, const []).text;
+          final backend = ref.read(backendProvider);
+          // Its rule read from the providers above, as each answer is
+          // lost: you may have left the block by then.
+          final providers = ProviderScope.containerOf(context, listen: false);
+          await sendUnderId(
+            backend.reach,
+            (sendId) => backend.askState(
+              chat,
+              block.id,
+              kept,
+              images: images,
+              sendId: sendId,
+            ),
+            again: () => providers.read(sendsAgainProvider),
+          );
+        },
       ),
     );
   }

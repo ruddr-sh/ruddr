@@ -1051,7 +1051,7 @@ abstract interface class ServerApi {
   );
 
   /// `files.note(projectId, worktree, path, first, last, text, topic:,
-  /// chatId:, images:, chips:)`.
+  /// chatId:, images:, chips:, sendId:)`.
   Future<wire.ChatThread> filesNote(
     int projectId,
     String worktree,
@@ -1063,6 +1063,7 @@ abstract interface class ServerApi {
     int? chatId,
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   });
 
   /// `files.page(projectId, worktree, path)` (S433).
@@ -3165,6 +3166,7 @@ class ClientApi implements ServerApi {
     int? chatId,
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) => client.files.note(
     projectId,
     worktree,
@@ -3176,6 +3178,7 @@ class ClientApi implements ServerApi {
     chatId: chatId,
     images: images,
     chips: chips,
+    sendId: sendId,
   );
 
   @override

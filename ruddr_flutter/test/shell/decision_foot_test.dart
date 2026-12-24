@@ -250,7 +250,7 @@ void main() {
   testWidgets(
     'Given P8 in the side panel, B picked, and a server that refuses answers to it, as settled meanwhile, '
     'when Answer B is clicked, '
-    'then why it was not sent stands in the place of who waits, Answer B back at its end.',
+    'then why it was not sent stands under the box, over who waits and Answer B at its end.',
     (tester) async {
       final backend = DecisionsPage.backend()
         ..refusals[DecisionsPage.p8.id] = 'P8 is settled';
@@ -260,11 +260,19 @@ void main() {
       await clickFoot(tester, 'Answer B');
       await settle(tester);
 
-      expect(
-        tester.getRect(inFoot(find.text('Not sent: P8 is settled'))).left,
-        tester.getRect(footBox).left,
+      final box = tester.getRect(decisionWords);
+      final why = tester.getRect(inFoot(find.text('Not sent: P8 is settled')));
+      final waits = tester.getRect(
+        inFoot(find.text('Design pages waits for it')),
       );
-      expect(inFoot(find.text('Design pages waits for it')), findsNothing);
+      expect(
+        (
+          underTheBox: why.top >= box.bottom,
+          overWhoWaits: why.bottom <= waits.top,
+          aligned: why.left == waits.left,
+        ),
+        (underTheBox: true, overWhoWaits: true, aligned: true),
+      );
       expect(standOfAnswer(tester, 'Answer B'), atItsEnd);
     },
   );

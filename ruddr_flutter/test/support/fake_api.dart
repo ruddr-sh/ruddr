@@ -3295,6 +3295,7 @@ class FakeApi implements ServerApi {
     int? chatId,
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) async {
     calls.add([
       'filesNote',
@@ -3307,6 +3308,7 @@ class FakeApi implements ServerApi {
       topic,
       chatId,
       ...?chipsNamed(chips),
+      ?_sendIdNamed(sendId),
     ]);
     return filesNoted ??
         (throw wire.AgentException(

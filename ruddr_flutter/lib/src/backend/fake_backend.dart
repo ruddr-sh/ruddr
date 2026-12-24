@@ -11801,7 +11801,8 @@ class FakeBackend implements Backend {
     ChatId? chat,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     filesNotes.add((
       worktree: worktree,
       path: path,
@@ -11828,8 +11829,9 @@ class FakeBackend implements Backend {
       _inAgentsForm(answers, text, chips),
       topic: topic,
       lines: (folder: worktree, path: path, first: first, last: last),
+      sendId: _carried(sendId),
     );
-  }
+  });
 
   /// Each Markdown file of Files' drawn as its page, in order, by its
   /// worktree and path.

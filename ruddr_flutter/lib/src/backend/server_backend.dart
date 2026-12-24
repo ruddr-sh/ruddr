@@ -4227,6 +4227,7 @@ final class ServerBackend implements Backend {
     ChatId? chat,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) => _thread(
     () => _api.filesNote(
       project.value,
@@ -4239,6 +4240,7 @@ final class ServerBackend implements Backend {
       chatId: chat?.value,
       images: wireImagesOf(images),
       chips: wireChipsOf(chips),
+      sendId: sendId,
     ),
   );
 

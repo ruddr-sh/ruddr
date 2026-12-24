@@ -314,8 +314,9 @@ class FileThreadInSheet extends StatelessWidget {
 /// sheet itself, with what a file's takes besides (A118's answers 1 and 2):
 /// a title you can leave empty, and who answers it, the worktree's own chat
 /// until you pick another; with none, Send waits for your pick. It goes to
-/// the chat it names, a thread of that chat's, which then shows in its
-/// card. Its box's @ offers that chat's team first.
+/// the chat it names, a thread of that chat's, on its way in the box's
+/// place until the server takes it (A499), which then shows in its card.
+/// Its box's @ offers that chat's team first.
 class NewFileNote extends HookConsumerWidget {
   const NewFileNote({
     super.key,
@@ -342,8 +343,12 @@ class NewFileNote extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final title = useTextEditingController();
     final titleFocus = useFocusNode();
+    // What its note on its way is known by: its own card's, on its lines,
+    // so that one opened since on others draws none of it (A338).
+    final going = useMemoized(Object.new, [worktree.path, path, lines]);
+    final open = useRef(going);
+    open.value = going;
     final picked = useState<ChatId?>(null);
-    final refusal = useState<String?>(null);
     final answers = picked.value ?? worktree.answers;
     final chats = answeringChats(
       ref.watch(drawnChats).chats,
@@ -363,7 +368,7 @@ class NewFileNote extends HookConsumerWidget {
         // For the agent of the chat that answers, the worktree's files; `$`
         // waits for that chat (shortcuts.md, *Whose lists*).
         files: (project: project, chat: null, folder: worktree.path),
-        going: null,
+        going: going,
         agent: answers == null ? null : ref.watch(agentNameProvider(answers)),
         element: filesLinesLabel(path, lines.first, lines.last),
         name: null,
@@ -380,33 +385,27 @@ class NewFileNote extends HookConsumerWidget {
           chats: chats,
           onPick: (chat) => picked.value = chat,
         ),
-        refusal: refusal.value,
         ready: () => answers != null,
         onSend: (text, images, chips) async {
-          refusal.value = null;
           final topic = title.text.trim();
-          final thread = await ref
-              .read(backendProvider)
-              .filesNote(
-                project,
-                worktree.path,
-                path,
-                lines.first,
-                lines.last,
-                text,
-                topic: topic.isEmpty ? null : topic,
-                // The chat its card names, though another wrote there since
-                // it opened.
-                chat: answers,
-                images: images,
-                chips: chips,
-              );
-          // Once its card is gone, as Files is left, the note went all the
-          // same.
-          if (context.mounted) onSent(thread);
-        },
-        onNotSent: (reason) {
-          if (context.mounted) refusal.value = reason;
+          final thread = await noteOnFile(
+            ref,
+            (project: project, worktree: worktree.path),
+            going: going,
+            path: path,
+            first: lines.first,
+            last: lines.last,
+            words: text,
+            topic: topic.isEmpty ? null : topic,
+            // The chat its card names, though another wrote there since it
+            // opened.
+            chat: answers,
+            images: images,
+            chips: chips,
+          );
+          // Once its card is gone, as Files is left, or opened on other
+          // lines, the note went all the same.
+          if (context.mounted && identical(open.value, going)) onSent(thread);
         },
         onClose: onClose,
       ),

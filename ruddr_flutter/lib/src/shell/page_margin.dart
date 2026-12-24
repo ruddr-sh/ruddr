@@ -2075,14 +2075,15 @@ const _postedLabel = 'Posted on GitHub';
 /// sheet itself, on the phone, its field the one box (L55): what it's on
 /// at which state, and the field, with Send, which says whom the note goes
 /// to, as a locked decision's box does (navigation/p6 A), which takes the
-/// images you paste or attach, as a chat's does; and why the last didn't
-/// go, when it didn't. Its note is the page's, on a question's element too
-/// (decisions.md, A note on any element starts its own thread). Enter sends
-/// on the desktop, as the decision's field does, and Escape closes it. With
-/// no [page], it's the box of what [draft] keys, as an issue's is (A432):
-/// its lists [chat]'s, none of its words on their way drawn in its place. A
-/// note on a file's lines has a [title] at its head, and who answers it,
-/// [answers], at its foot (A118).
+/// images you paste or attach, as a chat's does, and says why the last
+/// didn't go, when it didn't ([MessageBox]). Its note is the page's, on a
+/// question's element too (decisions.md, A note on any element starts its
+/// own thread). Enter sends on the desktop, as the decision's field does,
+/// and Escape closes it. With no [page], it's the box of what [draft] keys,
+/// as an issue's is (A432): its lists [chat]'s, and its words on their way
+/// drawn in its place where it says which they are, [going], as a file's
+/// does (A499). A note on a file's lines has a [title] at its head, and who
+/// answers it, [answers], at its foot (A118).
 class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
@@ -2094,11 +2095,9 @@ class NewNoteCard extends StatelessWidget {
     required this.element,
     required this.name,
     required this.focus,
-    required this.refusal,
     required this.ready,
     required this.onSend,
     this.onEnter,
-    required this.onNotSent,
     required this.onClose,
     this.boxed = true,
     this.onWords = false,
@@ -2201,7 +2200,6 @@ class NewNoteCard extends StatelessWidget {
   final String? name;
 
   final FocusNode focus;
-  final String? refusal;
 
   /// Whether what it holds can go now.
   final bool Function() ready;
@@ -2220,9 +2218,6 @@ class NewNoteCard extends StatelessWidget {
   /// your first note on an issue asks who answers it.
   final VoidCallback? onEnter;
 
-  /// Says why the last didn't go.
-  final void Function(String reason) onNotSent;
-
   final VoidCallback onClose;
 
   /// Whether it is a card, in the margin, rather than on the sheet.
@@ -2231,10 +2226,6 @@ class NewNoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final meta = switch (refusal) {
-      final reason? => 'Not sent: $reason',
-      null => null,
-    };
     final note = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2301,7 +2292,6 @@ class NewNoteCard extends StatelessWidget {
               ready: ready,
               onSend: onSend,
               onEnter: onEnter,
-              onNotSent: onNotSent,
               foot: foot,
               footAtRest: footAtRest,
               preview: preview,
@@ -2311,9 +2301,9 @@ class NewNoteCard extends StatelessWidget {
             );
           },
         ),
-        for (final said in [?meta, ?says])
+        if (says case final says?)
           Text(
-            said,
+            says,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

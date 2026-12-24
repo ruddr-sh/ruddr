@@ -764,8 +764,10 @@ class WaitingToSend extends HookConsumerWidget {
     final dims = !edits && (waits || queued != null);
     final said = waits ? line : (saysQueued ? queued : null);
     // The box empties as it closes, the images Edit read back into it
-    // going with its words, as it opens again (S191).
+    // going with its words, and why an edit wasn't kept, as it opens again
+    // (S191).
     void empty(NoteEdit edit) {
+      ref.read(composerNotSentProvider.notifier).sent(edit.draft);
       ref.read(composerImagesProvider.notifier).take(edit.draft, '');
       ref.read(composerDraftsProvider.notifier).write(edit.draft, '');
     }
@@ -994,9 +996,7 @@ class NoteEditBox extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
     final focus = useFocusNode();
-    final refusal = useState<String?>(null);
     // Whether an edit is on its way: the box it went from stays for what
     // comes back.
     final keeping = useRef(false);
@@ -1008,61 +1008,40 @@ class NoteEditBox extends HookWidget {
     }, const []);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onLeave},
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Consumer(
-            builder: (context, ref, _) => Focus(
-              skipTraversal: true,
-              canRequestFocus: false,
-              onFocusChange: (focused) {
-                if (!focused &&
-                    !keeping.value &&
-                    (ref.read(composerDraftsProvider)[draft] ?? '')
-                        .trim()
-                        .isEmpty) {
-                  onLeave();
-                }
-              },
-              child: MessageBox(
-                draft: draft,
-                look: BoxLook.card,
-                takesImages: takesImages,
-                send: BoxSend.whileWritten,
-                growsUp: false,
-                focus: focus,
-                hint: 'Your note',
-                lists: lists,
-                onSend: (words, images, chips) async {
-                  refusal.value = null;
-                  keeping.value = true;
-                  final kept = trimmedWithChips(words, chips);
-                  try {
-                    await onKeep(kept.text, images, kept.chips);
-                  } finally {
-                    keeping.value = false;
-                  }
-                },
-                onNotSent: (reason) {
-                  if (context.mounted) refusal.value = reason;
-                },
-              ),
-            ),
+      child: Consumer(
+        builder: (context, ref, _) => Focus(
+          skipTraversal: true,
+          canRequestFocus: false,
+          onFocusChange: (focused) {
+            if (!focused &&
+                !keeping.value &&
+                (ref.read(composerDraftsProvider)[draft] ?? '')
+                    .trim()
+                    .isEmpty) {
+              onLeave();
+            }
+          },
+          child: MessageBox(
+            draft: draft,
+            look: BoxLook.card,
+            takesImages: takesImages,
+            send: BoxSend.whileWritten,
+            growsUp: false,
+            focus: focus,
+            hint: 'Your note',
+            notSentLabel: 'Not kept',
+            lists: lists,
+            onSend: (words, images, chips) async {
+              keeping.value = true;
+              final kept = trimmedWithChips(words, chips);
+              try {
+                await onKeep(kept.text, images, kept.chips);
+              } finally {
+                keeping.value = false;
+              }
+            },
           ),
-          if (refusal.value case final reason?)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Not kept: $reason',
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  height: 1.35,
-                  color: palette.ink3,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
