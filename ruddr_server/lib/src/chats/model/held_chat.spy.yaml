@@ -1,0 +1,9 @@
+### A chat an app holds as it opens `chats.watchModels` again (S643), by the
+### mark the server gave it with what it sent of the chat: the server alone
+### says whether what the app holds still stands.
+class: HeldChat
+fields:
+  chatId: int
+  ### The chat's mark as its last event gave it (ChatModelEvent.mark), as
+  ### it was given: only the server that made it reads it.
+  mark: String

@@ -48,6 +48,10 @@ enum ChatModelEventKind implements _isc.SerializableModel {
 
   /// What moved of a page the model holds, as decisionMoved (S527).
   pageMoved,
+
+  /// A chat the app holds already, as it stands, in its model's place, on
+  /// a stream opened again with what the app holds (S643).
+  held,
   unknown;
 
   static ChatModelEventKind fromJson(String name) {
@@ -90,6 +94,8 @@ enum ChatModelEventKind implements _isc.SerializableModel {
         return ChatModelEventKind.decisionMoved;
       case 'pageMoved':
         return ChatModelEventKind.pageMoved;
+      case 'held':
+        return ChatModelEventKind.held;
       case 'unknown':
         return ChatModelEventKind.unknown;
       default:

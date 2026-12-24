@@ -190,7 +190,8 @@ abstract class ChatModel
   /// The parts still on their way (chat-open/p1 A), each to come as its
   /// own change on the stream, after which a `follows` event names those
   /// still to come: none once all are in. A part named here reads as on
-  /// its way, empty or null; one not named holds what the chat has. None
+  /// its way, empty or null; one not named holds what the chat has, but
+  /// one its event says the app holds (ChatModelEvent.asHeld), empty. None
   /// for `chat.model`'s, read whole; null from a server before it.
   List<_i7pko1tr.ChatModelPart>? follows;
 
