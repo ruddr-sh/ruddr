@@ -1016,6 +1016,11 @@ class _Look {
   /// the decision opened, by id, each marked as changed until you leave it.
   final Set<String> changed;
 
+  /// Whether a mark stands over its context, a patch having changed it. It
+  /// speaks for the question over it too, which then has none of its own
+  /// (the owner, 2026-12-23).
+  bool get contextMarked => changed.contains('ctx') && view.context.isNotEmpty;
+
   /// The options you picked, by id.
   final List<String> picked;
 
@@ -2027,7 +2032,7 @@ class DecisionQuestion extends StatelessWidget {
 
 /// The question [look]'s decision asks, marked as changed until you leave it
 /// once a patch rewrote it, after its words as an option's is after its
-/// title.
+/// title; with its context changed too, the one mark under it says so.
 class _Asked extends StatelessWidget {
   const _Asked(this.look);
 
@@ -2039,7 +2044,7 @@ class _Asked extends StatelessWidget {
       look.view.question,
       size: look.sizes.question,
     );
-    if (!look.changed.contains('q')) return question;
+    if (!look.changed.contains('q') || look.contextMarked) return question;
     return Wrap(
       spacing: 10,
       runSpacing: 4,
@@ -2063,7 +2068,7 @@ class _Context extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _Look(:view, :sizes, :changed) = look;
+    final _Look(:view, :sizes) = look;
     final style = DefaultTextStyle.of(context).style.merge(
       TextStyle(
         fontSize: sizes.context.size,
@@ -2076,7 +2081,7 @@ class _Context extends StatelessWidget {
       // The lines the server read of its code references.
       child: DecisionText(view.context, code: view.codeIn('ctx')),
     );
-    if (changed.contains('ctx')) {
+    if (look.contextMarked) {
       words = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,

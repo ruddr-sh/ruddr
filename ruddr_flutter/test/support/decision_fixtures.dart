@@ -135,26 +135,36 @@ abstract final class DecisionsPage {
   /// Your note on P8's A, as you wrote it at 14:36 on v1.
   static DecisionEntry get p8Note => p8Patched.thread[0];
 
+  /// P8 with [rewritten] in place of its own blocks, each by a patch of its
+  /// own, from v2 at 14:38 on, a minute apart.
+  static DecisionView p8Rewritten(List<DecisionBlock> rewritten) =>
+      DecisionView(
+        version: 1 + rewritten.length,
+        blocks: [
+          for (final block in p8View.blocks)
+            rewritten.firstWhere(
+              (each) => each.id == block.id,
+              orElse: () => block,
+            ),
+        ],
+        captures: p8Captures,
+        thread: [
+          for (final (index, block) in rewritten.indexed)
+            DecisionEntry(
+              kind: DecisionEntryKind.patch,
+              at: DateTime(2026, 11, 6, 14, 38 + index),
+              block: block.id,
+              version: 2 + index,
+            ),
+        ],
+      );
+
   /// P8 at v3, its question rewritten at 14:38 as v2, and its context at
   /// 14:39 as v3, its options as they were.
-  static final p8Reasked = DecisionView(
-    version: 3,
-    blocks: [
-      const DecisionBlock(id: 'q', text: p8Reworded),
-      const DecisionBlock(id: 'ctx', text: p8NewContext),
-      ...p8View.options,
-    ],
-    captures: p8Captures,
-    thread: [
-      for (final (block, version, minute) in [('q', 2, 38), ('ctx', 3, 39)])
-        DecisionEntry(
-          kind: DecisionEntryKind.patch,
-          at: DateTime(2026, 11, 6, 14, minute),
-          block: block,
-          version: version,
-        ),
-    ],
-  );
+  static final p8Reasked = p8Rewritten(const [
+    DecisionBlock(id: 'q', text: p8Reworded),
+    DecisionBlock(id: 'ctx', text: p8NewContext),
+  ]);
   static const p8Reworded = 'Where does the live app stand while you try it?';
   static const p8NewContext = 'The panel is as wide as you left it.';
 
