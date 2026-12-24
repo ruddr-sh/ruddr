@@ -1,8 +1,9 @@
 ### A pending approval (SPEC §10).
 class: ApprovalRequest
 fields:
-  ### The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
-  ### dialog, which a new dialog changes.
+  ### What it's known by from its card's coming until it went: the hook's
+  ### request id, or `dialog:<agent>:<turn>` for one that came as the
+  ### agent's own dialog, which a new dialog changes.
   id: String
   agentId: String
   kind: ApprovalKind
@@ -14,3 +15,8 @@ fields:
   ### running; null while it's its coordinator's, and for a chat that's no
   ### member's.
   forward: String?
+  ### The hook's request that asks it now, for one that came as the agent's
+  ### own dialog, whose place its hook's late ask then took (S657): the ask
+  ### is the same permission, and goes on under [id]. Null for one that's
+  ### answered by its own id.
+  askId: String?, scope=serverOnly

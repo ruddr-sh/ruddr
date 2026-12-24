@@ -52,8 +52,9 @@ abstract class ApprovalRequest
     );
   }
 
-  /// The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
-  /// dialog, which a new dialog changes.
+  /// What it's known by from its card's coming until it went: the hook's
+  /// request id, or `dialog:<agent>:<turn>` for one that came as the
+  /// agent's own dialog, which a new dialog changes.
   String id;
 
   String agentId;

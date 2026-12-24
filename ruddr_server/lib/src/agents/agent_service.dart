@@ -356,6 +356,29 @@ final class AgentService {
   final _secure = Random.secure();
   final _chats = ChatRows();
   final _views = <String, AgentView>{};
+
+  /// Each terminal's approvals as its view last had them, which its next go
+  /// on from ([goingOnFrom]), across hc's snapshots and, by
+  /// [approvalsStood], a restart.
+  final _approvals = <String, List<ApprovalRequest>>{};
+
+  /// The newest own dialog of each terminal an answer of yours went to
+  /// ([dialogAnswered]), which its approvals go on by ([goingOnFrom]).
+  final _answered = <String, DialogAnswered>{};
+
+  /// Your answer goes to [address]'s own dialog [id]: before its label goes
+  /// to hc, and again, [keyed], right before its key does.
+  void dialogAnswered(String address, String id, {bool keyed = false}) =>
+      _answered[address] = (id: id, keyedAt: keyed ? _now() : null);
+
+  /// Takes [approvals], those that stood as the server stopped, for hc's
+  /// first snapshot to go on from: before the gateway starts.
+  void approvalsStood(Iterable<ApprovalRequest> approvals) {
+    for (final approval in approvals) {
+      (_approvals[approval.agentId] ??= []).add(approval);
+    }
+  }
+
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
   final _readiness = <String, Timer>{};
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
@@ -12197,6 +12220,8 @@ final class AgentService {
     _strangers.removeWhere(unlisted);
     _trustLooked.removeWhere(unlisted);
     _ownEnds.removeWhere((address, _) => unlisted(address));
+    _approvals.removeWhere((address, _) => unlisted(address));
+    _answered.removeWhere((address, _) => unlisted(address));
     for (final address in _readiness.keys.where(unlisted).toList()) {
       _readiness.remove(address)?.cancel();
     }
@@ -13792,6 +13817,8 @@ final class AgentService {
     _readiness.remove(address)?.cancel();
     _worked.remove(address);
     _dialogs.remove(address)?.timer.cancel();
+    _approvals.remove(address);
+    _answered.remove(address);
     // Back in its chat, as labelled back to it, hc's word is told again:
     // a ready of its own (A5).
     _words.remove(address);
@@ -13885,14 +13912,18 @@ final class AgentService {
     _watchReadiness(terminal);
     _watchDialog(terminal);
     _readDialogAsk(terminal);
-    return agentViewOf(
+    final view = agentViewOf(
       terminal,
       chatId: chatId,
       now: _now(),
       attentionAfter: attentionAfter,
       dialogAfter: dialogAfter,
       movedPastAfter: movedPastAfter,
+      approvalsBefore: _approvals[terminal.address] ?? const [],
+      answered: _answered[terminal.address],
     );
+    _approvals[terminal.address] = view.pendingApprovals;
+    return view;
   }
 
   /// Rechecks [terminal] when its approvals change with time alone: Claude's

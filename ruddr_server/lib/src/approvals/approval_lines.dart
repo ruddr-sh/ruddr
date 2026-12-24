@@ -16,10 +16,12 @@ import 'pending_approvals.dart';
 /// Claude's own dialog once shown (§10). Its row is written as it comes,
 /// at the time the server first listed it, with what its card shows on
 /// one line, which a card whose words came later takes on while it waits
-/// (S430), and its end as it goes:
+/// (S430), as does a dialog's whose hook's ask came late, in its place
+/// ([goingOnFrom]; S657), and its end as it goes:
 ///
 /// - a hook's ask comes to what its ack names, Allow or Deny, and to No
-///   answer with none, or one of `expired`;
+///   answer with none, or one of `expired`; one that took a dialog's place
+///   comes, with none, to what the dialog did;
 /// - an agent's own dialog comes to the key this server pressed on it,
 ///   once terminal.keys returned for that key, and to No answer when its
 ///   key failed or never went; one that goes while its key is on its way,
@@ -96,6 +98,7 @@ final class ApprovalLines {
       _open[_keyOf(row.chatId, row.approvalId)] ??= _Open(row);
     }
     if (_closed) return;
+    agents.approvalsStood([for (final row in rows) _approvalOf(row)]);
     _fleet = agents.watchFleet().listen(_onFleet);
   }
 
@@ -111,10 +114,12 @@ final class ApprovalLines {
     await _released.close();
   }
 
-  /// Whether the approval [approvalId]'s line waits for its end to be
-  /// written: its ack, or its dialog's label, stays in hc until then.
-  bool holds(String approvalId) =>
-      _open.values.any((open) => open.row.approvalId == approvalId);
+  /// Whether the line of the approval [approvalId], by its own id or its
+  /// late ask's, waits for its end to be written: its ack, or its dialog's
+  /// label, stays in hc until then.
+  bool holds(String approvalId) => _open.values.any(
+    (open) => open.row.approvalId == approvalId || open.row.askId == approvalId,
+  );
 
   /// The terminal of each approval whose end was written (or failed to
   /// be), whose labels may be tidied now.
@@ -199,17 +204,21 @@ final class ApprovalLines {
     truncated: false,
     running: false,
     queued: false,
-    approval: ApprovalRequest(
-      id: row.approvalId,
-      agentId: row.agentId,
-      kind: row.kind,
-      tool: row.tool,
-      summary: row.summary,
-      requestedAt: row.requestedAt,
-    ),
+    approval: _approvalOf(row),
     approvalEnd: row.end,
     wentAt: row.wentAt,
     at: row.at,
+  );
+
+  /// [row]'s approval, as its card last showed it.
+  static ApprovalRequest _approvalOf(ApprovalLine row) => ApprovalRequest(
+    id: row.approvalId,
+    agentId: row.agentId,
+    kind: row.kind,
+    tool: row.tool,
+    summary: row.summary,
+    requestedAt: row.requestedAt,
+    askId: row.askId,
   );
 
   /// [lines] of chat [chatId] with those that ended here and aren't read
@@ -280,6 +289,7 @@ final class ApprovalLines {
       ApprovalLine(
         chatId: chatId,
         approvalId: approval.id,
+        askId: approval.askId,
         agentId: approval.agentId,
         kind: approval.kind,
         tool: approval.tool,
@@ -305,15 +315,24 @@ final class ApprovalLines {
   /// Keeps what [approval]'s card shows now on [open]'s line, waiting:
   /// the tool and what it asks of a card whose words came after its line,
   /// as a Grok dialog's, read off its screen once a server that never read
-  /// it gave way to one that does (S430). Written once its row is.
+  /// it gave way to one that does (S430); and what asks it, as a dialog's
+  /// hook does once its late ask came (S657). Written once its row is.
   void _shows(_Open open, ApprovalRequest approval) {
-    final tool = approval.tool;
     final summary = summaryLine(approval.summary, summaryMax);
-    if (open.went || (open.row.tool == tool && open.row.summary == summary)) {
+    final row = open.row;
+    if (open.went ||
+        (row.kind == approval.kind &&
+            row.askId == approval.askId &&
+            row.tool == approval.tool &&
+            row.summary == summary)) {
       return;
     }
-    ApprovalLine shown(ApprovalLine row) =>
-        row.copyWith(tool: tool, summary: summary);
+    ApprovalLine shown(ApprovalLine row) => row.copyWith(
+      kind: approval.kind,
+      askId: approval.askId,
+      tool: approval.tool,
+      summary: summary,
+    );
     open.row = shown(open.row);
     open.written = open.written
         .then((_) async {
@@ -324,7 +343,7 @@ final class ApprovalLines {
             (session) => ApprovalLine.db.updateRow(
               session,
               row,
-              columns: (t) => [t.tool, t.summary],
+              columns: (t) => [t.kind, t.askId, t.tool, t.summary],
             ),
           );
         })
@@ -339,8 +358,7 @@ final class ApprovalLines {
   void _went(String key, _Open open) {
     open.went = true;
     // Its key on its way: its end waits for that call (keyEnded).
-    if (open.row.kind == ApprovalKind.dialog &&
-        _onItsWay.contains(open.row.approvalId)) {
+    if (_onItsWay.contains(open.row.approvalId)) {
       _wentKeying[open.row.approvalId] = key;
       return;
     }
@@ -360,7 +378,7 @@ final class ApprovalLines {
       _ended.remove(_ended.keys.first);
     }
     _endWaits.remove(key)?.complete(line);
-    if (ended.kind == ApprovalKind.dialog) _keys.remove(ended.approvalId);
+    _keys.remove(ended.approvalId);
     open.written = open.written
         .then((_) async {
           final row = open.row;
@@ -394,28 +412,32 @@ final class ApprovalLines {
     final labels = terminal != null && chatIdOf(terminal) == row.chatId
         ? terminal.labels
         : const <String, String>{};
-    if (row.kind == ApprovalKind.dialog) {
-      if (_keys.containsKey(row.approvalId)) {
-        return switch (_keys[row.approvalId]) {
-          true => ApprovalEnd.allowed,
-          false => ApprovalEnd.denied,
-          null => ApprovalEnd.noAnswer,
-        };
+    if (row.kind != ApprovalKind.dialog) {
+      switch (labels['$ackPrefix${row.askId ?? row.approvalId}']) {
+        // The dialog it came as may have been answered, as its ask landed.
+        case null || 'expired':
+          break;
+        case 'allow':
+          return ApprovalEnd.allowed;
+        // The hook denies anything but `allow`.
+        case _:
+          return ApprovalEnd.denied;
       }
-      final dialog = dialogOf(row.approvalId);
-      return switch (dialog == null
-          ? null
-          : labels['$dialogPrefix${dialog.turn}']) {
-        'allow' => ApprovalEnd.allowed,
-        'deny' => ApprovalEnd.denied,
-        _ => ApprovalEnd.noAnswer,
+    }
+    if (_keys.containsKey(row.approvalId)) {
+      return switch (_keys[row.approvalId]) {
+        true => ApprovalEnd.allowed,
+        false => ApprovalEnd.denied,
+        null => ApprovalEnd.noAnswer,
       };
     }
-    // The hook denies anything but `allow`.
-    return switch (labels['$ackPrefix${row.approvalId}']) {
-      null || 'expired' => ApprovalEnd.noAnswer,
+    final dialog = dialogOf(row.approvalId);
+    return switch (dialog == null
+        ? null
+        : labels['$dialogPrefix${dialog.turn}']) {
       'allow' => ApprovalEnd.allowed,
-      _ => ApprovalEnd.denied,
+      'deny' => ApprovalEnd.denied,
+      _ => ApprovalEnd.noAnswer,
     };
   }
 

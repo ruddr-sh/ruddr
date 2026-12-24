@@ -26,6 +26,7 @@ abstract class ApprovalLine
     this.id,
     required this.chatId,
     required this.approvalId,
+    this.askId,
     required this.agentId,
     required this.kind,
     required this.tool,
@@ -40,6 +41,7 @@ abstract class ApprovalLine
     int? id,
     required int chatId,
     required String approvalId,
+    String? askId,
     required String agentId,
     required _i0hur6u6.ApprovalKind kind,
     required String tool,
@@ -55,6 +57,7 @@ abstract class ApprovalLine
       id: jsonSerialization['id'] as int?,
       chatId: jsonSerialization['chatId'] as int,
       approvalId: jsonSerialization['approvalId'] as String,
+      askId: jsonSerialization['askId'] as String?,
       agentId: jsonSerialization['agentId'] as String,
       kind: _i0hur6u6.ApprovalKind.fromJson(
         (jsonSerialization['kind'] as String),
@@ -83,9 +86,13 @@ abstract class ApprovalLine
 
   int chatId;
 
-  /// The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
-  /// dialog.
+  /// The hook's request id, or `dialog:<agent>:<turn>` for one that came as
+  /// Claude's own dialog.
   String approvalId;
+
+  /// The hook's request that took that dialog's place (S657;
+  /// ApprovalRequest.askId), whose ack tells its end; null for none.
+  String? askId;
 
   String agentId;
 
@@ -116,6 +123,7 @@ abstract class ApprovalLine
     int? id,
     int? chatId,
     String? approvalId,
+    String? askId,
     String? agentId,
     _i0hur6u6.ApprovalKind? kind,
     String? tool,
@@ -132,6 +140,7 @@ abstract class ApprovalLine
       if (id != null) 'id': id,
       'chatId': chatId,
       'approvalId': approvalId,
+      if (askId != null) 'askId': askId,
       'agentId': agentId,
       'kind': kind.toJson(),
       'tool': tool,
@@ -150,6 +159,7 @@ abstract class ApprovalLine
       if (id != null) 'id': id,
       'chatId': chatId,
       'approvalId': approvalId,
+      if (askId != null) 'askId': askId,
       'agentId': agentId,
       'kind': kind.toJson(),
       'tool': tool,
@@ -174,6 +184,7 @@ class _ApprovalLineImpl extends ApprovalLine {
     int? id,
     required int chatId,
     required String approvalId,
+    String? askId,
     required String agentId,
     required _i0hur6u6.ApprovalKind kind,
     required String tool,
@@ -186,6 +197,7 @@ class _ApprovalLineImpl extends ApprovalLine {
          id: id,
          chatId: chatId,
          approvalId: approvalId,
+         askId: askId,
          agentId: agentId,
          kind: kind,
          tool: tool,
@@ -204,6 +216,7 @@ class _ApprovalLineImpl extends ApprovalLine {
     Object? id = _Undefined,
     int? chatId,
     String? approvalId,
+    Object? askId = _Undefined,
     String? agentId,
     _i0hur6u6.ApprovalKind? kind,
     String? tool,
@@ -217,6 +230,7 @@ class _ApprovalLineImpl extends ApprovalLine {
       id: id is int? ? id : this.id,
       chatId: chatId ?? this.chatId,
       approvalId: approvalId ?? this.approvalId,
+      askId: askId is String? ? askId : this.askId,
       agentId: agentId ?? this.agentId,
       kind: kind ?? this.kind,
       tool: tool ?? this.tool,

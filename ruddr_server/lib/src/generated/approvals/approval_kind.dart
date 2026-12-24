@@ -14,7 +14,9 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// Where an approval came from (SPEC §10).
 enum ApprovalKind implements _is.SerializableModel {
-  /// The PermissionRequest hook's `ruddr.ask.<id>` label.
+  /// The PermissionRequest hook's `ruddr.ask.<id>` label. One that came
+  /// late, as its agent's own dialog had its card, takes that dialog's
+  /// place, under its id (S657).
   hook,
 
   /// Claude's own dialog: hc reports it blocked on a permission with no

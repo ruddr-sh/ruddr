@@ -561,6 +561,49 @@ void main() {
         );
 
         group(
+          'when its agent\'s own dialog has its card, its hook asks after all, and then gives up,',
+          () {
+            late List<String?> screens;
+
+            setUp(() async {
+              final terminals = world.chats.terminals;
+              terminals.status(chat.agent.id, 'blocked', kind: 'permission');
+              await stream.until(
+                (_) => screensAfter().length == 1,
+                what: 'the dialog\'s screen',
+              );
+              terminals.label(chat.agent.id, {
+                'ruddr.ask.a1p1': jsonEncode({'tool': 'Bash', 'what': 'ls'}),
+              });
+              await stream.until(
+                (_) => screensAfter().length == 2,
+                what: 'the screen gone with the dialog',
+              );
+              terminals.label(chat.agent.id, {
+                'ruddr.ack.a1p1': 'expired',
+                'ruddr.ask.a1p1': '',
+              });
+              await stream.until(
+                (_) => screensAfter().length == 3,
+                what: 'the screen of the dialog that asks again',
+              );
+              screens = screensAfter();
+            });
+
+            test(
+              'then the stream tells the dialog\'s screen, gone as the hook asks, and told again as it gives up.',
+              () {
+                expect(screens, [
+                  'Waiting for an answer',
+                  null,
+                  'Waiting for an answer',
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
           'when its agent blocks on a question as the screen\'s read is held, blocks on an input while it\'s held, '
           'goes idle, and the read goes on,',
           () {

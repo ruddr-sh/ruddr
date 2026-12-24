@@ -156,19 +156,20 @@ final class CallWorld {
     return agent;
   }
 
-  /// Reports [agent]'s status [state], with its [kind] and [msg], as hc
-  /// does, and waits for its row to say so, and for its record to take it,
-  /// as the calls read whether it's at work (S211): each move asked of the
-  /// record before it is in by then. An error waits for its transcript to
-  /// be read up to it, and a block of its own for its screen to be looked
-  /// at, as each is a stop only then (S219).
+  /// Reports [agent]'s status [state], with its [kind] and [msg], at hc's
+  /// [turn] when given, as hc does, and waits for its row to say so, and
+  /// for its record to take it, as the calls read whether it's at work
+  /// (S211): each move asked of the record before it is in by then. An
+  /// error waits for its transcript to be read up to it, and a block of its
+  /// own for its screen to be looked at, as each is a stop only then (S219).
   Future<void> statusOf(
     AgentView agent,
     String state, {
     String? kind,
     String? msg,
+    int? turn,
   }) async {
-    chats.terminals.status(agent.id, state, kind: kind, msg: msg);
+    chats.terminals.status(agent.id, state, kind: kind, msg: msg, turn: turn);
     await until(() {
       final terminal = chats.agents
           .recordOf(agent.chatId)
@@ -185,22 +186,74 @@ final class CallWorld {
 
   /// Puts an Allow? for [what] on [agent], as its PermissionRequest hook
   /// does, its agent blocked on it, and waits for its row to show it.
-  /// Returns the Allow?'s id.
+  /// Returns the Allow?'s id: the request's, unless its agent's own dialog
+  /// had its card already.
   Future<String> ask(AgentView agent, String what) async {
     await statusOf(agent, 'blocked', kind: 'permission');
     final id = 'a${DateTime.now().microsecondsSinceEpoch * 1000}';
     chats.terminals.label(agent.id, {
       'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
     });
-    await until(
-      () =>
-          chats.list
-              .rowOf(agent.chatId)
-              ?.pendingApprovals
-              .any((approval) => approval.id == id) ??
-          false,
+    return _allowOf(
+      agent,
+      (approval) => (approval.askId ?? approval.id) == id,
     );
-    return id;
+  }
+
+  /// [agent]'s hook takes [answer] to each ask it has, `allow` or `deny`:
+  /// its ack names it, and the ask goes.
+  void hookTakes(AgentView agent, String answer) {
+    final asks = [
+      for (final label
+          in (chats.terminals.records[agent.id]!['labels']! as Map).keys)
+        if ('$label'.startsWith('ruddr.ask.'))
+          '$label'.substring('ruddr.ask.'.length),
+    ];
+    chats.terminals.label(agent.id, {
+      for (final id in asks) ...{'ruddr.ack.$id': answer, 'ruddr.ask.$id': ''},
+    });
+  }
+
+  /// Blocks [agent] on its own dialog for [what], its hook silent, and waits
+  /// for its row to show the dialog's Allow?. Returns that Allow?'s id.
+  Future<String> showDialog(AgentView agent, String what) async {
+    await statusOf(
+      agent,
+      'blocked',
+      kind: 'permission',
+      msg: 'approve Bash: $what',
+      turn: ++_dialogs,
+    );
+    return _allowOf(
+      agent,
+      (approval) => approval.kind == ApprovalKind.dialog,
+    );
+  }
+
+  /// Puts your [answer] to [agent]'s own dialog in hc, `allow` or `deny`, as
+  /// the server does before it presses the dialog's key.
+  void answerDialog(AgentView agent, String answer) {
+    final turn = chats.terminals.records[agent.id]!['turn'];
+    chats.terminals.label(agent.id, {'ruddr.dialog.$turn': answer});
+  }
+
+  /// The dialogs [showDialog] showed, each at a turn of its own: a dialog is
+  /// known by its terminal and its turn, which the worlds before this one, on
+  /// the same database, had too.
+  static var _dialogs = 0;
+
+  /// The id of the Allow? of [agent]'s row that [picks] tells, once it shows.
+  Future<String> _allowOf(
+    AgentView agent,
+    bool Function(ApprovalRequest approval) picks,
+  ) async {
+    ApprovalRequest? shown() => chats.list
+        .rowOf(agent.chatId)
+        ?.pendingApprovals
+        .where(picks)
+        .firstOrNull;
+    await until(() => shown() != null, what: 'the Allow? on its row');
+    return shown()!.id;
   }
 
   /// Ends [agent]'s program on its own with [exitCode], as hc reports it,

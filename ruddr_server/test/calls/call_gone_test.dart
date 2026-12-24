@@ -467,6 +467,68 @@ void main() {
     );
 
     group(
+      'Given a working chat whose agent\'s own dialog for "git push" called, its push reaching the devices 3 and 5,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late String dialogId;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          world.reaches = [3, 5];
+          agent = await world.launch();
+          dialogId = await world.showDialog(agent, 'git push');
+          await world.made();
+        });
+
+        test(
+          'when its hook asks after all, '
+          'then no gone goes: the Allow? still waits.',
+          () async {
+            await world.ask(agent, 'git push origin main');
+            await world.made();
+
+            expect(world.gones, isEmpty);
+          },
+        );
+
+        test(
+          'when its hook asks after all, and takes your Allow, '
+          'then one gone goes to the devices 3 and 5, naming the Allow? their push named.',
+          () async {
+            await world.ask(agent, 'git push origin main');
+            world.hookTakes(agent, 'allow');
+            await until(
+              () => world.chats.list
+                  .rowOf(agent.chatId)!
+                  .pendingApprovals
+                  .isEmpty,
+              what: 'the Allow? to go from its row',
+            );
+            await world.made();
+
+            expect(
+              [
+                for (final gone in world.gones) [gone.data, gone.to],
+              ],
+              [
+                [
+                  (
+                    type: CallType.approval,
+                    chatId: agent.chatId,
+                    decisionId: null,
+                    approvalId: dialogId,
+                  ),
+                  [3, 5],
+                ],
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a working chat whose Claude shows its own dialog, which called, its push reaching the devices 3 and 5,',
       () {
         late CallWorld world;

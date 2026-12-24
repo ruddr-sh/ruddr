@@ -24,6 +24,7 @@ abstract class ApprovalRequest
     required this.summary,
     required this.requestedAt,
     this.forward,
+    this.askId,
   });
 
   factory ApprovalRequest({
@@ -34,6 +35,7 @@ abstract class ApprovalRequest
     required String summary,
     required DateTime requestedAt,
     String? forward,
+    String? askId,
   }) = _ApprovalRequestImpl;
 
   factory ApprovalRequest.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,11 +51,13 @@ abstract class ApprovalRequest
         jsonSerialization['requestedAt'],
       ),
       forward: jsonSerialization['forward'] as String?,
+      askId: jsonSerialization['askId'] as String?,
     );
   }
 
-  /// The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
-  /// dialog, which a new dialog changes.
+  /// What it's known by from its card's coming until it went: the hook's
+  /// request id, or `dialog:<agent>:<turn>` for one that came as the
+  /// agent's own dialog, which a new dialog changes.
   String id;
 
   String agentId;
@@ -72,6 +76,12 @@ abstract class ApprovalRequest
   /// member's.
   String? forward;
 
+  /// The hook's request that asks it now, for one that came as the agent's
+  /// own dialog, whose place its hook's late ask then took (S657): the ask
+  /// is the same permission, and goes on under [id]. Null for one that's
+  /// answered by its own id.
+  String? askId;
+
   /// Returns a shallow copy of this [ApprovalRequest]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -83,6 +93,7 @@ abstract class ApprovalRequest
     String? summary,
     DateTime? requestedAt,
     String? forward,
+    String? askId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -95,6 +106,7 @@ abstract class ApprovalRequest
       'summary': summary,
       'requestedAt': requestedAt.toJson(),
       if (forward != null) 'forward': forward,
+      if (askId != null) 'askId': askId,
     };
   }
 
@@ -129,6 +141,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
     required String summary,
     required DateTime requestedAt,
     String? forward,
+    String? askId,
   }) : super._(
          id: id,
          agentId: agentId,
@@ -137,6 +150,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
          summary: summary,
          requestedAt: requestedAt,
          forward: forward,
+         askId: askId,
        );
 
   /// Returns a shallow copy of this [ApprovalRequest]
@@ -151,6 +165,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
     String? summary,
     DateTime? requestedAt,
     Object? forward = _Undefined,
+    Object? askId = _Undefined,
   }) {
     return ApprovalRequest(
       id: id ?? this.id,
@@ -160,6 +175,7 @@ class _ApprovalRequestImpl extends ApprovalRequest {
       summary: summary ?? this.summary,
       requestedAt: requestedAt ?? this.requestedAt,
       forward: forward is String? ? forward : this.forward,
+      askId: askId is String? ? askId : this.askId,
     );
   }
 }

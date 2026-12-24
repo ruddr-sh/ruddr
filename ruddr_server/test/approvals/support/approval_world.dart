@@ -345,16 +345,50 @@ final class ApprovalWorld {
 
   /// Asks for Bash on [what] in [agentId] as the PermissionRequest hook
   /// does, and waits for its card in the fleet; then the wait a [block]
-  /// left its dialog in ends ([dialogWaitEnds]). Returns the request's id.
-  Future<String> ask(String agentId, {String what = 'ls -la'}) async {
-    final id = 'a${DateTime.now().microsecondsSinceEpoch}000';
-    terminals.label(agentId, {
-      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
-    });
-    await until(() => pendingIds(agentId).contains(id));
+  /// left its dialog in ends ([dialogWaitEnds]). Returns the request's id,
+  /// which its card is known by too, unless the dialog had its own already.
+  /// Its hook asked at [askedAt], now unless given.
+  Future<String> ask(
+    String agentId, {
+    String what = 'ls -la',
+    DateTime? askedAt,
+  }) async {
+    final id = putAsk(agentId, what: what, askedAt: askedAt);
+    await until(
+      () => pendingOf(
+        agentId,
+      ).any((approval) => (approval.askId ?? approval.id) == id),
+      what: 'the card of the ask $id',
+    );
     dialogWaitEnds();
     return id;
   }
+
+  /// Puts an ask for Bash on [what] in [agentId], as its hook does, waiting
+  /// for nothing: one its hook asked at [askedAt], now unless given. Returns
+  /// the request's id.
+  String putAsk(String agentId, {required String what, DateTime? askedAt}) {
+    final id = 'a${(askedAt ?? DateTime.now()).microsecondsSinceEpoch}000';
+    terminals.label(agentId, {
+      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
+    });
+    return id;
+  }
+
+  /// Puts an ask for Bash on [what] in [agentId] as [putAsk] does, its event
+  /// held back until [tellLabels]: only hc's own answers show it meanwhile.
+  String putAskUntold(String agentId, {required String what}) {
+    final id = 'a${DateTime.now().microsecondsSinceEpoch}000';
+    final record = terminals.records[agentId]!;
+    record['labels'] = {
+      ...record['labels']! as Map,
+      'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
+    };
+    return id;
+  }
+
+  /// hc tells [agentId]'s labels as they are now.
+  void tellLabels(String agentId) => terminals.label(agentId, const {});
 
   /// The hook taking each reply the server writes, as the real one does a
   /// poll later: the ack names it, and the ask and the reply go.
@@ -383,10 +417,12 @@ final class ApprovalWorld {
 
   /// The ids of the approvals the fleet shows for [agentId].
   List<String> pendingIds(String agentId) => [
-    for (final approval
-        in agents.agents[agentId]?.pendingApprovals ?? <ApprovalRequest>[])
-      approval.id,
+    for (final approval in pendingOf(agentId)) approval.id,
   ];
+
+  /// The approvals the fleet shows for [agentId].
+  List<ApprovalRequest> pendingOf(String agentId) =>
+      agents.agents[agentId]?.pendingApprovals ?? const [];
 
   /// [agentId]'s labels in hc that name the request [id].
   Map<String, String> labelsOf(String agentId, String id) => {

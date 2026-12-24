@@ -3,7 +3,9 @@ enum: ApprovalKind
 serialized: byName
 default: unknown
 values:
-  ### The PermissionRequest hook's `ruddr.ask.<id>` label.
+  ### The PermissionRequest hook's `ruddr.ask.<id>` label. One that came
+  ### late, as its agent's own dialog had its card, takes that dialog's
+  ### place, under its id (S657).
   - hook
   ### Claude's own dialog: hc reports it blocked on a permission with no
   ### ask pending; Allow presses Enter and Deny Esc.
