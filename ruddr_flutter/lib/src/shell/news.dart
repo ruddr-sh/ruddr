@@ -7,11 +7,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import 'calls.dart' show appInSightProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'team.dart';
-import 'window_frame.dart';
 
 // What's news that needs you (round 2 of design page 2, rlist): the list's
 // dot on a chat, its one dot (needs-you/p2 E, n19): what still waits shows
@@ -51,36 +51,11 @@ class ChatsOnScreen extends Notifier<List<ChatId>> {
   }
 }
 
-/// Whether you can see the app at all: its desktop window has the focus,
-/// or, with no window, as on the phone, the app is in front. Read from the
-/// window and the binding as they change, not from a build: a phone in the
-/// background builds nothing.
-final appInSightProvider = NotifierProvider<AppInSight, bool>(AppInSight.new);
-
-class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
-  @override
-  bool build() {
-    if (ref.watch(windowFrameProvider)?.focused case final focused?) {
-      void changed() => state = focused.value;
-      focused.addListener(changed);
-      ref.onDispose(() => focused.removeListener(changed));
-      return focused.value;
-    }
-    final binding = WidgetsBinding.instance..addObserver(this);
-    ref.onDispose(() => binding.removeObserver(this));
-    final now = binding.lifecycleState;
-    return now == null || now == AppLifecycleState.resumed;
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      this.state = state == AppLifecycleState.resumed;
-}
-
 /// The chat you see (round 2 of design page 2, rlist 4 and 5; A67b's
-/// review): the chat area's, only while its thread is on screen, in a
-/// window that has the focus or a phone in front, and neither covered, as
-/// by a decision or a page over it, nor under another screen.
+/// review): the chat area's, only while its thread is on screen, with you
+/// in front ([appInSightProvider]: a window that has the focus, with you at
+/// the PC, or a phone in front), and neither covered, as by a decision or a
+/// page over it, nor under another screen.
 final shownChatProvider = Provider<ChatId?>(
   (ref) => _shownOf(
     ref.watch(selectedChatProvider),
@@ -159,9 +134,9 @@ final chatSeenProvider = Provider<void>((ref) {
     }
   }
 
-  // What the server last heard you see. The window's focus and the phone's
-  // lifecycle are told at once, though no frame comes, as in the
-  // background, where what depends on them waits for one.
+  // What the server last heard you see. Whether you're in front is told at
+  // once, though no frame comes, as in the background, where what depends
+  // on it waits for one.
   ChatId? told;
   void tell({bool? inSight}) {
     final showing = _shownOf(
