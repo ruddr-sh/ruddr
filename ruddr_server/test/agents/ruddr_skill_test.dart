@@ -181,6 +181,19 @@ void main() {
         },
       );
 
+      test(
+        'then a routine whose runs need nothing said before starts fresh, but where a command was left running (S705).',
+        () {
+          expect(
+            skill,
+            contains(
+              '`ruddr routine set <name> --cron "0 10 * * 0" <<\'MD\'`, with `--fresh`\n'
+              '  when a run needs nothing said before; a command left running keeps the session.',
+            ),
+          );
+        },
+      );
+
       test('then the owner\'s answer is settled in that turn.', () {
         expect(
           skill,

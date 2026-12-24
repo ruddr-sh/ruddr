@@ -26,6 +26,7 @@ abstract class Routine
     this.runs,
     this.nextAt,
     required this.active,
+    this.startsFresh,
   });
 
   factory Routine({
@@ -36,6 +37,7 @@ abstract class Routine
     String? runs,
     DateTime? nextAt,
     required bool active,
+    bool? startsFresh,
   }) = _RoutineImpl;
 
   factory Routine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +51,9 @@ abstract class Routine
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['nextAt']),
       active: _isc.BoolJsonExtension.fromJson(jsonSerialization['active']),
+      startsFresh: jsonSerialization['startsFresh'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['startsFresh']),
     );
   }
 
@@ -80,6 +85,13 @@ abstract class Routine
   /// Whether it's on: its switch.
   bool active;
 
+  /// Whether each of its runs starts its chat fresh first, as its agent
+  /// set it with `--fresh` (S705): a run then reads its own instructions,
+  /// and not the whole conversation. A run goes on in the conversation where
+  /// a fresh start would end what its agent left running. Null for one whose
+  /// runs all do, and from a server before it.
+  bool? startsFresh;
+
   /// Returns a shallow copy of this [Routine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -91,6 +103,7 @@ abstract class Routine
     String? runs,
     DateTime? nextAt = const _isc.$UndefinedDateTime(),
     bool? active,
+    bool? startsFresh,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -103,6 +116,7 @@ abstract class Routine
       if (runs != null) 'runs': runs,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
+      if (startsFresh != null) 'startsFresh': startsFresh,
     };
   }
 
@@ -117,6 +131,7 @@ abstract class Routine
       if (runs != null) 'runs': runs,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
+      if (startsFresh != null) 'startsFresh': startsFresh,
     };
   }
 
@@ -137,6 +152,7 @@ class _RoutineImpl extends Routine {
     String? runs,
     DateTime? nextAt,
     required bool active,
+    bool? startsFresh,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -145,6 +161,7 @@ class _RoutineImpl extends Routine {
          runs: runs,
          nextAt: nextAt,
          active: active,
+         startsFresh: startsFresh,
        );
 
   /// Returns a shallow copy of this [Routine]
@@ -159,6 +176,7 @@ class _RoutineImpl extends Routine {
     Object? runs = _Undefined,
     DateTime? nextAt = const _isc.$UndefinedDateTime(),
     bool? active,
+    Object? startsFresh = _Undefined,
   }) {
     return Routine(
       id: id is int? ? id : this.id,
@@ -168,6 +186,7 @@ class _RoutineImpl extends Routine {
       runs: runs is String? ? runs : this.runs,
       nextAt: nextAt is _isc.UndefinedSentinel ? this.nextAt : nextAt,
       active: active ?? this.active,
+      startsFresh: startsFresh is bool? ? startsFresh : this.startsFresh,
     );
   }
 }

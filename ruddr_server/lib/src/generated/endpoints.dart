@@ -8107,6 +8107,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'startsFresh': _is.ParameterDescription(
+              name: 'startsFresh',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8119,6 +8124,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['cron'],
                     params['instructions'],
+                    startsFresh: params['startsFresh'],
                   ),
         ),
         'list': _is.MethodConnector(

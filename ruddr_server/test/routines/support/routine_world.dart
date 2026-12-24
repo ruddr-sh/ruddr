@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -8,7 +10,14 @@ import 'package:test/test.dart' show addTearDown;
 
 import '../../agents/support/fake_terminals.dart';
 import '../../chats/support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudeBackgroundCall,
+        claudePrompt,
+        claudeReply,
+        claudeTaskNotice,
+        claudeTaskStarted,
+        claudeTurnEnd,
+        claudeWakeSet;
 import '../../chats/support/pause_world.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
@@ -166,6 +175,19 @@ final class RoutineWorld {
     return chat.as(agent.id);
   }
 
+  /// [chat] once it started fresh (S705): its agent in another terminal
+  /// than [chat]'s, reporting [session], a new one with nothing said in it,
+  /// at rest.
+  Future<RoutineChat> fresh(RoutineChat chat, String session) async {
+    final path = '${(await scratchFolder()).path}/$session.jsonl';
+    await writeLines(path, []);
+    return back(chat.on(session, path));
+  }
+
+  /// How many times [chat] started fresh, by the lines in its thread.
+  int freshesOf(RoutineChat chat) =>
+      chats.agents.freshLinesOf(chat.chatId).length;
+
   /// The runs typed into [agentId], in order, as its agent reads each.
   List<({String name, String instructions, DateTime? dueAt})> runsInto(
     String agentId,
@@ -204,6 +226,62 @@ final class RoutineWorld {
       claudeTurnEnd('ended-$id', at),
     ]);
     await chats.status(chat.agentId, 'idle');
+  }
+
+  /// [chat]'s agent runs [command] in the background as task [id], says so
+  /// and ends its turn, the command running on past it. Waits for its
+  /// record to read that.
+  Future<void> leavesRunning(
+    RoutineChat chat,
+    String id, {
+    required String command,
+  }) async {
+    final at = DateTime.now().toUtc();
+    await works(chat, 'Run $command.');
+    await appendLines(chat.path, [
+      claudeBackgroundCall(id, command, at),
+      claudeTaskStarted(id, at),
+    ]);
+    await rests(chat, 'It runs.');
+    await chats.agents.until(
+      chat.chatId,
+      (record) => record.settled && (record.liveTerminal?.holdsLaunch ?? false),
+      timeout: const Duration(seconds: 30),
+    );
+  }
+
+  /// [chat]'s agent set a wake of its own with ScheduleWakeup, its call
+  /// [id]. Waits for its record to read that.
+  Future<void> setsWake(RoutineChat chat, String id) async {
+    final at = DateTime.now().toUtc();
+    await appendLines(chat.path, [claudeWakeSet(id, at, at)]);
+    await chats.agents.until(
+      chat.chatId,
+      (record) => record.liveTerminal?.wakes.isNotEmpty ?? false,
+      timeout: const Duration(seconds: 30),
+    );
+  }
+
+  /// Writes [lines] in [chat]'s transcript as its agent's kit recorded
+  /// them, each dated now.
+  Future<void> recordedLines(RoutineChat chat, List<String> lines) {
+    final at = DateTime.now().toUtc().toIso8601String();
+    return appendLines(chat.path, [
+      for (final line in lines)
+        jsonEncode({
+          ...jsonDecode(line) as Map<String, Object?>,
+          'timestamp': at,
+        }),
+    ]);
+  }
+
+  /// [chat]'s command [id] ends ([leavesRunning]): its notice begins a turn
+  /// of its agent's, which says so and ends it.
+  Future<void> commandEnds(RoutineChat chat, String id) async {
+    final at = DateTime.now().toUtc();
+    await chats.status(chat.agentId, 'working');
+    await appendLines(chat.path, [claudeTaskNotice(id, 'It completed', at)]);
+    await rests(chat, 'It is done.');
   }
 
   /// [chat]'s agent takes the last thing typed into it, says [text] and
@@ -268,6 +346,15 @@ final class RoutineChat {
 
   /// It as [agentId] came back for it.
   RoutineChat as(String agentId) => RoutineChat(
+    chatId: chatId,
+    agentId: agentId,
+    token: token,
+    session: session,
+    path: path,
+  );
+
+  /// It on [session], whose transcript is at [path].
+  RoutineChat on(String session, String path) => RoutineChat(
     chatId: chatId,
     agentId: agentId,
     token: token,

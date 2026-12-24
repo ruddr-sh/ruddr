@@ -1286,8 +1286,11 @@ abstract final class _Rules {
         stops: live.address,
       );
       // Owed until its new agent is in: a launch hc refuses leaves it
-      // paused, and its resume starts it fresh then (S125).
-      s.cause = const Cause(Asker.server, 'its role starts fresh');
+      // paused, and its resume starts it fresh then (S125). One that goes
+      // as it's asked keeps its own words, its routine's (S705) among them.
+      if (s.move is! StartFresh) {
+        s.cause = const Cause(Asker.server, 'its role starts fresh');
+      }
       s.effect(EndTerminal(live.address));
     } else if (choices.role == null &&
         choices.relaunch != null &&

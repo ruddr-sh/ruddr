@@ -27,8 +27,10 @@ abstract class Routine
     this.runs,
     this.nextAt,
     required this.active,
+    this.startsFresh,
     this.cron,
     this.dueAt,
+    this.startedFresh,
     this.deletedAt,
   });
 
@@ -40,8 +42,10 @@ abstract class Routine
     String? runs,
     DateTime? nextAt,
     required bool active,
+    bool? startsFresh,
     String? cron,
     DateTime? dueAt,
+    bool? startedFresh,
     DateTime? deletedAt,
   }) = _RoutineImpl;
 
@@ -56,10 +60,16 @@ abstract class Routine
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['nextAt']),
       active: _is.BoolJsonExtension.fromJson(jsonSerialization['active']),
+      startsFresh: jsonSerialization['startsFresh'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['startsFresh']),
       cron: jsonSerialization['cron'] as String?,
       dueAt: jsonSerialization['dueAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['dueAt']),
+      startedFresh: jsonSerialization['startedFresh'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['startedFresh']),
       deletedAt: jsonSerialization['deletedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['deletedAt']),
@@ -96,6 +106,13 @@ abstract class Routine
   /// Whether it's on: its switch.
   bool active;
 
+  /// Whether each of its runs starts its chat fresh first, as its agent
+  /// set it with `--fresh` (S705): a run then reads its own instructions,
+  /// and not the whole conversation. A run goes on in the conversation where
+  /// a fresh start would end what its agent left running. Null for one whose
+  /// runs all do, and from a server before it.
+  bool? startsFresh;
+
   /// Its five cron fields, as its agent wrote them, read on the PC's
   /// clock.
   String? cron;
@@ -104,6 +121,10 @@ abstract class Routine
   /// UTC: its run is owed, once, however many came meanwhile. Null for
   /// none.
   DateTime? dueAt;
+
+  /// Whether its chat started fresh for the run it owes, which goes in
+  /// next; null for none, and with no run owed.
+  bool? startedFresh;
 
   /// When it was deleted, kept a while for Undo; null for one that
   /// stands.
@@ -123,8 +144,10 @@ abstract class Routine
     String? runs,
     DateTime? nextAt = const _is.$UndefinedDateTime(),
     bool? active,
+    bool? startsFresh,
     String? cron,
     DateTime? dueAt = const _is.$UndefinedDateTime(),
+    bool? startedFresh,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   });
   @override
@@ -138,8 +161,10 @@ abstract class Routine
       if (runs != null) 'runs': runs,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
+      if (startsFresh != null) 'startsFresh': startsFresh,
       if (cron != null) 'cron': cron,
       if (dueAt != null) 'dueAt': dueAt?.toJson(),
+      if (startedFresh != null) 'startedFresh': startedFresh,
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
   }
@@ -155,6 +180,7 @@ abstract class Routine
       if (runs != null) 'runs': runs,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
+      if (startsFresh != null) 'startsFresh': startsFresh,
     };
   }
 
@@ -197,8 +223,10 @@ class _RoutineImpl extends Routine {
     String? runs,
     DateTime? nextAt,
     required bool active,
+    bool? startsFresh,
     String? cron,
     DateTime? dueAt,
+    bool? startedFresh,
     DateTime? deletedAt,
   }) : super._(
          id: id,
@@ -208,8 +236,10 @@ class _RoutineImpl extends Routine {
          runs: runs,
          nextAt: nextAt,
          active: active,
+         startsFresh: startsFresh,
          cron: cron,
          dueAt: dueAt,
+         startedFresh: startedFresh,
          deletedAt: deletedAt,
        );
 
@@ -225,8 +255,10 @@ class _RoutineImpl extends Routine {
     Object? runs = _Undefined,
     DateTime? nextAt = const _is.$UndefinedDateTime(),
     bool? active,
+    Object? startsFresh = _Undefined,
     Object? cron = _Undefined,
     DateTime? dueAt = const _is.$UndefinedDateTime(),
+    Object? startedFresh = _Undefined,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   }) {
     return Routine(
@@ -237,8 +269,10 @@ class _RoutineImpl extends Routine {
       runs: runs is String? ? runs : this.runs,
       nextAt: nextAt is _is.UndefinedSentinel ? this.nextAt : nextAt,
       active: active ?? this.active,
+      startsFresh: startsFresh is bool? ? startsFresh : this.startsFresh,
       cron: cron is String? ? cron : this.cron,
       dueAt: dueAt is _is.UndefinedSentinel ? this.dueAt : dueAt,
+      startedFresh: startedFresh is bool? ? startedFresh : this.startedFresh,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
           : deletedAt,
@@ -275,6 +309,11 @@ class RoutineUpdateTable extends _is.UpdateTable<RoutineTable> {
     value,
   );
 
+  _is.ColumnValue<bool, bool> startsFresh(bool? value) => _is.ColumnValue(
+    table.startsFresh,
+    value,
+  );
+
   _is.ColumnValue<String, String> cron(String? value) => _is.ColumnValue(
     table.cron,
     value,
@@ -282,6 +321,11 @@ class RoutineUpdateTable extends _is.UpdateTable<RoutineTable> {
 
   _is.ColumnValue<DateTime, DateTime> dueAt(DateTime? value) => _is.ColumnValue(
     table.dueAt,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> startedFresh(bool? value) => _is.ColumnValue(
+    table.startedFresh,
     value,
   );
 
@@ -315,12 +359,20 @@ class RoutineTable extends _is.Table<int?> {
       'active',
       this,
     );
+    startsFresh = _is.ColumnBool(
+      'startsFresh',
+      this,
+    );
     cron = _is.ColumnString(
       'cron',
       this,
     );
     dueAt = _is.ColumnDateTime(
       'dueAt',
+      this,
+    );
+    startedFresh = _is.ColumnBool(
+      'startedFresh',
       this,
     );
     deletedAt = _is.ColumnDateTime(
@@ -349,6 +401,13 @@ class RoutineTable extends _is.Table<int?> {
   /// Whether it's on: its switch.
   late final _is.ColumnBool active;
 
+  /// Whether each of its runs starts its chat fresh first, as its agent
+  /// set it with `--fresh` (S705): a run then reads its own instructions,
+  /// and not the whole conversation. A run goes on in the conversation where
+  /// a fresh start would end what its agent left running. Null for one whose
+  /// runs all do, and from a server before it.
+  late final _is.ColumnBool startsFresh;
+
   /// Its five cron fields, as its agent wrote them, read on the PC's
   /// clock.
   late final _is.ColumnString cron;
@@ -357,6 +416,10 @@ class RoutineTable extends _is.Table<int?> {
   /// UTC: its run is owed, once, however many came meanwhile. Null for
   /// none.
   late final _is.ColumnDateTime dueAt;
+
+  /// Whether its chat started fresh for the run it owes, which goes in
+  /// next; null for none, and with no run owed.
+  late final _is.ColumnBool startedFresh;
 
   /// When it was deleted, kept a while for Undo; null for one that
   /// stands.
@@ -370,8 +433,10 @@ class RoutineTable extends _is.Table<int?> {
     instructions,
     nextAt,
     active,
+    startsFresh,
     cron,
     dueAt,
+    startedFresh,
     deletedAt,
   ];
 }

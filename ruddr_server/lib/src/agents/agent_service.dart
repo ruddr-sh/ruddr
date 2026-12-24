@@ -9104,6 +9104,37 @@ final class AgentService {
   /// Throws what [startFresh] throws, its new agent's launch's failure
   /// among it.
   Future<bool> startFreshByRole(int chatId) async {
+    final asked = await _askFresh(chatId, const m.StartFresh(byRole: true));
+    if (asked is! m.Moved || asked.record.openMove?.kind != m.MoveKind.fresh) {
+      return false;
+    }
+    _log('starting chat $chatId fresh at its rest, as its role says');
+    await _untilBack(chatId);
+    return true;
+  }
+
+  /// [chatId]'s agent started fresh for a run of its routine (S705;
+  /// routines.md, *A run*), by its role's own path ([startFreshByRole]):
+  /// its line in the thread, and no session kept for [undoFresh]. Returns
+  /// whether its record takes it, waiting for no launch: one hc refuses
+  /// stays owed, and its next resume starts it fresh. Not when its agent is
+  /// at work, something waits for it, or a command it left running goes on
+  /// ([m.AgentRecord.restsForLaunch]): nothing is owed then, and nothing
+  /// changes.
+  ///
+  /// Throws [AgentException] as [startFreshByRole] does before its launch.
+  Future<bool> startFreshForRoutine(int chatId) async {
+    const move = m.StartFresh.forRoutine();
+    if (refusalOf(chatId, move) != null) return false;
+    if (await _askFresh(chatId, move) is! m.Moved) return false;
+    _log('starting chat $chatId fresh at its rest, for its routine\'s run');
+    return true;
+  }
+
+  /// Asks chat [chatId]'s record for [move], a Start fresh that isn't
+  /// yours. It keeps no session to go back to: that's how it's told from
+  /// yours, across a restart too ([_freshNow]).
+  Future<m.Asked> _askFresh(int chatId, m.StartFresh move) async {
     await _readBoth();
     if (!_chats.containsKey(chatId)) {
       throw AgentException(
@@ -9112,21 +9143,13 @@ final class AgentService {
       );
     }
     _checkSessionFor(chatId);
-    // A role's keeps no session to go back to: that's how it's told from
-    // yours, across a restart too ([_freshNow]).
     await _writeRow(
       chatId,
       (chat) => chat.copyWith(freshFrom: null, freshName: null),
       (t) => [t.freshFrom, t.freshName],
     );
     _freshForSkills.remove(chatId);
-    final asked = await _moves.ask(chatId, const m.StartFresh(byRole: true));
-    if (asked is! m.Moved || asked.record.openMove?.kind != m.MoveKind.fresh) {
-      return false;
-    }
-    _log('starting chat $chatId fresh at its rest, as its role says');
-    await _untilBack(chatId);
-    return true;
+    return _moves.ask(chatId, move);
   }
 
   /// Refuses a Start fresh of [chatId] while its live agent runs on no
@@ -9346,9 +9369,10 @@ final class AgentService {
   /// Records [chatId]'s Start fresh, its agent in, and tells its watchers
   /// of it (S101), its line in its own chat alone: its coordinator's shows
   /// the call that started it, if any (S178). One its role started (S125),
-  /// which kept no session to go back to, is kept told as it's recorded:
-  /// its coordinator, whose team's role says so, is owed no line of it,
-  /// after a restart too. A failed write is logged, and no line shows.
+  /// or its routine (S705), which kept no session to go back to, is kept
+  /// told as it's recorded: its coordinator, whose team's role says so, is
+  /// owed no line of it, after a restart too. A failed write is logged, and
+  /// no line shows.
   Future<void> _freshNow(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
@@ -11951,14 +11975,14 @@ final class AgentService {
   /// that drops its interruption, as it's stored and before its effects
   /// run (S244; rule 1): any pause, paused, or archived for an archive's;
   /// Archive; your Start fresh, fresh; Stop, ended: the run that goes on
-  /// as it's asked, by its id. The role's Start fresh waits for a rest,
-  /// which its interruption's drop ends it at.
+  /// as it's asked, by its id. The role's Start fresh, and a routine's,
+  /// waits for a rest, which its interruption's drop ends it at.
   void _moveEndsRun(int chatId, m.AgentMove move) {
     final why = switch (move) {
       m.Pause(why: m.PauseCause.archive) ||
       m.Archive() => LostConnectionEnd.archived,
       m.Pause() => LostConnectionEnd.paused,
-      m.StartFresh(byRole: false) => LostConnectionEnd.fresh,
+      m.StartFresh(byRole: false, forRoutine: false) => LostConnectionEnd.fresh,
       m.Stop() => LostConnectionEnd.ended,
       _ => null,
     };

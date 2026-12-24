@@ -9,7 +9,7 @@ final class RoutineCommand extends RuddrFamily {
       'set',
       ArgumentShape(
         positional: const ['name'],
-        options: const {'cron': CliOption.value},
+        options: const {'cron': CliOption.value, 'fresh': CliOption.flag},
         text: true,
         validate: (raw, args) => requireArguments(args.value('cron') != null),
       ),
@@ -18,6 +18,7 @@ final class RoutineCommand extends RuddrFamily {
         args[0],
         args.value('cron')!,
         await context.textOf(args),
+        startsFresh: args.flag('fresh'),
       ),
     );
     action(

@@ -22,6 +22,12 @@ fields:
   nextAt: DateTime?
   ### Whether it's on: its switch.
   active: bool
+  ### Whether each of its runs starts its chat fresh first, as its agent
+  ### set it with `--fresh` (S705): a run then reads its own instructions,
+  ### and not the whole conversation. A run goes on in the conversation where
+  ### a fresh start would end what its agent left running. Null for one whose
+  ### runs all do, and from a server before it.
+  startsFresh: bool?
   ### Its five cron fields, as its agent wrote them, read on the PC's
   ### clock.
   cron: String?, scope=serverOnly
@@ -29,6 +35,9 @@ fields:
   ### UTC: its run is owed, once, however many came meanwhile. Null for
   ### none.
   dueAt: DateTime?, scope=serverOnly
+  ### Whether its chat started fresh for the run it owes, which goes in
+  ### next; null for none, and with no run owed.
+  startedFresh: bool?, scope=serverOnly
   ### When it was deleted, kept a while for Undo; null for one that
   ### stands.
   deletedAt: DateTime?, scope=serverOnly

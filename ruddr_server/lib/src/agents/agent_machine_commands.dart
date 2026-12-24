@@ -1206,7 +1206,17 @@ abstract final class _Commands {
   }
 
   static Refused? _startFresh(_Step s, StartFresh move) {
-    if (!move.byRole) return _fresh(s, MoveKind.fresh);
+    if (move.forRoutine) {
+      if (!s.record.restsForLaunch ||
+          s.record.handsOver ||
+          s.world.projectHeld) {
+        return const Refused(
+          'at work, or what it left running goes on: none starts it fresh',
+        );
+      }
+    } else if (!move.byRole) {
+      return _fresh(s, MoveKind.fresh);
+    }
     if (s.stand is Ended) {
       return const Refused('a role is for a chat that runs or is paused');
     }

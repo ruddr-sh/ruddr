@@ -61,7 +61,7 @@ String restartLine({
       '${today ? '' : ' on ${at.day} ${_months[at.month - 1]}'}';
   final ended = [
     if (turn) 'your turn',
-    if (commands.isNotEmpty) _commandsWords(commands),
+    if (commands.isNotEmpty) commandsWords(commands),
   ].join(' and ');
   final asks = switch ((commands.isNotEmpty, turn)) {
     (true, true) =>
@@ -79,16 +79,21 @@ String restartLine({
 }
 
 /// The [commands] an agent had left running, by their names, the first
-/// three and how many more: "the 2 commands you had running, `a` and `b`".
-String _commandsWords(List<String> commands) {
+/// three and how many more: "the 2 commands you had running, `a` and `b`",
+/// or as [running] says it of ones that still do. One nothing names is
+/// empty.
+String commandsWords(
+  List<String> commands, {
+  String running = 'you had running',
+}) {
   final names = [
     for (final it in commands)
       if (it.isNotEmpty) '`$it`',
   ].take(3).toList();
   final more = commands.length - names.length;
   final had = commands.length == 1
-      ? 'the command you had running'
-      : 'the ${commands.length} commands you had running';
+      ? 'the command $running'
+      : 'the ${commands.length} commands $running';
   if (names.isEmpty) return had;
   if (more > 0) return '$had, ${names.join(', ')} and $more more';
   if (names.length == 1) return '$had, ${names.single}';
