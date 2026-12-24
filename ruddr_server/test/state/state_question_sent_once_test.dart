@@ -4,7 +4,6 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
@@ -261,15 +260,11 @@ void main() {
             markdown: 'Running checks',
           );
           await world.chats.report(coordinator.agent.id, 'working');
-          final core = world.chats.core;
-          final answer = core.onCall;
           var dropped = false;
-          core.onCall = (method, params) {
-            final result = answer(method, params);
-            if (method != 'terminal.send' || dropped) return result;
+          world.chats.terminals.answeringSend = (_, _) {
+            if (dropped) return;
             dropped = true;
-            core.subscribers.single.drop();
-            return FakeHcCore.noReply;
+            world.chats.core.subscribers.single.drop();
           };
         });
 

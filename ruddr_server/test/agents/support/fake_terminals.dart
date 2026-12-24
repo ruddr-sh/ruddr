@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart' show HcFrame, HcFrameKind;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
@@ -14,7 +15,9 @@ import '../../hc/support/fake_core.dart';
 final class FakeTerminals {
   FakeTerminals(this.core, {this.outside, DateTime Function()? now})
     : _now = now ?? DateTime.now {
-    core.onCall = _onCall;
+    core
+      ..onCall = _onCall
+      ..onTyped = _onTyped;
   }
 
   final FakeHcCore core;
@@ -54,6 +57,33 @@ final class FakeTerminals {
   /// The stream channel a sizing `terminal.attach` answers with (S228),
   /// beside a watching one's.
   static const sizingChannel = 8;
+
+  /// The stream channels typists attach on (S661), each its own from here
+  /// on, by the terminal each types into.
+  final _typists = <int, String>{};
+  var _nextTypist = 100;
+
+  /// What a typist types, in order, as its terminal and `paste <words>`,
+  /// the paste's marks aside, or `enter`: `t1 paste Fix it.`.
+  final typed = <String>[];
+
+  /// The words in each terminal's box, pasted and not entered, by terminal.
+  final box = <String, String>{};
+
+  /// The text each terminal's last send that only an idle one takes was
+  /// asked to type, as hc refused it at work: what its typist pastes next.
+  final _asked = <String, String>{};
+
+  /// Whether it takes a typist's words, as hc does from 0.1.18 on.
+  bool takesTypists = true;
+
+  /// Runs as a typist attaches, before it types a word, with its terminal: a
+  /// permission its agent asks for then.
+  void Function(String terminal)? onTypist;
+
+  /// Runs as a typist's paste is in its terminal's box, its Enter to come,
+  /// with the terminal and the words: a permission its agent asks for then.
+  void Function(String terminal, String words)? onPaste;
 
   /// The locks the Codex and Grok agents hold, by terminal.
   final _locks = <String, ({String path, RandomAccessFile file})>{};
@@ -375,6 +405,39 @@ final class FakeTerminals {
     };
   }
 
+  /// Takes what a typist typed on [channel], as hc hands it to the program:
+  /// words into its terminal's box, or the Enter that sends what's there,
+  /// told as `terminal.send` tells what it typed. An Enter on an empty box
+  /// is one pressed alone, told as `terminal.keys` tells it, among the
+  /// core's calls too, so a test reads what the server pressed in one place.
+  FutureOr<void> _onTyped(int channel, List<int> bytes) {
+    final terminal = _typists[channel]!;
+    if (bytes case [0x0d]) {
+      typed.add('$terminal enter');
+      final words = box.remove(terminal);
+      if (words == null) {
+        core.calls.add((
+          'terminal.keys',
+          {
+            'terminal': terminal,
+            'keys': const ['enter'],
+          },
+        ));
+        pressed.add('$terminal enter');
+        return onKeys?.call(terminal, const ['enter']);
+      }
+      onSend?.call();
+      return answeringSend?.call(terminal, _asked.remove(terminal) ?? words);
+    }
+    final words = utf8
+        .decode(bytes)
+        .replaceAll('\x1b[200~', '')
+        .replaceAll('\x1b[201~', '');
+    typed.add('$terminal paste $words');
+    box[terminal] = '${box[terminal] ?? ''}$words';
+    onPaste?.call(terminal, words);
+  }
+
   Object? _onCall(String method, Map<String, Object?> params) {
     final terminal = params['terminal'] as String?;
     switch (method) {
@@ -389,6 +452,7 @@ final class FakeTerminals {
             address,
             labels: (params['labels'] as Map).cast<String, String>(),
           ),
+          'name': params['name'],
           'argv': params['argv'],
           'cwd': params['cwd'],
           'created_ms': (createdAt ?? _now()).millisecondsSinceEpoch,
@@ -406,6 +470,17 @@ final class FakeTerminals {
       case 'terminal.send':
         if (refuseSend != null) {
           throw FakeHcError(refuseSend!, 'refused: $refuseSend');
+        }
+        if (params['if'] case final String wanted) {
+          final state =
+              (records[terminal]?['status'] as Map?)?['state'] as String?;
+          if (state != wanted) {
+            _asked[terminal!] = params['text'] as String;
+            throw FakeHcError(
+              state == 'blocked' ? 'blocked' : 'status_mismatch',
+              '$terminal is $state, not $wanted',
+            );
+          }
         }
         onSend?.call();
         final sent = _asSent(terminal!);
@@ -446,6 +521,26 @@ final class FakeTerminals {
         if (record == null) throw FakeHcError('not_found', 'no $terminal');
         if (record['state'] != 'live') {
           throw FakeHcError('finished', '$terminal has finished');
+        }
+        if (params['resumed'] == true) {
+          if (!takesTypists) return {'channel': _nextTypist++};
+          final channel = _nextTypist++;
+          _typists[channel] = terminal!;
+          onTypist?.call(terminal);
+          return FakeHcReply(
+            {
+              'channel': channel,
+              'terminal': record,
+              'automatic_input': true,
+            },
+            after: [
+              HcFrame(
+                channel,
+                HcFrameKind.data,
+                utf8.encode('\x18\x1b[?2004h\x1b[?9001l'),
+              ),
+            ],
+          );
         }
         return {
           'channel': params['observe'] == false ? sizingChannel : attachChannel,

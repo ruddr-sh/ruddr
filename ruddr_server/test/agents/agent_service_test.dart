@@ -286,23 +286,19 @@ void main() {
 
           test(
             'when a message is sent without interrupt, '
-            'then it goes straight to hc while the agent still works.',
+            'then it goes straight in, its Enter after its words, while the agent still works (S661).',
             () async {
               await agents.send(agent.id, 'Also check the docs');
               final sentWhile = agents.agents[agent.id]!.status?.state;
-              final calls = core.calls
-                  .where(
-                    (call) =>
-                        call.$1 == 'terminal.send' ||
-                        call.$1 == 'terminal.interrupt',
-                  )
-                  .toList();
 
-              expect(calls.map((call) => call.$1), ['terminal.send']);
-              expect(calls.single.$2, {
-                'terminal': agent.id,
-                'text': 'Also check the docs',
-              });
+              expect(terminals.typed, [
+                '${agent.id} paste Also check the docs',
+                '${agent.id} enter',
+              ]);
+              expect(
+                core.calls.map((call) => call.$1),
+                isNot(contains('terminal.interrupt')),
+              );
               expect(sentWhile, AgentState.working);
             },
           );

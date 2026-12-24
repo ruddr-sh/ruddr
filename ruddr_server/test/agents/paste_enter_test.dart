@@ -67,6 +67,8 @@ void main() {
             var reads = 0;
             terminals.answeringSend = (terminal, text) {
               if (text.startsWith('Look')) {
+                // The server's looks before its Enter aren't among the two.
+                reads = 0;
                 terminals.screens[terminal] = pastingScreen(
                   'Press up to edit queued messages',
                 );
@@ -305,7 +307,7 @@ void main() {
       );
 
       group(
-        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core answers no read of its screen, with a hold of half a second,',
+        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core answers no read of its screen from "Look"\'s Enter until the next words are typed, with a hold of half a second,',
         () {
           late PullWorld world;
           late Completer<void> reading;
@@ -325,9 +327,18 @@ void main() {
               if (!answer.isCompleted) answer.complete();
             });
             world.showBox('[Image #1]Look');
+            var silent = false;
+            world.chats.terminals
+              ..answeringSend = (terminal, text) {
+                if (text.startsWith('Look')) silent = true;
+              }
+              ..onPaste = (terminal, text) {
+                silent = false;
+              };
             final answers = world.chats.core.onCall;
             world.chats.core.onCall = (method, params) {
-              if (method == 'terminal.read' &&
+              if (silent &&
+                  method == 'terminal.read' &&
                   params['terminal'] == world.agent.id) {
                 if (!reading.isCompleted) reading.complete();
                 return answer.future.then((_) => answers(method, params));

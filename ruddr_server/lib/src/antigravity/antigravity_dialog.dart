@@ -1,3 +1,5 @@
+import '../agents/ruled_box.dart';
+
 /// How Ruddr answers Antigravity's own Allow? dialog (S259;
 /// other-agents/p12 A), by the options its screen shows, each by its
 /// number, which chooses it alone (S259's probe): a command's, "1. Yes, run
@@ -26,10 +28,16 @@ final class AntigravityDialog {
   }
 
   /// The last list of numbered options on [screen], in order: the lines
-  /// that number them, from 1, with nothing but blank lines between.
+  /// that number them, from 1, with nothing but blank lines between. Its
+  /// dialog takes its input box's place, so a list in the box or above it is
+  /// words, yours or its own, and no dialog's (S661).
   static List<(String, String)> _optionsOn(String screen) {
     final lines = screen.split('\n');
-    for (var end = lines.length - 1; end >= 0; end--) {
+    final from = switch (ruledBoxIn(lines, pointer: '>')) {
+      final box? => box.end,
+      null => 0,
+    };
+    for (var end = lines.length - 1; end >= from; end--) {
       if (_option.firstMatch(lines[end]) == null) continue;
       final options = <(String, String)>[];
       for (var i = end; i >= 0; i--) {

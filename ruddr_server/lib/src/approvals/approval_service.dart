@@ -386,7 +386,7 @@ final class ApprovalService {
           if (words.isEmpty) {
             await gateway.keys(address, const ['enter']);
           } else {
-            await gateway.send(address, program.typable(words));
+            await agents.typeAnswer(address, words);
           }
         case _:
           _log(

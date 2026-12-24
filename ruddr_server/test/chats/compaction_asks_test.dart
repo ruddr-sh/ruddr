@@ -110,19 +110,13 @@ void main() {
     /// Has hc type the first `/compact` into [agent], then drop its
     /// connection with no answer, as a lost answer (mechanics only).
     void losesFirstCompactAnswer(CompactionWorld world, AgentView agent) {
-      final answer = world.core.onCall;
       var lost = false;
-      world.core.onCall = (method, params) {
-        if (method == 'terminal.send' &&
-            params['terminal'] == agent.id &&
-            '${params['text']}'.startsWith('/compact') &&
-            !lost) {
-          lost = true;
-          answer(method, params);
-          world.core.subscribers.single.drop();
-          return FakeHcCore.noReply;
+      world.terminals.answeringSend = (terminal, text) {
+        if (lost || terminal != agent.id || !text.startsWith('/compact')) {
+          return;
         }
-        return answer(method, params);
+        lost = true;
+        world.core.subscribers.single.drop();
       };
     }
 

@@ -72,6 +72,7 @@ import 'send_once.dart';
 import 'server_hc.dart';
 import 'shortcut_lists.dart';
 import 'terminal_leftovers.dart';
+import 'words_in.dart';
 
 /// An item that only the live tail brings, for the watchers of [chatId]
 /// (SPEC §12.3): an information line, its id starting with `live:`, as a
@@ -158,6 +159,17 @@ final class AgentService {
   }
 
   final HcGateway gateway;
+
+  /// How everything the server types into an agent goes in (S661).
+  late final _wordsIn = WordsIn(
+    gateway,
+    asksOn: (agentId, screen) => switch (_views[agentId]?.kind) {
+      final kind? =>
+        programOf(kind)?.dialogAnswer(allow: true, screen: screen) != null,
+      null => false,
+    },
+    log: _log,
+  );
 
   /// The hook scripts' folder, an absolute path (SPEC §8.4).
   final String hooksDirectory;
@@ -2591,6 +2603,9 @@ final class AgentService {
   Future<void> _close() async {
     _closed = true;
     if (!_stopping.isCompleted) _stopping.complete();
+    // What waits in an agent's box for a permission stays there, for the
+    // next start to press its Enter (S661).
+    _wordsIn.close();
     // A send the stop breaks off stays saved, for the next start (S307).
     sendOnce.stop();
     // What else runs terminals in hc ends meanwhile, before its connection
@@ -3217,12 +3232,19 @@ final class AgentService {
     // (L103, S335): what comes after it waits for it.
     if (going != null) {
       final end = _goIn(agentId, going, typed, calling: calling.future);
-      _pastes[agentId] = end;
-      unawaited(
-        end.whenComplete(() {
-          if (identical(_pastes[agentId], end)) _pastes.remove(agentId);
-        }),
-      );
+      void holds(Future<void> until) {
+        _pastes[agentId] = until;
+        unawaited(
+          end.whenComplete(() {
+            if (identical(_pastes[agentId], until)) _pastes.remove(agentId);
+          }),
+        );
+      }
+
+      // While it waits in its box it holds nothing (S661): what comes after
+      // is refused there ([WordsIn.behind]), never left waiting with it.
+      going.onEntering = () => holds(end);
+      holds(Future.any([end, going.inBox]));
     }
     // Its record hears what came of it (S168): the lane's answer to its
     // ask, or, with none, a turn that came another way, from its hand-off
@@ -3349,6 +3371,15 @@ final class AgentService {
       final watch = Stopwatch()..start();
       Stopwatch? pressed;
       while (!going.isIn && !_closed) {
+        // In its box, its first Enter to come once its agent's question is
+        // answered (S661): its hold counts from there, whatever was read.
+        if (going.entering case final entering?) {
+          going.enters();
+          await Future.any([entering, going.inTranscript, refusal.future]);
+          held = null;
+          watch.reset();
+          continue;
+        }
         final left = pasteHold - watch.elapsed;
         if (left <= Duration.zero) break;
         await Future.any([
@@ -3380,21 +3411,32 @@ final class AgentService {
           continue;
         }
         if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
-        if (last == null || !await _enterLost(agentId, last, within: rest())) {
-          continue;
-        }
-        if (going.isIn || _closed) continue;
-        if (rest() <= Duration.zero) break;
-        held = null;
-        enter = null;
-        _log('pressing Enter again for chat $chatId\'s message in its box');
+        if (last == null) continue;
+        // The look that proves it lost is the one before its Enter (S661).
+        final HcSendResult? again;
         try {
-          enter = EnterPressed.alone(
-            await gateway.keys(agentId, const ['enter']).timeout(rest()),
-          );
+          again = await _wordsIn
+              .enterIf(
+                agentId,
+                // Never once this gave up on it, as it may come late.
+                (now) =>
+                    !going.isIn &&
+                    !_closed &&
+                    rest() > Duration.zero &&
+                    last.lost(now),
+              )
+              .timeout(rest());
         } on Object catch (error) {
           _log('could not press Enter again in $agentId: $error');
+          held = null;
+          enter = null;
+          pressed = Stopwatch()..start();
+          continue;
         }
+        if (again == null) continue;
+        held = null;
+        _log('pressed Enter again for chat $chatId\'s message in its box');
+        enter = EnterPressed.typed(again);
         // Timed from hc's answer, once it pressed it, refused it or ran out
         // of time, never from the call: a press that reached hc late would
         // bring the next one nearer (L426).
@@ -3538,15 +3580,56 @@ final class AgentService {
   /// without the characters that lose its Enter, and with its blank lines
   /// kept through its paste. Every message, note and command the server
   /// types into an agent goes so.
-  Future<HcSendResult> _send(String agentId, String text, {String? caller}) =>
-      gateway.send(
+  ///
+  /// Into one at work, its Enter goes only once the server looked again
+  /// (S661; [WordsIn]). One whose agent asked for a permission meanwhile
+  /// waits in its box for as long as that takes: [inBox] runs then, and
+  /// [going] is watched from its Enter on, never while it waits. What comes
+  /// behind it is refused ([WordsIn.behind]), but for one that
+  /// [staysBehind].
+  Future<HcSendResult> _send(
+    String agentId,
+    String text, {
+    String? caller,
+    _GoingIn? going,
+    Future<void> Function()? inBox,
+    bool staysBehind = false,
+  }) async {
+    final entered = Completer<void>();
+    var waited = false;
+    try {
+      return await _wordsIn.send(
         agentId,
         switch (_views[agentId]?.kind) {
           final kind? => programOf(kind)?.typable(text) ?? text,
           null => text,
         },
         caller: caller,
+        staysBehind: staysBehind,
+        inBox: () async {
+          waited = true;
+          going?.waitsFor(entered.future);
+          await inBox?.call();
+        },
       );
+    } finally {
+      entered.complete();
+      // The server's own words, which no message stands for ([_afterBox]):
+      // what came behind them goes in now.
+      if (waited && inBox == null && !_closed) {
+        if (_chatOfAgent(agentId) case final chatId?) {
+          _heldWent(chatId, again: true);
+          _tellReady(chatId);
+        }
+      }
+    }
+  }
+
+  /// Types [text] into [agentId] for what answers its dialog, as every
+  /// message the server types goes in ([_send]): a deny's words, after what
+  /// waited in its box (S661).
+  Future<void> typeAnswer(String agentId, String text) =>
+      _send(agentId, text, staysBehind: true);
 
   /// Tells chat [chatId]'s record that its turn [ask], typed into
   /// [terminal], stayed in its box ([m.LeftInBox], S335), and waits for it
@@ -3633,35 +3716,13 @@ final class AgentService {
     }
   }
 
-  /// Whether [enter] was lost (S653), its message in its box on the screen
-  /// just read, as hc tells [agentId]'s terminal when asked now: the server's
-  /// mirror may hear of a block after hc's answer to a read it came before.
-  /// Never for a terminal hc doesn't give [within] it.
-  Future<bool> _enterLost(
-    String agentId,
-    EnterPressed enter, {
-    required Duration within,
-  }) async {
-    try {
-      return enter.lost(await gateway.get(agentId).timeout(within));
-    } on Object catch (error) {
-      _log('could not ask hc about $agentId before its Enter: $error');
-      return false;
-    }
-  }
-
   /// The Enter a message of yours went in with, which its Send again
   /// found still in [agentId]'s box (S335): its watch ([_goIn]) presses
   /// another once that one is proven lost, as for any message (S653).
   /// Refused while [agentId] is blocked, as hc refuses to type then.
   EnterPressed _enterAlone(String agentId) {
     final terminal = gateway.terminals[agentId];
-    if (EnterPressed.isBlocked(terminal)) {
-      throw HcException(
-        'blocked',
-        '$agentId is blocked (${terminal?.status?.kind ?? 'waiting'})',
-      );
-    }
+    if (WordsIn.refusalOf(agentId, terminal) case final refusal?) throw refusal;
     return EnterPressed.before(terminal);
   }
 
@@ -7256,6 +7317,9 @@ final class AgentService {
             () => gateway.stopTurn(terminal, key: _stopKeyOf(chatId)),
           )
         : null;
+    // Once it waits in its agent's box for a permission, it's held, shown as
+    // what waits is, and what comes after it stands behind it (S661).
+    final waiting = Completer<HeldMessage>();
     // Yours is watched going in (L103, S335): left in its box, its ask is
     // no turn's, and its send says Not sent.
     final going = caller == null
@@ -7264,14 +7328,31 @@ final class AgentService {
             chatId,
             text,
             send: attempt.sendId,
-            leftInBox: () => _leftInBox(
-              chatId,
-              terminal,
-              ask: ask,
-              sendId: attempt.sendId,
-            ),
+            // One that waited there first is a held one by now, and lets go
+            // as such: typed again by none.
+            leftInBox: () async => waiting.isCompleted
+                ? _heldLeftInBox(await waiting.future, terminal, ask: ask)
+                : _leftInBox(
+                    chatId,
+                    terminal,
+                    ask: ask,
+                    sendId: attempt.sendId,
+                  ),
           )
         : null;
+    Future<void> inBox() async {
+      final message = await _holdShown(
+        chatId,
+        text,
+        caller: caller,
+        place: place,
+        sendId: attempt.sendId,
+        inBoxSince: took,
+      );
+      if (ask != null) _heldAsks[message.id!] = (terminal, ask);
+      waiting.complete(message);
+    }
+
     final typed = _inLane<Object>(
       terminal,
       () async {
@@ -7291,7 +7372,13 @@ final class AgentService {
             await _stillInBox(terminal, going)) {
           return _enterAlone(terminal);
         }
-        return _send(terminal, text, caller: caller);
+        return _send(
+          terminal,
+          text,
+          caller: caller,
+          going: going,
+          inBox: inBox,
+        );
       },
       going: going,
       ask: ask,
@@ -7322,17 +7409,28 @@ final class AgentService {
         },
       ),
     );
-    // Read as it was sent: readiness that overtakes the refusal changes
-    // nothing.
-    final refusedStarting = typed.then<bool>(
+    // Refused as its agent still starts, or as words before it wait in its
+    // agent's box (S661): it's held. Read as it was sent: readiness that
+    // overtakes the refusal changes nothing.
+    final waitsToGo = typed.then<bool>(
       (_) => false,
       onError: (Object error) =>
+          identical(error, WordsIn.behind) ||
           place != null && error is HcException && error.kind == 'unavailable',
     );
     try {
-      await _hc(() => Future.wait<Object?>([?stopped, typed]));
+      await _hc(
+        () => Future.any<Object?>([
+          Future.wait<Object?>([?stopped, typed]),
+          waiting.future,
+        ]),
+      );
+      if (waiting.isCompleted) {
+        unawaited(_afterBox(await waiting.future, typed));
+        return true;
+      }
     } on Object {
-      if (!await refusedStarting) {
+      if (!await waitsToGo) {
         if (place != null) _leave(place);
         // The send fails, its draft kept; yours whose answer hc lost, which
         // may have gone in as its lane took it (_inLane; S207), tells you
@@ -7342,8 +7440,15 @@ final class AgentService {
         }
         rethrow;
       }
-      // Still starting, whatever came since: it waits for its readiness.
-      await _holdShown(chatId, text, caller: caller, place: place);
+      // Whatever came since, it waits for its readiness, or for the Enter
+      // of what's before it.
+      await _holdShown(
+        chatId,
+        text,
+        caller: caller,
+        place: place,
+        sendId: attempt.sendId,
+      );
       return true;
     }
     if (place != null) _leave(place);
@@ -11466,8 +11571,9 @@ final class AgentService {
   /// Keeps [text] for [chatId]'s agent, on disk, after what waits already,
   /// and tells its watchers (§21): typed once its record's held ones go in
   /// ([_typeHeld]). Unless [counted] by its record's move, its record is
-  /// told it waits ([m.Held]).
-  Future<void> _holdShown(
+  /// told it waits ([m.Held]). One in its agent's box since [inBoxSince]
+  /// waits there ([HeldState.inBox]).
+  Future<HeldMessage> _holdShown(
     int chatId,
     String text, {
     String? caller,
@@ -11476,6 +11582,7 @@ final class AgentService {
     bool wakes = true,
     HeldMessage? place,
     String? sendId,
+    DateTime? inBoxSince,
   }) async {
     final message = await _hold(
       chatId,
@@ -11486,6 +11593,7 @@ final class AgentService {
       counted: counted,
       place: place,
       sendId: sendId,
+      inBoxSince: inBoxSince,
     );
     if (!_liveLines.isClosed) {
       _liveLines.add((
@@ -11493,6 +11601,7 @@ final class AgentService {
         line: heldOf(chatId).lastWhere((item) => item.id == heldId(message)),
       ));
     }
+    return message;
   }
 
   /// The chats of the members of [chatId]'s team that [text] names with
@@ -11705,6 +11814,9 @@ final class AgentService {
           recovering.whenComplete(() {
             _squaring--;
             if (!_resynced.isClosed) _resynced.add(null);
+            // What a server before left in its agent's box, its Enter to come
+            // (S661).
+            _held.keys.toList().forEach(_enterInBox);
           }),
         );
         // The first makes the server's state whole once the pauses it made
@@ -12380,7 +12492,13 @@ final class AgentService {
               () async {
                 // Yours goes behind none left in the box (S335).
                 if (going != null) await _notBehindLeft(address, chatId);
-                return _send(address, message.text, caller: message.caller);
+                return _send(
+                  address,
+                  message.text,
+                  caller: message.caller,
+                  going: going,
+                  inBox: () => _setHeld(message, HeldState.inBox),
+                );
               },
               going: going,
               ask: ask,
@@ -12453,6 +12571,57 @@ final class AgentService {
     }());
   }
 
+  /// Follows [message], in its agent's box, until its Enter went, as
+  /// [entered] tells (S661): typed then, as any held one hc answered, and
+  /// what stood behind it goes in. Once its agent's terminal ended, its box
+  /// with it, it waits as before it was typed. An Enter whose answer was
+  /// lost may have gone: the transcript tells, or it settles.
+  Future<void> _afterBox(HeldMessage message, Future<Object?> entered) async {
+    final chatId = message.chatId;
+    try {
+      await entered;
+      await _setHeld(message, HeldState.typed);
+      _heldWent(chatId, again: true);
+      _tellReady(chatId);
+    } on HcException catch (error) {
+      _log('chat $chatId\'s message went with its agent\'s box: $error');
+      await _setHeld(message, HeldState.waiting);
+    } on Object catch (error) {
+      _log('chat $chatId\'s message is still in its agent\'s box: $error');
+      _lostAt[chatId] = _now();
+      _settleGoing(chatId);
+    }
+  }
+
+  /// The chats whose message in their agent's box this server presses Enter
+  /// for ([_enterInBox]).
+  final _enteringBox = <int>{};
+
+  /// Presses the Enter of chat [chatId]'s message that waits in its agent's
+  /// box, when it has one that no typing of this server's sees to, as one a
+  /// server before typed and stopped by (S661): once no question of its
+  /// agent's would take it, as [WordsIn] looks.
+  void _enterInBox(int chatId) {
+    final message = _held[chatId]
+        ?.where((each) => each.state == HeldState.inBox)
+        .firstOrNull;
+    final agent = _liveAgentOf(chatId);
+    if (message == null || agent == null || _closed) return;
+    if ((_unanswered[agent.id] ?? 0) > 0 || !_enteringBox.add(chatId)) return;
+    final entered = _wordsIn.enterWaiting(agent.id).then((_) {
+      for (final it in [...?_moves.recordOf(chatId)?.liveAsks]) {
+        if (it.isTurn && it.phase == m.AskPhase.asked) {
+          _report(chatId, m.LaneAnswered(it.terminal, ask: it.id));
+        }
+      }
+    });
+    unawaited(
+      _afterBox(message, entered).whenComplete(
+        () => _enteringBox.remove(chatId),
+      ),
+    );
+  }
+
   /// Each held message typed for its record's ask, by its id, with the
   /// terminal it went into: its transcript's line tells its record it's
   /// in ([_takenBy]), as when hc's answer was lost.
@@ -12503,7 +12672,7 @@ final class AgentService {
       switch (message.state) {
         case HeldState.typed:
           continue;
-        case HeldState.going:
+        case HeldState.going || HeldState.inBox:
           return null;
         case HeldState.waiting:
 
@@ -13127,6 +13296,7 @@ final class AgentService {
             _heldAsks.remove(message.id);
           }
         }
+        _enterInBox(chatId);
         // Its record's held typing, whose answer was lost, typed nothing:
         // the one asked before a restart too, its ask kept on its record.
         for (final it in [...?_moves.recordOf(chatId)?.liveAsks]) {
@@ -13267,19 +13437,29 @@ final class AgentService {
     bool counted = false,
     HeldMessage? place,
     String? sendId,
+    DateTime? inBoxSince,
   }) async {
-    final message = await _store(
-      place ??
-          _takePlace(
-            chatId,
-            text,
-            caller: caller,
-            wakes: wakes,
-            forChatId: forChatId,
-            pulledBack: pulledBack,
-            sendId: sendId,
-          ),
-    );
+    var stands =
+        place ??
+        _takePlace(
+          chatId,
+          text,
+          caller: caller,
+          wakes: wakes,
+          forChatId: forChatId,
+          pulledBack: pulledBack,
+          sendId: sendId,
+        );
+    if (inBoxSince != null) {
+      // So from its first write: nothing types what its box holds already.
+      final held = _held[chatId]!;
+      final at = held.indexWhere((each) => identical(each, stands));
+      held[at] = stands = stands.copyWith(
+        state: HeldState.inBox,
+        sentAt: inBoxSince.toUtc(),
+      );
+    }
+    final message = await _store(stands);
     // Its record holds it with the rest (S168), once, unless its move did.
     final kept = (_countedHeld[chatId] ??= {}).add(message.id!);
     if (kept && !counted) _report(chatId, const m.Held());
@@ -13969,6 +14149,30 @@ final class _GoingIn {
   void ended() {
     if (!_ended.isCompleted) _ended.complete();
   }
+
+  /// What its first Enter waits for, as it's in its box (S661): it completes
+  /// once that Enter went, or never will. Null for one that waits for
+  /// nothing.
+  Future<void>? get entering => _entering;
+  Future<void>? _entering;
+
+  /// It waits in its box: its first Enter goes once [entering] completes.
+  void waitsFor(Future<void> entering) {
+    _entering = entering;
+    if (!_inBox.isCompleted) _inBox.complete();
+    unawaited(entering.then((_) => onEntering?.call()));
+  }
+
+  /// Its watch starts over, from its first Enter.
+  void enters() => _entering = null;
+
+  /// Completes once it waits in its box; never for one whose Enter went
+  /// right after it.
+  Future<void> get inBox => _inBox.future;
+  final _inBox = Completer<void>();
+
+  /// What runs as the Enter it waited for went, or never will.
+  void Function()? onEntering;
 
   /// Completes once its chat's transcript holds it.
   Future<void> get inTranscript => _in.future;

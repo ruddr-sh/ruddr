@@ -1,76 +1,36 @@
-import 'package:ruddr_server/src/antigravity/antigravity_program.dart';
+import 'package:ruddr_server/src/antigravity/antigravity_dialog.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/agent_boxes.dart';
 import '../contract/support/kit.dart';
 
-/// Antigravity's Allow? is its own dialog's card (S259; other-agents/p12
-/// A), answered by the keys its program reads off the options its screen
-/// shows, each by its number.
+/// Which numbered list on Antigravity's screen is its dialog's
+/// ([AntigravityDialog]): the one that takes its input box's place, never
+/// one above the box, in its reply, nor one in it, yours (S661).
 void main() {
-  group(
-    'Given Antigravity\'s recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel",',
+  test(
+    'Given Antigravity\'s recorded dialog asking to run `touch notes.txt`, your message above it between two rules, as its box is, '
+    'when its Allow is read off the screen, '
+    'then it\'s its option 1, "Yes, run command".',
     () {
-      late String screen;
+      final screen =
+          Kit.named('antigravity').json('screens/permission.json')['text']!
+              as String;
 
-      setUpAll(() {
-        screen =
-            Kit.named('antigravity').json('screens/permission.json')['text']!
-                as String;
-      });
-
-      test(
-        'when you deny its card with the words "Use a scratch file.", '
-        'then it is answered by "4", then your words.',
-        () {
-          final answer = const AntigravityProgram().dialogAnswer(
-            allow: false,
-            screen: screen,
-            reason: 'Use a scratch file.',
-          );
-
-          expect(
-            [answer?.keys, answer?.words],
-            [
-              ['4'],
-              'Use a scratch file.',
-            ],
-          );
-        },
-      );
-
-      test(
-        'when you deny its card with no words, '
-        'then it is answered by "4", then an empty line.',
-        () {
-          final answer = const AntigravityProgram().dialogAnswer(
-            allow: false,
-            screen: screen,
-          );
-
-          expect(
-            [answer?.keys, answer?.words],
-            [
-              ['4'],
-              '',
-            ],
-          );
-        },
-      );
+      expect(const AntigravityDialog().keyOn(screen, allow: true), '1');
     },
   );
 
   test(
-    'Given a screen that shows no numbered option, '
-    'when you allow its card, '
-    'then no key answers it.',
+    'Given Antigravity\'s reply listing "1. Yes, keep it" over "2. No, drop it", its input box empty under it, '
+    'when its Allow is read off the screen, '
+    'then there is none.',
     () {
-      expect(
-        const AntigravityProgram().dialogAnswer(
-          allow: true,
-          screen: 'Antigravity CLI 1.5.15\n> Run `ls`\n',
-        ),
-        isNull,
-      );
+      final screen =
+          '● Two ways:\n  1. Yes, keep it\n  2. No, drop it\n\n'
+          '${antigravityScreen('')}';
+
+      expect(const AntigravityDialog().keyOn(screen, allow: true), isNull);
     },
   );
 }
