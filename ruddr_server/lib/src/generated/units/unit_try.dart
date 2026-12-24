@@ -37,13 +37,15 @@ abstract class UnitTry
     required this.most,
     required this.machines,
     required this.askedAt,
+    bool? review,
+    this.firstAt,
     this.pushedAt,
     this.run,
     this.url,
     this.endedAt,
     this.branchGoneAt,
     this.wakeId,
-  });
+  }) : review = review ?? false;
 
   factory UnitTry({
     int? id,
@@ -60,6 +62,8 @@ abstract class UnitTry
     required int most,
     required int machines,
     required DateTime askedAt,
+    bool? review,
+    DateTime? firstAt,
     DateTime? pushedAt,
     String? run,
     String? url,
@@ -86,6 +90,12 @@ abstract class UnitTry
       most: jsonSerialization['most'] as int,
       machines: jsonSerialization['machines'] as int,
       askedAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['askedAt']),
+      review: jsonSerialization['review'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['review']),
+      firstAt: jsonSerialization['firstAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['firstAt']),
       pushedAt: jsonSerialization['pushedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pushedAt']),
@@ -142,13 +152,22 @@ abstract class UnitTry
   List<String> paths;
 
   /// How many of GitHub's machines it may take at the most, as [commit]'s
-  /// message says, and how many it holds once pushed: [most], then those its
-  /// run's jobs hold still.
+  /// message says, fewer when it went alone on those there were (S692), and
+  /// how many it holds once pushed: [most], then those its run's jobs hold
+  /// still.
   int most;
 
   int machines;
 
   DateTime askedAt;
+
+  /// Whether a unit's review asked for it, as its asker held one in hand
+  /// (S692): it goes ahead of the members'.
+  bool review;
+
+  /// When it stood first in its project's line, with too few machines free
+  /// for it (S692): 5 minutes on, nothing goes before it. Null till then.
+  DateTime? firstAt;
 
   /// When its push went through; null while it waits for room, or for
   /// GitHub.
@@ -189,6 +208,8 @@ abstract class UnitTry
     int? most,
     int? machines,
     DateTime? askedAt,
+    bool? review,
+    DateTime? firstAt = const _is.$UndefinedDateTime(),
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     String? run,
     String? url,
@@ -214,6 +235,8 @@ abstract class UnitTry
       'most': most,
       'machines': machines,
       'askedAt': askedAt.toJson(),
+      'review': review,
+      if (firstAt != null) 'firstAt': firstAt?.toJson(),
       if (pushedAt != null) 'pushedAt': pushedAt?.toJson(),
       if (run != null) 'run': run,
       if (url != null) 'url': url,
@@ -274,6 +297,8 @@ class _UnitTryImpl extends UnitTry {
     required int most,
     required int machines,
     required DateTime askedAt,
+    bool? review,
+    DateTime? firstAt,
     DateTime? pushedAt,
     String? run,
     String? url,
@@ -295,6 +320,8 @@ class _UnitTryImpl extends UnitTry {
          most: most,
          machines: machines,
          askedAt: askedAt,
+         review: review,
+         firstAt: firstAt,
          pushedAt: pushedAt,
          run: run,
          url: url,
@@ -322,6 +349,8 @@ class _UnitTryImpl extends UnitTry {
     int? most,
     int? machines,
     DateTime? askedAt,
+    bool? review,
+    DateTime? firstAt = const _is.$UndefinedDateTime(),
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     Object? run = _Undefined,
     Object? url = _Undefined,
@@ -344,6 +373,8 @@ class _UnitTryImpl extends UnitTry {
       most: most ?? this.most,
       machines: machines ?? this.machines,
       askedAt: askedAt ?? this.askedAt,
+      review: review ?? this.review,
+      firstAt: firstAt is _is.UndefinedSentinel ? this.firstAt : firstAt,
       pushedAt: pushedAt is _is.UndefinedSentinel ? this.pushedAt : pushedAt,
       run: run is String? ? run : this.run,
       url: url is String? ? url : this.url,
@@ -423,6 +454,17 @@ class UnitTryUpdateTable extends _is.UpdateTable<UnitTryTable> {
   _is.ColumnValue<DateTime, DateTime> askedAt(DateTime value) =>
       _is.ColumnValue(
         table.askedAt,
+        value,
+      );
+
+  _is.ColumnValue<bool, bool> review(bool value) => _is.ColumnValue(
+    table.review,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> firstAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.firstAt,
         value,
       );
 
@@ -515,6 +557,15 @@ class UnitTryTable extends _is.Table<int?> {
       'askedAt',
       this,
     );
+    review = _is.ColumnBool(
+      'review',
+      this,
+      hasDefault: true,
+    );
+    firstAt = _is.ColumnDateTime(
+      'firstAt',
+      this,
+    );
     pushedAt = _is.ColumnDateTime(
       'pushedAt',
       this,
@@ -575,13 +626,22 @@ class UnitTryTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<List<String>> paths;
 
   /// How many of GitHub's machines it may take at the most, as [commit]'s
-  /// message says, and how many it holds once pushed: [most], then those its
-  /// run's jobs hold still.
+  /// message says, fewer when it went alone on those there were (S692), and
+  /// how many it holds once pushed: [most], then those its run's jobs hold
+  /// still.
   late final _is.ColumnInt most;
 
   late final _is.ColumnInt machines;
 
   late final _is.ColumnDateTime askedAt;
+
+  /// Whether a unit's review asked for it, as its asker held one in hand
+  /// (S692): it goes ahead of the members'.
+  late final _is.ColumnBool review;
+
+  /// When it stood first in its project's line, with too few machines free
+  /// for it (S692): 5 minutes on, nothing goes before it. Null till then.
+  late final _is.ColumnDateTime firstAt;
 
   /// When its push went through; null while it waits for room, or for
   /// GitHub.
@@ -617,6 +677,8 @@ class UnitTryTable extends _is.Table<int?> {
     most,
     machines,
     askedAt,
+    review,
+    firstAt,
     pushedAt,
     run,
     url,
