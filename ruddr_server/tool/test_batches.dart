@@ -39,6 +39,15 @@
 //
 //   dart run tool/test_batches.dart --here test
 //
+// With --not-run, as a member's try deals its files on another machine
+// (S686; ci_try.dart), it writes no batch either and prints, of the files
+// given after a system's name, as Platform.operatingSystem has it, those
+// dart test runs no test of there, each with why after a tab: one tagged
+// `here`, which tool/ci's scripts leave out, one whose tag dart_test.yaml
+// skips, with its words, and one whose @TestOn that system doesn't meet.
+//
+//   dart run tool/test_batches.dart --not-run linux test/a_test.dart
+//
 // It exits 1, saying why, on a folder with no test file, on any other
 // library annotation, on one of those six dart test couldn't read either,
 // and on a main a group can't run: one that's async, gives a future or
@@ -134,11 +143,7 @@ List<String> testFilesOn(
   List<String> folders, {
   String? os,
 }) {
-  final platform = SuitePlatform(
-    Runtime.vm,
-    compiler: Runtime.vm.defaultCompiler,
-    os: OperatingSystem.findByIoName(os ?? Platform.operatingSystem),
-  );
+  final platform = _vmOn(os ?? Platform.operatingSystem);
   final paths = <String>{};
   for (final folder in folders) {
     final found = _testFilesIn(root, folder);
@@ -156,16 +161,86 @@ List<String> testFilesOn(
   ];
 }
 
+/// The tag of the tests that need the machine their repository's work is
+/// done on, which tool/ci's scripts leave out (dart_test.yaml).
+const _hereTag = 'here';
+
+/// Of [files], test files from [root], the package's folder, those that
+/// dart test runs no test of on a vm on the system [os], named as
+/// [Platform.operatingSystem] names it, as tool/ci's scripts run it, by
+/// their library's annotations, each with why, in words that follow its
+/// name (S686).
+///
+/// Throws [TestBatchesException] for a `@Tags` or a `@TestOn` dart test
+/// couldn't read either.
+Map<String, String> testFilesNotRun(
+  String root,
+  List<String> files, {
+  required String os,
+}) {
+  final platform = _vmOn(os);
+  final skipped = _skippedTags(root);
+  String? whyNot(String path) {
+    final text = File('$root/$path').readAsStringSync();
+    final tags = _tagsOf(path, text);
+    if (tags.contains(_hereTag)) {
+      return 'is tagged $_hereTag, so it runs on a machine of yours alone';
+    }
+    for (final tag in tags) {
+      if (skipped[tag] case final words?) {
+        return 'is tagged $tag, which dart_test.yaml skips'
+            '${words.isEmpty ? '' : ': $words'}';
+      }
+    }
+    final selector = _testOn(path, text);
+    return selector == null || selector.evaluate(platform)
+        ? null
+        : 'runs on $selector alone, not on $os';
+  }
+
+  return {for (final path in files) path: ?whyNot(path)};
+}
+
+/// A vm on the system [os], named as [Platform.operatingSystem] names it.
+SuitePlatform _vmOn(String os) => SuitePlatform(
+  Runtime.vm,
+  compiler: Runtime.vm.defaultCompiler,
+  os: OperatingSystem.findByIoName(os),
+);
+
+/// The library annotations of the test file at [path], which holds [text],
+/// those of its first directive, with its import prefixes.
+({List<Annotation> annotations, Set<String> prefixes}) _libraryOf(
+  String path,
+  String text,
+) => _annotationsIn(
+  parseString(content: text, path: path, throwIfDiagnostics: false).unit,
+);
+
+/// [_libraryOf] the file whose [unit] it is.
+({List<Annotation> annotations, Set<String> prefixes}) _annotationsIn(
+  CompilationUnit unit,
+) => (
+  annotations: unit.directives.isEmpty
+      ? const []
+      : unit.directives.first.metadata,
+  prefixes: {
+    for (final directive in unit.directives)
+      if (directive is ImportDirective) ?directive.prefix?.name,
+  },
+);
+
+/// The tags of the test file at [path], which holds [text], by its library
+/// `@Tags`; none without one.
+Set<String> _tagsOf(String path, String text) {
+  final (:annotations, :prefixes) = _libraryOf(path, text);
+  return _Annotations(path, prefixes).tagsIn(annotations);
+}
+
 /// The platforms the test file at [path], which holds [text], runs on, by
 /// its library `@TestOn`; null for none.
 PlatformSelector? _testOn(String path, String text) {
-  final directives = parseString(
-    content: text,
-    path: path,
-    throwIfDiagnostics: false,
-  ).unit.directives;
-  if (directives.isEmpty) return null;
-  for (final annotation in directives.first.metadata) {
+  for (final annotation in _libraryOf(path, text).annotations) {
     final name = switch (annotation.name) {
       PrefixedIdentifier(:final identifier) => identifier.name,
       final name => name.name,
@@ -256,9 +331,10 @@ _written(String root, List<String> folders, {required int batches}) {
   return (written: written, leftOut: leftOut);
 }
 
-/// The tags whose tests dart_test.yaml in [root] skips: `skip` set on the
-/// tag's own settings. None without that file.
-Set<String> _skippedTags(String root) {
+/// The tags whose tests dart_test.yaml in [root] skips, `skip` set on the
+/// tag's own settings, each with the words it gives, empty for none. None
+/// without that file.
+Map<String, String> _skippedTags(String root) {
   final config = File('$root/dart_test.yaml');
   if (!config.existsSync()) return const {};
   final tags = switch (loadYaml(config.readAsStringSync())) {
@@ -268,7 +344,7 @@ Set<String> _skippedTags(String root) {
   return {
     for (final MapEntry(:key, :value) in tags.entries)
       if (value case {'skip': final skip} when skip != null && skip != false)
-        '$key',
+        '$key': skip == true ? '' : '$skip',
   };
 }
 
@@ -302,22 +378,20 @@ List<String> _testFilesIn(String root, String folder) {
 ///
 /// Throws [TestBatchesException] for an annotation a batch can't carry
 /// and a main a group can't run.
-String? _groupArguments(String path, String text, Set<String> skipped) {
+String? _groupArguments(
+  String path,
+  String text,
+  Map<String, String> skipped,
+) {
   final unit = parseString(
     content: text,
     path: path,
     throwIfDiagnostics: false,
   ).unit;
-  final directives = unit.directives;
-  final prefixes = {
-    for (final directive in directives)
-      if (directive is ImportDirective) ?directive.prefix?.name,
-  };
-  final read = _Annotations(path, prefixes).read(
-    directives.isEmpty ? const [] : directives.first.metadata,
-  );
+  final (:annotations, :prefixes) = _annotationsIn(unit);
+  final read = _Annotations(path, prefixes).read(annotations);
   _mainOf(path, unit);
-  if (read == null || read.tags.any(skipped.contains)) return null;
+  if (read == null || read.tags.any(skipped.containsKey)) return null;
   return read.arguments;
 }
 
@@ -427,6 +501,15 @@ final class _Annotations {
       ].join(),
     );
   }
+
+  /// The tags of [annotations]' `@Tags` alone, whatever the others say.
+  ///
+  /// Throws [TestBatchesException] for one dart test couldn't read either.
+  Set<String> tagsIn(List<Annotation> annotations) => {
+    for (final annotation in annotations)
+      if (_resolve(annotation.name, annotation.constructorName).$1 == 'Tags')
+        ...?read([annotation])?.tags,
+  };
 
   /// An annotation's class and its named constructor, as parseMetadata
   /// resolves them: `x.y` is the class y of the import x when x is one
@@ -560,6 +643,29 @@ void main(List<String> args) {
       exit(1);
     }
     here.forEach(stdout.writeln);
+    return;
+  }
+  if (args.firstOrNull == '--not-run') {
+    if (args.length < 3) {
+      stderr.writeln(
+        'usage: dart run tool/test_batches.dart --not-run <system> <file>...',
+      );
+      exit(64);
+    }
+    final Map<String, String> notRun;
+    try {
+      notRun = testFilesNotRun(
+        Directory.current.path,
+        args.sublist(2),
+        os: args[1],
+      );
+    } on TestBatchesException catch (error) {
+      stderr.writeln('test_batches: $error');
+      exit(1);
+    }
+    for (final MapEntry(key: file, value: why) in notRun.entries) {
+      stdout.writeln('$file\t${why.replaceAll(RegExp(r'\s+'), ' ')}');
+    }
     return;
   }
   int? batches;

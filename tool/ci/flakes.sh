@@ -19,7 +19,8 @@
 #                 check's 40;
 #   files:<file>,<file>…  those files in one run and no others, as the
 #                 part's script runs its own, the server part's each in an
-#                 isolate of its own;
+#                 isolate of its own, any of their package's test files, its
+#                 own or none's (S686);
 #   alone:<file>  that file by itself, from its package's folder;
 #   batch:<file>,<file>…  those files in one run, as a land runs its
 #                 failing files again: the server part's in the batches of

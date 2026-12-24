@@ -20,6 +20,20 @@ void main() {
       flakeFolder(job): job.runs.single.substring('files:'.length).split(','),
   };
 
+  /// The files each part of [jobs] runs, over all its machines, sorted.
+  Map<String, List<String>> filesByPart(List<FlakeJob> jobs) {
+    final files = <String, List<String>>{};
+    for (final job in jobs) {
+      files
+          .putIfAbsent(job.part, () => [])
+          .addAll(job.runs.single.substring('files:'.length).split(','));
+    }
+    return {
+      for (final MapEntry(key: part, value: run) in files.entries)
+        part: run..sort(),
+    };
+  }
+
   group(
     'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 8 machines in a check, and whose app part runs ruddr_flutter/test/shell\'s 39, on 39,',
     () {
@@ -42,7 +56,7 @@ void main() {
         'when a try of three server files and one app file is dealt, 20 machines at most, '
         'then the server\'s take 2 machines, 2 files a machine as in a check, and the app\'s 1, each with its part\'s setup.',
         () {
-          final jobs = tryJobs(repository, (
+          final (:jobs, left: _) = tryDeal(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/chats/s10_test.dart',
@@ -71,7 +85,7 @@ void main() {
         'when a try of the app\'s whole folder and one server file is dealt, 5 machines at most, '
         'then it takes 5, the app\'s 39 files over 4 of them, each file once.',
         () {
-          final jobs = tryJobs(repository, (
+          final (:jobs, left: _) = tryDeal(repository, (
             machines: 5,
             paths: [
               'ruddr_flutter/test/shell/',
@@ -96,28 +110,252 @@ void main() {
     },
   );
 
-  test(
-    'Given a repository with a test file in ruddr_server/test/reviews, which no part runs, '
-    'when a try of that folder is dealt, '
-    'then the deal is refused, naming it.',
-    () async {
-      final repository = await repositoryOfTwoParts(
-        serverNeeds: 'hc',
-        appNeeds: 'chromium',
-        files: ['ruddr_server/test/reviews/a_test.dart'],
+  group(
+    'Given a repository whose server part runs ruddr_server/test/chats, whose units part runs ruddr_server/test/units and whose app part runs ruddr_flutter/test/shell, each with a test file, '
+    'and which holds ruddr_server/test/reviews/a_test.dart, ruddr_server/test/start_test.dart, ruddr_flutter/test/names_test.dart, tool/test/a_test.dart and ruddr_flutter/integration_test/rail_test.dart, which no part runs,',
+    () {
+      late String repository;
+
+      setUpAll(() async {
+        repository = await repositoryOfTwoParts(
+          serverNeeds: 'hc',
+          appNeeds: 'chromium',
+          files: [
+            'ruddr_server/test/chats/a_test.dart',
+            'ruddr_server/test/units/a_test.dart',
+            'ruddr_flutter/test/shell/a_test.dart',
+            'ruddr_server/test/reviews/a_test.dart',
+            'ruddr_server/test/start_test.dart',
+            'ruddr_flutter/test/names_test.dart',
+            'tool/test/a_test.dart',
+            'ruddr_flutter/integration_test/rail_test.dart',
+          ],
+          written: {
+            'tool/ci/units.sh': 'package=ruddr_server\ntests="test/units"\n',
+          },
+        );
+      });
+
+      test(
+        'when a try of ruddr_server/test/reviews/a_test.dart is dealt, '
+        'then a machine runs it as the server part\'s, with that part\'s setup.',
+        () {
+          final (:jobs, left: _) = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_server/test/reviews/a_test.dart'],
+          ));
+
+          expect(filesOf(jobs), {
+            'server-1': ['test/reviews/a_test.dart'],
+          });
+          expect(jobs.single.needs, 'hc');
+        },
       );
 
-      Object? refused;
-      try {
-        tryJobs(repository, (
-          machines: 20,
-          paths: ['ruddr_server/test/reviews'],
-        ));
-      } on FlakesException catch (error) {
-        refused = error.message;
-      }
+      test(
+        'when a try of ruddr_flutter/test/names_test.dart is dealt, '
+        'then a machine runs it as the app part\'s, with that part\'s setup.',
+        () {
+          final (:jobs, left: _) = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_flutter/test/names_test.dart'],
+          ));
 
-      expect(refused, 'no part runs a test in ruddr_server/test/reviews');
+          expect(filesOf(jobs), {
+            'app-1': ['test/names_test.dart'],
+          });
+          expect(jobs.single.needs, 'chromium');
+        },
+      );
+
+      test(
+        'when a try of ruddr_server/test is dealt, '
+        'then the server part\'s machines run its own file and the two no part runs, and the units part\'s its own.',
+        () {
+          final (:jobs, left: _) = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_server/test'],
+          ));
+
+          expect(filesByPart(jobs), {
+            'server': [
+              'test/chats/a_test.dart',
+              'test/reviews/a_test.dart',
+              'test/start_test.dart',
+            ],
+            'units': ['test/units/a_test.dart'],
+          });
+        },
+      );
+
+      test(
+        'when a try of a file of each part\'s and of each no part runs is dealt, '
+        'then each file is run once, by its package\'s part.',
+        () {
+          final (:jobs, left: _) = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_server/test/chats/a_test.dart',
+              'ruddr_server/test/units/a_test.dart',
+              'ruddr_flutter/test/shell/a_test.dart',
+              'ruddr_server/test/reviews/a_test.dart',
+              'ruddr_flutter/test/names_test.dart',
+              'tool/test/a_test.dart',
+            ],
+          ));
+
+          expect(filesByPart(jobs), {
+            'server': ['test/chats/a_test.dart', 'test/reviews/a_test.dart'],
+            'units': ['test/units/a_test.dart'],
+            'app': ['test/names_test.dart', 'test/shell/a_test.dart'],
+            'tool': ['test/a_test.dart'],
+          });
+        },
+      );
+
+      test(
+        'when a try of a file that isn\'t there, a file that\'s no test, one in no package\'s tests and a folder with none is dealt, '
+        'then it\'s refused, naming each with why.',
+        () {
+          expect(
+            _refusalOf(repository, [
+              'ruddr_server/test/reviews/gone_test.dart',
+              'tool/ci/server.sh',
+              'ruddr_flutter/integration_test/rail_test.dart',
+              'tool/ci',
+            ]),
+            'ruddr_server/test/reviews/gone_test.dart isn\'t there\n'
+            'tool/ci/server.sh isn\'t a test file, as its name doesn\'t end '
+            'in _test.dart\n'
+            'ruddr_flutter/integration_test/rail_test.dart is in none of '
+            'ruddr_server/test/, ruddr_flutter/test/, ruddr_client/test/, '
+            'tool/test/\n'
+            'tool/ci holds no test file',
+          );
+        },
+      );
+
+      test(
+        'when a try of ruddr_flutter/integration_test is dealt, '
+        'then it\'s refused, naming the file there, which is in no package\'s tests.',
+        () {
+          expect(
+            _refusalOf(repository, ['ruddr_flutter/integration_test']),
+            'ruddr_flutter/integration_test/rail_test.dart is in none of '
+            'ruddr_server/test/, ruddr_flutter/test/, ruddr_client/test/, '
+            'tool/test/',
+          );
+        },
+      );
+
+      group('when a try of ruddr_flutter is dealt,', () {
+        late TryDeal deal;
+
+        setUpAll(() {
+          deal = tryDeal(repository, (machines: 20, paths: ['ruddr_flutter']));
+        });
+
+        test('then the app part\'s machines run its package\'s tests.', () {
+          expect(filesByPart(deal.jobs), {
+            'app': ['test/names_test.dart', 'test/shell/a_test.dart'],
+          });
+        });
+
+        test(
+          'then integration_test\'s file is left out, with why.',
+          () {
+            expect(deal.left, {
+              'ruddr_flutter/integration_test/rail_test.dart':
+                  'is in none of ruddr_server/test/, ruddr_flutter/test/, '
+                  'ruddr_client/test/, tool/test/',
+            });
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a repository whose dart_test.yaml skips the tests tagged hc as they start a core, '
+    'and whose ruddr_server/test/pairing holds pairs_test.dart, here_test.dart, tagged here, core_test.dart, tagged hc, and mac_test.dart, which runs on a Mac alone (@TestOn),',
+    () {
+      late String repository;
+
+      setUpAll(() async {
+        repository = await repositoryOfTwoParts(
+          serverNeeds: 'hc',
+          appNeeds: 'chromium',
+          files: ['ruddr_server/test/chats/a_test.dart'],
+          written: {
+            'ruddr_server/dart_test.yaml':
+                'tags:\n  here: {}\n  hc:\n    skip: starts a core\n',
+            'ruddr_server/test/pairing/pairs_test.dart': testPasses,
+            'ruddr_server/test/pairing/here_test.dart':
+                "@Tags(['here'])\nlibrary;\n\n$testPasses",
+            'ruddr_server/test/pairing/core_test.dart':
+                "@Tags(['hc'])\nlibrary;\n\n$testPasses",
+            'ruddr_server/test/pairing/mac_test.dart':
+                "@TestOn('mac-os')\nlibrary;\n\n$testPasses",
+          },
+        );
+      });
+
+      test(
+        'when a try of those four files is dealt, '
+        'then it\'s refused, naming the three a machine can\'t run, each with why.',
+        () {
+          expect(
+            _refusalOf(repository, [
+              'ruddr_server/test/pairing/pairs_test.dart',
+              'ruddr_server/test/pairing/here_test.dart',
+              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/mac_test.dart',
+            ]),
+            'ruddr_server/test/pairing/here_test.dart is tagged here, so it '
+            'runs on a machine of yours alone\n'
+            'ruddr_server/test/pairing/core_test.dart is tagged hc, which '
+            'dart_test.yaml skips: starts a core\n'
+            'ruddr_server/test/pairing/mac_test.dart runs on mac-os alone, '
+            'not on linux',
+          );
+        },
+      );
+
+      group('when a try of ruddr_server/test/pairing is dealt,', () {
+        late TryDeal deal;
+
+        setUpAll(() {
+          deal = tryDeal(repository, (
+            machines: 20,
+            paths: ['ruddr_server/test/pairing'],
+          ));
+        });
+
+        test('then a machine runs pairs_test.dart alone.', () {
+          expect(filesOf(deal.jobs), {
+            'server-1': ['test/pairing/pairs_test.dart'],
+          });
+        });
+
+        test(
+          'then what it came to names the three left out, each with why.',
+          () async {
+            final result = tryResult(
+              tryDealOf(tryDealLine(deal)),
+              Directory(await scratchFolder('reports')),
+            );
+
+            expect(result['left'], {
+              'ruddr_server/test/pairing/core_test.dart':
+                  'is tagged hc, which dart_test.yaml skips: starts a core',
+              'ruddr_server/test/pairing/here_test.dart':
+                  'is tagged here, so it runs on a machine of yours alone',
+              'ruddr_server/test/pairing/mac_test.dart':
+                  'runs on mac-os alone, not on linux',
+            });
+          },
+        );
+      });
     },
   );
 
@@ -214,7 +452,7 @@ ruddr_flutter/test/shell
           flakeFolder(job),
           job.runs,
         );
-        result = tryResult([job], reports);
+        result = tryResult((jobs: [job], left: const {}), reports);
       });
 
       test('then it didn\'t pass, of 2 tests.', () {
@@ -258,6 +496,37 @@ ruddr_flutter/test/shell
   );
 
   test(
+    'Given the server\'s test file test/reviews/a_test.dart, which no part runs, '
+    'when a try\'s machine runs it, '
+    'then its test passes there, by the server part\'s script.',
+    () async {
+      final checkout = await JobCheckout.make(
+        tests: {
+          for (final folder in ['transcripts', 'chats', 'agents', 'machine'])
+            'ruddr_server/test/$folder/a_test.dart': testPasses,
+          'ruddr_server/test/reviews/a_test.dart': testPasses,
+        },
+        changes: const {},
+      );
+      const job = (
+        part: 'server',
+        place: 1,
+        from: 'ruddr_server',
+        needs: '',
+        packages: '',
+        runs: ['files:test/reviews/a_test.dart'],
+      );
+
+      final result = tryResult((
+        jobs: [job],
+        left: const {},
+      ), await checkout.machineRuns(job.part, flakeFolder(job), job.runs));
+
+      expect([result['passed'], result['tests']], [true, 1]);
+    },
+  );
+
+  test(
     'Given a try on two machines, the first passing its one test, the second lost with no word, '
     'when what it came to is told, '
     'then it didn\'t pass, and names the second, which didn\'t end.',
@@ -293,7 +562,10 @@ ruddr_flutter/test/shell
         runs: ['files:test/chats/a_test.dart'],
       );
 
-      final result = tryResult([machine(1), machine(2)], reports);
+      final result = tryResult((
+        jobs: [machine(1), machine(2)],
+        left: const {},
+      ), reports);
 
       expect(
         [result['passed'], result['failed'], result['unfinished']],
@@ -305,4 +577,14 @@ ruddr_flutter/test/shell
       );
     },
   );
+}
+
+/// Why a try of [paths] in [repository] is refused; null for one that isn't.
+String? _refusalOf(String repository, List<String> paths) {
+  try {
+    tryDeal(repository, (machines: 20, paths: paths));
+  } on FlakesException catch (error) {
+    return error.message;
+  }
+  return null;
 }

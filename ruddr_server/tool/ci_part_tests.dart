@@ -42,6 +42,18 @@ Map<String, List<String>> ciPartTestsIn(String root) {
   };
 }
 
+/// The part whose [tests] ([ciPartTestsIn]) hold [file], from the
+/// repository's root; null for a file no part runs.
+String? ciPartRunning(Map<String, List<String>> tests, String file) => tests
+    .entries
+    .where(
+      (part) => part.value.any(
+        (each) => each.endsWith('/') ? file.startsWith(each) : file == each,
+      ),
+    )
+    .firstOrNull
+    ?.key;
+
 /// A part's script's labelled lines ([ciPartTestsIn]): its package's
 /// folder and the tests in it that it runs, each a word; null for a script
 /// with no such lines.
