@@ -165,6 +165,12 @@ final class _WorkRows {
     for (final ref in refs) {
       await ref.stop();
     }
+    // The rows' reads under way end, and none that waits starts ([_next]).
+    _reads.keys.toList().forEach(_next);
+    await Future.wait([
+      ..._readings.values,
+      for (final reads in _reads.values) reads.idle,
+    ]);
     // What's kept is written before the database goes.
     await Future.wait([..._saving.values]);
     await _feed.close();
