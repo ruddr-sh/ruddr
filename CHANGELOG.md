@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-17
+<!-- at 1de95e4d -->
+
+- perf: Lands a team's pull requests in a row: each opens on top of those ahead of it that share a part with it, so its CI runs once and none waits for the one before to merge. `prs_at_once` in `team.yaml` says how many run their CI at once, 2 unless named. <!-- 20261224020334-S670.md -->
+
 ## 1.1.0-16
 <!-- at 7c115f2f -->
 
