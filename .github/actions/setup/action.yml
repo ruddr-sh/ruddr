@@ -2,7 +2,9 @@
 # §1): Flutter 3.44.4, with Dart 3.12.2, as the lands run, its SDK and the
 # pub cache and the server's hook downloads kept between runs; what the
 # job's tests take from a machine that the runner lacks
-# (tool/ci/runner.sh); and the packages they read (tool/ci/fetch.sh).
+# (tool/ci/runner.sh); and the packages they read (tool/ci/fetch.sh),
+# named for the job's later steps in RUDDR_FETCHED, so tool/ci/app.sh
+# fetches none of them again (L543).
 # Cursor's SDK is in none of what's kept: a pull request from a fork
 # restores what the default branch's runs keep, and its licence lets nobody
 # hand out copies (S575).
@@ -43,4 +45,6 @@ runs:
       shell: bash
       env:
         PACKAGES: ${{ inputs.packages }}
-      run: tool/ci/fetch.sh $PACKAGES
+      run: |
+        tool/ci/fetch.sh $PACKAGES
+        echo "RUDDR_FETCHED=$PACKAGES" >> "$GITHUB_ENV"

@@ -34,6 +34,15 @@
 # job's files in turn, and each process takes the next batch as it ends
 # one, so a slow batch holds up one process only.
 #
+# It fetches the app's packages alone, with Flutter, which resolves the
+# client by its path, as no test of the app's reads the client's own
+# (L543); none when the job's setup fetched them, as RUDDR_FETCHED says
+# (.github/actions/setup), so a fetch that fails is the setup's, which a
+# land runs again. On a GitHub runner, a job one of whose files starts
+# Chromium, or imports from the app's folder a file that does, first checks
+# it shows a page (tool/ci/runner.sh page), and fails there when it can't;
+# a job with none skips the check's 12 s.
+#
 # A land runs it as the app part's tests (S538; SPEC §19), and reads its
 # output and its report as it reads flutter test's:
 #
@@ -87,7 +96,10 @@ case $root in
     exit 1
     ;;
 esac
-tool/ci/fetch.sh ruddr_client ruddr_flutter
+case " ${RUDDR_FETCHED:-} " in
+  *" $package "*) ;;
+  *) tool/ci/fetch.sh "$package" ;;
+esac
 cd "$package"
 if [ "${#given[@]}" = 0 ]; then
   # A folder or file of the check's that isn't there fails the job, rather
@@ -132,6 +144,54 @@ if [ "$processes" -gt "${#files[@]}" ]; then
   processes=${#files[@]}
 fi
 echo "app.sh: job $shard of $total, ${#files[@]} files, in $processes processes"
+
+# The first of files $@ that starts Chromium: whose text, or that of a file
+# it imports, exports or parts from the app's folder, by its relative path
+# or as package:ruddr_flutter, runs `chromium` as test/support/chromium.dart
+# does. Exits 3 when none does.
+starts_chromium() {
+  python3 - "$@" << 'PY'
+import pathlib
+import re
+import sys
+
+own = 'package:ruddr_flutter/'
+lib = pathlib.Path('lib').absolute()
+directive = re.compile(r'''^\s*(?:import|export|part)\s+['"]([^'"]+)['"]''', re.M)
+runs = re.compile(r'''Process\.(?:start|run|runSync)\(\s*['"]chromium['"]''')
+seen = set()
+for file in sys.argv[1:]:
+    left = [pathlib.Path(file).absolute()]
+    while left:
+        path = left.pop().resolve()
+        if path in seen or not path.is_file():
+            continue
+        seen.add(path)
+        text = path.read_text(encoding='utf-8')
+        if runs.search(text):
+            print(file)
+            sys.exit(0)
+        for uri in directive.findall(text):
+            if uri.startswith(own):
+                left.append(lib / uri[len(own):])
+            elif ':' not in uri:
+                left.append(path.parent / uri)
+sys.exit(3)
+PY
+}
+
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  starts=0
+  chromium=$(starts_chromium "${files[@]}") || starts=$?
+  case $starts in
+    0)
+      echo "app.sh: $chromium starts Chromium, so the job checks it shows a page"
+      "$root/tool/ci/runner.sh" page
+      ;;
+    3) ;;
+    *) exit "$starts" ;;
+  esac
+fi
 if [ -n "$report" ]; then
   printf '{"protocolVersion":"0.1.1","runnerVersion":null,"pid":%s,"type":"start","time":0}\n{"count":%s,"time":0,"type":"allSuites"}\n' \
     "$$" "${#files[@]}" > "$report"
