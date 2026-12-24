@@ -1461,9 +1461,11 @@ void main() {
         await tapAndSettle(tester, answerButton);
         await openPhoneDecision(tester, PhoneDecisionPage.p13.id);
 
+        final words = wordsIn(tester, onDecision(find.byType(PageView)));
+        // When stands between them.
         expect(
-          wordsIn(tester, onDecision(find.byType(PageView))).reversed.take(2),
-          ['As drawn.', 'answered A'],
+          (words[words.length - 3], words.last),
+          ('answered A', 'As drawn.'),
         );
       });
 
@@ -2202,12 +2204,10 @@ void main() {
         'None yet.',
         'THREAD',
         '· 2',
-        'you',
-        '14:33',
         'answered A',
+        '14:33',
         'As drawn.',
-        'Design pages',
-        '14:34',
+        'Design pages · 14:34',
         PhoneDecisionPage.p13Reply.text!,
         'Settled on A',
         'Write to reopen it',

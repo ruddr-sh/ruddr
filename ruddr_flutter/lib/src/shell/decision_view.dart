@@ -42,6 +42,7 @@ import 'decisions_state.dart';
 import 'open_item.dart';
 import 'phone_decision.dart' show phoneHistoryProvider, phoneTicksProvider;
 import 'side_panel.dart';
+import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
 import 'time.dart';
 import 'on_its_way.dart';
@@ -169,6 +170,7 @@ class DecisionPane extends HookConsumerWidget {
           : decisionViewProvider(id),
     );
     final view = viewRead.value;
+    final unread = _useNewReplies(id, decision, view);
     // The decision is its box's place, half of which the box grows to
     // with the caret (polish.md, *4*).
     return BoxPlace(
@@ -191,8 +193,33 @@ class DecisionPane extends HookConsumerWidget {
         frame: inset
             ? null
             : (face) => ColoredBox(color: palette.page, child: face),
-        builder: (_) => _Decision(pane: this, decision: decision!, view: view!),
+        builder: (_) => _Decision(
+          pane: this,
+          decision: decision!,
+          view: view!,
+          unread: unread,
+        ),
       ),
+    );
+  }
+
+  /// The replies its thread marks as ones you hadn't read, by the rule a
+  /// page's note's and a chat's thread's cards mark theirs by
+  /// ([useUnreadMarks]), kept while it shows. That one is unseen is told of
+  /// [decision] until it shows ([DecisionSeen]), which can be before its
+  /// [view] comes.
+  static Set<String> _useNewReplies(
+    DecisionId id,
+    Decision? decision,
+    DecisionView? view,
+  ) {
+    final unseen = useRef<DecisionId?>(null);
+    if (decision?.replyUnseen ?? false) unseen.value = id;
+    final since = view?.repliesSinceYours ?? const <String>[];
+    return useUnreadMarks(
+      shows: unseen.value == id,
+      unread: since,
+      sinceYours: since,
     );
   }
 
@@ -319,11 +346,15 @@ class _Decision extends HookConsumerWidget {
     required this.pane,
     required this.decision,
     required this.view,
+    required this.unread,
   });
 
   final DecisionPane pane;
   final Decision decision;
   final DecisionView view;
+
+  /// The replies its thread marks as new ([DecisionThread.unread]).
+  final Set<String> unread;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -475,6 +506,7 @@ class _Decision extends HookConsumerWidget {
       decision: decision,
       view: view,
       write: !readOnly && layout != DecisionLayout.pages,
+      unread: unread,
       ruled: !expanded,
       from: threadFrom,
     );

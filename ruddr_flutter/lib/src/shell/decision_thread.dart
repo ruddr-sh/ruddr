@@ -13,15 +13,12 @@ import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/avatar.dart';
-import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
-import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import 'box_lists.dart' show BoxLists;
 import 'composer.dart';
@@ -34,16 +31,18 @@ import 'pages_state.dart';
 import 'sent_once.dart' show Going, goingFrom, goingProvider, unshownGoing;
 import 'team.dart';
 import 'message_frame.dart';
-import 'thread_view.dart' show MessageWords;
+import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 
 /// A decision's thread (the decisions page's `.dthr`, *Thread and patch*):
-/// its heading, with how much talk it holds, then, in its order, your notes,
-/// each with what it is pinned to and, written on a page's question from its
-/// page, the element you clicked, your answers, with what they picked, its
-/// agent's replies under its chat's avatar and name, a line for each patch,
-/// with the version it made, and one for the settle. Links show only under
-/// Commits. With nothing yet, it says so, and, while you can [write], where a
+/// its heading, with how much talk it holds, then, in its order, your notes
+/// and answers and its agent's replies, each drawn as in any other thread
+/// ([ThreadNote]; threads.md, *One core*; small-r5/p2 A): yours plain, under
+/// a line that says what they're on, or what they answered, and when, and
+/// the agent's led by its face, a dot before each [unread] names; and a line
+/// for each patch, with the version it made, and one for the settle. Links
+/// show only under Commits. With nothing yet, it says so, and, while you can
+/// [write], where a
 /// note goes. A note of yours on its way is dimmed, saying where it is
 /// ([WaitingToSend]): on a page's question, waiting for its page's Send
 /// notes, when it can be deleted, then, as on any decision, Queued until
@@ -56,6 +55,7 @@ class DecisionThread extends HookConsumerWidget {
     required this.decision,
     required this.view,
     required this.write,
+    this.unread = const {},
     this.ruled = true,
     this.from,
   });
@@ -72,6 +72,10 @@ class DecisionThread extends HookConsumerWidget {
 
   /// Whether the decision's field shows, where you write in it.
   final bool write;
+
+  /// The replies you hadn't read as the decision came to show, by their
+  /// ids ([DecisionView.repliesSinceYours]).
+  final Set<String> unread;
 
   /// Whether a line sets it off from what's above it, as in the docked
   /// panel; the expanded decision's column stands apart by its own edge.
@@ -135,6 +139,7 @@ class DecisionThread extends HookConsumerWidget {
       entry: entry,
       chat: chat,
       now: now,
+      unread: unread.contains(entry.id),
       box: box,
     );
 
@@ -146,10 +151,8 @@ class DecisionThread extends HookConsumerWidget {
             waits: waitsWithNotes(decision, page, entry),
             queued: queued(entry) ? queuedLabel(chat) : null,
             saysQueued: !sharing.contains(entry),
-            // Under the words, past who wrote them ([ThreadTalk]).
-            indent: 28,
             onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
-            // Its words back in the box, under who wrote them (S136).
+            // Its words back in the box, under what they're on (S136).
             edit: (
               draft: ('decision note edit', decision.id, id),
               words: entry.text ?? '',
@@ -191,7 +194,6 @@ class DecisionThread extends HookConsumerWidget {
         DecisionEntry(kind: DecisionEntryKind.answer, :final id?) =>
           WaitingToSend(
             waits: waitsWithNotes(decision, page, entry),
-            indent: 28,
             onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
             child: drawn,
           ),
@@ -267,7 +269,6 @@ class DecisionThread extends HookConsumerWidget {
             key: ValueKey(('sent', going.sendId)),
             child: WaitingToSend(
               waits: false,
-              indent: 28,
               child: _EntryOf(
                 decision: decision,
                 view: view,
@@ -322,6 +323,7 @@ class _EntryOf extends StatelessWidget {
     required this.entry,
     required this.chat,
     required this.now,
+    this.unread = false,
     this.box,
     this.going,
   });
@@ -334,6 +336,9 @@ class _EntryOf extends StatelessWidget {
   /// takes its place (A338); null for an entry the server made.
   final Going? going;
 
+  /// Whether it is a reply you hadn't read, which a dot leads.
+  final bool unread;
+
   /// The box a note's words are edited in, in their place (S136).
   final Widget? box;
 
@@ -342,70 +347,63 @@ class _EntryOf extends StatelessWidget {
 
   final DateTime now;
 
-  /// [entry], your note or answer, as a message of yours, which the
-  /// decision's chat keeps the images of.
-  ({ChatId chat, YourMessage message}) yoursIn(DecisionEntry entry) => (
+  /// Your note or answer as a message of yours in a thread, [over] leading
+  /// the line over its words; the version it saw follows, when a patch came
+  /// since, then when.
+  Widget _yours({required List<Widget> over}) => ThreadNote(
+    // The decision's chat keeps its images.
     chat: decision.chat,
-    message:
-        going?.message(entry.text ?? '') ??
-        YourMessage(
-          id: entry.id ?? '',
-          at: entry.at,
-          text: entry.text ?? '',
-          images: entry.images,
-        ),
+    bubble: Bubble([
+      going?.message(entry.text ?? '') ??
+          YourMessage(
+            id: entry.id ?? '',
+            at: entry.at,
+            text: entry.text ?? '',
+            images: entry.images,
+          ),
+    ]),
+    face: chat,
+    now: now,
+    over: over,
+    detail: switch (entry.version) {
+      final version? when version < view.version => 'at v$version',
+      _ => null,
+    },
+    box: box,
   );
 
   @override
   Widget build(BuildContext context) {
-    // What your note or answer saw, when a patch came since.
-    final saw = switch (entry.version) {
-      final version? when version < view.version => 'at v$version',
-      _ => null,
-    };
     return switch (entry.kind) {
-      DecisionEntryKind.note => ThreadTalk(
-        who: const YouDisc(),
-        name: 'you',
-        at: stampLabel(entry.at, now),
-        // In the question's own thread, a note on the question needs no
-        // mark; one on an option or a capture keeps its.
-        chip: switch (entry.pin ?? 'q') {
-          'q' => null,
-          final pin => PinChip(label: pinnedLabel(pin), pinned: true),
-        },
-        saw: saw,
-        // A page's question's note from its page says what you clicked
-        // in the question's element, as a note's card does (A53).
-        on: switch (entry.path) {
-          final path? => CardOn(
-            element: elementNameOf(entry.element ?? '', tagOfPath(path)),
+      DecisionEntryKind.note => _yours(
+        over: [
+          // In the question's own thread, a note on the question needs no
+          // mark; one on an option or a capture keeps its.
+          if (entry.pin case final pin? when pin != 'q')
+            PinChip(label: pinnedLabel(pin), pinned: true),
+          // A page's question's note from its page says what you clicked in
+          // the question's element, as a note's card does (A53).
+          if (entry.path case final path?)
+            CardOn(
+              element: elementNameOf(entry.element ?? '', tagOfPath(path)),
+            ),
+        ],
+      ),
+      DecisionEntryKind.answer => _yours(
+        over: [PinChip(label: answeredLabel(decision, entry.options))],
+      ),
+      DecisionEntryKind.reply => ThreadNote(
+        chat: decision.chat,
+        bubble: Bubble([
+          AgentMessage(
+            id: entry.id ?? '',
+            at: entry.at,
+            text: entry.text ?? '',
           ),
-          null => null,
-        },
-        box: box,
-        yours: yoursIn(entry),
-      ),
-      DecisionEntryKind.answer => ThreadTalk(
-        who: const YouDisc(),
-        name: 'you',
-        at: stampLabel(entry.at, now),
-        chip: PinChip(label: answeredLabel(decision, entry.options)),
-        saw: saw,
-        yours: yoursIn(entry),
-      ),
-      DecisionEntryKind.reply => ThreadTalk(
-        who: AgentDisc(chat: chat),
-        name: switch (chat) {
-          final chat? => chat.agentName,
-          null => '',
-        },
-        at: stampLabel(entry.at, now),
-        words: AgentMessage(
-          id: entry.id ?? '',
-          at: entry.at,
-          text: entry.text ?? '',
-        ),
+        ]),
+        face: chat,
+        now: now,
+        unread: unread,
       ),
       DecisionEntryKind.patch => Padding(
         padding: const EdgeInsets.only(left: 2),
@@ -486,179 +484,6 @@ String blockLabel(String? block) => switch (block) {
   null => 'a block',
 };
 
-/// Your words or the agent's in a decision's thread (the decisions page's
-/// `.tn`): who, 20 px, beside a line with their name, when, and what a note
-/// is pinned to or an answer picked, then what a note is on in its page,
-/// when it says, and then the words, drawn as the chat's are
-/// ([MessageWords]; threads.md, *One core*; A187): yours in a bubble of
-/// your colour, the images they carried under them, and the agent's on the
-/// page. The chat's frame is around them ([MessageFrame]): their Copy shows
-/// after that line as the pointer rests on them, or once a tap marks them
-/// on the phone, a code block's own Copy with it.
-class ThreadTalk extends StatelessWidget {
-  const ThreadTalk({
-    super.key,
-    required this.who,
-    required this.name,
-    required this.at,
-    this.chip,
-    this.saw,
-    this.on,
-    this.words,
-    this.box,
-    this.yours,
-    this.unread = false,
-  });
-
-  final Widget who;
-  final String name;
-  final String at;
-  final Widget? chip;
-
-  /// The version your words saw, when a patch came since.
-  final String? saw;
-
-  /// What your note is on in its page, over your words: a page's
-  /// question's note from its page, as `On “Flags 2”`.
-  final Widget? on;
-
-  /// The agent's words, Markdown, as its message.
-  final AgentMessage? words;
-
-  /// What stands in the words' place while you edit them: the box they
-  /// were written in (S136; [WaitingToSend]).
-  final Widget? box;
-
-  /// Your words, as a message of yours, with the images they carried,
-  /// which [chat] keeps; null for the agent's [words].
-  final ({ChatId chat, YourMessage message})? yours;
-
-  /// Whether they are an agent's reply you hadn't read as they showed: a
-  /// dot leads them (design page 9's `.rep p .new`).
-  final bool unread;
-
-  @override
-  Widget build(BuildContext context) {
-    final yours = this.yours;
-    final words = switch (yours) {
-      (:final message, chat: _) => message.text,
-      null => this.words?.text ?? '',
-    };
-    final sending = yours?.message.sending;
-    final shown =
-        box == null &&
-        (words.trim().isNotEmpty ||
-            (sending?.images ?? yours?.message.images ?? const []).isNotEmpty);
-    // Yours on their way are dimmed, as the chat draws a message of yours
-    // on its way (A338).
-    if (!shown) {
-      return PendingDim(on: sending != null, child: _talk(context, null));
-    }
-    return PendingDim(
-      on: sending != null,
-      child: MessageFrame(
-        text: words,
-        child: Builder(
-          builder: (context) =>
-              FramedMessage(child: _talk(context, MessageFrame.of(context))),
-        ),
-      ),
-    );
-  }
-
-  Widget _talk(BuildContext context, MessageFrameState? frame) {
-    final palette = Palette.of(context);
-    final meta = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    final yours = this.yours;
-    // Its Copy stands after the last of its line's items, where that line
-    // ends, however a long name wraps it, never over what a note is pinned
-    // to.
-    List<Widget> lasts(List<Widget> items) => [
-      for (final (index, item) in items.indexed)
-        index == items.length - 1 && frame != null
-            ? KeyedSubtree(key: frame.time, child: item)
-            : item,
-    ];
-    final text = frame == null
-        ? null
-        : DefaultTextStyle.merge(
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              height: 1.5,
-              color: palette.ink,
-            ),
-            child: switch ((yours, words)) {
-              ((:final chat, :final message), _) => MessageWords(
-                chat: chat,
-                blocks: [message],
-                onPage: false,
-              ),
-              (null, final words?) => UnreadLead(
-                unread: unread,
-                child: MessageWords(chat: null, blocks: [words], onPage: true),
-              ),
-              (null, null) => const SizedBox.shrink(),
-            },
-          );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        SizedBox.square(dimension: 20, child: who),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 3,
-            children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    name,
-                    style: meta.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: palette.ink2,
-                    ),
-                  ),
-                  ...lasts([
-                    Text(at, style: meta),
-                    ?chip,
-                    if (saw case final saw?) Text(saw, style: meta),
-                  ]),
-                ],
-              ),
-              ?on,
-              if (box case final box?)
-                box
-              else if (text != null)
-                KeyedSubtree(
-                  key: frame?.marks,
-                  child: yours != null
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.me,
-                            borderRadius: BorderRadius.circular(Radii.card),
-                          ),
-                          // As wide as your words are, as your messages'
-                          // are.
-                          child: IntrinsicWidth(child: text),
-                        )
-                      : text,
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 /// How words of yours that wait for Send notes are edited (S136): the
 /// box's place among the drafts, [draft]; the words it starts with,
 /// [words], with the chips its place keeps in them, [chips]; the images
@@ -688,7 +513,7 @@ typedef NoteEdit = ({
 /// Your words in a thread, a page's note or write or a note on a decision,
 /// or your answer to a page's question, on their way to its agent:
 /// [child], dimmed as a message you queued is ([PendingDim]), over a line
-/// [indent] in that says where they are. While they wait for their page's
+/// that says where they are. While they wait for their page's
 /// Send notes (S81, S136; decisions.md, *A page's notes go together or at
 /// once*), it says so, with Delete, and Edit beside it for words [edit]
 /// takes, icons with their tips, shown on hover or once you click or tap
@@ -710,7 +535,6 @@ class WaitingToSend extends HookConsumerWidget {
     this.edit,
     this.queued,
     this.saysQueued = true,
-    this.indent = 0,
   });
 
   /// How Edit takes them; none for what it doesn't, as your answer, which
@@ -734,10 +558,6 @@ class WaitingToSend extends HookConsumerWidget {
   /// what they made takes their place (A338).
   final VoidCallback? onDelete;
   final Widget child;
-
-  /// How far in its line stands, under the words rather than who wrote
-  /// them.
-  final double indent;
 
   /// What its line says while they wait for Send notes.
   static const line = 'Waits for Send notes';
@@ -891,10 +711,7 @@ class WaitingToSend extends HookConsumerWidget {
                 child: said == null
                     ? null
                     : Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          start: indent,
-                          top: 2,
-                        ),
+                        padding: const EdgeInsets.only(top: 2),
                         child: Row(
                           spacing: 6,
                           children: [
@@ -1071,8 +888,8 @@ class CardOn extends StatelessWidget {
 
   final String element;
 
-  /// The state, and the time, after it: a card's; a thread's note has its
-  /// time on its own line.
+  /// The state, and the time, after it: a card's; a decision's thread's
+  /// note has them after it on its line ([ThreadNote.over]).
   final String? rest;
 
   /// How wide it stands whole in [context]'s type, on [element] and its
@@ -1127,7 +944,8 @@ class CardOn extends StatelessWidget {
   );
 }
 
-/// You, as your words in the thread are led (the decisions page's `.you`).
+/// You, where your face leads what you said, as in the list of a chat's
+/// threads (the decisions page's `.you`).
 class YouDisc extends StatelessWidget {
   const YouDisc({super.key});
 
@@ -1141,32 +959,5 @@ class YouDisc extends StatelessWidget {
       ),
       child: Center(child: Glyph(Glyphs.user, size: 11, color: palette.ink3)),
     );
-  }
-}
-
-/// The decision's or the page's agent, as its replies are led: its chat's
-/// avatar, or a plain disc while the window doesn't know the chat.
-class AgentDisc extends StatelessWidget {
-  const AgentDisc({super.key, required this.chat});
-
-  final Chat? chat;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return switch (chat) {
-      final chat? => Avatar(
-        seed: chat.avatarSeed,
-        colors: AvatarPalettes.of(chat.palette),
-        size: 20,
-        ring: palette.page,
-      ),
-      null => DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.hoverRaised,
-          shape: BoxShape.circle,
-        ),
-      ),
-    };
   }
 }
