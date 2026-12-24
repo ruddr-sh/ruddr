@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/backups/backups.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
+import '../../../tool/test/support/changelog_tool.dart';
 import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
 import '../support/executables.dart' show copyExecutable, writeExecutable;
 import '../support/iroh_library.dart' show irohLibraryPath;
@@ -4472,13 +4473,10 @@ esac
   /// the repository's changelog tool (tool/changelog.dart) and an empty
   /// changelog.d, all in a first commit.
   Future<void> makeRepository() async {
-    final tool = await Directory('$checkout/tool').create();
-    for (final file in ['changelog.dart', 'changelog_versions.dart']) {
-      await File('../tool/$file').copy('${tool.path}/$file');
-    }
-    await File('$checkout/changelog.d/README.md')
-        .create(recursive: true)
-        .then((file) => file.writeAsString('# Changelog.d\n'));
+    await writeFiles(checkout, {
+      ...await changelogTool(),
+      'changelog.d/README.md': '# Changelog.d\n',
+    });
     await _git(['init', '--quiet', '--initial-branch=main']);
     await commit(const {}, at: '2026-11-12T09:00:00Z');
   }
