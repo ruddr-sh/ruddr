@@ -88,3 +88,17 @@ final class EnterPressed {
   static bool isBlocked(HcTerminal? terminal) =>
       terminal?.status?.state == 'blocked';
 }
+
+/// What became of a key the server pressed by itself, as its answer to a
+/// question on an agent's screen (S660).
+enum OwnKey {
+  /// hc pressed it: that question takes no other (S653).
+  pressed,
+
+  /// hc refused it, or it never left the server: nothing was pressed, so
+  /// it may go again, on the same looks as the first.
+  refused,
+
+  /// hc's answer was lost: it may have been pressed, so none follows it.
+  unknown,
+}

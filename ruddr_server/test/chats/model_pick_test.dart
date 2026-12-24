@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
+import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show tokenOf;
@@ -574,6 +575,170 @@ void main() {
               );
 
               expect(world.terminals.pressed, isEmpty);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat on Haiku · low, reporting session "s660-claude-refused", its turn ended, idle, on a server listing Claude\'s Haiku and Opus, whose Claude compacts on /compact, asks "Switch model?" on its screen after /model, and names what /model set once Enter takes it, and whose hc refuses the first Enter it\'s asked for,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              models: await listing(listed),
+              picking: (
+                compactionLimit: picking.compactionLimit,
+                takeWithin: const Duration(seconds: 30),
+              ),
+            );
+            agent = await claudeIn(
+              world,
+              session: 's660-claude-refused',
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+              state: 'idle',
+            );
+            await statusLine(
+              world,
+              agent,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            );
+            world.terminals.answeringSend = (terminal, text) {
+              if (text == '/compact') unawaited(compacting(world, agent));
+              if (text == '/model claude-opus-5-5') {
+                world.terminals.screens[terminal] =
+                    '❯ /model claude-opus-5-5\n'
+                    '   Switch model?\n'
+                    '   Your next response will be slower and use more tokens\n'
+                    '   ❯ 1. Yes, switch to Opus 5.5\n'
+                    '     2. No, go back\n';
+              }
+              if (text.startsWith('/effort ')) {
+                world.terminals.label(terminal, {
+                  'ruddr.effort': text.substring('/effort '.length),
+                });
+              }
+            };
+            world.terminals.onKeys = (terminal, keys) {
+              if (world.terminals.pressed.length == 1) {
+                throw FakeHcError('unavailable', 'the terminal is resuming');
+              }
+              world.terminals.screens[terminal] = '❯ ';
+              world.terminals.label(terminal, {
+                'ruddr.model': 'claude-opus-5-5',
+              });
+            };
+          });
+
+          group('when you pick Opus at high,', () {
+            setUpAll(() async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: 'Opus',
+                effort: 'high',
+              );
+              await until(
+                () => world.list.rowOf(agent.chatId)?.pick == null,
+                what: 'its pick to go',
+              );
+            });
+
+            test(
+              'then hc is asked for Enter once more after the one it refused (S660).',
+              () {
+                expect(world.terminals.pressed, [
+                  '${agent.id} enter',
+                  '${agent.id} enter',
+                ]);
+              },
+            );
+
+            test('then its row runs on Opus · high (S660).', () {
+              final row = world.list.rowOf(agent.chatId);
+
+              expect(
+                (row?.runsOn?.model, row?.runsOn?.effort),
+                ('Opus', 'high'),
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat on Haiku · low, reporting session "s660-claude-lost", its turn ended, idle, on a server listing Claude\'s Haiku and Opus, whose Claude compacts on /compact, asks "Switch model?" on its screen after /model, still showing it there after Enter, and whose hc goes away before it answers that Enter, to be back at once,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late int readsSince;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              models: await listing(listed),
+              picking: (
+                compactionLimit: picking.compactionLimit,
+                takeWithin: const Duration(seconds: 30),
+              ),
+            );
+            agent = await claudeIn(
+              world,
+              session: 's660-claude-lost',
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+              state: 'idle',
+            );
+            await statusLine(
+              world,
+              agent,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            );
+            world.terminals.answeringSend = (terminal, text) {
+              if (text == '/compact') unawaited(compacting(world, agent));
+              if (text == '/model claude-opus-5-5') {
+                world.terminals.screens[terminal] =
+                    '❯ /model claude-opus-5-5\n'
+                    '   Switch model?\n'
+                    '   Your next response will be slower and use more tokens\n'
+                    '   ❯ 1. Yes, switch to Opus 5.5\n'
+                    '     2. No, go back\n';
+              }
+              if (text.startsWith('/effort ')) {
+                world.terminals.label(terminal, {
+                  'ruddr.effort': text.substring('/effort '.length),
+                });
+              }
+            };
+            readsSince = 0;
+            world.terminals.onRead = (terminal) {
+              if (world.terminals.pressed.isNotEmpty) readsSince++;
+            };
+            world.terminals.onKeys = (terminal, keys) {
+              world.core.subscribers.single.drop();
+            };
+          });
+
+          test(
+            'when you pick Opus at high, and its screen is read three times more, '
+            'then no other Enter follows the one that may have gone in (S660).',
+            () async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: 'Opus',
+                effort: 'high',
+              );
+              await until(
+                () => readsSince >= 3,
+                what: 'three reads of its screen after its Enter',
+              );
+
+              expect(world.terminals.pressed, ['${agent.id} enter']);
             },
           );
         },

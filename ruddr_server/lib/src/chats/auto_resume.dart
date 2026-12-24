@@ -6,6 +6,7 @@ import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
+import '../agents/enter_pressed.dart' show OwnKey;
 import '../agents/launch_recipe.dart';
 import '../agents/limit_questions.dart';
 import '../decisions/decision_service.dart';
@@ -1599,19 +1600,9 @@ final class AutoResume {
         final pressing = (agentId: agentId, failedAt: failedAt);
         if (_answerPressed[chatId] == pressing) return _Pressed.not;
         _answerPressed[chatId] = pressing;
-        try {
-          await agents.keys(agentId, answer.key);
-          return _Pressed.pressed;
-        } on Object catch (error) {
-          _log('chat $chatId\'s limit question took no answer: $error');
-          // Refused, nothing was pressed; hc's answer lost, it may have been.
-          if (error case AgentException(
-            :final kind,
-          ) when kind != AgentErrorKind.unavailable) {
-            _answerPressed.remove(chatId);
-          }
-          return _Pressed.not;
-        }
+        final key = await agents.pressOwn(agentId, answer.key);
+        if (key == OwnKey.refused) _answerPressed.remove(chatId);
+        return key == OwnKey.pressed ? _Pressed.pressed : _Pressed.not;
       });
     }
     if (pressed != _Pressed.pressed || asked == null) return;
