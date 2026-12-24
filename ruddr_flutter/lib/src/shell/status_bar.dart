@@ -24,6 +24,7 @@ import '../widgets/laid_out.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/window_focus.dart';
 import 'account.dart';
 import 'bar_windows.dart';
 import 'machine_panel.dart';
@@ -1060,6 +1061,9 @@ class MiniBar extends StatelessWidget {
 /// The R at the bar's right end, on its own after Pause all, signed in or
 /// out (payments.md, *Nothing on the desk waits on a sign-in*; design page
 /// 79, rules 1 to 8): the app's mark, lit while its menu shows, which rises
+/// The R at the bar's right end, on its own after Pause all, signed in or
+/// out (payments.md, *Nothing on the desk waits on a sign-in*; design page
+/// 79, rules 1 to 8): the app's mark, lit while its menu shows, which rises
 /// from it and sinks back into it ([AccountMenu]), standing 8 in from the
 /// window's right edge; each time it opens on your account, the server is
 /// asked to read the plan again. Its dot
@@ -1073,6 +1077,8 @@ class MiniBar extends StatelessWidget {
 /// lit while that shows too, and a click on the R sinks that. Its code ends
 /// as the panel starts to sink, at once (motion.md), and one opened again
 /// as it sinks shows a new code.
+/// While a checkout from the offer is waited for, signed in, the window
+/// coming to the front asks the server to look for its plan at once.
 class _AccountEnd extends HookConsumerWidget {
   const _AccountEnd();
 
@@ -1091,6 +1097,21 @@ class _AccountEnd extends HookConsumerWidget {
     final pairAsks = useMemoized(PopoverAsks.new);
     useEffect(() => pairAsks.dispose, [pairAsks]);
     final pairs = ref.watch(pcNetworkProvider) != null;
+    final menuAsks = ref.watch(accountMenuAsksProvider);
+    final focused = WindowFocus.of(context);
+    final wasFocused = useRef(focused);
+    useEffect(() {
+      final cameToFront = focused && !wasFocused.value;
+      wasFocused.value = focused;
+      final checkout = ref.read(signInAskProvider).checkout;
+      if (cameToFront &&
+          checkout != null &&
+          ref.read(clockProvider).now().isBefore(checkout.until) &&
+          ref.read(accountProvider).value is SignedIn) {
+        ref.read(backendProvider).readPlan().ignore();
+      }
+      return null;
+    }, [focused]);
     return Popover(
       over: true,
       rises: true,
@@ -1111,13 +1132,21 @@ class _AccountEnd extends HookConsumerWidget {
         over: true,
         rises: true,
         outdent: -2,
+        asks: menuAsks,
         onOpen: (shows) {
           menuOpen.value = shows;
+          if (!shows) return;
+          final account = ref.read(accountProvider).value;
           // Each time it opens on your account, the plan your account holds
           // is read again, as it may have changed on the site; the server
           // reads it itself as you sign in.
-          if (shows && ref.read(accountProvider).value is SignedIn) {
+          if (account is SignedIn) {
             ref.read(backendProvider).readPlan().ignore();
+          }
+          // And on the offer, Anywhere's price, which the server keeps a
+          // while (A438).
+          if (offerOf(account) != null) {
+            ref.read(anywherePriceProvider.notifier).ask();
           }
         },
         anchor: (context, toggleMenu) => Center(

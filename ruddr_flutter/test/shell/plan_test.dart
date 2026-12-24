@@ -528,7 +528,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere as you@example.com at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day, Paddle to try it again,',
+    'Given Ruddr signed in on Anywhere as you@example.com at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day, Creem to try it again,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -574,7 +574,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        'then a toast says "Your card was declined", "Paddle will try it again. Ruddr keeps working meanwhile.", with Update card.',
+        'then a toast says "Your card was declined", "Creem will try it again. Ruddr keeps working meanwhile.", with Update card.',
         (tester) async {
           await pumpApp(
             tester,
@@ -587,7 +587,7 @@ void main() {
 
           expect(planToastWords(tester), [
             'Your card was declined',
-            'Paddle will try it again. Ruddr keeps working meanwhile.',
+            'Creem will try it again. Ruddr keeps working meanwhile.',
             'Update card',
           ]);
         },
@@ -715,7 +715,7 @@ void main() {
         },
       );
 
-      testWidgets('when the card is fixed, and Paddle charges it, '
+      testWidgets('when the card is fixed, and Creem charges it, '
           'then its toast goes before its time is up.', (tester) async {
         await pumpApp(
           tester,
@@ -784,7 +784,7 @@ void main() {
       );
 
       testWidgets(
-        "when Sign out is clicked in the R's menu, and Ruddr is signed in again on another account whose card was declined, Paddle giving no time for it, "
+        "when Sign out is clicked in the R's menu, and Ruddr is signed in again on another account whose card was declined, Creem giving no time for it, "
         'then a toast says "Your card was declined".',
         (tester) async {
           await pumpApp(
@@ -890,7 +890,7 @@ void main() {
         },
       );
 
-      testWidgets('when the card is fixed, and Paddle charges it, '
+      testWidgets('when the card is fixed, and Creem charges it, '
           "then the R's dot takes the colour of its r again.", (tester) async {
         await pumpApp(
           tester,
@@ -1027,7 +1027,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu\'s line reads "Your plan ended" (the coordinator on A286, 2).',
+        "then its menu offers to renew Anywhere, saying its plan ended, over Manage your plan (offer/p1 A).",
         (tester) async {
           await pumpApp(
             tester,
@@ -1040,9 +1040,13 @@ void main() {
           await clickAndSettle(tester, theR);
 
           expect(accountMenuWords(tester), [
-            'Anywhere',
+            'Signed in',
             'you@example.com',
-            'Your plan ended',
+            'Anywhere',
+            '\$9.99 a month',
+            'Your plan ended. Your phone still reaches this PC on your Wi-Fi '
+                'or Tailscale.',
+            'Renew',
             'Manage your plan',
             'ruddr.sh',
             'Keys',
@@ -1351,7 +1355,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere at 14:30 on Nov 27, its card ending 4242 declined, Paddle giving no time for it,',
+    'Given Ruddr signed in on Anywhere at 14:30 on Nov 27, its card ending 4242 declined, Creem giving no time for it,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -1377,7 +1381,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        'then a toast says "Your card was declined", "Paddle will try it again. Ruddr keeps working meanwhile.", with Update card.',
+        'then a toast says "Your card was declined", "Creem will try it again. Ruddr keeps working meanwhile.", with Update card.',
         (tester) async {
           await pumpApp(
             tester,
@@ -1390,7 +1394,7 @@ void main() {
 
           expect(planToastWords(tester), [
             'Your card was declined',
-            'Paddle will try it again. Ruddr keeps working meanwhile.',
+            'Creem will try it again. Ruddr keeps working meanwhile.',
             'Update card',
           ]);
         },
@@ -1417,7 +1421,7 @@ void main() {
       );
 
       testWidgets(
-        "when its toast's time is up, and a read of the plan then gives 09:12 that day as when Paddle failed, "
+        "when its toast's time is up, and a read of the plan then gives 09:12 that day as when Creem failed, "
         'then no toast of your plan shows again.',
         (tester) async {
           await pumpApp(
@@ -1453,7 +1457,7 @@ void main() {
       );
 
       testWidgets(
-        'when the card is fixed, and later declined again, Paddle giving no time for it, '
+        'when the card is fixed, and later declined again, Creem giving no time for it, '
         'then a toast says "Your card was declined" again.',
         (tester) async {
           await pumpApp(

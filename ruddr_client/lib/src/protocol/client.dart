@@ -15,6 +15,8 @@ import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:ruddr_client/src/protocol/account/ruddr_account.dart'
     as _ilrcjoq0;
+import 'package:ruddr_client/src/protocol/account/ruddr_price.dart'
+    as _izzeduxh;
 import 'package:ruddr_client/src/protocol/agents/agent_descriptor.dart'
     as _is5jeps0;
 import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
@@ -243,7 +245,8 @@ class EndpointAccount extends _isc.EndpointRef {
   /// Starts signing the machine in: the link for the app to open in your
   /// browser and show to copy. With [plan] and [cycle], as the paywall's
   /// Start asks, the site goes on from your account to that plan's
-  /// checkout; without, it's a plain sign-in. The server collects the
+  /// checkout, which the server looks for once signed in, until your
+  /// account holds a plan (A438); without, it's a plain sign-in. The server collects the
   /// sign-in once your browser finished it, which [watch] tells. A sign-in
   /// under way gives its own link again.
   ///
@@ -288,11 +291,23 @@ class EndpointAccount extends _isc.EndpointRef {
     {},
   );
 
+  /// Anywhere's price by the month, as ruddr.sh sells it, for the offer in
+  /// the R (A438; payments.md, The paywall): read from Ruddr's cloud, which
+  /// takes no account, as the R opens, and kept for a while. None when the
+  /// cloud couldn't be reached and none was read before.
+  _ida.Future<_izzeduxh.RuddrPrice?> price() =>
+      caller.callServerEndpoint<_izzeduxh.RuddrPrice?>(
+        'account',
+        'price',
+        {},
+      );
+
   /// A link that opens the site's [page] once, signed in as your account:
   /// your plan's page, for Manage your plan and Update card, its fragment
   /// carrying what you've built here after its own part, for Cancel's
   /// lines ([BuiltHere]); or the checkout, for [plan] each [cycle], for
-  /// Renew, with nothing more.
+  /// Start and Renew, with nothing more, which the server then looks for
+  /// until your account holds a plan (A438).
   ///
   /// Throws `invalid` for a plan or a cycle this server doesn't know, while
   /// the machine isn't signed in, or when Ruddr's cloud no longer knows its

@@ -23,6 +23,8 @@ import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_name.dart'
     as _isb09lma;
 import 'package:ruddr_server/src/generated/account/ruddr_account.dart'
     as _igz9nmnx;
+import 'package:ruddr_server/src/generated/account/ruddr_price.dart'
+    as _i5poo88b;
 import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
     as _is60tpj7;
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
@@ -687,6 +689,36 @@ class _AccountEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i5poo88b.RuddrPrice?> price(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'account',
+            method: 'price',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'account',
+          methodName: 'price',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i5poo88b.RuddrPrice?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

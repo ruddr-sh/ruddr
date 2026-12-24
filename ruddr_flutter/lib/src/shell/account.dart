@@ -8,6 +8,7 @@ import '../model/account.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -15,6 +16,7 @@ import '../widgets/turning.dart';
 import '../widgets/view_swap.dart';
 import 'feedback.dart' show AnswerSheet;
 import 'message_text.dart' show launchLinkProvider;
+import 'pair_phone.dart' show thisPcProvider;
 import 'plan.dart';
 import 'star_ask.dart' show starAskProvider;
 import 'time.dart';
@@ -27,12 +29,30 @@ final accountProvider = StreamProvider<Account>(
   (ref) => ref.watch(backendProvider).watchAccount(),
 );
 
-/// Where Sign in stands as you clicked it: [asking] from the click until
-/// your browser opens at the link the server made, or Cancel is clicked;
-/// [refused], the server's words for why it refused the last, until Sign in
-/// is clicked again; and [ended], when the last sign-in's link ran out
-/// unfinished, until Sign in again is clicked or Ruddr is signed in.
-typedef SignInAsked = ({bool asking, String? refused, DateTime? ended});
+/// Where Sign in, or the offer's Start or Renew, stands as you clicked it:
+/// [asking] from the click until your browser opens at the link the server
+/// made, or Cancel is clicked; [refused], the server's words for why it
+/// refused the last sign-in, until Sign in is clicked again; [ended], when
+/// the last sign-in's link ran out unfinished, until Sign in again is
+/// clicked or Ruddr is signed in; and [checkout], the checkout your browser
+/// opened, its [Checkout.link] and when the wait for it ends, from Start or
+/// Renew until your account holds a plan, Cancel is clicked, or the machine
+/// signs out (A438).
+typedef SignInAsked = ({
+  bool asking,
+  String? refused,
+  DateTime? ended,
+  Checkout? checkout,
+});
+
+/// A checkout your browser opened from the offer (A438): the [link] it
+/// opened, to copy, and [until] when the R's menu waits for the plan it
+/// buys, as long as the server looks for it ([checkoutLasts]).
+typedef Checkout = ({String link, DateTime until});
+
+/// How long the R's menu waits for the plan a checkout buys, as the server
+/// looks for it.
+const checkoutLasts = Duration(minutes: 30);
 
 /// Sign in as you click it in the R's menu ([AccountMenu]): kept apart
 /// from the menu, so that a sign-in asked goes on, and a link that ran out
@@ -59,36 +79,72 @@ class SignInAsk extends Notifier<SignInAsked> {
       switch ((was?.value, account)) {
         // A sign-in starts, or Ruddr is in: what the last one left goes.
         case (_, SigningIn() || SignedIn()) when state.ended != null:
-          state = (asking: state.asking, refused: state.refused, ended: null);
+          state = _with(ended: null);
         // Its link ran out unfinished, at its end (design page 79, rule 5).
         case (SigningIn(:final endsAt), SignedOut()) when !cancelled:
-          state = (asking: state.asking, refused: state.refused, ended: endsAt);
+          state = _with(ended: endsAt);
         case _:
           break;
       }
+      // Your account holds a plan, or the machine signed out: the checkout
+      // waited for is over (A438).
+      if (state.checkout != null &&
+          switch (account) {
+            final SignedIn account => offerOf(account) == null,
+            SignedOut() => true,
+            _ => false,
+          }) {
+        state = _with(checkout: null);
+      }
     });
-    return (asking: false, refused: null, ended: null);
+    return (asking: false, refused: null, ended: null, checkout: null);
   }
 
+  /// The state as it is, but for what's named.
+  SignInAsked _with({
+    bool? asking,
+    Object? refused = _same,
+    Object? ended = _same,
+    Object? checkout = _same,
+  }) => (
+    asking: asking ?? state.asking,
+    refused: identical(refused, _same) ? state.refused : refused as String?,
+    ended: identical(ended, _same) ? state.ended : ended as DateTime?,
+    checkout: identical(checkout, _same)
+        ? state.checkout
+        : checkout as Checkout?,
+  );
+
   /// Asks the server for a sign-in and opens your browser at its link,
-  /// unless Cancel was clicked before the server answered. A click while
-  /// one is asked asks nothing more, so its link opens once. The link's end
-  /// that the menu said goes as it's clicked (the coordinator on A299, 3).
-  Future<void> ask() async {
+  /// unless Cancel was clicked before the server answered: with [checkout],
+  /// as the offer's Start asks, one that goes on to Anywhere's checkout
+  /// each [checkout], which the menu then waits for once you're in (A438).
+  /// A click while one is asked asks nothing more, so its link opens once.
+  /// The link's end that the menu said goes as it's clicked (the
+  /// coordinator on A299, 3).
+  Future<void> ask({PlanCycle? checkout}) async {
     if (state.asking) return;
     final asking = _asking = Object();
-    state = (asking: true, refused: null, ended: null);
+    state = (asking: true, refused: null, ended: null, checkout: null);
     final backend = ref.read(backendProvider);
     final open = ref.read(launchLinkProvider);
+    final clock = ref.read(clockProvider);
+    String? opened;
     try {
-      final link = await backend.signIn();
+      final link = await backend.signIn(checkout: checkout);
       // Cancelled as the server answered: it opens nothing.
       if (!identical(_asking, asking)) return;
       await open(Uri.parse(link), mode: LaunchMode.externalApplication);
+      opened = link;
     } on Refused catch (refusal) {
       if (ref.mounted && identical(_asking, asking)) {
         _asking = null;
-        state = (asking: false, refused: refusal.reason, ended: null);
+        state = (
+          asking: false,
+          refused: refusal.reason,
+          ended: null,
+          checkout: null,
+        );
       }
       return;
     } catch (error, stack) {
@@ -104,25 +160,140 @@ class SignInAsk extends Notifier<SignInAsked> {
     }
     if (ref.mounted && identical(_asking, asking)) {
       _asking = null;
-      state = (asking: false, refused: null, ended: state.ended);
+      state = _with(
+        asking: false,
+        refused: null,
+        checkout: switch ((checkout, opened)) {
+          (_?, final link?) => (
+            link: link,
+            until: clock.now().add(checkoutLasts),
+          ),
+          _ => null,
+        },
+      );
+    }
+  }
+
+  /// Asks the server for a link to Anywhere's checkout each [cycle], signed
+  /// in, as the offer's Start and Renew do (A438), and opens your browser
+  /// at it: the menu then waits for the plan it buys, which the server
+  /// looks for. A click while one is asked asks nothing more. One the
+  /// server refuses, as Ruddr's cloud out of reach, opens nothing and
+  /// waits for nothing, as Manage your plan's.
+  Future<void> checkout(PlanCycle cycle) async {
+    if (state.asking) return;
+    final asking = _asking = Object();
+    state = _with(asking: true, checkout: null);
+    final backend = ref.read(backendProvider);
+    final open = ref.read(launchLinkProvider);
+    final clock = ref.read(clockProvider);
+    Checkout? waits;
+    try {
+      final link = await backend.checkoutLink(cycle);
+      if (!identical(_asking, asking)) return;
+      await open(Uri.parse(link), mode: LaunchMode.externalApplication);
+      waits = (link: link, until: clock.now().add(checkoutLasts));
+    } on Refused {
+      // Ruddr's cloud out of reach, or the machine signed out meanwhile, as
+      // the R then says itself.
+    } catch (error, stack) {
+      // The server out of reach, which the bar's foot says.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while opening Anywhere's checkout"),
+        ),
+      );
+    }
+    if (ref.mounted && identical(_asking, asking)) {
+      _asking = null;
+      state = _with(asking: false, checkout: waits);
     }
   }
 
   /// Asks the server to cancel the sign-in under way, as Cancel does: the
   /// menu offers Sign in again, with nothing to say of it, and the sign-in
   /// asked opens nothing as the server answers it. One the server couldn't
-  /// take goes on, its link's end said as it comes.
+  /// take goes on, its link's end said as it comes. Signed in, waiting for
+  /// a checkout, it waits no more: the menu offers Anywhere again, and the
+  /// server's looks end by themselves (A438).
   Future<void> cancel() async {
-    _cancelled = true;
-    if (_asking != null) {
+    if (ref.read(accountProvider).value is SignedIn) {
       _asking = null;
-      state = (asking: false, refused: state.refused, ended: state.ended);
+      state = _with(asking: false, checkout: null);
+      return;
+    }
+    _cancelled = true;
+    if (_asking != null || state.checkout != null) {
+      _asking = null;
+      state = _with(asking: false, checkout: null);
     }
     try {
       await ref.read(backendProvider).cancelSignIn();
     } on Object {
       // The server out of reach, which the bar's foot says.
       _cancelled = false;
+    }
+  }
+}
+
+/// What the R offers (A438; payments.md, *The paywall*, *Starting*): Anywhere
+/// to [start], 7 days free, or to [renew] once a plan ended.
+enum Offer { start, renew }
+
+/// What the R offers where the machine stands, [account] (page 110, rules
+/// 1, 4 and 5), by its plan as last read, which the R reads again as it
+/// opens: [Offer.renew] once that plan ended, though what the account
+/// holds, read once a day, still names it; none while it holds, a plan
+/// given too. Before the plan is read, by what the account holds: none
+/// while it names a plan. [Offer.start] otherwise: signed out, signing in,
+/// and signed in to an account that never held one.
+Offer? offerOf(Account? account) => switch (account) {
+  SignedIn(:final held?) => switch (held.status) {
+    PlanStatus.ended => Offer.renew,
+    PlanStatus.trialing ||
+    PlanStatus.active ||
+    PlanStatus.pastDue ||
+    PlanStatus.cancelAhead => null,
+  },
+  SignedIn(plan: _?) => null,
+  _ => Offer.start,
+};
+
+/// Where the R's menu opens from but the R (A438): the toast of a phone
+/// just paired, whose Anywhere opens it on the offer.
+final accountMenuAsksProvider = Provider<PopoverAsks>((ref) {
+  final asks = PopoverAsks();
+  ref.onDispose(asks.dispose);
+  return asks;
+});
+
+/// Anywhere's price by the month, as ruddr.sh sells it, for the R's offer
+/// (A438; page 110, rule 1): none until the server first gives it, then the
+/// last one it gave, so that the offer names it at once as the R opens
+/// again. [AnywherePriceAsk.ask] asks it again, as the R opens.
+final anywherePriceProvider =
+    NotifierProvider<AnywherePriceAsk, AnywherePrice?>(AnywherePriceAsk.new);
+
+class AnywherePriceAsk extends Notifier<AnywherePrice?> {
+  Future<void>? _asking;
+
+  @override
+  AnywherePrice? build() => null;
+
+  /// Asks the server for the price, unless an ask is under way: one that
+  /// gives none, or fails, as with Ruddr's cloud out of reach or a server
+  /// from before A438, leaves the last.
+  void ask() => _asking ??= _ask().whenComplete(() => _asking = null);
+
+  Future<void> _ask() async {
+    try {
+      final price = await ref.read(backendProvider).anywherePrice();
+      if (ref.mounted && price != null) state = price;
+    } on Object {
+      // No price: the offer stands without one (page 110, rule 1).
     }
   }
 }
@@ -140,15 +311,23 @@ String planName(String plan) => _plans[plan] ?? plan;
 /// rules 1 to 8; payments.md, *Nothing on the desk waits on a sign-in*),
 /// as where this machine stands with its account has it:
 ///
-/// - signed out (#r-out), "Not signed in", and Sign in, which asks the
-///   server for a sign-in and opens your browser at its link; a sign-in
-///   the server refuses says why in its words, in the warning's ink, in
-///   place of the head's last line, until Sign in is clicked again;
+/// - signed out (#r-out), "Not signed in", that Ruddr on your machines
+///   needs no account, the offer of Anywhere ([OfferCard]; page 110,
+///   #r-out), and Sign in, which asks the server for a sign-in and opens
+///   your browser at its link; a sign-in the server refuses says why in its
+///   words, in the warning's ink, in place of the head's last line, until
+///   Sign in is clicked again;
 /// - signing in (#r-wait), the link your browser opened, to copy, when it
-///   ends, its mark turning, and Cancel, which brings Sign in back;
-/// - once a link ran out unfinished (#r-ended), when it ended, and Sign in
-///   again;
-/// - signed in (#r-in), your plan and your account ([_Yours]).
+///   ends, its mark turning, and Cancel, which brings Sign in back; and so
+///   on from the offer's Start or Renew, once you're in too, until your
+///   account holds a plan, Cancel or the wait's end (A438; page 110, rule
+///   2), which brings the offer back;
+/// - once a link ran out unfinished (#r-ended), when it ended, the offer,
+///   and Sign in again;
+/// - signed in (#r-in), your plan and your account ([_Yours]), with the
+///   offer in Manage your plan's place while your account holds none, or
+///   over it, to renew, once your plan ended (page 110, #r-in and
+///   #r-ended).
 ///
 /// Keys, with its key, stands in a group of its own above each one's last
 /// item, and opens Keys' sheet ([onKeys]; small-r2/p4 B, A394).
@@ -156,12 +335,12 @@ String planName(String plan) => _plans[plan] ?? plan;
 /// It turns from one to the next in place, the next fading in over the
 /// last, which only fades, while its height glides from the last's to the
 /// next's ([SwapInPlace]; motion.md), and turns into your account by itself
-/// once you're in.
+/// once you're in, and into your plan once it holds.
 ///
 /// Pair a phone stands under each one's head, signed in or out, on every
 /// plan or none, where this PC reads its network (design page 84,
 /// #desk-menu, rule 1; [onPair]).
-class AccountMenu extends ConsumerWidget {
+class AccountMenu extends HookConsumerWidget {
   const AccountMenu({
     super.key,
     required this.close,
@@ -199,9 +378,26 @@ class AccountMenu extends ConsumerWidget {
       starAskProvider.select((ask) => ask.value?.starred ?? true),
     );
     final onStar = starred ? null : this.onStar;
+    // The wait for a checkout ends at its end, the offer coming back.
+    final now = useTime(ref.watch(clockProvider), (_) => asked.checkout?.until);
+    final checkout = switch (asked.checkout) {
+      final checkout? when now.isBefore(checkout.until) => checkout,
+      _ => null,
+    };
     final Widget face = switch ((account, asked.ended)) {
+      (final SignedIn account, _)
+          when checkout != null && offerOf(account) != null =>
+        _Waits(
+          key: const ValueKey(SigningIn),
+          link: checkout.link,
+          endsAt: checkout.until,
+          onPair: onPair,
+          onKeys: onKeys,
+          onFeedback: onFeedback,
+          onStar: onStar,
+        ),
       (final SignedIn account, _) => _Yours(
-        key: const ValueKey(SignedIn),
+        key: ValueKey((SignedIn, offerOf(account))),
         account: account,
         close: close,
         onPair: onPair,
@@ -211,7 +407,8 @@ class AccountMenu extends ConsumerWidget {
       ),
       (final SigningIn signingIn, _) => _Waits(
         key: const ValueKey(SigningIn),
-        signingIn: signingIn,
+        link: signingIn.link,
+        endsAt: signingIn.endsAt,
         onPair: onPair,
         onKeys: onKeys,
         onFeedback: onFeedback,
@@ -286,10 +483,13 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// Signed out (#r-out): "Not signed in", what signing in brings, and Sign
-/// in, for Anywhere; or, in that line's place, the server's words for why
-/// it refused the last, [refused]. Once a link ran out unfinished
-/// (#r-ended), when it [ended], that nothing changed, and Sign in again.
+/// Signed out (#r-out): "Not signed in", that Ruddr on your machines needs
+/// no account (page 110, #r-out), or, in that line's place, the server's
+/// words for why it refused the last, [refused]; the offer, whose Start
+/// signs in for Anywhere's checkout, each month; and Sign in, for whoever
+/// holds Anywhere already (page 110, rule 3). Once a link ran out
+/// unfinished (#r-ended), when it [ended], that nothing changed, the
+/// offer, and Sign in again.
 class _SignIn extends ConsumerWidget {
   const _SignIn({
     super.key,
@@ -317,7 +517,7 @@ class _SignIn extends ConsumerWidget {
         ended == null
             ? _Head(
                 'Not signed in',
-                line: refused ?? 'Anywhere and its pushes come with signing in',
+                line: refused ?? 'Ruddr on your machines needs no account',
                 warns: refused != null,
               )
             : _Head(
@@ -325,6 +525,13 @@ class _SignIn extends ConsumerWidget {
                 line: "You weren't signed in, and nothing changed",
               ),
         ..._pairItem(context, onPair),
+        const MenuDivider(),
+        OfferCard(
+          offer: Offer.start,
+          onStart: () => ref
+              .read(signInAskProvider.notifier)
+              .ask(checkout: PlanCycle.monthly),
+        ),
         ..._keysItem(onKeys, onFeedback, onStar),
         const MenuDivider(),
         MenuItem(
@@ -338,19 +545,22 @@ class _SignIn extends ConsumerWidget {
   }
 }
 
-/// Signing in (#r-wait): the link your browser opened, to copy, when it
-/// ends, its mark turning, and Cancel.
+/// Signing in (#r-wait), or waiting for a checkout's plan (A438): the
+/// [link] your browser opened, to copy, when it [endsAt], its mark turning,
+/// and Cancel.
 class _Waits extends ConsumerWidget {
   const _Waits({
     super.key,
-    required this.signingIn,
+    required this.link,
+    required this.endsAt,
     required this.onPair,
     required this.onKeys,
     required this.onFeedback,
     required this.onStar,
   });
 
-  final SigningIn signingIn;
+  final String link;
+  final DateTime endsAt;
   final VoidCallback? onPair;
   final VoidCallback onKeys;
   final VoidCallback onFeedback;
@@ -368,7 +578,7 @@ class _Waits extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
-          child: _Link(signingIn.link),
+          child: _Link(link),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
@@ -377,7 +587,7 @@ class _Waits extends ConsumerWidget {
             children: [
               TurningRing(size: 12, ring: palette.line2, lead: palette.ink2),
               Text(
-                'The link works until ${hourLabel(signingIn.endsAt)}',
+                'The link works until ${hourLabel(endsAt)}',
                 style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
               ),
             ],
@@ -453,6 +663,12 @@ class _Link extends StatelessWidget {
 /// opens your plan's page in your browser ([openPlanPage]); and Sign out,
 /// which the server does even when Ruddr's cloud can't be reached, and the
 /// menu offers Sign in again, Ruddr going on as it was.
+///
+/// While your account holds no plan, its head reads "Signed in" over your
+/// email, and the offer takes Manage your plan's place, since there's none
+/// to manage, its Start opening Anywhere's checkout each month; once your
+/// plan ended, the offer stands over Manage your plan, its Renew opening
+/// the checkout each cycle the plan had (page 110, rules 4 and 5; A438).
 class _Yours extends ConsumerWidget {
   const _Yours({
     super.key,
@@ -475,17 +691,33 @@ class _Yours extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final SignedIn(:plan, :email, :held) = account;
+    final offer = offerOf(account);
     final now = ref.watch(clockProvider).now();
-    final lines = held == null ? const <String>[] : planLines(held, now);
+    final lines = held == null || offer != null
+        ? const <String>[]
+        : planLines(held, now);
+    final ask = ref.read(signInAskProvider.notifier);
+    final manage = MenuItem(
+      glyph: Glyphs.external,
+      label: held?.status == PlanStatus.pastDue
+          ? 'Update card'
+          : 'Manage your plan',
+      trailing: const _Site('ruddr.sh'),
+      onTap: () {
+        close();
+        openPlanPage(ref);
+      },
+    );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Head(
-          switch ((held, plan)) {
-            (final held?, _) => planName(held.plan.name),
-            (null, final plan?) => planName(plan),
-            (null, null) => 'Signed in',
+          switch ((offer, held, plan)) {
+            (_?, _, _) => 'Signed in',
+            (null, final held?, _) => planName(held.plan.name),
+            (null, null, final plan?) => planName(plan),
+            (null, null, null) => 'Signed in',
           },
           line: email,
           more: Fold(
@@ -502,17 +734,23 @@ class _Yours extends ConsumerWidget {
         ),
         ..._pairItem(context, onPair),
         const MenuDivider(),
-        MenuItem(
-          glyph: Glyphs.external,
-          label: held?.status == PlanStatus.pastDue
-              ? 'Update card'
-              : 'Manage your plan',
-          trailing: const _Site('ruddr.sh'),
-          onTap: () {
-            close();
-            openPlanPage(ref);
-          },
-        ),
+        ...switch (offer) {
+          Offer.start => [
+            OfferCard(
+              offer: Offer.start,
+              onStart: () => ask.checkout(PlanCycle.monthly),
+            ),
+          ],
+          Offer.renew => [
+            OfferCard(
+              offer: Offer.renew,
+              onStart: () => ask.checkout(held?.cycle ?? PlanCycle.monthly),
+            ),
+            const MenuDivider(),
+            manage,
+          ],
+          null => [manage],
+        },
         ..._keysItem(onKeys, onFeedback, onStar),
         const MenuDivider(),
         MenuItem(
@@ -524,6 +762,107 @@ class _Yours extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// The offer of Anywhere in the R's menu (A438; page 110's `.of-card`, rules
+/// 1, 2, 4 and 5; payments.md, *Starting*), on the menu's well: Anywhere,
+/// its price by the month as ruddr.sh sells it, which fades in at the end
+/// of its line as the server gives it, nothing else moving, and stands
+/// away while none came ([anywherePriceProvider]); one line of what it
+/// is; and its button, the menu's one gold one, across it, which opens
+/// ruddr.sh ([onStart]): Start 7 days free, or Renew once a plan ended,
+/// its line then saying so, and what your phone still reaches.
+class OfferCard extends ConsumerWidget {
+  const OfferCard({super.key, required this.offer, required this.onStart});
+
+  final Offer offer;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final thisPc = ref.watch(thisPcProvider);
+    final price = switch (ref.watch(anywherePriceProvider)) {
+      (:final amount, :final currency) => switch (moneyLabel(
+        amount,
+        currency,
+      )) {
+        final money? => '$money${perCycle(PlanCycle.monthly)}',
+        null => null,
+      },
+      null => null,
+    };
+    return Container(
+      margin: const EdgeInsets.fromLTRB(2, 4, 2, 3),
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+      decoration: BoxDecoration(
+        color: palette.well,
+        // A card's corner, 2 in from the menu's items' sides.
+        borderRadius: BorderRadius.circular(Radii.inside(Radii.card, 2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Text(
+                  'Anywhere',
+                  style: TextStyle(
+                    fontSize: FontSizes.m,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+              CrossFade(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  price ?? '',
+                  key: ValueKey(price),
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            switch (offer) {
+              Offer.start =>
+                'Your phone reaches $thisPc from any network, with a push '
+                    'for what waits on you.',
+              // No date until ruddr.sh says when a plan ended (A446).
+              Offer.renew =>
+                'Your plan ended. Your phone still reaches $thisPc on your '
+                    'Wi-Fi or Tailscale.',
+            },
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              height: 1.45,
+              color: palette.ink2,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Button(
+              label: switch (offer) {
+                Offer.start => 'Start 7 days free',
+                Offer.renew => 'Renew',
+              },
+              after: Glyphs.external,
+              look: ButtonLook.primary,
+              small: true,
+              across: true,
+              onPressed: onStart,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -595,3 +934,5 @@ class _Site extends StatelessWidget {
     ),
   );
 }
+
+const _same = Object();

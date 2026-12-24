@@ -37,10 +37,22 @@ const link = FakeBackend.signInLink;
 /// A clock at 14:30 that day, so that a sign-in's link works until 14:45.
 Clock halfPastTwo() => drawingClock(DateTime(2026, 12, 10, 14, 30));
 
-/// What the R's menu says signed out (#r-out).
+/// What the offer of Anywhere says in the R's menu signed out, at the fake
+/// server's price (page 110, #r-out; offer/p1 A).
+const offerWords = [
+  'Anywhere',
+  '\$9.99 a month',
+  'Your phone reaches this PC from any network, with a push for what '
+      'waits on you.',
+  'Start 7 days free',
+];
+
+/// What the R's menu says signed out (#r-out), its offer of Anywhere among
+/// it (page 110, #r-out; offer/p1 A).
 const signedOutMenu = [
   'Not signed in',
-  'Anywhere and its pushes come with signing in',
+  'Ruddr on your machines needs no account',
+  ...offerWords,
   'Keys',
   'Ctrl+/',
   'Send feedback',
@@ -84,7 +96,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Not signed in", "Anywhere and its pushes come with signing in", then Keys, Send feedback and Sign in on ruddr.sh (small-r2/p4 B, stores/p1 A).',
+        'then its menu reads "Not signed in", "Ruddr on your machines needs no account", the offer of Anywhere, then Keys, Send feedback and Sign in on ruddr.sh (small-r2/p4 B, stores/p1 A; offer/p1 A).',
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
@@ -134,7 +146,7 @@ void main() {
 
       testWidgets(
         "when Sign in is clicked in the R's menu, "
-        "then its words stand in place of the menu's line (the coordinator on A299, 1).",
+        "then its words stand in place of the menu's line, over the offer of Anywhere (the coordinator on A299, 1; offer/p1 A).",
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
@@ -145,6 +157,7 @@ void main() {
           expect(accountMenuWords(tester), [
             'Not signed in',
             "Ruddr's cloud can't be reached: try again",
+            ...offerWords,
             'Keys',
             'Ctrl+/',
             'Send feedback',
@@ -183,7 +196,7 @@ void main() {
   testWidgets(
     'Given Ruddr signed out, its Sign in refused once, "Ruddr\'s cloud can\'t be reached: try again", '
     'when Sign in is clicked again, the server slow to answer, '
-    "then the menu's line reads again \"Anywhere and its pushes come with signing in\".",
+    "then the menu's line reads again \"Ruddr on your machines needs no account\" (offer/p1 A).",
     (tester) async {
       final backend = HeldSignIn(
         chats: [ChatState.search],
@@ -423,7 +436,7 @@ void main() {
 
       testWidgets(
         'when its link runs out unfinished at 14:45, the server reading it signed out, '
-        'then the menu reads "The link ended at 14:45", "You weren\'t signed in, and nothing changed", then Sign in again on ruddr.sh.',
+        'then the menu reads "The link ended at 14:45", "You weren\'t signed in, and nothing changed", the offer of Anywhere, then Sign in again on ruddr.sh (offer/p1 A).',
         (tester) async {
           await signInClicked(tester);
 
@@ -434,6 +447,7 @@ void main() {
           expect(accountMenuWords(tester), [
             'The link ended at 14:45',
             "You weren't signed in, and nothing changed",
+            ...offerWords,
             'Keys',
             'Ctrl+/',
             'Send feedback',

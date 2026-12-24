@@ -11,14 +11,21 @@ import 'chat_menu.dart';
 import 'team.dart';
 
 /// What a menu's toast says: its head, with its [glyph] before it when it
-/// has one, the line under it when it has one, and how many times one has
-/// shown, so that another shows its own.
+/// has one, the line under it when it has one, its [action] at its end
+/// when it has one, and how many times one has shown, so that another
+/// shows its own.
 typedef MenuToastSaid = ({
   String head,
   GlyphData? glyph,
   String? line,
+  MenuToastAction? action,
   int shown,
 });
+
+/// A menu toast's button: its [label], and what a click on it does, [onTap],
+/// as the toast goes, as the paired phone's Anywhere opens the R's menu
+/// (A438).
+typedef MenuToastAction = ({String label, VoidCallback onTap});
 
 /// What a chat's menu says it did, or why it didn't, while its toast shows
 /// (A101, A119), that a Start fresh waits for its agent's shells (L445),
@@ -33,9 +40,20 @@ class MenuToast extends Notifier<MenuToastSaid?> {
   @override
   MenuToastSaid? build() => null;
 
-  /// Shows [head], with [glyph] before it and [line] under it.
-  void show(String head, {GlyphData? glyph, String? line}) =>
-      state = (head: head, glyph: glyph, line: line, shown: ++_shown);
+  /// Shows [head], with [glyph] before it, [line] under it and [action] at
+  /// its end.
+  void show(
+    String head, {
+    GlyphData? glyph,
+    String? line,
+    MenuToastAction? action,
+  }) => state = (
+    head: head,
+    glyph: glyph,
+    line: line,
+    action: action,
+    shown: ++_shown,
+  );
 
   /// Says [refusal]'s words, as the server gave them, under [chat]'s name
   /// as its row has it; alone, once the chat is gone (L320).
@@ -75,11 +93,13 @@ class MenuToast extends Notifier<MenuToastSaid?> {
   }
 }
 
-/// The toast of words alone that a chat's menu leaves, with no action: a
-/// Review the server refused, and why, in the server's words (A101;
-/// review.md, *A chat's own work*), as a branch with no commit beyond its
-/// base; the role a chat takes, or keeps, from Role… (A119). Where Start
-/// fresh's stands, as that one rises in and fades out, after as long.
+/// The toast of words that a chat's menu leaves, with no action: a Review
+/// the server refused, and why, in the server's words (A101; review.md, *A
+/// chat's own work*), as a branch with no commit beyond its base; the role
+/// a chat takes, or keeps, from Role… (A119); and a phone paired, whose
+/// Anywhere, while no plan is held, opens the R's menu on its offer, and
+/// takes the toast down (A438). Where Start fresh's stands, as that one
+/// rises in and fades out, after as long.
 class MenuToastLayer extends ConsumerWidget {
   const MenuToastLayer({super.key});
 
@@ -130,7 +150,14 @@ class MenuToastLayer extends ConsumerWidget {
                 ),
                 null => null,
               },
-              onOpen: null,
+              onOpen: switch (said.action) {
+                final action? => () {
+                  ref.read(menuToastProvider.notifier).gone(said.shown);
+                  action.onTap();
+                },
+                null => null,
+              },
+              action: said.action?.label ?? 'Open',
             ),
           ),
         ),
