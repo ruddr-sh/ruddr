@@ -80,6 +80,24 @@ abstract final class RoutinesPage {
     ),
   ];
 
+  /// Marketing with [posts] alone, run at [runs], each run starting its chat
+  /// fresh, as rule 4 says it (L580).
+  static FakeBackend fresh({required String runs}) => FakeBackend(
+    chats: [marketing, ...ChatState.chats],
+    routines: [
+      Routine(
+        id: posts.id,
+        chat: posts.chat,
+        name: posts.name,
+        instructions: posts.instructions,
+        runs: runs,
+        nextAt: posts.nextAt,
+        startsFresh: true,
+      ),
+    ],
+    threads: {marketing.id: thread},
+  );
+
   /// Marketing with both its routines, among the shell's chats.
   static FakeBackend backend() => FakeBackend(
     chats: [marketing, ...ChatState.chats],

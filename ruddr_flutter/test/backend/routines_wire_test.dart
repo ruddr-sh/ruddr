@@ -115,6 +115,27 @@ void main() {
       expect(routines.said.last.single.nextAt, isNull);
     });
 
+    test('when its agent has it start fresh at each run, '
+        'then the app has it so.', () async {
+      api.routineStreams[harbor]!.last.add(
+        wire.RoutinesEvent(
+          kind: wire.RoutinesEventKind.changed,
+          routine: wire.Routine(
+            id: 1,
+            chatId: 7,
+            name: 'The slow tests',
+            instructions: 'Run the slow tests, and say what fails.',
+            runs: 'Every day at 02:00',
+            active: true,
+            startsFresh: true,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(routines.said.last.single.startsFresh, isTrue);
+    });
+
     test('when it is deleted, '
         'then the app has none.', () async {
       api.routineStreams[harbor]!.last.add(

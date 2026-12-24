@@ -41,6 +41,17 @@ final _posts = Routine(
   nextAt: DateTime(2026, 11, 8, 10),
 );
 
+/// The same, which starts its chat fresh at each run.
+final _freshPosts = Routine(
+  id: _posts.id,
+  chat: _posts.chat,
+  name: _posts.name,
+  instructions: _posts.instructions,
+  runs: _posts.runs,
+  nextAt: _posts.nextAt,
+  startsFresh: true,
+);
+
 /// One its agent named with a sentence, as long as a name can be.
 final _longNamed = Routine(
   id: const RoutineId(3),
@@ -183,6 +194,24 @@ void main() {
       },
     );
 
+    testWidgets('when its agent has it start fresh while it shows, '
+        'then its Runs line says so after its time (schedules/p2 A).', (
+      tester,
+    ) async {
+      await startOnRoutines(tester, backend, chat: ChatState.search.id);
+      await openRoutines(tester);
+
+      backend.tellRoutine(_freshPosts);
+      await letRoutines(tester);
+
+      expect(textsIn(tester, routineOpened).sublist(1, 5), [
+        'Runs',
+        'Sundays at 10:00, starts fresh',
+        'Next run',
+        '8 November, 10:00',
+      ]);
+    });
+
     testWidgets('when its agent drops it while it shows, '
         'then the side panel closes, and the clock goes.', (tester) async {
       await startOnRoutines(tester, backend, chat: ChatState.search.id);
@@ -206,6 +235,146 @@ void main() {
       expect(find.byType(SidePanelView), findsNothing);
     });
   });
+
+  group(
+    "Given Search with one routine, The week's posts, which starts fresh at each run,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(chats: ChatState.chats, routines: [_freshPosts]);
+      });
+
+      testWidgets('when you click its clock, '
+          'then its Runs line says so after its time (schedules/p2 A).', (
+        tester,
+      ) async {
+        await startOnRoutines(tester, backend, chat: ChatState.search.id);
+
+        await openRoutines(tester);
+
+        expect(textsIn(tester, routineOpened).sublist(1, 5), [
+          'Runs',
+          'Sundays at 10:00, starts fresh',
+          'Next run',
+          '8 November, 10:00',
+        ]);
+      });
+
+      testWidgets(
+        'when its agent has it go on from its last run while it shows, '
+        'then its Runs line says its time alone.',
+        (tester) async {
+          await startOnRoutines(tester, backend, chat: ChatState.search.id);
+          await openRoutines(tester);
+
+          backend.tellRoutine(_posts);
+          await letRoutines(tester);
+
+          expect(textsIn(tester, routineOpened).sublist(1, 3), [
+            'Runs',
+            'Sundays at 10:00',
+          ]);
+        },
+      );
+
+      testWidgets('when you turn it off before the server answers, '
+          'then its Runs line still says that it starts fresh.', (
+        tester,
+      ) async {
+        await startOnRoutines(tester, backend, chat: ChatState.search.id);
+        await openRoutines(tester);
+        _held(backend);
+
+        await tester.tap(switchOf("The week's posts"));
+        await tester.pump();
+
+        expect(textsIn(tester, routineOpened).sublist(1, 5), [
+          'Runs',
+          'Sundays at 10:00, starts fresh',
+          'Next run',
+          'off',
+        ]);
+      });
+
+      testWidgets('when its agent sets another and you go back to the list, '
+          'then its row there says its time and its next run alone.', (
+        tester,
+      ) async {
+        await startOnRoutines(tester, backend, chat: ChatState.search.id);
+        await openRoutines(tester);
+        backend.tellRoutine(_visits);
+        await letRoutines(tester);
+
+        await clickRoutines(tester, backToRoutines);
+
+        expect(textsIn(tester, routinesList).sublist(0, 2), [
+          "The week's posts",
+          'Sundays at 10:00, next on 8 November',
+        ]);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Search with one routine that starts fresh, at times Ruddr has no words for, '
+    'when you click its clock, '
+    'then its Runs line says that it starts fresh alone.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [
+          Routine(
+            id: const RoutineId(4),
+            chat: ChatState.search.id,
+            name: 'The queue',
+            instructions: 'Read what waits in the queue.',
+            nextAt: DateTime(2026, 11, 7, 9, 20),
+            startsFresh: true,
+          ),
+        ],
+      );
+      await startOnRoutines(tester, backend, chat: ChatState.search.id);
+
+      await openRoutines(tester);
+
+      expect(textsIn(tester, routineOpened).sublist(1, 5), [
+        'Runs',
+        'Starts fresh',
+        'Next run',
+        'Tomorrow, 09:20',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Given Search with one routine that goes on from its last run, at times Ruddr has no words for, '
+    'when you click its clock, '
+    'then it has no Runs line, and its next run alone says when.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [
+          Routine(
+            id: const RoutineId(4),
+            chat: ChatState.search.id,
+            name: 'The queue',
+            instructions: 'Read what waits in the queue.',
+            nextAt: DateTime(2026, 11, 7, 9, 20),
+          ),
+        ],
+      );
+      await startOnRoutines(tester, backend, chat: ChatState.search.id);
+
+      await openRoutines(tester);
+
+      expect(textsIn(tester, routineOpened).sublist(0, 3), [
+        'Active',
+        'Next run',
+        'Tomorrow, 09:20',
+      ]);
+    },
+  );
 
   group(
     'Given Search with a routine named Sum up what each open request waits for by its author and who reads it next,',

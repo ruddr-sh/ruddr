@@ -44,6 +44,16 @@ String routineWhen(Routine routine, DateTime now) {
   return next.isEmpty ? routine.runs : '${routine.runs}, $next';
 }
 
+/// When [routine] runs, as it says it opened: its times in Ruddr's words,
+/// and that each run starts its chat fresh where its agent set it so
+/// (L580; schedules/p2 A): "Sundays at 10:00, starts fresh". Empty for one
+/// that goes on from its last run, at times Ruddr has no words for.
+String routineRuns(Routine routine) => switch (routine) {
+  Routine(startsFresh: false, :final runs) => runs,
+  Routine(runs: '') => 'Starts fresh',
+  Routine(:final runs) => '$runs, starts fresh',
+};
+
 /// What a routine's step, [line], says in the thread: whose it was where it
 /// was yours, its name, and when it runs where the step says it.
 String routineStepLabel(RoutineLine line) {
@@ -476,8 +486,9 @@ class RoutineOpened extends HookConsumerWidget {
     final now = useTime(ref.watch(clockProvider), nextMidnight);
     final words = phone ? SheetSizes.words : FontSizes.s;
     final side = phone ? 14.0 : 13.0;
+    // As tall as what it says, where that takes more than a line.
     Widget row(String label, Widget says, {bool first = false}) => Container(
-      height: phone ? SheetSizes.row : 39,
+      constraints: BoxConstraints(minHeight: phone ? SheetSizes.row : 39),
       margin: EdgeInsets.symmetric(horizontal: side),
       decoration: first
           ? null
@@ -497,12 +508,15 @@ class RoutineOpened extends HookConsumerWidget {
         ],
       ),
     );
-    Widget value(String says) => Text(
-      says,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: words, color: palette.ink3),
+    Widget value(String says) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        says,
+        textAlign: TextAlign.end,
+        style: TextStyle(fontSize: words, color: palette.ink3),
+      ),
     );
+    final runs = routineRuns(routine);
     final actions = ref.read(chatActionsProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -513,7 +527,7 @@ class RoutineOpened extends HookConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               row('Active', _RoutineSwitch(routine: routine), first: true),
-              if (routine.runs.isNotEmpty) row('Runs', value(routine.runs)),
+              if (runs.isNotEmpty) row('Runs', value(runs)),
               row(
                 'Next run',
                 value(switch (routine) {
