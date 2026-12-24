@@ -438,11 +438,6 @@ final class CodexProgram extends AgentProgram {
   @override
   List<String> get signOutFlags => const ['logout'];
 
-  /// Its limits go as before it took subscriptions while it has had Main
-  /// alone (S539; S572's answer A), until S640 makes the two paths one.
-  @override
-  bool get roomsWithMainAlone => false;
-
   // 12. Its skills and commands.
 
   /// Its app server's `skills/list`, and its piece's commands

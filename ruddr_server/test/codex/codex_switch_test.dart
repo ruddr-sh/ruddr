@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/chats/auto_resume.dart' show usageResetOf;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_folders.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
@@ -65,7 +64,7 @@ void main() {
       /// Codex's login folders, whose account reads its week 20% used: its
       /// world, the id [logins] gives, that home, Main's home, and its
       /// agent. The world's chats read their agent's reset as the server
-      /// does, from the machine's windows.
+      /// does, from its room's windows.
       Future<
         ({
           ResumeWorld world,
@@ -103,10 +102,6 @@ void main() {
           subscriptions: subscriptions,
           credentials: '$folder/credentials',
           rooms: machine.machine,
-          resetOf: (vendor) => usageResetOf(
-            machine.machine.machine.remaining ?? const [],
-            vendor,
-          ),
           homes: {AgentKind.codex: main},
         );
         final agent = await world.idleAgent(session, kind: AgentKind.codex);
@@ -315,7 +310,7 @@ void main() {
 
           test(
             'when its turn stops at 17:00 on its usage limit, '
-            'then it waits as before Codex took subscriptions, on no subscription, its next try a minute past Dec 26 at 20:55 (S572\'s answer A).',
+            'then it waits as Claude\'s and Grok\'s do, for room on any of its logins, going on Dec 26 at 20:55, its next try a minute past it: one path, with one login or two (S640).',
             () async {
               await world.writes(agent.path, [
                 codexFailedEnd(limitAt, 'usage_limit_exceeded'),
@@ -329,8 +324,13 @@ void main() {
               final told = world.interruptionOf(agent.chatId)!;
 
               expect(
-                [told.waitsFor, told.waitsOn, told.nextTryAt],
-                [null, null, mainReset.add(const Duration(minutes: 1))],
+                [told.waitsFor, told.waitsOn, told.goesOnAt, told.nextTryAt],
+                [
+                  LimitWait.room,
+                  null,
+                  mainReset,
+                  mainReset.add(const Duration(minutes: 1)),
+                ],
               );
             },
           );
@@ -358,7 +358,7 @@ void main() {
 
           test(
             'when its turn stops at 17:00 on its usage limit, '
-            'then it waits as Claude\'s and Grok\'s do, for room on any of its logins, going on Dec 26 at 20:55 (S572\'s answer A).',
+            'then it waits as Claude\'s and Grok\'s do, for room on any of its logins, going on Dec 26 at 20:55 (S640).',
             () async {
               await world.writes(agent.path, [
                 codexFailedEnd(limitAt, 'usage_limit_exceeded'),

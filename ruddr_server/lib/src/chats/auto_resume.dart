@@ -7,7 +7,6 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/enter_pressed.dart' show OwnKey;
-import '../agents/launch_recipe.dart';
 import '../agents/limit_questions.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
@@ -53,26 +52,27 @@ enum _Pressed { pressed, changed, not }
 ///   [giveUpAfter], 6 hours, from the first of the run. Then it waits for
 ///   you: the chat goes to Needs you with Resume (ChatList.stopNeedingYou).
 /// - **A usage limit** is tried at its reset, [afterReset] past it: the
-///   reset the agent named, else the one the Providers panel reads
-///   ([resetOf]); with none known, as capacity is. That reset is the
-///   forecast: the window that ran out read back ends the wait before it,
-///   whatever brought it back, an early reset, credits, a change of plan
-///   or Reset now (S539, round 6's rule; [rooms]; agents.md, Auto resume),
-///   on the one reading that can't be stale: Ruddr's own read of its
-///   account after the limit, each window that holds it out below 100%.
-///   A share a chat's status line or a session file carries never ends
-///   it, a new window's included. Each chat it holds is tried at once
-///   then, as your Resume tries it, in the order a start takes them up,
-///   the earliest try first, a coordinator before its member, a minute
-///   apart ([_windowsBack]); one that meets the limit again waits again.
-///   A subscription's window reads so in its room, its limit's report
-///   giving way to it (LimitRules' GoesOnHere); an agent's that takes
-///   none, as Codex's, by the same test ([SubscriptionRooms.roomAgain]).
-///   At or past its reset a wait keeps its time, as Claude's answered
-///   question goes on by itself then.
+///   reset the agent named, else the one its subscription's windows read
+///   ([rooms]); with none known, at the hold its limit is given, as
+///   capacity's last wait is, with no minute past it (S640). That reset is
+///   the forecast: the window that ran out read back ends the wait before
+///   it, whatever brought it back, an early reset, credits, a change of
+///   plan or Reset now (S539, round 6's rule; agents.md, Auto resume), on
+///   the one reading that can't be stale: Ruddr's own read of its account
+///   after the limit, with room where it runs
+///   (SubscriptionRoom.roomAgain), whatever a chat's status line or a
+///   session file shows after it. Their share never ends a wait, a new
+///   window's included. Its room reading room ends it too (LimitRules'
+///   GoesOnHere). Each chat it holds is tried at once then, as your Resume
+///   tries it, in the order a start takes them up, the earliest try first,
+///   a coordinator before its member, a minute apart ([_windowsBack]); one
+///   that meets the limit again waits again. At or past its reset a wait
+///   keeps its time, as Claude's answered question goes on by itself
+///   then.
 /// - **The limit's rules** (S204, S219; subscriptions.md, The switch, at
-///   the limit; LimitRules): a usage limit of an agent that takes a
-///   subscription is the limit of the one its process was launched on. Its
+///   the limit; LimitRules): a usage limit is the limit of the
+///   subscription its process was launched on, Main's for an agent that
+///   takes none, as Antigravity (S640). Its
 ///   window is the one its line labels, else as that subscription's
 ///   readings tell. What ran out is kept with the subscription ([room])
 ///   before anything moves, and its line recorded; then [decideLimit]
@@ -158,7 +158,6 @@ final class AutoResume {
     this.decisions,
     this.loginFiles = const {},
     this.loginStatus,
-    this.resetOf,
     this.rooms,
     this.tries = defaultTries,
     this.apart = const Duration(minutes: 1),
@@ -227,16 +226,11 @@ final class AutoResume {
   })?
   loginStatus;
 
-  /// The reset of a vendor's usage limit as the Providers panel reads it
-  /// (usageResetOf); none without it.
-  final DateTime? Function(AgentKind vendor)? resetOf;
-
-  /// The room of each agent's subscriptions (S204, S319), where a chat a
-  /// usage limit stops goes on, among its own agent's, and the windows of
-  /// one that takes none (S539; [SubscriptionRooms.roomAgain]): its
-  /// [SubscriptionRooms.changes] decide each limit's wait again, one whose
-  /// window reads room again going on before its reset. None without it,
-  /// every limit tried at its reset.
+  /// The room of each agent's subscriptions (S204, S319), Main's alone for
+  /// one that takes none (S640), where a chat a usage limit stops goes on,
+  /// among its own agent's: its [SubscriptionRooms.changes] decide each
+  /// limit's wait again, one whose window reads room again going on before
+  /// its reset. None without it, every limit tried at its reset.
   final SubscriptionRooms? rooms;
 
   /// The waits after each failed try of a lost connection or capacity, the
@@ -319,6 +313,13 @@ final class AutoResume {
 
   /// The chats your Resume tries now, whatever their limit's rules say.
   final _forced = <int>{};
+
+  /// When each chat's tail last told a line that starts a turn (S211), as
+  /// it heard it, in its order, before the failure after it (S640): its
+  /// record takes that start a beat later, through the chat list, so a
+  /// usage limit's evidence reads it here too ([_evidenceOf]), as a Codex
+  /// try's prompt and its limit read at once tell it.
+  final _begunHeard = <int, DateTime>{};
 
   /// The tries under way, which [close] waits for.
   final _trying = <Future<void>>{};
@@ -731,6 +732,11 @@ final class AutoResume {
   void _onTail(int chatId, TailEvent event) {
     if (_closed) return;
     _runHears(chatId, event);
+    if (event case TailTurnBegan(
+      :final at,
+    ) when !(_begunHeard[chatId]?.isAfter(at) ?? false)) {
+      _begunHeard[chatId] = at.toUtc();
+    }
     switch (event) {
       case TailTurnFailed(:final failure):
         // The run its turn was in, or the one its failure started, as it's
@@ -984,9 +990,9 @@ final class AutoResume {
             ? before
             : null;
         if (room == null) {
-          // An agent with no subscriptions resets as the status bar's
-          // windows say, when its failure says nothing.
-          final reset = failure.resetsAt ?? resetOf?.call(chat.agentKind);
+          // With no room, as for an agent whose windows the machine reads
+          // none of, it resets as its failure says.
+          final reset = failure.resetsAt;
           final ahead = reset != null && reset.isAfter(at) ? reset : null;
           // Its limit keeps its own line, as a subscription's does, on its
           // account as Providers names it (S380; agents.md, Auto resume, In
@@ -1075,13 +1081,10 @@ final class AutoResume {
             (each.at.isAtSameMomentAs(at) || (line != null && each.id == line)),
       );
 
-  /// The room of [chat]'s agent's subscriptions, for an agent that takes
-  /// one (S204, S319); null without [rooms], or for an agent that takes
-  /// none.
-  SubscriptionRoom? _roomOf(Chat chat) =>
-      LaunchRecipe.takesCredential(chat.agentKind)
-      ? rooms?.of(chat.agentKind)
-      : null;
+  /// The room of [chat]'s agent's subscriptions (S204, S319), Main's alone
+  /// for an agent that takes none, as Antigravity (S640); null without
+  /// [rooms], and for an agent whose windows the machine reads none of.
+  SubscriptionRoom? _roomOf(Chat chat) => rooms?.of(chat.agentKind);
 
   /// [chat]'s new usage limit, which [failure] tells, held as [next] says
   /// (S204, S219; subscriptions.md, The switch, at the limit): the limit of
@@ -1164,10 +1167,11 @@ final class AutoResume {
       return line == null ? _Evidence.held : _Evidence.earlier;
     }
     if (line != null) return _Evidence.newer;
-    final begun = agents.recordOf(chatId)?.liveTerminal?.begunAt;
-    return begun == null || !begun.isAfter(heldAt)
-        ? _Evidence.held
-        : _Evidence.newer;
+    final begun = [
+      agents.recordOf(chatId)?.liveTerminal?.begunAt,
+      _begunHeard[chatId],
+    ].nonNulls.where((at) => at.isAfter(heldAt));
+    return begun.isEmpty ? _Evidence.held : _Evidence.newer;
   }
 
   /// [held], chat [chatId]'s usage limit, as it stands when an earlier
@@ -1291,7 +1295,13 @@ final class AutoResume {
   /// minute apart; a move at another's five hours, a wait for its own
   /// reset or for room, each tried at its time, past it, as its question's
   /// answer goes on by itself at the reset ([goesOnWithin]); going on
-  /// where it runs, tried now.
+  /// where it runs, tried now. A limit that named no reset, its agent's
+  /// line nor its windows, is held until Ruddr's own guess ([_heldUntil]),
+  /// as capacity's last wait is (S539; S640): its wait goes on at that
+  /// guess and is tried then, with no minute past it, unless its
+  /// subscription is held later by a reset someone named, another chat's
+  /// limit's or its windows' read used up ([SubscriptionRoom.heldUntil]).
+  /// Another chat's guess is that chat's own.
   Interruption _holding(
     int chatId,
     Interruption held,
@@ -1303,6 +1313,30 @@ final class AutoResume {
     final now = _now().toUtc();
     final since = held.lastAt ?? now;
     final after = held.answeredAt != null ? goesOnWithin : afterReset;
+    final guessed = held.resetsAt?.isAfter(since) != true;
+    // When its own subscription has it back: a guessed limit's own guess,
+    // else a later reset someone named; null for a limit that named one,
+    // whose rules' time stands.
+    final guess = guessed ? _heldUntil(null, since) : null;
+    final named = guessed
+        ? room.heldUntil(
+            on,
+            model: agents.ownWeekOf(chatId),
+            guesses: _guesses(),
+          )
+        : null;
+    final back = guess == null || (named?.isAfter(guess) ?? false)
+        ? named
+        : guess;
+    DateTime tryAt(DateTime? at) => at == null
+        ? since.add(tries.last)
+        : at == guess
+        ? at
+        : at.add(after);
+    // Waiting for room anywhere: another subscription's back first, else
+    // its own.
+    DateTime? soonest(DateTime? until) =>
+        back == null || (until != null && until.isBefore(back)) ? until : back;
     return switch (hold) {
       MovesNow(:final to) => held.copyWith(
         switchingTo: to.name,
@@ -1324,13 +1358,9 @@ final class AutoResume {
         switchingTo: null,
         waitsFor: LimitWait.itsReset,
         waitsOn: room.nameOf(on),
-        goesOnAt: until,
+        goesOnAt: back ?? until,
         waitsWindow: window,
-        nextTryAt: _slot(
-          cause,
-          chatId,
-          until?.add(after) ?? since.add(tries.last),
-        ),
+        nextTryAt: _slot(cause, chatId, tryAt(back ?? until)),
       ),
       MovesAt(:final to, :final at) => held.copyWith(
         switchingTo: null,
@@ -1344,27 +1374,36 @@ final class AutoResume {
         switchingTo: null,
         waitsFor: LimitWait.room,
         waitsOn: null,
-        goesOnAt: until,
+        goesOnAt: soonest(until),
         waitsWindow: null,
-        nextTryAt: _slot(
-          cause,
-          chatId,
-          until?.add(after) ?? since.add(tries.last),
-        ),
+        nextTryAt: _slot(cause, chatId, tryAt(soonest(until))),
       ),
     };
   }
 
-  /// Room changed (S219), or an agent's windows read anew (S539): what
+  /// The reports of the usage limits held until Ruddr's own guess, each a
+  /// limit that named no reset ([_heldUntil]; S640): a subscription's hold
+  /// reads past them for another chat's wait, as each such limit's guess
+  /// is its own chat's.
+  Set<LimitReport> _guesses() => {
+    for (final chat in agents.chats.values)
+      if (_interruptionOf(chat.id) case Interruption(
+        cause: InterruptionCause.usageLimit,
+        :final limitReport?,
+        :final lastAt?,
+        :final resetsAt,
+      ) when resetsAt?.isAfter(lastAt) != true)
+        limitReport,
+  };
+
+  /// Room changed (S219), or Ruddr read an agent's account (S539): what
   /// Ruddr holds for room in each record looks again, and each chat a
   /// limit holds is decided again. One the first room takes moves now; a
-  /// wait whose time changed takes its new time. One whose own window has
-  /// room again before its reset goes on now, with every other such
-  /// ([_windowsBack]): where it runs, as its room reads it, or, for an
-  /// agent that takes no subscription, as its windows read since its
-  /// limit ([SubscriptionRooms.roomAgain]). At or past its reset it keeps
-  /// its time, its question's answer and Ruddr's try going on there as
-  /// they would.
+  /// wait whose time changed takes its new time. One that has room again
+  /// where it runs before its reset goes on now, with every other such
+  /// ([_windowsBack]; [_readsBack]). At or past its reset it keeps its
+  /// time, its question's answer and Ruddr's try going on there as they
+  /// would.
   Future<void> _roomChanged() async {
     agents.roomChanged();
     final now = _now().toUtc();
@@ -1402,8 +1441,8 @@ final class AutoResume {
   /// What the limit's rules hold of [chat]'s usage limit's wait [held] as
   /// its agent's subscriptions' room reads now (S219; LimitRules), with
   /// the subscription it runs on and its room, its agent's rooms read once
-  /// for its chats of each model into [read] (S500); null for an agent that
-  /// takes none, and for a wait for none.
+  /// for its chats of each model into [read] (S500); null with no room,
+  /// and for a wait for none, as one kept before its rules decided it.
   Future<({LimitHold hold, int? on, SubscriptionRoom room})?> _ruledOf(
     Chat chat,
     Interruption held,
@@ -1431,12 +1470,14 @@ final class AutoResume {
     );
   }
 
-  /// Whether [chat]'s usage limit's wait [held] ends at [now] on its window
-  /// read back (S539; agents.md, Auto resume): before its reset
-  /// ([_backBefore]), the window that ran out reads room again where it
-  /// runs, as [ruled], its limit's rules on its subscriptions' room, goes
-  /// on there ([GoesOnHere]), or, for an agent that takes none, as its
-  /// windows read since its limit ([SubscriptionRooms.roomAgain]).
+  /// Whether [chat]'s usage limit's wait [held] ends at [now] on its
+  /// window read back (S539; S640; agents.md, Auto resume): before its
+  /// reset ([_backBefore]), where it runs, Ruddr's own read of its account
+  /// after its limit has room ([SubscriptionRoom.roomAgain]), whatever a
+  /// chat's status line or a session file shows after it, or its room
+  /// reads room, as [ruled], its limit's rules on its subscriptions' room,
+  /// goes on there ([GoesOnHere]). With no room, its try waits for its
+  /// time.
   bool _readsBack(
     Chat chat,
     Interruption held,
@@ -1444,11 +1485,13 @@ final class AutoResume {
     DateTime now,
   ) {
     if (!_backBefore(held, now)) return false;
-    if (_roomOf(chat) != null) return ruled?.hold is GoesOnHere;
-    return rooms?.roomAgain(
-          chat.agentKind,
-          held.window,
+    if (ruled?.hold is GoesOnHere) return true;
+    final chatId = chat.id!;
+    return _roomOf(chat)?.roomAgain(
+          agents.subscriptionRunning(chatId),
+          window: held.window,
           since: held.lastAt ?? held.since ?? now,
+          model: agents.ownWeekOf(chatId),
         ) ??
         false;
   }
@@ -3236,22 +3279,6 @@ bool heldForLostConnection(AgentService agents, int chatId, ChatItem item) {
 bool heldFromLive(AgentService agents, int chatId, ChatItem item) =>
     item.failureCause == InterruptionCause.usageLimit ||
     heldForLostConnection(agents, chatId, item);
-
-/// [vendor]'s usage limit's reset as the Providers panel reads [windows]
-/// (S145): the latest reset among its windows at 100%; null for none.
-DateTime? usageResetOf(List<UsageWindow> windows, AgentKind vendor) {
-  DateTime? latest;
-  for (final window in windows) {
-    final reset = window.resetsAt;
-    if (window.vendor != vendor ||
-        (window.usedPercent ?? 0) < 100 ||
-        reset == null) {
-      continue;
-    }
-    if (latest == null || reset.isAfter(latest)) latest = reset;
-  }
-  return latest;
-}
 
 /// Which limit a usage limit's evidence is of, read while one holds its
 /// chat (AutoResume._evidenceOf).

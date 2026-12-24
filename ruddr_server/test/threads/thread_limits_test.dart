@@ -528,7 +528,8 @@ void main() {
 
       /// An Antigravity chat of [session] at rest, on a clock at now to the
       /// second, as hc dates a status by its own clock, which the world's
-      /// runs from; the Providers panel reading its reset three hours on;
+      /// runs from; the machine reading Antigravity's account, its Gemini
+      /// Models' week used up until three hours on (S640's round 1);
       /// and your thread "Licence" started in it from nothing with
       /// [question]: its world, its agent, the thread, now and the reset.
       Future<
@@ -546,10 +547,24 @@ void main() {
           isUtc: true,
         );
         final reset = now.add(const Duration(hours: 3));
+        final clock = FakeClock(now);
+        final machine = await MachineWorld.start(
+          now: clock.now,
+          accounts: GivenAccounts(at: clock.now)
+            ..antigravity = [
+              weekWindow(
+                used: 100,
+                resetsAt: reset,
+              ).copyWith(name: 'Gemini Models'),
+            ],
+        );
+        await machine.machine.readProviders();
         final world = await ResumeWorld.start(
           builder,
-          clock: FakeClock(now),
-          resetOf: (vendor) => vendor == AgentKind.antigravity ? reset : null,
+          clock: clock,
+          core: machine.core,
+          terminals: machine.terminals,
+          rooms: machine.machine,
           threads: true,
         );
         final agent = await world.idleAgent(
@@ -572,8 +587,9 @@ void main() {
 
       /// agy in [agent] taking your words in the thread at [now], its turn
       /// stopping on its spent quota, its step in agy's words [spent], then
-      /// hc saying so: once its limit's line is kept, and the thread has
-      /// read its turn.
+      /// hc saying so, Ruddr's clock a second past hc's as it reads it: once
+      /// its limit's line and its wait's are kept, and the thread has read
+      /// its turn.
       Future<void> agyMeetsQuota(
         ResumeWorld world,
         _Agent agent,
@@ -585,10 +601,15 @@ void main() {
           antigravityErrorStep(1, spent, now),
         ]);
         await world.readThrough(agent.chatId, agent.path);
+        world.clock.moveTo(
+          DateTime.now().toUtc().add(const Duration(seconds: 1)),
+        );
         await world.status(agent.agentId, 'error', msg: spent);
         await until(
-          () => world.chats.agents.switchLinesOf(agent.chatId).isNotEmpty,
-          what: 'its limit\'s line',
+          () => world.chats.agents
+              .switchLinesOf(agent.chatId)
+              .any((line) => line.kind == ChatItemKind.limitWait),
+          what: 'its wait\'s line',
         );
         await world.threads!.written;
       }
@@ -703,7 +724,7 @@ void main() {
       );
 
       group(
-        'Given an Antigravity chat at rest, the Providers panel reading its reset three hours on, and your thread "Licence" started from nothing with "$question",',
+        'Given an Antigravity chat at rest, the machine reading its Gemini Models\' week used up until three hours on, and your thread "Licence" started from nothing with "$question",',
         () {
           late DateTime now;
           late DateTime reset;
@@ -732,7 +753,7 @@ void main() {
               });
 
               test(
-                'then the thread holds your words and the limit\'s line with its reset in place of agy\'s notice, and no words of agy\'s.',
+                'then the thread holds your words, the limit\'s line with its reset in place of agy\'s notice, and its wait on Main, as a Claude chat\'s on Main alone (S640), and no words of agy\'s.',
                 () {
                   expect(shown(inThread), [
                     (ChatItemKind.userText, question, null, null, thread.id),
@@ -741,6 +762,13 @@ void main() {
                       null,
                       Subscriptions.main,
                       reset,
+                      thread.id,
+                    ),
+                    (
+                      ChatItemKind.limitWait,
+                      null,
+                      Subscriptions.main,
+                      null,
                       thread.id,
                     ),
                   ]);
@@ -759,7 +787,7 @@ void main() {
       );
 
       group(
-        'Given an Antigravity chat, the Providers panel reading its reset three hours on, whose turn on your thread "Licence"\'s "$question" stopped on its spent quota, its step in agy\'s words "$spent", and hc saying so,',
+        'Given an Antigravity chat, the machine reading its Gemini Models\' week used up until three hours on, whose turn on your thread "Licence"\'s "$question" stopped on its spent quota, its step in agy\'s words "$spent", and hc saying so,',
         () {
           late DateTime reset;
           late ResumeWorld world;
@@ -807,7 +835,7 @@ void main() {
               });
 
               test(
-                'then the thread holds agy\'s answer after the limit\'s line and Ruddr\'s resume.',
+                'then the thread holds agy\'s answer after the limit\'s line, its wait on Main (S640) and Ruddr\'s resume.',
                 () {
                   expect(shown(inThread), [
                     (ChatItemKind.userText, question, null, null, thread.id),
@@ -816,6 +844,13 @@ void main() {
                       null,
                       Subscriptions.main,
                       reset,
+                      thread.id,
+                    ),
+                    (
+                      ChatItemKind.limitWait,
+                      null,
+                      Subscriptions.main,
+                      null,
                       thread.id,
                     ),
                     (ChatItemKind.notice, resumeLine, null, null, thread.id),
@@ -1405,7 +1440,7 @@ void main() {
       );
 
       group(
-        'Given a Codex chat, the Providers panel reading its reset at 19:00, and your thread "Licence" started from nothing with "$question",',
+        'Given a Codex chat, the machine reading Codex\'s account, its week full, resetting at 19:00, and your thread "Licence" started from nothing with "$question",',
         () {
           final reset = DateTime.utc(2026, 12, 20, 19);
           late ResumeWorld world;
@@ -1413,10 +1448,17 @@ void main() {
           late ChatThread thread;
 
           setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              accounts: GivenAccounts(at: clock.now)
+                ..codex = [weekWindow(used: 100, resetsAt: reset)],
+            );
+            await machine.machine.readProviders();
             world = await ResumeWorld.start(
               builder,
-              clock: FakeClock(limitAt),
-              resetOf: (vendor) => vendor == AgentKind.codex ? reset : null,
+              clock: clock,
+              rooms: machine.machine,
               threads: true,
             );
             agent = await world.idleAgent('s549-codex', kind: AgentKind.codex);
@@ -1435,6 +1477,9 @@ void main() {
               late ChatThread after;
 
               setUpAll(() async {
+                // Ruddr reads Codex's failure a second after Codex writes
+                // it, its clock running on.
+                world.clock.moveTo(limitAt.add(const Duration(seconds: 2)));
                 await world.writes(agent.path, [
                   codexPrompt('p1', tagged, limitAt),
                   codexFailedEnd(
@@ -1475,7 +1520,7 @@ void main() {
               });
 
               test(
-                'then the thread holds your words, the limit\'s line resetting at 19:00, Ruddr\'s resume and Codex\'s answer, each marked with it.',
+                'then the thread holds your words, the limit\'s line resetting at 19:00, its wait on Main (S640), Ruddr\'s resume and Codex\'s answer, each marked with it.',
                 () {
                   expect(shown(inThread), [
                     (ChatItemKind.userText, question, null, null, thread.id),
@@ -1484,6 +1529,13 @@ void main() {
                       null,
                       Subscriptions.main,
                       reset,
+                      thread.id,
+                    ),
+                    (
+                      ChatItemKind.limitWait,
+                      null,
+                      Subscriptions.main,
+                      null,
                       thread.id,
                     ),
                     (ChatItemKind.notice, resumeLine, null, null, thread.id),
@@ -1500,7 +1552,7 @@ void main() {
               );
 
               test(
-                'then the chat holds the thread\'s line and the limit\'s line, its own, and none of Codex\'s answer.',
+                'then the chat holds the thread\'s line, the limit\'s line and its wait on Main (S640), its own, and none of Codex\'s answer.',
                 () {
                   expect(shown(inChat), [
                     (
@@ -1515,6 +1567,13 @@ void main() {
                       null,
                       Subscriptions.main,
                       reset,
+                      null,
+                    ),
+                    (
+                      ChatItemKind.limitWait,
+                      null,
+                      Subscriptions.main,
+                      null,
                       null,
                     ),
                   ]);
