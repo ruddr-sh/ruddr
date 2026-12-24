@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-26
+<!-- at fea3f350 -->
+
+- feat: Moves a chat to another agent: pick Codex on a chat Claude had, and your next message goes to it, told where to read what was said. <!-- 20261224032627-S656.md -->
+- fix: Signed in with no plan, the R says whose account it is <!-- 20261224105356-S678.md -->
+
 ## 1.1.0-25
 <!-- at e942f51c -->
 
