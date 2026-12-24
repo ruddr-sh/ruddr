@@ -433,3 +433,16 @@ bool _inMessageWords(Element element) {
   });
   return inside;
 }
+
+/// Pumps frames [midMotion] apart until [sheet] stands lower than it did as
+/// this was called, on its way down the screen, and what closed it has
+/// reached what it reads. A sheet that never goes down, or that has gone,
+/// throws.
+Future<void> untilGoingDown(WidgetTester tester, Finder sheet) async {
+  final top = tester.getTopLeft(sheet).dy;
+  for (var at = Duration.zero; at < motionLimit; at += midMotion) {
+    await tester.pump(midMotion);
+    if (tester.getTopLeft(sheet).dy > top) return tester.pump(midMotion);
+  }
+  throw FlutterError('$sheet never went down.');
+}

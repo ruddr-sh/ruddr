@@ -160,6 +160,25 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when you tap Terminals, then outside its sheet, '
+        'then the sheet still shows its tabs and flutter run as it goes down.',
+        (tester) async {
+          await startPhoneOnTerminals(
+            tester,
+            backend,
+            chat: ChatState.search.id,
+          );
+          await openTerminals(tester);
+
+          await tester.tapAt(const Offset(200, 20));
+          await untilGoingDown(tester, terminalsSheet);
+
+          expect(tabsRead(tester), ['flutter run', 'bash']);
+          expect(sheetTerminal, findsOneWidget);
+        },
+      );
+
       testWidgets("when you tap Terminals, then bash's tab, "
           "then bash's tab loses its dot.", (tester) async {
         final semantics = tester.ensureSemantics();
@@ -261,6 +280,26 @@ void main() {
               ),
             );
       });
+
+      testWidgets(
+        "when Search shows and you tap its Terminals, then flutter run's ×, "
+        'then the sheet still shows flutter run as it goes down.',
+        (tester) async {
+          await startPhoneOnTerminals(
+            tester,
+            backend,
+            chat: ChatState.search.id,
+          );
+          await openTerminals(tester);
+
+          await tester.tap(endOf('flutter run'));
+          await untilGoingDown(tester, terminalsSheet);
+
+          expect(backend.endedTerminals, ['t-run']);
+          expect(tabsRead(tester), ['flutter run']);
+          expect(sheetTerminal, findsOneWidget);
+        },
+      );
 
       testWidgets("when Reviewer's chat shows and you tap its Terminals, "
           "then its sheet's tab reads flutter run (terminal/p7 B).", (
