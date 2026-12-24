@@ -62,14 +62,14 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   final hold = ref.read(reviewHoldProvider(page).notifier);
   // The version shown last, whose files each next one keeps where they're
   // the same, so that what the window holds of a file, as its colours,
-  // stands for it (A211); and the files it was made from, as sent.
+  // stands for it (A211); and the review it was made from, as sent.
   Review? shown;
-  List<ReviewFile>? sentFiles;
+  Review? shownFrom;
   var fresh = true;
   void showing(Review version, Review sent) {
     fresh = false;
     shown = version;
-    sentFiles = sent.files;
+    shownFrom = sent;
     read.add(version);
   }
 
@@ -95,7 +95,7 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
         latest = value;
         reading = reading.then((_) async {
           if (!identical(latest, value)) return;
-          final version = value.keepingFilesOf(shown, sent: sentFiles);
+          final version = value.keepingFilesOf(shown, sent: shownFrom);
           final files = [
             for (final file in version.files)
               if (!file.generated) file,
@@ -1442,9 +1442,11 @@ class ReviewListPlaces {
 }
 
 /// What review [review]'s code shows from [place]: what you picked, else,
-/// [whole] as given the window, the first unit of a team's on its Units
+/// [whole] as on the desktop, a PR's Conversation, where you start on
+/// someone's PR (github-prs/p3 A), the first unit of a team's on its Units
 /// (S131), else the first file of the list, as its groups order them; null
-/// for nothing, docked with nothing picked. Generated code never opens by
+/// for nothing, as on the phone, whose list comes first, Conversation its
+/// first row on a PR's (design page 116). Generated code never opens by
 /// itself (S160): a unit of it alone, or its file, is passed by, and a
 /// review of nothing else opens on its list. One closed shows no code,
 /// whatever was picked before it closed: its threads stand in the code's
@@ -1453,6 +1455,7 @@ ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
   if (review.closed != null) return null;
   if (place.shows case final shows?) return shows;
   if (!whole) return null;
+  if (review.ofPull) return const ReviewConversationShows();
   if (place.keyedIn(review) == ReviewKey.units) {
     if (unitsInListOrder(
           review,
@@ -1475,14 +1478,14 @@ ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
 /// generated code alone stands Generated until each of its changes is
 /// marked: you never looked at it.
 ReviewGroup unitGroupOf(Review review, ReviewUnit unit) {
-  final groups = {for (final row in review.state.files) row.key: row.group};
+  final rows = review.state.files;
   final files = [
     for (final file in review.files)
       if (file.folderKey == unit.key) file,
   ];
   final of = [
     for (final file in files)
-      if (!file.generated) groups[file.path] ?? ReviewGroup.toReview,
+      if (!file.generated) rows.rowOf(file.path)?.group ?? ReviewGroup.toReview,
   ];
   if (of.isEmpty && files.isNotEmpty) {
     final marked = review.state.marked;
@@ -1561,12 +1564,13 @@ String unitLineOf(Review review, ReviewUnit unit) {
 /// [review]'s files in its list's order: Waiting on you, To review,
 /// Reviewed, then Generated (S160), each in the review's order.
 List<ReviewFile> filesInListOrder(Review review) {
-  final groups = {for (final row in review.state.files) row.key: row.group};
-  return [
-    for (final group in ReviewGroup.values)
-      for (final file in review.files)
-        if ((groups[file.path] ?? ReviewGroup.toReview) == group) file,
-  ];
+  final rows = review.state.files;
+  final groups = <ReviewGroup, List<ReviewFile>>{};
+  for (final file in review.files) {
+    final group = rows.rowOf(file.path)?.group ?? ReviewGroup.toReview;
+    (groups[group] ??= []).add(file);
+  }
+  return [for (final group in ReviewGroup.values) ...?groups[group]];
 }
 
 /// Where [review] stands as its list's progress counts it (page 4's

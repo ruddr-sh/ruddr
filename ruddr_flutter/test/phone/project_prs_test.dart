@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show notesGoLine;
 import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 import 'package:ruddr_flutter/src/phone/page_screen.dart'
     show ReviewOnItsWayScreen;
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/popover.dart'
@@ -24,6 +26,7 @@ import '../support/phone.dart';
 import '../support/project_terminals.dart' show viewsRead, waitOutMotion;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
+import '../support/pull_reviews.dart' show conversation, conversationRow;
 import '../support/semantics.dart';
 import 'projects_test.dart' show screenTitle;
 import 'review_phone_test.dart' show phoneThreads;
@@ -316,6 +319,25 @@ void main() {
     );
 
     testWidgets(
+      "when you tap #5602's row, "
+      "then its review's list shows, Conversation its first row (design page 116).",
+      (tester) async {
+        await startOnHarborPhone(tester, backend);
+
+        await openPullFromRow(tester, 5602);
+
+        final first = tester.getTopLeft(conversationRow).dy;
+        expect(
+          (
+            over: first < tester.getTopLeft(find.byType(ReviewProgress)).dy,
+            shown: conversation.evaluate().length,
+          ),
+          (over: true, shown: 0),
+        );
+      },
+    );
+
+    testWidgets(
       "when you scroll Community to #5110's row and tap it, and then go back, "
       'then the lane stands at Community, where you left it.',
       (tester) async {
@@ -548,6 +570,31 @@ void main() {
       );
     });
 
+    testWidgets("when you ask from #5602's row, "
+        "then one line parts New reviewer from harbor's chats.", (
+      tester,
+    ) async {
+      await startOnHarborPhone(tester, backend);
+      await pressRowLong(tester, 5602);
+
+      await tapInRowMenu(tester, 'Ask an agent');
+
+      expect(sheetLinesUnder(tester, 'New reviewer'), 1);
+    });
+
+    testWidgets("when you ask from #5602's row and tap New reviewer, "
+        'then no line stands under Start reviewer (github-prs/p5 n35).', (
+      tester,
+    ) async {
+      await startOnHarborPhone(tester, backend);
+      await pressRowLong(tester, 5602);
+      await tapInRowMenu(tester, 'Ask an agent');
+
+      await clickInSheet(tester, 'New reviewer');
+
+      expect(sheetLinesUnder(tester, 'Start reviewer'), 0);
+    });
+
     testWidgets("when you ask from #5602's row and tap New reviewer, "
         "then Start reviewer stands whole in sight, over the sheet's foot.", (
       tester,
@@ -752,6 +799,23 @@ void main() {
         },
         {'held by': MadeUp.docsPass.id, 'with your note': true},
       );
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, no chat holding it, "
+    "when you tap Ask an agent at its review's foot, "
+    'then the line on what to do with your notes reads whole in the ask.',
+    (tester) async {
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+      );
+      await openPullFromRow(tester, 5602);
+
+      await askFromReview(tester);
+
+      expect(readsWhole(tester, notesGoLine), isTrue);
     },
   );
 

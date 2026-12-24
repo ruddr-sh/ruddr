@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import 'entry.dart';
+import 'handover_note.dart' show handoverNoteIn;
 import 'launch_reads.dart' show VersionNamed;
 
 /// Reads one agent's transcript lines (SPEC §9.4, §9.5). Each line is at most
@@ -509,6 +510,10 @@ TranscriptEntry messageEntry({
   required String text,
   bool joins = false,
 }) {
+  // The note a chat's move to its agent put ahead of the message that
+  // moved it is the server's, never yours (S650): the message reads as it
+  // would have alone.
+  text = handoverNoteIn(text).words;
   if (!joins) {
     return isTypedNote(text)
         ? Skipped(typedAt: at, sentAs: SentAs(text))
@@ -594,6 +599,7 @@ ChatItem messageItem({
   required DateTime at,
   required String text,
 }) {
+  text = handoverNoteIn(text).words;
   if (isSkillsNote(text)) {
     return chatItem(
       id: id,
@@ -625,7 +631,9 @@ ChatItem messageItem({
     id: id,
     kind: ChatItemKind.fromAgent,
     at: at,
-    text: from.text,
+    // hc wraps another agent's message whole, the note of a move ahead of
+    // it too (S650).
+    text: handoverNoteIn(from.text).words,
     fromTerminal: from.terminal,
     fromName: from.name,
   );

@@ -229,14 +229,14 @@ enum HistoryMarkKind {
 /// its generated code.
 class HistoryStandings {
   HistoryStandings(Review review)
-    : _rows = {for (final row in review.state.commits) row.key: row},
+    : _rows = review.state.commits,
       _generated = {
         for (final file in review.files)
           if (file.generated)
             for (final change in file.changes) change.id,
       };
 
-  final Map<String, ReviewRow> _rows;
+  final ReviewRows _rows;
   final Set<String> _generated;
 
   /// How [commit] stands, by its row: nothing of it left once it holds no
@@ -247,7 +247,7 @@ class HistoryStandings {
   /// changes left, their count null until it's read.
   ({HistoryMarkKind mark, int? left}) of(ReviewCommit commit) {
     final changes = commit.changes;
-    final row = _rows[commit.key];
+    final row = _rows.rowOf(commit.key);
     if (changes == null) {
       return row?.group == ReviewGroup.reviewed
           ? (mark: HistoryMarkKind.done, left: 0)
@@ -267,7 +267,7 @@ class HistoryStandings {
 
   /// Whether [commit] is of generated code alone, as its row stands.
   bool generatedOf(ReviewCommit commit) =>
-      _rows[commit.key]?.group == ReviewGroup.generated;
+      _rows.rowOf(commit.key)?.group == ReviewGroup.generated;
 
   /// How many of [commit]'s changes the review counts: those of its files
   /// that aren't generated code, as All changes counts its own; null while

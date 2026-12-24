@@ -1562,9 +1562,8 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final parts = _review.state.parts;
     switch (row) {
       case _FileRow(:final file, :final folded):
-        final reviewed = _review.state.files
-            .where((each) => each.key == file.path)
-            .any((each) => each.group == ReviewGroup.reviewed);
+        final reviewed =
+            _review.state.files.rowOf(file.path)?.group == ReviewGroup.reviewed;
         return _FileHead(
           key: ValueKey(row.key),
           words: _wordsOf(row)! as _HeadWords,

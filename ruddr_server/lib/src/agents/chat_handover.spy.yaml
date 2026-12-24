@@ -1,0 +1,63 @@
+### One move of a chat to another agent (S650; other-agents.md, *A chat
+### moves to another agent*): the line that parts what each agent wrote,
+### and what the agent that left keeps, its session and what it ran on,
+### for when the chat goes back to it.
+class: ChatHandover
+serverOnly: true
+table: chat_handover
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### When the move began, its first agent stopped, in UTC: its line's
+  ### time.
+  at: DateTime
+  ### When its next agent came in, in UTC; null while it moves, and for a
+  ### move that failed, which shows no line.
+  inAt: DateTime?
+  from: AgentKind
+  to: AgentKind
+  ### What [to] runs on, the model by its card's name.
+  model: String
+  effort: String
+  ### Who picked it: `coordinator` for a member's coordinator; null for
+  ### you.
+  by: String?
+  ### What [from] left: the session it ran, the model, effort and
+  ### permission mode it ran with, and the subscription it ran on, its
+  ### id, null for Main; the chat goes back to them.
+  fromSession: String?
+  fromModel: String?
+  fromEffort: String?
+  fromPermissionMode: String?
+  fromSubscriptionId: int?
+  ### The rest of the row [from] left, that the move writes over: its
+  ### launch's choice kept, its role and that role's words, its pin, by
+  ### whom, its subscription's pick, the session its Start fresh came
+  ### from, and its skills' hashes. A move that fails puts them back, and
+  ### the chat is [from]'s as it was.
+  fromLaunchKept: bool, default=false
+  fromRole: String?
+  fromRoleBody: String?
+  fromPinnedAt: DateTime?
+  fromPinnedBy: String?
+  fromSubscriptionPickedAt: DateTime?
+  fromFreshFrom: String?
+  fromSkillsHash: String?
+  fromLeftOutHash: String?
+  ### Where what was said ended as [from] left (S649's mark): what it
+  ### missed starts there when the chat goes back to it; null for none
+  ### known.
+  saidTo: int?
+  ### Why its next agent didn't come in, for a move that failed, which
+  ### shows no line and keeps nothing for going back: the chat is
+  ### [from]'s again. Null for every other.
+  failure: String?
+  ### When its line went into a member's coordinator's agent, typed in;
+  ### null while it's owed, and set as it's written for a chat of no
+  ### team.
+  toldAt: DateTime?
+  ### When its first message went into [to], the note ahead of it
+  ### (S650, page 112's `#gets-a`); null while it's owed.
+  notedAt: DateTime?
+indexes:
+  chat_handover_chat_idx:
+    fields: chatId

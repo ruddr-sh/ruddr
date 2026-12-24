@@ -347,7 +347,7 @@ Future<void> showNoteCard(
       github: PullReview.githubOf(threads: const []),
     ),
   );
-  await openReviewExpanded(tester);
+  await openReviewOnFile(tester, 'picker.dart');
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
   await tester.tap(inReviewCode(find.text(line44)));
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);

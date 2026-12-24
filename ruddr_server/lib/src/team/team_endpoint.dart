@@ -212,6 +212,26 @@ class TeamEndpoint extends Endpoint {
     String subscription,
   ) => RuddrServices.team.pickSubscription(token, name, subscription);
 
+  /// `ruddr agent pick --agent`: moves the caller's member [name] to
+  /// [agent], `codex`, with its next message, on [model] and [effort], each
+  /// the server's choice when left out (S650), as the owner's pick on its
+  /// card does. Returns the CLI's line, as `reviewer moves to Codex · sol ·
+  /// high with its next message, chat 18`.
+  Future<String> pickAgent(
+    Session session,
+    String token,
+    String name,
+    String agent,
+    String? model,
+    String? effort,
+  ) => RuddrServices.team.pickAgent(
+    token,
+    name,
+    agent,
+    model: model,
+    effort: effort,
+  );
+
   /// The worktree of [branch] beside the caller's repository, made when
   /// missing. Returns its path.
   Future<String> addWorktree(Session session, String token, String branch) =>

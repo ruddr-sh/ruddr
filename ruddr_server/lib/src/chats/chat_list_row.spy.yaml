@@ -172,6 +172,13 @@ fields:
   ### Chat.takesRole): at its idle moment, or its resume; its role null
   ### for no role. Null with none waiting (L215).
   takesRole: TakenRole?
+  ### Another agent you, or its coordinator, picked to take it over with
+  ### its next message (S650; other-agents.md, *A chat moves to another
+  ### agent*): its agent, model, effort, role and subscription, the one the
+  ### server chose where the pick left it out. It waits until a message
+  ### moves it, and goes once its agent is in. Null with none waiting, and
+  ### from a server before it.
+  nextAgent: NextAgent?
   ### The thread whose news the row's line names until you read it (S94;
   ### threads.md, The list's dot): the latest with a message of its
   ### agent's you haven't read, in a thread you wrote in or one its agent

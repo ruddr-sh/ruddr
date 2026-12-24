@@ -79,6 +79,7 @@ import 'agents/bring_in_result.dart' as _i1cj2i24;
 import 'agents/bring_in_start.dart' as _iperzs8b;
 import 'agents/chat_columns_before.dart' as _it0ouhcs;
 import 'agents/chat_fresh.dart' as _iuz2xkt3;
+import 'agents/chat_handover.dart' as _icduexa0;
 import 'agents/chat_lost_connection.dart' as _i77r6q13;
 import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/chat_pick.dart' as _iz6dwt1j;
@@ -100,6 +101,7 @@ import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/listed_agent_model.dart' as _ieu4puon;
 import 'agents/message_chip.dart' as _iiw4xunc;
 import 'agents/message_chip_kind.dart' as _iq186e3t;
+import 'agents/next_agent.dart' as _i97kj96s;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
@@ -411,6 +413,7 @@ import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
 import 'threads/thread_span.dart' as _iyrddyu2;
 import 'threads/thread_span_kind.dart' as _i1ay4d2v;
+import 'transcripts/agent_switch.dart' as _ihhxzbxh;
 import 'transcripts/artifact_link.dart' as _i8luflfn;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
@@ -478,6 +481,7 @@ export 'agents/bring_in_result.dart';
 export 'agents/bring_in_start.dart';
 export 'agents/chat_columns_before.dart';
 export 'agents/chat_fresh.dart';
+export 'agents/chat_handover.dart';
 export 'agents/chat_lost_connection.dart';
 export 'agents/chat_pause.dart';
 export 'agents/chat_pick.dart';
@@ -499,6 +503,7 @@ export 'agents/launch_request.dart';
 export 'agents/listed_agent_model.dart';
 export 'agents/message_chip.dart';
 export 'agents/message_chip_kind.dart';
+export 'agents/next_agent.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
@@ -810,6 +815,7 @@ export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
 export 'threads/thread_span.dart';
 export 'threads/thread_span_kind.dart';
+export 'transcripts/agent_switch.dart';
 export 'transcripts/artifact_link.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
@@ -891,6 +897,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iperzs8b.BringInStart>,
           _is.getType<_it0ouhcs.ChatColumnsBefore>,
           _is.getType<_iuz2xkt3.ChatFresh>,
+          _is.getType<_icduexa0.ChatHandover>,
           _is.getType<_i77r6q13.ChatLostConnection>,
           _is.getType<_iz0ttvim.ChatPause>,
           _is.getType<_iz6dwt1j.ChatPick>,
@@ -912,6 +919,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ieu4puon.ListedAgentModel>,
           _is.getType<_iiw4xunc.MessageChip>,
           _is.getType<_iq186e3t.MessageChipKind>,
+          _is.getType<_i97kj96s.NextAgent>,
           _is.getType<_ivy343fl.PulledMessages>,
           _is.getType<_i57yxfei.RunsOn>,
           _is.getType<_igpmwh8l.ScreenView>,
@@ -1223,6 +1231,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5eujt25.ThreadEventKind>,
           _is.getType<_iyrddyu2.ThreadSpan>,
           _is.getType<_i1ay4d2v.ThreadSpanKind>,
+          _is.getType<_ihhxzbxh.AgentSwitch>,
           _is.getType<_i8luflfn.ArtifactLink>,
           _is.getType<_i9o1x8ky.ChatItem>,
           _is.getType<_isft1r15.ChatItemKind>,
@@ -1290,6 +1299,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iperzs8b.BringInStart?>,
           _is.getType<_it0ouhcs.ChatColumnsBefore?>,
           _is.getType<_iuz2xkt3.ChatFresh?>,
+          _is.getType<_icduexa0.ChatHandover?>,
           _is.getType<_i77r6q13.ChatLostConnection?>,
           _is.getType<_iz0ttvim.ChatPause?>,
           _is.getType<_iz6dwt1j.ChatPick?>,
@@ -1311,6 +1321,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ieu4puon.ListedAgentModel?>,
           _is.getType<_iiw4xunc.MessageChip?>,
           _is.getType<_iq186e3t.MessageChipKind?>,
+          _is.getType<_i97kj96s.NextAgent?>,
           _is.getType<_ivy343fl.PulledMessages?>,
           _is.getType<_i57yxfei.RunsOn?>,
           _is.getType<_igpmwh8l.ScreenView?>,
@@ -1622,6 +1633,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5eujt25.ThreadEventKind?>,
           _is.getType<_iyrddyu2.ThreadSpan?>,
           _is.getType<_i1ay4d2v.ThreadSpanKind?>,
+          _is.getType<_ihhxzbxh.AgentSwitch?>,
           _is.getType<_i8luflfn.ArtifactLink?>,
           _is.getType<_i9o1x8ky.ChatItem?>,
           _is.getType<_isft1r15.ChatItemKind?>,
@@ -1911,6 +1923,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'BringInStart',
           'ChatColumnsBefore',
           'ChatFresh',
+          'ChatHandover',
           'ChatLostConnection',
           'ChatPause',
           'ChatPick',
@@ -1932,6 +1945,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ListedAgentModel',
           'MessageChip',
           'MessageChipKind',
+          'NextAgent',
           'PulledMessages',
           'RunsOn',
           'ScreenView',
@@ -2243,6 +2257,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ThreadEventKind',
           'ThreadSpan',
           'ThreadSpanKind',
+          'AgentSwitch',
           'ArtifactLink',
           'ChatItem',
           'ChatItemKind',
@@ -2946,6 +2961,206 @@ class Protocol extends _is.DatabaseSerializationManager
       indexes: [
         _isp.IndexDefinition(
           indexName: 'chat_fresh_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_handover',
+      dartName: 'ChatHandover',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'inAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'from',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'to',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'model',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'effort',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'by',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromSession',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromModel',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromEffort',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromPermissionMode',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromSubscriptionId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromLaunchKept',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromRole',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromRoleBody',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromPinnedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromPinnedBy',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromSubscriptionPickedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromFreshFrom',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromSkillsHash',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'fromLeftOutHash',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'saidTo',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'failure',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toldAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'notedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_handover_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_handover_chat_idx',
           tableSpace: null,
           elements: [
             _isp.IndexElementDefinition(
@@ -8418,6 +8633,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iuz2xkt3.ChatFresh) {
       return _iuz2xkt3.ChatFresh.fromJson(data) as T;
     }
+    if (t == _icduexa0.ChatHandover) {
+      return _icduexa0.ChatHandover.fromJson(data) as T;
+    }
     if (t == _i77r6q13.ChatLostConnection) {
       return _i77r6q13.ChatLostConnection.fromJson(data) as T;
     }
@@ -8480,6 +8698,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iq186e3t.MessageChipKind) {
       return _iq186e3t.MessageChipKind.fromJson(data) as T;
+    }
+    if (t == _i97kj96s.NextAgent) {
+      return _i97kj96s.NextAgent.fromJson(data) as T;
     }
     if (t == _ivy343fl.PulledMessages) {
       return _ivy343fl.PulledMessages.fromJson(data) as T;
@@ -9414,6 +9635,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1ay4d2v.ThreadSpanKind) {
       return _i1ay4d2v.ThreadSpanKind.fromJson(data) as T;
     }
+    if (t == _ihhxzbxh.AgentSwitch) {
+      return _ihhxzbxh.AgentSwitch.fromJson(data) as T;
+    }
     if (t == _i8luflfn.ArtifactLink) {
       return _i8luflfn.ArtifactLink.fromJson(data) as T;
     }
@@ -9625,6 +9849,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iuz2xkt3.ChatFresh?>()) {
       return (data != null ? _iuz2xkt3.ChatFresh.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_icduexa0.ChatHandover?>()) {
+      return (data != null ? _icduexa0.ChatHandover.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i77r6q13.ChatLostConnection?>()) {
       return (data != null ? _i77r6q13.ChatLostConnection.fromJson(data) : null)
           as T;
@@ -9695,6 +9922,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iq186e3t.MessageChipKind?>()) {
       return (data != null ? _iq186e3t.MessageChipKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_i97kj96s.NextAgent?>()) {
+      return (data != null ? _i97kj96s.NextAgent.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ivy343fl.PulledMessages?>()) {
       return (data != null ? _ivy343fl.PulledMessages.fromJson(data) : null)
@@ -10805,6 +11035,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i1ay4d2v.ThreadSpanKind?>()) {
       return (data != null ? _i1ay4d2v.ThreadSpanKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ihhxzbxh.AgentSwitch?>()) {
+      return (data != null ? _ihhxzbxh.AgentSwitch.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i8luflfn.ArtifactLink?>()) {
       return (data != null ? _i8luflfn.ArtifactLink.fromJson(data) : null) as T;
@@ -12411,6 +12644,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iperzs8b.BringInStart => 'BringInStart',
       _it0ouhcs.ChatColumnsBefore => 'ChatColumnsBefore',
       _iuz2xkt3.ChatFresh => 'ChatFresh',
+      _icduexa0.ChatHandover => 'ChatHandover',
       _i77r6q13.ChatLostConnection => 'ChatLostConnection',
       _iz0ttvim.ChatPause => 'ChatPause',
       _iz6dwt1j.ChatPick => 'ChatPick',
@@ -12432,6 +12666,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ieu4puon.ListedAgentModel => 'ListedAgentModel',
       _iiw4xunc.MessageChip => 'MessageChip',
       _iq186e3t.MessageChipKind => 'MessageChipKind',
+      _i97kj96s.NextAgent => 'NextAgent',
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
@@ -12743,6 +12978,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
       _iyrddyu2.ThreadSpan => 'ThreadSpan',
       _i1ay4d2v.ThreadSpanKind => 'ThreadSpanKind',
+      _ihhxzbxh.AgentSwitch => 'AgentSwitch',
       _i8luflfn.ArtifactLink => 'ArtifactLink',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
@@ -12854,6 +13090,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatColumnsBefore';
       case _iuz2xkt3.ChatFresh():
         return 'ChatFresh';
+      case _icduexa0.ChatHandover():
+        return 'ChatHandover';
       case _i77r6q13.ChatLostConnection():
         return 'ChatLostConnection';
       case _iz0ttvim.ChatPause():
@@ -12896,6 +13134,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MessageChip';
       case _iq186e3t.MessageChipKind():
         return 'MessageChipKind';
+      case _i97kj96s.NextAgent():
+        return 'NextAgent';
       case _ivy343fl.PulledMessages():
         return 'PulledMessages';
       case _i57yxfei.RunsOn():
@@ -13518,6 +13758,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ThreadSpan';
       case _i1ay4d2v.ThreadSpanKind():
         return 'ThreadSpanKind';
+      case _ihhxzbxh.AgentSwitch():
+        return 'AgentSwitch';
       case _i8luflfn.ArtifactLink():
         return 'ArtifactLink';
       case _i9o1x8ky.ChatItem():
@@ -13700,6 +13942,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ChatFresh') {
       return deserialize<_iuz2xkt3.ChatFresh>(data['data']);
     }
+    if (dataClassName == 'ChatHandover') {
+      return deserialize<_icduexa0.ChatHandover>(data['data']);
+    }
     if (dataClassName == 'ChatLostConnection') {
       return deserialize<_i77r6q13.ChatLostConnection>(data['data']);
     }
@@ -13762,6 +14007,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'MessageChipKind') {
       return deserialize<_iq186e3t.MessageChipKind>(data['data']);
+    }
+    if (dataClassName == 'NextAgent') {
+      return deserialize<_i97kj96s.NextAgent>(data['data']);
     }
     if (dataClassName == 'PulledMessages') {
       return deserialize<_ivy343fl.PulledMessages>(data['data']);
@@ -14696,6 +14944,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ThreadSpanKind') {
       return deserialize<_i1ay4d2v.ThreadSpanKind>(data['data']);
     }
+    if (dataClassName == 'AgentSwitch') {
+      return deserialize<_ihhxzbxh.AgentSwitch>(data['data']);
+    }
     if (dataClassName == 'ArtifactLink') {
       return deserialize<_i8luflfn.ArtifactLink>(data['data']);
     }
@@ -14853,6 +15104,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ijrovelc.AgentLog.t;
       case _iuz2xkt3.ChatFresh:
         return _iuz2xkt3.ChatFresh.t;
+      case _icduexa0.ChatHandover:
+        return _icduexa0.ChatHandover.t;
       case _i77r6q13.ChatLostConnection:
         return _i77r6q13.ChatLostConnection.t;
       case _iz0ttvim.ChatPause:

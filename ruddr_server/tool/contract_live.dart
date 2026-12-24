@@ -56,7 +56,7 @@
 // several, the run takes the recordings in <folder>, sanitized at their
 // kit's paths, as a live run's, and goes on from 4; `--kits <folder>`
 // holds the kits it compares with and writes, as the runner's own tests
-// run it on copies (test/contract/live_test.dart).
+// run it on copies (test/contract/live_test.dart, live_suite_test.dart).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -64,6 +64,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/projects/repositories.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 
 import '../test/contract/support/kit.dart';
 import 'live/accounts.dart';
@@ -104,7 +105,13 @@ Future<void> main(List<String> args) async {
     exitCode = 64;
     return;
   }
-  exitCode = await liveRun(agents, options);
+  try {
+    exitCode = await liveRun(agents, options);
+  } finally {
+    // It asks git through the server's spawner, which stays up for the next
+    // run, and would keep this process open once it's done (S546).
+    await Starts.here.close();
+  }
 }
 
 const usage =

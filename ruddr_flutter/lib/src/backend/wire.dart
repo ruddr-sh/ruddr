@@ -1,3 +1,4 @@
+import 'dart:collection' show UnmodifiableSetView;
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
@@ -1640,57 +1641,121 @@ ReviewTestFile reviewTestFileOf(wire.ReviewTestFile file) {
   );
 }
 
-ReviewState reviewStateOf(wire.ReviewState state) {
-  ReviewRow rowOf(wire.ReviewRow row) => ReviewRow(
-    key: row.key,
-    group: switch (row.group) {
-      wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
-      wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
-      wire.ReviewGroup.generated => ReviewGroup.generated,
-      _ => ReviewGroup.toReview,
-    },
-    changes: row.changes,
-    marked: row.marked,
-  );
-  return ReviewState(
-    head: state.head,
-    seenHead: state.seenHead,
-    seenAt: state.seenAt,
-    // Where your last review stood on each folder's line (S200).
-    seen: List.unmodifiable([
-      for (final seen in state.seen ?? const <wire.ReviewSeen>[])
+ReviewState reviewStateOf(wire.ReviewState state) => ReviewState(
+  head: state.head,
+  seenHead: state.seenHead,
+  seenAt: state.seenAt,
+  // Where your last review stood on each folder's line (S200).
+  seen: _reviewSeenOf(state.seen ?? const []),
+  marked: Set.unmodifiable(state.marked),
+  // The parts marked through a test's mark (S518): none from a server
+  // before it.
+  parts: Set.unmodifiable(state.parts ?? const <String>[]),
+  since: List.unmodifiable(state.since),
+  files: state.files.map(_reviewRowOf),
+  commits: state.commits.map(_reviewRowOf),
+  changed: Set.unmodifiable(state.changed),
+  // Where each note on lines stands now (S284): none from a server
+  // before it, each then on its lines as written.
+  places: _reviewPlacesOf(state.lines ?? const []),
+  resolvedBases: Set.unmodifiable(state.resolvedBases ?? const <String>[]),
+  box: _reviewBoxOf(state.box),
+  // Ask an agent's box (S567): none from a server before it.
+  ask: state.ask,
+);
+
+/// [held], where a review stands, as [move] moves it (S626): the changes and
+/// parts it marks or takes back, by their ids; each row that moved, in its
+/// key's place; and each list it tells whole. What it doesn't tell is
+/// [held]'s own, its rows, marks and lists the objects they were, so that
+/// what reads them by identity builds nothing again.
+ReviewState reviewStateMoved(ReviewState held, wire.ReviewStateMove move) =>
+    ReviewState(
+      head: move.head,
+      seenHead: move.seenHead,
+      seenAt: move.seenAt,
+      seen: switch (move.seen) {
+        final seen? => _reviewSeenOf(seen),
+        null => held.seen,
+      },
+      marked: _reviewIdsMoved(held.marked, move.marked, move.unmarked),
+      parts: _reviewIdsMoved(held.parts, move.parts, move.partsGone),
+      since: switch (move.since) {
+        final since? => List.unmodifiable(since),
+        null => held.since,
+      },
+      files: held.files.withRows(move.files.map(_reviewRowOf)),
+      commits: held.commits.withRows(move.commits.map(_reviewRowOf)),
+      changed: switch (move.changed) {
+        final changed? => Set.unmodifiable(changed),
+        null => held.changed,
+      },
+      places: switch (move.lines) {
+        final lines? => _reviewPlacesOf(lines),
+        null => held.places,
+      },
+      resolvedBases: switch (move.resolvedBases) {
+        final bases? => Set.unmodifiable(bases),
+        null => held.resolvedBases,
+      },
+      box: _reviewBoxOf(move.box),
+      ask: move.ask,
+    );
+
+/// [held] with [come] and without [gone], ids of changes or of parts: itself
+/// when neither names any.
+Set<String> _reviewIdsMoved(
+  Set<String> held,
+  List<String> come,
+  List<String> gone,
+) => come.isEmpty && gone.isEmpty
+    ? held
+    : UnmodifiableSetView(
+        {...held}
+          ..addAll(come)
+          ..removeAll(gone),
+      );
+
+/// [row] of a review's files or commits as its list draws it: one of a group
+/// the app doesn't know yet stands to review.
+ReviewRow _reviewRowOf(wire.ReviewRow row) => ReviewRow(
+  key: row.key,
+  group: switch (row.group) {
+    wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
+    wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
+    wire.ReviewGroup.generated => ReviewGroup.generated,
+    _ => ReviewGroup.toReview,
+  },
+  changes: row.changes,
+  marked: row.marked,
+);
+
+/// Where your last review stood on each folder's line (S200), of [seen].
+List<ReviewSeen> _reviewSeenOf(List<wire.ReviewSeen> seen) =>
+    List.unmodifiable([
+      for (final each in seen)
         ReviewSeen(
-          folderKey: seen.folder,
-          head: seen.head,
-          after: seen.after,
-          at: seen.at,
+          folderKey: each.folder,
+          head: each.head,
+          after: each.after,
+          at: each.at,
         ),
-    ]),
-    marked: Set.unmodifiable(state.marked),
-    // The parts marked through a test's mark (S518): none from a server
-    // before it.
-    parts: Set.unmodifiable(state.parts ?? const <String>[]),
-    since: List.unmodifiable(state.since),
-    files: List.unmodifiable([for (final row in state.files) rowOf(row)]),
-    commits: List.unmodifiable([for (final row in state.commits) rowOf(row)]),
-    changed: Set.unmodifiable(state.changed),
-    // Where each note on lines stands now (S284): none from a server
-    // before it, each then on its lines as written.
-    places: Map.unmodifiable({
-      for (final lines in state.lines ?? const <wire.ReviewNoteLines>[])
-        lines.note: (path: lines.path, side: codeSideOf(lines.side)),
-    }),
-    resolvedBases: Set.unmodifiable(state.resolvedBases ?? const <String>[]),
-    // Your last choice for its GitHub threads' boxes (S492): Note from a
-    // server before it, and for a kind the app doesn't know yet.
-    box: switch (state.box) {
-      wire.ReviewBox.comment => ReviewBox.comment,
-      _ => ReviewBox.note,
-    },
-    // Ask an agent's box (S567): none from a server before it.
-    ask: state.ask,
-  );
-}
+    ]);
+
+/// Where each note on lines stands now (S284), by its id, of [lines].
+Map<String, ReviewNotePlace> _reviewPlacesOf(
+  List<wire.ReviewNoteLines> lines,
+) => Map.unmodifiable({
+  for (final each in lines)
+    each.note: (path: each.path, side: codeSideOf(each.side)),
+});
+
+/// Your last choice for a review's GitHub threads' boxes (S492): Note from a
+/// server before it, and for a kind the app doesn't know yet.
+ReviewBox _reviewBoxOf(wire.ReviewBox? box) => switch (box) {
+  wire.ReviewBox.comment => ReviewBox.comment,
+  _ => ReviewBox.note,
+};
 
 /// [row] of a project's work as its Code lists it (S130): null for a kind
 /// the app doesn't know yet; one of a group it doesn't know stands to
@@ -2445,6 +2510,8 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||
   wire.AgentCan.featuresOff ||
+  // A chat's move to another agent (S650) is read once A458's card is in.
+  wire.AgentCan.takesOver ||
   wire.AgentCan.unknown => null,
 };
 
@@ -3229,7 +3296,11 @@ ThreadItem? itemOf(wire.ChatItem item) {
       HouseKind.recolouredProject,
     ),
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
-    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
+    // A chat's move to another agent (S650): drawn once A458's line is in,
+    // as a line the app doesn't know until then.
+    wire.ChatItemKind.switchedAgent ||
+    wire.ChatItemKind.toolResult ||
+    wire.ChatItemKind.unknown => null,
   };
 }
 

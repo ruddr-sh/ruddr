@@ -83,6 +83,10 @@ enum ResumeCause {
   /// it as another agent's message does ([TheirMessage]), and nothing
   /// else.
   unit,
+
+  /// Its move to another agent failed after it stopped (S650): it comes
+  /// back on its own session, as it was.
+  handback,
 }
 
 /// Why the server relaunches a running agent at its next rest (S156).
@@ -1374,6 +1378,10 @@ final class Resume extends AgentMove {
     ResumeCause.message => const Cause(Asker.you, 'your message'),
     ResumeCause.note => const Cause(Asker.you, 'your note'),
     ResumeCause.unit => const Cause(Asker.server, 'a unit waits'),
+    ResumeCause.handback => const Cause(
+      Asker.server,
+      'its next agent didn\'t come in',
+    ),
   };
 
   @override
@@ -1423,11 +1431,17 @@ final class Reopen extends AgentMove {
 
 /// Your message to it, or an @ naming it.
 final class YourMessage extends AgentMove {
-  const YourMessage({this.sessionKept = false});
+  const YourMessage({this.sessionKept = false, this.handsOver = false});
 
   /// An ended chat's session to resume found on disk, as its newest
   /// transcript's (S111), though its terminal never named one to it.
   final bool sessionKept;
+
+  /// Whether it moves the chat to the agent picked for it (S650): the
+  /// answer asked once, as it came, of whether that agent takes it. Without
+  /// it, the message goes as with none picked; the machine never reads the
+  /// pick to tell.
+  final bool handsOver;
 
   @override
   Cause get cause => const Cause(Asker.you, 'your message');
@@ -1440,10 +1454,13 @@ final class YourMessage extends AgentMove {
 /// goes (S462; §21): it wakes what your message wakes, and holds nothing,
 /// as the note waits there, typed once its agent is ready.
 final class YourNote extends AgentMove {
-  const YourNote({this.sessionKept = false});
+  const YourNote({this.sessionKept = false, this.handsOver = false});
 
   /// As [YourMessage.sessionKept].
   final bool sessionKept;
+
+  /// As [YourMessage.handsOver].
+  final bool handsOver;
 
   @override
   Cause get cause => const Cause(Asker.you, 'your note');
@@ -1456,7 +1473,10 @@ final class YourNote extends AgentMove {
 /// line, a unit's line. While it moves, as through a fresh start, it's
 /// held, and goes in once its new terminal is ready (C11, chat 27).
 final class TheirMessage extends AgentMove {
-  const TheirMessage();
+  const TheirMessage({this.handsOver = false});
+
+  /// As [YourMessage.handsOver].
+  final bool handsOver;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'another agent\'s message');
@@ -1470,7 +1490,11 @@ final class TheirMessage extends AgentMove {
 /// notes kept first, a message waiting for a member an @ named. It waits
 /// with the held ones, kept already: no [Hold] is asked.
 final class Held extends AgentMove {
-  const Held();
+  const Held({this.handsOver = false});
+
+  /// As [YourMessage.handsOver]: yours waiting for a member an @ named,
+  /// asked as it came, as any of yours (S650).
+  final bool handsOver;
 
   @override
   Cause get cause => const Cause(Asker.server, 'held');
@@ -1564,6 +1588,41 @@ final class DropPick extends AgentMove {
 
   @override
   String get name => 'dropPick';
+}
+
+/// Another agent picked to take it over with its next message (S650;
+/// other-agents.md, *A chat moves to another agent*); [next] null takes
+/// back the one waiting, as its own agent picked again does.
+final class PickAgent extends AgentMove {
+  const PickAgent(this.next, {this.by = Asker.you});
+
+  final NextChoice? next;
+
+  /// Who picked it: you, or a coordinator's agent for its member.
+  final Asker by;
+
+  @override
+  Cause get cause => Cause(by, switch (next) {
+    final next? => '${next.kind.name} with its next message',
+    null => 'its own agent again',
+  });
+
+  @override
+  String get name => 'pickAgent';
+}
+
+/// The last message held for it cancelled, while another agent waits to
+/// take the chat over with it (S650; [Choices.handover]): nothing is left
+/// for that agent, so its move waits again for a message, as a pick
+/// starts nothing.
+final class HeldCancelled extends AgentMove {
+  const HeldCancelled();
+
+  @override
+  Cause get cause => const Cause(Asker.you, 'its message cancelled');
+
+  @override
+  String get name => 'heldCancelled';
 }
 
 /// A role given to it, [role] null for none; [hasIt] when it has it
@@ -1703,19 +1762,22 @@ sealed class AgentEffect {
   const AgentEffect();
 }
 
-/// What a launch is.
-enum LaunchKind { first, resume, fresh, undo }
+/// What a launch is: a handover's is the next agent's (S650), on its own
+/// new session, or on the one it had when the chat goes back to it.
+enum LaunchKind { first, resume, fresh, undo, handover }
 
 /// Runs the agent in hc for [attempt], its terminal labelled
 /// `ruddr.attempt=<attempt>`: on its session for a resume, the pick and
-/// the role it takes with it.
+/// the role it takes with it; a handover's, the agent it moves to,
+/// [next].
 final class Launch extends AgentEffect {
-  const Launch(this.attempt, this.kind, {this.pick, this.role});
+  const Launch(this.attempt, this.kind, {this.pick, this.role, this.next});
 
   final int attempt;
   final LaunchKind kind;
   final RunsOn? pick;
   final RoleChoice? role;
+  final NextChoice? next;
 
   @override
   bool operator ==(Object other) =>
@@ -1723,7 +1785,8 @@ final class Launch extends AgentEffect {
       other.attempt == attempt &&
       other.kind == kind &&
       _sameJson(other.pick?.toJson(), pick?.toJson()) &&
-      other.role == role;
+      other.role == role &&
+      other.next == next;
 
   @override
   int get hashCode => Object.hash(attempt, kind, role);
@@ -1948,6 +2011,51 @@ final class SendTyped extends AgentEffect {
 
   @override
   String toString() => 'SendTyped($send, $line)';
+}
+
+/// A handover to [to] failed (S650): the chat is back on the agent it
+/// left, [left], which the move of [attempt] had stopped, and what moved
+/// it goes back, said [why]: your message to its box, refused; another
+/// agent's mail, a note or an answer to the agent it left, once that one
+/// is back, waking it where it would with none picked (the coordinator's
+/// ruling, point 5).
+final class HandoverFailed extends AgentEffect {
+  const HandoverFailed(
+    this.attempt,
+    this.left,
+    this.to,
+    this.why, {
+    this.asleep = false,
+  });
+
+  final int attempt;
+  final AgentKind left;
+
+  /// The agent it didn't move to.
+  final AgentKind to;
+  final String why;
+
+  /// Whether the agent it left was paused or ended as it moved, and stays
+  /// so: what waited for the move wakes it where it would with none
+  /// picked. One the move stopped resumes by itself ([Wake]).
+  final bool asleep;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HandoverFailed &&
+      other.attempt == attempt &&
+      other.left == left &&
+      other.to == to &&
+      other.why == why &&
+      other.asleep == asleep;
+
+  @override
+  int get hashCode => Object.hash(attempt, left, to, why, asleep);
+
+  @override
+  String toString() =>
+      'HandoverFailed($attempt, ${left.name}, ${to.name}, $why'
+      '${asleep ? ', asleep' : ''})';
 }
 
 /// Forgets the chat: Delete.

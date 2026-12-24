@@ -62,7 +62,8 @@ abstract final class _Rules {
         s.stand is! Running ||
         !record.settled ||
         !live.tasksRead ||
-        s.world.subscriptionOut) {
+        s.world.subscriptionOut ||
+        record.handsOver) {
       return;
     }
     _Commands.typeIn(s, live.address, Typing.loop);
@@ -92,7 +93,8 @@ abstract final class _Rules {
     if (asked.isNotEmpty ||
         s.stand is! Running ||
         !record.settled ||
-        s.world.subscriptionOut) {
+        s.world.subscriptionOut ||
+        record.handsOver) {
       return;
     }
     _Commands.typeIn(s, live.address, Typing.goal);
@@ -360,7 +362,8 @@ abstract final class _Rules {
     // compact: it answers them.
     for (final it in s.record.compactions.toList()) {
       if (!it.open || it.terminal != null || !it.back) continue;
-      if (move.kind == MoveKind.fresh) {
+      // A handover's were the agent's it left (S650).
+      if (move.kind == MoveKind.fresh || move.kind == MoveKind.handover) {
         s.compaction(
           it.copyWith(phase: CompactionPhase.skipped, deadline: null),
         );
@@ -445,6 +448,10 @@ abstract final class _Rules {
   static void moveFailed(_Step s, MoveRec move, {required bool refused}) {
     s.moveRec(move.copyWith(phase: MovePhase.failed));
     s.moveFailed = true;
+    if (move.kind == MoveKind.handover) {
+      _handoverFailed(s, move);
+      return;
+    }
     s.giveBack(move);
     if (move.kind == MoveKind.tryAgain) return;
     s.closeInterruption();
@@ -468,6 +475,50 @@ abstract final class _Rules {
           phase: PausePhase.done,
         ),
       );
+    }
+  }
+
+  /// A handover's next agent didn't come in (S650; the coordinator's
+  /// answer on item 8): the chat is the agent's it left again, and the
+  /// pick goes. One it stopped resumes at once, on its session, once its
+  /// pause is stored; one that was paused or ended stays so, for what
+  /// waited to wake where it would with none picked (the coordinator's
+  /// ruling, point 5); your message goes back to its box, and another
+  /// agent's waits for the agent it left ([HandoverFailed]). One whose next agent's terminal came up and
+  /// went before it joined has no session its record knows, as a fresh
+  /// start's in its place has none: it ends, as that one does, its row on
+  /// the agent it left, whose session a message wakes (S650 round 2).
+  static void _handoverFailed(_Step s, MoveRec move) {
+    final left = move.left ?? s.record.kind;
+    s.record = s.record.copyWith(
+      kind: left,
+      choices: s.record.choices.copyWith(next: null, handover: false),
+    );
+    s.effect(
+      HandoverFailed(
+        move.attempt,
+        left,
+        move.next?.kind ?? left,
+        s.move.cause.why,
+        asleep: move.from is Paused || move.from is Ended,
+      ),
+    );
+    if (move.from is Ended) return;
+    if (move.from is Paused) {
+      if (!s.record.hasSession) s.dropPauses();
+      return;
+    }
+    if (s.record.hasSession) {
+      s.pause(
+        PauseRec(
+          s.id(),
+          attempt: s.record.attempt,
+          cause: PauseCause.server,
+          goal: PauseGoal.paused,
+          phase: PausePhase.done,
+        ),
+      );
+      s.effect(const Wake(ResumeCause.handback));
     }
   }
 
@@ -636,7 +687,9 @@ abstract final class _Rules {
             }
             continue;
           }
-          if (s.record.restsFor(it) && waited) {
+          // The agent a message moves the chat from takes nothing more
+          // (S650).
+          if (s.record.restsFor(it) && waited && !s.record.handsOver) {
             final ask = _Commands.typeIn(s, live.address, Typing.compact);
             s.compaction(
               it.copyWith(
@@ -1016,6 +1069,8 @@ abstract final class _Rules {
     final record = s.record;
     final live = record.liveTerminal;
     final stand = s.stand;
+    // What's held is the next agent's once a message moves it (S650).
+    if (record.handsOver) return;
     // A pick due goes in first ([_pending]).
     if (record.choices.pick != null && !record.pickWaits) return;
     // A compaction waits for what's held to go in first, as your message
@@ -1107,6 +1162,23 @@ abstract final class _Rules {
   /// agent's own work as [_workHoldsFresh] reads it (S368, L445).
   static void _pending(_Step s) {
     final record = s.record;
+    // A message came for another agent (S650): at its rest, what came
+    // meanwhile held for that one, and once the work it left running
+    // ends, as for a Start fresh (L445), it moves; nothing else waits for
+    // the agent it leaves.
+    if (record.handsOver) {
+      final live = record.liveTerminal;
+      if (s.stand is Running &&
+          live != null &&
+          record.settledWith(held: 0) &&
+          record.openMove == null &&
+          record.openPause == null &&
+          !s.world.projectHeld &&
+          !_workHoldsFresh(record, live)) {
+        _Commands.handOver(s);
+      }
+      return;
+    }
     // A pick goes ahead of what's held: what you sent meanwhile goes in on
     // the whole newest pick (S85, as before).
     final picks = record.choices.pick != null && !record.pickWaits;

@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
     as _ihhibz0x;
+import 'package:ruddr_server/src/generated/agents/next_agent.dart' as _inzw1516;
 import 'package:ruddr_server/src/generated/agents/terminal_view.dart'
     as _ibwqvhse;
 import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
@@ -866,6 +867,31 @@ class Endpoints extends _is.EndpointDispatch {
                 params['model'],
                 params['effort'],
               ),
+        ),
+        'pickAgent': _is.MethodConnector(
+          name: 'pickAgent',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'next': _is.ParameterDescription(
+              name: 'next',
+              type: _is.getType<_inzw1516.NextAgent>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).pickAgent(
+                    session,
+                    params['chatId'],
+                    params['next'],
+                  ),
         ),
         'pickSubscription': _is.MethodConnector(
           name: 'pickSubscription',
@@ -8896,6 +8922,49 @@ class Endpoints extends _is.EndpointDispatch {
                     params['token'],
                     params['name'],
                     params['subscription'],
+                  ),
+        ),
+        'pickAgent': _is.MethodConnector(
+          name: 'pickAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'agent': _is.ParameterDescription(
+              name: 'agent',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'model': _is.ParameterDescription(
+              name: 'model',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'effort': _is.ParameterDescription(
+              name: 'effort',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['team'] as _i0haph79.TeamEndpoint).pickAgent(
+                    session,
+                    params['token'],
+                    params['name'],
+                    params['agent'],
+                    params['model'],
+                    params['effort'],
                   ),
         ),
         'addWorktree': _is.MethodConnector(

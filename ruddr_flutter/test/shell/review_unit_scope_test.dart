@@ -19,6 +19,7 @@ import '../support/fixtures.dart' show Projects;
 import '../support/go_to.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show listRowOf;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
@@ -272,6 +273,24 @@ void main() {
           '1',
         ]);
       });
+
+      testWidgets(
+        "when Files is clicked and S128's timing_test.dart is marked reviewed, "
+        'then the row of its folder, test, counts the 1 change left.',
+        (tester) async {
+          await openTeamReview(tester, backend);
+
+          await clickInList(tester, 'Files');
+          await backend.markReviewFile(
+            TeamReview.id,
+            'S128/test/timing_test.dart',
+            true,
+          );
+          await letPageSettle(tester);
+
+          expect(listRowOf(tester, 'test'), ['test', '1']);
+        },
+      );
 
       testWidgets(
         "when S128's row is clicked and Threads is clicked, "

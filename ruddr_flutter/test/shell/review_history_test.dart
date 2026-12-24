@@ -3095,7 +3095,7 @@ void main() {
                 parents: const [ReviewPage.first],
               ),
             ],
-            state: const ReviewState(
+            state: ReviewState(
               head: ReviewPage.second,
               since: [ReviewPage.second],
               seenHead: ReviewPage.first,

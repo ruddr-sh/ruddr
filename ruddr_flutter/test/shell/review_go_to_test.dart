@@ -45,7 +45,7 @@ const _line42 = '    if (model == state) return;';
 /// picker's line 12, which puts the keys in its code.
 Future<void> openInCode(WidgetTester tester, FakeBackend backend) async {
   await startWithReview(tester, backend);
-  await openReviewExpanded(tester);
+  await openReviewOnFile(tester, 'picker.dart');
   await clickWord(tester, reviewCode, _line12, 'picked');
 }
 
