@@ -1984,18 +1984,19 @@ final class DecisionService {
   /// on its own decisions: in one message ([typedNote]), a line each,
   /// oldest first, at once and through its lane, as a message is typed
   /// ([AgentService.typeFor]). Once hc takes them they count as given, so
-  /// none goes twice. What hc
-  /// doesn't take stays owed, and goes in once the agent is ready again
-  /// ([AgentService.readyChats]), as does what a paused or pausing agent,
-  /// or one with no terminal, is owed once it's back and ready: yours wake
-  /// it as they go ([_yoursCame]; S462), the rest wait for it. What found
-  /// its agent taking no typing waits for that ready, and a later note
-  /// goes with it then, never before it (S236).
+  /// none goes twice. What hc doesn't take stays owed, and goes in once the
+  /// agent is ready again ([AgentService.readyChats]), as does what a paused
+  /// agent, or one with no terminal, is owed once it's back and ready: yours
+  /// wake it as they go ([_yoursCame]; S462), the rest wait for it. One that
+  /// pauses takes yours alone, up to its mark, and the rest once it's back
+  /// (S685). What found its agent taking no typing waits for that ready, and
+  /// a later note goes with it then, never before it (S236).
   ///
   /// A routine's run goes by itself, a message whole, once nothing else is
-  /// owed (S682): one at each of its agent's rests, as each opens a turn.
-  /// One whose routine starts its chat fresh does so first, and goes in
-  /// once the new session is ready (S705; [OwedRuns.textOf]).
+  /// owed (S682): one at each of its agent's rests, as each opens a turn;
+  /// never into one that pauses, as it isn't yours (S685). One whose
+  /// routine starts its chat fresh does so first, and goes in once the new
+  /// session is ready (S705; [OwedRuns.textOf]).
   Future<void> _typeOwed(int chatId) async {
     final agents = this.agents;
     if (agents == null ||
@@ -2006,6 +2007,8 @@ final class DecisionService {
       return;
     }
     try {
+      // Whether it pauses, and takes yours alone (S685).
+      var yoursAlone = false;
       final going = await _write<_Going?>(
         () async {
           if (!_free(chatId) ||
@@ -2015,12 +2018,16 @@ final class DecisionService {
           }
           // One moving to another agent takes it once that one is in,
           // and the one it leaves none (S650).
-          if (!agents.takesTyping(chatId)) {
+          final takes = agents.takesTyping(chatId);
+          if (!takes && !agents.takesTyping(chatId, yours: true)) {
             _waitsReady.add(chatId);
             return null;
           }
-          final owed = await _owedTo(chatId);
-          final run = owed.lines.isEmpty ? _runFor(chatId) : null;
+          yoursAlone = !takes;
+          final owed = await _owedTo(chatId, yoursAlone: yoursAlone);
+          final run = owed.lines.isEmpty && !yoursAlone
+              ? _runFor(chatId)
+              : null;
           if (owed.lines.isEmpty) {
             // Only the server's own Done is past what went in, its notes
             // before it given: given now, typed into no agent (S236).
@@ -2046,7 +2053,7 @@ final class DecisionService {
       var taken = false;
       try {
         if (await going.text() case final text?) {
-          taken = await agents.typeFor(chatId, text);
+          taken = await agents.typeFor(chatId, text, yours: yoursAlone);
         }
       } on Object catch (error) {
         _log('chat $chatId\'s agent didn\'t take its notes: $error');
@@ -2067,6 +2074,9 @@ final class DecisionService {
         _typing.remove(chatId);
         if (!_typingEnded.isClosed) _typingEnded.add(chatId);
       }
+      // Marked as they went, its agent takes them once it's back, woken for
+      // yours as a paused one is (S685).
+      if (!taken && yoursAlone) unawaited(_wakeFor(chatId));
       // What came while they went in goes next; what hc didn't take, once
       // the agent is ready again, as it may have been meanwhile.
       if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
@@ -3251,7 +3261,8 @@ final class DecisionService {
   /// members' asks (S55), its units' lines (S79) and its wakes' (S157) it
   /// wasn't given: their lines, as they're typed in, oldest first, by
   /// decision and by page the latest of them, and by source the ids of
-  /// its lines, for those with any. Read in the write that types them, so it
+  /// its lines, for those with any; with [yoursAlone], your notes, answers
+  /// and writes alone (S685). Read in the write that types them, so it
   /// reads the threads of only those rows whose latest of yours is past
   /// what their agent was given ([_lastNoted], [PageService._lastYours];
   /// S491): any other has none, and a chat of hundreds held every write
@@ -3264,10 +3275,11 @@ final class DecisionService {
       Map<OwedLines, List<int>> asked,
     })
   >
-  _owedTo(int chatId) async {
+  _owedTo(int chatId, {required bool yoursAlone}) async {
     final onPages = await pages._owedTo(chatId);
     final asked = {
-      for (final source in _lineSources) source: source.owedTo(chatId),
+      if (!yoursAlone)
+        for (final source in _lineSources) source: source.owedTo(chatId),
     };
     final owed = <_OwedLine>[
       ...onPages.lines,

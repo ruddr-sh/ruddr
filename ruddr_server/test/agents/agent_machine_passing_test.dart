@@ -1369,23 +1369,13 @@ void main() {
 
       test(
         'when Pause all comes, '
-        'then its row is held by Pause all beside the move (S167).',
+        'then it\'s pausing, its row held by Pause all (S167, S696).',
         () {
           run.ask(const Pause(why: PauseCause.pauseAll));
 
           expect(
-            [
-              run.record.stand,
-              AgentMachine.rowOf(run.record).inPauseAll,
-            ],
-            [
-              const Moving(
-                MoveKind.fresh,
-                from: Running(),
-                step: MoveStep.stopping,
-              ),
-              true,
-            ],
+            [run.phase, AgentMachine.rowOf(run.record).inPauseAll],
+            [AgentPhase.pausing, true],
           );
         },
       );

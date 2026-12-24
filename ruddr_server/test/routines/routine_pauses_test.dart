@@ -3,14 +3,18 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show routineRunIn;
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show claudeTurnEnd;
+import '../chats/support/pause_chats.dart' show holdNoChat;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/routine_world.dart';
 
 /// A routine whose chat stands paused (S682; routines.md, *A run*): your
 /// pause and a limit hold its run until the chat goes on, once, saying when
-/// it was due. Ruddr's own pause, the weekly one's and a restart's, ends
-/// for it.
+/// it was due, and one that comes as you pause waits so too (S685). Ruddr's
+/// own pause, the weekly one's and a restart's, ends for it, once Pause all
+/// stands no more (S696).
 void main() {
   // Thursday, and the Sunday after it.
   final thursday = DateTime.utc(2026, 12, 24, 9);
@@ -55,6 +59,46 @@ void main() {
                 [for (final run in world.runsInto(back.agentId)) run.dueAt],
                 [DateTime.utc(2027, 1, 3, 10)],
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat at work whose agent set "The week\'s posts" for Sundays at 10:00, and which you pause in that turn,',
+        () {
+          late RoutineWorld world;
+          late RoutineChat chat;
+
+          setUp(() async {
+            world = await RoutineWorld.start(builder, now: thursday);
+            chat = await world.chat('s685-pausing');
+            await world.routines.set(
+              chat.token,
+              'The week\'s posts',
+              '0 10 * * 0',
+              'Write the week\'s posts.',
+            );
+            await world.works(chat, 'Fix the header.');
+            await world.chats.agents.until(
+              chat.chatId,
+              (record) => record.liveTerminal?.inTurn ?? false,
+              timeout: hangAfter,
+            );
+            await world.chats.pauses.begin(chat.chatId);
+          });
+
+          test(
+            'when Sunday comes to 10:00, and its turn ends, '
+            'then it pauses with no run typed into it (S685).',
+            () async {
+              await world.clockAt(sunday);
+              await appendLines(chat.path, [
+                claudeTurnEnd('header', DateTime.now().toUtc()),
+              ]);
+              await world.paused(chat.chatId);
+
+              expect(world.runsInto(chat.agentId), isEmpty);
             },
           );
         },
@@ -227,6 +271,74 @@ void main() {
               expect(
                 [for (final run in again.runsInto(back.agentId)) run.name],
                 ['The numbers'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat the weekly pause paused, its "The numbers" set for the 1st of each month at 9:00, and Pause all holding another chat,',
+        () {
+          late RoutineWorld world;
+          late RoutineChat chat;
+
+          setUp(() async {
+            await holdNoChat(builder);
+            final before = await RoutineWorld.start(builder, now: thursday);
+            chat = await before.chat('s696-weekly');
+            await before.routines.set(
+              chat.token,
+              'The numbers',
+              '0 9 1 * *',
+              'Read the numbers.',
+            );
+            await before.works(chat, 'Fix the header.');
+            await before.rests(chat, 'The header is fixed.');
+            await before.chats.close();
+            var ahead = const Duration(days: 8);
+            world = await RoutineWorld.start(
+              builder,
+              now: thursday,
+              after: before,
+              pausesNow: () => DateTime.now().add(ahead),
+            );
+            await world.paused(chat.chatId);
+            // It ran no turn for 8 days as it paused; what follows is now.
+            ahead = Duration.zero;
+            final other = await world.chat('s696-other');
+            await world.chats.pauses.pauseAll();
+            await world.paused(other.chatId);
+          });
+
+          test(
+            'when the 1st comes to 9:00, and the server stops, '
+            'then its chat was never resumed (S696).',
+            () async {
+              final ran = world.chats.runsOf(chat.chatId).length;
+              await world.clockAt(DateTime.utc(2027, 1, 1, 9));
+              await world.chats.close();
+
+              expect(world.chats.runsOf(chat.chatId), hasLength(ran));
+            },
+          );
+
+          test(
+            'when the 1st comes to 9:00, and you pull Resume all at 9:30, '
+            'then it resumes and its agent is typed the run, due at 9:00 (S696).',
+            () async {
+              await world.clockAt(DateTime.utc(2027, 1, 1, 9));
+              await world.clockAt(DateTime.utc(2027, 1, 1, 9, 30));
+              await world.chats.pauses.resumeAll();
+              final back = await world.back(chat);
+              await world.runsCome(back.agentId, 1);
+
+              expect(
+                [
+                  for (final run in world.runsInto(back.agentId))
+                    (run.name, run.dueAt),
+                ],
+                [('The numbers', DateTime.utc(2027, 1, 1, 9))],
               );
             },
           );

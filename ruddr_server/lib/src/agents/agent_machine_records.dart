@@ -302,6 +302,7 @@ final class TerminalRec extends AgentRec {
     this.blockedAt,
     this.begunAt,
     this.begunIn,
+    this.begunByYou = false,
     this.backAt,
     this.errorRead = false,
     this.blockLooked = false,
@@ -427,6 +428,11 @@ final class TerminalRec extends AgentRec {
   /// turn is open while that's after [endedIn], the newest end.
   final DateTime? begunAt;
   final Place? begunIn;
+
+  /// Whether a message of yours started that turn, its line one of those
+  /// since [endedAt] (S685; [TurnBegan.yours]): it keeps a pausing agent
+  /// up, as you wrote it.
+  final bool begunByYou;
 
   /// When its agent went back to work from its latest wait on you, as hc's
   /// word dated it (S404; chat.md, *Its next step*, 4; [returnsAt]), live
@@ -696,6 +702,7 @@ final class TerminalRec extends AgentRec {
     Object? blockedAt = _keep,
     DateTime? begunAt,
     Place? begunIn,
+    bool? begunByYou,
     DateTime? backAt,
     bool? errorRead,
     bool? blockLooked,
@@ -742,7 +749,6 @@ final class TerminalRec extends AgentRec {
     blockedAt: identical(blockedAt, _keep)
         ? this.blockedAt
         : blockedAt as DateTime?,
-    phase: phase ?? this.phase,
     session: session ?? this.session,
     named: named ?? this.named,
     queued: queued ?? this.queued,
@@ -764,6 +770,8 @@ final class TerminalRec extends AgentRec {
     status: status ?? this.status,
     asks: asks ?? this.asks,
     shells: shells ?? this.shells,
+    begunByYou: begunByYou ?? this.begunByYou,
+    phase: phase ?? this.phase,
   );
 
   @override
@@ -796,6 +804,7 @@ final class TerminalRec extends AgentRec {
     if (transcripts.isNotEmpty) 'transcripts': transcripts,
     'begunAt': ?begunAt?.toUtc().toIso8601String(),
     'begunIn': ?begunIn?.toJson(),
+    if (begunByYou) 'begunByYou': true,
     'backAt': ?backAt?.toUtc().toIso8601String(),
     'endedAt': ?endedAt?.toUtc().toIso8601String(),
     'endedIn': ?endedIn?.toJson(),
@@ -866,6 +875,7 @@ final class TerminalRec extends AgentRec {
     transcripts: [...?(json['transcripts'] as List?)?.cast<String>()],
     begunAt: _time(json['begunAt']),
     begunIn: Place.fromJson(json['begunIn']),
+    begunByYou: json['begunByYou'] == true,
     backAt: _time(json['backAt']),
     endedAt: _time(json['endedAt']),
     endedIn: Place.fromJson(json['endedIn']),
@@ -1289,6 +1299,7 @@ final class HeldBatch extends AgentRec {
   const HeldBatch(
     super.id, {
     this.messages = 1,
+    this.yours = true,
     this.phase = BatchPhase.collecting,
     this.ask,
     this.waitsOn,
@@ -1296,6 +1307,12 @@ final class HeldBatch extends AgentRec {
   });
 
   final int messages;
+
+  /// Whether its messages are yours, which a pausing agent still takes
+  /// (S685): any other's wait until it's back, and so does one of yours
+  /// that waits for a member its @ named as it's pulled to pause. One
+  /// stored before S685 doesn't say, and reads as yours.
+  final bool yours;
   final BatchPhase phase;
 
   /// The held typing that types it, while one does.
@@ -1317,6 +1334,7 @@ final class HeldBatch extends AgentRec {
   }) => HeldBatch(
     id,
     messages: messages ?? this.messages,
+    yours: yours,
     phase: phase ?? this.phase,
     ask: identical(ask, _keep) ? this.ask : ask as int?,
     waitsOn: identical(waitsOn, _keep) ? this.waitsOn : waitsOn as String?,
@@ -1327,6 +1345,7 @@ final class HeldBatch extends AgentRec {
   Map<String, Object?> toJson() => {
     'id': id,
     'messages': messages,
+    if (!yours) 'yours': false,
     'phase': phase.name,
     'ask': ?ask,
     'waitsOn': ?waitsOn,
@@ -1336,6 +1355,7 @@ final class HeldBatch extends AgentRec {
   static HeldBatch fromJson(Map<String, Object?> json) => HeldBatch(
     json['id']! as int,
     messages: json['messages']! as int,
+    yours: json['yours'] != false,
     phase: BatchPhase.values.byName(json['phase']! as String),
     ask: json['ask'] as int?,
     waitsOn: json['waitsOn'] as String?,
@@ -1646,6 +1666,7 @@ final class MoveRec extends AgentRec {
     this.unmarked = false,
     this.next,
     this.left,
+    this.anew = false,
   });
 
   final int attempt;
@@ -1657,6 +1678,11 @@ final class MoveRec extends AgentRec {
   /// one it leaves, which a failure takes it back to.
   final NextChoice? next;
   final AgentKind? left;
+
+  /// Whether the paused agent it leaves had begun nothing (S696;
+  /// [AgentRecord.yetToBegin]), so that a failure takes the chat back to a
+  /// pause it starts anew from.
+  final bool anew;
 
   /// Whether its stop waits for its mark, nothing ended yet: a Start fresh
   /// on a running agent, as the old path writes it before its idle moment
@@ -1702,6 +1728,7 @@ final class MoveRec extends AgentRec {
     unmarked: unmarked,
     next: next,
     left: left,
+    anew: anew,
   );
 
   @override
@@ -1713,6 +1740,7 @@ final class MoveRec extends AgentRec {
     'step': step.name,
     'next': ?next?.toJson(),
     'left': ?left?.name,
+    if (anew) 'anew': true,
     if (lost) 'lost': true,
     'pick': ?pick?.toJson(),
     if (role != null) 'role': {'role': role!.role},
@@ -1740,6 +1768,7 @@ final class MoveRec extends AgentRec {
       final String left => AgentKind.values.byName(left),
       _ => null,
     },
+    anew: json['anew'] == true,
   );
 }
 
@@ -1766,6 +1795,12 @@ final class PauseRec extends AgentRec {
     this.took,
     this.letGo = false,
     this.hurriedAt,
+    this.at,
+    this.pulledIn,
+    this.turnOver = false,
+    this.cuts = false,
+    this.onItsWay = false,
+    this.thenAll = false,
   });
 
   final int attempt;
@@ -1777,6 +1812,40 @@ final class PauseRec extends AgentRec {
   /// A turn that starts after it is interrupted too before its mark, as
   /// before (§21). Null for a pause that waits for its turn's end.
   final int? hurriedAt;
+
+  /// When it was pulled (S685), and where among the lines of its terminal's
+  /// transcripts (S674): a turn's end past there is its turn's
+  /// ([turnOver]). Null for one from before S685, or before S674.
+  final DateTime? at;
+  final Place? pulledIn;
+
+  /// Whether the turn it was pulled in is over (S685), at once with none
+  /// open: from then on no turn keeps its agent up but one of yours
+  /// ([AgentRecord.yoursSince]), so its step only goes forward.
+  final bool turnOver;
+
+  /// Whether its mark cut a turn that began since, of a command that
+  /// reported back or a message that was in its agent already (S685): its
+  /// resume tells its agent so, and it goes on there.
+  final bool cuts;
+
+  /// Whether Pause all was pulled with its agent on its way (S696), its
+  /// launch not answered yet, its terminal not heard of, or the one before
+  /// it still ending: it stops as it's up, nothing typed into it, and what
+  /// it was on its way for waits for its resume. Any pause's so, which met
+  /// its agent before its first message went in
+  /// ([AgentRecord.waitsToBegin]).
+  final bool onItsWay;
+
+  /// Whether Pause all was pulled while a rename's pause was under way
+  /// (S696): it's Pause all's as it's done, so the rename brings none back.
+  final bool thenAll;
+
+  /// Whether what comes for its agent from any other than you waits until
+  /// it's back (S685), as for a paused one: from its pull on. Not the
+  /// weekly pause's, which nobody pulled: a turn calls it off.
+  bool get holdsTheirs =>
+      cause != PauseCause.weekly || goal == PauseGoal.archived;
 
   /// Whether Resume all let go of it as it was pulled (S161, as before):
   /// a Pause all's that holds its chat no longer, resumed in its turn.
@@ -1820,12 +1889,22 @@ final class PauseRec extends AgentRec {
     int? took,
     bool? letGo,
     int? hurriedAt,
+    bool? turnOver,
+    bool? cuts,
+    bool? onItsWay,
+    bool? thenAll,
   }) => PauseRec(
     id,
     attempt: attempt,
     cause: cause ?? this.cause,
     letGo: letGo ?? this.letGo,
     hurriedAt: hurriedAt ?? this.hurriedAt,
+    at: at,
+    pulledIn: pulledIn,
+    turnOver: turnOver ?? this.turnOver,
+    cuts: cuts ?? this.cuts,
+    onItsWay: onItsWay ?? this.onItsWay,
+    thenAll: thenAll ?? this.thenAll,
     goal: goal ?? this.goal,
     step: step ?? this.step,
     compacts: identical(compacts, _keep) ? this.compacts : compacts as bool?,
@@ -1855,6 +1934,12 @@ final class PauseRec extends AgentRec {
     'deadline': ?deadline?.toJson(),
     'took': ?took,
     'hurriedAt': ?hurriedAt,
+    'at': ?at?.toUtc().toIso8601String(),
+    'pulledIn': ?pulledIn?.toJson(),
+    if (turnOver) 'turnOver': true,
+    if (cuts) 'cuts': true,
+    if (onItsWay) 'onItsWay': true,
+    if (thenAll) 'thenAll': true,
   };
 
   static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
@@ -1871,6 +1956,12 @@ final class PauseRec extends AgentRec {
     took: json['took'] as int?,
     letGo: json['letGo'] == true,
     hurriedAt: json['hurriedAt'] as int?,
+    at: _time(json['at']),
+    pulledIn: Place.fromJson(json['pulledIn']),
+    turnOver: json['turnOver'] == true,
+    cuts: json['cuts'] == true,
+    onItsWay: json['onItsWay'] == true,
+    thenAll: json['thenAll'] == true,
   );
 }
 

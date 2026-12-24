@@ -135,6 +135,19 @@ String freshLine(String name, int chatId) =>
 String freshAtRestLine(String name, int chatId) =>
     '$name starts fresh once its shells end, chat $chatId';
 
+/// The line `ruddr agent start` prints for a member that waits, as Pause
+/// all stands (S696; §21), and starts, or comes in with [comesIn], as the
+/// owner pulls Resume all, and `ruddr agent fresh`'s, with [fresh]: no team
+/// line takes it, as nothing started yet.
+String startWaitsLine(
+  String name,
+  int chatId, {
+  bool comesIn = false,
+  bool fresh = false,
+}) =>
+    'all is paused: $name ${comesIn ? 'comes in' : 'starts'}'
+    '${fresh ? ' fresh' : ''} as soon as the owner resumes all, chat $chatId';
+
 final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
 final _sent = RegExp('^sent to $_sendTo, chat ([1-9][0-9]{0,17})\$');
 final _freshened = RegExp('^started $_name fresh, chat ([1-9][0-9]{0,17})\$');

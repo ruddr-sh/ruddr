@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -19,9 +20,10 @@ const session = '5d0c7a21-0000-4000-8000-000000000024';
 /// Questions on a block (quiet.md; strip.md, Rule): you ask from the app,
 /// and the question is the next entry of the block's thread, `q1`… with its
 /// answers, typed into the chat's agent as a note is, once, with the block
-/// it's on; owed until hc takes it, never resuming a paused agent. The
-/// agent answers with `ruddr state reply`, naming a question of the block.
-/// A dropped block takes no new question, but takes answers.
+/// it's on; owed until hc takes it, never resuming a paused agent, and taken
+/// by one that pauses, up to its mark (S685; SPEC §21). The agent answers
+/// with `ruddr state reply`, naming a question of the block. A dropped block
+/// takes no new question, but takes answers.
 void main() {
   withServerpod('Questions on a block', (sessionBuilder, _) {
     group(
@@ -604,6 +606,57 @@ void main() {
             await until(() => world.typedInto(back.id).isNotEmpty);
 
             expect(world.typedInto(back.id), [howFar]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose s24 "S24 · Pause one agent" is at v1, its agent in its turn, which you pause,',
+      () {
+        late StateWorld world;
+        late Teammate coordinator;
+
+        setUp(() async {
+          world = await StateWorld.start(
+            sessionBuilder,
+            clock: DateTime(2026, 11, 9, 17, 2),
+          );
+          coordinator = await world.coordinatorOf('app');
+          await world.state.set(
+            coordinator.token,
+            's24',
+            title: 'S24 · Pause one agent',
+            markdown: 'Through the gate, in review',
+          );
+          world.chats.terminals
+            ..label(coordinator.agent.id, {'ruddr.session': session})
+            ..status(coordinator.agent.id, 'working');
+          await world.chats.agents.until(
+            coordinator.chatId,
+            (record) =>
+                (record.liveTerminal?.named ?? false) &&
+                record.liveTerminal?.status == AgentState.working,
+            timeout: hangAfter,
+          );
+          await world.chats.agents.ask(coordinator.chatId, const m.Pause());
+        });
+
+        test(
+          'when you ask "How far is the review?" on s24, '
+          'then the question is typed into it at once, as your message is (S685).',
+          () async {
+            await world.state.ask(
+              coordinator.chatId,
+              's24',
+              'How far is the review?',
+            );
+            await until(
+              () => world.typedInto(coordinator.agent.id).isNotEmpty,
+              what: 'the question',
+            );
+
+            expect(world.typedInto(coordinator.agent.id), [howFar]);
           },
         );
       },

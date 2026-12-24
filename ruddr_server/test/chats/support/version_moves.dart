@@ -89,7 +89,8 @@ Future<DateTime> _turnEndsWith(
     (row) => row.lastTurnEndedAt == at,
     what: 'chat ${agent.chatId}\'s row to read its turn\'s end',
   );
-  world.terminals.status(agent.id, state);
+  // One that pauses may be stopped by its turn's end already (S685).
+  if (!stopped(world, agent.id)) world.terminals.status(agent.id, state);
   await until(
     () =>
         world.agents.agents[agent.id]?.status?.state.name == state ||

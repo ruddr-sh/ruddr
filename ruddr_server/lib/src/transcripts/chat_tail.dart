@@ -202,10 +202,18 @@ final class TailTurnStarted extends TailEvent {
 /// as it follows a transcript, the turn under way's newest when one is
 /// open there, as after a restart.
 final class TailTurnBegan extends TailEvent {
-  const TailTurnBegan({required this.at, required this.place});
+  const TailTurnBegan({
+    required this.at,
+    required this.place,
+    this.yours = false,
+  });
 
   final DateTime at;
   final TranscriptPlace place;
+
+  /// Whether a message of yours starts it ([startsYours]; S685), or, as it
+  /// follows a transcript, one of the lines that began its open turn.
+  final bool yours;
 }
 
 /// The server's typed note, which draws no line, went into its agent, was
@@ -967,6 +975,7 @@ final class ChatTail {
     // The turn under way's newest start, when it's open (S211;
     // AgentRecord.atWork, rule 4): its lines read as they came.
     ({DateTime at, TranscriptPlace place})? begun;
+    var begunByYou = false;
     // Its return to work, until taken.
     var returned = workingSince;
     void wentToWork() {
@@ -984,6 +993,7 @@ final class ChatTail {
         wentToWork();
       }
       if (turnStartOf(entry) case final at?) {
+        begunByYou = startsYours(entry) || (begun != null && begunByYou);
         begun = (at: at, place: _placeAt(offset));
         _begun.add(offset);
       } else if (endsTurn(entry) && !endsEarlier(entry)) {
@@ -1018,7 +1028,7 @@ final class ChatTail {
     // Back to work after its last line.
     wentToWork();
     if (begun case (:final at, :final place)) {
-      _tell(TailTurnBegan(at: at, place: place));
+      _tell(TailTurnBegan(at: at, place: place, yours: begunByYou));
     }
     if (_routing.run case (:final threadId, start: final from, :final at)) {
       _tell(
@@ -1311,7 +1321,7 @@ final class ChatTail {
       if (turnStartOf(entry) case final at?) {
         flush();
         _begun.add(line.offset);
-        _tell(TailTurnBegan(at: at, place: place));
+        _tell(TailTurnBegan(at: at, place: place, yours: startsYours(entry)));
       }
       // What left the queue by it (S220), before what it draws.
       for (final (message, by) in _leftBy(entry)) {

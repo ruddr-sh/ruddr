@@ -1008,7 +1008,7 @@ void main() {
 
       test(
         'when the server starts again with "t1" still running, '
-        'then it is back where it was, as your pause was cut short.',
+        'then its pause goes on, waiting for its turn\'s end (S685).',
         () {
           run.restart([
             HcTerminal(
@@ -1019,7 +1019,10 @@ void main() {
             ),
           ]);
 
-          expect(run.phase, AgentPhase.working);
+          expect(
+            [run.phase, run.record.openPause?.step],
+            [AgentPhase.pausing, PauseStep.turnEnd],
+          );
         },
       );
     },

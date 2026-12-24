@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import '../team/support/team_support.dart' show teamRoles;
+import '../team/support/team_support.dart' show sends, teamRoles, tokenOf;
 import 'support/rename_world.dart';
 
 /// What changes while a project's rename waits (S129; agents.md, Rename):
@@ -584,7 +584,7 @@ void main() {
           late RenameWorld world;
           late AgentView coordinator;
           late Completer<void> run;
-          late Future<AgentView> starting;
+          late Future<String> starting;
 
           setUpAll(() async {
             world = await RenameWorld.start(
@@ -613,11 +613,10 @@ void main() {
               return answer(method, params);
             };
             addTearDown(() => world.chats.core.onCall = answer);
-            starting = world.member(
-              coordinator,
+            starting = world.chats.team.start(
+              tokenOf(world.chats.core, coordinator.chatId),
               role: 'implementer',
               task: 'Fix the parser',
-              session: 's129-member',
             );
             await asked.future;
           });
@@ -625,11 +624,11 @@ void main() {
           group(
             'when you rename it to ruddlet, and hc runs the member once its coordinator\'s pause is under way,',
             () {
-              late String renamed;
-              late List<Object?> back;
+              late List<String> folders;
+              late List<(Object?, Object?)> given;
+              late String backOn;
 
               setUpAll(() async {
-                renamed = '${world.parent}/ruddlet';
                 final renaming = world.renames.rename(
                   world.projectId,
                   'ruddlet',
@@ -638,26 +637,46 @@ void main() {
                   () =>
                       world.chats.list.rowOf(coordinator.chatId)?.pausing ??
                       false,
+                  what: 'its coordinator\'s pause',
                 );
                 run.complete();
-                final member = await starting;
+                final name = await starting;
                 await renaming;
-                back = [
-                  world.chats.stateOf(member.chatId).pausedAt,
-                  world.foldersRunFor(member.chatId).last,
-                  RenameWorld.valueAfter(
-                    world.chats.runsOf(member.chatId).last,
-                    '--resume',
-                  ),
+                final member = world.chats.agents.chats.values
+                    .singleWhere((chat) => chat.memberName == name)
+                    .id!;
+                await until(
+                  () =>
+                      world.foldersRunFor(member).length == 2 &&
+                      (world.chats.agentOf(member)?.live ?? false),
+                  what: 'the member back',
+                );
+                backOn = world.chats.agentOf(member)!.id;
+                await world.chats.status(backOn, 'idle');
+                await until(
+                  () => world.chats.agents.waitingCount(member) == 0,
+                  what: 'its task typed',
+                );
+                folders = world.foldersRunFor(member);
+                given = [
+                  for (final (into, words, _) in sends(world.chats.core))
+                    if (words == 'Fix the parser') (into, words),
                 ];
               });
 
               test(
-                'then the member, paused with its coordinator, comes back in ruddlet on session "s129-member".',
+                'then the member, stopped with its coordinator before its task went in, starts again in ruddlet.',
                 () {
-                  expect(back, [null, renamed, 's129-member']);
+                  expect(folders, [
+                    '${world.parent}/herdlet',
+                    '${world.parent}/ruddlet',
+                  ]);
                 },
               );
+
+              test('then its task goes in there, once (S696).', () {
+                expect(given, [(backOn, 'Fix the parser')]);
+              });
             },
           );
         },

@@ -2569,15 +2569,17 @@ final class StateService {
   /// as a note is typed ([AgentService.typeFor]). Once hc takes them, each
   /// block's row keeps the latest typed, never moved back. What hc doesn't
   /// take stays owed, and goes in once the agent is ready again
-  /// ([AgentService.readyChats]), as does what a paused or pausing agent,
-  /// or one with no terminal, is owed once it's back and ready: it never
-  /// resumes for them. A block that goes takes what it's owed with it.
+  /// ([AgentService.readyChats]), as does what a paused agent, or one with
+  /// no terminal, is owed once it's back and ready: it never resumes for
+  /// them. A block that goes takes what it's owed with it.
   Future<void> _typeOwed(int chatId) async {
     final agents = this.agents;
     if (agents == null || _typing.contains(chatId) || !_owes(chatId)) return;
     try {
       final owed = await _write(() async {
-        if (_typing.contains(chatId) || !agents.takesTyping(chatId)) {
+        // Yours: a pausing agent takes them still (S685).
+        if (_typing.contains(chatId) ||
+            !agents.takesTyping(chatId, yours: true)) {
           return null;
         }
         final owed = _owedTo(chatId);
@@ -2592,7 +2594,11 @@ final class StateService {
       // answer lost, or not a refusal of its own.
       var mayHave = false;
       try {
-        taken = await agents.typeFor(chatId, typedNote(owed.lines));
+        taken = await agents.typeFor(
+          chatId,
+          typedNote(owed.lines),
+          yours: true,
+        );
       } on Object catch (error) {
         mayHave = !_refusedOutright(error);
         _log('chat $chatId\'s agent didn\'t take its questions: $error');

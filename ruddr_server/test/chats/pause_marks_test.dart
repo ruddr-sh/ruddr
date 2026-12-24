@@ -76,9 +76,9 @@ void main() {
             );
 
             test(
-              'then the language servers are told at once that it ended.',
+              'then the language servers, told that it held as they followed it, are told at once that it ended.',
               () {
-                expect(toldThen, [false]);
+                expect(toldThen, [true, false]);
               },
             );
           });
@@ -431,7 +431,11 @@ void main() {
                 );
                 await world.pauses.pauseAll();
                 letRun.complete();
-                await world.readyResumed(coordinator);
+                // Met on its way, it stops as it's up (S696).
+                await until(
+                  () => world.stateOf(coordinator.chatId).pausedAt != null,
+                  what: 'the coordinator paused again',
+                );
                 await turnEnded(world, member, 'pm-older-m-2', later: true);
                 // Keep its terminal until the transcript's turn end was
                 // observed, so pausing cannot remove that transient row first.

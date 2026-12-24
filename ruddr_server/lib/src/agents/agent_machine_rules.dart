@@ -15,6 +15,7 @@ abstract final class _Rules {
       final effects = s.effects.length;
       _takes(s);
       _loss(s);
+      _up(s);
       _interruptions(s);
       _launches(s);
       _moves(s);
@@ -242,6 +243,31 @@ abstract final class _Rules {
             move.step != MoveStep.typing) {
       s.moveRec(move.copyWith(took: t.id));
     }
+  }
+
+  /// Nothing of an agent stays up under Pause all's hold (S696; §21): one
+  /// it met on its way ends as its terminal's up, before anything is typed
+  /// into it, its move over; and one held already, whose terminal comes
+  /// late, as of a launch whose answer hc lost, is ended as it stands.
+  static void _up(_Step s) {
+    final record = s.record;
+    final live = record.liveTerminal;
+    if (live == null) return;
+    final pause = record.openPause;
+    if (pause == null) {
+      if (!record.pausedForAll || record.openMove != null) return;
+      s.effect(EndTerminal(live.address));
+      s.terminal(
+        live.copyWith(phase: TerminalPhase.dropped, closedSeq: s.id()),
+      );
+      return;
+    }
+    if (!pause.onItsWay || pause.marked) return;
+    if (record.openMove case final move?) _Commands.moveWaits(s, move);
+    for (final it in record.launches) {
+      if (it.waits) s.launch(it.copyWith(over: true, deadline: null));
+    }
+    _Commands.mark(s, pause);
   }
 
   /// A newer failure takes the place of the one before it, which the
@@ -504,7 +530,8 @@ abstract final class _Rules {
   /// ([refused]): a try goes back to Interrupted (ruling 2), a move from
   /// Ended back there, your move's process that ended to Ended
   /// (`pause_row_stop_test.dart:138`), and everything else to Paused, its
-  /// line saying why (Q2, S147 r3).
+  /// line saying why (Q2, S147 r3), a start that waited for Resume all and
+  /// that hc refused among it (S696).
   static void moveFailed(_Step s, MoveRec move, {required bool refused}) {
     s.moveRec(move.copyWith(phase: MovePhase.failed));
     s.moveFailed = true;
@@ -515,8 +542,9 @@ abstract final class _Rules {
     s.giveBack(move);
     if (move.kind == MoveKind.tryAgain) return;
     s.closeInterruption();
+    final yetToStart = refused && move.from is Paused && s.record.yetToBegin;
     if (move.from is Ended ||
-        !s.record.hasSession ||
+        (!s.record.hasSession && !yetToStart) ||
         (!refused && s.record.cause.who == Asker.you)) {
       s.dropPauses();
       return;
@@ -525,7 +553,9 @@ abstract final class _Rules {
       Paused(:final cause) => cause,
       _ => PauseCause.server,
     };
-    if (s.record.donePause?.pausedFor != cause) {
+    // Under a pause, as Pause all's hold on it on its way, that pause ends
+    // it (S696).
+    if (s.record.openPause == null && s.record.donePause?.pausedFor != cause) {
       s.pause(
         PauseRec(
           s.id(),
@@ -549,6 +579,9 @@ abstract final class _Rules {
   /// start's in its place has none: it ends, as that one does, its row on
   /// the agent it left, whose session a message wakes (S650 round 2).
   static void _handoverFailed(_Step s, MoveRec move) {
+    // What stopped its next agent goes with it, as with any move that fails
+    // (S685): the agent it left had its own closed as the move opened.
+    s.closeInterruption();
     final left = move.left ?? s.record.kind;
     s.record = s.record.copyWith(
       kind: left,
@@ -565,10 +598,11 @@ abstract final class _Rules {
     );
     if (move.from is Ended) return;
     if (move.from is Paused) {
-      if (!s.record.hasSession) s.dropPauses();
+      if (!s.record.hasSession && !move.anew) s.dropPauses();
       return;
     }
-    if (s.record.hasSession) {
+    // Under Pause all's hold it stays down, for its Resume all (S696).
+    if (s.record.hasSession && s.record.openPause == null) {
       s.pause(
         PauseRec(
           s.id(),
@@ -829,10 +863,24 @@ abstract final class _Rules {
     }
     final live = record.liveTerminal;
     if (live == null) {
+      // On its way still: it stops as it's up ([_up]). One that never comes
+      // up is paused as it is, what its launch took waiting again (S696).
+      if (pause.onItsWay && !pause.marked) {
+        if (record.launchOut) return;
+        if (record.openMove case final move?) {
+          _Commands.moveWaits(s, move);
+          s.giveBack(move);
+        }
+        s.record = s.record.copyWith(pausedAt: s.now);
+        _pauseEnds(s, pause);
+        return;
+      }
       final closed = record.latestTerminal;
       final ends = switch (closed?.phase) {
         TerminalPhase.ended => pause.marked,
-        TerminalPhase.lost => record.hasSession,
+        // One met on its way had no turn yet: its first message waits for
+        // its resume (S696).
+        TerminalPhase.lost => record.hasSession || pause.onItsWay,
         _ => false,
       };
       if (ends) {
@@ -842,8 +890,11 @@ abstract final class _Rules {
       }
       return;
     }
-    // A pause takes the interruption of a turn that failed under it.
-    if (record.openInterruption != null) s.closeInterruption();
+    // A pause takes the interruption of a turn that failed under it, but
+    // the one it was on its way back from ([_pauseEnds]).
+    if (record.openInterruption != null && !pause.onItsWay) {
+      s.closeInterruption();
+    }
     // A turn called it off: the weekly pause leaves a working agent.
     if (pause.cause == PauseCause.weekly &&
         pause.goal != PauseGoal.archived &&
@@ -854,7 +905,26 @@ abstract final class _Rules {
       s.cause = const Cause(Asker.agent, 'a turn called off the weekly pause');
       return;
     }
+    // The turn it was pulled in is over: no other keeps its agent up from
+    // here on, but one of yours (S685).
+    if (!pause.turnOver && (record.turnOver || record.endedSince(pause))) {
+      s.pause(pause.copyWith(turnOver: true));
+      return;
+    }
     switch (pause.step) {
+      // Its first message waits through the pause, and it began nothing: it
+      // stops as one on its way does ([_up]), and starts as it's resumed, a
+      // fresh one fresh again (S696).
+      case PauseStep.turnEnd
+          when !pause.onItsWay && pause.holdsTheirs && record.waitsToBegin:
+        final attempt = live.label;
+        if (attempt != null &&
+            record.launchOf(attempt)?.kind == LaunchKind.fresh) {
+          s.record = s.record.copyWith(
+            choices: record.choices.copyWith(fresh: true),
+          );
+        }
+        s.pause(pause.copyWith(onItsWay: true, deadline: null));
       // Pause now's: a turn that started after its interruption is
       // interrupted too, once its agent named its session, as its mark
       // would go on but for that turn, as before (§21).
@@ -874,15 +944,15 @@ abstract final class _Rules {
         // Pause all's, which pauses them all together.
         final team =
             s.world.membersPausing && pause.cause != PauseCause.pauseAll;
-        // Its agent named its session, as before: a resume's too. What's
-        // held for it goes in first, and has its turn, as before, but what
-        // an owed compaction holds, which waits through the pause with it.
+        // Its agent named its session, as before: a resume's too. A turn
+        // that began since is cut where it is, with no compaction first,
+        // and goes on as its agent is back (S685).
         if (!compacting &&
             own is! Starting &&
             !team &&
             live.named &&
-            record.settledWith(held: _heldThrough(record), failed: true)) {
-          if (pause.compacted) {
+            !_keepsUp(record, pause)) {
+          if (pause.compacted || !record.turnOver) {
             _Commands.mark(s, pause);
           } else {
             s.pause(pause.copyWith(step: PauseStep.compaction));
@@ -909,8 +979,15 @@ abstract final class _Rules {
               ),
             );
           }
+        } else if (pause.compacts != null && _keepsUp(record, pause)) {
+          // A message of yours came as it was checked: its turn first.
+          s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
         } else if (pause.compacts == true &&
             s.world.compacts &&
+            record.turnOver &&
+            // The agent a message moves the chat from takes nothing more
+            // (S650).
+            !record.handsOver &&
             !_compactedAlready(s)) {
           // Its compaction, over the threshold with the switch on (§21,
           // step 2; compaction-path/p3 A), a turn to compact since its last
@@ -951,12 +1028,7 @@ abstract final class _Rules {
           s.compaction(compaction);
           s.pause(pause.copyWith(compaction: id));
         } else if (pause.compacts != null) {
-          if (record.settledWith(held: _heldThrough(record), failed: true)) {
-            _Commands.mark(s, pause);
-          } else {
-            // A turn began as it was checked: its end first, as before.
-            s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
-          }
+          _Commands.mark(s, pause);
         }
       case PauseStep.stop:
         break;
@@ -974,33 +1046,74 @@ abstract final class _Rules {
     CompactionFor.you || CompactionFor.member || CompactionFor.role => false,
   };
 
-  /// What's held for [record]'s agent that its pause waits to go in first:
-  /// none of what an owed compaction holds, which waits through the pause
-  /// behind it (compaction-path/p4 A): a role's, as its coordinator's holds
-  /// nothing while owed (S296, R2).
-  static int _heldThrough(AgentRecord record) =>
-      record.holdingCompaction?.phase == CompactionPhase.owed ? 0 : record.held;
+  /// Whether [record]'s agent stays up for [pause] yet, its step at its
+  /// turn's end or its check (S685):
+  ///
+  /// - the turn it was pulled in goes on;
+  /// - a message of yours waits to go in, goes in, or has its turn, until
+  ///   its agent rests, its transcript's end of that turn written or not;
+  /// - it waits on you;
+  /// - a compaction whose line came isn't written whole yet;
+  /// - its agent has what was typed before the pull in its own queue, or on
+  ///   its way there: its end would take that with it, so it waits until
+  ///   its agent took it into a turn, never for that turn.
+  static bool _keepsUp(AgentRecord record, PauseRec pause) {
+    final live = record.liveTerminal!;
+    return !pause.turnOver ||
+        _heldThrough(record, pause) > 0 ||
+        (record.yoursSince(pause) && !record.turnOver) ||
+        live.blockedOnYou ||
+        record.endsCompaction ||
+        live.queued ||
+        record.liveAsks.any((it) => it.isTurn && it.takenAt == null);
+  }
+
+  /// What's held for [record]'s agent that [pause] waits to go in first:
+  /// yours, as what others send waits until it's back (S685;
+  /// [PauseRec.holdsTheirs]); and none of what an owed compaction holds,
+  /// which waits through the pause behind it (compaction-path/p4 A): a
+  /// role's, as its coordinator's holds nothing while owed (S296, R2); and
+  /// none once a message moves it to another agent, which takes what's
+  /// held ([AgentRecord.handsOver]; S650).
+  static int _heldThrough(AgentRecord record, PauseRec pause) =>
+      record.handsOver ||
+          record.holdingCompaction?.phase == CompactionPhase.owed
+      ? 0
+      : pause.holdsTheirs
+      ? record.heldYours
+      : record.held;
 
   /// Its pause's stop: it goes to its goal. What its terminal ended of its
   /// agent's work is read from its transcript once more (S683;
   /// [TerminalRec.lossUnread]), for its resume to tell: a command may have
   /// reported back as that terminal ended, and a restart that lost it may
-  /// have cut the turn the pause waited for. An archive's is told nothing.
+  /// have cut the turn the pause waited for, or the pause's mark one that
+  /// began since (S685). An archive's is told nothing. One Pause all met on
+  /// its way back from an interruption keeps it, for its try (S696).
   static void _pauseEnds(_Step s, PauseRec pause) {
-    s.closeInterruption();
-    s.pause(pause.copyWith(phase: PausePhase.done, deadline: null));
+    if (!pause.onItsWay || pause.goal == PauseGoal.archived) {
+      s.closeInterruption();
+    }
+    s.pause(
+      pause.copyWith(
+        phase: PausePhase.done,
+        deadline: null,
+        cause: pause.thenAll ? PauseCause.pauseAll : null,
+        thenAll: false,
+      ),
+    );
     if (pause.goal == PauseGoal.archived) {
       dropLeft(s);
       return;
     }
     if (pause.goal == PauseGoal.resume &&
         !(s.world.projectHeld && pause.cause != PauseCause.rename)) {
-      _Commands.resumeFrom(s, Paused(pause.cause));
+      _Commands.resumeAfterPause(s, Paused(pause.cause));
       return;
     }
     final t = s.record.latestTerminal;
     if (t == null || t.waitedOnYou) return;
-    if (t.tasks.isNotEmpty || t.phase == TerminalPhase.lost) {
+    if (t.tasks.isNotEmpty || t.phase == TerminalPhase.lost || pause.cuts) {
       s.terminal(t.copyWith(lossUnread: true));
     }
   }
@@ -1205,8 +1318,8 @@ abstract final class _Rules {
       Interrupted() || Stopped() when record.onModelNotInPlan => false,
       Running() || Interrupted() || Stopped() => true,
       Compacting(holds: false) => true,
-      // A pause before its mark takes it in, and waits for its turn, as
-      // before (§21): only its mark holds what comes.
+      // A pause before its mark takes yours in, and waits for its turn:
+      // any other's waits until its agent is back (S685; §21).
       Pausing() => record.openPause?.step == PauseStep.turnEnd,
       _ => false,
     };
@@ -1224,7 +1337,9 @@ abstract final class _Rules {
         )) {
       return;
     }
+    final yoursAlone = record.openPause?.holdsTheirs ?? false;
     for (final batch in record.batches) {
+      if (yoursAlone && !batch.yours) continue;
       final ready = switch (batch.phase) {
         BatchPhase.collecting => true,
         BatchPhase.waiting =>

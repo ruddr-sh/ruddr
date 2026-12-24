@@ -1196,18 +1196,32 @@ final class AgentService {
           _pauses[chat.id]?.any((p) => p.pausedAt.isAtSameMomentAs(pausedAt)) ??
           false;
       if (kept) continue;
-      try {
-        final pause = await withSession(
-          (db) => ChatPause.db.insertRow(
-            db,
-            ChatPause(chatId: chat.id!, pausedAt: pausedAt),
-          ),
-        );
-        (_pauses[chat.id!] ??= []).add(pause);
+      if (await _recordPause(chat.id!, pausedAt) != null) {
         _log('recorded chat ${chat.id}\'s pause, which a write had lost');
-      } on Object catch (error) {
-        _log('could not record chat ${chat.id}\'s pause: $error');
       }
+    }
+  }
+
+  /// Writes the record of chat [chatId]'s pause [at], whose line its thread
+  /// shows (§21), with hc's [reason] for one a restart lost; null, logged,
+  /// when it couldn't, for the next start to write ([_keepPauseRecords]).
+  Future<ChatPause?> _recordPause(
+    int chatId,
+    DateTime at, {
+    String? reason,
+  }) async {
+    try {
+      final pause = await withSession(
+        (db) => ChatPause.db.insertRow(
+          db,
+          ChatPause(chatId: chatId, pausedAt: at.toUtc(), reason: reason),
+        ),
+      );
+      (_pauses[chatId] ??= []).add(pause);
+      return pause;
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s pause: $error');
+      return null;
     }
   }
 
@@ -1656,6 +1670,14 @@ final class AgentService {
                 member.coordinatorChatId == chatId &&
                 _moves.recordOf(member.id!)?.stand is m.Pausing,
           ),
+      // Read for one with nothing of it up alone, whose start or resume it
+      // holds back.
+      allPaused:
+          switch (_moves.recordOf(chatId)?.stand) {
+            m.Paused() || m.Ended() => true,
+            _ => false,
+          } &&
+          pauseAllStands,
       hadTurn: hadTurn?.call(chatId) ?? false,
       turnsRead: turnsRead?.call(chatId) ?? true,
       compacts: chat == null || compactsOn(chat),
@@ -1744,6 +1766,70 @@ final class AgentService {
     return windows.of(model) ??
         (chat == null ? null : _windowSettingsOf(chat)?.autoOf(model));
   }
+
+  /// Whether Pause all stands (S696; §21; [m.AgentWorld.allPaused]): from
+  /// its pull until the last agent it holds is let go, or Resume all is
+  /// pulled. It's the chats' records', so a restart finds it as it stood.
+  bool get pauseAllStands => _standsBeside(null);
+
+  /// [pauseAllStands], by what holds any chat but [chatId].
+  bool _standsBeside(int? chatId) =>
+      _pulled ??
+      _moves.records.entries.any(
+        (it) => it.key != chatId && _inPauseAll(it.value),
+      );
+
+  static bool _inPauseAll(m.AgentRecord? record) =>
+      record != null &&
+      !record.deleted &&
+      m.AgentMachine.rowOf(record).inPauseAll;
+
+  /// Pause all's pull under way, true, or Resume all's, false, the newest,
+  /// which stands though some records are still to hear it; null for none.
+  bool? _pulled;
+  var _pullsOfAll = 0;
+
+  /// Runs [pull], Pause all's when it [holds], else Resume all's, which
+  /// every way an agent gets to run reads from here on ([pauseAllStands]).
+  Future<T> pullingAll<T>(
+    Future<T> Function() pull, {
+    required bool holds,
+  }) async {
+    final mine = ++_pullsOfAll;
+    _pulled = holds;
+    try {
+      return await pull();
+    } finally {
+      if (mine == _pullsOfAll) _pulled = null;
+    }
+  }
+
+  /// Whether Pause all holds a chat, each time that moves: true as it holds
+  /// the first, a start's look at the records included, false as the last
+  /// is let go. One that listens while it holds is told so first.
+  Stream<bool> get pauseAllMoves => Stream.multi((listener) {
+    if (_heldAny) listener.add(true);
+    final moves = _pauseAllMoves.stream.listen(
+      listener.addSync,
+      onDone: listener.closeSync,
+    );
+    listener.onCancel = moves.cancel;
+  });
+  final _pauseAllMoves = StreamController<bool>.broadcast(sync: true);
+  var _heldAny = false;
+
+  void _readPauseAll() {
+    final holds = _moves.records.values.any(_inPauseAll);
+    if (holds == _heldAny || _pauseAllMoves.isClosed) return;
+    _heldAny = holds;
+    _pauseAllMoves.add(holds);
+  }
+
+  /// Whether Pause all holds chat [chatId], paused for it (S696).
+  bool heldByAll(int chatId) => switch (_moves.recordOf(chatId)) {
+    final record? => record.stand is m.Paused && record.heldByAll,
+    null => false,
+  };
 
   /// Whether [chat]'s compaction switch is on (SPEC §22,
   /// compaction-path/p3 A): its own, else its agent's default, on for
@@ -1843,6 +1929,8 @@ final class AgentService {
     if (_ready.isCompleted) return;
     _ready.complete();
     _isWhole = true;
+    // One that holds chats as the server stopped holds still.
+    scheduleMicrotask(_readPauseAll);
     scheduleMicrotask(() {
       for (final subscription in _beforeWhole) {
         subscription.resume();
@@ -2083,6 +2171,9 @@ final class AgentService {
       unawaited(readBackground(chatId));
     }
     _onMoved(chatId, event.before, event.moved.record);
+    if (_inPauseAll(event.before) != _inPauseAll(event.moved.record)) {
+      _readPauseAll();
+    }
   }
 
   /// Logs each turn ask on chat [chatId]'s live terminal that its record
@@ -2219,6 +2310,16 @@ final class AgentService {
       unawaited(pausing);
     }
     if (now is m.Ended && was is! m.Ended) unawaited(_endedNow(chatId));
+    if (now is m.Pausing && was is! m.Pausing && after.openPause!.holdsTheirs) {
+      _heldWaits(chatId);
+    }
+    // Its pause called off, its agent never left.
+    if (was is m.Pausing &&
+        after.openPause == null &&
+        after.openMove == null &&
+        after.liveTerminal != null) {
+      _heldGoesOn(chatId);
+    }
     // Its coordinator's compaction compacted: what its `/compact` didn't
     // take goes in first, as a note (S165).
     for (final it in after.compactions) {
@@ -2237,8 +2338,13 @@ final class AgentService {
       }
     }
     // Ready as its record hears it: hc's word reaches the fleet first, and
-    // an agent's first report finds it Starting there (S168).
-    if (_readyIn(after) && !_readyIn(before)) _tellReady(chatId);
+    // an agent's first report finds it Starting there (S168). Pausing, it's
+    // ready for yours alone, and once that's called off, for the rest it
+    // held back too (S685).
+    if ((_readyIn(after) && !_readyIn(before)) ||
+        (_readyIn(after, yours: false) && !_readyIn(before, yours: false))) {
+      _tellReady(chatId);
+    }
     // What waited for it by its @ goes in once its record has it at rest:
     // hc's word shows in the fleet before (S168).
     if (_readyNamed(after) && !_readyNamed(before)) _typeWaitingOn(chatId);
@@ -2301,9 +2407,11 @@ final class AgentService {
   }
 
   /// Whether [record]'s agent rests ready for the server's typing: its
-  /// live terminal's word is idle or done, and it takes typing.
-  static bool _readyIn(m.AgentRecord? record) =>
-      _takesTypingIn(record) && turnEnded(record!.liveTerminal!.status);
+  /// live terminal's word is idle or done, and it takes typing, of what's
+  /// [yours] or, without, of the server's own.
+  static bool _readyIn(m.AgentRecord? record, {bool yours = true}) =>
+      _takesTypingIn(record, yours: yours) &&
+      turnEnded(record!.liveTerminal!.status);
 
   /// Chat [chatId] paused, as [record] has it (§21): its pause recorded and
   /// told, what its terminal ended without taking waiting again, and its
@@ -2326,27 +2434,18 @@ final class AgentService {
         ? gateway.terminals[lost!.address]
         : null;
     final reason = (finished?.lost ?? false) ? finished!.reason : null;
-    ChatPause? pause;
     // A move onto a newer version kept failed says so in its own line: its
     // relaunch is no pause of yours, with none (S147 r3, §8.6).
-    if (record.moveFailure == null) {
-      try {
-        pause = await withSession(
-          (db) => ChatPause.db.insertRow(
-            db,
-            ChatPause(chatId: chatId, pausedAt: at.toUtc(), reason: reason),
-          ),
-        );
-      } on Object catch (error) {
-        _log('could not record chat $chatId\'s pause: $error');
-      }
-    }
+    final pause = record.moveFailure == null
+        ? await _recordPause(chatId, at, reason: reason)
+        : null;
     await _backToWaiting(chatId);
-    if (pause != null) {
-      (_pauses[chatId] ??= []).add(pause);
-      _tellPause(chatId, pause, resumed: false);
-    }
-    _log('chat $chatId paused, to resume session ${_chats[chatId]?.sessionId}');
+    if (pause != null) _tellPause(chatId, pause, resumed: false);
+    final session = _chats[chatId]?.sessionId;
+    _log(
+      'chat $chatId paused, to '
+      '${session == null ? 'start' : 'resume session $session'}',
+    );
     await _removeEnded(record.latestTerminal?.address);
   }
 
@@ -2366,6 +2465,9 @@ final class AgentService {
     m.MoveRec move, {
     required DateTime at,
   }) async {
+    if (move.from is m.Paused || move.kind == m.MoveKind.resume) {
+      _heldGoesOn(chatId);
+    }
     if (move.from is m.Paused ||
         move.kind == m.MoveKind.resume ||
         move.kind == m.MoveKind.tryAgain) {
@@ -2426,9 +2528,12 @@ final class AgentService {
         );
       case final m.Launch launch:
         // A record's first launch is its caller's, which runs it as it
-        // inserts the chat ([_launch]).
+        // inserts the chat ([_launch]), but a session's coming in that
+        // Pause all let go of, which waits again where it runs (S696).
         if (launch.kind != m.LaunchKind.first) {
           await _runLaunch(chatId, launch);
+        } else if (_moves.recordOf(chatId)?.starting?.comingIn != null) {
+          await _takeUpComing(chatId);
         }
       case m.Replay(:final attempt):
         await _runReplay(chatId, attempt);
@@ -3061,6 +3166,7 @@ final class AgentService {
     await _yoursIn.close();
     await _yourTasks.close();
     await _resynced.close();
+    await _pauseAllMoves.close();
     await _chatChanges.close();
     await _chats.close();
     await _draftChanges.close();
@@ -5499,6 +5605,11 @@ final class AgentService {
   /// agent ([_launchedBefore]). One hc refused left no chat, and goes as a
   /// first. A session comes in once by itself, however often it's asked
   /// ([bringIn]), its id unread.
+  ///
+  /// One an agent starts while Pause all stands waits (S696; §21): its chat
+  /// is made, paused for it with its first message held, and its agent,
+  /// not live, is returned at once; it starts as it's resumed
+  /// ([heldByAll]). One you start yourself runs.
   Future<AgentView> launch(LaunchRequest request, {String? sendId}) async {
     if (sendId == null || request.session != null) {
       return (await _launch(request)).agent;
@@ -5566,15 +5677,18 @@ final class AgentService {
             'launching it',
       );
     }
-    return AgentView(
-      id: _stateOf(chatId).hcAddress ?? '',
-      chatId: chatId,
-      kind: chat.agentKind,
-      cwd: chat.cwd,
-      live: false,
-      pendingApprovals: [],
-    );
+    return _notLive(chat);
   }
+
+  /// [chat]'s agent while none of it runs, by the terminal its row keeps.
+  AgentView _notLive(Chat chat) => AgentView(
+    id: _stateOf(chat.id).hcAddress ?? '',
+    chatId: chat.id!,
+    kind: chat.agentKind,
+    cwd: chat.cwd,
+    live: false,
+    pendingApprovals: [],
+  );
 
   /// Brings [request]'s session in (§8.5), again as often as it's asked:
   ///
@@ -5788,10 +5902,19 @@ final class AgentService {
           open: open,
         );
       } on Object {
-        // Told already, or left for the next start.
+        // Told already, or left for the next start, or for its resume
+        // (S696).
+        if (_waitsNoMore(chatId)) _takingUp.remove(chatId);
         return;
       }
-      await _keepSessionChoices(chatId, found.path, commandLine);
+      if (_chats.containsKey(chatId)) {
+        await _keepSessionChoices(chatId, found.path, commandLine);
+      }
+      // Pause all came while it waited (S696): again as it's resumed.
+      if (_waitsNoMore(chatId)) {
+        _takingUp.remove(chatId);
+        return;
+      }
     } on Object catch (error) {
       _takingUp.remove(chatId);
       // Stopping again, the wait stays for the start after (S100).
@@ -5957,6 +6080,8 @@ final class AgentService {
         break;
     }
     final fresh = coming as _Coming?;
+    // Asked by an agent while Pause all stands, it waits (S696).
+    final waits = by != Asker.you && pauseAllStands;
     // The tab it follows, if any (S568; other-agents.md, *Models from the
     // agent*): its card's pick's, by the tab's name or its latest's id;
     // else its role's, by the tab's short name alone, as `opus`, a role
@@ -5991,7 +6116,8 @@ final class AgentService {
     // insert, so a restart takes it up again.
     final wait = fresh == null
         ? null
-        : _waitOf(member: member, run: fresh.run, open: fresh.open);
+        : _waitOf(member: member, run: fresh.run, open: fresh.open) ??
+              (waits ? ComingIn.loading : null);
     final Chat chat;
     try {
       // The subscription it runs on (S203): the first with room, the one
@@ -6017,6 +6143,7 @@ final class AgentService {
               )
             : m.BringIn(request.kind, step: wait, why: why, by: by),
         held: projectId != null && (renaming?.call(projectId) ?? false),
+        allPaused: pauseAllStands,
         insert: (moved) async {
           final row = await withSession(
             (db) => _rows.insertFirst(
@@ -6071,6 +6198,21 @@ final class AgentService {
     } finally {
       if (session != null) _bringing.remove(session);
     }
+    if (heldByAll(chat.id!)) {
+      if (session == null) {
+        await _holdStart(
+          chat,
+          firstTask: firstTask,
+          firstImages: firstImages,
+          taskFrom: taskFrom,
+        );
+      }
+      onChat?.call(chat.id!, BringInOutcome.broughtIn, null);
+      return (
+        outcome: BringInOutcome.broughtIn,
+        agent: await _untilResumeAll(chat),
+      );
+    }
     // What its process ran with, which the wait reads while it runs
     // (S48): a session running outside always waits.
     LaunchChoices? commandLine;
@@ -6081,10 +6223,15 @@ final class AgentService {
         wait ?? ComingIn.loading,
       );
     }
+    // Pulled as its row was written: it stops as it's up (S696).
+    if (by != Asker.you && pauseAllStands) {
+      await _moves.ask(chat.id!, const m.Pause(why: m.PauseCause.pauseAll));
+    }
     // Shown from the request on, while its session waits.
     final shown = wait != null;
     if (shown) {
       _announce(chat);
+      _takingUp.add(chat.id!);
       try {
         commandLine = await _waitToComeIn(
           chat.id!,
@@ -6095,7 +6242,22 @@ final class AgentService {
           open: fresh.open,
         );
       } on Object catch (error) {
-        throw _agentError(error) ?? error;
+        if (!_waitsNoMore(chat.id!)) throw _agentError(error) ?? error;
+      } finally {
+        _takingUp.remove(chat.id!);
+      }
+      // Pause all came while it waited (S696): it's taken up again as it's
+      // resumed ([_takeUpComing]).
+      if (_waitsNoMore(chat.id!)) {
+        if (_chats.containsKey(chat.id)) {
+          await _keepSessionChoices(chat.id!, fresh!.found.path, commandLine);
+        }
+        throw AgentException(
+          kind: AgentErrorKind.stopped,
+          message: heldByAll(chat.id!)
+              ? 'all is paused: session $session comes in at Resume all'
+              : 'chat ${chat.id} no longer waits for session $session',
+        );
       }
     }
     return _launchOf(
@@ -6113,6 +6275,47 @@ final class AgentService {
       firstTask: firstTask,
       taskFrom: taskFrom,
     );
+  }
+
+  /// Holds what new chat [chat] gives its agent as it starts, which Pause
+  /// all holds till then (S696): its first launch is its resume's, as any
+  /// paused chat's.
+  Future<void> _holdStart(
+    Chat chat, {
+    required String? firstTask,
+    required List<ChatImage> firstImages,
+    required String? taskFrom,
+  }) async {
+    try {
+      await _holdFirst(
+        chat,
+        session: null,
+        firstTask: firstTask,
+        firstImages: firstImages,
+        taskFrom: taskFrom,
+      );
+    } on Object {
+      await _forgetNew(chat);
+      rethrow;
+    }
+  }
+
+  /// New chat [chat]'s agent, not live, as Pause all holds it until Resume
+  /// all, or your own resume of it, starts it (S696): shown from now on. One
+  /// pulled as its row was written, passed by, starts at once.
+  Future<AgentView> _untilResumeAll(Chat chat) async {
+    final chatId = chat.id!;
+    _announce(chat);
+    // Its thread says it's paused, as any one's Pause all holds.
+    final at = _stateOf(chatId).pausedAt ?? _now();
+    if (await _recordPause(chatId, at) case final pause?) {
+      _tellPause(chatId, pause, resumed: false);
+    }
+    _log('chat $chatId waits to start: Pause all stands');
+    if (!_standsBeside(chatId)) {
+      await _moves.ask(chatId, const m.Resume(why: m.ResumeCause.all));
+    }
+    return _notLive(chat);
   }
 
   /// Makes chat [chatId]'s own folder, a chat's in no project, in [home]
@@ -6575,6 +6778,7 @@ final class AgentService {
   /// record and what it held go.
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
+    _readPauseAll();
     _owedBesides.remove(chat.id);
     _sessionOwed.remove(chat.id);
     compactionLog?.forget(chat.id!);
@@ -7638,6 +7842,14 @@ final class AgentService {
   int? _startingAttempt(int chatId) =>
       _moves.recordOf(chatId)?.starting?.attempt;
 
+  /// Whether chat [chatId], whose session was coming in, waits for it no
+  /// more: Pause all paused it there, archived since or not (S696), or it
+  /// was deleted.
+  bool _waitsNoMore(int chatId) => switch (_moves.recordOf(chatId)) {
+    final record? => record.deleted || record.comingPaused,
+    null => true,
+  };
+
   /// Tells [chatId]'s record how its session is coming (S100): its row
   /// says it, and its watchers are told. In, it comes no longer as its
   /// terminal joins.
@@ -7648,13 +7860,15 @@ final class AgentService {
   }
 
   /// Ends [chatId], whose session didn't come in for [error], telling its
-  /// watchers why.
+  /// watchers why. One paused as it waited stays so, and tries again as it's
+  /// resumed (S696).
   Future<void> _didNotComeIn(int chatId, Object error) async {
     final reason = switch (error) {
       AgentException(:final message) => message,
       _ => _agentError(error)?.message ?? '$error',
     };
     _log('chat $chatId\'s session didn\'t come in: $reason');
+    if (_waitsNoMore(chatId)) return;
     // Its line and the launch's failure come once the row says it ended.
     if (_startingAttempt(chatId) case final attempt?) {
       await _moves.ask(chatId, m.DidNotComeIn(attempt, reason));
@@ -7821,7 +8035,7 @@ final class AgentService {
     // Another agent picked takes it over with your note, as it says, asked
     // as it came (S650).
     final (:moves, refused: _) = await _moveAsked(chatId);
-    if (!moves && takesTyping(chatId)) return null;
+    if (!moves && takesTyping(chatId, yours: true)) return null;
     final record = _moves.recordOf(chatId);
     if (record == null) return null;
     // An ended one wakes on the session it ran last, as your message wakes
@@ -8310,9 +8524,10 @@ final class AgentService {
   /// [typeFor] does, may go in now (§21), as its record has it (S168): its
   /// agent is live, at work, at rest or stopped, compacting but for its
   /// role or its coordinator, whose compactions hold what comes meanwhile
-  /// (S133, S165), or pausing short of its mark; and nothing waits for it
-  /// held. A paused agent, or one with no terminal, takes it once it's back
-  /// and ready ([readyChats]).
+  /// (S133, S165); and nothing waits for it held. A paused agent, or one
+  /// with no terminal, takes it once it's back and ready ([readyChats]);
+  /// and so does one pausing, but [yours], your notes and answers, which it
+  /// takes up to its mark, as your message (S685).
   ///
   /// An interrupted one, whose turn its login, a limit or a lost
   /// connection ended, takes only what [resumes] it, AutoResume's note:
@@ -8320,15 +8535,26 @@ final class AgentService {
   /// never into a session that its stop would end again. What resumes it
   /// goes ahead of the compaction its coordinator asked for (S165) and
   /// what it holds, which wait for that turn's end.
-  bool takesTyping(int chatId, {bool resumes = false}) =>
+  bool takesTyping(int chatId, {bool resumes = false, bool yours = false}) =>
       _liveAgentOf(chatId) != null &&
-      _takesTypingIn(_moves.recordOf(chatId), resumes: resumes);
+      _takesTypingIn(
+        _moves.recordOf(chatId),
+        resumes: resumes,
+        yours: yours,
+      );
 
   /// Whether [record] takes the server's typing, as [takesTyping] reads it.
-  static bool _takesTypingIn(m.AgentRecord? record, {bool resumes = false}) {
+  static bool _takesTypingIn(
+    m.AgentRecord? record, {
+    bool resumes = false,
+    bool yours = false,
+  }) {
     if (record == null || record.liveTerminal == null) return false;
     // The agent a message moves the chat from takes nothing more (S650).
     if (record.handsOver) return false;
+    if (record.openPause case final pause? when pause.holdsTheirs) {
+      return yours && !pause.marked && record.heldYours == 0;
+    }
     if (resumes && record.holdingCompaction != null) {
       return record.stand is m.Interrupted;
     }
@@ -8355,14 +8581,32 @@ final class AgentService {
   /// whether hc took it; false, with nothing typed, when it doesn't take
   /// typing now.
   ///
+  /// [yours], your notes and answers, goes into a pausing agent too, short
+  /// of its mark, as an ask of its record's, whose turn its pause waits for
+  /// (S685; [m.YourNote.goesIn]).
+  ///
   /// Throws [AgentException] for what hc doesn't take: a refusal, as for
   /// a blocked agent or one still starting, or an hc it can't reach; one
   /// whose answer was lost too, as hc may not have taken it.
-  Future<bool> typeFor(int chatId, String text) async {
-    // Nothing awaited from the check to the lane: no mark gets between.
-    if (!takesTyping(chatId)) return false;
+  Future<bool> typeFor(int chatId, String text, {bool yours = false}) async {
+    // Nothing awaited from the check to the lane, but the ask a pause waits
+    // for: no mark gets between.
+    if (!takesTyping(chatId, yours: yours)) return false;
     final agentId = _liveAgentOf(chatId)!.id;
-    await _hc(() => _inLane(agentId, () => _send(agentId, text)));
+    int? ask;
+    if (yours && _moves.recordOf(chatId)?.openPause != null) {
+      final asked = await _moves.ask(chatId, const m.YourNote(goesIn: true));
+      if (asked is! m.Moved) return false;
+      ask = asked.effects.whereType<m.TypeIn>().first.ask;
+    }
+    await _hc(
+      () => _inLane(
+        agentId,
+        () => _send(agentId, text),
+        ask: ask,
+        form: ask == null ? null : _sentForm(chatId, text),
+      ),
+    );
     return true;
   }
 
@@ -8381,8 +8625,14 @@ final class AgentService {
   /// Its skills go first, if its session lacks them (S45), ahead of what
   /// the decisions and the state type for it then. In a role, they wait on
   /// what its file says of a fresh start ([_owedInRole], S125).
+  /// Pausing, it's told for yours alone (S685).
   void _tellReady(int chatId) {
-    if (!takesTyping(chatId)) return;
+    if (!takesTyping(chatId)) {
+      if (takesTyping(chatId, yours: true) && !_readyChats.isClosed) {
+        _readyChats.add(chatId);
+      }
+      return;
+    }
     if (_owesSkills(chatId) && _chats[chatId]?.role != null) {
       unawaited(_owedInRole(chatId));
       return;
@@ -9122,13 +9372,15 @@ final class AgentService {
   /// it until its next Start fresh, for [undoFresh]. Once the new
   /// session's agent is in, its line shows, in its coordinator's chat too
   /// for a member, whose coordinator is owed a watch line ([freshOwedTo]).
-  /// Returns the new agent.
+  /// Its coordinator's, [by] an agent, of one with none running waits while
+  /// Pause all stands (S696; [heldByAll]), returned not live. Returns the
+  /// new agent.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `running` for one pausing, coming back, coming in or starting
   /// fresh already, or whose agent, launched fresh, has reported no session
   /// yet: a resumed one's is the session its launch resumed ([sessionOf]).
-  Future<AgentView> startFresh(int chatId) async {
+  Future<AgentView> startFresh(int chatId, {Asker by = Asker.you}) async {
     await _readBoth();
     final chat = _chats[chatId];
     if (chat == null) {
@@ -9140,7 +9392,7 @@ final class AgentService {
     final state = _stateOf(chatId);
     await _checkTakes(
       chatId,
-      const m.StartFresh(),
+      m.StartFresh(by: by),
       kind: AgentErrorKind.running,
     );
     final live = _liveAgentOf(chatId);
@@ -9165,9 +9417,13 @@ final class AgentService {
     _freshForSkills.remove(chatId);
     final moved = await _move(
       chatId,
-      const m.StartFresh(),
+      m.StartFresh(by: by),
       kind: AgentErrorKind.running,
     );
+    if (heldByAll(chatId)) {
+      _log('chat $chatId waits to start fresh: Pause all stands');
+      return _notLive(chat);
+    }
     // Its agent's own work runs on: its record starts it fresh at its next
     // rest once that ends, as its role's (L445).
     if (moved.record.openMove?.kind != m.MoveKind.fresh &&
@@ -10214,7 +10470,7 @@ final class AgentService {
     // ended for yours, which [handedBack] tells.
     if (failed.asleep) {
       if (_moves.recordOf(chatId)?.stand is m.Paused && wakingHeld(chatId)) {
-        _resumeLogged(chatId);
+        _resumeLogged(chatId, why: m.ResumeCause.handback);
       }
       if (!_handedBack.isClosed) _handedBack.add(chatId);
     }
@@ -10372,6 +10628,7 @@ final class AgentService {
         if (key.$1 == chatId) _timers.remove(key)?.cancel();
       }
     }
+    _readPauseAll();
     for (final agentId in ending) {
       try {
         await stop(agentId);
@@ -12459,8 +12716,9 @@ final class AgentService {
   /// hc answered; readiness follows on the fleet, and what the chat held
   /// goes in once it is ready. A second resume while one runs shares it; a
   /// chat whose agent is live returns that agent; one pausing resumes once
-  /// paused (rule 4). When hc's answer is lost, the chat waits for hc to
-  /// report its terminal, as a launch's does (§12.3).
+  /// paused (rule 4). One of Ruddr's own while Pause all stands leaves it
+  /// paused, held for Resume all (S696). When hc's answer is lost, the chat
+  /// waits for hc to report its terminal, as a launch's does (§12.3).
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `stopped` for one that ended, is archived, or has no
@@ -12492,6 +12750,11 @@ final class AgentService {
         );
       case m.Moved():
         break;
+    }
+    // A session coming in, held while it waited (S696), waits again where
+    // it runs: it's shown coming in, and joins once it can.
+    if (_moves.recordOf(chatId)?.stand is m.Starting) {
+      if (_chats[chatId] case final chat?) return _notLive(chat);
     }
     return _untilBack(chatId);
   }
@@ -12710,6 +12973,8 @@ final class AgentService {
     _log(
       fresh
           ? 'starting chat $chatId fresh'
+          : named == null
+          ? 'starting chat $chatId'
           : made
           ? 'resuming chat $chatId\'s session $session'
           : 'starting chat $chatId\'s session $named, which its agent never '
@@ -13369,9 +13634,9 @@ final class AgentService {
   }
 
   /// Resumes [chatId], its failure logged.
-  void _resumeLogged(int chatId) {
+  void _resumeLogged(int chatId, {m.ResumeCause why = m.ResumeCause.you}) {
     unawaited(
-      resume(chatId).then<void>(
+      resume(chatId, why: why).then<void>(
         (_) {},
         onError: (Object error) {
           _log('could not resume chat $chatId for its message: $error');
@@ -14076,7 +14341,8 @@ final class AgentService {
   /// until it loaded the session (§8.5, In only once loaded); or the live
   /// agent a relaunch's resume runs, which joins once its chat's row has it
   /// back (§8.6), while the row still marks the relaunch: its chat paused,
-  /// relaunching, with its resume under way.
+  /// or Pause all waiting to stop it as it's up (S696), relaunching, with
+  /// its resume under way.
   bool _joinsLater(HcTerminal terminal) {
     if (_views.containsKey(terminal.address)) return false;
     final chatId = chatIdOf(terminal);
@@ -14085,7 +14351,7 @@ final class AgentService {
     final state = _stateOf(chatId);
     return _chats[chatId] != null &&
         state.relaunching &&
-        state.pausedAt != null &&
+        (state.pausedAt != null || state.inPauseAll) &&
         _launchingNow(chatId!);
   }
 
@@ -14331,16 +14597,29 @@ final class AgentService {
     final counted = _countedHeld[chatId] ??= {};
     for (final message in waiting) {
       if (message.id case final id?) counted.add(id);
-      _report(chatId, const m.Held());
+      _report(chatId, m.Held(yours: _entersPausing(message)));
     }
   }
+
+  /// Whether [message] is yours, not another agent's nor the server's own
+  /// that Up pulled back or that it keeps first ([HeldMessage.pulledBack]).
+  static bool _isYours(HeldMessage message) =>
+      message.caller == null && !message.pulledBack;
+
+  /// Whether a pausing agent still takes [message] (S685): yours, but one
+  /// that waits for a member its @ named, once its agent or that member was
+  /// pulled to pause after it ([_heldWaits]).
+  static bool _entersPausing(HeldMessage message) =>
+      _isYours(message) && (message.forChatId == null || message.wakes);
 
   /// The message [chatId]'s agent takes next (§21): the oldest waiting
   /// one, unless one going is ahead of it, its chat is marked pausing,
   /// after which nothing is typed, or it waits for the member its @ named
-  /// to be ready. Null for none.
+  /// to be ready. Pausing, it takes the oldest of yours alone, the rest
+  /// waiting until it's back ([_entersPausing]; S685). Null for none.
   HeldMessage? _nextHeld(int chatId) {
     if (!_chats.containsKey(chatId)) return null;
+    final yoursAlone = _moves.recordOf(chatId)?.openPause?.holdsTheirs ?? false;
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       // Its insert hasn't landed: nothing goes past it.
       if (message.id == null) return null;
@@ -14350,7 +14629,7 @@ final class AgentService {
         case HeldState.going || HeldState.inBox:
           return null;
         case HeldState.waiting:
-
+          if (yoursAlone && !_entersPausing(message)) continue;
           // It and what came after it wait for the member its @ named.
           if (message.forChatId case final named? when !_namedReady(named)) {
             return null;
@@ -14361,6 +14640,79 @@ final class AgentService {
     return null;
   }
 
+  /// Chat [chatId] is pulled to pause (S685; §21). What was held before the
+  /// pull waits until its agent is back, and wakes nobody meanwhile, a
+  /// restart's look included ([wakingHeld]): what others sent it, what of
+  /// yours waits for a member its @ named, and what of yours another chat
+  /// holds for it by its @. No pause waits for one with an @ from then on.
+  void _heldWaits(int chatId) {
+    final counted = <int>{};
+    for (final MapEntry(key: holder, value: held) in _held.entries) {
+      for (final message in held.toList()) {
+        if (!message.wakes || message.id == null) continue;
+        final waits = holder == chatId
+            ? !_isYours(message) || message.forChatId != null
+            : message.forChatId == chatId;
+        if (!waits) continue;
+        _setWakes(message, false);
+        if (_isYours(message)) counted.add(holder);
+      }
+    }
+    for (final holder in counted) {
+      if (_moves.recordOf(holder)?.openPause?.holdsTheirs ?? false) {
+        _heldWent(holder, again: true);
+      }
+    }
+  }
+
+  /// Chat [chatId]'s agent is back from its pause, or its pause was called
+  /// off: what it holds for a member your @ named goes on as any such
+  /// message does (§21; S685). It brings that member back, whoever paused
+  /// it, and goes in once that one is ready.
+  void _heldGoesOn(int chatId) {
+    for (final message in [...?_held[chatId]]) {
+      if (message.forChatId == null || message.wakes) continue;
+      _setWakes(message, true);
+      for (final each in _namedAsleep(chatId, message.text)) {
+        if (_moves.recordOf(each)?.stand is! m.Ended) _resumeLogged(each);
+      }
+    }
+  }
+
+  /// Whether [message] wakes its paused agent, and the one its @ named, is
+  /// [wakes] now ([wakingHeld]): in memory at once, then on disk.
+  void _setWakes(HeldMessage message, bool wakes) {
+    final held = _held[message.chatId];
+    final at = held?.indexWhere((each) => each.id == message.id) ?? -1;
+    if (at < 0) return;
+    held![at] = held[at].copyWith(wakes: wakes);
+    unawaited(
+      _wakesWrites
+          .run(
+            message.id!,
+            () => withSession(
+              (db) => HeldMessage.db.updateWhere(
+                db,
+                where: (t) => t.id.equals(message.id),
+                columnValues: (t) => [t.wakes(wakes)],
+              ),
+            ),
+          )
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              _log(
+                'could not move chat ${message.chatId}\'s held message: '
+                '$error',
+              );
+            },
+          ),
+    );
+  }
+
+  /// [_setWakes]'s writes, one after the other for each message.
+  final _wakesWrites = KeyedSerial<int>('held wakes');
+
   /// [message] moved to [state], on disk, then in memory; null when the
   /// write failed, as for one Cancel deleted meanwhile.
   Future<HeldMessage?> _setHeld(
@@ -14370,7 +14722,7 @@ final class AgentService {
     TranscriptPlace? sentAfter,
   }) async {
     // A null would clear it: a typed one keeps when and where it went.
-    final moved = sentAt == null
+    HeldMessage movedOf(HeldMessage message) => sentAt == null
         ? message.copyWith(state: state)
         : message.copyWith(
             state: state,
@@ -14381,7 +14733,7 @@ final class AgentService {
       await withSession(
         (db) => HeldMessage.db.updateRow(
           db,
-          moved,
+          movedOf(message),
           columns: (t) => [t.state, t.sentAt, t.sentAfter],
         ),
       );
@@ -14392,8 +14744,8 @@ final class AgentService {
     final held = _held[message.chatId];
     final at = held?.indexWhere((each) => each.id == message.id) ?? -1;
     if (at < 0) return null;
-    held![at] = moved;
-    return moved;
+    // A pull may have come meanwhile ([_setWakes]).
+    return held![at] = movedOf(held[at]);
   }
 
   /// Lets go what [chatId] held for its agent once its transcript holds
@@ -15200,7 +15552,8 @@ final class AgentService {
       (_held[chatId]?.any((m) => m.wakes) ?? false) ||
       _held.values.any(
         (held) => held.any(
-          (m) => m.forChatId == chatId && m.state == HeldState.waiting,
+          (m) =>
+              m.forChatId == chatId && m.state == HeldState.waiting && m.wakes,
         ),
       );
 
@@ -15249,7 +15602,12 @@ final class AgentService {
     final message = await _store(stands);
     // Its record holds it with the rest (S168), once, unless its move did.
     final kept = (_countedHeld[chatId] ??= {}).add(message.id!);
-    if (kept && !counted) _report(chatId, m.Held(handsOver: handsOver));
+    if (kept && !counted) {
+      _report(
+        chatId,
+        m.Held(yours: _entersPausing(message), handsOver: handsOver),
+      );
+    }
     return message;
   }
 

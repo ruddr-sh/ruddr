@@ -186,6 +186,22 @@ Future<Chat> idleMember(
   return world.chatOf(chatId);
 }
 
+/// Takes the chats of the scenarios before away, as a deletion does, so
+/// that Pause all, which stands while it holds any and holds each one that
+/// would come back by itself (S696), meets this scenario's alone. Call it
+/// before the scenario's server starts, and before it makes a chat.
+Future<void> noEarlierChats(TestSessionBuilder builder) async {
+  final session = builder.build();
+  final at = DateTime.now().toUtc();
+  await Chat.db.update(session, [
+    for (final chat in await Chat.db.find(
+      session,
+      where: (t) => t.deletedAt.equals(null),
+    ))
+      chat.copyWith(deletedAt: at),
+  ]);
+}
+
 /// Lets go of each chat the scenarios before left held by Pause all
 /// (S161, rule B), so that none is: the hold, and a restart's recovery,
 /// read every chat's record. Its record is written by hand, as its columns

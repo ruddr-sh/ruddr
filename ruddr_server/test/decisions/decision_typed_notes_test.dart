@@ -562,6 +562,66 @@ void main() {
 
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
+      'and its agent in its turn, which you pause,',
+      () {
+        late DecisionWorld world;
+        late Teammate agent;
+        late int decisionId;
+
+        setUp(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            typesNotes: true,
+          );
+          agent = await world.coordinatorOf('app');
+          decisionId = await openWindow(world, agent);
+          world.chats.terminals
+            ..label(agent.agent.id, {
+              'ruddr.session': '5d0c7a21-0000-4000-8000-000000000685',
+            })
+            ..status(agent.agent.id, 'working');
+          await world.chats.agents.until(
+            agent.chatId,
+            (record) =>
+                (record.liveTerminal?.named ?? false) &&
+                record.liveTerminal?.status == AgentState.working,
+            timeout: hangAfter,
+          );
+          await world.chats.agents.ask(agent.chatId, const m.Pause());
+        });
+
+        test(
+          'when you note "Too small" on A, '
+          'then the note goes in at once, its pause waiting for it (S685).',
+          () async {
+            await world.decisions.note(
+              decisionId,
+              version: 1,
+              pin: 'A',
+              text: 'Too small',
+            );
+            await until(
+              () => world.typedInto(agent.agent.id).isNotEmpty,
+              what: 'the note',
+            );
+
+            expect(
+              [
+                world.typedInto(agent.agent.id),
+                world.chats.agents.recordOf(agent.chatId)?.liveAsks.length,
+              ],
+              [
+                [tooSmall],
+                1,
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
       'and its agent marked pausing,',
       () {
         late DecisionWorld world;

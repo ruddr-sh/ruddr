@@ -1804,10 +1804,11 @@ final class ChatList {
               place: place,
               queued: queued,
             );
-          case TailTurnBegan(:final at, :final place):
+          case TailTurnBegan(:final at, :final place, :final yours):
             agents.tellTurn(
               chatId,
-              (terminal) => m.TurnBegan(terminal, at: at, place: place),
+              (terminal) =>
+                  m.TurnBegan(terminal, at: at, place: place, yours: yours),
             );
           case TailTurnFinished(failed: false, :final at, :final place):
             agents.tellTurn(
@@ -2182,10 +2183,11 @@ final class ChatList {
           (terminal) => m.Typed(terminal, at: at, place: place),
         );
       // A line that starts its turn, as at work reads it (S211).
-      case TailTurnBegan(:final at, :final place):
+      case TailTurnBegan(:final at, :final place, :final yours):
         agents.tellTurn(
           chatId,
-          (terminal) => m.TurnBegan(terminal, at: at, place: place),
+          (terminal) =>
+              m.TurnBegan(terminal, at: at, place: place, yours: yours),
         );
       case TailTurnFinished(failed: false, :final at, :final place) ||
           TailTurnInterrupted(:final at, :final place):
@@ -3141,7 +3143,9 @@ final class ChatList {
   /// paused, its address cleared until its resume.
   bool _hadTerminal(Chat chat) {
     final columns = _stateOf(chat.id!);
-    return columns.hcAddress != null || columns.pausedAt != null;
+    return columns.hcAddress != null ||
+        columns.pausedAt != null ||
+        (agents.recordOf(chat.id!)?.hadTerminal ?? false);
   }
 
   /// Whether [chat]'s row says pausing (§21, The calls answer at once): its

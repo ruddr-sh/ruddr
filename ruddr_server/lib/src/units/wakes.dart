@@ -228,6 +228,7 @@ final class Wakes implements OwedLines {
     final agent = agents.agentOf(target.id!);
     final row = agents.rowOf(target.id!);
     if (row?.pausedAt == null &&
+        !(row?.inPauseAll ?? false) &&
         (row?.endedAt != null || agent == null || !agent.live)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,

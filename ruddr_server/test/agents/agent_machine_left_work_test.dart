@@ -606,4 +606,25 @@ void main() {
       expect(typingsOf(run, 't2'), isEmpty);
     },
   );
+
+  test(
+    'Given a Claude archived by a server from before S683, its record still holding `sleep 300`, which its terminal "t1" ended with, '
+    'when you reopen it and it comes up at rest on "t2", '
+    'then nothing goes in there: it\'s told of no command (S685).',
+    () {
+      final run = AgentRun.pausedFrom('t1', why: PauseCause.archive);
+      // As that server left it: archived, what was running kept.
+      run.record = run.record.copyWith(
+        archivedAt: run.now,
+        terminals: [
+          for (final it in run.record.terminals) it.copyWith(tasks: {sleep}),
+        ],
+      );
+
+      run.ask(const Reopen());
+      comesUpOn(run, 't2');
+
+      expect(typingsOf(run, 't2'), isEmpty);
+    },
+  );
 }

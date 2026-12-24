@@ -121,7 +121,9 @@ enum _Pressed { pressed, changed, not }
 ///   other.
 /// - **Never:** a chat you paused or archived, or that Pause all holds: its
 ///   interruption goes, and so does one whose session started fresh or
-///   whose agent ended. A usage limit's wait goes on through a fresh
+///   whose agent ended. One whose try was still to come with nothing of it
+///   up, as a restart's, waits instead for Resume all, which gives it that
+///   try (S696; SPEC §21). A usage limit's wait goes on through a fresh
 ///   start, the fresh session waiting on it as the one before it did, and
 ///   is tried at once on it when its window has read room again
 ///   ([_freshUnderLimit]; S539). A chat relaunching, resuming or starting
@@ -2378,6 +2380,11 @@ final class AutoResume {
       _due.remove(chatId);
       return;
     }
+    // Pause all holds it: Resume all gives it its try (S696).
+    if (agents.rowOf(chatId)?.inPauseAll ?? false) {
+      _due.add(chatId);
+      return;
+    }
     final now = _now().toUtc();
     if (_givesUp(interruption, now)) {
       _due.remove(chatId);
@@ -2639,8 +2646,9 @@ final class AutoResume {
   /// it ends took its answer, for one its login stopped at its own sign-in
   /// (S318), and for one its login stopped whose login's status is read
   /// (S371; [_relaunchesLogin]). One a restart paused has no process: its
-  /// try resumes it (S233).
+  /// try resumes it (S233). None that Pause all holds (S696).
   bool _takesItNow(int chatId) {
+    if (_stateOf(chatId).inPauseAll) return false;
     if (agents.triesOnNewProcess(chatId) ||
         _relaunchesLogin(chatId) ||
         _fromPause(chatId)) {
@@ -3231,7 +3239,8 @@ final class AutoResume {
 /// was deleted. A relaunch's pause isn't yours: it waits for its agent;
 /// nor is the end of the process a switch of subscriptions (S204) ended
 /// for its restart, whose new one hc refused: its next try launches it;
-/// nor a restart's pause, which keeps it ([keptThroughPause]).
+/// nor a restart's pause, or Pause all's hold on what was coming back, which
+/// keep it ([keptThroughPause]).
 bool dropsInterruption(AgentService agents, Chat chat) {
   final state = agents.rowOf(chat.id!) ?? const m.AgentColumns();
   final record = agents.recordOf(chat.id!);
@@ -3242,7 +3251,7 @@ bool dropsInterruption(AgentService agents, Chat chat) {
           !state.relaunching &&
           !restarts &&
           !keptThroughPause(agents, chat.id!)) ||
-      state.inPauseAll ||
+      (state.inPauseAll && !keptThroughPause(agents, chat.id!)) ||
       state.archivedAt != null ||
       state.freshing ||
       chat.deletedAt != null;
@@ -3250,14 +3259,16 @@ bool dropsInterruption(AgentService agents, Chat chat) {
 
 /// Whether chat [chatId]'s interruption is one a restart's pause kept
 /// (S233; startup/p2 A): its agent paused with it open, as no other pause
-/// keeps one, or its try resuming it from there, its row paused till that
-/// launch is in. Its run of tries goes on with it (S244).
+/// keeps one but Pause all's hold on it (S696), or its try resuming it from
+/// there, its row paused till that launch is in, or Pause all waiting for
+/// that launch to stop it. Its run of tries goes on with it (S244).
 bool keptThroughPause(AgentService agents, int chatId) {
   final record = agents.recordOf(chatId);
   return record != null &&
       record.openInterruption != null &&
       switch (record.stand) {
         m.Paused() || m.Moving(from: m.Paused()) => true,
+        m.Pausing() => record.openPause!.onItsWay,
         _ => false,
       };
 }

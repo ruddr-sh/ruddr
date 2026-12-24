@@ -15,26 +15,37 @@ final class AgentRun {
     : effects = [...first.effects],
       logs = [...first.logs];
 
-  /// A chat launched on [kind]: its record's first move, attempt 1.
-  factory AgentRun.launched({AgentKind kind = AgentKind.claude}) {
-    final first =
-        AgentMachine.first(FirstLaunch(kind), AgentWorld(now: machineEpoch))
-            as Moved;
-    return AgentRun._(first.record, machineEpoch, first);
-  }
-
-  /// A bring-in on [kind], its wait at [step].
-  factory AgentRun.broughtIn(
-    ComingIn step, {
+  /// A chat launched on [kind], asked [by] you unless said: its record's
+  /// first move, attempt 1, while Pause all stands with [allPaused].
+  factory AgentRun.launched({
     AgentKind kind = AgentKind.claude,
+    Asker by = Asker.you,
+    bool allPaused = false,
   }) {
     final first =
         AgentMachine.first(
-              BringIn(kind, step: step),
-              AgentWorld(now: machineEpoch),
+              FirstLaunch(kind, by: by),
+              AgentWorld(now: machineEpoch, allPaused: allPaused),
             )
             as Moved;
-    return AgentRun._(first.record, machineEpoch, first);
+    return AgentRun._(first.record, machineEpoch, first)..allPaused = allPaused;
+  }
+
+  /// A bring-in on [kind], its wait at [step], asked [by] you unless said,
+  /// while Pause all stands with [allPaused].
+  factory AgentRun.broughtIn(
+    ComingIn step, {
+    AgentKind kind = AgentKind.claude,
+    Asker by = Asker.you,
+    bool allPaused = false,
+  }) {
+    final first =
+        AgentMachine.first(
+              BringIn(kind, step: step, by: by),
+              AgentWorld(now: machineEpoch, allPaused: allPaused),
+            )
+            as Moved;
+    return AgentRun._(first.record, machineEpoch, first)..allPaused = allPaused;
   }
 
   /// A launched one whose terminal [terminal] reported idle, its session
@@ -117,6 +128,12 @@ final class AgentRun {
   /// Whether its coordinator's pause takes its team.
   bool teamPausing = false;
 
+  /// Whether the members of its team still pause for it, a coordinator's.
+  bool membersPausing = false;
+
+  /// Whether Pause all stands: it holds a chat, this one or another (S696).
+  bool allPaused = false;
+
   /// Whether its session has had a turn, as its transcripts tell.
   bool hadTurn = false;
 
@@ -162,6 +179,9 @@ final class AgentRun {
     transcripts: transcripts,
     projectHeld: projectHeld,
     teamPausing: teamPausing,
+    membersPausing: membersPausing,
+    // It stands while it holds this one, whatever else it holds.
+    allPaused: allPaused || AgentMachine.rowOf(record).inPauseAll,
     hadTurn: hadTurn,
     compacts: compacts,
     subscriptionOut: subscriptionOut,

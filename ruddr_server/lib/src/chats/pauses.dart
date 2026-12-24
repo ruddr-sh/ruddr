@@ -76,53 +76,25 @@ final class Pauses {
   Timer? _auto;
   var _closed = false;
 
-  /// Whether Pause all holds the language servers (S161), as [allMoves]
-  /// last told: while any chat is held by it, as its record has it
-  /// (Chat.inPauseAll).
-  var _holding = false;
-
-  /// Each move of Pause all's hold on the language servers ([_holding]):
-  /// true as it begins, false as it ends. They stop for it, and none
-  /// starts until it ends.
-  Stream<bool> get allMoves => _allMoves.stream;
-  final _allMoves = StreamController<bool>.broadcast(sync: true);
-
-  /// Every change of the chats, a deletion included
-  /// ([AgentService.chatChanges]): Pause all's hold is read again from
-  /// their records' projection at each.
-  StreamSubscription<ChatChange>? _heldMoves;
+  /// Each move of Pause all's hold on the language servers (S161), the
+  /// chats' own ([AgentService.pauseAllMoves]): true as it holds the first,
+  /// false as the last is let go. They stop for it, and none starts until
+  /// it ends.
+  Stream<bool> get allMoves => agents.pauseAllMoves;
 
   /// Every record's move ([AgentService.moved]): a weekly pause a turn
   /// called off calls off its team's.
   StreamSubscription<AgentMovedEvent>? _moved;
-
-  /// Pause all's hold on the language servers is [holds] now, told to
-  /// them.
-  void _holdIs(bool holds) {
-    _holding = holds;
-    if (!_allMoves.isClosed) _allMoves.add(holds);
-  }
-
-  /// Reads Pause all's hold from the chats (S161): it holds while any
-  /// chat is held by it (its record's projection's `inPauseAll`), and is
-  /// told when that moves.
-  void _readHold() {
-    final holds = agents.chats.values.any(
-      (chat) => agents.rowOf(chat.id!)?.inPauseAll ?? false,
-    );
-    if (holds != _holding) _holdIs(holds);
-  }
 
   /// Resumes each paused chat that holds a message that wakes it, and
   /// looks for agents to pause on their own now and every [autoEvery],
   /// once the server's state is whole ([AgentService.ready], S216): the
   /// records squared with hc's first snapshot, and the choices a resume
   /// runs on kept. Each pause a restart cut short goes on as its record
-  /// stood (S156, After a restart); Pause all's hold is read from the
-  /// records.
+  /// stood (S156, After a restart), and one Pause all holds stays paused,
+  /// whatever waits for it (S696).
   Future<void> start() async {
     if (_closed) return;
-    _heldMoves = agents.chatChanges.listen((_) => _readHold());
     _moved = agents.followWhole(agents.moved, _onMoved);
     try {
       await agents.ready;
@@ -135,38 +107,41 @@ final class Pauses {
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
       if (agents.recordOf(chatId)?.stand is m.Paused &&
+          !agents.heldByAll(chatId) &&
           agents.wakingHeld(chatId)) {
         unawaited(
           _logged(chatId, agents.resume(chatId, why: m.ResumeCause.restart)),
         );
       }
     }
-    // A Pause all holding chats as the server stopped holds still: no
-    // language server starts until they leave it (S161).
-    _readHold();
     _autoPause();
   }
 
   Future<void> close() async {
     _closed = true;
     _auto?.cancel();
-    await _heldMoves?.cancel();
     await _moved?.cancel();
-    await _allMoves.close();
   }
 
   /// Pause all (S95; §21; shell.md, A handbrake, not a button): each
-  /// running agent's record pauses for it, all at once, a coordinator
-  /// beside its members rather than after them, one blocked on you once
-  /// you answer (rule 3). With [now], each interrupts its turn, and joins
-  /// a pause that waits. Completes once each pause is under way.
+  /// agent's record that runs, is on its way or would come back by itself
+  /// ([m.AgentRecord.goesOn]; S696) pauses for it, all at once, a
+  /// coordinator beside its members rather than after them, one blocked on
+  /// you once you answer (rule 3). With [now], each interrupts its turn,
+  /// and joins a pause that waits. Completes once each pause is under way.
+  /// It stands from its pull until Resume all's, or until the last it
+  /// holds is let go ([AgentService.pauseAllStands]): what you didn't start
+  /// or resume yourself waits meanwhile.
   Future<void> pauseAll({bool now = false}) async {
     await agents.untilRead();
-    await Future.wait([
-      for (final chat in agents.chats.values.toList())
-        if (_runs(chat.id!))
-          _ask(chat.id!, _pauseOf(chat.id!, m.PauseCause.pauseAll, now: now)),
-    ]);
+    await agents.pullingAll(
+      holds: true,
+      () => Future.wait([
+        for (final chat in agents.chats.values.toList())
+          if (agents.recordOf(chat.id!)?.goesOn ?? false)
+            _ask(chat.id!, _pauseOf(chat.id!, m.PauseCause.pauseAll, now: now)),
+      ]),
+    );
   }
 
   /// A pause of chat [chatId] for [why], its session waited for until
@@ -257,7 +232,8 @@ final class Pauses {
       _resumeInOrder(chatIds, m.ResumeCause.rename);
 
   /// Resumes each of [chatIds] for [why], once its pause has ended, a
-  /// coordinator before its members, as [resumeEach] does.
+  /// coordinator before its members, as [resumeEach] does, and those of a
+  /// team yet to start one after the other.
   Future<Map<int, String>> _resumeInOrder(
     List<int> chatIds,
     m.ResumeCause why, {
@@ -273,9 +249,26 @@ final class Pauses {
       try {
         await agents.resume(chatId, why: why);
       } on Object catch (error) {
+        // Ruddr's own resume, as a rename's: it waits for Resume all.
+        if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
         _logLine('could not resume chat $chatId: $error');
         failed[chatId] = error is AgentException ? error.message : '$error';
       }
+    }
+
+    // Those that ran come back together; those yet to start, which Pause all
+    // held, one after the other, in the order they were asked (S696).
+    Future<void> allBack(Iterable<int> chatIds) async {
+      final ran = <int>[], toStart = <int>[];
+      for (final chatId in chatIds) {
+        final had = agents.recordOf(chatId)?.hadTerminal ?? false;
+        (had ? ran : toStart).add(chatId);
+      }
+      toStart.sort();
+      await Future.wait([
+        ...ran.map(back),
+        Future.forEach(toStart, back),
+      ]);
     }
 
     final leads = [
@@ -285,9 +278,9 @@ final class Pauses {
     await Future.wait([
       for (final lead in leads)
         back(lead).then(
-          (_) => Future.wait([
+          (_) => allBack([
             for (final chatId in chatIds)
-              if (agents.chat(chatId)?.coordinatorChatId == lead) back(chatId),
+              if (agents.chat(chatId)?.coordinatorChatId == lead) chatId,
           ]),
         ),
     ]);
@@ -343,13 +336,16 @@ final class Pauses {
     ];
     // Its pauses short of their marks go back at once, all together, and
     // it lets go of the paused ones, which resume in turn (S161).
-    await Future.wait([
-      for (final chatId in held)
-        if (agents.recordOf(chatId)?.stand is m.Pausing)
-          _ask(chatId, const m.Resume(why: m.ResumeCause.all))
-        else if (agents.recordOf(chatId)?.stand is m.Paused)
-          _ask(chatId, const m.LetGo()),
-    ]);
+    await agents.pullingAll(
+      holds: false,
+      () => Future.wait([
+        for (final chatId in held)
+          if (agents.recordOf(chatId)?.stand is m.Pausing)
+            _ask(chatId, const m.Resume(why: m.ResumeCause.all))
+          else if (agents.recordOf(chatId)?.stand is m.Paused)
+            _ask(chatId, const m.LetGo()),
+      ]),
+    );
     unawaited(
       _resumeInOrder(
         [...held, ...interrupted],
@@ -386,13 +382,15 @@ final class Pauses {
     }
     final lead = team.length > 1 && _runs(chatId);
     if (lead) await this.team.closeStarts(chatId);
-    await Future.wait([
-      for (final each in team)
-        if (each != chatId) _ask(each, const m.Archive()),
-    ]);
-    final asked = await _ask(chatId, const m.Archive());
-    if (lead) _openStartsOnceStill(chatId);
-    return asked is m.Moved;
+    try {
+      await Future.wait([
+        for (final each in team)
+          if (each != chatId) _ask(each, const m.Archive()),
+      ]);
+      return await _ask(chatId, const m.Archive()) is m.Moved;
+    } finally {
+      if (lead) this.team.openStarts(chatId);
+    }
   }
 
   /// Reopen (S101; agents.md, Archived chats, Reopen at its foot): chat
@@ -584,8 +582,8 @@ final class Pauses {
         for (final id in marked) {
           list.pauseAsked(id, on: false);
         }
+        team.openStarts(chatId);
       }
-      _openStartsOnceStill(chatId);
     } else {
       asked = await agents.ask(chatId, move);
     }
@@ -608,17 +606,6 @@ final class Pauses {
       agents.recordOf(chatId)?.liveTerminal == null
       ? 'chat $chatId has no agent running to pause'
       : 'chat $chatId: ${refused.reason}';
-
-  /// Lets coordinator [chatId] start members again once its record no
-  /// longer pauses.
-  void _openStartsOnceStill(int chatId) {
-    unawaited(
-      agents
-          .until(chatId, (record) => record.stand is! m.Pausing)
-          .then<void>((_) {}, onError: (Object _) {})
-          .whenComplete(() => team.openStarts(chatId)),
-    );
-  }
 
   /// A record's move: a weekly pause a turn called off calls off its
   /// team's too, short of their marks (§21): a marked one still pauses.

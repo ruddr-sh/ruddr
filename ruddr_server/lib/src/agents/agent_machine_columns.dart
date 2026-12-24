@@ -328,8 +328,12 @@ abstract final class _Columns {
           (record.openPause?.marked ?? false) ||
           (marked && move.step == MoveStep.stopping),
       // Paused while it runs nothing and has not ended: none once its
-      // launch is in, as before.
-      pausedAt: live == null && record.endedAt == null ? record.pausedAt : null,
+      // launch is in, as before, nor while Pause all waits for one on its
+      // way to be up (S696).
+      pausedAt:
+          live == null && record.endedAt == null && record.openPause == null
+          ? record.pausedAt
+          : null,
       resuming:
           launch != null &&
           (launch.phase == LaunchPhase.sent ||
@@ -346,14 +350,17 @@ abstract final class _Columns {
               (move.kind == MoveKind.tryAgain && move.stops != null)),
       inPauseAll:
           pause != null &&
-          !joining &&
-          !resumes &&
+          (pause.cause == PauseCause.pauseAll || pause.thenAll) &&
           !pause.letGo &&
+          // Archived, it's your archive's: Reopen brings it back.
+          !record.archived &&
           // Resume all's resume goes on past its mark: held no longer.
           pause.goal != PauseGoal.resume &&
-          (pause.open || pause.phase == PausePhase.done) &&
-          pause.cause == PauseCause.pauseAll,
-      comingIn: first != null && first.waits ? first.comingIn : null,
+          (pause.open ||
+              (pause.phase == PausePhase.done && !joining && !resumes)),
+      comingIn: first != null && first.waits && !record.heldByAll
+          ? first.comingIn
+          : null,
       freshing:
           record.choices.fresh ||
           ((move?.kind == MoveKind.fresh || move?.kind == MoveKind.handover) &&

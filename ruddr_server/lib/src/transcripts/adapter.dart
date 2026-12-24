@@ -125,6 +125,15 @@ DateTime? turnStartOf(TranscriptEntry entry) => switch (entry) {
   _ => null,
 };
 
+/// Whether the turn [entry]'s line starts ([turnStartOf]) is one your own
+/// message starts (S685): drawn as yours, typed in Ruddr or in its agent's
+/// own terminal, never another agent's, the server's note or a background
+/// job's notice.
+bool startsYours(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final item, typedIn: true) => item.kind == ChatItemKind.userText,
+  _ => false,
+};
+
 /// Whether [entry]'s line ends its agent's turn, as at work reads it
 /// (S211; AgentRecord.atWork, rule 1): the turn's end ([turnEndIn]), an
 /// interrupt, Claude's or Codex's, or a failure's line.

@@ -283,27 +283,33 @@ void main() {
           });
 
           group('when you pause the coordinator,', () {
-            late List<String> kills;
-            late bool marked;
+            late bool paused;
+            late List<String> typed;
+            late List<String?> waiting;
 
             setUpAll(() async {
-              unawaited(outcomeOf(world.pauses.pause(coordinator.chatId)));
-              await pumpEventQueue();
-              await world.agents.gateway.get(coordinator.id);
-              kills = [
-                for (final method in world.callsTo(coordinator.id))
-                  if (method == 'terminal.kill') method,
+              await world.pauses.pause(coordinator.chatId).timeout(hangAfter);
+              paused = world.stateOf(coordinator.chatId).pausedAt != null;
+              typed = world.typedInto(coordinator.id);
+              waiting = [
+                for (final item in world.agents.heldOf(coordinator.chatId))
+                  item.text,
               ];
-              marked = world.stateOf(coordinator.chatId).pausing;
             });
 
-            test(
-              'then nothing is stopped or marked while the message waits.',
-              () {
-                expect(kills, isEmpty);
-                expect(marked, isFalse);
-              },
-            );
+            test('then it pauses, not kept up by the message (S685).', () {
+              expect(paused, isTrue);
+            });
+
+            test('then the message waits in its chat still.', () {
+              expect(
+                [typed, waiting],
+                [
+                  isEmpty,
+                  ['Ask @reviewer for a second pass'],
+                ],
+              );
+            });
           });
         },
       );
