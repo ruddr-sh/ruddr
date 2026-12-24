@@ -32,7 +32,8 @@ import 'wakes.dart';
 /// free: one that finds too few free waits, the first asked first. Once a
 /// run ended, its report is fetched into its folder's
 /// `.ruddr/scratch/tries/<number>/`, its asker is woken with what it came
-/// to ([Wakes.askTests]; [tryWords]), and its branch goes.
+/// to ([Wakes.askTests]; [tryWords]), and its branch goes, whether or not
+/// its report came (L590).
 ///
 /// Each step is kept in its row ([UnitTry]) as it's done, and one that
 /// can't reach GitHub is done again a minute later, so a lost connection,
@@ -76,6 +77,10 @@ final class Tries {
   /// How long GitHub may take to list a try's run once its branch was
   /// pushed: past it, the try is told it never started.
   static const startWait = Duration(minutes: 10);
+
+  /// How long after GitHub had a try's report a fetch of it that fails is
+  /// taken again (L590): past it, the try ends without it.
+  static const reportWait = Duration(minutes: 10);
 
   /// How long a call waits for its push, which goes on after it.
   static const pushWait = Duration(seconds: 30);
@@ -140,11 +145,13 @@ final class Tries {
     _look();
   }
 
-  /// Stops looking, once the steps under way ended.
+  /// Stops looking, once the steps under way ended. A report on its way is
+  /// let go, and fetched as the server is back (L590).
   Future<void> close() async {
     _closed = true;
     _looks?.cancel();
     _looks = null;
+    _landing.stopDownloads();
     await idle;
     await _writes.idle;
   }
@@ -713,7 +720,10 @@ final class Tries {
   }
 
   /// What [row]'s run, ended as [run] says, came to, its report fetched
-  /// into its folder, or read alone for a folder that's gone.
+  /// into its folder, or read alone for a folder that's gone; or that the
+  /// report didn't come, and where it is (L590).
+  ///
+  /// Throws [LandException] with gh's words for a report to ask for again.
   Future<String> _report(UnitTry row, PullRun run) async {
     final tries = '${RuddrFolder.name}/scratch/tries';
     final here = await Directory(row.folder).exists();
@@ -728,26 +738,48 @@ final class Tries {
         await units.worktrees.keepOutOfStatus(row.folder);
         await _tidied('${row.folder}/$tries');
       }
-      if (!await _landing.artifactOf(
+      // Its machines are GitHub's again, and its report may take minutes.
+      await _save(row.copyWith(machines: 0), (t) => [t.machines]);
+      _start();
+      // Green whatever its tests say, so green too where its last job
+      // ended before it left what they came to.
+      final how = switch (run.conclusion) {
+        '' => 'over',
+        'success' => 'green all the same',
+        final other => other,
+      };
+      final report = await _landing.artifactOf(
         row.repository,
         row.run!,
         tryArtifact,
-        into,
-      )) {
-        // Green whatever its tests say, so green too where its last job
-        // ended before it left what they came to.
-        final how = switch (run.conclusion) {
-          '' => 'over',
-          'success' => 'green all the same',
-          final other => other,
-        };
+      );
+      if (report == null) {
         return 'ended with no report, its run $how · ${row.url}';
+      }
+      try {
+        await _landing.fetchArtifact(row.repository, row.run!, report, into);
+      } on LandException catch (error) {
+        final lost = switch (error) {
+          _ when _closed => null,
+          LateDownload(:final waited) =>
+            'didn\'t come in ${(waited.inSeconds / 60).round()} minutes',
+          _ when _now().difference(report.madeAt) >= reportWait =>
+            'couldn\'t be fetched: ${error.message.split('\n').first}',
+          _ => null,
+        };
+        if (lost == null) rethrow;
+        return 'ended, its run $how · its report, '
+            '${megabytes(report.bytes)}, $lost · ${row.url}\n'
+            'to have it by hand: gh run download ${row.run} -n $tryArtifact';
       }
       return await tryWords(
         into,
-        where: here
-            ? 'its report is in $tries/${row.id}'
-            : 'its folder is gone, so its report is at ${row.url}',
+        where: [
+          here
+              ? 'its report is in $tries/${row.id}'
+              : 'its folder is gone, so its report is at ${row.url}',
+          ?await trySize(into, report.bytes),
+        ].join(' · '),
       );
     } finally {
       await scratch?.delete(recursive: true);

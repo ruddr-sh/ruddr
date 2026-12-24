@@ -152,6 +152,54 @@ void main() {
 
       group(
         'Given S80, passed, landed by pull request, '
+        'and whose CI\'s run 64 passed, its job app 8 of 19 keeping a flake of 100 MB, on a slow connection,',
+        () {
+          late PullLands lands;
+
+          setUpAll(() async {
+            lands = await landing();
+            await lands.gh.checksOn(await lands.headOf('unit/S80'), {
+              'app 8 of 19': 'pass',
+            }, run: '64');
+            await lands.gh.artifactOf('64', 'flakes-app-8', _aFlake);
+            await lands.gh.sizeOf('64', 'flakes-app-8', 100 * 1024 * 1024);
+            await lands.gh.downloadsWait();
+          });
+
+          group('when its flake comes after more than two minutes,', () {
+            late String? landed;
+            late List<String> wakes;
+
+            setUpAll(() async {
+              lands.aMinuteTicks();
+              await lands.gh.downloadsStarted(1);
+              lands.timers.fireFor(const Duration(minutes: 2));
+              await lands.gh.downloadsCome();
+              await lands.pool.world.units.lands;
+              await lands.pool.world.units.steps;
+              landed = await lands.landedAs('S80');
+              wakes = await lands.pool.world.wakesOf(lands.pool.coordinator);
+            });
+
+            test('then S80 lands, its flake asked for once (L590).', () {
+              expect(
+                (landed != null, lands.gh.callsOf('run download').length),
+                (true, 1),
+              );
+            });
+
+            test('then you were woken with the flake (L590).', () {
+              expect(
+                wakes.where((wake) => wake.startsWith('flake in the land of')),
+                hasLength(1),
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given S80, passed, landed by pull request, '
         'and whose CI\'s run 63 failed in its job server 1 of 4\'s tests, its job app 8 of 19 keeping a flake,',
         () {
           late PullLands lands;
