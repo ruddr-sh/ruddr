@@ -2919,38 +2919,62 @@ final class ServerBackend implements Backend {
   }
 
   /// By their numbers, as [_keyedRows] holds them (S556); a row of a lane
-  /// the app doesn't know changes nothing. The server's refusal, as with
-  /// no gh login, comes as the stream's error.
+  /// the app doesn't know changes nothing. The copy's reach of GitHub
+  /// ([_CopyReach]) comes beside them, as the snapshot and each reach tell
+  /// it (S672). The server's refusal, as with no gh login, comes as the
+  /// stream's error.
   @override
-  Stream<PullRequests> watchPullRequests(ProjectId project) => _keyedRows(
-    _watched(() => _api.watchPullRequests(project.value)),
-    keyOf: (PullRequest row) => row.number,
-    moveOf: (event) => switch (event) {
-      wire.PullRequestEvent(kind: wire.PullRequestEventKind.snapshot) =>
-        _RowsSnapshot([
-          for (final row in event.rows ?? const <wire.PullRequestRow>[])
-            ?pullRequestOf(row),
-        ], repository: event.repository),
-      wire.PullRequestEvent(
-        kind: wire.PullRequestEventKind.changed,
-        :final row?,
-      ) =>
-        switch (pullRequestOf(row)) {
-          final shown? => _RowChanged(shown),
-          null => null,
-        },
-      wire.PullRequestEvent(
-        kind: wire.PullRequestEventKind.removed,
-        :final number?,
-      ) =>
-        _RowRemoved(number),
-      wire.PullRequestEvent(kind: wire.PullRequestEventKind.read) =>
-        const _RowsRead(),
-      _ => null,
-    },
-    told: (rows, {required read, repository}) =>
-        PullRequests(rows, read: read, repository: repository),
-  );
+  Stream<PullRequests> watchPullRequests(ProjectId project) => Stream.multi((
+    listener,
+  ) {
+    final reach = _CopyReach();
+    final pulls = _keyedRows(
+      _watched(() => _api.watchPullRequests(project.value)),
+      keyOf: (PullRequest row) => row.number,
+      moveOf: (event) {
+        switch (event) {
+          case wire.PullRequestEvent(kind: wire.PullRequestEventKind.snapshot):
+            reach.told(readAt: event.readAt, reached: event.reached);
+            return _RowsSnapshot(
+              [
+                for (final row in event.rows ?? const <wire.PullRequestRow>[])
+                  ?pullRequestOf(row),
+              ],
+              repository: event.repository,
+              read: reach.stands,
+            );
+          case wire.PullRequestEvent(
+            kind: wire.PullRequestEventKind.changed,
+            :final row?,
+          ):
+            return switch (pullRequestOf(row)) {
+              final shown? => _RowChanged(shown),
+              null => null,
+            };
+          case wire.PullRequestEvent(
+            kind: wire.PullRequestEventKind.removed,
+            :final number?,
+          ):
+            return _RowRemoved(number);
+          case wire.PullRequestEvent(kind: wire.PullRequestEventKind.read):
+            return const _RowsRead();
+          case wire.PullRequestEvent(kind: wire.PullRequestEventKind.reach):
+            reach.told(readAt: event.readAt, reached: event.reached);
+            return const _RowsBeside(read: true);
+          default:
+            return null;
+        }
+      },
+      told: (rows, {required read, repository}) => PullRequests(
+        rows,
+        read: read,
+        repository: repository,
+        readAt: reach.readAt,
+        reached: reach.reached,
+      ),
+    ).listen(listener.add, onError: listener.addError, onDone: listener.close);
+    listener.onCancel = pulls.cancel;
+  });
 
   @override
   Future<List<RepositoryPulls>> openPulls(ProjectId project) => _refusedIn(
@@ -3110,8 +3134,9 @@ final class ServerBackend implements Backend {
       _refusedIn(() => _api.undeleteRoutine(routine.value));
 
   /// By their numbers, as [_keyedRows] holds them (S579), with each tab's
-  /// look and the copy's reach of GitHub beside them, as the snapshot, a
-  /// look and each reach tell them, and the repository the snapshot names;
+  /// look and the copy's reach of GitHub ([_CopyReach]) beside them, as the
+  /// snapshot, a look and each reach tell them, and the repository the
+  /// snapshot names;
   /// a row of a group the app doesn't know changes nothing. Read once a
   /// reach comes after the snapshot. The server's refusal, as with no
   /// repository on GitHub, comes as the stream's error.
@@ -3120,8 +3145,7 @@ final class ServerBackend implements Backend {
     listener,
   ) {
     var looks = const IssueLooks();
-    DateTime? readAt;
-    var reached = true;
+    final reach = _CopyReach();
     final issues = _keyedRows(
       _watched(() => _api.watchIssues(project.value)),
       keyOf: (ProjectIssue row) => row.number,
@@ -3129,11 +3153,15 @@ final class ServerBackend implements Backend {
         switch (event) {
           case wire.IssuesEvent(kind: wire.IssuesEventKind.snapshot):
             if (event.looks case final told?) looks = issueLooksOf(told);
-            readAt = event.readAt;
-            return _RowsSnapshot([
-              for (final row in event.rows ?? const <wire.IssueRow>[])
-                ?projectIssueOf(row),
-            ], repository: event.repository);
+            reach.told(readAt: event.readAt, reached: event.reached);
+            return _RowsSnapshot(
+              [
+                for (final row in event.rows ?? const <wire.IssueRow>[])
+                  ?projectIssueOf(row),
+              ],
+              repository: event.repository,
+              read: reach.stands,
+            );
           case wire.IssuesEvent(
             kind: wire.IssuesEventKind.changed,
             :final row?,
@@ -3154,8 +3182,7 @@ final class ServerBackend implements Backend {
             looks = issueLooksOf(told);
             return const _RowsBeside();
           case wire.IssuesEvent(kind: wire.IssuesEventKind.reach):
-            readAt = event.readAt;
-            reached = event.reached ?? reached;
+            reach.told(readAt: event.readAt, reached: event.reached);
             return const _RowsBeside(read: true);
           default:
             return null;
@@ -3166,8 +3193,8 @@ final class ServerBackend implements Backend {
         repository: repository,
         looks: looks,
         read: read,
-        readAt: readAt,
-        reached: reached,
+        readAt: reach.readAt,
+        reached: reach.reached,
       ),
     ).listen(listener.add, onError: listener.addError, onDone: listener.close);
     listener.onCancel = issues.cancel;
@@ -3299,8 +3326,9 @@ final class ServerBackend implements Backend {
   /// A project's rows as a keyed stream of the server's tells them (S159,
   /// S556), by their keys ([keyOf]): a changed row keeps its place, and a
   /// new one comes last. A snapshot gives them again, whole, as after a
-  /// drop, not read until its `read` comes, and of the repository it names,
-  /// where it names one (S673); an event [moveOf] reads as
+  /// drop, not read until its `read` comes, unless it says so itself, and
+  /// of the repository it names, where it names one (S673); an event
+  /// [moveOf] reads as
   /// none, of a kind or a row the app doesn't know, changes nothing. A
   /// move beside them ([_RowsBeside]) tells them again as they stand. Each
   /// move that changed them is told whole ([told]), its list unmodifiable;
@@ -3317,8 +3345,12 @@ final class ServerBackend implements Backend {
     String? of;
     final changes = events.listen((event) {
       switch (moveOf(event)) {
-        case _RowsSnapshot(rows: final snapshot, :final repository):
-          read = false;
+        case _RowsSnapshot(
+          rows: final snapshot,
+          :final repository,
+          read: final stands,
+        ):
+          read = stands;
           of = repository;
           rows
             ..clear()
@@ -5217,9 +5249,13 @@ sealed class _RowsMove<K, R> {
 }
 
 final class _RowsSnapshot<K, R> extends _RowsMove<K, R> {
-  const _RowsSnapshot(this.rows, {this.repository});
+  const _RowsSnapshot(this.rows, {this.repository, this.read = false});
 
   final List<R> rows;
+
+  /// Whether they are read as they come, as a copy that stands while
+  /// GitHub is out of reach ([_CopyReach.stands]).
+  final bool read;
 
   /// The repository they're of, where the server names it (S673).
   final String? repository;
@@ -5239,6 +5275,27 @@ final class _RowRemoved<K, R> extends _RowsMove<K, R> {
 
 final class _RowsRead<K, R> extends _RowsMove<K, R> {
   const _RowsRead();
+}
+
+/// How the server's copy of what a repository holds on GitHub, its pull
+/// requests or its issues, stands to it, as their snapshots and their
+/// reaches tell it: when it last matched GitHub, null before it ever did,
+/// and whether GitHub was reached the last time it was read, which stands
+/// through a snapshot that doesn't know, as one of a server just started,
+/// and is so from a server that tells neither.
+final class _CopyReach {
+  DateTime? readAt;
+  var reached = true;
+
+  void told({required DateTime? readAt, required bool? reached}) {
+    this.readAt = readAt;
+    this.reached = reached ?? this.reached;
+  }
+
+  /// Whether a snapshot is read as it comes: with GitHub out of reach, the
+  /// copy as it last matched it is what there is to show. One that never
+  /// matched it says nothing of what GitHub holds.
+  bool get stands => !reached && readAt != null;
 }
 
 /// What the server tells beside the rows moved, as an issue list's looks

@@ -97,6 +97,8 @@ abstract class ChatListRow
     this.atWork,
     this.turnOpen,
     this.turnSince,
+    this.startingSince,
+    this.startLimitSeconds,
     this.subscription,
     this.subscriptionPick,
     this.pinnedAt,
@@ -171,6 +173,8 @@ abstract class ChatListRow
     bool? atWork,
     bool? turnOpen,
     DateTime? turnSince,
+    DateTime? startingSince,
+    int? startLimitSeconds,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
@@ -385,6 +389,12 @@ abstract class ChatListRow
       turnSince: jsonSerialization['turnSince'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['turnSince']),
+      startingSince: jsonSerialization['startingSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['startingSince'],
+            ),
+      startLimitSeconds: jsonSerialization['startLimitSeconds'] as int?,
       subscription: jsonSerialization['subscription'] as String?,
       subscriptionPick: jsonSerialization['subscriptionPick'] as String?,
       pinnedAt: jsonSerialization['pinnedAt'] == null
@@ -441,7 +451,8 @@ abstract class ChatListRow
   _ig4x8yqr.AgentStatusView? status;
 
   /// Why its agent stopped, as its machine has it (S213; AgentMachine.stopOf),
-  /// never guessed from hc's word: an error, no status after its launch, an
+  /// never guessed from hc's word: an error, a start that told nothing for
+  /// as long as one is given (startLimitSeconds), an
   /// exit its program made itself, or a block no Allow? answers (ownDialog)
   /// until it goes on. Any other end reads exited while hc lists its terminal:
   /// it has none to watch. Null while it runs, pauses or moves.
@@ -756,6 +767,19 @@ abstract class ChatListRow
   /// no turn is open, and from a server before it.
   DateTime? turnSince;
 
+  /// Since when its agent starts, whichever launch it's on, a first one, a
+  /// resume or a fresh start (S677; SPEC §8.3): until it's in, asks
+  /// something, ends, or is called for telling nothing. Null otherwise, as
+  /// while a session waits to come in where it runs (comingIn), and from a
+  /// server before it.
+  DateTime? startingSince;
+
+  /// How long a start that tells nothing is given before it's called, in
+  /// seconds, while it starts (startingSince) and once it stopped so
+  /// (stopped, noStatus); null otherwise, and from a server before it,
+  /// whose limit was 20 s.
+  int? startLimitSeconds;
+
   /// The subscription its agent's process runs on, by its name (S221;
   /// subscriptions.md, Pin a subscription): its card's Subscription row.
   /// Null for an agent that takes no subscription, and from a server
@@ -873,6 +897,8 @@ abstract class ChatListRow
     bool? atWork,
     bool? turnOpen,
     DateTime? turnSince = const _isc.$UndefinedDateTime(),
+    DateTime? startingSince = const _isc.$UndefinedDateTime(),
+    int? startLimitSeconds,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
@@ -955,6 +981,8 @@ abstract class ChatListRow
       if (atWork != null) 'atWork': atWork,
       if (turnOpen != null) 'turnOpen': turnOpen,
       if (turnSince != null) 'turnSince': turnSince?.toJson(),
+      if (startingSince != null) 'startingSince': startingSince?.toJson(),
+      if (startLimitSeconds != null) 'startLimitSeconds': startLimitSeconds,
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
@@ -1040,6 +1068,8 @@ abstract class ChatListRow
       if (atWork != null) 'atWork': atWork,
       if (turnOpen != null) 'turnOpen': turnOpen,
       if (turnSince != null) 'turnSince': turnSince?.toJson(),
+      if (startingSince != null) 'startingSince': startingSince?.toJson(),
+      if (startLimitSeconds != null) 'startLimitSeconds': startLimitSeconds,
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
@@ -1169,6 +1199,8 @@ class _ChatListRowImpl extends ChatListRow {
     bool? atWork,
     bool? turnOpen,
     DateTime? turnSince,
+    DateTime? startingSince,
+    int? startLimitSeconds,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
@@ -1241,6 +1273,8 @@ class _ChatListRowImpl extends ChatListRow {
          atWork: atWork,
          turnOpen: turnOpen,
          turnSince: turnSince,
+         startingSince: startingSince,
+         startLimitSeconds: startLimitSeconds,
          subscription: subscription,
          subscriptionPick: subscriptionPick,
          pinnedAt: pinnedAt,
@@ -1322,6 +1356,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? atWork = _Undefined,
     Object? turnOpen = _Undefined,
     DateTime? turnSince = const _isc.$UndefinedDateTime(),
+    DateTime? startingSince = const _isc.$UndefinedDateTime(),
+    Object? startLimitSeconds = _Undefined,
     Object? subscription = _Undefined,
     Object? subscriptionPick = _Undefined,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
@@ -1447,6 +1483,12 @@ class _ChatListRowImpl extends ChatListRow {
       turnSince: turnSince is _isc.UndefinedSentinel
           ? this.turnSince
           : turnSince,
+      startingSince: startingSince is _isc.UndefinedSentinel
+          ? this.startingSince
+          : startingSince,
+      startLimitSeconds: startLimitSeconds is int?
+          ? startLimitSeconds
+          : this.startLimitSeconds,
       subscription: subscription is String? ? subscription : this.subscription,
       subscriptionPick: subscriptionPick is String?
           ? subscriptionPick

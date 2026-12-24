@@ -45,7 +45,7 @@ void main() {
 
     test(
       'when hc answers with its terminal "t1", '
-      'then it is Starting with its terminal up, its first report awaited for 20 s.',
+      'then it is Starting with its terminal up, its first report awaited for 5 minutes.',
       () {
         run.ask(const Launched(1, 't1'));
 
@@ -610,7 +610,7 @@ void main() {
     });
 
     test(
-      'when 20 s pass with no report, '
+      'when 5 minutes pass with no report, '
       'then it is Stopped for no status.',
       () {
         run.pass(AgentMachine.noStatusAfter);
@@ -2636,30 +2636,33 @@ void main() {
     );
   });
 
-  group('Given an agent launched on "t1" that reported no status in 20 s,', () {
-    late AgentRun run;
+  group(
+    'Given an agent launched on "t1" that reported no status in 5 minutes,',
+    () {
+      late AgentRun run;
 
-    setUp(() {
-      run = AgentRun.launched()
-        ..ask(const Launched(1, 't1'))
-        ..ask(const SessionKnown('t1'))
-        ..pass(AgentMachine.noStatusAfter)
-        ..ask(const NoStatus(1));
-    });
+      setUp(() {
+        run = AgentRun.launched()
+          ..ask(const Launched(1, 't1'))
+          ..ask(const SessionKnown('t1'))
+          ..pass(AgentMachine.noStatusAfter)
+          ..ask(const NoStatus(1));
+      });
 
-    test(
-      'when you resume it, '
-      'then it is Moving to a resume on its session, its terminal ending first.',
-      () {
-        run.ask(const Resume());
+      test(
+        'when you resume it, '
+        'then it is Moving to a resume on its session, its terminal ending first.',
+        () {
+          run.ask(const Resume());
 
-        expect(
-          [run.record.stand.toJson()['kind'], run.effects.last],
-          ['resume', const EndTerminal('t1')],
-        );
-      },
-    );
-  });
+          expect(
+            [run.record.stand.toJson()['kind'], run.effects.last],
+            ['resume', const EndTerminal('t1')],
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given an agent launched on "t1" that is in error with no session, '

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
@@ -267,37 +268,29 @@ void main() {
           (core, agents) = await scratchAgents(
             sessionBuilder,
             (core) => installSilentAgent(core, 'codex'),
-            attentionAfter: const Duration(seconds: 3),
+            startLimit: const Duration(seconds: 3),
           );
         });
 
         group('when Codex is launched and reports nothing for 3 s,', () {
-          late AgentView stopped;
-          late String launchedId;
+          late AgentStop? stopped;
           late bool live;
 
           setUpAll(() async {
-            // The fleet event that says so, watched before the launch; a
-            // deadline far past the 3 s, so a loaded machine still meets it.
-            final noStatus = agents
-                .watchFleet()
-                .firstWhere(
-                  (event) => event.agent?.stopped == AgentStop.noStatus,
-                )
-                .timeout(hangAfter);
             final launched = await agents.launch(
               LaunchRequest(kind: AgentKind.codex, cwd: core.home),
             );
-            launchedId = launched.id;
-            stopped = (await noStatus).agent!;
+            // A deadline far past the 3 s, so a loaded machine still meets it.
+            await until(
+              () => agents.stopOf(launched.chatId) != null,
+              what: 'its start called',
+            );
+            stopped = agents.stopOf(launched.chatId);
             live = agents.gateway.terminals[launched.id]!.live;
           });
 
-          test('then the fleet shows it stopped with no status.', () {
-            expect(
-              (stopped.id, stopped.stopped),
-              (launchedId, AgentStop.noStatus),
-            );
+          test('then its chat stopped with no status.', () {
+            expect(stopped, AgentStop.noStatus);
           });
 
           test('then it is still live in hc for you to look at.', () {
@@ -379,7 +372,7 @@ void main() {
 Future<(ScratchCore, AgentService)> scratchAgents(
   TestSessionBuilder sessionBuilder,
   Future<void> Function(ScratchCore core) install, {
-  Duration attentionAfter = const Duration(seconds: 20),
+  Duration startLimit = AgentMachine.noStatusAfter,
   Subscriptions? subscriptions,
   String? credentials,
   Future<int?> Function()? startsOn,
@@ -391,7 +384,7 @@ Future<(ScratchCore, AgentService)> scratchAgents(
     gateway: serverGateway(core.socketPath),
     hooksDirectory: '${Directory.current.path}/hooks',
     withSession: <T>(action) => action(sessionBuilder.build()),
-    attentionAfter: attentionAfter,
+    startLimit: startLimit,
     credentials: credentials,
   );
   agents.subscriptions = subscriptions;

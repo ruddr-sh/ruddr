@@ -412,12 +412,9 @@ void main() {
         late List<WorkEvent> events;
 
         setUp(() async {
-          // Its agent stays running as the test goes: none taken as
-          // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
           );
           repository = await gitRepository(name: 'app');
           await gitIn(repository, ['checkout', '-q', '-b', 'picker']);
@@ -549,12 +546,9 @@ void main() {
 
         setUp(() async {
           git = await HeldGit.make();
-          // Its agent stays running as the test goes: none taken as
-          // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
             git: git.git,
             gitEnvironment: git.environment,
           );
@@ -614,12 +608,9 @@ void main() {
         setUp(() async {
           git = await HeldGit.make();
           watches = HeldWatches();
-          // Its agent stays running as the test goes: none taken as
-          // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
             git: git.git,
             gitEnvironment: git.environment,
             watch: watches.watch,
@@ -716,12 +707,9 @@ void main() {
         setUp(() async {
           git = await HeldGit.make();
           watches = HeldWatches();
-          // Its agent stays running as the test goes: none taken as
-          // stopped, which would change its chat.
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
             git: git.git,
             gitEnvironment: git.environment,
             watch: watches.watch,

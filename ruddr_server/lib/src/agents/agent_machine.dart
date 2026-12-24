@@ -130,7 +130,8 @@ final class AgentWaits {
     this.notSeen = AgentMachine.notSeenWithin,
   });
 
-  /// Starting's wait for its agent's first report once its terminal runs.
+  /// How long a start that hc tells nothing of is given, once its terminal
+  /// runs, before it's called (S677): its one limit.
   final Duration noStatus;
 
   /// Starting's wait for a terminal once hc's answer was lost.
@@ -204,8 +205,11 @@ final class Refused extends Asked {
 
 /// The machine (S156).
 abstract final class AgentMachine {
-  /// Starting's wait for its agent's first report once its terminal runs.
-  static const noStatusAfter = Duration(seconds: 20);
+  /// How long a start that hc tells nothing of is given, once its terminal
+  /// runs, before it's called (SPEC §8.3; S677). A start is judged by what hc
+  /// tells, never by how long it takes: four times the longest of the 1,290
+  /// this was measured on, 70 s, on a machine at work.
+  static const noStatusAfter = Duration(minutes: 5);
 
   /// Starting's wait for a terminal once hc's answer was lost.
   static const noTerminalAfter = Duration(seconds: 20);
@@ -246,6 +250,8 @@ abstract final class AgentMachine {
           attempt: 1,
           first: true,
           comingIn: move is BringIn ? move.step : null,
+          // A bring-in may wait where it runs: it starts with its terminal.
+          at: move is BringIn ? null : world.now,
           // A bring-in runs on the session it brings in, as its row has
           // it: Detach pauses it there (S168, detach_test).
           session: switch (move) {
@@ -508,6 +514,7 @@ abstract final class AgentMachine {
       // else its open move's (S237).
       pick: rowOf(record).pick,
       pickStep: pickStepOf(record),
+      startingSince: record.startingSince,
     );
   }
 
@@ -551,9 +558,7 @@ abstract final class AgentMachine {
     final limit =
         record.openInterruption?.interruption.cause ==
         InterruptionCause.usageLimit;
-    final looked =
-        live != null &&
-        (live.blockLooked || programOf(record.kind)?.limitQuestion == null);
+    final looked = record.blockIsLooked;
     return switch (record.stand) {
       // Its launch's, whatever it went on from (S604).
       Stopped(why: StopWhy.noStatus) => (
@@ -561,6 +566,16 @@ abstract final class AgentMachine {
         terminal: live?.address,
         at: null,
       ),
+      // Its question as it starts, whatever it went on from: its own
+      // dialog. One on its Allow? card is none, as for any blocked agent.
+      Stopped(why: StopWhy.asks) => switch (live) {
+        TerminalRec(:final address, blockedAt: final at?) when looked => (
+          kind: AgentStop.ownDialog,
+          terminal: address,
+          at: at,
+        ),
+        _ => null,
+      },
       _ when limit && live != null => null,
       Stopped(why: StopWhy.error) => switch (live) {
         TerminalRec(:final address, errorAt: final at?) => (
@@ -683,13 +698,17 @@ final class _Step {
     return attempt;
   }
 
-  /// Its move whose agent reported nothing, if one is open, is over
-  /// ([AgentRecord.silentMove]; S604): its launch was in, so the pause it
-  /// came from is over too, and what it took waits for the next one.
+  /// Its move whose agent told nothing, or asks something as it starts, if
+  /// one is open, is over ([AgentRecord.silentMove]; S604, S677), and so is
+  /// its launch's wait: it was in, so the pause it came from is over too, and
+  /// what it took waits for the next one.
   void leaveSilent() {
     final move = record.silentMove;
     if (move == null) return;
     moveRec(move.copyWith(phase: MovePhase.over));
+    if (record.launchOf(move.attempt) case final it? when it.waits) {
+      launch(it.copyWith(over: true, deadline: null));
+    }
     giveBack(move);
     dropPauses();
   }

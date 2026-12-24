@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
+import '../support/fixtures.dart';
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/system.dart';
@@ -333,6 +334,85 @@ void main() {
       await askFromReview(tester);
 
       final size = await captureWindow(tester, 'phone-prs-notes-ask.dark');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone, GitHub out of reach since it was read 5 minutes before, and the light theme, "
+    'when its Collaborators shows and the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = HarborPulls.backend(HarborPulls.all)
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarborPhone(tester, backend, size: _screen);
+
+      final size = await captureWindow(tester, 'phone-prs-unreached.light');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor on the phone with no open PR, GitHub out of reach since it was read 5 minutes before, and the light theme, "
+    'when its Collaborators shows and the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = HarborPulls.backend(const [])
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarborPhone(tester, backend, size: _screen);
+
+      final size = await captureWindow(
+        tester,
+        'phone-prs-none-unreached.light',
+      );
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone, GitHub out of reach since it was read 5 minutes before, and the dark theme, "
+    'when its Collaborators shows and the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = HarborPulls.backend(HarborPulls.all)
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarborPhone(tester, backend, size: _screen);
+
+      final size = await captureWindow(tester, 'phone-prs-unreached.dark');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor on the phone with no open PR, GitHub out of reach since it was read 5 minutes before, and the dark theme, "
+    'when its Collaborators shows and the screen is captured, '
+    'then the capture is the size of the phone\'s screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = HarborPulls.backend(const [])
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarborPhone(tester, backend, size: _screen);
+
+      final size = await captureWindow(tester, 'phone-prs-none-unreached.dark');
 
       expect(size, _screen);
     },

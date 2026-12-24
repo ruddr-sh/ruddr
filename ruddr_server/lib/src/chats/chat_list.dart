@@ -29,6 +29,7 @@ import 'chat_artifacts.dart';
 import 'start_reads.dart';
 import 'row_reads.dart';
 import '../agents/agent_programs.dart';
+import '../agents/hc_word.dart';
 import '../agents/settings_file.dart';
 import '../decisions/decision_service.dart' show DecisionService;
 
@@ -1030,6 +1031,8 @@ final class ChatList {
         atWork: agents.atWorkOf(chatId),
         turnOpen: agents.turnOpenOf(chatId),
         turnSince: agents.turnSinceOf(chatId),
+        startingSince: agents.startingSinceOf(chatId),
+        startLimitSeconds: _startLimitOf(chatId),
         unit: _unitOf?.call(chatId),
       ),
     );
@@ -1426,6 +1429,8 @@ final class ChatList {
     final atWork = agents.atWorkOf(chatId);
     final turnOpen = agents.turnOpenOf(chatId);
     final turnSince = agents.turnSinceOf(chatId);
+    final startingSince = agents.startingSinceOf(chatId);
+    final startLimitSeconds = _startLimitOf(chatId);
     final turnOverAt = _turnOverOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
@@ -1439,6 +1444,8 @@ final class ChatList {
     if (row.atWork == atWork &&
         row.turnOpen == turnOpen &&
         row.turnSince == turnSince &&
+        row.startingSince == startingSince &&
+        row.startLimitSeconds == startLimitSeconds &&
         row.turnOverAt == turnOverAt &&
         row.forYouAt == forYouAt &&
         row.newsAt == newsAt &&
@@ -1454,6 +1461,8 @@ final class ChatList {
         atWork: atWork,
         turnOpen: turnOpen,
         turnSince: turnSince,
+        startingSince: startingSince,
+        startLimitSeconds: startLimitSeconds,
         turnOverAt: turnOverAt,
         forYouAt: forYouAt,
         newsAt: newsAt,
@@ -1559,7 +1568,7 @@ final class ChatList {
     final kind = agents.chat(chatId)?.agentKind;
     if (live == null || at == null || kind == null) return;
     if (programOf(kind)?.mirror != null) return;
-    final status = agents.gateway.terminals[live.address]?.status;
+    final status = agents.gateway.terminals[live.address]?.word;
     if (status?.state != 'blocked' || status?.kind != 'auth') return;
     if (_signInRead[chatId] == (live.address, at)) return;
     _signInRead[chatId] = (live.address, at);
@@ -3049,12 +3058,22 @@ final class ChatList {
         atWork: agents.atWorkOf(chat.id!),
         turnOpen: agents.turnOpenOf(chat.id!),
         turnSince: agents.turnSinceOf(chat.id!),
+        startingSince: agents.startingSinceOf(chat.id!),
+        startLimitSeconds: _startLimitOf(chat.id!),
         unit: _unitOf?.call(chat.id!),
         sendId: chat.sendId,
         issues: _issuesOf(chat.id!),
       ),
     );
   }
+
+  /// How long chat [chatId]'s start is given, as its row says it while its
+  /// agent starts, or stopped for telling nothing (S677); null otherwise.
+  int? _startLimitOf(int chatId) =>
+      agents.startingSinceOf(chatId) != null ||
+          agents.stopOf(chatId) == AgentStop.noStatus
+      ? agents.startLimit.inSeconds
+      : null;
 
   /// [choice], a record's pending role, as the row's wire says it.
   static TakenRole? _taken(m.RoleChoice? choice) =>
