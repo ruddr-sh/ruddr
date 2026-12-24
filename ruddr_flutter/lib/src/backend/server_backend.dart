@@ -3294,11 +3294,9 @@ final class ServerBackend implements Backend {
     required String words,
   }) => _refusedIn(() => _api.postIssueReply(project.value, number, words));
 
-  /// Your place in an issue comes from the server with S591, A432's server
-  /// half (`issues.seen`).
   @override
   Future<void> seenIssue(ProjectId project, int number, int upTo) =>
-      throw UnimplementedError('Your place in an issue comes with S591.');
+      _refusedIn(() => _api.seenIssue(project.value, number, upTo));
 
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.

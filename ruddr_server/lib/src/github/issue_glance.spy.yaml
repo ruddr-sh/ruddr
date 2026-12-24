@@ -21,3 +21,22 @@ fields:
   reply: IssueReply?
   ### Your login on GitHub, the gh login's, whose face your reply draws.
   login: String
+  ### The last of its words you've seen, on any device, by GitHub's id: its
+  ### post's, the issue's own, else a comment's (S591). Null before you saw
+  ### any: it opens at its top.
+  seenUpTo: int?
+  ### When [seenUpTo]'s words were written (S591): once they're gone from
+  ### GitHub, what's new starts after it. Null with it.
+  seenAt: DateTime?
+  ### The chat it was started in (S579), whose agent answers your notes on
+  ### it (S591); null for none.
+  chatId: int?
+  ### The words in its box as the server keeps them, from any device (S591;
+  ### github.md, *An issue, opened*), as a chat's draft is ([ChatDraft]),
+  ### none staged: empty and numbered 0 before any were written. Null from
+  ### a server before S591.
+  draft: ChatDraft?
+  ### The side [draft]'s words were written on (S591): true for the box's
+  ### Note, to your agent, false for its Comment, on GitHub, and for none
+  ### kept. Null from a server before S591.
+  draftNote: bool?

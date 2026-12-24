@@ -288,40 +288,85 @@ final class _IssueLists {
   /// Start: gives project [projectId]'s issue [number] to chat [chatId],
   /// one of its chats, as one message of yours ([_messageOf]): [ask], the
   /// issue's number and title, its address and its opening post as the
-  /// copy holds it. The issue is linked to that chat, which its row and
-  /// the chat's head show. A message that doesn't go takes the link back.
-  /// Nothing is written to GitHub.
+  /// copy holds it, and your notes on it no agent was given (S591). The
+  /// issue is linked to that chat, which its row and the chat's head show,
+  /// and its page is that chat's ([_IssuePages]). A message that doesn't go
+  /// takes both back. Nothing is written to GitHub.
+  ///
+  /// With the app's [sendId], its message goes once (S591): the same Start
+  /// again, as after an answer lost on the way, sends nothing.
   ///
   /// Throws [AgentException]: `notFound` for no such chat, or an issue the
   /// copy doesn't hold open; `invalid` for a chat of another project,
   /// archived or deleted, an issue another chat was started on, and a
   /// message its chat refuses.
-  Future<void> giveTo(int projectId, int number, int chatId, String ask) =>
-      _starts.run(projectId, () async {
-        final issue = await _issueOf(projectId, number);
-        _reviews._gives._checkChat(projectId, chatId, 'an issue');
-        final links = await _linksOf(projectId);
-        final key = (issue.row.repository, number);
-        if (_live(links[key]) case final held? when held.chatId != chatId) {
-          throw DecisionService._invalid(
-            '#$number was started in chat ${held.chatId}: Undo it there '
-            'first',
-          );
-        }
-        final kept = links[key]?.chatId == chatId
-            ? links[key]!
-            : await _link(projectId, key, chatId, started: false);
-        try {
-          await _decisions.agents!.sendToChat(
-            chatId,
-            _messageOf(issue, ask),
-            keepsDraft: true,
-          );
-        } on Object {
-          if (links[key]?.id == kept.id) await _unlink(projectId, key);
-          rethrow;
-        }
-      });
+  Future<void> giveTo(
+    int projectId,
+    int number,
+    int chatId,
+    String ask, {
+    String? sendId,
+  }) => _starts.run(
+    projectId,
+    () => _give(projectId, number, chatId, ask, sendId: sendId),
+  );
+
+  /// [giveTo], in project [projectId]'s Start and Undo turn.
+  Future<void> _give(
+    int projectId,
+    int number,
+    int chatId,
+    String ask, {
+    String? sendId,
+  }) async {
+    final issue = await _issueOf(projectId, number);
+    _reviews._gives._checkChat(projectId, chatId, 'an issue');
+    final links = await _linksOf(projectId);
+    final key = (issue.row.repository, number);
+    if (_live(links[key]) case final held? when held.chatId != chatId) {
+      throw DecisionService._invalid(
+        '#$number was started in chat ${held.chatId}: Undo it there first',
+      );
+    }
+    final kept = links[key]?.chatId == chatId
+        ? links[key]!
+        : await _link(projectId, key, chatId, started: false);
+    try {
+      await _hand(kept, issue, ask, sendId: sendId);
+    } on Object {
+      if (links[key]?.id == kept.id) await _undone(projectId, key);
+      rethrow;
+    }
+  }
+
+  /// Hands [issue] to the chat [link] links it to: its page, if it has one,
+  /// with your notes no agent was given, where they stood kept for Undo
+  /// ([IssueChat.givenBefore]); then its one message, [ask] first, sent once
+  /// by its [sendId].
+  Future<void> _hand(
+    IssueChat link,
+    _CopiedIssue issue,
+    String ask, {
+    String? sendId,
+  }) async {
+    final given = await _reviews._issuePages._given(link);
+    if (given != null && link.givenBefore == null) {
+      final links = await _linksOf(link.projectId);
+      links[(link.repository, link.number)] = await _decisions.withSession(
+        (session) => IssueChat.db.updateRow(
+          session,
+          link.copyWith(givenBefore: given.before),
+          columns: (t) => [t.givenBefore],
+        ),
+      );
+    }
+    await _decisions.agents!.sendToChat(
+      link.chatId,
+      _messageOf(issue, ask, notes: [...?given?.lines]),
+      keepsDraft: true,
+      sendId: sendId,
+    );
+  }
 
   /// Start on New coordinator: launches [request] as `agents.launch` takes
   /// it, the card's role, agent, model and effort, in project
@@ -330,20 +375,32 @@ final class _IssueLists {
   /// ask: that message is its first. Its agent starts at once. Undo stops
   /// and deletes it ([takeBack]); so does a message that doesn't go.
   ///
+  /// With a [note], your first on the issue (S591), it's kept on the
+  /// issue's page and goes in that message, and Undo takes it back too, as
+  /// a start that fails does.
+  ///
+  /// With the app's [sendId], it starts once (S591), its chat's row keeping
+  /// the id, as any launch's does (S629; [AgentService.launch]): the same
+  /// Start again, as after an answer lost on the way, or a restart, answers
+  /// with the agent the first started, for as long as it works on the
+  /// issue.
+  ///
   /// Returns the agent it started.
   ///
   /// Throws [AgentException]: `notFound` for an issue the copy doesn't hold
   /// open; `invalid` for an issue another chat was started on, a server
   /// that starts no agents, a project with no folder, and as
-  /// `agents.launch`.
+  /// `agents.launch` and [PageService.note].
   Future<AgentView> startCoordinator(
     int projectId,
     int number,
-    LaunchRequest request,
-  ) async {
+    LaunchRequest request, {
+    FirstNote? note,
+    String? sendId,
+  }) async {
     final (:started, :failed) = await _starts.run(
       projectId,
-      () => _startCoordinator(projectId, number, request),
+      () => _startCoordinator(projectId, number, request, note, sendId),
     );
     if (failed == null) return started;
     // Deleted once Start's turn is over, as the chat's deletion forgets
@@ -356,15 +413,28 @@ final class _IssueLists {
   /// agent it started, and why its message didn't go, its link taken back,
   /// for the chat to be deleted after the turn.
   Future<({AgentView started, ({Object error, StackTrace stack})? failed})>
-  _startCoordinator(int projectId, int number, LaunchRequest request) async {
-    final issue = await _issueOf(projectId, number);
+  _startCoordinator(
+    int projectId,
+    int number,
+    LaunchRequest request,
+    FirstNote? note,
+    String? sendId,
+  ) async {
     final agents = _decisions.agents;
     if (agents == null) {
       throw DecisionService._invalid('the server starts no agents');
     }
     final links = await _linksOf(projectId);
-    final key = (issue.row.repository, number);
-    if (_live(links[key]) case final held?) {
+    final key = ((await _repositoryOf(projectId)).toLowerCase(), number);
+    final held = _live(links[key]);
+    if (held != null &&
+        sendId != null &&
+        agents.chat(held.chatId)?.sendId == sendId) {
+      final started = await agents.launch(request, sendId: sendId);
+      return (started: started, failed: null);
+    }
+    final issue = await _issueOf(projectId, number);
+    if (held != null) {
       throw DecisionService._invalid(
         '#$number was started in chat ${held.chatId}: Undo it there first',
       );
@@ -375,62 +445,90 @@ final class _IssueLists {
         'project $projectId has no folder to start a coordinator in',
       );
     }
-    final started = await agents.launch(
-      request.copyWith(
-        cwd: folder,
-        name: startedNameOf(issue.row.title),
-        task: null,
-        images: null,
-        chips: null,
-        session: null,
-        stop: null,
-        coordinatorChatId: null,
-      ),
-    );
-    final chatId = started.chatId;
+    final pages = _reviews._issuePages;
+    final page = note == null ? null : await pages._opened(projectId, number);
+    final noted = page == null ? null : await pages._firstNote(page, note!);
+    final AgentView started;
     try {
-      await _link(projectId, key, chatId, started: true);
-      await agents.sendToChat(
-        chatId,
-        _messageOf(issue, request.task ?? ''),
-        keepsDraft: true,
+      started = await agents.launch(
+        request.copyWith(
+          cwd: folder,
+          name: startedNameOf(issue.row.title),
+          task: null,
+          images: null,
+          chips: null,
+          session: null,
+          stop: null,
+          coordinatorChatId: null,
+        ),
+        sendId: sendId,
       );
+    } on Object {
+      if (noted != null) await pages._unnoted(page!, noted);
+      rethrow;
+    }
+    try {
+      final link = await _link(
+        projectId,
+        key,
+        started.chatId,
+        started: true,
+        firstNote: noted?.id,
+      );
+      await _hand(link, issue, request.task ?? '');
+      if (noted != null) await pages._boxSent(page!, noted);
     } on Object catch (error, stack) {
-      await _unlink(projectId, key);
+      // Its link, once made, takes its first note back with it.
+      if (await _undone(projectId, key) == null && noted != null) {
+        await pages._unnoted(page!, noted);
+      }
       return (started: started, failed: (error: error, stack: stack));
     }
     return (started: started, failed: null);
   }
 
   /// Undo of [giveTo] or [startCoordinator]: project [projectId]'s issue
-  /// [number] is linked to no chat, and the message stays sent; a
-  /// coordinator [startCoordinator] started for it is stopped and its chat
-  /// deleted, once the link is taken back: its deletion forgets the links
-  /// of the other issues given to it in a turn of its own ([forgetChats]).
-  /// One linked to none stays as it is.
+  /// [number] is linked to no chat, its page yours again (S591), and the
+  /// message stays sent; a coordinator [startCoordinator] started for it is
+  /// stopped and its chat deleted, with the first note it started with,
+  /// once the link is taken back: its deletion forgets the links of the
+  /// other issues given to it in a turn of its own ([forgetChats]). One
+  /// linked to none stays as it is.
   ///
   /// Throws [AgentException] `invalid` for a project with no repository on
   /// GitHub.
   Future<void> takeBack(int projectId, int number) async {
-    final started = await _starts.run(projectId, () async {
-      final key = ((await _repositoryOf(projectId)).toLowerCase(), number);
-      final link = (await _linksOf(projectId))[key];
-      if (link == null) return null;
-      await _unlink(projectId, key);
-      return link.started ? link.chatId : null;
+    final link = await _starts.run(projectId, () async {
+      final repository = (await _repositoryOf(projectId)).toLowerCase();
+      return _undone(projectId, (repository, number));
     });
-    if (started != null) await _reviews._gives._deleted(started);
+    if (link != null && link.started) {
+      await _reviews._gives._deleted(link.chatId);
+    }
+  }
+
+  /// Takes back project [projectId]'s issue [key]'s link, and its page from
+  /// the chat it linked it to ([_IssuePages._takenBack]), in its Start and
+  /// Undo turn. Returns the link, null for none.
+  Future<IssueChat?> _undone(int projectId, (String, int) key) async {
+    final link = (await _linksOf(projectId))[key];
+    if (link == null) return null;
+    await _unlink(projectId, key);
+    await _reviews._issuePages._takenBack(link, undone: true);
+    return link;
   }
 
   /// The chats [chatIds] were deleted: each issue linked to one of them is
-  /// linked to none, its row told.
+  /// linked to none, its row told, and its page is held by no chat.
   Future<void> forgetChats(List<int> chatIds) async {
     final gone = chatIds.toSet();
     for (final MapEntry(key: projectId, value: links) in [..._links.entries]) {
       for (final MapEntry(:key, value: link) in [...links.entries]) {
         if (!gone.contains(link.chatId)) continue;
         await _starts.run(projectId, () async {
-          if (links[key]?.id == link.id) await _unlink(projectId, key);
+          if (links[key]?.id != link.id) return;
+          await _unlink(projectId, key);
+          await _reviews._issuePages._takenBack(link, undone: false);
         });
       }
     }
@@ -758,6 +856,8 @@ final class _IssueLists {
         copy,
         (_) => IssuesEvent(kind: IssuesEventKind.removed, number: number),
       );
+      // Closed, as a glance of it says (S591).
+      _reviews._glances.copyMoved(repository, number);
     }
     for (final number in moved) {
       final issue = copy.issues[number];
@@ -1083,7 +1183,7 @@ final class _IssueLists {
             ),
       at: othersAt ?? row.openedAt,
       othersAt: othersAt,
-      chatId: _live(_links[projectId]?[(row.repository, row.number)])?.chatId,
+      chatId: chatOf(projectId, row.repository, row.number),
       pulls: [
         // The PRs held may still be those of the repository it left.
         if (project != null &&
@@ -1173,6 +1273,11 @@ final class _IssueLists {
     return _links[projectId] ??= {};
   }
 
+  /// The chat project [projectId]'s issue [number] of [repository], in
+  /// lower case, was started in; null for none.
+  int? chatOf(int projectId, String repository, int number) =>
+      _live(_links[projectId]?[(repository, number)])?.chatId;
+
   /// [link] while its chat stands: null for none, or one whose chat was
   /// deleted, which ends it.
   IssueChat? _live(IssueChat? link) {
@@ -1183,13 +1288,14 @@ final class _IssueLists {
 
   /// Links project [projectId]'s issue [key], its repository, in lower
   /// case, and its number, to chat [chatId], in place of a link that
-  /// stands, [started] when Start made the chat; its row and the chat's
-  /// are told.
+  /// stands, [started] when Start made the chat, with the [firstNote] it
+  /// started with; its row and the chat's are told.
   Future<IssueChat> _link(
     int projectId,
     (String, int) key,
     int chatId, {
     required bool started,
+    String? firstNote,
   }) async {
     final links = await _linksOf(projectId);
     final (repository, number) = key;
@@ -1208,6 +1314,7 @@ final class _IssueLists {
             chatId: chatId,
             started: started,
             at: _decisions._now().toUtc(),
+            firstNote: firstNote,
           ),
         );
       },
@@ -1230,10 +1337,15 @@ final class _IssueLists {
   }
 
   /// Project [projectId]'s issue [key]'s link moved: its row is told, where
-  /// the project's watches hold its repository's, and each of [chats]' rows
-  /// is sent again.
+  /// the project's watches hold its repository's, and its glance, and each
+  /// of [chats]' rows is sent again.
   void _linkMoved(int projectId, (String, int) key, List<int> chats) {
     final (repository, number) = key;
+    _reviews._glances._tell((
+      projectId: projectId,
+      repository: repository,
+      number: number,
+    ));
     final issue = _copies[repository]?.issues[number];
     if (issue != null && _shown[projectId]?.repository == repository) {
       _tellRow(projectId, _rowOf(projectId, issue));
@@ -1244,14 +1356,21 @@ final class _IssueLists {
   }
 
   /// The message Start sends with [issue]: [ask], then its number and
-  /// title, its address, and its opening post as the copy holds it.
-  String _messageOf(_CopiedIssue issue, String ask) {
+  /// title, its address, and its opening post as the copy holds it, then
+  /// your [notes] on it that go with it (S591), as a review's give has them
+  /// ([_ReviewGives.giveTo]).
+  String _messageOf(
+    _CopiedIssue issue,
+    String ask, {
+    List<String> notes = const [],
+  }) {
     final row = issue.row;
     return [
       if (ask.trim().isNotEmpty) ask.trim(),
       '#${row.number} · ${row.title}\n'
           'https://github.com/${row.repository}/issues/${row.number}',
       if (row.body.trim().isNotEmpty) row.body.trim(),
+      if (notes.isNotEmpty) ...[notes.join('\n'), _ReviewGives.changesLine],
     ].join('\n\n');
   }
 

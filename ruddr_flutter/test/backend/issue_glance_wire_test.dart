@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 
@@ -10,8 +11,8 @@ import 'server_backend_test.dart' show backendOver;
 
 // An issue's glance on the wire (S569; A397's glance over the server's
 // `issues` endpoint): the glance as the server reads it, every field as
-// the glance draws it; your reply kept and discarded; Post's sheet, and
-// Post, taken or refused in the server's words.
+// the glance draws it; your reply kept and discarded; your place in it
+// (S591); Post's sheet, and Post, taken or refused in the server's words.
 
 /// harbor's id on the server.
 const harbor = 3;
@@ -34,7 +35,7 @@ void main() {
     });
 
     test(
-      "when it comes with mira's post, tove's comment and your reply, "
+      "when it comes with mira's post, tove's comment, the reply chat 4's agent drafted, chat 4 working on it, and your place at tove's comment, "
       "then the app has it as the glance draws it, every field the server's.",
       () async {
         api.issueStreams[(harbor, 7)]!.last.add(
@@ -65,8 +66,12 @@ void main() {
             reply: wire.IssueReply(
               words: 'Fixed by #11.',
               at: DateTime.utc(2026, 12, 3, 9),
+              byChatId: 4,
             ),
             login: 'kai',
+            chatId: 4,
+            seenUpTo: 7002,
+            seenAt: DateTime.utc(2026, 12, 2, 8),
           ),
         );
         final read = await glance.next;
@@ -99,8 +104,12 @@ void main() {
             reply: IssueReply(
               words: 'Fixed by #11.',
               at: DateTime.utc(2026, 12, 3, 9),
+              byChat: const ChatId(4),
             ),
             login: 'kai',
+            chat: const ChatId(4),
+            seenUpTo: 7002,
+            seenAt: DateTime.utc(2026, 12, 2, 8),
           ),
         );
       },
@@ -148,6 +157,16 @@ void main() {
     await backendOver(api).discardIssueReply(const ProjectId(harbor), 7);
 
     expect(api.calls.last, ['discardIssueReply', harbor, 7]);
+  });
+
+  test('Given harbor on the server, '
+      'when you read #7 up to its comment 7002, '
+      'then the server is asked to keep that place.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).seenIssue(const ProjectId(harbor), 7, 7002);
+
+    expect(api.calls.last, ['seenIssue', harbor, 7, 7002]);
   });
 
   test(

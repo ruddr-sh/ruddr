@@ -2176,6 +2176,12 @@ class FakeApi implements ServerApi {
     if (issueRefusal case final refusal?) throw refusal;
   }
 
+  @override
+  Future<void> seenIssue(int projectId, int number, int upTo) async {
+    calls.add(['seenIssue', projectId, number, upTo]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
   /// The sheet the server reads for each issue's Post, by its project's id
   /// and its number (S569); none is refused, as with no reply waiting.
   final issuePostSheets = <(int, int), wire.IssuePostSheet>{};

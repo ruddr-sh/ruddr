@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../chats/chat_models.dart' show ChatModels;
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import 'kept_reads.dart';
@@ -125,8 +126,10 @@ final class ProjectPages {
       final projectId = page.page.projectId;
       if (!_projects.containsKey(projectId)) return;
       // A review no chat holds (S567) is no chat's page, and an app before
-      // it reads none with no chat: it leaves the kept list untold.
-      if (page.page.holder == null) {
+      // it reads none with no chat: it leaves the kept list untold. An
+      // issue's page (S591) is never on it, as no chat's model holds one:
+      // an app before it would read its kind as a file's.
+      if (!ChatModels.shows(page, holdsNone: false)) {
         if (_pages.remove(pageId) case final was?) {
           was.questions.forEach(_questions.remove);
         }
