@@ -8,7 +8,8 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// them, held from [hold] on: each action waits until [release], or with
 /// a pick only the first one asked while it holds, and [held] tells one
 /// waits. A test forces what comes while a write is under way with it,
-/// or one write that lands late (S216).
+/// or one write that lands late (S216), or what comes once a read has its
+/// answer and before its service took it (L576).
 final class HeldSessions {
   HeldSessions(this.builder);
 
@@ -17,6 +18,7 @@ final class HeldSessions {
   final _released = Completer<void>();
   var _holding = false;
   bool Function()? _picks;
+  var _answers = false;
   var _running = 0;
 
   /// Done once an action waits.
@@ -26,10 +28,12 @@ final class HeldSessions {
   int get running => _running;
 
   /// Holds the actions from now on; with [picks], only the first one asked
-  /// while it holds.
-  void hold({bool Function()? picks}) {
+  /// while it holds. With [answers], what's held is each one's answer: it
+  /// runs, and its service gets what it gave at [release].
+  void hold({bool Function()? picks, bool answers = false}) {
     _holding = true;
     _picks = picks;
+    _answers = answers;
   }
 
   /// Lets every action go, those waiting and those after.
@@ -41,9 +45,12 @@ final class HeldSessions {
   Future<T> call<T>(Future<T> Function(Session session) action) async {
     _running++;
     try {
-      if (_holding && !_released.isCompleted && _picked()) {
+      final holds = _holding && !_released.isCompleted && _picked();
+      final answer = holds && _answers ? await action(builder.build()) : null;
+      if (holds) {
         if (!_held.isCompleted) _held.complete();
         await _released.future;
+        if (_answers) return answer as T;
       }
       return await action(builder.build());
     } finally {

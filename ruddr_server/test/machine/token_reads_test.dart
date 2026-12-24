@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/token_reads.dart';
 import 'package:ruddr_server/src/team/tokens.dart';
 import 'package:test/test.dart';
@@ -17,6 +18,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/given_accounts.dart';
+import 'support/held_drop.dart';
 import 'support/machine_world.dart';
 import 'support/subscriptions.dart';
 
@@ -889,6 +891,53 @@ void main() {
               final starting = world.machine.readUnread();
               await world.machine.readProviders();
               await world.hcComesBack();
+              await untilDone(starting, 'the start\'s reads');
+
+              expect(world.readsRun, hasLength(1));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given none kept besides Main, hc not up as the server starts, and a read\'s token\'s file that takes long to remove,',
+        () {
+          late HeldDrop drop;
+          late Subscriptions subscriptions;
+          late MachineWorld world;
+
+          setUp(() async {
+            drop = HeldDrop();
+            addTearDown(drop.release);
+            subscriptions = await keptSubscriptions(builder);
+            world = await drop.run(
+              () => MachineWorld.start(
+                now: () => drawn,
+                subscriptions: subscriptions,
+                readsShow: (_) => limitsLabelOf([
+                  weekWindow(used: 30, resetsAt: weekBack),
+                ], at: drawn),
+                hcDown: true,
+              ),
+            );
+          });
+
+          test(
+            'when Second is added, and hc comes up while any read asked for it then still ends, '
+            'then Second is read once, with no message (L576).',
+            () async {
+              final starting = world.machine.readUnread();
+              final second = await subscriptions.add('Second', token);
+              await pumpEventQueue();
+              await until(
+                () =>
+                    drop.reached ||
+                    world.machine.tokenReads!.lookingSince(second.id!) == null,
+                what: 'a read asked before hc came up to fail, or none',
+              );
+              await world.hcComesBack();
+              await pumpEventQueue();
+              drop.release();
               await untilDone(starting, 'the start\'s reads');
 
               expect(world.readsRun, hasLength(1));
