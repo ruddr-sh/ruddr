@@ -16,6 +16,8 @@ import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
+import 'package:ruddr_flutter/src/widgets/wheel_glide.dart'
+    show GlideScrollView;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -209,10 +211,10 @@ class PhoneList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     return Ground(
-      child: SingleChildScrollView(
+      child: GlideScrollView.slivers(
         // app.css's `.ph-list`.
         padding: const EdgeInsets.only(top: 4),
-        child: ChatList(chats: chats, focus: focus),
+        slivers: [ChatList(chats: chats, focus: focus)],
       ),
     );
   }

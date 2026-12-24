@@ -256,6 +256,7 @@ void main() {
     () {
       final fields = {
         'type': 'approval',
+        'callId': '123456',
         'chatId': '123456',
         'decisionId': '123456',
         'approvalId': 'a' * 40,

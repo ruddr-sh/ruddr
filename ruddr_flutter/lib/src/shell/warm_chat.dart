@@ -10,6 +10,7 @@ import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import '../widgets/primary_key.dart';
+import '../widgets/sliver_mouse_region.dart';
 
 /// How long the pointer rests on a chat's row before the chat warms (chat/p1,
 /// B; A65).
@@ -294,11 +295,17 @@ final namesRunsOnProvider = Provider<bool>(
 
 /// What of the list of chats [child] is, its rows or its archived ones:
 /// the pointer over it tells [listPointerProvider], as it comes, as it
-/// leaves, and as [child] goes from under it (L532).
+/// leaves, and as [child] goes from under it (L532). Its rows are a sliver,
+/// for which [OverList.sliver] is.
 class OverList extends ConsumerStatefulWidget {
-  const OverList({super.key, required this.child});
+  const OverList({super.key, required this.child}) : _sliver = false;
+
+  const OverList.sliver({super.key, required Widget sliver})
+    : child = sliver,
+      _sliver = true;
 
   final Widget child;
+  final bool _sliver;
 
   @override
   ConsumerState<OverList> createState() => _OverListState();
@@ -322,11 +329,17 @@ class _OverListState extends ConsumerState<OverList> {
   }
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => _pointer.enters(this),
-    onExit: (_) => _pointer.leaves(this),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget._sliver
+      ? SliverMouseRegion(
+          onEnter: (_) => _pointer.enters(this),
+          onExit: (_) => _pointer.leaves(this),
+          sliver: widget.child,
+        )
+      : MouseRegion(
+          onEnter: (_) => _pointer.enters(this),
+          onExit: (_) => _pointer.leaves(this),
+          child: widget.child,
+        );
 }
 
 /// The warm chat the window shows in place of yours, as its preview (design

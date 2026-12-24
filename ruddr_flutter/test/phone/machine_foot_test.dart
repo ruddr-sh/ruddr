@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import 'machine_foot_captures_test.dart' show footLine;
 import '../support/app.dart';
+import '../support/captures.dart' show windowRectOf;
 import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
@@ -151,7 +152,7 @@ void main() {
     final home = tester.getRect(find.byType(Home));
     final foot = tester.getRect(machineFoot);
     expect(foot.bottom, moreOrLessEquals(home.bottom));
-    expect(tester.getRect(find.byType(ChatList)).top, lessThan(foot.top));
+    expect(windowRectOf(tester, find.byType(ChatList)).top, lessThan(foot.top));
   });
 
   testWidgets("Given the page's machine, Claude's and Codex's figures on it, "

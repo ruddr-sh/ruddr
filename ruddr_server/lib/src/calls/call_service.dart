@@ -124,13 +124,14 @@ final class CallService {
   /// without it, a member's Allow? and stop call as anyone's do.
   final MemberAsks? asks;
 
-  /// Pushes a call to the phones ([FcmSender.push]) with its words, giving
-  /// the ids of the devices it reached; none without it.
-  final Future<List<int>> Function(PushData data, PushWords? words)? push;
+  /// Pushes a call, by its row's id, to the phones ([FcmSender.push]) with
+  /// its words, giving the ids of the devices it reached; none without it.
+  final Future<List<int>> Function(int call, PushData data, PushWords? words)?
+  push;
 
   /// Tells the devices of the ids given, those a call's push reached, that
   /// it's gone ([FcmSender.gone]); none without it.
-  final Future<void> Function(PushData data, List<int> reached)? gone;
+  final Future<void> Function(int call, PushData data, List<int> reached)? gone;
 
   /// How long an app's place stands after it sent it.
   final Duration fresh;
@@ -828,7 +829,7 @@ final class CallService {
     if (push != null) {
       _pushed[row.id!] = row;
       _inTurn('push', () async {
-        final reached = await push(_dataOf(row), _wordsOf(view));
+        final reached = await push(row.id!, _dataOf(row), _wordsOf(view));
         if (reached.isEmpty) {
           _pushed.remove(row.id);
           return;
@@ -900,7 +901,7 @@ final class CallService {
     if (kept == null || reached == null) return;
     final gone = this.gone;
     if (gone != null && reached.isNotEmpty) {
-      await gone(_dataOf(kept), reached);
+      await gone(kept.id!, _dataOf(kept), reached);
     }
     await withSession(
       (session) => Call.db.updateRow(

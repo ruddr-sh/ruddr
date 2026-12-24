@@ -541,7 +541,7 @@ Map<String, Size> _sizesOf(
 ) => {
   for (final MapEntry(key: name, value: finder) in surfaces.entries)
     name: () {
-      final rect = tester.getRect(finder);
+      final rect = windowRectOf(tester, finder);
       return Size(
         (rect.right - 1e-6).ceilToDouble() - (rect.left + 1e-6).floorToDouble(),
         (rect.bottom - 1e-6).ceilToDouble() - (rect.top + 1e-6).floorToDouble(),

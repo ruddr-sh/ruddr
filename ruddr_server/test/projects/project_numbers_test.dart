@@ -667,7 +667,7 @@ void main() {
 
     group(
       'Given project atlas\'s chat with a terminal of yours that hasn\'t printed, '
-      'and a device watching atlas\'s numbers, told none printed,',
+      'and a device watching atlas\'s numbers, told none printed and no row of its work waiting on you,',
       () {
         late DecisionWorld world;
         late ChatTerminals terminals;
@@ -686,7 +686,12 @@ void main() {
             sessionBuilder,
             world.projectOf(chat),
           );
-          await seen.untilNow((now) => now.printed == false, what: 'none');
+          // Its work may be counted after its terminals, and telling that
+          // would tell once more that none printed (L560).
+          await seen.untilNow(
+            (now) => (now.work, now.printed) == (0, false),
+            what: 'its work counted and none printed',
+          );
         });
 
         group('when it prints, then you look at it,', () {

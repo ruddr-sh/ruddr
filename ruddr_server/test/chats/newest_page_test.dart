@@ -106,10 +106,17 @@ void main() {
       ),
     );
 
+    /// Done once the rail's tail of [agent]'s chat in [world] made each
+    /// switch asked of it and told all its record holds: at once with no
+    /// live agent.
+    Future<void> tailSettled(ChatWorld world, AgentView agent) async =>
+        (await world.transcripts.tailOf(agent.chatId))?.close();
+
     /// Gives [agent], in [world]'s [chats], its agent in [state], a record
     /// of [session] at [path], else in a scratch folder, holding [lines],
-    /// last written at [writtenAt] when given; waits until its rail read
-    /// the record's last message, [last]. Returns the record's path.
+    /// last written at [writtenAt] when given; waits until its row shows
+    /// the record's last message, [last], and its rail's tail told all of
+    /// it. Returns the record's path.
     Future<String> recordOf(
       ChatWorld chats,
       AgentView agent,
@@ -132,6 +139,14 @@ void main() {
       await chats.labelSession(agent.id, sessionId: session, path: record);
       await until(
         () => chats.list.rowOf(agent.chatId)?.latestMessage == last,
+        what: 'the row of chat ${agent.chatId} to read "$last"',
+      );
+      // Its row may read it from the record before its rail's tail follows
+      // it, which lets go of a turn kept before (S140): a page asked twice
+      // across that is read twice (L558).
+      await untilDone(
+        tailSettled(chats, agent),
+        'the rail\'s tail of chat ${agent.chatId} to read its record',
       );
       return record;
     }
@@ -2209,8 +2224,16 @@ void main() {
               kind: AgentKind.claude,
               state: 'idle',
             );
-            await until(
-              () => world.transcripts.keptTurns[agent.chatId]?.items == 2,
+            // What its tail told has the warming read its turn, then its
+            // map, each at its own pace: the map's read counts too, and may
+            // come once the turn is kept (L558).
+            await untilDone(
+              world.warming.caughtUp,
+              'the warming to keep the chat\'s turn',
+            );
+            await untilDone(
+              world.warming.mapsCaughtUp,
+              'the warming to keep the chat\'s map',
             );
             reads.count = 0;
             page = await world.streams.page(agent.chatId);

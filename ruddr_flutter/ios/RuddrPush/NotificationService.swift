@@ -23,25 +23,15 @@ final class NotificationService: UNNotificationServiceExtension {
       contentHandler(request.content)
       return
     }
-    let posted = Date()
-    // The ids the notifications showing go under, so that this one takes
-    // another (PushNote.freeId).
-    UNUserNotificationCenter.current().getDeliveredNotifications { showing in
-      let taken = Set(
-        showing.compactMap {
-          ($0.request.content.userInfo["NotificationId"] as? NSNumber)?.intValue
-        })
-      let shown = PushNote.shown(
-        userInfo: request.content.userInfo,
-        key: NoteKey.read(),
-        posted: posted,
-        taken: taken
-      )
-      content.title = shown.title
-      content.body = shown.body
-      content.userInfo.merge(shown.kept) { _, kept in kept }
-      self.deliver(content)
-    }
+    let shown = PushNote.shown(
+      userInfo: request.content.userInfo,
+      key: NoteKey.read(),
+      posted: Date()
+    )
+    content.title = shown.title
+    content.body = shown.body
+    content.userInfo.merge(shown.kept) { _, kept in kept }
+    deliver(content)
   }
 
   /// Hands [content] to iOS, once: after the time ran out, the placeholder

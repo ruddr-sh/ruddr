@@ -368,7 +368,7 @@ void _usePush(
     final gone = push.gone.listen(
       (item) => unawaited(() async {
         for (final shown in await push.showing()) {
-          if (shown.item == item) await push.remove(shown);
+          if (shown.item.isCallOf(item)) await push.remove(shown);
         }
       }()),
     );

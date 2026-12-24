@@ -212,6 +212,16 @@ Future<void> deliverCall(
   await deliver(tester);
 }
 
+/// [item] as its call's push names it, by the call's row on the server too,
+/// [call] (S564).
+CallItem pushedAs(int call, CallItem item) => CallItem(
+  item.type,
+  item.chat,
+  decision: item.decision,
+  approval: item.approval,
+  call: call,
+);
+
 /// The phone's push as a test stands it in: FCM's token, its refreshes,
 /// Android's permission, the notifications showing, each tap on one, and
 /// each call's gone FCM tells the app in front.

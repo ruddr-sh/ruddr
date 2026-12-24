@@ -8,6 +8,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
+import 'out_of_sight.dart';
 import 'selection_lines.dart';
 
 /// A list whose children move as a [GlideColumn]'s do (motion.md, *Lists*),
@@ -45,10 +46,12 @@ class GlideList extends StatefulWidget {
     super.key,
     required this.children,
     this.gap = 0,
+    this.gapOverFirst = true,
     this.selected,
     this.selection,
     this.keepsAlive = false,
     this.whole = const {},
+    this.keeps,
     this.extentOf,
     this.rows,
     this.held,
@@ -56,6 +59,12 @@ class GlideList extends StatefulWidget {
   });
 
   final List<Widget> children;
+
+  /// Which children that leave it it keeps built once they folded away, as
+  /// a [GlideColumn] does ([GlideColumn.keeps]), so that one that comes back
+  /// opens again as it stood (A181), of those it builds as they leave; none
+  /// when null.
+  final bool Function(Key key)? keeps;
 
   /// Tells where its rows stand, and goes to one, for what stands over the
   /// list ([GlideRows]).
@@ -84,6 +93,11 @@ class GlideList extends StatefulWidget {
 
   /// The room over each child, which opens and folds with it.
   final double gap;
+
+  /// Whether the first child's [gap] stands in the list; else it stands
+  /// over the list's top, as a [GlideColumn]'s does, whichever child comes
+  /// first as they move.
+  final bool gapOverFirst;
 
   /// The key of the child [selection] is drawn under.
   final Key? selected;
@@ -183,6 +197,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       widget.children,
       built: (key) => list?.builds(key) ?? false,
       whole: widget.whole.contains,
+      keeps: widget.keeps ?? _never,
       room: (after) => list?.roomAfter(after),
       more: (opening) => list?.moreAfter(opening),
     );
@@ -198,6 +213,15 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
     _motion.dispose();
     super.dispose();
   }
+
+  static bool _never(Key key) => false;
+
+  /// Each child's row as the list last built it, with what it built it from,
+  /// so that a build of the list builds again only the rows whose child, fold
+  /// or place changed, as when its selection moves: as [GlideColumn] keeps
+  /// its slots (A323). And each row as [_Rows] last wrapped it.
+  var _slots = <Key, ({Object from, Widget row})>{};
+  final _wrapped = Expando<Widget>();
 
   void _leave(GlideRows? rows) {
     if (rows?._list == this) rows!._list = null;
@@ -243,12 +267,61 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
         : null;
     final alignment = RestsOnFoot.alignmentOf(context);
     final selecting = SelectionContainer.maybeOf(context) != null;
+    final slots = <Key, ({Object from, Widget row})>{};
+    Widget rowOf(GlideItem item) {
+      final from = (
+        item.child,
+        item.size,
+        item.shut,
+        item.goingOff,
+        item.cameFrom,
+        widget.gap,
+        widget.keeps == null,
+        widget.keepsAlive,
+        alignment,
+        selecting,
+      );
+      final row = switch (_slots[item.key]) {
+        (from: final last, :final row) when last == from => row,
+        _ => _GlideRow(
+          key: item.key,
+          id: item.key,
+          glide: _motion.gliding,
+          open: item.size,
+          goingOff: item.goingOff,
+          cameFrom: item.cameFrom,
+          child: RepaintBoundary(
+            child: FoldTransition(
+              sizeFactor: item.size,
+              // It keeps its top as it opens or folds, or its foot
+              // under a RestsOnFoot.
+              alignment: alignment,
+              child: Padding(
+                padding: EdgeInsets.only(top: widget.gap),
+                child: _held(
+                  item,
+                  selecting
+                      ? SelectionLines(row: true, child: item.child)
+                      : item.child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      };
+      slots[item.key] = (from: from, row: row);
+      return row;
+    }
+
+    final rows = [for (final item in items) rowOf(item)];
+    _slots = slots;
     final wholes = widget.rows?._wholes;
     final extentOf = wholes == null
         ? widget.extentOf
         : (Key key) => wholes[key] ?? widget.extentOf?.call(key);
     return _GlideSliver(
       gap: widget.gap,
+      over: widget.gapOverFirst ? 0 : widget.gap,
       glide: _motion.gliding,
       changes: _motion.items.changes,
       wholes: wholes,
@@ -285,38 +358,42 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
           null => null,
         },
         estimationKey: extentOf == null ? null : _motion.items.changes,
-        delegate: SliverChildListDelegate(
-          [
-            for (final item in items)
-              _GlideRow(
-                key: item.key,
-                id: item.key,
-                glide: _motion.gliding,
-                open: item.size,
-                goingOff: item.goingOff,
-                cameFrom: item.cameFrom,
-                child: RepaintBoundary(
-                  child: FoldTransition(
-                    sizeFactor: item.size,
-                    // It keeps its top as it opens or folds, or its foot
-                    // under a RestsOnFoot.
-                    alignment: alignment,
-                    child: Padding(
-                      padding: EdgeInsets.only(top: widget.gap),
-                      child: selecting
-                          ? SelectionLines(row: true, child: item.child)
-                          : item.child,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        delegate: _Rows(
+          rows,
+          wrapped: _wrapped,
           addAutomaticKeepAlives: selecting || widget.keepsAlive,
           addRepaintBoundaries: false,
           addSemanticIndexes: false,
         ),
       ),
     );
+  }
+
+  /// [child], [item]'s, still and out of sight while [item] stands shut,
+  /// where the list [GlideList.keeps].
+  Widget _held(GlideItem item, Widget child) => widget.keeps == null
+      ? child
+      : OutOfSight(hidden: item.shut, excludesFocus: false, child: child);
+}
+
+/// A [GlideList]'s rows, each wrapped as the list's sliver needs it once for
+/// as long as it's the same row, kept in [wrapped]: Flutter's own wraps each
+/// anew as any of them changes, which builds them all.
+class _Rows extends SliverChildListDelegate {
+  _Rows(
+    super.children, {
+    required this.wrapped,
+    required super.addAutomaticKeepAlives,
+    required super.addRepaintBoundaries,
+    required super.addSemanticIndexes,
+  });
+
+  final Expando<Widget> wrapped;
+
+  @override
+  Widget? build(BuildContext context, int index) {
+    if (index < 0 || index >= children.length) return null;
+    return wrapped[children[index]] ??= super.build(context, index);
   }
 }
 
@@ -364,7 +441,7 @@ class _RenderGlideRow extends RenderProxyBox {
   _RenderGlideRow({
     required this.id,
     required this._glide,
-    required this.open,
+    required this._open,
     required this.goingOff,
     required this.cameFrom,
   });
@@ -372,8 +449,16 @@ class _RenderGlideRow extends RenderProxyBox {
   /// Which child it is, for the selection.
   Key id;
 
-  /// How open it stands ([GlideItem.size]).
-  Animation<double> open;
+  /// How open it stands ([GlideItem.size]). One that comes back from shut
+  /// opens in at its place, as a new one does, rather than gliding from
+  /// where it was shut.
+  Animation<double> get open => _open;
+  Animation<double> _open;
+  set open(Animation<double> value) {
+    if (value == _open) return;
+    if (_open == kAlwaysDismissedAnimation) laidOutAt = null;
+    _open = value;
+  }
 
   /// The edge of what the list builds it glides off past ([GlideItem]).
   GlideEdge? goingOff;
@@ -457,6 +542,7 @@ class _RenderGlideRow extends RenderProxyBox {
 class _GlideSliver extends SingleChildRenderObjectWidget {
   const _GlideSliver({
     required this.gap,
+    required this.over,
     required this.glide,
     required this.changes,
     required this.wholes,
@@ -471,6 +557,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   }) : super(child: sliver);
 
   final double gap;
+  final double over;
   final Animation<double> glide;
   final int changes;
   final Map<Key, double>? wholes;
@@ -485,6 +572,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   @override
   _RenderGlideList createRenderObject(BuildContext context) => _RenderGlideList(
     gap: gap,
+    over: over,
     glide: glide,
     changes: changes,
     wholes: wholes,
@@ -502,6 +590,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, _RenderGlideList renderObject) {
     renderObject
       ..gap = gap
+      ..over = over
       ..changes = changes
       ..wholes = wholes
       ..onMoved = onMoved
@@ -513,6 +602,17 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   }
 }
 
+/// The selection a [GlideList] draws under its selected child, which no
+/// widget of its own stands for: read off the list's render object.
+abstract interface class GlideSelection {
+  /// Where it's drawn now, from the top left of what the list draws; null
+  /// while it draws none.
+  Rect? get drawnAt;
+
+  /// How opaque it's drawn, from 0 to 1.
+  double get drawnOpacity;
+}
+
 /// Around a [GlideList]'s list: as the list lays its children out after a
 /// change of their order or number, it gives each it built where its glide
 /// starts, from where it was drawn, in the list's own scroll offsets, so
@@ -521,9 +621,10 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
 /// under the selected child, on its way from where it was; and it scrolls
 /// what it shows by what opens, folds or goes above the child held, so that
 /// this one stays where it stands.
-class _RenderGlideList extends RenderProxySliver {
+class _RenderGlideList extends RenderProxySliver implements GlideSelection {
   _RenderGlideList({
     required this._gap,
+    required this._over,
     required this._glide,
     required this._changes,
     required this.wholes,
@@ -546,6 +647,17 @@ class _RenderGlideList extends RenderProxySliver {
     if (value == _gap) return;
     _gap = value;
     markNeedsPaint();
+  }
+
+  /// How much of its head stands over its top, out of the scroll's extent:
+  /// it's drawn that much higher than its list is laid out, which is
+  /// scrolled no further for it, as one scrolled holds what it shows in
+  /// place as rows come over it.
+  double _over;
+  set over(double value) {
+    if (value == _over) return;
+    _over = value;
+    markNeedsLayout();
   }
 
   /// How tall each child it has laid out stood whole ([GlideRows]).
@@ -747,6 +859,7 @@ class _RenderGlideList extends RenderProxySliver {
       geometry = SliverGeometry(scrollOffsetCorrection: correction);
       return;
     }
+    if (_over > 0) geometry = _drawnOver(geometry!);
     _laidOutIn = constraints;
     for (final row in _rows) {
       if (row.whole case final whole? when whole > 0) {
@@ -795,6 +908,25 @@ class _RenderGlideList extends RenderProxySliver {
 
   /// How near where it stood the held child stands there.
   static const _close = .001;
+
+  /// [laid], its list's, drawn as much higher as stands over its top. What
+  /// follows it starts at its end, once that's in view: while it runs on
+  /// past the view's end it fills the view, as [laid] does.
+  SliverGeometry _drawnOver(SliverGeometry laid) {
+    final extent = math.max(0.0, laid.scrollExtent - _over);
+    return laid.copyWith(
+      scrollExtent: extent,
+      paintOrigin: laid.paintOrigin - _over,
+      layoutExtent: math.min(
+        laid.layoutExtent,
+        math.max(0.0, extent - constraints.scrollOffset),
+      ),
+      maxPaintExtent: math.max(laid.paintExtent, laid.maxPaintExtent - _over),
+    );
+  }
+
+  @override
+  double childScrollOffset(RenderObject child) => -_over;
 
   /// Its rows as it last laid them out, in their order then.
   var _laidOut = <_RenderGlideRow>[];
@@ -902,12 +1034,18 @@ class _RenderGlideList extends RenderProxySliver {
   }
 
   @override
+  double get drawnOpacity => _shown.value;
+
+  @override
+  Rect? get drawnAt => _selection == null || drawnOpacity == 0
+      ? null
+      : selectionRect?.shift(Offset(0, -constraints.scrollOffset));
+
+  @override
   void paint(PaintingContext context, Offset offset) {
     final selection = _selection;
-    final rect = selection == null ? null : selectionRect;
-    final shown = _shown.value;
-    if (selection != null && rect != null && shown > 0) {
-      final at = rect.shift(Offset(0, -constraints.scrollOffset));
+    final shown = drawnOpacity;
+    if ((selection, drawnAt) case (final selection?, final at?)) {
       void draw(PaintingContext context, Offset offset) {
         (_painter ??= selection.createBoxPainter(markNeedsPaint)).paint(
           context.canvas,

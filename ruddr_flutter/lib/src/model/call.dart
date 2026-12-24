@@ -14,15 +14,26 @@ export 'package:ruddr_client/call_words.dart' show CallType, kindOf;
 enum CallShow { toast, notification }
 
 /// What a call names, as its push carries it (SPEC §24): its kind, its chat,
-/// and its decision or Allow? when it has one. One call is made per item.
+/// its decision or Allow? when it has one, and which [call] of them it is.
 @immutable
 class CallItem {
-  const CallItem(this.type, this.chat, {this.decision, this.approval});
+  const CallItem(
+    this.type,
+    this.chat, {
+    this.decision,
+    this.approval,
+    this.call,
+  });
 
   final CallType type;
   final ChatId chat;
   final DecisionId? decision;
   final String? approval;
+
+  /// Its call's row on the server, which no other call has, as a push names
+  /// it (S564); none for one read from the app's lists, or pushed by a
+  /// server from before it.
+  final int? call;
 
   /// The item a push's data names, its values as strings, or null for one
   /// whose kind or chat the app doesn't know.
@@ -43,6 +54,7 @@ class CallItem {
         final String approval when approval.isNotEmpty => approval,
         _ => null,
       },
+      call: int.tryParse('${data['callId']}'),
     );
   }
 
@@ -52,22 +64,31 @@ class CallItem {
     'chatId': '${chat.value}',
     if (decision case final decision?) 'decisionId': '${decision.value}',
     'approvalId': ?approval,
+    if (call case final call?) 'callId': '$call',
   };
 
   /// What it is, in words, before its title is known (the shell page's
   /// Calls): a check's own words need its decision read.
   String get kind => kindOf(type);
 
-  @override
-  bool operator ==(Object other) =>
-      other is CallItem &&
-      other.type == type &&
-      other.chat == chat &&
-      other.decision == decision &&
-      other.approval == approval;
+  /// Whether [other] is this very call, by its row: a chat's two finished
+  /// turns, and two replies on one decision, are alike in all else. By all
+  /// else where either names no row.
+  bool isCallOf(CallItem other) => switch ((call, other.call)) {
+    (final mine?, final theirs?) => mine == theirs,
+    _ => _about == other._about,
+  };
+
+  /// What it's about, whichever call of it this is.
+  (CallType, ChatId, DecisionId?, String?) get _about =>
+      (type, chat, decision, approval);
 
   @override
-  int get hashCode => Object.hash(type, chat, decision, approval);
+  bool operator ==(Object other) =>
+      other is CallItem && other._about == _about && other.call == call;
+
+  @override
+  int get hashCode => Object.hash(_about, call);
 
   @override
   String toString() => 'CallItem(${data.values.join(', ')})';
