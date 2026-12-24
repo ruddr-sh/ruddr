@@ -792,8 +792,10 @@ abstract interface class Backend {
   /// marks the chat in the list (round 2 of design page 2, rlist 4 and 5).
   /// [shows] says which (S520): a chat that shows goes first among what
   /// the server reads as it starts, and is told again each time the
-  /// models' stream opens again, as after the server's restart.
-  Future<void> seeChat(ChatId id, {required bool shows});
+  /// models' stream opens again, as after the server's restart. With none,
+  /// you saw news that came while it shows (A512), which changes nothing of
+  /// that.
+  Future<void> seeChat(ChatId id, {bool? shows});
 
   /// Every page agents put on their chats (pages.md, *S52's rule* 1 and 7),
   /// in the order they were opened: the list now, then the list again after
