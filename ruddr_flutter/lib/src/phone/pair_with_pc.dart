@@ -234,18 +234,24 @@ String notAtWords(String name, String address) => "$name isn't at $address";
 /// The name a QR gives its PC, or Your PC for one that gives none.
 String _nameOf(PairingQr qr) => qr.name.isEmpty ? 'Your PC' : qr.name;
 
-/// What Pair with your PC says to do on the PC: as page 84 draws it
-/// (#phone-first), or, for a phone whose PC reset its pairing, on that
-/// PC, by the name [kept] it keeps, until a new QR replaces it (the
-/// coordinator's answers on A315).
+/// What Pair with your PC says to do: for a phone that keeps no PC's name,
+/// where Ruddr for the PC is, then what to do there (page 84's
+/// #phone-first; L556), as one that came by the store may have none there
+/// yet; or, for a phone whose PC reset its pairing, what to do on that PC,
+/// by the name [kept] it keeps, until a new QR replaces it (the
+/// coordinator's answers on A315). The address is words, never a link: a
+/// phone leads nowhere to buy (payments.md, n41).
 String _firstWords(String? kept) => switch (kept) {
   final name? when name.isNotEmpty =>
     "On $name, open the R's menu and choose Pair a phone. Your phone and "
         '$name need the same Wi-Fi.',
   _ =>
-    "On your PC, open the R's menu and choose Pair a phone. Your phone and "
-        'your PC need the same Wi-Fi.',
+    "Get Ruddr for your PC at ruddr.sh. There, open the R's menu and choose "
+        'Pair a phone. Your phone and your PC need the same Wi-Fi.',
 };
+
+/// [words] as a screen reader says them: ruddr.sh by its dot.
+String _spoken(String words) => words.replaceAll('ruddr.sh', 'ruddr dot sh');
 
 /// Pair with your PC, in place of the phone's Home while it holds no token
 /// (design page 84, #phone-first): Ruddr's mark, what to do on the PC, and
@@ -366,6 +372,9 @@ class PairWithPcScreen extends HookConsumerWidget {
   Widget _group(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final screens = ref.read(pairScreenProvider.notifier);
+    final words = _firstWords(
+      ref.watch(pairedPcProvider.select((pc) => pc?.name)),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -382,7 +391,8 @@ class PairWithPcScreen extends HookConsumerWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          _firstWords(ref.watch(pairedPcProvider.select((pc) => pc?.name))),
+          words,
+          semanticsLabel: _spoken(words),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: FontSizes.l,
