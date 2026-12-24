@@ -19,6 +19,7 @@ import '../model/chat.dart';
 import '../model/links.dart';
 import '../model/page.dart' show PageId;
 import '../model/thread.dart';
+import '../model/web_address.dart' show sameAddress;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -2444,7 +2445,7 @@ class LiveAddressField extends HookConsumerWidget {
       editing.edit(null);
       if (typed == null) return;
       final surface = ref.read(livePagesProvider.notifier).surfaceOf(page.id);
-      if (typed == page.url) {
+      if (sameAddress(typed, page.url)) {
         quietly(surface?.reload(), 'while loading a web page again');
       } else {
         quietly(surface?.load(typed), 'while loading a web page');

@@ -11,6 +11,15 @@ Uri? webAddressOf(String? address) => switch (Uri.tryParse(address ?? '')) {
   _ => null,
 };
 
+/// Whether [a] and [b] are one page's address: the same but for the last
+/// slash of a site's root, which every request to it carries, so that no
+/// server can tell `http://localhost:5173` from `http://localhost:5173/`,
+/// as a view tells it (L552). A path's own last slash counts, since a
+/// server may serve `/a` and `/a/` apart.
+bool sameAddress(Uri a, Uri b) => _rooted(a) == _rooted(b);
+
+Uri _rooted(Uri url) => url.path.isEmpty ? url.replace(path: '/') : url;
+
 /// A web address written in a text: where it starts and ends in it.
 typedef WrittenAddress = ({int start, int end, Uri address});
 

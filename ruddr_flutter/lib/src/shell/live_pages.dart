@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../model/chat.dart';
+import '../model/web_address.dart';
 import '../theme/form_factor.dart';
 import 'decisions_state.dart';
 import 'menu_toast.dart';
@@ -460,8 +461,9 @@ void openLivePage(
     read(menuToastProvider.notifier).show(words);
     return;
   }
-  final at = addressHere(url);
-  read(livePagesProvider.notifier).open(at, chat: from, next: next);
+  final at = read(
+    livePagesProvider.notifier,
+  ).open(addressHere(url), chat: from, next: next);
   read(sidePanelProvider.notifier).openWeb(at, from: from);
 }
 
@@ -566,16 +568,22 @@ class LivePagesNotifier extends Notifier<LivePages> {
     return life;
   }
 
-  /// Opens [url] in [chat]'s panel: the page it has at that address, or a
-  /// new one after its others (live.md, *Tabs*), or, [next], right after
-  /// the one on screen ([_nextPlace]; live.md, *Round 2*).
-  void open(Uri url, {ChatId? chat, bool next = false}) {
+  /// Opens [url] in [chat]'s panel: the page it has at that address
+  /// ([sameAddress]), or a new one after its others (live.md, *Tabs*), or,
+  /// [next], right after the one on screen ([_nextPlace]; live.md, *Round
+  /// 2*). The address that page is at, as its view told it, is what the
+  /// panel holds.
+  Uri open(Uri url, {ChatId? chat, bool next = false}) {
     final shown = state.currentOf(chat);
-    final there = shown?.url == url
+    final there = shown != null && sameAddress(shown.url, url)
         ? shown
-        : state.of(chat).where((page) => page.url == url).firstOrNull;
+        : state
+              .of(chat)
+              .where((page) => sameAddress(page.url, url))
+              .firstOrNull;
     if (there != null) {
-      return _put(state.copyWith(current: {...state.current, chat: there.id}));
+      _put(state.copyWith(current: {...state.current, chat: there.id}));
+      return there.url;
     }
     final (added, id) = _added(
       state,
@@ -584,6 +592,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
       at: next ? _nextPlace(chat) : null,
     );
     _put(added.copyWith(current: {...added.current, chat: id}));
+    return url;
   }
 
   /// Where in the pages a new one of [chat]'s goes to stand right after the
@@ -845,7 +854,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     if (url == null || pages.current[panel.webFrom] != null) return pages;
     final there = pages
         .of(panel.webFrom)
-        .where((page) => page.url == url)
+        .where((page) => sameAddress(page.url, url))
         .firstOrNull;
     final (next, id) = there == null
         ? _added(pages, panel.webFrom, url)
