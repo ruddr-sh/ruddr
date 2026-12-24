@@ -55,4 +55,7 @@ final class KeyedSerial<K> {
 
   /// Whether no piece is given or under way, for any key.
   bool get isIdle => _last.isEmpty;
+
+  /// Whether no piece is given or under way for [key].
+  bool isIdleOf(K key) => !_last.containsKey(key);
 }

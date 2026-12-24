@@ -221,6 +221,71 @@ void main() {
     );
 
     group(
+      'Given an Antigravity agent at work, which asks on its recorded dialog to run `touch notes.txt`, at turn 5, as your words "Fix the parser." come into its box, '
+      'and which asks what to do instead as 4 goes in, working again,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await ApprovalWorld.start(sessionBuilder);
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.status(agent.id, 'working');
+          await until(
+            () =>
+                world.agents.agents[agent.id]?.status?.state ==
+                AgentState.working,
+            what: 'it at work',
+          );
+          world.terminals
+            ..onPaste = (terminal, words) {
+              if (words != 'Fix the parser.') return;
+              world.terminals.screens[terminal] =
+                  Kit.named(
+                        'antigravity',
+                      ).json('screens/permission.json')['text']!
+                      as String;
+              world.terminals.status(
+                terminal,
+                'blocked',
+                kind: 'permission',
+                msg: 'Approve Bash: touch notes.txt',
+                turn: 5,
+              );
+            }
+            ..onKeys = (terminal, _) {
+              world.terminals.screens[terminal] = whatInstead;
+              world.terminals.status(terminal, 'working');
+            };
+        });
+
+        test(
+          'when you send it that, then deny its card with the reason "Use a scratch file.", '
+          'then your message goes in first, with its own Enter, and your reason after it, never joined to it (S661).',
+          () async {
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
+            await until(
+              () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
+              what: 'its card',
+            );
+            await world.approvals.answer(
+              'dialog:${agent.id}:5',
+              allow: false,
+              reason: 'Use a scratch file.',
+            );
+
+            expect(world.terminals.typed, [
+              '${agent.id} paste Fix the parser.',
+              '${agent.id} enter',
+              '${agent.id} paste Use a scratch file.',
+              '${agent.id} enter',
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
       'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5, '
       'and which asks what to do instead as 4 goes in, hc still telling it blocked a second later,',
       () {

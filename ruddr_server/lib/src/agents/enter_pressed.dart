@@ -19,13 +19,10 @@ import 'package:hc_client/hc_client.dart';
 final class EnterPressed {
   EnterPressed({required this.turn, this.status, this.started});
 
-  /// The Enter hc pressed after the words it typed, as its [answer] says.
+  /// The Enter that went in after the words typed, or alone, as its [answer]
+  /// says.
   EnterPressed.typed(HcSendResult answer)
     : this(turn: answer.turn, status: answer.status, started: answer.started);
-
-  /// An Enter pressed alone, as hc's [answer] says.
-  EnterPressed.alone(HcKeysResult answer)
-    : this(turn: answer.turn, status: answer.status);
 
   /// One that went in before the server came to watch for it, its agent's
   /// [terminal] as hc tells it now: at rest, no turn is on for it.

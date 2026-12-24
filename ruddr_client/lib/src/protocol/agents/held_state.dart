@@ -21,6 +21,11 @@ enum HeldState implements _isc.SerializableModel {
   /// so, until it is settled.
   going,
 
+  /// Typed into its agent's box, its Enter not pressed yet: its agent asked
+  /// for a permission as it went in, and that Enter waits for its answer
+  /// (S661).
+  inBox,
+
   /// Typed, hc answered: kept until the transcript holds it.
   typed;
 
@@ -30,6 +35,8 @@ enum HeldState implements _isc.SerializableModel {
         return HeldState.waiting;
       case 'going':
         return HeldState.going;
+      case 'inBox':
+        return HeldState.inBox;
       case 'typed':
         return HeldState.typed;
       default:

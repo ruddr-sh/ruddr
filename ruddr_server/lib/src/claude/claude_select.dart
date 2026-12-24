@@ -5,6 +5,8 @@
 /// dialog's (2.1.332, whose digits choose nothing).
 library;
 
+import 'claude_box.dart';
+
 /// One option of Claude's select: its [number] where it shows one, its
 /// [words], and whether its pointer rests on it.
 typedef ClaudeOption = ({int? number, String words, bool focused});
@@ -52,13 +54,20 @@ final class ClaudeSelect {
   /// the last line its pointer begins, each line whose words begin where
   /// that one's do, a line indented deeper being its option's own, until
   /// one that isn't; null when the screen shows no pointer with words
-  /// after it.
+  /// after it, or that one is Claude's input box's own, whose words are
+  /// yours, whatever they say (S661).
   static ClaudeSelect? openOn(String screen) {
     final lines = screen.trimRight().split('\n');
     final at = lines.lastIndexWhere(
       (line) => line.trimLeft().startsWith(pointer),
     );
     if (at < 0) return null;
+    if (claudeBoxIn(lines) case (
+      :final first,
+      :final end,
+    ) when first <= at && at < end) {
+      return null;
+    }
     final column = lines[at].indexOf(pointer);
     final after = lines[at].substring(column + pointer.length);
     final words = after.length - after.trimLeft().length;

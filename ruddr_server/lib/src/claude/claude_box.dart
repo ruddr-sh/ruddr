@@ -1,4 +1,5 @@
 import '../agents/agent_program.dart';
+import '../agents/ruled_box.dart';
 import '../transcripts/adapter.dart' show leadingImagePlaceholders, lineForm;
 
 /// How Up takes Claude's queued messages back into its box (S57;
@@ -31,7 +32,7 @@ final class ClaudeLostEnter implements LostEnter {
   @override
   bool pasting(String screen) {
     final lines = screen.split('\n');
-    final rule = _rules(lines);
+    final rule = rulesIn(lines);
     if (rule.length < 2) return false;
     return lines.skip(rule.last + 1).any((line) => line.contains('Pasting…'));
   }
@@ -76,28 +77,16 @@ const _queueHint = 'Press up to edit queued messages';
 /// included; null when the screen shows no box.
 String? claudeBox(String screen) {
   final lines = screen.split('\n');
-  final rules = _rules(lines);
-  if (rules.length < 2) return null;
-  final inside = lines.sublist(rules[rules.length - 2] + 1, rules.last);
-  final first = inside.firstOrNull?.trimLeft();
-  if (first == null || !first.startsWith('❯')) return null;
+  final box = claudeBoxIn(lines);
+  if (box == null) return null;
+  final inside = lines.sublist(box.first, box.end);
   final text = [
-    first.substring(1),
+    inside.first.trimLeft().substring(1),
     ...inside.skip(1),
   ].map((line) => line.trim()).join('\n').trim();
   return text == _queueHint ? '' : text;
 }
 
-/// The indexes of [lines] that are rules, as the two around Claude's box
-/// are: a line of `─` ten or more long.
-List<int> _rules(List<String> lines) {
-  bool isRule(String line) {
-    final text = line.trim();
-    return text.length >= 10 && text.startsWith('─') && text.endsWith('─');
-  }
-
-  return [
-    for (final (index, line) in lines.indexed)
-      if (isRule(line)) index,
-  ];
-}
+/// Where Claude's input box is among [lines], its screen's ([ruledBoxIn]).
+({int first, int end})? claudeBoxIn(List<String> lines) =>
+    ruledBoxIn(lines, pointer: '❯');

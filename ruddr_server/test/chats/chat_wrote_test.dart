@@ -160,15 +160,9 @@ void main() {
             'then its row says you never wrote in it until the queue shows it, then that you last wrote in it at 09:05.',
             () async {
               await world.report(agent.id, 'working');
-              final answer = world.core.onCall;
-              world.core.onCall = (method, params) {
-                final result = answer(method, params);
-                if (method != 'terminal.send' ||
-                    params['text'] != 'Run the parser tests.') {
-                  return result;
-                }
+              world.terminals.answeringSend = (_, text) {
+                if (text != 'Run the parser tests.') return;
                 world.core.subscribers.single.drop();
-                return FakeHcCore.noReply;
               };
               clock = DateTime.utc(2026, 12, 1, 9, 5);
               final failure = await failureOf(
