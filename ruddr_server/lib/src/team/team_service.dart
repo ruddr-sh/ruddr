@@ -13,6 +13,7 @@ import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
 import '../roles/roles.dart';
+import '../said_duration.dart';
 import '../serial.dart' show KeyedSerial;
 import '../transcripts/team_calls.dart'
     show chatNumberOf, freshAtRestLine, freshLine;
@@ -1406,18 +1407,28 @@ final class TeamService {
       state: state,
       message: switch (state) {
         'ended' || 'paused' => null,
-        'stopped' => noStatusWords,
+        'stopped' => noStatusWords(agents.startLimit),
+        'starting' => _startWords(chat.id!),
         _ => status?.message,
       },
       roleFile: await _roleFileShown(chat),
     );
   }
 
+  /// How long chat [chatId]'s agent has been starting, as `agent ls` says it
+  /// once it's more than a moment (S677): `for 45s`.
+  String? _startWords(int chatId) {
+    final lasted = agents.startingForOf(chatId);
+    return lasted == null || lasted < const Duration(seconds: 5)
+        ? null
+        : 'for ${saidDuration(lasted)}';
+  }
+
   /// How [chat]'s agent stands, as `agent ls` and `chat ls` (S358) say
   /// it: paused or ended as its record has it (S344, S169), or ended once
   /// hc says its terminal exited; else hc's word on it, starting before
-  /// its first, and stopped once it gave none in 20 s, as its row says
-  /// (S604).
+  /// its first, and stopped once hc told nothing of its start for as long
+  /// as one is given, as its row says (S604, S677).
   String standOf(Chat chat) {
     final agent = agents.agentOf(chat.id!);
     final record = agents.recordOf(chat.id!);

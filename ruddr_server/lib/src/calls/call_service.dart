@@ -557,11 +557,11 @@ final class CallService {
   }
 
   /// Why [row]'s agent stopped, as a member's line says it.
-  static String _stopWords(ChatListRow row) {
+  String _stopWords(ChatListRow row) {
     final words = switch (row.stopped) {
       AgentStop.error => 'an error',
       AgentStop.exited => 'its program exited',
-      AgentStop.noStatus => noStatusWords,
+      AgentStop.noStatus => noStatusWords(agents.startLimit),
       _ => switch (row.status?.blockKind) {
         final kind? => 'blocked on a $kind',
         null => 'blocked',

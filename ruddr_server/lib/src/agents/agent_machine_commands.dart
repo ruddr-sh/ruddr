@@ -434,8 +434,9 @@ abstract final class _Commands {
 
   /// A pause opens, and waits for its turn's end. The pause takes its
   /// interruption, as a rule, and any that opens under it. One of a start
-  /// that reported nothing has no turn to wait for (S604): its terminal
-  /// ends at once, and with no session to come back on, it is Ended.
+  /// that told nothing, or asks something, has no turn to wait for (S604,
+  /// S677): its terminal ends at once, and with no session to come back on,
+  /// it is Ended.
   static void _pausing(
     _Step s,
     PauseCause why, {
@@ -724,6 +725,7 @@ abstract final class _Commands {
         s.id(),
         attempt: move.attempt,
         kind: kind,
+        at: s.now,
         session: switch (kind) {
           LaunchKind.fresh => false,
           // Undo resumes the session Start fresh kept, which had one,
@@ -854,6 +856,9 @@ abstract final class _Commands {
       case Stopped() when record.silentMove != null:
         // Never into the question its start may stand at (S604): it goes in
         // once its agent is ready, as while it was on its way.
+        hold(s);
+      case Stopped(why: StopWhy.asks):
+        // Nor a first launch's (S677).
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held > 0:
@@ -1104,6 +1109,7 @@ abstract final class _Commands {
         hold(s);
       // Nor into the question its start may stand at (S604), as yours.
       case Stopped() when record.silentMove != null:
+      case Stopped(why: StopWhy.asks):
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held == 0:

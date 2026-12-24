@@ -12,7 +12,7 @@ void main() {
   // A7, 6: an expired launch keeps its expiry while its terminal is the
   // tracked one, until its first status, or a newer attempt, takes over.
   group(
-    'Given an agent launched on "t1", its session named, whose first report never came in 20 s,',
+    'Given an agent launched on "t1", its session named, whose first report never came in 5 minutes,',
     () {
       late AgentRun run;
 

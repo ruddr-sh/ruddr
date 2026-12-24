@@ -37,6 +37,7 @@ void main() {
             );
             before.chats.terminals
               ..refuseSend = 'blocked'
+              ..status(caller.agent.id, 'idle')
               ..status(caller.agent.id, 'blocked');
             await until(
               () =>
