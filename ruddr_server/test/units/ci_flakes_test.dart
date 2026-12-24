@@ -81,28 +81,32 @@ jobs:
       ]..sort();
 
       test(
-        'then it takes GitHub\'s 20 machines, the server\'s 4 and the app\'s 16 that leaves, each with its part\'s setup.',
+        'then it takes the 40 machines a check does, the server\'s 8 and the app\'s 32 that leaves, each with its part\'s setup.',
         () {
           expect(
             [for (final job in jobs) '${job.part} ${job.needs}'],
             [
-              for (var app = 0; app < 16; app++) 'app chromium',
-              for (var server = 0; server < 4; server++) 'server hc',
+              for (var app = 0; app < 32; app++) 'app chromium',
+              for (var server = 0; server < 8; server++) 'server hc',
             ],
           );
         },
       );
 
       test(
-        'then the server\'s machines run its tests as the checks deal them, in 4 jobs, then in 5, then in 6, so other files run beside each.',
+        'then the server\'s machines run its tests as the checks deal them, in 8 jobs, then in 9, then in 10, so other files run beside each.',
         () {
           expect(runsOf('server'), [
-            '1/4', '1/5', '1/6', //
-            '2/4', '2/5', '2/6',
-            '3/4', '3/5', '3/6',
-            '4/4', '4/5', '4/6',
-            '5/5', '5/6',
-            '6/6',
+            '1/10', '1/8', '1/9', //
+            '10/10',
+            '2/10', '2/8', '2/9',
+            '3/10', '3/8', '3/9',
+            '4/10', '4/8', '4/9',
+            '5/10', '5/8', '5/9',
+            '6/10', '6/8', '6/9',
+            '7/10', '7/8', '7/9',
+            '8/10', '8/8', '8/9',
+            '9/10', '9/9',
           ]);
         },
       );
@@ -118,8 +122,8 @@ jobs:
 
   test(
     'Given a server part\'s test file, '
-    'when a hunt of it alone is dealt, 100 times over, '
-    'then each of 20 of the server\'s machines runs it alone 5 times.',
+    'when a hunt of it alone is dealt, 200 times over, '
+    'then each of 40 of the server\'s machines runs it alone 5 times.',
     () async {
       final repository = await repositoryOfTwoParts(
         serverNeeds: 'hc',
@@ -129,7 +133,7 @@ jobs:
 
       final jobs = flakeJobs(
         repository,
-        times: 100,
+        times: 200,
         files: ['ruddr_server/test/chats/a_test.dart'],
       );
 
@@ -140,7 +144,7 @@ jobs:
             '${job.part} ${job.needs}: ${job.runs.join(' ')}',
         ],
         [
-          for (var machine = 0; machine < 20; machine++)
+          for (var machine = 0; machine < 40; machine++)
             'server hc: $alone $alone $alone $alone $alone',
         ],
       );
@@ -217,7 +221,7 @@ jobs:
   test(
     'Given this repository, whose app, client, server and units parts run tests, '
     'when a hunt of every test is dealt and read back as the table\'s job reads it, '
-    'then it\'s the same 20 machines, with each of the four parts among them.',
+    'then it\'s the same 40 machines, with each of the four parts among them.',
     () {
       final jobs = flakeJobs(Directory.current.parent.path, times: 2);
 
@@ -233,7 +237,7 @@ jobs:
           {'app', 'client', 'server', 'units'},
         ],
       );
-      expect(read, hasLength(20));
+      expect(read, hasLength(40));
     },
   );
 
@@ -664,7 +668,7 @@ $hangs''',
 
   group(
     'Given a units checkout in which test/units/a_test.dart\'s "a start" passes and its "a rest" hangs, and test/units/b_test.dart is loading, '
-    'when a machine of the hunt runs the two, and is stopped at its limit,',
+    'when a machine of the hunt runs the two, and is stopped at its limit, its process group told to end once more as the two\'s reports join its own,',
     () {
       late String checkout;
 
@@ -704,6 +708,13 @@ $hangs''',
             '$checkout/ruddr_server/test/units/$name',
           ).create(recursive: true);
         }
+        // timeout sends the script a TERM, then its whole group one, which
+        // can come at any moment of its stop: here, as it copies a report.
+        writeExecutable('$checkout/bin/head', r'''
+#!/bin/bash
+kill -TERM -- "-$(ps -o pgid= -p $$ | tr -d ' ')"
+exec /usr/bin/head "$@"
+''');
         await hunt(checkout, [
           'units',
           '$checkout/units-1',
@@ -752,17 +763,17 @@ $hangs''',
 
   test(
     'Given a server checkout, '
-    'when a machine of the hunt runs its job 2 of 5, '
-    'then the job\'s files go in 50 batches, 10 a job, so others share each file\'s, with a report of their own.',
+    'when a machine of the hunt runs its job 2 of 9, '
+    'then the job\'s files go in 45 batches, 5 a job, so others share each file\'s, with a report of their own.',
     () async {
       final checkout = await checkoutOf();
 
-      await hunt(checkout, ['server', '$checkout/server-1', '2/5']);
+      await hunt(checkout, ['server', '$checkout/server-1', '2/9']);
 
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
-        'ruddr_server: run tool/test_batches.dart --batches 50 $serverFolders',
-        'ruddr_server: test -j 2 -x here --total-shards 5 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: run tool/test_batches.dart --batches 45 $serverFolders',
+        'ruddr_server: test -j 2 -x here --total-shards 9 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
       ]);
     },
   );

@@ -162,8 +162,13 @@ copies=()
 # The runs still going when it ends early, what they reported so far, and
 # its own files. A report joins as whole lines alone, as its last may be cut
 # short, and only once it counts its files, by which a land's check reads
-# each report.
+# each report. An INT or a TERM that ends it is trapped, and no other is
+# taken from then on: timeout sends the script a TERM and then its whole
+# process group one, a land's check an INT and then a TERM, and a second one
+# would end an untrapped script before it joined them (L541). It then ends by
+# the signal, as it would have.
 stop() {
+  trap '' INT TERM EXIT
   local pid json
   if [ "${#runner_of[@]}" != 0 ]; then
     kill "${!runner_of[@]}" 2> /dev/null || true
@@ -177,6 +182,10 @@ stop() {
   rm -rf "$work" "${copies[@]}"
 }
 trap stop EXIT
+for signal in INT TERM; do
+  # shellcheck disable=SC2064 # the signal as it is now
+  trap "stop; trap - $signal; kill -$signal \$BASHPID" "$signal"
+done
 # Through files, whose pipes fail the job as they fail (pipefail), where
 # mapfile reading them would take no status from them. Each line of the
 # deal: whether the file has no seconds yet, its seconds, its path.

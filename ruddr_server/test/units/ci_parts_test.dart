@@ -429,7 +429,7 @@ projects:
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart alone, and its jobs are dealt, '
-        'then analysis takes 1 machine and the app\'s tests the other 19, all 20 at once (L516).',
+        'then analysis takes 1 machine and the app\'s tests the other 39, all 40 at once (L516, L541).',
         () async {
           await commitChanges(
             repository,
@@ -446,15 +446,15 @@ projects:
             'client': 0,
             'server': 0,
             'units': 0,
-            'app': 19,
+            'app': 39,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 20);
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
       );
 
       test(
         'when a change edits ruddr_server/lib/src/chats/chat_list.dart alone, and its jobs are dealt, '
-        'then analysis takes 1 machine and the server\'s tests 4, 5 in all (L516).',
+        'then analysis takes 1 machine and the server\'s tests 8, 9 in all (L516, L541).',
         () async {
           await commitChanges(
             repository,
@@ -472,17 +472,17 @@ projects:
           expect(jobs, {
             'analysis': 1,
             'client': 0,
-            'server': 4,
+            'server': 8,
             'units': 0,
             'app': 0,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 5);
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 9);
         },
       );
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart and ruddr_server/lib/src/chats/chat_list.dart, and its jobs are dealt, '
-        'then analysis takes 1 machine, the server\'s tests 4 and the app\'s the other 15, all 20 at once (L516).',
+        'then analysis takes 1 machine, the server\'s tests 8 and the app\'s the other 31, all 40 at once (L516, L541).',
         () async {
           await commitChanges(
             repository,
@@ -501,17 +501,17 @@ projects:
           expect(jobs, {
             'analysis': 1,
             'client': 0,
-            'server': 4,
+            'server': 8,
             'units': 0,
-            'app': 15,
+            'app': 31,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 20);
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
       );
 
       test(
         'when a change edits a file of each part, and its jobs are dealt, '
-        'then analysis and the client take 1 machine each, the server\'s and the units\' tests 4 each, and the app\'s the other 10, all 20 at once (L516).',
+        'then analysis and the client take 1 machine each, the server\'s tests 8, the units\' 6, and the app\'s the other 24, all 40 at once (L516, L541).',
         () async {
           await commitChanges(
             repository,
@@ -531,11 +531,11 @@ projects:
           expect(jobs, {
             'analysis': 1,
             'client': 1,
-            'server': 4,
-            'units': 4,
-            'app': 10,
+            'server': 8,
+            'units': 6,
+            'app': 24,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 20);
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
       );
 
@@ -565,7 +565,7 @@ projects:
 
       test(
         'when its parts are told as a run by hand takes them, '
-        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking the 10 the others leave (L516).',
+        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking the 24 the others leave (L516, L541).',
         () async {
           final lines = ciTouchedLines(await ciPartsTouched(repository));
 
@@ -580,12 +580,12 @@ projects:
             'analysis_shards=[1]',
             'client_jobs=1',
             'client_shards=[1]',
-            'server_jobs=4',
-            'server_shards=[1,2,3,4]',
-            'units_jobs=4',
-            'units_shards=[1,2,3,4]',
-            'app_jobs=10',
-            'app_shards=[1,2,3,4,5,6,7,8,9,10]',
+            'server_jobs=8',
+            'server_shards=[1,2,3,4,5,6,7,8]',
+            'units_jobs=6',
+            'units_shards=[1,2,3,4,5,6]',
+            'app_jobs=24',
+            'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]',
           ]);
         },
       );

@@ -12,8 +12,8 @@
 #
 #   3/11          the part's job 3 of 11, as the CI deals its files. Each
 #                 total puts other files beside each file, and the server
-#                 part's batches grow with it, 10 a job, so other files
-#                 share its isolate too; at the CI's own 4 jobs they're the
+#                 part's batches grow with it, 5 a job, so other files
+#                 share its isolate too; at the CI's own 8 jobs they're the
 #                 check's 40;
 #   alone:<file>  that file by itself, from its package's folder;
 #   batch:<file>,<file>…  those files in one run, as a land runs its
@@ -62,7 +62,7 @@ for run in "$@"; do
     alone:* | batch:*) IFS=, read -r -a files <<< "${run#*:}" ;;
     *)
       job=$run
-      batches=$((10 * ${run#*/}))
+      batches=$((5 * ${run#*/}))
       ;;
   esac
   case $part:$run in

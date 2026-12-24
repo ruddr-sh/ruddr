@@ -4,8 +4,8 @@
 # in tool/ci/parts.txt, written from those parts by
 # ruddr_server/tool/ci_parts.dart, and runs the project's own check; then
 # each touched part's jobs run, on as many machines as
-# ruddr_server/tool/ci_touched.dart deals each (L516): of the 20 GitHub
-# gives at once, the app's tests take what the others leave. Each job's
+# ruddr_server/tool/ci_touched.dart deals each (L516): of the 40 a pull
+# request takes at once, the app's tests take what the others leave. Each job's
 # commands are a script of tool/ci/, which runs on a machine of ours as it
 # does here. A run by hand takes every part.
 #

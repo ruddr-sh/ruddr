@@ -1,6 +1,6 @@
 # Flakes (L525): a hunt for flaky tests on GitHub's runners, started by
 # hand while no unit is being checked. Every part's tests run several times
-# over the 20 machines GitHub gives at once, each round with other files
+# over the 40 machines a check takes at once, each round with other files
 # beside each file; or the files given, as many times as asked. Its summary
 # is a table of the tests that failed at least once and passed at least
 # once, each with how often and its first failure. The deal and the table
