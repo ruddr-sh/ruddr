@@ -17,11 +17,10 @@ if ($env:GITHUB_ACTIONS -ne 'true') {
 }
 $env:WSL_UTF8 = '1'
 . (Join-Path $PSScriptRoot 'look.ps1')
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Security
+Add-Type -AssemblyName System.Security
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 Add-Type -TypeDefinition @'
 using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94")]
@@ -43,112 +42,10 @@ public static class ToastClick {
         .Activate(app, args, IntPtr.Zero, 0);
   }
 }
-
-// The runner's own mouse, keys and window in front.
-public static class Hand {
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] static extern void mouse_event(uint does, uint x, uint y, uint data, UIntPtr extra);
-  [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint does, UIntPtr extra);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-
-  public static void Click(int x, int y) {
-    SetCursorPos(x, y);
-    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-    mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-  }
-
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int what, out int value, int size);
-
-  // Each window that shows, Windows' own shell's among them, in their order:
-  // one that's cloaked (DWMWA_CLOAKED, 14) is up, but not on the screen.
-  public static List<IntPtr> ShownWindows() {
-    var shown = new List<IntPtr>();
-    var window = IntPtr.Zero;
-    while ((window = FindWindowEx(IntPtr.Zero, window, null, null)) != IntPtr.Zero) {
-      int cloaked;
-      DwmGetWindowAttribute(window, 14, out cloaked, 4);
-      if (IsWindowVisible(window) && cloaked == 0) shown.Add(window);
-    }
-    return shown;
-  }
-
-  // Win and N, which open the notification centre, and shut an open one.
-  public static void TurnCentre() {
-    keybd_event(0x5B, 0, 0, UIntPtr.Zero);
-    keybd_event(0x4E, 0, 0, UIntPtr.Zero);
-    keybd_event(0x4E, 0, 2, UIntPtr.Zero);
-    keybd_event(0x5B, 0, 2, UIntPtr.Zero);
-  }
-}
 '@
 
-$name = 'Ruddr.Test'
-$publisher = 'CN=Ruddr Test'
 $activator = 'fd395e00-15e8-4594-9056-e2142725eae1'
-$report = Join-Path $Out 'report.md'
 $maker = 'LEMON& SOFTWARE LTDA'
-$script:failed = 0
-# Whether each line that others rest on held, by the name they call it.
-$script:done = @{}
-
-function Note([string] $mark, [string] $line) {
-  Add-Content -Path $report -Value "- **${mark}** $line" -Encoding UTF8
-  Write-Host "${mark}: $line"
-}
-
-# Says whether $line holds, as $holds answers, and keeps it as $As for the
-# lines that rest on it. One that $Needs a line that didn't hold isn't tried:
-# it would fail by that line's cause, and tell nothing of its own.
-function Test-Held([string] $line, [scriptblock] $holds, [string] $As = '', [string] $Needs = '') {
-  if ($Needs -and -not $script:done[$Needs]) {
-    Note 'not shown' "$line What it rests on, above, didn't happen."
-    if ($As) { $script:done[$As] = $false }
-    return
-  }
-  $why = ''
-  try { $held = [bool](& $holds) } catch { $held = $false; $why = " ($_)" }
-  if ($As) { $script:done[$As] = $held }
-  if ($held) {
-    Note 'held' $line
-  } else {
-    $script:failed++
-    Note 'failed' "$line$why"
-  }
-}
-
-function Get-Ruddr { Get-Process -Name ruddr -ErrorAction SilentlyContinue }
-
-function Test-Window {
-  [bool](Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 })
-}
-
-function Open-Ruddr {
-  Hide-Windows
-  Start-Process "shell:AppsFolder\$aumid"
-  Wait-Until 90 { Test-Window }
-}
-
-function Close-Ruddr {
-  Get-Ruddr | Stop-Process -Force
-  Wait-Until 30 { -not (Get-Ruddr) } | Out-Null
-}
-
-# The app's window, as Windows' accessibility reads it out; none with none.
-function Get-AppWindow {
-  $app = Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-  if ($app) { [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle) }
-}
-
-# The windows on the screen that aren't the app's, as a notification's is.
-function Get-OtherWindows {
-  $ids = @(Get-Ruddr | ForEach-Object { $_.Id })
-  [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
-    [System.Windows.Automation.TreeScope]::Children,
-    [System.Windows.Automation.Condition]::TrueCondition) |
-    Where-Object { $ids -notcontains $_.Current.ProcessId }
-}
 
 # The windows of Windows' own shell that show, a notification's and their
 # centre's: by their handles, since neither the desktop's list of windows nor
@@ -160,77 +57,6 @@ function Get-ShellWindows {
       if ((Get-Process -Id $window.Current.ProcessId).ProcessName -eq 'ShellExperienceHost') { $window }
     } catch { continue }
   }
-}
-
-# What $window holds under $id, the name its program gives it, which no
-# language changes; none where it has none.
-function Find-ById($window, [string] $id) {
-  if ($null -eq $window) { return $null }
-  $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-    (New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)))
-}
-
-# What stands in $windows and has a place on the screen, each with its name.
-function Get-Shown($windows) {
-  foreach ($window in $windows) {
-    if ($null -eq $window) { continue }
-    try {
-      $all = $window.FindAll([System.Windows.Automation.TreeScope]::Subtree,
-        [System.Windows.Automation.Condition]::TrueCondition)
-    } catch { continue }
-    foreach ($each in $all) {
-      try {
-        $box = $each.Current.BoundingRectangle
-        if (-not $each.Current.Name -or $box.IsEmpty) { continue }
-        [pscustomobject] @{ Name = $each.Current.Name; Box = $box; Area = $box.Width * $box.Height; Element = $each }
-      } catch { continue }
-    }
-  }
-}
-
-# The smallest thing in $windows whose name holds $words; none where none
-# does.
-function Find-Shown($windows, [string] $words) {
-  $like = '*' + [System.Management.Automation.WildcardPattern]::Escape($words) + '*'
-  Get-Shown $windows | Where-Object { $_.Name -like $like } |
-    Sort-Object Area | Select-Object -First 1
-}
-
-# Clicks $found in its middle, as you do.
-function Invoke-Click($found) {
-  $box = $found.Box
-  [Hand]::Click([int] ($box.X + $box.Width / 2), [int] ($box.Y + $box.Height / 2))
-}
-
-# Writes what $windows say by name into shown.txt, for a line that found
-# nothing to click there.
-function Save-Shown([string] $moment, $windows) {
-  $names = @(Get-Shown $windows | ForEach-Object { $_.Name -replace '\s+', ' ' }) -join "`n"
-  Add-Content -Path (Join-Path $Out 'shown.txt') -Value "== $moment`n$names`n" -Encoding UTF8
-}
-
-function Test-Server {
-  try {
-    (Invoke-WebRequest 'http://localhost:8740/readyz' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200
-  } catch { $false }
-}
-
-# Waits $seconds at most until the server in WSL answers. The app starts a
-# WSL that stopped by itself, as while the packages were built (A459).
-function Wait-Server([int] $seconds) {
-  Wait-Until $seconds { Test-Server }
-}
-
-# Brings the app's window in front by a click on its title, in the empty part
-# before its buttons, as you do, and whether it is: Windows gives a program
-# that asks for the front only its button's flash in the taskbar.
-function Set-Front {
-  $app = Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-  if (-not $app) { return $false }
-  $box = (Get-AppWindow).Current.BoundingRectangle
-  [Hand]::Click([int] ($box.X + $box.Width * 0.7), [int] ($box.Y + 14))
-  return Wait-Until 5 { [Hand]::GetForegroundWindow() -eq $app.MainWindowHandle }
 }
 
 # Draws the page $page of Windows' Settings where it names Ruddr, and says
@@ -369,7 +195,7 @@ function Open-Listening([string] $as, [string] $says) {
 # own, as its ask's answer does.
 function Test-Firewall([string] $version) {
   Save-Firewall "$version installed"
-  $program = Join-Path (Get-AppxPackage -Name $name).InstallLocation 'ruddr.exe'
+  $program = Join-Path (Get-AppxPackage -Name $identity).InstallLocation 'ruddr.exe'
   Add-Firewall "$version's program" $program
   Test-Held "Windows' firewall lets $version answer on TCP 8744 alone, on Private networks and a workplace's." {
     $own = @(Get-SavedRules | Where-Object { $_.Program -eq $program })
@@ -476,12 +302,13 @@ function Get-Centre {
 # shown.txt and shut by the same keys, never left over the app's window.
 function Set-Centre([bool] $open) {
   if ([bool] (Get-Centre) -eq $open) { return $true }
-  [Hand]::TurnCentre()
+  # Windows' key and N, which open it, and shut an open one.
+  [Hand]::Press(0x5B, 0x4E)
   $so = Wait-Until 10 { [bool] (Get-Centre) -eq $open }
   if (-not $so -and $open) {
     Save-Screen 'centre-not-known'
     Save-Shown "The shell's windows, with no centre known among them" (Get-ShellWindows)
-    [Hand]::TurnCentre()
+    [Hand]::Press(0x5B, 0x4E)
   }
   Start-Sleep -Seconds 1
   return $so
@@ -548,29 +375,13 @@ function Send-Click {
 
 Set-Content -Path $report -Value "# The Windows package, on $([System.Environment]::OSVersion.VersionString)`n" -Encoding UTF8
 
-# A certificate of this run's, which signs the three and is trusted here.
-$certificate = New-SelfSignedCertificate -Type Custom -Subject $publisher `
-  -KeyUsage DigitalSignature -FriendlyName 'Ruddr look' `
-  -CertStoreLocation 'Cert:\CurrentUser\My' `
-  -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 $public = Join-Path $env:RUNNER_TEMP 'ruddr-look.cer'
-Export-Certificate -Cert $certificate -FilePath $public | Out-Null
-Import-Certificate -FilePath $public -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
-$signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' |
-  Select-Object -Last 1
-foreach ($package in $First, $Call, $Next) {
-  & $signtool.FullName sign /fd SHA256 /sha1 $certificate.Thumbprint $package
-  if ($LASTEXITCODE -ne 0) { throw "signtool failed on $package" }
-}
+Add-Signature @($First, $Call, $Next) $public
+Add-Trust $public
 
 # Installed, and started for the first time.
-Add-AppxPackage -Path $First
-$installed = Get-AppxPackage -Name $name
-$family = $installed.PackageFamilyName
-$aumid = "$family!Ruddr"
-$data = Join-Path $env:LOCALAPPDATA "Packages\$family"
+Install-Ruddr $First
 $real = Join-Path $env:LOCALAPPDATA 'ruddr'
-$kept = "$data\LocalState\ruddr"
 $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\RuddrSignIn"
 Test-Held '1.0.0 installs, and its window opens.' { Open-Ruddr }
 Test-Held "Its program says it's $maker's, as Windows names it where it asks about the app." {
@@ -720,7 +531,7 @@ Close-Ruddr
 # An update of the app itself, to 1.0.2.
 Add-AppxPackage -Path $Next
 Test-Held '1.0.2 installs over it, and its window opens.' {
-  (Get-AppxPackage -Name $name).Version -eq '1.0.2.0' -and (Open-Ruddr)
+  (Get-AppxPackage -Name $identity).Version -eq '1.0.2.0' -and (Open-Ruddr)
 }
 Start-Sleep -Seconds 5
 Test-Held 'It keeps your choice, the light theme.' {
@@ -743,10 +554,10 @@ if ($Distro) {
       Where-Object { $_.CommandLine -like '*--exec /bin/sleep *' }).Count -gt 0
   Note 'note' "As it's removed, the wsl.exe its start at sign-in holds WSL with still runs: $("$holds".ToLower())."
 }
-Get-AppxPackage -Name $name | Remove-AppxPackage
+Get-AppxPackage -Name $identity | Remove-AppxPackage
 Test-Held 'Removed, it leaves no app, no files and no startup task.' {
   $left = {
-    if (Get-AppxPackage -Name $name) { 'the app' }
+    if (Get-AppxPackage -Name $identity) { 'the app' }
     if (Test-Path $task) { 'its startup task' }
     if (Test-Path $data) {
       $data
@@ -763,6 +574,5 @@ Save-Firewall 'removed'
 if ($Distro) {
   Test-Held "The server's backups stay." -Needs 'backup' { [bool](Get-ChildItem "$real\backups") }
 }
-Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)"
-Remove-Item "Cert:\LocalMachine\TrustedPeople\$($certificate.Thumbprint)"
+Remove-Trust $public
 if ($script:failed -gt 0) { exit 1 }

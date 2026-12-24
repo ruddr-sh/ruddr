@@ -3,7 +3,6 @@
 # the folder the steps run from and the two people they run as.
 . (Join-Path $PSScriptRoot 'look.ps1')
 
-$report = Join-Path $Out 'report.md'
 $script:number = 0
 $started = Get-Date
 # The job ends at 60 minutes, its setup's among them, and what the look drew
@@ -262,25 +261,6 @@ function New-Person([string] $name, [string[]] $groups) {
   }
 }
 
-# What Windows asks before it gives a program an administrator's rights:
-# someone who is one, 5 for its usual prompt or 0 for none, given at once;
-# and someone who isn't, 0 to refuse. A prompt stands on the desktop, where
-# it can be drawn, never on Windows' own.
-$policies = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-function Set-Prompts([int] $administrator, [int] $plain) {
-  Set-ItemProperty $policies ConsentPromptBehaviorAdmin $administrator -Type DWord
-  Set-ItemProperty $policies ConsentPromptBehaviorUser $plain -Type DWord
-  Set-ItemProperty $policies PromptOnSecureDesktop 0 -Type DWord
-}
-
-# Ends the prompt that stands, unanswered. Windows lets no program's key
-# reach it, and it doesn't go by itself: a person's own No is in the third
-# sign-in of wsl_look.ps1.
-$end = {
-  Start-Sleep -Seconds 2
-  & cmd.exe /c 'taskkill /F /IM consent.exe >nul 2>&1'
-}
-
 # harbor has an administrator's account, as most people on their own PC, and
 # its programs run with no such rights until Windows asks; tide has none.
 $people = @{
@@ -307,16 +287,6 @@ function Get-Ask([string] $program, [string] $arguments) {
     '  $global:LASTEXITCODE = $why.NativeErrorCode'
     '}'
   ) -join "`r`n"
-}
-
-# Windows' own first page, its privacy settings, covers a new person's whole
-# screen, as it does the runner's on Windows 11: closed, and never shown.
-function Hide-PrivacyPage {
-  $first = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
-  New-Item $first -Force | Out-Null
-  Set-ItemProperty $first DisablePrivacyExperience 1 -Type DWord
-  Get-Process -Name WWAHost, UserOOBEBroker -ErrorAction SilentlyContinue | Stop-Process -Force
-  Start-Sleep -Seconds 3
 }
 
 # Signs $name in over Remote Desktop, from the runner to itself, which only

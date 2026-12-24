@@ -746,6 +746,18 @@ void main() {
       variant: windows,
     );
 
+    testWidgets('when Ubuntu is in, '
+        "then WSL has opened no window of its own over Ruddr's (A466).", (
+      tester,
+    ) async {
+      await openAndInstall(tester, pc);
+
+      pc.ubuntuIsIn();
+      await letItMove(tester);
+
+      expect(pc.windows, isEmpty);
+    }, variant: windows);
+
     testWidgets(
       "when Ruddr is closed while Ubuntu downloads, and opened again, "
       'then it says Installing WSL, and downloads nothing twice.',
