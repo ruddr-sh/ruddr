@@ -482,9 +482,10 @@ void main() {
       setUp(() => wsl = FakeWsl(defaultName: 'Ubuntu'));
 
       testWidgets(
-        'when the window opens, '
-        "then Ruddr's stop shows over a foot saying WSL isn't running beside Start the WSL.",
+        'when the window opens, and WSL refuses to start, The distribution is being updated., '
+        "then Ruddr's stop says WSL couldn't start, in its words, over a foot that holds no line of it (A459).",
         (tester) async {
+          wsl.failure = const WslFailed('The distribution is being updated.');
           await startFirst(
             tester,
             ServerNotUpYet(),
@@ -497,23 +498,25 @@ void main() {
           await letItMove(tester);
 
           expect(
-            (
-              first: firstMinutes.evaluate().length,
-              says: footSays(tester),
-              held: linesHeld(),
-            ),
-            (
-              first: 1,
-              says: "WSL isn't running · Start the WSL",
-              held: (narrow: 1, bar: 0),
-            ),
+            [firstSays(tester), footSays(tester), linesHeld()],
+            [
+              [
+                'Setting up Ruddr',
+                "WSL couldn't start: The distribution is being updated.",
+                'Try again',
+              ],
+              isNull,
+              (narrow: 0, bar: 0),
+            ],
           );
         },
         variant: TargetPlatformVariant.only(TargetPlatform.windows),
       );
 
-      testWidgets('when the window opens and Start the WSL is clicked, '
-          'then WSL is started in its default.', (tester) async {
+      testWidgets('when the window opens, '
+          'then WSL is started in its default, with no click (A459).', (
+        tester,
+      ) async {
         await startFirst(
           tester,
           ServerNotUpYet(),
@@ -524,8 +527,6 @@ void main() {
           ],
         );
         await letItMove(tester);
-
-        await clickOnStartFoot(tester, 'Start the WSL');
 
         expect(wsl.starts, [null]);
       }, variant: TargetPlatformVariant.only(TargetPlatform.windows));

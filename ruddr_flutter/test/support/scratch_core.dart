@@ -12,6 +12,34 @@ final class ScratchCore {
   /// Starts the core. `HC_BIN` names the `hc` to run; the default is the one
   /// on PATH.
   static Future<ScratchCore> start() async {
+    final core = await silent();
+    final ProcessResult started;
+    try {
+      started = await Process.run(
+        core._hc,
+        ['server', 'start'],
+        environment: core._environment,
+        includeParentEnvironment: false,
+      );
+    } catch (_) {
+      await core.stop();
+      rethrow;
+    }
+    core.pid = started.exitCode == 0 ? _json(started)['pid'] as int? : null;
+    if (core.pid == null || !File(core.socketPath).existsSync()) {
+      await core.stop();
+      throw StateError(
+        'the scratch core did not start: ${started.stdout}${started.stderr}',
+      );
+    }
+    return core;
+  }
+
+  /// Its folders and its session, with no core started (A459), as a
+  /// computer where hc never ran has: a server in its session
+  /// ([environment]) starts one itself, which [stop] stops as it does one
+  /// [start] started.
+  static Future<ScratchCore> silent() async {
     final hc = Platform.environment['HC_BIN'] ?? await _which('hc');
     final directory = await Directory.systemTemp.createTemp('hc.');
     final root = directory.path;
@@ -35,32 +63,7 @@ final class ScratchCore {
       await Directory('$root/$folder').create();
     }
     await Process.run('chmod', ['700', runtime.path]);
-
-    final ProcessResult started;
-    try {
-      started = await Process.run(
-        hc,
-        ['server', 'start'],
-        environment: environment,
-        includeParentEnvironment: false,
-      );
-    } catch (_) {
-      await _remove([directory, runtime]);
-      rethrow;
-    }
-    final core = ScratchCore._(
-      [directory, runtime],
-      environment,
-      hc,
-      started.exitCode == 0 ? _json(started)['pid'] as int? : null,
-    );
-    if (core.pid == null || !File(core.socketPath).existsSync()) {
-      await core.stop();
-      throw StateError(
-        'the scratch core did not start: ${started.stdout}${started.stderr}',
-      );
-    }
-    return core;
+    return ScratchCore._([directory, runtime], environment, hc, null);
   }
 
   static const _session = 's';
@@ -72,8 +75,16 @@ final class ScratchCore {
   final Map<String, String> _environment;
   final String _hc;
 
-  /// The core process this scratch core started.
+  /// The core process this scratch core started; none while none did.
   int? pid;
+
+  /// Its session as hc reads it, its home and its folders, for a server
+  /// that asks its socket as the service does, and starts its core there
+  /// when none answers (A459): its PATH left out.
+  Map<String, String> get environment => {
+    for (final MapEntry(:key, :value) in _environment.entries)
+      if (key != 'PATH') key: value,
+  };
 
   String get socketPath =>
       '${_environment['XDG_RUNTIME_DIR']}/herdr-core/$_session.sock';
@@ -101,9 +112,10 @@ final class ScratchCore {
     pid = (await hc(['server', 'status']))['pid'] as int;
   }
 
-  /// Stops this core and its programs, then removes its folders.
+  /// Stops this core and its programs, one a server started in its
+  /// session too, then removes its folders.
   Future<void> stop() async {
-    final pid = this.pid;
+    final pid = this.pid ?? await _startedElsewhere();
     if (pid != null) {
       await Process.run(
         _hc,
@@ -121,6 +133,17 @@ final class ScratchCore {
       }
     }
     await _remove(_directories);
+  }
+
+  /// The pid of the core a server started in its session; none while its
+  /// socket answers no status.
+  Future<int?> _startedElsewhere() async {
+    if (!File(socketPath).existsSync()) return null;
+    try {
+      return (await hc(['server', 'status']))['pid'] as int?;
+    } on StateError {
+      return null;
+    }
   }
 
   static Future<void> _remove(List<Directory> directories) async {

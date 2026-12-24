@@ -12,7 +12,9 @@ import 'package:ruddr_flutter/src/shell/new_chat.dart' show newChatProvider;
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectOverview;
 import 'package:ruddr_flutter/src/shell/roles_view.dart' show RolesTeamsView;
 import 'package:ruddr_flutter/src/shell/server_setup.dart' show SetupFailed;
-import 'package:ruddr_flutter/src/shell/startup.dart' show StartStep;
+import 'package:ruddr_flutter/src/shell/startup.dart'
+    show StartStep, serverFoundAtStartProvider;
+import 'package:ruddr_flutter/src/shell/wsl.dart' show WslFailed, wslProvider;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/app.dart' show composerField, railBringIn, tapPlus;
@@ -26,9 +28,10 @@ import '../support/motion.dart'
 import '../support/server_setup.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/templates.dart' show openRolesAndTeams;
-import '../support/wsl.dart' show footSays;
+import '../support/wsl.dart' show FakeWsl, footSays;
 import 'projects_rail_test.dart' show viewLink;
 import 'server_setup_flow_test.dart' show linuxCarrying;
+import 'startup_test.dart' show loseServer;
 
 // A first start goes one thing at a time, over a line of what's done and
 // what's next (A401; startup.md, *The first minutes*; design page 104): on
@@ -140,6 +143,136 @@ List<String> tilesPastTheView(WidgetTester tester, List<String> programs) {
 
 void main() {
   group(
+    "Given Windows' first start, no server found on its ports as it started, its WSL there and stopped, Ubuntu its default,",
+    () {
+      late FakeBackend backend;
+      late FakeWsl wsl;
+
+      setUp(() {
+        backend = notAnsweringYet();
+        wsl = FakeWsl(defaultName: 'Ubuntu');
+      });
+
+      testWidgets(
+        'when the window opens, and its server answers once WSL started, with hc here and every agent missing, '
+        'then WSL was started with no click, and it goes on to your agent (A459).',
+        (tester) async {
+          await startFirst(
+            tester,
+            backend,
+            overrides: [
+              wslProvider.overrideWithValue(wsl),
+              serverFoundAtStartProvider.overrideWithValue(false),
+            ],
+          );
+          await letItMove(tester);
+
+          await answerWith(
+            tester,
+            backend,
+            readingWith(missing: everyAgentMissing),
+          );
+          await letItMove(tester);
+
+          expect(
+            [wsl.starts, firstSays(tester)],
+            [
+              [null],
+              pickOnWindows,
+            ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when the window opens, and WSL refuses to start, The distribution is being updated., '
+        "then Ruddr's stop says WSL couldn't start, in its words, with Try again, and the foot says nothing of it (A459).",
+        (tester) async {
+          wsl.failure = const WslFailed('The distribution is being updated.');
+
+          await startFirst(
+            tester,
+            backend,
+            overrides: [
+              wslProvider.overrideWithValue(wsl),
+              serverFoundAtStartProvider.overrideWithValue(false),
+            ],
+          );
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), footSays(tester)],
+            [
+              [
+                'Setting up Ruddr',
+                "WSL couldn't start: The distribution is being updated.",
+                'Try again',
+              ],
+              isNull,
+            ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when the window opens, WSL refuses to start, The distribution is being updated., and Try again is clicked, '
+        'then WSL is asked to start again in its default (A459).',
+        (tester) async {
+          wsl.failure = const WslFailed('The distribution is being updated.');
+          await startFirst(
+            tester,
+            backend,
+            overrides: [
+              wslProvider.overrideWithValue(wsl),
+              serverFoundAtStartProvider.overrideWithValue(false),
+            ],
+          );
+          await letItMove(tester);
+
+          await tester.tap(firstButton('Try again'));
+          await letItMove(tester);
+
+          expect(wsl.starts, [null, null]);
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Windows' first start, no server found on its ports as it started, its WSL running Ubuntu, its default, "
+    'when its server answers with hc and every agent here, the first minutes over, then WSL is shut down and the server lost, '
+    'then the foot offers Start the WSL, WSL started by nothing but you (A459; round 1).',
+    (tester) async {
+      final backend = notAnsweringYet();
+      final wsl = FakeWsl(running: {'Ubuntu'}, defaultName: 'Ubuntu');
+      await startFirst(
+        tester,
+        backend,
+        overrides: [
+          wslProvider.overrideWithValue(wsl),
+          serverFoundAtStartProvider.overrideWithValue(false),
+        ],
+      );
+      await letItMove(tester);
+
+      await answerWith(tester, backend, readingWith());
+      await letItMove(tester);
+      wsl.runningNow.clear();
+      await loseServer(tester, backend);
+      await letItMove(tester);
+
+      expect(
+        [firstMinutes.evaluate().length, wsl.starts, footSays(tester)],
+        [0, isEmpty, "WSL isn't running · Start the WSL"],
+      );
+    },
+    variant: windows,
+  );
+
+  group(
     "Given Windows' first start, no build of Ruddr run here before, its server not answering yet,",
     () {
       late FakeBackend backend;
@@ -242,6 +375,67 @@ void main() {
 
         expect(firstSays(tester), ruddrOnWindows);
       }, variant: windows);
+
+      testWidgets(
+        "when the server answers adding hc, every agent missing, then hc here, its add still under way as it starts hc's core, its core not answering yet, "
+        "then it says Setting up Ruddr still, with no Try again (A459).",
+        (tester) async {
+          await startFirst(tester, backend);
+          await answerWith(
+            tester,
+            backend,
+            readingWith(
+              missing: [hcGap, ...everyAgentMissing],
+              adding: const MachineAdding('hc', attempt: 1),
+            ),
+          );
+          await letItMove(tester);
+
+          await answerWith(
+            tester,
+            backend,
+            readingWith(
+              missing: everyAgentMissing,
+              adding: const MachineAdding('hc', attempt: 1),
+              coreAnswers: false,
+            ),
+          );
+          await letItMove(tester);
+
+          expect(firstSays(tester), ruddrOnWindows);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        "when the server answers adding hc, every agent missing, then hc here and its core answering, its add still under way, "
+        "then it says Setting up Ruddr still, with no agent's tile to pick (A459).",
+        (tester) async {
+          await startFirst(tester, backend);
+          await answerWith(
+            tester,
+            backend,
+            readingWith(
+              missing: [hcGap, ...everyAgentMissing],
+              adding: const MachineAdding('hc', attempt: 1),
+            ),
+          );
+          await letItMove(tester);
+
+          await answerWith(
+            tester,
+            backend,
+            readingWith(
+              missing: everyAgentMissing,
+              adding: const MachineAdding('hc', attempt: 1),
+            ),
+          );
+          await letItMove(tester);
+
+          expect(firstSays(tester), ruddrOnWindows);
+        },
+        variant: windows,
+      );
 
       testWidgets('when the server answers, every agent missing, '
           "then the agents' words fade in as Ruddr's fade out.", (
@@ -666,6 +860,75 @@ void main() {
       );
 
       testWidgets(
+        "when Codex is clicked, its installer fails, and Try again is clicked, the server's reading not telling it under way yet, "
+        "then Codex's tile says Installing… in its name's place (A459).",
+        (tester) async {
+          await startFirst(tester, backend);
+          await answerWith(
+            tester,
+            backend,
+            readingWith(missing: everyAgentMissing),
+          );
+
+          await tester.tap(tileOf('Codex'));
+          await letItMove(tester);
+          backend.addEnded(failed: 'npm ERR! code ETIMEDOUT');
+          await letItMove(tester);
+          backend.addTold = Completer<void>().future;
+          await tester.tap(firstButton('Try again'));
+          await letItMove(tester);
+
+          expect(
+            [for (final program in programs) tileSays(tester, program)],
+            ['Claude Code', 'Installing…', 'Antigravity CLI', 'Grok Build'],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        "when Codex is clicked, its installer fails, Try again is clicked, and its second attempt fails in the same words, the server's reading never telling it under way, "
+        "then it says Codex couldn't be installed, in its installer's words, with Try again (A459).",
+        (tester) async {
+          await startFirst(tester, backend);
+          await answerWith(
+            tester,
+            backend,
+            readingWith(missing: everyAgentMissing),
+          );
+
+          await tester.tap(tileOf('Codex'));
+          await letItMove(tester);
+          backend.addEnded(failed: 'npm ERR! code ETIMEDOUT');
+          await letItMove(tester);
+          backend.addTold = Completer<void>().future;
+          await tester.tap(firstButton('Try again'));
+          await letItMove(tester);
+          await answerWith(
+            tester,
+            backend,
+            readingWith(
+              missing: everyAgentMissing,
+              adding: const MachineAdding(
+                'codex',
+                failed: 'npm ERR! code ETIMEDOUT',
+                attempt: 2,
+              ),
+            ),
+          );
+          await letItMove(tester);
+
+          expect(firstSays(tester), [
+            'Which agent do you use?',
+            "Codex couldn't be installed: npm ERR! code ETIMEDOUT",
+            ...programs,
+            'Try again',
+          ]);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
         "when the server refuses to add Codex, There's no room left in WSL., and Codex is clicked, "
         "then it says Codex couldn't be installed, in the server's words.",
         (tester) async {
@@ -944,6 +1207,66 @@ void main() {
 
         expect(backend.agentSignInCancels, 1);
       }, variant: windows);
+
+      testWidgets(
+        'when Sign in is clicked, then Cancel, then Sign in again while the server still ends the first, and it ends, '
+        "then your browser opens at Codex's page again, with Sign in, in your browser… and Cancel (A459).",
+        (tester) async {
+          final cancelEnds = Completer<void>();
+          backend.agentSignInCancelHeld = cancelEnds.future;
+          await startFirst(tester, backend, overrides: [links.override]);
+          await answerWith(tester, backend, codexSignedOut());
+
+          await tester.tap(firstButton('Sign in'));
+          await letItMove(tester);
+          await tester.tap(firstButton('Cancel'));
+          await letItMove(tester);
+          await tester.tap(firstButton('Sign in'));
+          await letItMove(tester);
+          cancelEnds.complete();
+          await letItMove(tester);
+
+          expect(
+            [links.opened.length, firstSays(tester)],
+            [
+              2,
+              [...signInToCodex.take(2), 'Sign in, in your browser…', 'Cancel'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Sign in is clicked, then Cancel, then Sign in again while the server still ends the first, and the server reads it ended before its Cancel answers, '
+        "then your browser opens at Codex's page again, with Sign in, in your browser… and Cancel (A459).",
+        (tester) async {
+          final cancelEnds = Completer<void>();
+          backend.agentSignInCancelHeld = cancelEnds.future;
+          await startFirst(tester, backend, overrides: [links.override]);
+          await answerWith(tester, backend, codexSignedOut());
+
+          await tester.tap(firstButton('Sign in'));
+          await letItMove(tester);
+          await tester.tap(firstButton('Cancel'));
+          await letItMove(tester);
+          await tester.tap(firstButton('Sign in'));
+          await letItMove(tester);
+          await answerWith(tester, backend, codexSignedOut());
+          await letItMove(tester);
+          cancelEnds.complete();
+          await letItMove(tester);
+
+          expect(
+            [links.opened.length, firstSays(tester)],
+            [
+              2,
+              [...signInToCodex.take(2), 'Sign in, in your browser…', 'Cancel'],
+            ],
+          );
+        },
+        variant: windows,
+      );
 
       testWidgets(
         "when the server refuses Codex's sign-in, Codex's login page didn't answer., and Sign in is clicked, "
@@ -1334,6 +1657,28 @@ void main() {
 
         expect(firstSays(tester), ruddrOnWindows);
       }, variant: windows);
+
+      testWidgets(
+        'when Try again is clicked, and hc goes in before a reading tells its add, the next reading telling hc here and no add, '
+        'then it goes on to your agent (A459; round 1).',
+        (tester) async {
+          await startFirst(tester, backend);
+          await answerWith(tester, backend, hcFailed());
+          backend.addTold = Completer<void>().future;
+
+          await tester.tap(firstButton('Try again'));
+          await letItMove(tester);
+          await answerWith(
+            tester,
+            backend,
+            readingWith(missing: everyAgentMissing),
+          );
+          await letItMove(tester);
+
+          expect(firstSays(tester), pickOnWindows);
+        },
+        variant: windows,
+      );
     },
   );
 

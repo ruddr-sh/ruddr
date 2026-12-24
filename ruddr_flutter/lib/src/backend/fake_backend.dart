@@ -10634,13 +10634,31 @@ class FakeBackend implements Backend {
   /// What fails each add as the server answers it; none while null.
   Object? addRefusal;
 
+  /// How many times each tool was asked to be added, by its name, as the
+  /// server counts each add's attempt (A459).
+  final _addAttempts = <String, int>{};
+
+  /// What the machine's reading of an add under way waits for, while it's
+  /// set, as the server answers an add as its installer starts and its
+  /// reading tells the rest after (A459).
+  Future<void>? addTold;
+
   /// Adds [what] as the server starts its installer (A401): the machine
-  /// reads it under way, until the test ends it ([addEnded]).
+  /// reads it under way, once [addTold] lets it, until the test ends it
+  /// ([addEnded]).
   @override
   Future<void> addToMachine(String what) async {
     added.add(what);
     if (addRefusal case final refusal?) throw refusal;
-    machine = _machine.copyWith(adding: MachineAdding(what));
+    final attempt = _addAttempts[what] = (_addAttempts[what] ?? 0) + 1;
+    void underWay() => machine = _machine.copyWith(
+      adding: MachineAdding(what, attempt: attempt),
+    );
+    if (addTold case final told?) {
+      unawaited(told.then((_) => underWay()));
+    } else {
+      underWay();
+    }
   }
 
   /// Ends the add under way as its installer does: [failed], in its words,
@@ -10651,7 +10669,11 @@ class FakeBackend implements Backend {
     if (adding == null) return;
     if (failed != null) {
       machine = _machine.copyWith(
-        adding: MachineAdding(adding.what, failed: failed),
+        adding: MachineAdding(
+          adding.what,
+          failed: failed,
+          attempt: adding.attempt,
+        ),
       );
       return;
     }
@@ -10689,13 +10711,25 @@ class FakeBackend implements Backend {
   static String agentSignInLinkOf(AgentKind agent) =>
       'https://sign-in.example/${agent.name}';
 
+  /// What each Cancel of an agent's sign-in waits for before it ends, as
+  /// the server's stops its terminal first, while it's set (A459).
+  Future<void>? agentSignInCancelHeld;
+
   /// Starts [agent]'s sign-in, waiting in your browser from now on, until
   /// the test signs it in ([agentSignedIn]) or it's cancelled: with its
   /// maker's page's address, or none when [agentSignInOpensItsPage].
+  /// Refused, as the server refuses it, while another waits, a Cancel's
+  /// end too.
   @override
   Future<String?> signInAgent(AgentKind agent, {String? way}) async {
     agentSignIns.add((agent, way));
     if (agentSignInRefusal case final refusal?) throw refusal;
+    if (_machine.signingIn case final waiting?) {
+      throw Refused(
+        "${described.of(waiting).program}'s sign-in waits in your browser: "
+        'cancel it first',
+      );
+    }
     machine = _machine.copyWith(signingIn: agent);
     return agentSignInOpensItsPage ? null : agentSignInLinkOf(agent);
   }
@@ -10703,6 +10737,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> cancelAgentSignIn() async {
     agentSignInCancels++;
+    if (agentSignInCancelHeld case final held?) await held;
     machine = _machine.copyWith(signingIn: null);
   }
 

@@ -69,8 +69,9 @@ final class RuddrSettingUp extends FirstStep {
   const RuddrSettingUp();
 }
 
-/// What of Ruddr's stop failed.
-enum RuddrFailure { server, hc, core }
+/// What of Ruddr's stop failed: WSL's start, as a first start makes it
+/// (A459), the server's set-up, hc's install, or its core's start.
+enum RuddrFailure { wsl, server, hc, core }
 
 /// Ruddr's stop failed at [what], in its own [words]: Try again.
 final class RuddrFailed extends FirstStep {
@@ -83,6 +84,7 @@ final class RuddrFailed extends FirstStep {
   /// some: hc's core that didn't answer in its time has none.
   String get sentence {
     final failed = switch (what) {
+      RuddrFailure.wsl => "WSL couldn't start",
       RuddrFailure.server => "Ruddr's server couldn't be installed",
       RuddrFailure.hc => "hc couldn't be installed",
       RuddrFailure.core => "hc's core couldn't start",
@@ -233,6 +235,17 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   var _cancelled = false;
   String? _refused;
 
+  /// The Cancel the server is still ending, its sign-in's terminal
+  /// stopping: a sign-in asked meanwhile is asked once it's ended, as the
+  /// server refuses another while one waits (A459).
+  Future<void>? _cancelling;
+
+  /// Whether the sign-in Cancel stopped may still read as waiting, until a
+  /// reading of the server's says none does, or the server answers the
+  /// sign-in asked after it: what the server says of it meanwhile is of
+  /// the one cancelled, never of the one asked since (A459).
+  var _cancelledReads = false;
+
   @override
   FirstMinutes? build() {
     // A phone pairs with a PC, which has had its own.
@@ -243,12 +256,27 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     final startup = ref.watch(startupProvider);
     final agents = ref.watch(agentsProvider).value;
     if (_over) return null;
-    // A failed add asked again stands no more until the server tells
-    // another add: one under way, or done.
+    // A failed add asked again stands no more once the server tells
+    // another add: one under way, done, or another attempt's failure, in
+    // the same words too (A459).
     if (_retried != null && machine?.adding != _retried) _retried = null;
     // What you asked to add is the server's to tell once its reading has
-    // it under way: an add a restart dropped leaves its tile free.
-    if (_adding != null && machine?.adding?.what == _adding) _adding = null;
+    // it, under way or failed, never while it still tells the failure
+    // before it (A459): an add a restart dropped leaves its tile free. One
+    // whose gap is gone, with no add of it told, ended, as one that went
+    // in before a reading told it (A459, round 1).
+    if (_adding case final what?
+        when machine != null &&
+            machine.adding?.what != what &&
+            !machine.missing.any((gap) => gap.what == what)) {
+      _adding = null;
+    }
+    if (machine?.adding case MachineAdding(
+      :final what,
+      :final failed,
+    ) when what == _adding && (failed == null || machine?.adding != _retried)) {
+      _adding = null;
+    }
     final shown = _shown(
       firstHere: known.firstHere,
       machine: machine,
@@ -260,6 +288,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       _showed = true;
     } else if (_settled(machine, chats, agents)) {
       _over = true;
+      ref.read(startupProvider.notifier).firstMinutesOver();
       // A server that tells no logins leaves the start as it was before.
       if (_showed && machine?.signedOut != null) scheduleMicrotask(_goOn);
     }
@@ -306,9 +335,11 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       for (final kind in kinds)
         if (machine.gapOf(kind) == null) kind,
     ];
-    // Ruddr's stop stands while hc is missing or the startup works at it,
-    // its core's start too, before an agent signed in passes the rest.
+    // Ruddr's stop stands while hc is missing, or goes in still, or the
+    // startup works at it, its core's start too, before an agent signed in
+    // passes the rest.
     if (machine.hcGap != null ||
+        _addsHc(machine) ||
         _ruddrAtWork(startup) ||
         machine.coreAnswers == false) {
       return ruddr();
@@ -321,7 +352,9 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     if (signingOn.isNotEmpty) {
       final kind = signingOn.contains(_picked) ? _picked! : signingOn.first;
       _signingInOn = kind;
-      if (machine.signingIn == kind) {
+      if (_cancelledReads) {
+        if (machine.signingIn != kind) _cancelledReads = false;
+      } else if (machine.signingIn == kind) {
         _sawWaiting = true;
       } else if (_sawWaiting) {
         // The server ended the sign-in it waited on, the agent still
@@ -374,20 +407,39 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// The agent its sign-in stop is on now.
   AgentKind? _signingInOn;
 
-  /// Whether the startup works at Ruddr's stop still: its server set up,
-  /// started, or its core started, or one of them failed.
+  /// Whether the startup works at Ruddr's stop still: WSL started, as a
+  /// first start does (A459), its server set up, started, or its core
+  /// started, or one of them failed.
   static bool _ruddrAtWork(Startup startup) => switch (startup) {
-    StartupOnItsWay(step: StartStep.setup || StartStep.server) => true,
+    StartupOnItsWay(
+      step: StartStep.wsl || StartStep.setup || StartStep.server,
+    ) =>
+      true,
     StartupOnItsWay(step: StartStep.core) => true,
+    StartupWslFailed() => true,
     StartupSetupFailed(update: false) => true,
     StartupCoreRefused() => true,
     _ => false,
   };
 
-  /// What of Ruddr's stop failed, and why: the server's set-up, in
-  /// install.sh's words, hc's install, in its installer's, or its core's
-  /// start, in the server's; none while nothing did.
+  /// Whether hc goes in still, as you asked or as the server reads it: an
+  /// add under way, its core's start too.
+  bool _addsHc(Machine machine) =>
+      _adding == MachineGap.hc ||
+      switch (machine.adding) {
+        MachineAdding(what: MachineGap.hc, failed: null) => true,
+        _ => false,
+      };
+
+  /// What of Ruddr's stop failed, and why: WSL's start, in its own words,
+  /// the server's set-up, in install.sh's, hc's install, in its
+  /// installer's, or its core's start, in the server's; none while nothing
+  /// did. What Ruddr adds by itself is named only once it fails, and its
+  /// button tries again (startup.md, *The first minutes*; A459).
   RuddrFailed? _ruddrFailed(Machine? machine, Startup startup) {
+    if (startup case StartupWslFailed(:final why)) {
+      return RuddrFailed(RuddrFailure.wsl, why);
+    }
     if (startup case StartupSetupFailed(:final why, update: false)) {
       return RuddrFailed(RuddrFailure.server, why);
     }
@@ -407,11 +459,12 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       return RuddrFailed(RuddrFailure.core, why);
     }
     // hc here, its core not answering once the startup stopped waiting on
-    // it.
+    // it, nor its add: one under way starts its core as it ends (A459).
     if (machine != null &&
         machine.hcGap == null &&
         machine.coreAnswers == false &&
-        startup is StartupIdle) {
+        startup is StartupIdle &&
+        !_addsHc(machine)) {
       return const RuddrFailed(RuddrFailure.core);
     }
     return null;
@@ -426,10 +479,12 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     unawaited(_add(gap.what));
   }
 
-  /// Tries again what failed: Ruddr's server's set-up, hc's install or its
-  /// core's start, or the agent's install.
+  /// Tries again what failed: WSL's start, Ruddr's server's set-up, hc's
+  /// install or its core's start, or the agent's install.
   void tryAgain() {
     switch (state?.step) {
+      case RuddrFailed(what: RuddrFailure.wsl):
+        ref.read(startupProvider.notifier).startWsl();
       case RuddrFailed(what: RuddrFailure.server):
         ref.read(startupProvider.notifier).setUp();
       case RuddrFailed(what: RuddrFailure.hc):
@@ -461,9 +516,10 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
 
   /// Signs the agent its stop is on in, with the kind of account you chose,
   /// [way], for one that takes more than one: the server starts its own
-  /// sign-in, and your browser opens at its maker's page, unless the agent
-  /// opened it itself, or Cancel was pressed before the server answered. A
-  /// press while one is asked asks nothing more.
+  /// sign-in, once a Cancel before it has ended, and your browser opens at
+  /// its maker's page, unless the agent opened it itself, or Cancel was
+  /// pressed before the server answered. A press while one is asked asks
+  /// nothing more.
   Future<void> signIn({String? way}) async {
     if (_asking != null) return;
     final kind = _signingInOn;
@@ -475,8 +531,14 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     ref.invalidateSelf();
     final open = ref.read(launchLinkProvider);
     try {
+      await _cancelling;
+      if (!ref.mounted || !identical(_asking, asking)) return;
       final link = await ref.read(backendProvider).signInAgent(kind, way: way);
-      if (!ref.mounted || !identical(_asking, asking) || link == null) return;
+      if (!ref.mounted || !identical(_asking, asking)) return;
+      // From the server's answer, what it says waits is this one.
+      _cancelledReads = false;
+      _sawWaiting = ref.read(machineProvider).value?.signingIn == kind;
+      if (link == null) return;
       await open(Uri.parse(link), mode: LaunchMode.externalApplication);
     } on Object catch (error) {
       if (!ref.mounted || !identical(_asking, asking)) return;
@@ -491,12 +553,18 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   Future<void> cancelSignIn() async {
     _asking = null;
     _cancelled = true;
+    _cancelledReads = true;
     ref.invalidateSelf();
-    try {
-      await ref.read(backendProvider).cancelAgentSignIn();
-    } on Object {
-      // The server out of reach, which the bar's foot says.
-    }
+    final backend = ref.read(backendProvider);
+    final cancelling = _cancelling = () async {
+      try {
+        await backend.cancelAgentSignIn();
+      } on Object {
+        // The server out of reach, which the bar's foot says.
+      }
+    }();
+    await cancelling;
+    if (identical(_cancelling, cancelling)) _cancelling = null;
   }
 
   /// Goes on from the view, once done: to your running agents, which Bring

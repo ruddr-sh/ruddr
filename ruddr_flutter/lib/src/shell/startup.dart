@@ -163,6 +163,17 @@ class StartupState extends Notifier<Startup> {
   /// stops it, starts it, or puts the old one back.
   var _installing = false;
 
+  /// Whether the first minutes stand (startup.md, *The first minutes*):
+  /// from a start where no build of Ruddr ran before, until they say
+  /// they're over ([firstMinutesOver]). While they do, WSL off is started as
+  /// part of setting the server up (A459). They read the way back, so they
+  /// tell it, as it can't read them.
+  var _firstMinutes = false;
+
+  /// The first minutes are over: from now on, a WSL off, as one you shut
+  /// down yourself, is offered Start the WSL.
+  void firstMinutesOver() => _firstMinutes = false;
+
   /// The distro the server named in a reading of its machine since the
   /// window started, which an update from Windows installs into (S282).
   String? _serverDistro;
@@ -189,6 +200,7 @@ class StartupState extends Notifier<Startup> {
       (_, _) => _compareBuilds(),
     );
     ref.listen(appPairingProvider, (_, _) => _compareBuilds());
+    _firstMinutes = ref.read(changesAtStartProvider).firstHere;
     _answers =
         !ref.read(serverReachProvider).lost &&
         ref.read(serverFoundAtStartProvider);
@@ -466,7 +478,11 @@ class StartupState extends Notifier<Startup> {
 
   /// WSL is off when the distro its server last named, else its default,
   /// isn't among those running. One that can't be read leaves today's
-  /// words.
+  /// words. While the first minutes stand, WSL off, as it stops by itself
+  /// once idle, is started as part of setting the server up, which they
+  /// add by themselves (startup.md, *The first minutes*; A459); once they're
+  /// over, on that run too, a WSL off, as one you shut down yourself, is
+  /// offered Start the WSL.
   Future<void> _ask(int course) async {
     final wsl = ref.read(wslProvider)!;
     var off = false;
@@ -481,6 +497,9 @@ class StartupState extends Notifier<Startup> {
     if (!ref.mounted || course != _course) return;
     if (!off && !_answers && _setsUp()) {
       return _setUpIfNone(course, otherwise: _idle);
+    }
+    if (off && _firstMinutes) {
+      return _startWsl(wsl, _step(StartStep.wsl, endsItself: true));
     }
     state = off ? const StartupWslOff() : const StartupIdle();
   }
@@ -746,9 +765,14 @@ class StartLine extends Notifier<FootLine?> {
     final saidThere =
         firstAtRuddr &&
         switch (line) {
-          FootOnItsWay(step: StartStep.setup || StartStep.server) => true,
+          FootOnItsWay(
+            step: StartStep.wsl || StartStep.setup || StartStep.server,
+          ) =>
+            true,
           FootOnItsWay(step: StartStep.core) => true,
-          FootSetupFailed(update: false) || FootCoreMissing() => true,
+          FootWslFailed() ||
+          FootSetupFailed(update: false) ||
+          FootCoreMissing() => true,
           _ => false,
         };
     final said = saidThere ? null : line;
