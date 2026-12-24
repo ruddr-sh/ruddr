@@ -704,7 +704,7 @@ void main() {
           backend,
           overrides: builds(backend, app: 1300, server: 1300),
         );
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await openGitHubThread(tester);
       }
 
@@ -793,7 +793,7 @@ void main() {
 
       Future<void> show(WidgetTester tester) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await openGitHubThread(tester);
       }
 
@@ -848,7 +848,7 @@ void main() {
             backend,
             overrides: builds(backend, app: 1300, server: 1300),
           );
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await askDraftWith(tester, 'Say it keeps nothing');
@@ -867,7 +867,7 @@ void main() {
             backend,
             overrides: builds(backend, app: 1300, server: 1300),
           );
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await askDraftWith(tester, 'Say it keeps nothing');
@@ -900,7 +900,7 @@ void main() {
         backend,
         overrides: builds(backend, app: 1300, server: 1300),
       );
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
       await askDraftWith(tester, 'Say it keeps nothing');
@@ -937,7 +937,7 @@ void main() {
       final backend = PullReview.backend(thread: [yourGitHubNote])
         ..pageRefusals[ReviewPage.id] = 'the review moved on';
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
       await askDraftWith(tester, 'Say it keeps nothing');
@@ -2363,7 +2363,7 @@ void main() {
           backend,
           overrides: builds(backend, app: 1300, server: 1300),
         );
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await openGitHubThread(tester);
       }
 
@@ -2465,7 +2465,7 @@ void main() {
         backend,
         overrides: builds(backend, app: 1300, server: 1300),
       );
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
       await sendInGitHubCard(tester, 'It keeps nothing.');
@@ -2496,7 +2496,7 @@ void main() {
         backend,
         overrides: builds(backend, app: 1300, server: 1290),
       );
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
       await sendInGitHubCard(tester, 'It keeps nothing.');

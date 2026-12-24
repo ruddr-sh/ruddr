@@ -1,4 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/material.dart' show Divider;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -119,6 +121,27 @@ Finder get askSheet => find.byType(AskAgentSheet);
 /// What [finder] finds in Ask an agent's sheet.
 Finder inAskSheet(Finder finder) =>
     find.descendant(of: askSheet, matching: finder);
+
+/// How many lines run across Ask an agent's sheet under [words] in it.
+int sheetLinesUnder(WidgetTester tester, String words) {
+  final foot = tester.getRect(inAskSheet(find.text(words))).bottom;
+  return inAskSheet(find.byType(Divider))
+      .evaluate()
+      .map((line) => tester.getRect(find.byWidget(line.widget)))
+      .where((line) => line.top >= foot)
+      .length;
+}
+
+/// Whether [words] in Ask an agent's sheet read whole, on as many lines as
+/// they take, none of them cut.
+bool readsWhole(WidgetTester tester, String words) => !tester
+    .renderObject<RenderParagraph>(
+      find.descendant(
+        of: inAskSheet(find.text(words)),
+        matching: find.byType(RichText),
+      ),
+    )
+    .didExceedMaxLines;
 
 /// The lane's scroll, by how far down it stands.
 double laneScrolled(WidgetTester tester) => tester

@@ -125,6 +125,7 @@ final class JobCheckout {
       '../tool/ci/app.sh',
       '../tool/ci/client.sh',
       '../tool/ci/server.sh',
+      '../tool/ci/hc.sh',
       '../tool/ci/units.sh',
       '../tool/ci/fetch.sh',
       '../tool/ci/flakes.sh',

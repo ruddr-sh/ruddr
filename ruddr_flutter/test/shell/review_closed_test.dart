@@ -349,7 +349,7 @@ void main() {
         symbols: const [ReviewPage.pickSymbol],
       );
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await clickWord(
         tester,
         reviewCode,

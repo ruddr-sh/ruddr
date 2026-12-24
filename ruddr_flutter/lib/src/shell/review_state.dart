@@ -1442,9 +1442,11 @@ class ReviewListPlaces {
 }
 
 /// What review [review]'s code shows from [place]: what you picked, else,
-/// [whole] as given the window, the first unit of a team's on its Units
+/// [whole] as on the desktop, a PR's Conversation, where you start on
+/// someone's PR (github-prs/p3 A), the first unit of a team's on its Units
 /// (S131), else the first file of the list, as its groups order them; null
-/// for nothing, docked with nothing picked. Generated code never opens by
+/// for nothing, as on the phone, whose list comes first, Conversation its
+/// first row on a PR's (design page 116). Generated code never opens by
 /// itself (S160): a unit of it alone, or its file, is passed by, and a
 /// review of nothing else opens on its list. One closed shows no code,
 /// whatever was picked before it closed: its threads stand in the code's
@@ -1453,6 +1455,7 @@ ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
   if (review.closed != null) return null;
   if (place.shows case final shows?) return shows;
   if (!whole) return null;
+  if (review.ofPull) return const ReviewConversationShows();
   if (place.keyedIn(review) == ReviewKey.units) {
     if (unitsInListOrder(
           review,

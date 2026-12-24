@@ -77,8 +77,9 @@ Future<NightCheckout> nightCheckout({
 }
 
 /// A stand-in dart (mechanics only): `pub` passes; `run`, as test_batches
-/// is run, prints one batch, or with `--here`, as the files line lists the
-/// files, runs this package's own tool/test_batches.dart, the real one,
+/// is run, prints one batch, then [leftOut], or with `--here`, as the files
+/// line lists the files, or `--tagged`, as nightly.sh finds those tagged
+/// suite, runs this package's own tool/test_batches.dart, the real one,
 /// compiled once ([compileNightTools]), there, as it runs its
 /// tool/github_night.dart; `test` runs [cases], a case statement's
 /// branches on its words, and exits 71 on any other. `passed` writes each
@@ -88,7 +89,7 @@ Future<NightCheckout> nightCheckout({
 /// with its one test's result after a colon, as `test/a_test.dart:success`,
 /// writes them into that report as a batch's groups, by their paths, as
 /// dart test writes tool/test_batches.dart's batch.
-String standInDart(String cases) =>
+String standInDart(String cases, {List<String> leftOut = const []}) =>
     '''#!/bin/bash
 batched() {
   local out= id=2 held file
@@ -136,10 +137,10 @@ case "\$1" in
   run)
     tool=\$2
     case "\$*" in
-      *tool/github_night.dart* | *--here*)
+      *tool/github_night.dart* | *--here* | *--tagged*)
         shift 2
         exec ${shellWord(Platform.resolvedExecutable)} ${shellWord('--packages=${Directory.current.path}/.dart_tool/package_config.json')} ${shellWord(_tools)}/"\$(basename "\$tool" .dart).dill" "\$@" ;;
-      *) echo .dart_tool/test_batches/batch_000_test.dart ;;
+      *) printf '%s\\n' .dart_tool/test_batches/batch_000_test.dart ${leftOut.join(' ')} ;;
     esac
     exit 0 ;;
   test)

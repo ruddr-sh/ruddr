@@ -91,6 +91,9 @@ void main() {
                 'RUDDR_HOOKS': hooks,
                 // Its own, for the agents' CLI (§20).
                 'RUDDR_TOKEN': matches(RegExp(r'^[A-Za-z0-9_-]{43}$')),
+                // Claude's suggestion of your next message, which Ruddr
+                // never shows, off (S680).
+                'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION': 'false',
               },
               'labels': {
                 'app': 'ruddr',

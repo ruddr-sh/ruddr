@@ -87,6 +87,10 @@ final class LaunchRecipe {
   /// login, as before. [acrossLogins] says its session may have been made
   /// on another of its agent's subscriptions (LaunchAsked.acrossLogins).
   ///
+  /// What the agent would draw in its terminal that Ruddr never shows is
+  /// off, as your own settings in [mainHome], its agent's home, leave it
+  /// (S680; AgentProgram.unshownOffIn).
+  ///
   /// Throws [ArgumentError] for an unknown kind, or a [credential] for a
   /// kind that takes none ([takesCredential]).
   ///
@@ -176,6 +180,7 @@ final class LaunchRecipe {
         if (agent.textWay != TextWay.piped)
           TextWay.variable: agent.textWay.name,
         ...agent.launchEnv(leftOut),
+        ...agent.unshownOffIn(mainHome),
         ...LoginShell.keptEnvironment(login),
       },
       labels: {
@@ -350,8 +355,12 @@ final class LaunchRecipe {
   /// 42 how Codex gives a call its text (S609), its launch's variable
   /// [TextWay.variable], which the CLI's help and refusals read, which
   /// changes Codex's launch alone: the CLI's skill holds Codex's lines no
-  /// more, which a running Claude loads as it idles.
-  static const version = 42;
+  /// more, which a running Claude loads as it idles; 43 Claude's
+  /// suggestion of your next message turned off unless you chose it
+  /// (S680; AgentProgram.unshownOffIn), which changes neither kind's
+  /// latest, as 41's: a running Claude takes it at its next launch, a
+  /// resume or a switch, and none is relaunched for it.
+  static const version = 43;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

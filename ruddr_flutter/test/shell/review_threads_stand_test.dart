@@ -876,7 +876,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
 
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           final card = inReviewCode(find.byType(GitHubThreadCard));
           expect(
@@ -1055,7 +1055,7 @@ void main() {
         "then none of its thread is read, the draft above what its card shows, under tvaldez's comment (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           final card = inReviewCode(find.byType(GitHubThreadCard));
 
           await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
@@ -1088,7 +1088,7 @@ void main() {
         'then its thread is read (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           final card = inReviewCode(find.byType(GitHubThreadCard));
           await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
           agentDrafts(
@@ -1109,7 +1109,7 @@ void main() {
         'then its thread is read (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           final card = inReviewCode(find.byType(GitHubThreadCard));
           await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
           agentDrafts(
@@ -1149,7 +1149,7 @@ void main() {
         "then its card shows your note, its agent's reply, then that you asked for a draft.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await tester.tap(inCard(card42, find.byType(EditableText)));
           await letFootOpen(tester);

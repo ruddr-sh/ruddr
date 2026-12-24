@@ -377,7 +377,9 @@ core.
 `dart test -P hc` also runs the tests tagged `hc`, which start a scratch hc core
 of their own (the package's `ScratchCore`, `package:hc_client/testing.dart`):
 their own `HC_SESSION` and XDG folders, a clean environment, and `hc server
-stop` at the end. `HC_BIN` names the `hc` to use. They never touch yours.
+stop` at the end. `HC_BIN` names the `hc` to use. They never touch yours. On
+GitHub, each change to the server runs them, on the version `config/hc.txt`
+names (`tool/ci/hc.sh`).
 
 ## hc
 

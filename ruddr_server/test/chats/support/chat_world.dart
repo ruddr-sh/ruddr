@@ -717,6 +717,15 @@ List<List<String>> runsIn(FakeHcCore core, int chatId) => [
       (params['argv']! as List).cast<String>(),
 ];
 
+/// The `terminal.run` calls hc was asked for [chatId]'s chat, their
+/// environments, in order.
+List<Map<String, String>> runEnvsIn(FakeHcCore core, int chatId) => [
+  for (final (method, params) in core.calls)
+    if (method == 'terminal.run' &&
+        (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+      ((params['env'] as Map?) ?? const {}).cast<String, String>(),
+];
+
 /// A scratch folder for a world's chats' folders of rules (S337), gone
 /// after its test or group.
 Future<String> scratchRules() async {

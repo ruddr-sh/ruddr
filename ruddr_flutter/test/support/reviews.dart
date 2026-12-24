@@ -96,6 +96,15 @@ Future<void> openReviewDocked(WidgetTester tester) =>
 Future<void> openReviewExpanded(WidgetTester tester) =>
     openPageExpanded(tester, id: ReviewPage.id);
 
+/// Opens the review given the window, then the file [name] in its list, as
+/// a PR's opens on its Conversation (github-prs/p3 A), and waits out what
+/// that moves.
+Future<void> openReviewOnFile(WidgetTester tester, String name) async {
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text(name)).first);
+  await letPageSettle(tester);
+}
+
 /// The review's pane.
 Finder get theReview => find.byType(ReviewPane);
 
