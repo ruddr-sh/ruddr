@@ -13,6 +13,7 @@ import '../starts/starts.dart';
 import 'job_flakes.dart';
 import 'land_runner.dart';
 import 'part_paths.dart' show changedArguments, changedIn;
+import 'patch_apply.dart' show PatchConflict, squashedTree;
 import 'land_steps.dart' show landRunsVariable, landStartVariable;
 import 'remote_checks.dart';
 import 'team_settings.dart' show LandHost, guardSettingsOf;
@@ -351,6 +352,49 @@ final class Landing {
       );
     }
     return commit;
+  }
+
+  /// [tree] with [paths] as [tip] holds them, gone where it has none
+  /// (S670): in [worktree]'s index and files too, whose other changes stay.
+  /// Returns that tree.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> asOnTip(
+    String worktree,
+    String tree,
+    String tip,
+    List<String> paths,
+  ) async {
+    if (paths.isEmpty) return tree;
+    Future<void> run(List<String> args, [String? index]) async {
+      final ran = await _git(worktree, args, {'GIT_INDEX_FILE': ?index});
+      if (ran.exitCode != 0) throw LandException(_words(ran));
+    }
+
+    List<String> restore(List<String> where) => [
+      '--literal-pathspecs',
+      'restore',
+      '--source=$tip',
+      ...where,
+      '--',
+      ...paths,
+    ];
+    await run(restore(['--staged', '--worktree']));
+    final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
+    try {
+      final index = '${scratch.path}/index';
+      await run(['read-tree', tree], index);
+      await run(restore(['--staged']), index);
+      final written = await _git(
+        worktree,
+        ['write-tree'],
+        {'GIT_INDEX_FILE': index},
+      );
+      if (written.exitCode != 0) throw LandException(_words(written));
+      return '${written.stdout}'.trim();
+    } finally {
+      await scratch.delete(recursive: true);
+    }
   }
 
   /// The commit [worktree]'s HEAD is at.
@@ -854,6 +898,23 @@ final class Landing {
     return tree.exitCode == 0 ? '${tree.stdout}'.trim() : null;
   }
 
+  /// The tree [head] squashed onto [onto], commits of [cwd]'s repository,
+  /// leaves, as GitHub squashes a pull request (S670; [squashedTree]); null
+  /// when they conflict, as it refuses to merge.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String?> squashedOn(String cwd, String onto, String head) async {
+    try {
+      return await squashedTree(
+        (args, {index}) => _git(cwd, args),
+        onto,
+        head,
+      );
+    } on PatchConflict catch (error) {
+      throw LandException(error.message);
+    }
+  }
+
   /// The tree [worktree]'s index would commit (S425).
   ///
   /// Throws [LandException] with git's words.
@@ -1143,6 +1204,15 @@ final class Landing {
   /// Throws [LandException] with gh's words.
   Future<void> rerunFailed(String cwd, String run) async {
     final asked = await _gh(cwd, ['run', 'rerun', run, '--failed']);
+    if (asked.exitCode != 0) throw LandException(_words(asked));
+  }
+
+  /// Has GitHub cancel run [run] of [cwd]'s repository (S670), as its pull
+  /// request is made again on another commit.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> cancelRun(String cwd, String run) async {
+    final asked = await _gh(cwd, ['run', 'cancel', run]);
     if (asked.exitCode != 0) throw LandException(_words(asked));
   }
 

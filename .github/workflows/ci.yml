@@ -9,23 +9,25 @@
 # commands are a script of tool/ci/, which runs on a machine of ours as it
 # does here. A run by hand takes every part.
 #
-# Each part's tests run through tool/ci/tests.sh (S619): those that fail
-# run once more in their company before their job says so, never a test
-# file the pull request changes, which it reads from the merge commit's
-# first parent (fetch-depth: 2). What failed once goes in the job's summary
-# and in its artifact, flakes-<part>-<shard>, which the land that waits on
-# the run reads. The steps that only use an action, the checkout, the setup
-# and that upload, have no name of their own: a job that failed in one of
-# them has said nothing of the pull request, and the land runs it once more,
-# telling it by the name GitHub gives such a step.
+# Each part's tests run through tool/ci/tests.sh (S619): those that fail run
+# once more in their company before their job says so, never a test file the
+# pull request changes, which it reads from the merge commit's parents and
+# theirs (fetch-depth: 3). What failed once goes in the job's summary and in
+# its artifact, flakes-<part>-<shard>, which the land that waits on the run
+# reads. The steps that only use an action, the checkout, the setup and that
+# upload, have no name of their own: a job that failed in one of them has said
+# nothing of the pull request, and the land runs it once more, telling it by
+# the name GitHub gives such a step.
 name: Checks
 
 on:
   pull_request:
   workflow_dispatch:
 
+# The checks are read for a head made again as it passed (tool/ci/parts.sh).
 permissions:
   contents: read
+  checks: read
 
 # Bash with -e and pipefail, as GitHub runs a step whose shell is named:
 # a command that fails in a pipe fails its step.
@@ -60,11 +62,12 @@ jobs:
       app_jobs: ${{ steps.parts.outputs.app_jobs }}
       app_shards: ${{ steps.parts.outputs.app_shards }}
     steps:
-      # A pull request's merge commit and its first parent, the tip of the
-      # branch it merges into.
+      # A pull request's merge commit; its parents, the tip of the branch it
+      # merges into and its head; and theirs, what its head's last commit
+      # stands on (tool/ci/tests.sh --change).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: ./.github/actions/setup
         with:
           packages: ruddr_client ruddr_server tool
@@ -74,9 +77,11 @@ jobs:
       # matrix, then empty, is read.
       - name: The parts it touches
         id: parts
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            parts=$(tool/ci/parts.sh HEAD^1 HEAD)
+            parts=$(tool/ci/parts.sh --pull)
           else
             parts=$(tool/ci/parts.sh --all)
           fi
@@ -116,7 +121,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: ./.github/actions/setup
         with:
           # Chromium's page check comes in app.sh, for a job whose files
@@ -147,7 +152,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: ./.github/actions/setup
         with:
           needs: hc grok shells chromium page
@@ -212,7 +217,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: ./.github/actions/setup
         with:
           needs: shells user
