@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import '../../../tool/test/support/changelog_tool.dart';
 import 'scratch_files.dart';
 
 /// Makes [checkout] one whose changelog's newest release is [version], with
@@ -20,7 +21,7 @@ Future<void> cutRelease(
       '## 0.1.0\n\n'
       '- feat: Opens harbor. <!-- 20261111080000-L79.md -->\n';
   await writeFiles(checkout, {
-    'tool/changelog.dart': await File('../tool/changelog.dart').readAsString(),
+    ...await changelogTool(),
     'changelog.d/README.md': '# Changelog.d\n',
     'CHANGELOG.md': '# Changelog\n\n$installed',
   });
