@@ -1039,6 +1039,157 @@ void main() {
         );
       },
     );
+    test(
+      "when a reading comes from a server that adds what's missing, hc and Antigravity's agy among it, "
+      'then each gap names the agent whose command it is, and hc none.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              missing: [
+                wire.MachineGap(
+                  what: 'hc',
+                  words: "There's no hc on your login shell's PATH.",
+                ),
+                wire.MachineGap(
+                  what: 'agy',
+                  words: "There's no agy on your login shell's PATH.",
+                  agent: wire.AgentKind.antigravity,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final gap in machines.said.single.missing)
+              (gap.what, gap.agent),
+          ],
+          [('hc', null), ('agy', const AgentKind('antigravity'))],
+        );
+      },
+    );
+
+    test(
+      "when a reading comes saying Codex's second try failed, curl: (6) Could not resolve host: chatgpt.com, "
+      "then the machine is adding codex, its second try, failed in its installer's words.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              adding: wire.MachineAdding(
+                what: 'codex',
+                failed: 'curl: (6) Could not resolve host: chatgpt.com',
+                attempt: 2,
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          machines.said.single.adding,
+          const MachineAdding(
+            'codex',
+            failed: 'curl: (6) Could not resolve host: chatgpt.com',
+            attempt: 2,
+          ),
+        );
+      },
+    );
+
+    test(
+      "when a reading comes with Claude and Grok Build signed out, Grok Build's sign-in waiting in your browser, "
+      'then the machine names both signed out, and Grok Build signing in.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              signedOut: [wire.AgentKind.claude, wire.AgentKind.grok],
+              signingIn: wire.AgentKind.grok,
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          [machine.signedOut, machine.signingIn],
+          [
+            [AgentKind.claude, const AgentKind('grok')],
+            const AgentKind('grok'),
+          ],
+        );
+      },
+    );
+
+    test(
+      "when a reading comes with Grok Build's two kinds of account, a Cursor account and a Grok account, "
+      'then Grok Build signs in with both, in its order.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              signedOut: [wire.AgentKind.grok],
+              signInWays: [
+                wire.AgentSignInWay(
+                  agent: wire.AgentKind.grok,
+                  id: 'cursor',
+                  name: 'Cursor account',
+                ),
+                wire.AgentSignInWay(
+                  agent: wire.AgentKind.grok,
+                  id: 'grok',
+                  name: 'Grok account',
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(machines.said.single.waysOf(const AgentKind('grok')), const [
+          AgentSignInWay(
+            agent: AgentKind('grok'),
+            id: 'cursor',
+            name: 'Cursor account',
+          ),
+          AgentSignInWay(
+            agent: AgentKind('grok'),
+            id: 'grok',
+            name: 'Grok account',
+          ),
+        ]);
+      },
+    );
+
+    test(
+      "when a reading comes from a server before S580, Codex's command missing, "
+      "then it tells no agents' logins, nothing being added, no kinds of account, and no agent for the gap.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              missing: [
+                wire.MachineGap(
+                  what: 'codex',
+                  words: "There's no codex on your login shell's PATH.",
+                ),
+              ],
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          [
+            machine.signedOut,
+            machine.adding,
+            machine.signInWays,
+            machine.missing.single.agent,
+          ],
+          [null, null, isEmpty, null],
+        );
+      },
+    );
   });
 
   group("Given the disk's stream,", () {
@@ -1301,6 +1452,95 @@ void main() {
       }, 'no systemd user manager answers');
     },
   );
+
+  test('Given the machine, '
+      'when the app adds codex, '
+      'then the server is asked to add codex.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).addToMachine('codex');
+
+    expect(api.calls, [
+      ['addToMachine', 'codex'],
+    ]);
+  });
+
+  test('Given a server that refuses to add Codex, Codex being here already, '
+      'when the app adds codex, '
+      "then it fails as the server's refusal, in its words.", () async {
+    final api = FakeApi()
+      ..addFailure = wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 'Codex is on this machine already',
+      );
+
+    final failure = await backendOver(api)
+        .addToMachine('codex')
+        .then<Object?>((_) => null, onError: (Object error) => error);
+
+    expect(switch (failure) {
+      Refused(:final reason) => reason,
+      _ => failure,
+    }, 'Codex is on this machine already');
+  });
+
+  test(
+    "Given a server whose Grok Build's sign-in gives its page, https://accounts.x.ai/sign-in?made=up, "
+    'when the app signs Grok Build in with a Grok account, '
+    "then the server is asked for Grok Build's sign-in with a Grok account, and the app gets its page.",
+    () async {
+      final api = FakeApi()
+        ..agentSignInPage = 'https://accounts.x.ai/sign-in?made=up';
+
+      final page = await backendOver(
+        api,
+      ).signInAgent(const AgentKind('grok'), way: 'grok');
+
+      expect(
+        [api.calls, page],
+        [
+          [
+            ['signInAgent', wire.AgentKind.grok, 'grok'],
+          ],
+          'https://accounts.x.ai/sign-in?made=up',
+        ],
+      );
+    },
+  );
+
+  test(
+    "Given a server whose Codex's sign-in waits in your browser, refusing another, "
+    'when the app signs Claude in, '
+    "then it fails as the server's refusal, in its words.",
+    () async {
+      final api = FakeApi()
+        ..agentSignInFailure = wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: "Codex's sign-in waits in your browser: cancel it first",
+        );
+
+      final failure = await backendOver(api)
+          .signInAgent(AgentKind.claude)
+          .then<Object?>((_) => null, onError: (Object error) => error);
+
+      expect(switch (failure) {
+        Refused(:final reason) => reason,
+        _ => failure,
+      }, "Codex's sign-in waits in your browser: cancel it first");
+    },
+  );
+
+  test('Given the machine, '
+      "when the app cancels the agent's sign-in under way, "
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).cancelAgentSignIn();
+
+    expect(api.calls, [
+      ['cancelAgentSignIn'],
+    ]);
+  });
 
   test('Given the machine, '
       "when the app asks to start Windows' PowerShell loop again, "

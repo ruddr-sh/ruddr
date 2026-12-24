@@ -2009,12 +2009,40 @@ Machine machineOf(wire.Machine machine) => Machine(
   windowsStopped: machine.windowsStopped,
   proxyPort: machine.proxyPort,
   // Each gap's agent, what Ruddr adds, the agents' logins and the kinds of
-  // account they sign in with come with S580's fields (A401): until the
-  // wire has them, a reading tells none, and a first start goes on as
-  // before them.
+  // account they sign in with (S580; A459): a server before S580 tells
+  // none, and its first start goes on as before them.
   missing: List.unmodifiable([
     for (final gap in machine.missing ?? const <wire.MachineGap>[])
-      MachineGap(what: gap.what, words: gap.words),
+      MachineGap(
+        what: gap.what,
+        words: gap.words,
+        agent: switch (gap.agent) {
+          final agent? => kindOf(agent),
+          null => null,
+        },
+      ),
+  ]),
+  adding: switch (machine.adding) {
+    final adding? => MachineAdding(
+      adding.what,
+      failed: adding.failed,
+      attempt: adding.attempt,
+    ),
+    null => null,
+  },
+  signedOut: switch (machine.signedOut) {
+    final signedOut? => List.unmodifiable([
+      for (final kind in signedOut) kindOf(kind),
+    ]),
+    null => null,
+  },
+  signingIn: switch (machine.signingIn) {
+    final kind? => kindOf(kind),
+    null => null,
+  },
+  signInWays: List.unmodifiable([
+    for (final way in machine.signInWays ?? const <wire.AgentSignInWay>[])
+      AgentSignInWay(agent: kindOf(way.agent), id: way.id, name: way.name),
   ]),
 );
 

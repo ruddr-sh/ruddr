@@ -1010,6 +1010,18 @@ abstract interface class ServerApi {
   /// `machine.startCore()` (S232).
   Future<void> startCore();
 
+  /// `machine.add(what)` (S580): adds hc or an agent's own program, by its
+  /// name as the machine's `missing` names it, with its maker's installer.
+  Future<void> addToMachine(String what);
+
+  /// `machine.signInAgent(agent, way: way)` (S580): starts [agent]'s own
+  /// sign-in; the address of its maker's page, or null when it opened that
+  /// page itself.
+  Future<String?> signInAgent(wire.AgentKind agent, {String? way});
+
+  /// `machine.cancelAgentSignIn()` (S580).
+  Future<void> cancelAgentSignIn();
+
   /// `machine.rename(name)` (S448): the name a phone calls this machine
   /// now.
   Future<String?> renameMachine(String name);
@@ -2874,6 +2886,16 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> startCore() => client.machine.startCore();
+
+  @override
+  Future<void> addToMachine(String what) => client.machine.add(what);
+
+  @override
+  Future<String?> signInAgent(wire.AgentKind agent, {String? way}) =>
+      client.machine.signInAgent(agent, way: way);
+
+  @override
+  Future<void> cancelAgentSignIn() => client.machine.cancelAgentSignIn();
 
   @override
   Future<String?> renameMachine(String name) => client.machine.rename(name);

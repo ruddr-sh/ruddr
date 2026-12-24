@@ -3084,6 +3084,30 @@ class FakeApi implements ServerApi {
     if (coreStartFailure case final failure?) throw failure;
   }
 
+  /// What `machine.add(what)` throws, while it's set.
+  Object? addFailure;
+
+  @override
+  Future<void> addToMachine(String what) async {
+    calls.add(['addToMachine', what]);
+    if (addFailure case final failure?) throw failure;
+  }
+
+  /// The address `machine.signInAgent` answers with, none while unset; and
+  /// what it throws, while that's set.
+  String? agentSignInPage;
+  Object? agentSignInFailure;
+
+  @override
+  Future<String?> signInAgent(wire.AgentKind agent, {String? way}) async {
+    calls.add(['signInAgent', agent, way]);
+    if (agentSignInFailure case final failure?) throw failure;
+    return agentSignInPage;
+  }
+
+  @override
+  Future<void> cancelAgentSignIn() async => calls.add(['cancelAgentSignIn']);
+
   /// `machine.rename(name)`: the name it gives back, its host's for an
   /// empty one.
   @override

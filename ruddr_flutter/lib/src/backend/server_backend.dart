@@ -3775,23 +3775,16 @@ final class ServerBackend implements Backend {
   @override
   Future<bool> restartServer() => _refusedIn(_api.restart);
 
-  /// Not this server's yet: S580 brings the call (A401). A first start asks
-  /// it only from a reading that tells the agents' logins, which no reading
-  /// from this server's wire does until then.
   @override
   Future<void> addToMachine(String what) =>
-      Future.error(UnsupportedError('machine.add comes with S580'));
+      _refusedIn(() => _api.addToMachine(what));
 
-  /// Not this server's yet, as [addToMachine].
   @override
   Future<String?> signInAgent(AgentKind agent, {String? way}) =>
-      Future.error(UnsupportedError('machine.signInAgent comes with S580'));
+      _refusedIn(() => _api.signInAgent(wireKindOf(agent), way: way));
 
-  /// Not this server's yet, as [addToMachine].
   @override
-  Future<void> cancelAgentSignIn() => Future.error(
-    UnsupportedError('machine.cancelAgentSignIn comes with S580'),
-  );
+  Future<void> cancelAgentSignIn() => _refusedIn(_api.cancelAgentSignIn);
 
   @override
   Future<void> startLoop() => _api.startLoop();

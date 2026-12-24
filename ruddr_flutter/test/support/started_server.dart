@@ -29,6 +29,7 @@ final class StartedServer {
     this._directory,
     this._executable,
     this._environment,
+    this._inSession,
   );
 
   final ScratchCore _core;
@@ -37,6 +38,9 @@ final class StartedServer {
 
   /// What its environment holds beside the clean one it runs in.
   final Map<String, String> _environment;
+
+  /// Whether it runs in its core's session ([start]).
+  final bool _inSession;
   Process? _process;
   int? _port;
   final _output = StringBuffer();
@@ -56,15 +60,27 @@ final class StartedServer {
 
   /// Starts the server over [core], [environment] added to its clean one,
   /// and [files] in its folder, its data folder, before it starts, each a
-  /// text by its path there, as a sign-in it keeps (A332).
+  /// text by its path there, as a sign-in it keeps (A332). [inSession], it
+  /// runs in [core]'s session ([ScratchCore.environment]), as the service
+  /// runs in yours, and asks its socket as the service does, starting its
+  /// core there when none answers (A459), with the hooks' own
+  /// `start-core.sh` run `--without-unit`, as a test's core has no user
+  /// manager to keep it (S232): never one of systemd's.
   static Future<StartedServer> start({
     required ScratchCore core,
     Map<String, String> environment = const {},
     Map<String, String> files = const {},
+    bool inSession = false,
   }) async {
     final executable = await _compiled();
     final directory = await Directory.systemTemp.createTemp('ruddr_server.');
-    final server = StartedServer._(core, directory, executable, environment);
+    final server = StartedServer._(
+      core,
+      directory,
+      executable,
+      environment,
+      inSession,
+    );
     try {
       for (final MapEntry(key: path, value: text) in files.entries) {
         final file = File('${directory.path}/$path');
@@ -76,13 +92,34 @@ final class StartedServer {
         '$package/config/development.yaml',
       ).copy('${directory.path}/config/development.yaml');
       await Link('${directory.path}/migrations').create('$package/migrations');
-      await Link('${directory.path}/hooks').create('$package/hooks');
+      if (inSession) {
+        await _hooksWithoutUnit('${directory.path}/hooks');
+      } else {
+        await Link('${directory.path}/hooks').create('$package/hooks');
+      }
       await server._run();
       return server;
     } catch (_) {
       await server.stop();
       rethrow;
     }
+  }
+
+  /// The package's hooks in [folder], each linked, but `start-core.sh`, a
+  /// script that runs the package's with `--without-unit` (S232).
+  static Future<void> _hooksWithoutUnit(String folder) async {
+    await Directory(folder).create();
+    await for (final hook in Directory('$package/hooks').list()) {
+      final name = hook.path.split('/').last;
+      if (name == 'start-core.sh') continue;
+      await Link('$folder/$name').create(hook.path);
+    }
+    final start = File('$folder/start-core.sh');
+    await start.writeAsString(
+      '#!/bin/sh\n'
+      "exec '$package/hooks/start-core.sh' --without-unit \"\$@\"\n",
+    );
+    await Process.run('chmod', ['+x', start.path]);
   }
 
   /// The compiled server, built once per test process at most.
@@ -120,7 +157,7 @@ final class StartedServer {
         // system's choosing, so no other process can hold it first.
         'SERVERPOD_API_SERVER_PORT': '${_port ?? 0}',
         'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-        'HC_SOCKET': _core.socketPath,
+        if (_inSession) ..._core.environment else 'HC_SOCKET': _core.socketPath,
         'RUDDR_ANYWHERE_RELAYS': '',
         ..._environment,
       },

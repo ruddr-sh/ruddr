@@ -371,20 +371,27 @@ class AgentSignInWay {
 
 /// What Ruddr adds to this machine (A401; startup.md, *The first
 /// minutes*): [what], a tool's name as its gap names it, under way, or,
-/// with [failed], not added, in its installer's own last words.
+/// with [failed], not added, in its installer's own last words; its
+/// [attempt], counted for each tool in the server's run from 1, tells one
+/// add from the one before it, a failure in the same words too (A459).
+/// None from a server before it.
 @immutable
 class MachineAdding {
-  const MachineAdding(this.what, {this.failed});
+  const MachineAdding(this.what, {this.failed, this.attempt});
 
   final String what;
   final String? failed;
+  final int? attempt;
 
   @override
   bool operator ==(Object other) =>
-      other is MachineAdding && other.what == what && other.failed == failed;
+      other is MachineAdding &&
+      other.what == what &&
+      other.failed == failed &&
+      other.attempt == attempt;
 
   @override
-  int get hashCode => Object.hash(what, failed);
+  int get hashCode => Object.hash(what, failed, attempt);
 }
 
 /// What the server last heard of a vendor (S145; machine.md, *Providers*):
