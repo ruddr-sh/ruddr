@@ -61,6 +61,7 @@ import '../model/found.dart';
 import '../model/goals.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
+import '../model/routine.dart';
 import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
@@ -93,6 +94,7 @@ class FakeBackend implements Backend {
     Map<ChatId, List<ThreadItem>> threads = const {},
     Map<ChatId, List<ChatThread>> chatThreads = const {},
     Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
+    List<Routine> routines = const [],
     this.pageSize = 50,
     int? threadPageSize,
     this.folders = const {},
@@ -166,7 +168,7 @@ class FakeBackend implements Backend {
          for (final MapEntry(:key, :value) in projectTeams.entries)
            key: [...value],
        },
-       _chats = _withThreads(chats, chatThreads),
+       _chats = _withThreads(chats, chatThreads, routines),
        _lastChat = chats.fold(0, (last, chat) => math.max(last, chat.id.value)),
        _lastThread = chatThreads.values
            .expand((threads) => threads)
@@ -224,6 +226,7 @@ class FakeBackend implements Backend {
        _threads = {
          for (final MapEntry(:key, :value) in threads.entries) key: [...value],
        },
+       _routines = [...routines],
        _chatThreads = {
          for (final MapEntry(:key, :value) in chatThreads.entries)
            key: [...value],
@@ -733,12 +736,14 @@ class FakeBackend implements Backend {
     );
     _endGone(chats);
     if (!_answeredFollowed) {
-      _chats = _withThreads(chats, _chatThreads);
+      _chats = _withThreads(chats, _chatThreads, _routines);
       _changes.add(_chats);
       return;
     }
     // Each row names where its agent answered you, as it stands (S356).
-    final (rows, moved) = _answeredOn(_withThreads(chats, _chatThreads));
+    final (rows, moved) = _answeredOn(
+      _withThreads(chats, _chatThreads, _routines),
+    );
     _chats = rows;
     _changes.add(_chats);
     for (final chat in moved) {
@@ -772,7 +777,7 @@ class FakeBackend implements Backend {
   /// chat meanwhile gets its line, as [chats] gives it one.
   void relist(List<Chat> chats) {
     _endGone(chats);
-    _chats = _withThreads(chats, _chatThreads);
+    _chats = _withThreads(chats, _chatThreads, _routines);
     _changes.add(ChatListing(_chats, resync: true));
   }
 
@@ -1978,7 +1983,7 @@ class FakeBackend implements Backend {
     }
     _threadsChanged.add(thread.chat);
     // Its row says how its threads stand now, as the server's does (S377).
-    final rows = _withThreads(_chats, _chatThreads);
+    final rows = _withThreads(_chats, _chatThreads, _routines);
     final row = rows.where((each) => each.id == thread.chat).firstOrNull;
     final was = _chats.where((each) => each.id == thread.chat).firstOrNull;
     if (row == null ||
@@ -1991,23 +1996,42 @@ class FakeBackend implements Backend {
   }
 
   /// [chats] each saying whether it has threads, and how many of them wait
-  /// on you, as [threads] hold them, as the server's rows say them (S377):
+  /// on you, as [threads] hold them, and whether it has a routine, as the
+  /// server's rows say them (S377; S682):
   /// a row that already says so stays the row it was, so nothing drawn from
   /// it builds again.
   static List<Chat> _withThreads(
     List<Chat> chats,
     Map<ChatId, List<ChatThread>> threads,
+    List<Routine> routines,
   ) => List.unmodifiable([
-    for (final chat in chats) _rowWith(chat, threads[chat.id] ?? const []),
+    for (final chat in chats)
+      _rowWith(
+        chat,
+        threads[chat.id] ?? const [],
+        routines: routines.any((each) => each.chat == chat.id),
+      ),
   ]);
 
-  static Chat _rowWith(Chat chat, List<ChatThread> threads) {
+  static Chat _rowWith(
+    Chat chat,
+    List<ChatThread> threads, {
+    required bool routines,
+  }) {
     final any = threads.isNotEmpty;
     final waiting = threads
         .where((thread) => thread.open && thread.waitsOnYou)
         .length;
-    if (chat.hasThreads == any && chat.threadsWaiting == waiting) return chat;
-    return chat.copyWith(hasThreads: any, threadsWaiting: waiting);
+    if (chat.hasThreads == any &&
+        chat.threadsWaiting == waiting &&
+        chat.hasRoutines == routines) {
+      return chat;
+    }
+    return chat.copyWith(
+      hasThreads: any,
+      threadsWaiting: waiting,
+      hasRoutines: routines,
+    );
   }
 
   /// Writes [items] to [thread]'s messages, as its agent's turn there and
@@ -2124,7 +2148,7 @@ class FakeBackend implements Backend {
     _threads[thread.chat]?.removeWhere((item) => item.id == line);
     _writes.add((thread.chat, ThreadChange(gone: [line])));
     _threadsChanged.add(thread.chat);
-    _chats = _withThreads(_chats, _chatThreads);
+    _chats = _withThreads(_chats, _chatThreads, _routines);
     _changes.add(_chats);
   }
 
@@ -3525,6 +3549,116 @@ class FakeBackend implements Backend {
         if (projectTerminalsWait.isEmpty) return start();
         unawaited(projectTerminalsWait.removeAt(0).then((_) => start()));
       });
+
+  /// Every chat's routines, in the order they were set (S682).
+  final List<Routine> _routines;
+  final _routinesChanged = StreamController<void>.broadcast();
+
+  /// The routines deleted, each with where it stood, for Undo.
+  final _deletedRoutines = <RoutineId, (int, Routine)>{};
+
+  /// The next run each routine turned on is given, as the server works it
+  /// out from its times; one not named has the run it had as it went off.
+  final routineNextRuns = <RoutineId, DateTime>{};
+
+  /// What the next calls of a routine's switch, Delete or Undo wait for,
+  /// one each in turn, before the server takes them.
+  final routineWaits = <Future<void>>[];
+
+  /// What a routine's switch, Delete and Undo fail with, while it's set.
+  Object? routineRefusal;
+
+  /// Lists project [project]'s routines, or with none those of the chats in
+  /// none, an archived chat's left out, now and as each changes.
+  @override
+  Stream<List<Routine>> watchRoutines(ProjectId? project) =>
+      Stream.multi((listener) {
+        List<Routine> listed() => List.unmodifiable([
+          for (final each in _routines)
+            if (_chats.where((chat) => chat.id == each.chat).firstOrNull
+                case final chat?
+                when chat.projectId == project && !chat.archived)
+              each,
+        ]);
+
+        listener.add(listed());
+        final changes = _routinesChanged.stream.listen(
+          (_) => listener.add(listed()),
+        );
+        listener.onCancel = changes.cancel;
+      });
+
+  /// Sets [routine] as its agent does: in its own place, or last when it's
+  /// new, its chat's row saying it has one.
+  void tellRoutine(Routine routine) {
+    final at = _routines.indexWhere((each) => each.id == routine.id);
+    at < 0 ? _routines.add(routine) : _routines[at] = routine;
+    _routinesMoved();
+  }
+
+  /// Takes the routine [routine] away, as its agent drops it.
+  void dropRoutine(RoutineId routine) {
+    _routines.removeWhere((each) => each.id == routine);
+    _routinesMoved();
+  }
+
+  /// The routines changed: whoever watches them hears it, and each chat's
+  /// row says whether it has one.
+  void _routinesMoved() {
+    _routinesChanged.add(null);
+    final rows = _withThreads(_chats, _chatThreads, _routines);
+    final same = [
+      for (var i = 0; i < rows.length; i++) identical(rows[i], _chats[i]),
+    ].every((same) => same);
+    if (same) return;
+    _chats = rows;
+    _changes.add(_chats);
+  }
+
+  Future<void> _takesRoutineCall() async {
+    if (routineWaits.isNotEmpty) await routineWaits.removeAt(0);
+    if (routineRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> setRoutineActive(
+    RoutineId routine, {
+    required bool active,
+  }) async {
+    await _takesRoutineCall();
+    final was = _routines.firstWhere((each) => each.id == routine);
+    if (was.nextAt case final next?) {
+      routineNextRuns.putIfAbsent(routine, () => next);
+    }
+    tellRoutine(
+      Routine(
+        id: was.id,
+        chat: was.chat,
+        name: was.name,
+        instructions: was.instructions,
+        runs: was.runs,
+        nextAt: active ? routineNextRuns[routine] : null,
+        active: active,
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteRoutine(RoutineId routine) async {
+    await _takesRoutineCall();
+    final at = _routines.indexWhere((each) => each.id == routine);
+    if (at < 0) return;
+    _deletedRoutines[routine] = (at, _routines[at]);
+    dropRoutine(routine);
+  }
+
+  @override
+  Future<void> undeleteRoutine(RoutineId routine) async {
+    await _takesRoutineCall();
+    final (at, back) = _deletedRoutines.remove(routine)!;
+    _routines.insert(math.min(at, _routines.length), back);
+    _routinesMoved();
+  }
 
   /// Starts a terminal of yours for chat [chat]'s team, named
   /// [startedName], at the next address, its screen empty, started now.
@@ -12659,6 +12793,7 @@ class FakeSession {
       hasArtifacts: chat.hasArtifacts,
       hasThreads: chat.hasThreads,
       threadsWaiting: chat.threadsWaiting,
+      hasRoutines: chat.hasRoutines,
       subscriptionPick: chat.subscriptionPick,
       pinnedAt: chat.pinnedAt,
       sendId: chat.sendId,

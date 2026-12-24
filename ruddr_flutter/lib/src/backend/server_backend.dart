@@ -23,6 +23,7 @@ import '../model/files.dart';
 import '../model/found.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
+import '../model/routine.dart';
 import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
@@ -2974,6 +2975,52 @@ final class ServerBackend implements Backend {
   @override
   Future<void> removeCollaborator(ProjectId project, String login) =>
       _refusedIn(() => _api.removeCollaborator(project.value, login));
+
+  @override
+  Stream<List<Routine>> watchRoutines(ProjectId? project) =>
+      _keyedRows(
+        _watched(() => _api.watchRoutines(project?.value)),
+        keyOf: (Routine routine) => routine.id,
+        moveOf: (event) => switch (event) {
+          wire.RoutinesEvent(
+            kind: wire.RoutinesEventKind.snapshot,
+            :final routines?,
+          ) =>
+            _RowsSnapshot([
+              for (final routine in routines) ?routineOf(routine),
+            ]),
+          wire.RoutinesEvent(
+            kind: wire.RoutinesEventKind.changed,
+            :final routine?,
+          ) =>
+            switch (routineOf(routine)) {
+              final changed? => _RowChanged(changed),
+              null => null,
+            },
+          wire.RoutinesEvent(
+            kind: wire.RoutinesEventKind.removed,
+            :final routineId?,
+          ) =>
+            _RowRemoved(RoutineId(routineId)),
+          _ => null,
+        },
+        told: (rows, {required read}) => rows,
+      ).handleError(
+        (Object error) => throw refusedOf(error as wire.AgentException),
+        test: (error) => error is wire.AgentException,
+      );
+
+  @override
+  Future<void> setRoutineActive(RoutineId routine, {required bool active}) =>
+      _refusedIn(() => _api.setRoutineActive(routine.value, active));
+
+  @override
+  Future<void> deleteRoutine(RoutineId routine) =>
+      _refusedIn(() => _api.deleteRoutine(routine.value));
+
+  @override
+  Future<void> undeleteRoutine(RoutineId routine) =>
+      _refusedIn(() => _api.undeleteRoutine(routine.value));
 
   /// The issue's glance as the server reads it from GitHub, then again as
   /// it or your reply moves (S569). After a drop, the server's watch gives

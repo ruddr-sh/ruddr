@@ -551,6 +551,19 @@ abstract interface class ServerApi {
   /// `reviews.takeBack(pageId)` (S567).
   Future<wire.Page> takeReviewBack(int pageId);
 
+  /// `routines.watch(projectId)` (S682): the project's routines, or with
+  /// none those of the chats in none, whole, then each that changes.
+  Stream<wire.RoutinesEvent> watchRoutines(int? projectId);
+
+  /// `routines.setActive(id, active)` (S682).
+  Future<void> setRoutineActive(int id, bool active);
+
+  /// `routines.delete(id)` (S682).
+  Future<void> deleteRoutine(int id);
+
+  /// `routines.undelete(id)` (S682).
+  Future<void> undeleteRoutine(int id);
+
   /// `pullRequests.collaborators(projectId)` (S556): the project's
   /// Collaborators list, whole, then again each time it moves.
   Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId);
@@ -2440,6 +2453,20 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.Page> takeReviewBack(int pageId) =>
       client.reviews.takeBack(pageId);
+
+  @override
+  Stream<wire.RoutinesEvent> watchRoutines(int? projectId) =>
+      _watched(() => streams.routines.watch(projectId));
+
+  @override
+  Future<void> setRoutineActive(int id, bool active) =>
+      client.routines.setActive(id, active);
+
+  @override
+  Future<void> deleteRoutine(int id) => client.routines.delete(id);
+
+  @override
+  Future<void> undeleteRoutine(int id) => client.routines.undelete(id);
 
   @override
   Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId) =>

@@ -28,6 +28,10 @@
 #
 #   ruddr, lib/, data/, server/   the app, as Flutter builds it, and the
 #                                 server it carries
+#   webkit-<version>-<its hash>/  the WebKit it draws pages with, and webkit,
+#                                 the link that names it
+#   page-sandbox, allow-pages.sh  what a page's sandbox starts with, and what
+#                                 allows it on an Ubuntu that refuses one
 #   install.sh, ruddr.png         this script, and the icon
 #   ruddr.number                  its number, which orders builds
 #   ruddr.build                   the commit it was built from
@@ -41,7 +45,10 @@
 # place, ruddr.build last and in one step, so a running Ruddr sees a whole
 # version or none. A swap that fails puts back what ran, and one cut short,
 # with the machine down, is put back by the next run, before anything else.
-# One run changes the folder at a time.
+# One run changes the folder at a time. A WebKit never moves, as the Ruddr that
+# draws with it finds its programs by its path: a version that brings the one
+# there leaves it, and another goes in beside it, until no Ruddr is left that
+# its link names it for.
 #
 # No version goes in over a newer one, by the number each holds, read once
 # the download's signature passed: an older release is still signed by us.
@@ -52,7 +59,7 @@
 # opened.
 #
 # --remove takes the app, its entry and its icon out, and leaves the server,
-# saying how to take that out too.
+# saying how to take that out too, and what allow-pages.sh wrote, where it did.
 #
 # For tests: RUDDR_RELEASES names another place the files are downloaded
 # from, RUDDR_RELEASE_KEY a file with another public key, and INSTALL_ROOT
@@ -115,11 +122,25 @@ package_of() {
         *) printf 'gcc-libs\n' ;;
       esac
       ;;
+    libgbm.so.*)
+      case $1 in
+        dnf) printf 'mesa-libgbm\n' ;;
+        pacman) printf 'mesa\n' ;;
+        *) printf 'libgbm1\n' ;;
+      esac
+      ;;
+    libdrm.so.*)
+      case $1 in
+        apt-get | zypper) printf 'libdrm2\n' ;;
+        *) printf 'libdrm\n' ;;
+      esac
+      ;;
     libgtk-3.so.* | libgdk-3.so.* | libgdk_pixbuf-2.0.so.* | \
       libpango*.so.* | libcairo*.so.* | libharfbuzz.so.* | libatk-*.so.* | \
       libepoxy.so.* | libfontconfig.so.* | libgio-2.0.so.* | \
       libgobject-2.0.so.* | libglib-2.0.so.* | libgmodule-2.0.so.* | \
-      libX11.so.*)
+      libX11.so.* | libxkbcommon.so.* | libfreetype.so.* | libpng16.so.* | \
+      libexpat.so.* | libbrotlidec.so.*)
       case $1 in
         apt-get | zypper) printf 'libgtk-3-0\n' ;;
         *) printf 'gtk3\n' ;;
@@ -193,7 +214,9 @@ runs_from() {
 put_back() {
   for kept in "$app/.going"/*; do
     name=${kept##*/}
-    if [ ! -e "$kept" ] || [ "$name" = ruddr.build ]; then continue; fi
+    # The link to its WebKit names nothing from there.
+    if [ ! -e "$kept" ] && [ ! -L "$kept" ]; then continue; fi
+    if [ "$name" = ruddr.build ]; then continue; fi
     { rm -rf "$app/$name" && mv "$kept" "$app/$name"; } || return 1
   done
   rm -rf "$app/.going"
@@ -216,10 +239,19 @@ take_up() {
   fi
 }
 
-# Drops each version set aside that no Ruddr runs from.
+# Drops each version set aside that no Ruddr runs from, and each WebKit that
+# neither the version there nor one still set aside draws with.
 drop_unused() {
   for old in "$app"/.old.*; do
     if [ -d "$old" ] && ! runs_from "$old"; then rm -rf "$old"; fi
+  done
+  for webkit in "$app"/webkit-*; do
+    [ -d "$webkit" ] || continue
+    drawn=""
+    for link in "$app/webkit" "$app"/.old.*/webkit; do
+      if [ "$(readlink "$link")" = "${webkit##*/}" ]; then drawn=1; fi
+    done
+    if [ -z "$drawn" ]; then rm -rf "$webkit"; fi
   done
 }
 
@@ -267,10 +299,21 @@ download() {
 }
 
 # Ends when the app unpacked can't start here, as its own loader says:
-# naming each library it misses, or that the C library is too old for it.
+# naming each library it misses, or that the C library is too old for it. From
+# a terminal, each one its WebKit misses too; with --update, which says nothing,
+# the app comes in without, and its pages open in the browser.
 check_libraries() {
-  loaded=$(LD_LIBRARY_PATH="$stage/ruddr/lib" \
-    ldd "$stage/ruddr/ruddr" "$stage/ruddr/lib"/*.so 2>&1 || :)
+  own=$stage/ruddr
+  set -- "$own/ruddr"
+  for library in "$own/lib"/*.so; do
+    # The one that draws with the WebKit, which is loaded before it.
+    [ "${library##*/}" = libruddr_web_view.so ] || set -- "$@" "$library"
+  done
+  loaded=$(LD_LIBRARY_PATH="$own/lib" ldd "$@" 2>&1 || :)
+  if [ "$mode" = install ] && [ -d "$own/webkit" ]; then
+    loaded="$loaded
+$(ldd "$own/webkit"/*.so* 2>&1 || :)"
+  fi
   if printf '%s\n' "$loaded" | grep -q "version \`GLIBC.*' not found"; then
     stop "Ruddr runs on Ubuntu 22.04, Debian 12 and any Linux as new, and this one's C library is older. Nothing changed."
   fi
@@ -299,7 +342,11 @@ swap() {
   for new in "$stage/ruddr"/*; do
     name=${new##*/}
     if [ "$name" = ruddr.build ]; then continue; fi
-    if [ -e "$app/$name" ]; then
+    # The same WebKit, by its name, which a Ruddr that runs may draw with.
+    case $name in
+      webkit-*) [ ! -d "$app/$name" ] || continue ;;
+    esac
+    if [ -e "$app/$name" ] || [ -L "$app/$name" ]; then
       mv "$app/$name" "$app/.going/$name" || return 1
     fi
     mv "$new" "$app/$name" || return 1
@@ -380,6 +427,10 @@ remove_app() {
     rm -f "$entry"
     rm -rf "$app"
     printf 'Ruddr is out of your apps.\n'
+  fi
+  profile=/etc/apparmor.d/ruddr-pages
+  if [ -e "$system_root$profile" ] && ! rm -f "$system_root$profile" 2> /dev/null; then
+    printf '%s\n' "What allow-pages.sh wrote stays, and allows nothing now: sudo rm $profile"
   fi
   if [ -f "$data_home/ruddr/uninstall.sh" ]; then
     printf '%s\n' "Its server stays. To take it out too, and keep your data: sh $(shell_word "$data_home/ruddr/uninstall.sh")"

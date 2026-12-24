@@ -185,6 +185,12 @@ class FilesPage extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Where its page is served, the last text it drew; null before any.
+  Future<Uri?> get address async => switch (_version) {
+    final version? => _root.urlOf(version, '${at.path}.html', address: ''),
+    null => null,
+  };
+
   /// Draws the text it last read again, once it couldn't.
   void again() {
     if (_read case final file? when _failure != null) unawaited(read(file));

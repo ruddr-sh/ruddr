@@ -7,6 +7,7 @@ import 'package:ruddr_client/notices.dart' as notices;
 import 'package:ruddr_client/notices.dart' show Notice;
 
 import 'shell/carried_server.dart';
+import 'shell/linux_web_kit.dart' show webKitNotices;
 
 /// Adds to Flutter's [LicenseRegistry], beside the NOTICES each package's
 /// LICENSE file makes, what those miss of what the app holds, on the
@@ -17,7 +18,8 @@ import 'shell/carried_server.dart';
 ///   under the Eclipse Public License 2.0, where their source is, and the
 ///   EPL-2.0's text, which elk ships in `licenses/EPL-2.0.txt` (L479);
 /// - what [gatheredNotices] names, and the fonts' and marks' own;
-/// - on a desktop, the server's that the app run as [executable] carries.
+/// - on a desktop, the server's that the app run as [executable] carries, and
+///   on Linux its WebKit's (A485).
 ///
 /// The app calls it once, as it starts. Nothing is read until the registry
 /// is.
@@ -28,19 +30,20 @@ void registerLicences({String? executable}) {
   });
   LicenseRegistry.addLicense(() async* {
     final platform = defaultTargetPlatform;
-    final server = carriedNotices(
-      executable ?? Platform.resolvedExecutable,
-      platform,
-    );
+    final program = executable ?? Platform.resolvedExecutable;
+    final carried = [
+      ?carriedNotices(program, platform),
+      if (platform == TargetPlatform.linux) ?webKitNotices(program),
+    ];
     final entries = await compute(_unlisted, (
-      listed: server == null
+      listed: carried.isEmpty
           ? null
           : Uint8List.sublistView(await rootBundle.load('NOTICES.Z')),
       assets: [
         for (final asset in gatheredNotices(platform))
           await rootBundle.loadString(asset, cache: false),
       ],
-      server: server,
+      carried: carried,
     ));
     for (final Notice(:names, :text) in entries) {
       yield LicenseEntryWithLineBreaks(names.toList(), text);
@@ -76,16 +79,16 @@ const _ownNotices = {
   'assets/marks/serverpod/LICENSE.txt': 'Serverpod\'s mark and grammar',
 };
 
-/// The notices of [assets], then those of the file [server] that neither
+/// The notices of [assets], then those of the files [carried] that neither
 /// they nor [listed], the app's own NOTICES as Flutter packs them, hold: the
 /// server and the app share packages, and each is listed once, whatever each
 /// side says carries it.
 List<Notice> _unlisted(
-  ({Uint8List? listed, List<String> assets, String? server}) from,
+  ({Uint8List? listed, List<String> assets, List<String> carried}) from,
 ) {
   final entries = from.assets.expand(notices.read).toList();
-  final (:listed, assets: _, :server) = from;
-  if (server == null || listed == null) return entries;
+  final (:listed, assets: _, :carried) = from;
+  if (listed == null) return entries;
   final held = {
     for (final Notice(:names, :words) in [
       ...entries,
@@ -94,8 +97,8 @@ List<Notice> _unlisted(
       for (final name in names) (name, words),
   };
   return entries..addAll([
-    for (final Notice(:names, :words, :text) in notices.read(
-      File(server).readAsStringSync(),
+    for (final Notice(:names, :words, :text) in carried.expand(
+      (file) => notices.read(File(file).readAsStringSync()),
     ))
       if (names.where((name) => !held.contains((name, words))).toList()
           case final unheld when unheld.isNotEmpty)

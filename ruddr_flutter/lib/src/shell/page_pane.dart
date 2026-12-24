@@ -103,7 +103,9 @@ import 'page_life.dart';
 import 'page_markdown.dart';
 import 'page_views.dart';
 import 'page_web.dart';
+import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_groups.dart' show Standing;
+import 'pages_elsewhere.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
 import 'review_code.dart' show ReviewPeekLine, kindColourOf, threadFoldHeight;
@@ -1681,7 +1683,10 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // what its view shows of that, as a web view's own error
                   // page (L256); else its page on its way into its view, a
                   // wait like the others, which keeps the face its reading
-                  // showed (L308; loading.md).
+                  // showed (L308; loading.md). On a Linux that has the app
+                  // draw none, it went to your browser, and its place says
+                  // so (A485).
+                  final elsewhere = ref.watch(pagesRefusedProvider) != null;
                   final wait =
                       viewWait ??
                       pageFailedWait(
@@ -1691,7 +1696,9 @@ class _PagePaneState extends ConsumerState<PagePane>
                         chatName: chatName,
                         again: _life.again,
                       ) ??
-                      (_life.opening ? const ViewReading(_reading) : null);
+                      (_life.opening && !elsewhere
+                          ? const ViewReading(_reading)
+                          : null);
                   final pageView = ColoredBox(
                     color: palette.well,
                     child: Listener(
@@ -1729,6 +1736,23 @@ class _PagePaneState extends ConsumerState<PagePane>
                                 ),
                               ),
                             ),
+                            if (viewWait == null)
+                              Positioned.fill(
+                                child: PagesElsewhere(
+                                  open: () => openPageElsewhere(
+                                    ProviderScope.containerOf(
+                                      context,
+                                      listen: false,
+                                    ),
+                                    widget.page,
+                                  ),
+                                  ground: palette.well,
+                                  chat: ref
+                                      .watch(drawnChatOf(page?.chat))
+                                      .chats
+                                      .firstOrNull,
+                                ),
+                              ),
                           ],
                         ),
                       ),

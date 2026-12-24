@@ -7,6 +7,7 @@ import 'decision.dart';
 import 'goals.dart' show GoalLine;
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
+import 'routine.dart' show RoutineStep;
 import 'shortcuts.dart' show MessageChip;
 
 export 'web_address.dart' show webAddressOf;
@@ -1225,6 +1226,48 @@ final class HouseChange extends ThreadItem {
   final String text;
 }
 
+/// A chat's routine set, changed, turned off or on, or deleted (S682;
+/// routines.md, *Setting one*), from the server's records: its [name] and
+/// when it runs, [runs], in Ruddr's words, and whether you did it, [yours],
+/// by its switch or Delete, rather than the chat's agent. It stands alone,
+/// behind the clock, and a click on it opens the routine.
+final class RoutineLine extends ThreadItem {
+  const RoutineLine({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+    required this.step,
+    required this.name,
+    this.runs = '',
+    this.yours = false,
+  });
+
+  final RoutineStep step;
+  final String name;
+  final String runs;
+  final bool yours;
+}
+
+/// A run of a chat's routine [name], which opens its turn (S682;
+/// routines.md, *A run*): the agent was given its instructions at [at],
+/// never as your message. [dueAt] is when it was due, where that's another
+/// moment, as for a run its PC was off for. A click on it opens the
+/// routine.
+final class RoutineRun extends ThreadItem {
+  const RoutineRun({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+    required this.name,
+    this.dueAt,
+  });
+
+  final String name;
+  final DateTime? dueAt;
+}
+
 /// What an agent changed on your ask (SPEC §20): the app's own Rename,
 /// Archive and Delete of a chat, and New project, a project's Rename…,
 /// Colour… and a note on it.
@@ -1529,6 +1572,18 @@ final class SwitchLine extends ThreadEntry {
   const SwitchLine(this.item);
 
   final SubscriptionChange item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
+/// A routine's line, standing alone, so that it never folds out of sight
+/// (S682): one of its steps, or a run of it, which opens a turn.
+final class RoutinePiece extends ThreadEntry {
+  const RoutinePiece(this.item);
+
+  /// A [RoutineLine] or a [RoutineRun].
+  final ThreadItem item;
 
   @override
   List<ThreadItem> get items => [item];
@@ -1998,6 +2053,14 @@ List<ThreadEntry> entriesOf(
         entries.add(SwitchLine(item));
       case NewVersion():
         entries.add(NewVersionLine(item));
+      case RoutineLine():
+        entries.add(RoutinePiece(item));
+      // A routine's run opens a turn you asked for as you had it set, so
+      // that what its agent answers is its reply, as in a turn of yours.
+      case RoutineRun():
+        entries.add(RoutinePiece(item));
+        yours = true;
+        turnEnded = false;
       case LostConnection():
         entries.add(LostConnectionPiece(item));
       case Asked() || ApprovalLine() || Stopped():
@@ -2136,21 +2199,26 @@ int leadPast(List<ThreadItem> items, Set<String> untold) => untold.isEmpty
 /// message queued, kept or on its way, or a card that waits for you.
 /// The ids of the calls running at the foot of [items], after their latest
 /// step that is no call, past what waits at the foot and the changes the
-/// server recorded on your ask while they ran ([HouseChange]).
+/// server recorded while they ran ([HouseChange], [RoutineLine]).
 Set<String> _runningAtFoot(List<ThreadItem> items) => {
   for (final item
       in items.reversed
           .where((item) => !_waitsAtFoot(item))
-          .takeWhile((item) => item is ToolCall || item is HouseChange))
+          .takeWhile(
+            (item) =>
+                item is ToolCall || item is HouseChange || item is RoutineLine,
+          ))
     if (item case ToolCall(running: true, :final id)) id,
 };
 
 /// Whether [item] is no step of its agent's ([ToolCall.noStep]; S321): a
 /// poll, a record that landed after its call's output, or a change the
-/// server recorded on your ask, which lands while the call that asked for
-/// it runs (S358).
+/// server recorded, on your ask (S358) or to a routine (S682), which lands
+/// while the call that asked for it runs.
 bool _noStep(ThreadItem item) =>
-    item is HouseChange || (item is ToolCall && item.noStep);
+    item is HouseChange ||
+    item is RoutineLine ||
+    (item is ToolCall && item.noStep);
 
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
   YourMessage(:final queued, :final sending) => queued || sending != null,

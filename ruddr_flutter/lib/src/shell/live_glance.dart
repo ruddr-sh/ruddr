@@ -235,7 +235,11 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
                     top: top,
                     height:
                         box.height - LiveGlanceOver.edge * (1 - _wide.value),
-                    child: LiveSiteView(life: life, chat: glance.chat),
+                    child: LiveSiteView(
+                      life: life,
+                      url: glance.url,
+                      chat: glance.chat,
+                    ),
                   ),
                   Positioned(
                     left: 0,
