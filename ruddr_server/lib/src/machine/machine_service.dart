@@ -1226,7 +1226,10 @@ $out.Flush()
   /// left out. On a tie, a status line's or a file's leaves the kept, as
   /// what showed, over a line hc gives again with the same time (S315),
   /// and an account's, read just now, passes, as its read again after
-  /// Reset now does.
+  /// Reset now does. Windows that name no plan, as a Codex rollout's
+  /// from its answers' headers, keep the plan the kept ones named: a turn
+  /// never changes its login's plan, which Codex's own status keeps as
+  /// well (A449's round 1; 0.180's `usage_notice.rs`).
   void _windowsRead(
     AgentKind vendor,
     int? id,
@@ -1247,9 +1250,19 @@ $out.Flush()
     final named = (account || models.isNotEmpty) && newer(_modelsAt[key]);
     if (!windows && !named) return;
     if (named) _modelsAt[key] = reading.at;
+    final plan = kept?.windows.map((each) => each.plan).nonNulls.firstOrNull;
+    UsageWindow planned(UsageWindow window) =>
+        window.plan == null && plan != null
+        ? window.copyWith(plan: plan)
+        : window;
     _keptWindows[key] = UsageReading(windows ? reading.at : kept.at, [
-      ...(windows ? reading : kept).windows.where((each) => !ofModel(each)),
-      ...named ? models : kept?.windows.where(ofModel) ?? const [],
+      for (final each in (windows ? reading : kept).windows)
+        if (!ofModel(each)) planned(each),
+      for (final each
+          in named
+              ? models
+              : kept?.windows.where(ofModel) ?? const <UsageWindow>[])
+        planned(each),
     ]);
   }
 

@@ -75,8 +75,8 @@ abstract base class AgentProgram {
   /// ([shortcuts]), each of a role's keys its launch leaves out what it
   /// names by ([leftOutOf] of a role that sets them all, S386), where
   /// a pick saves your default ([switchSavesDefault],
-  /// [launchSavesDefault]), and its goal and loop ([keepsGoals],
-  /// [keepsLoops]; S531).
+  /// [launchSavesDefault]), its goal and loop ([keepsGoals],
+  /// [keepsLoops]; S531), and its sign-in's menu ([signInAsksHow]; A449).
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
@@ -85,6 +85,7 @@ abstract base class AgentProgram {
     if (limitQuestion != null) AgentCan.limitQuestion,
     if (credentialVariable != null)
       credentialIsFile ? AgentCan.loginSubscriptions : AgentCan.subscriptions,
+    if (signInFlags != null && signInAsksHow) AgentCan.signInMenu,
     if (account?.resets != null) AgentCan.resets,
     if (cacheLife != null) AgentCan.warmCache,
     if (historyRule != null) AgentCan.historyExpiry,
@@ -775,6 +776,13 @@ abstract base class AgentProgram {
   /// agent whose subscriptions aren't login files ([credentialIsFile]), or
   /// that Ruddr can't sign in.
   List<String>? get signInFlags => null;
+
+  /// Whether its sign-in ([signInFlags]) asks in its terminal how you sign
+  /// in before it prints its link (A449; [AgentCan.signInMenu]): Grok's,
+  /// Cursor or Grok (S411's probe of 2.0.21). Providers' Add says to pick
+  /// there first. False for one whose link and code come at once, as
+  /// Codex's `login --device-auth` prints them (0.180).
+  bool get signInAsksHow => false;
 
   /// What signs one of its subscriptions out as it's removed (S411;
   /// Subscriptions.remove), its program's flags, run on the subscription's

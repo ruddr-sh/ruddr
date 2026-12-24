@@ -1320,7 +1320,7 @@ class _PlanChip extends ConsumerWidget {
 /// Add a subscription of [vendor]'s, in Providers' place, as its
 /// subscriptions are added: a token's by pasting it ([_AddToken]), as
 /// Claude's; a login file's by signing in in its terminal ([_SignIn]), as
-/// Grok's (S411).
+/// Grok's (S411) and Codex's (A449).
 class AddSubscription extends StatelessWidget {
   const AddSubscription({
     super.key,
@@ -1346,14 +1346,17 @@ class AddSubscription extends StatelessWidget {
 /// ([SignInTerminal.attempt]).
 var _signIns = 0;
 
-/// Add a Grok subscription (design page 83's `#grok`; subscriptions.md,
-/// *Grok's subscriptions*), in Providers' place: its steps, as Grok's
-/// sign-in goes (S411's probe of 2.0.21: its menu, then a link to open
-/// wherever you are; grok-subs/p1 A); the sign-in's terminal, which the
-/// server runs as its agent's login under a new login file and you type
-/// in, as a terminal of yours (its words as its agent prints them); what
-/// Ruddr keeps of it; and Cancel. Nothing is asked (p2 A): the server names
-/// it by its account.
+/// Add a subscription signed in by its agent's own login (design page 83's
+/// `#grok`; subscriptions.md, *Grok's subscriptions*, *Codex's
+/// subscriptions*), in Providers' place: its steps, as its sign-in goes,
+/// page 83's code state, its link and code to open wherever you are
+/// (grok-subs/p1 A), as Codex's (A449), or with how to sign in picked
+/// first where its sign-in asks it ([AgentCan.signInMenu]), as Grok's
+/// (S411's probe of 2.0.21); the sign-in's terminal, which the server runs
+/// as its agent's login under a new login file and you type in, as a
+/// terminal of yours (its words as its agent prints them); what Ruddr
+/// keeps of it; and Cancel, its one button. Nothing is asked (p2 A): the
+/// server names it by its account.
 ///
 /// - **Kept:** once the server kept it, Providers comes back with it.
 /// - **Not kept,** as a sign-in that didn't finish, or an account kept
@@ -1368,7 +1371,8 @@ class _SignIn extends HookConsumerWidget {
   final VoidCallback onDone;
 
   /// How tall its terminal is: room for Grok's menu, or its link over
-  /// several lines, with its wait under it.
+  /// several lines, with its wait under it; Codex's link, its code and
+  /// its warning whole, its welcome scrolled above them (A449).
   static const _terminal = 224.0;
 
   @override
@@ -1402,12 +1406,20 @@ class _SignIn extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        _Steps([
-          'Pick how to sign in below, then open the link $name prints, here '
-              'or on your phone.',
-          'Sign in as the other account.',
-          'Ruddr keeps it once $name reads it signed in.',
-        ]),
+        _Steps(
+          vendor.can.contains(AgentCan.signInMenu)
+              ? [
+                  'Pick how to sign in below, then open the link $name '
+                      'prints, here or on your phone.',
+                  'Sign in as the other account.',
+                  'Ruddr keeps it once $name reads it signed in.',
+                ]
+              : [
+                  'Open the link $name prints below, here or on your phone.',
+                  'Enter its code, and sign in as the other account.',
+                  'Ruddr keeps it once $name reads it signed in.',
+                ],
+        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,

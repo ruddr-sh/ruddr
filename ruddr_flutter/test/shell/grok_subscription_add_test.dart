@@ -90,18 +90,6 @@ const grokLinkScreen =
     '  $grokSignInLink\r\n'
     'Waiting for the sign-in to finish...\r\n';
 
-/// The + on [vendor]'s head in Providers, Add a subscription.
-Finder addOn(WidgetTester tester, String vendor) {
-  final head = tester.getRect(inProvidersPanel(find.text(vendor)));
-  return find.byElementPredicate((element) {
-    if (!addSubscriptionButton.evaluate().contains(element)) return false;
-    final y = tester
-        .getCenter(find.byElementPredicate((each) => each == element))
-        .dy;
-    return y >= head.top && y <= head.bottom;
-  });
-}
-
 /// Long-presses the head of [name]'s subscription in Providers' sheet, which
 /// asks whether to remove it, and lets the question come.
 Future<void> askOnPhone(WidgetTester tester, String name) async {
@@ -163,6 +151,27 @@ void main() {
               'Choose a sign-in method',
               [grok],
             ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when you click + on Grok's head, "
+        'then its first step says to pick how to sign in below, as Grok asks it before its link (A449).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, grokFigure);
+
+          await tapInProviders(tester, addOn(tester, 'Grok'));
+
+          expect(
+            inAdding(
+              find.text(
+                'Pick how to sign in below, then open the link Grok prints, '
+                'here or on your phone.',
+              ),
+            ),
+            findsOneWidget,
           );
         },
       );
