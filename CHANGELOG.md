@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0-31
+<!-- at 3e665497 -->
+
+- feat: A PR's review shows its checks, what failed first. <!-- 20261224120926-A488.md -->
+- feat: Ruddr opens where you left it, with the chat and the panel you had open. <!-- on desktop --> <!-- 20261224134306-A490.md -->
+- fix: On your phone, a team's sheet says what each member is on, as the desktop does. <!-- on phone --> <!-- 20261224135851-L578.md -->
+- fix: In This PC, a working agent's ring is no longer cut at its left. <!-- 20261224141155-L567.md -->
+- feat: A routine can start its chat fresh at each run, when the agent you asked sets it so. <!-- 20261224142627-S705.md -->
+- perf: Ruddr answers faster while a big team works. <!-- 20261224161105-S711.md -->
+- feat: A whole file, commit or unit is marked reviewed in one tap on the phone too, and taken back the same way. <!-- 20261224161917-A504.md -->
+- fix: In a narrower window, a project's Overview still says when a stopped agent goes on. <!-- 20261224163931-L592.md -->
+- perf: Bring in opens sooner, and Ruddr reads each session's start once. <!-- 20261224165858-L594.md -->
+- fix: Ruddr no longer uses the processor while nobody is at its window. <!-- 20261224170420-L596.md -->
+
 ## 1.1.0-30
 <!-- at 55b496bd -->
 
