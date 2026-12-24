@@ -53,8 +53,17 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
 
   final ProjectId project;
 
+  /// The repository the project reads, as it was last built for.
+  String? _of;
+
+  /// As the project reads another repository, whose issue of that number is
+  /// another, it goes back to the view it was opened from (A493).
   @override
-  IssueOpened? build() => null;
+  IssueOpened? build() {
+    final was = _of;
+    final now = _of = ref.watch(projectGitHubProvider(project));
+    return was == now ? stateOrNull : null;
+  }
 
   /// Opens issue [number] in the place of view [from]'s list, [pull] the
   /// pull request whose badge opened it.
