@@ -37,7 +37,7 @@ It will be free on your own machines, with no account, your phone on your own Wi
 
 | Folder | What it is | Licence |
 |---|---|---|
-| [`ruddr_flutter`](ruddr_flutter) | The app, in Flutter, for macOS, Windows with WSL, Android and iPhone. Linux is still to come. | [PolyForm Shield 1.0.0](ruddr_flutter/LICENSE) |
+| [`ruddr_flutter`](ruddr_flutter) | The app, in Flutter, for macOS, Linux, Windows with WSL, Android and iPhone. | [PolyForm Shield 1.0.0](ruddr_flutter/LICENSE) |
 | [`ruddr_server`](ruddr_server) | The server, in Serverpod. It runs your agents on your own machine: macOS, Linux or WSL. | [MIT](ruddr_server/LICENSE) |
 | [`ruddr_client`](ruddr_client) | What the two speak, and `ruddr`, the command your agents reach you with. | [MIT](ruddr_client/LICENSE) |
 | [`tool`](tool), [`.github`](.github) | The checks, and the changelog's tool. | [MIT](tool/LICENSE) |
