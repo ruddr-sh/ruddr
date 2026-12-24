@@ -1,45 +1,31 @@
-# Each agent's main models, a chat's card's tabs (S85; L274;
-# docs/features/picker.md, The lists; other-agents.md, *Models from the
-# agent*), read at each call, so an edit counts with no restart. Each agent
-# lists its own models, each with its own efforts, read from it at the
-# server's start and as its version moves; this file only names its main
-# ones, in the card's order, each by the name the card shows and the id the
-# agent takes, in its launch and in its own `/model`, at its latest version
-# only, and hides any it lists by its id (`hide: [<id>, …]`). Every other
-# model the agent lists is found from ⋯. A main model the agent no longer
-# lists drops out of the tabs. Any model a role's file names that none of
-# these is gets listed after them. Luna's latest on this account is
-# gpt-6-luna: Codex has no gpt-6.1-luna (docs/probes/s85-probe.txt, the
-# second probe).
+# Each agent's main models, its chat card's tabs, in this order, each as
+# `<name>: <model>`. A name with no number follows the newest model of the
+# family it names, as the agent lists them: `Opus: claude-opus-*` is
+# whichever Opus is newest. A name with a number keeps the model it names.
+# Every other model the agent lists is under ⋯, unless `hide: [<id>]`.
 claude:
   models:
-    Haiku: claude-haiku-5-5
-    Sonnet: claude-sonnet-5-5
-    Opus: claude-opus-5-5
-    Fable: claude-fable-5-2
+    Haiku: claude-haiku-*
+    Sonnet: claude-sonnet-*
+    Opus: claude-opus-*
+    Fable: claude-fable-*
 codex:
   models:
-    luna: gpt-6-luna
-    terra: gpt-6.1-terra
-    sol: gpt-6.2-sol
-    astra: gpt-6.3-astra
-# Antigravity's, as `agy models` lists them on this account (L274, agy
-# 1.5.22, which no longer offers Flash): each model's slug without its
-# effort, which its launch puts after it, as gemini-4-hydrogen-low
-# (EffortSlugs.slugOf).
+    luna: gpt-*-luna
+    terra: gpt-*-terra
+    sol: gpt-*-sol
+    astra: gpt-*-astra
+# Antigravity's two, as `agy models` lists them: each by its slug without
+# the effort its launch puts after it, as gemini-4-hydrogen-low.
 antigravity:
   models:
-    Hydrogen: gemini-4-hydrogen
-# Grok's own, as `grok models` lists them (L383; the owner, 2026-12-09:
-# "the native models on the bar"): the other vendors' models it lists are
-# found from ⋯. Composer 2.5 is named Composer, as Composer 2.5 can't read
-# whole in a third of a card's tab row. Grok 4.7 stands at its two contexts,
-# 256k and 500k, Grok 4.6 under ⋯ (the owner, 2026-12-16: "We can make the
-# default model options hold 4.7 256 and 4.7 500, since 4.6 is just old"),
-# each by its id with its context, as Grok's models list a model of more
-# than one (S499).
+    Hydrogen: gemini-*-hydrogen
+    Helium: gemini-helium
+# Grok's own models; the other vendors' it lists are under ⋯. Composer is
+# short for its newest, to fit a third of the card's tab row, and Grok 4.7
+# stands at its two contexts, each by its id with its context.
 grok:
   models:
-    Composer: composer-2.5
+    Composer: composer-*
     4.7 256k: grok-4.7[context=256k]
     4.7 500k: grok-4.7[context=500k]

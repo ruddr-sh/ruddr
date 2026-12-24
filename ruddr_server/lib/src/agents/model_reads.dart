@@ -91,6 +91,12 @@ final class ModelReads {
     });
   }
 
+  /// [kind]'s models once its agent listed them (L521): the list kept,
+  /// else the read under way's, else a read's now; null while it never
+  /// listed them.
+  Future<List<ReadModel>?> listed(AgentKind kind) async =>
+      of(kind) ?? await (_reading[kind] ?? read(kind));
+
   /// Reads each agent's models as [versions] first finds its installed
   /// version, at the server's start, and again each time it moves, in the
   /// background: the versions' reads go on. Returns how to stop.

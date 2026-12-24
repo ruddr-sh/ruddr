@@ -1,16 +1,25 @@
-// The hand of look_mac.sh (A408): presses the gold button in a window of
-// the app whose pid it's given, as you would, on GitHub's Mac alone.
+// The hand of look_mac.sh and look_mac_next.sh (A408, A409): on the gold
+// button in a window of the app whose pid it's given, as yours is, on
+// GitHub's Mac alone.
 //
-//   hand press <pid>
+//   hand find|rest|press <pid> [bar]
+//   hand quit <pid>
 //
-// It exits 1 when the app has no window, or its window no gold.
+// It finds the button, rests the pointer on it, or presses it; with bar, only
+// one in the window's bar, where Reopen is. It exits 1 when the app has no
+// window, or its window no gold there. Or it quits the app, as Quit in its
+// menu does.
 import Cocoa
 
-guard CommandLine.arguments.count == 3, CommandLine.arguments[1] == "press",
-  let pid = Int(CommandLine.arguments[2])
+let asked = Array(CommandLine.arguments.dropFirst())
+guard asked.count == 2 || (asked.count == 3 && asked[2] == "bar"),
+  ["find", "rest", "press", "quit"].contains(asked[0]), let pid = Int(asked[1])
 else {
-  print("usage: hand press <pid>")
+  print("usage: hand find|rest|press|quit <pid> [bar]")
   exit(2)
+}
+if asked[0] == "quit" {
+  exit(NSRunningApplication(processIdentifier: pid_t(pid))?.terminate() == true ? 0 : 1)
 }
 
 // The app's window on the screen, its biggest.
@@ -49,8 +58,11 @@ func gold(_ x: Int, _ y: Int) -> Bool {
   let off = [ink.redComponent - 0.969, ink.greenComponent - 0.643, ink.blueComponent]
   return off.allSatisfy { abs($0) < 0.12 }
 }
+let scale = CGFloat(image.pixelsWide) / window.bounds.width
+// The window's bar is well within its first 60 points.
+let rows = asked.count == 3 ? min(image.pixelsHigh, Int(60 * scale)) : image.pixelsHigh
 var widest = (from: 0, to: 0, y: 0)
-for y in stride(from: 0, to: image.pixelsHigh, by: 2) {
+for y in stride(from: 0, to: rows, by: 2) {
   var from: Int?
   for x in 0...image.pixelsWide {
     if x < image.pixelsWide, gold(x, y) {
@@ -69,14 +81,19 @@ let side = widest.from + 6
 var top = widest.y, foot = widest.y
 while top > 0, gold(side, top - 1) { top -= 1 }
 while foot < image.pixelsHigh - 1, gold(side, foot + 1) { foot += 1 }
-let scale = CGFloat(image.pixelsWide) / window.bounds.width
 let point = CGPoint(
   x: window.bounds.minX + CGFloat(widest.from + widest.to) / 2 / scale,
   y: window.bounds.minY + CGFloat(top + foot) / 2 / scale)
 
-for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+let does: [CGEventType] =
+  switch asked[0] {
+  case "find": []
+  case "rest": [.mouseMoved]
+  default: [.mouseMoved, .leftMouseDown, .leftMouseUp]
+  }
+for type in does {
   CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
     .post(tap: .cghidEventTap)
   usleep(200_000)
 }
-print("pressed at \(point)")
+print("\(asked[0]) at \(point)")

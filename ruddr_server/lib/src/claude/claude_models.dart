@@ -17,6 +17,13 @@ final class ClaudeModels extends ModelPart {
   @override
   List<String> get flags => ClaudeAccount.readFlags;
 
+  /// Claude takes its family's word for its latest, as `opus` for
+  /// `claude-opus-*`, as its own list names each (L521).
+  @override
+  String? latestNameOf(String family) => _family.firstMatch(family)?.group(1);
+
+  static final _family = RegExp(r'^claude-([a-z]+)-\*$');
+
   @override
   Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
     final initialized = await talk.control('initialize', {});

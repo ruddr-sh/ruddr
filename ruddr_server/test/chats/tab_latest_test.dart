@@ -891,6 +891,122 @@ grok:
       );
 
       group(
+        'Given a server whose models.yaml names the tab Opus by its family, claude-opus-*, Claude\'s list never read, '
+        'and, as the server starts, a Claude chat from before S568 on claude-opus-5-5 at xhigh, reporting session "l521-old", which kept only that id, paused,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
+
+          setUpAll(() async {
+            final yaml = await fileOf(
+              'models.yaml',
+              'claude:\n  models:\n    Opus: claude-opus-*\n',
+            );
+            final before = await PauseWorld.start(
+              builder,
+              models: ModelLists(path: yaml),
+            );
+            old = await claudeIn(
+              before,
+              session: 'l521-old',
+              model: 'claude-opus-5-5',
+              effort: 'xhigh',
+              replyModel: 'claude-opus-5-5',
+              state: 'idle',
+            );
+            await before.pauses.pause(old.chatId);
+            await until(
+              () => before.stateOf(old.chatId).pausedAt != null,
+              what: 'the chat from before paused',
+            );
+            // A row from before S568 kept no tab, nor whether it follows
+            // one (mechanics only).
+            final row = (await Chat.db.findById(
+              builder.build(),
+              old.chatId,
+            ))!;
+            await Chat.db.updateRow(
+              builder.build(),
+              row.copyWith(followsTab: null, followsKept: null),
+              columns: (t) => [t.followsTab, t.followsKept],
+            );
+            await before.close();
+            world = await PauseWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+              relaunching: true,
+              models: ModelLists(path: yaml),
+            );
+          });
+
+          test(
+            'when it\'s resumed, '
+            'then it follows Opus, the tab of its id\'s family, and comes back on its session on opus, Claude\'s own word for Opus\'s latest (L521).',
+            () async {
+              await world.agents.resume(old.chatId);
+
+              expect(
+                world.runsOf(old.chatId).last,
+                containsAllInOrder(['--model', 'opus', '--resume', 'l521-old']),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a server whose models.yaml names Codex\'s tab astra gpt-6.3-astra, Codex\'s list never read, '
+        'and a Codex chat from astra at high, reporting session "l521-astra", paused,',
+        () {
+          late String yaml;
+          late PauseWorld world;
+          late AgentView codex;
+
+          setUpAll(() async {
+            yaml = await fileOf(
+              'models.yaml',
+              'codex:\n  models:\n    astra: gpt-6.3-astra\n'
+                  '  efforts: [low, medium, high]\n',
+            );
+            world = await PauseWorld.start(
+              builder,
+              relaunching: true,
+              models: ModelLists(path: yaml),
+            );
+            codex = await codexIn(
+              world,
+              session: 'l521-astra',
+              model: 'astra',
+              effort: 'high',
+              state: 'idle',
+            );
+            await world.pauses.pause(codex.chatId);
+            await until(
+              () => world.stateOf(codex.chatId).pausedAt != null,
+              what: 'the Codex chat paused',
+            );
+          });
+
+          test(
+            'when models.yaml then names astra by its family, gpt-*-astra, and the chat is resumed, '
+            'then it comes back on its thread on gpt-6.3-astra, the model it ran on, as no list has made astra\'s family a model yet (L521).',
+            () async {
+              await File(yaml).writeAsString(
+                'codex:\n  models:\n    astra: gpt-*-astra\n'
+                '  efforts: [low, medium, high]\n',
+              );
+              await world.agents.resume(codex.chatId);
+
+              final run = world.runsOf(codex.chatId).last;
+              expect(run, containsAllInOrder(['-m', 'gpt-6.3-astra']));
+              expect(run, contains('l521-astra'));
+            },
+          );
+        },
+      );
+
+      group(
         'Given a server whose models.yaml names the tab Opus claude-opus-5-5, and Claude\'s own default claude-opus-5-5 with no effort set, so a card shows no tab for it, '
         'and a resting Claude chat started on that default, its session naming claude-opus-5-5 at high,',
         () {
