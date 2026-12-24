@@ -7,6 +7,9 @@
 # kept them (tool/ci/seconds.sh), which the app's jobs deal their files by.
 # A run that can't make the table keeps none, and the checks go on by the
 # last one there is.
+#
+# The packages (A468): every folder's, once for each change of the locks,
+# for each run's setup to find (.github/actions/setup).
 name: After a land
 
 on:
@@ -50,3 +53,23 @@ jobs:
         with:
           path: ${{ runner.temp }}/seconds
           key: seconds-${{ github.sha }}
+
+  packages:
+    name: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        id: setup
+      # From none, so a package the locks dropped isn't kept on.
+      - name: Every folder's, where the locks changed
+        if: steps.setup.outputs.packages-hit != 'true'
+        run: |
+          rm -rf "$PUB_CACHE"
+          tool/ci/fetch.sh ruddr_client ruddr_server ruddr_flutter tool
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.setup.outputs.packages-hit != 'true'
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: ${{ steps.setup.outputs.packages-key }}
