@@ -41,7 +41,10 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
 /// glide ([jumpThenGlide]). The chat's own thread pages what it holds from
 /// the server, and lays out a reversed list of them; this lays out all a
 /// thread holds, a few entries, so the two share the rules and their
-/// pieces, and each keeps its list.
+/// pieces, and each keeps its list. A thread that can hold many, as an
+/// issue's comments, lays them out lazily as [slivers]
+/// ([FollowsFoot.slivers]), filling its room, so that only what's near the
+/// view is built.
 class FollowsFoot extends StatefulWidget {
   const FollowsFoot({
     super.key,
@@ -52,8 +55,22 @@ class FollowsFoot extends StatefulWidget {
     this.toFoot,
     this.onToFoot,
     this.onAway,
-    required this.child,
-  });
+    required Widget this.child,
+  }) : slivers = null;
+
+  /// It over [slivers], which it lays out as they scroll into view: it
+  /// fills its room, rather than growing as tall as they are.
+  const FollowsFoot.slivers({
+    super.key,
+    required this.entries,
+    this.calls = const {},
+    this.padding,
+    this.opensAtFoot = false,
+    this.toFoot,
+    this.onToFoot,
+    this.onAway,
+    required List<Widget> this.slivers,
+  }) : child = null;
 
   /// How many entries its thread holds. Once that changes, it follows its
   /// foot from a view the thread doesn't fill yet too, as what came in
@@ -87,7 +104,8 @@ class FollowsFoot extends StatefulWidget {
   final ValueChanged<bool>? onAway;
 
   final EdgeInsetsGeometry? padding;
-  final Widget child;
+  final Widget? child;
+  final List<Widget>? slivers;
 
   @override
   State<FollowsFoot> createState() => _FollowsFootState();
@@ -302,13 +320,22 @@ class _FollowsFootState extends State<FollowsFoot> {
       onNotification: _measured,
       child: NotificationListener<ScrollNotification>(
         onNotification: _heard,
-        child: GlideScrollView(
-          scrollbar: true,
-          controller: _controller,
-          physics: _physics,
-          padding: widget.padding,
-          child: widget.child,
-        ),
+        child: switch (widget.slivers) {
+          final slivers? => GlideScrollView.slivers(
+            scrollbar: true,
+            controller: _controller,
+            physics: _physics,
+            padding: widget.padding,
+            slivers: slivers,
+          ),
+          null => GlideScrollView(
+            scrollbar: true,
+            controller: _controller,
+            physics: _physics,
+            padding: widget.padding,
+            child: widget.child,
+          ),
+        },
       ),
     );
     // Always in its stack, so that its view stays the one it was as To the

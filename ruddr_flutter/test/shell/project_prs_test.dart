@@ -183,7 +183,7 @@ void main() {
 
     testWidgets(
       "when you rest on #5690's badge of #3410, "
-      'then its card reads its title, #3410 · open · 3 comments · 1 y, and its labels (github-prs/p2 B).',
+      'then its card reads its title, #3410 · open · 3 comments · 1 y, its labels (github-prs/p2 B), and that a click opens it at a glance (github-prs/p4 A).',
       (tester) async {
         await startOnHarbor(tester, backend);
 
@@ -195,6 +195,7 @@ void main() {
           'enhancement',
           'area: models',
           'area: database',
+          'A click opens it at a glance',
         ]);
       },
     );
@@ -815,7 +816,7 @@ void main() {
 
       testWidgets(
         "when you click Community and rest on #24's badge of #4007, "
-        'then its card reads its title and #4007 · open · 1 comment · 140 d (github-prs/p2 B).',
+        'then its card reads its title, #4007 · open · 1 comment · 140 d (github-prs/p2 B), and that a click opens it at a glance (github-prs/p4 A).',
         (tester) async {
           await startOnHarbor(tester, backend);
           await showLane(tester, PullRequestLane.community);
@@ -826,6 +827,7 @@ void main() {
           expect(issueCardRead(tester), [
             'Tide tables read differently in the CLI and the server',
             '#4007 · open · 1 comment · 140 d',
+            'A click opens it at a glance',
           ]);
         },
       );

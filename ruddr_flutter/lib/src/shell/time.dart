@@ -187,6 +187,20 @@ DateTime? whenLabelChanges(DateTime at, DateTime now) {
   return stampLabelChanges(at, now);
 }
 
+/// When the first of [stampLabel] of each of [ats] next changes after
+/// [now], as a thread's stamps change ([stampLabelChanges]); none once none
+/// changes again.
+DateTime? stampLabelsChange(Iterable<DateTime> ats, DateTime now) {
+  DateTime? soonest;
+  for (final at in ats) {
+    final next = stampLabelChanges(at, now);
+    if (next != null && (soonest == null || next.isBefore(soonest))) {
+      soonest = next;
+    }
+  }
+  return soonest;
+}
+
 /// When [stampLabel] of [at] next changes after [now]: at midnight while it
 /// gives the time or says Yesterday, on New Year's Day when its date takes the
 /// year, and never after that.

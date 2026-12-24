@@ -115,6 +115,7 @@ class FakeBackend implements Backend {
     Map<ProjectId, List<WorkRow>> work = const {},
     Map<ProjectId, List<PullRequest>> pullRequests = const {},
     Map<ProjectId, List<Collaborator>> collaborators = const {},
+    Map<(ProjectId, int), IssueGlance> issues = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
@@ -188,6 +189,7 @@ class FakeBackend implements Backend {
          for (final MapEntry(:key, :value) in collaborators.entries)
            key: List.unmodifiable(value),
        },
+       _issues = {...issues},
        _reviewFiles = {...reviewFiles},
        _reviewTokens = {...reviewTokens},
        _reviewDefinitions = {...reviewDefinitions},
@@ -8103,6 +8105,129 @@ class FakeBackend implements Backend {
     _collaboratorChanges.add(project);
     _moveRowsOf(project, login, PullRequestLane.community);
   }
+
+  /// Each issue a project's pull requests close, by its project and its
+  /// number, as the server reads it, your reply with it.
+  final Map<(ProjectId, int), IssueGlance> _issues;
+  final _issueChanges = StreamController<(ProjectId, int)>.broadcast();
+
+  /// The issues whose read hasn't come yet, as [holdIssue] leaves them: a
+  /// watch tells nothing until [tellIssue] does.
+  final _issuesHeld = <(ProjectId, int)>{};
+
+  /// Each reply posted to GitHub, in order: its project, its issue's
+  /// number and its words. Nothing else of an issue reaches GitHub.
+  final issueRepliesPosted = <(ProjectId, int, String)>[];
+
+  /// What GitHub answers the next Post of a reply with, while it's set: it
+  /// refuses it in these words, and the reply stays your draft.
+  String? issuePostRefusal;
+
+  @override
+  Stream<IssueGlance> watchIssue(ProjectId project, int number) =>
+      Stream.multi((listener) {
+        final key = (project, number);
+        if (!_issuesHeld.contains(key)) {
+          if (_issues[key] case final issue?) listener.add(issue);
+        }
+        final changes = _issueChanges.stream
+            .where((changed) => changed == key)
+            .listen((_) {
+              if (_issues[key] case final issue?) listener.add(issue);
+            });
+        listener.onCancel = changes.cancel;
+      });
+
+  /// Holds project [project]'s issue [number] unread: each watch opened
+  /// from now tells nothing until [tellIssue], as while the server reads
+  /// it from GitHub.
+  void holdIssue(ProjectId project, int number) =>
+      _issuesHeld.add((project, number));
+
+  /// Tells each watch of [issue], in project [project], and each opened
+  /// after, as the server tells what it read.
+  void tellIssue(ProjectId project, IssueGlance issue) {
+    final key = (project, issue.number);
+    _issues[key] = issue;
+    _issuesHeld.remove(key);
+    _issueChanges.add(key);
+  }
+
+  /// Keeps [words] as the issue's one reply, at the fake's clock, and tells
+  /// each watch of it, as the server would; blank words are refused.
+  @override
+  Future<void> replyToIssue(ProjectId project, int number, String words) async {
+    if (words.trim().isEmpty) throw const Refused('a reply needs its words');
+    final issue = _issueOf(project, number);
+    tellIssue(
+      project,
+      issue.replied(IssueReply(words: words.trim(), at: _clock.now())),
+    );
+  }
+
+  @override
+  Future<void> discardIssueReply(ProjectId project, int number) async =>
+      tellIssue(project, _issueOf(project, number).replied(null));
+
+  /// The sheet as the server reads it: as the issue's [IssueGlance.login],
+  /// to the project's repository, GitHub notifying the issue's people but
+  /// you, and the reply's words. With no reply, it's refused.
+  @override
+  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) async {
+    final issue = _issueOf(project, number);
+    final reply = issue.reply;
+    if (reply == null) throw const Refused('no reply waits for Post');
+    final repository =
+        _projects.where((each) => each.id == project).firstOrNull?.gitHub ?? '';
+    return IssuePostSheet(
+      login: issue.login,
+      repository: repository,
+      notifies: [
+        for (final login in {
+          issue.post.login,
+          for (final comment in issue.comments) comment.login,
+        })
+          if (login != issue.login) login,
+      ],
+      words: reply.words,
+    );
+  }
+
+  /// Posts the reply as GitHub would, once: it joins the issue's comments,
+  /// as yours, and the draft goes; refused while [issuePostRefusal] is set,
+  /// or when the reply no longer reads [words], the draft kept.
+  @override
+  Future<void> postIssueReply(
+    ProjectId project,
+    int number, {
+    required String words,
+  }) async {
+    final issue = _issueOf(project, number);
+    if (issuePostRefusal case final refusal?) throw Refused(refusal);
+    final reply = issue.reply;
+    if (reply == null || reply.words != words) {
+      throw const Refused('the reply changed since its sheet read it');
+    }
+    issueRepliesPosted.add((project, number, words));
+    tellIssue(
+      project,
+      issue.commented(
+        IssueComment(
+          id: 900000 + issueRepliesPosted.length,
+          login: issue.login,
+          association: 'MEMBER',
+          at: _clock.now(),
+          body: words,
+        ),
+      ),
+    );
+  }
+
+  /// Project [project]'s issue [number] as the fake holds it; none is
+  /// refused.
+  IssueGlance _issueOf(ProjectId project, int number) =>
+      _issues[(project, number)] ??
+      (throw Refused('no issue #$number in project ${project.value}'));
 
   /// Moves project [project]'s pull requests by [login] to [lane], and
   /// tells each watch of them.

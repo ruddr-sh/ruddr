@@ -1,0 +1,9 @@
+### Your reply to an issue, written in its glance's box and kept as its
+### one draft until Post sends it (github-prs/p4 A; github.md, *Drafts
+### and Post*): nothing reaches GitHub before.
+class: IssueReply
+fields:
+  ### Its words, Markdown.
+  words: String
+  ### When you last wrote it.
+  at: DateTime

@@ -986,15 +986,11 @@ class PendingReply extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => stampLabelChanges(draft.at, now),
     );
-    return ThreadNote(
+    return PendingReplyNote(
+      id: 'draft:${draft.id}',
+      at: draft.at,
+      words: draft.words ?? '',
       chat: chat,
-      bubble: Bubble([
-        AgentMessage(
-          id: 'draft:${draft.id}',
-          at: draft.at,
-          text: draft.words ?? '',
-        ),
-      ]),
       face: face,
       avatar: !draft.byYou
           ? null
@@ -1003,48 +999,91 @@ class PendingReply extends HookConsumerWidget {
               null => const YouDisc(),
             },
       name: whoseOf(draft, agent),
-      mark: const DraftChip.pending(),
-      end: Unselected(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 2,
-          children: [
-            OwnClick(
-              child: IconButtonGhost(
-                glyph: Glyphs.edit,
-                label: 'Edit',
-                onPressed: () {
-                  ref.read(threadBoxesProvider.notifier).edit(box, draft);
-                  unawaited(
-                    ref
-                        .read(reviewBoxProvider(page).notifier)
-                        .choose(ReviewBox.comment),
-                  );
-                },
-              ),
-            ),
-            OwnClick(
-              child: IconButtonGhost(
-                glyph: Glyphs.trash,
-                label: 'Delete',
-                onPressed: () {
-                  // Its box no longer edits it.
-                  ref.read(threadBoxesProvider.notifier).doneEditing(box);
-                  unawaited(
-                    _reported(
-                      ref.read(backendProvider).discardDraft(page, note.id),
-                      'while deleting your reply',
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
       now: now,
+      onEdit: () {
+        ref.read(threadBoxesProvider.notifier).edit(box, draft);
+        unawaited(
+          ref.read(reviewBoxProvider(page).notifier).choose(ReviewBox.comment),
+        );
+      },
+      onDelete: () {
+        // Its box no longer edits it.
+        ref.read(threadBoxesProvider.notifier).doneEditing(box);
+        unawaited(
+          _reported(
+            ref.read(backendProvider).discardDraft(page, note.id),
+            'while deleting your reply',
+          ),
+        );
+      },
     );
   }
+}
+
+/// A reply of yours waiting for Post, drawn as its thread's comments are
+/// ([ThreadNote]; page 88's `#card-pending`; gh-reply/p1 A): its [words]
+/// at [at], by [name], [avatar] leading them in [face]'s place, Pending
+/// after the name, and Edit and Delete at its line's end, [onEdit] and
+/// [onDelete]. A GitHub thread's in your review ([PendingReply]), and an
+/// issue's at a glance (A397).
+class PendingReplyNote extends StatelessWidget {
+  const PendingReplyNote({
+    super.key,
+    required this.id,
+    required this.at,
+    required this.words,
+    this.chat,
+    this.face,
+    this.avatar,
+    required this.name,
+    required this.now,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final String id;
+  final DateTime at;
+  final String words;
+  final ChatId? chat;
+  final Chat? face;
+  final Widget? avatar;
+  final String name;
+  final DateTime now;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) => ThreadNote(
+    chat: chat,
+    bubble: Bubble([AgentMessage(id: id, at: at, text: words)]),
+    face: face,
+    avatar: avatar,
+    name: name,
+    mark: const DraftChip.pending(),
+    end: Unselected(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
+        children: [
+          OwnClick(
+            child: IconButtonGhost(
+              glyph: Glyphs.edit,
+              label: 'Edit',
+              onPressed: onEdit,
+            ),
+          ),
+          OwnClick(
+            child: IconButtonGhost(
+              glyph: Glyphs.trash,
+              label: 'Delete',
+              onPressed: onDelete,
+            ),
+          ),
+        ],
+      ),
+    ),
+    now: now,
+  );
 }
 
 /// The switch at the end of a GitHub thread's box, before Send (page 88's

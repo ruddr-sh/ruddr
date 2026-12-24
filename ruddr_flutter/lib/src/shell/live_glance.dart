@@ -10,6 +10,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/glance.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hover_rest.dart';
 import 'live_pages.dart';
@@ -189,7 +190,6 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
     if (glance == null || life == null) {
       return SizedBox.expand(key: _stage);
     }
-    final palette = Palette.of(context);
     final leaving = glance.leaves != null;
     // Folding away, it lets the page under it have the pointer at once;
     // widening as a tab, its page, on screen already, keeps it, and the
@@ -213,103 +213,49 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
           // Widening, the edge goes as the view takes the whole panel.
           final top = bar * (1 - _wide.value);
           final radius = Radii.float * (1 - _wide.value);
-          return Stack(
-            children: [
-              // The page under it, dimmed; a click on it closes it.
-              Positioned.fill(
-                child: IgnorePointer(
-                  ignoring: closing,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: leaving ? null : _live.closeGlance,
-                    child: ColoredBox(
-                      color: palette.scrim.withValues(
-                        alpha: palette.scrim.a * grown * (1 - _wide.value),
+          return GlanceFrame(
+            rect: box,
+            grown: grown,
+            // Widening, the dim goes as the view takes the whole panel.
+            shown: 1 - _wide.value,
+            from: from,
+            closing: closing,
+            leaving: leaving,
+            onClose: _live.closeGlance,
+            label: LiveGlanceOver.label,
+            child: GlanceBox(
+              radius: radius,
+              child: Stack(
+                children: [
+                  // The page, as tall as the edge leaves it,
+                  // gliding down under the bar as it opens.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: top,
+                    height:
+                        box.height - LiveGlanceOver.edge * (1 - _wide.value),
+                    child: LiveSiteView(life: life, chat: glance.chat),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    child: Opacity(
+                      opacity: 1 - _wide.value,
+                      child: _GlanceBar(
+                        glance: glance,
+                        height: bar,
+                        rested: _rested.value,
+                        rest: _barRest,
+                        onTab: _live.glanceAsTab,
+                        onClose: _live.closeGlance,
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-              Positioned.fromRect(
-                rect: box,
-                child: IgnorePointer(
-                  ignoring: closing,
-                  child: Opacity(
-                    opacity: grown,
-                    child: Transform.scale(
-                      scale: grown,
-                      alignment: Alignment(
-                        box.width == 0
-                            ? 0
-                            : (from.dx - box.left) / box.width * 2 - 1,
-                        box.height == 0
-                            ? 0
-                            : (from.dy - box.top) / box.height * 2 - 1,
-                      ),
-                      // A click anywhere outside it closes it, in the
-                      // panel's head or the chat too.
-                      child: TapRegion(
-                        onTapOutside: (_) => _live.closeGlance(),
-                        child: Semantics(
-                          container: true,
-                          label: LiveGlanceOver.label,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(radius),
-                              boxShadow: [
-                                ...palette.shadow2,
-                                BoxShadow(color: palette.line, spreadRadius: 1),
-                              ],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(radius),
-                              child: ColoredBox(
-                                color: palette.page,
-                                child: Stack(
-                                  children: [
-                                    // The page, as tall as the edge leaves it,
-                                    // gliding down under the bar as it opens.
-                                    Positioned(
-                                      left: 0,
-                                      right: 0,
-                                      top: top,
-                                      height:
-                                          box.height -
-                                          LiveGlanceOver.edge *
-                                              (1 - _wide.value),
-                                      child: LiveSiteView(
-                                        life: life,
-                                        chat: glance.chat,
-                                      ),
-                                    ),
-                                    Positioned(
-                                      left: 0,
-                                      right: 0,
-                                      top: 0,
-                                      child: Opacity(
-                                        opacity: 1 - _wide.value,
-                                        child: _GlanceBar(
-                                          glance: glance,
-                                          height: bar,
-                                          rested: _rested.value,
-                                          rest: _barRest,
-                                          onTab: _live.glanceAsTab,
-                                          onClose: _live.closeGlance,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           );
         },
       ),

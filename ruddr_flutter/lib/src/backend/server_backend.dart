@@ -2792,6 +2792,31 @@ final class ServerBackend implements Backend {
   Future<void> removeCollaborator(ProjectId project, String login) =>
       _refusedIn(() => _api.removeCollaborator(project.value, login));
 
+  /// An issue's glance comes from the server with S569, A397's server half,
+  /// which adds its endpoint and its read, and its reply's draft and Post.
+  @override
+  Stream<IssueGlance> watchIssue(ProjectId project, int number) =>
+      throw UnimplementedError("An issue's glance comes with S569.");
+
+  @override
+  Future<void> replyToIssue(ProjectId project, int number, String words) =>
+      throw UnimplementedError('A reply to an issue comes with S569.');
+
+  @override
+  Future<void> discardIssueReply(ProjectId project, int number) =>
+      throw UnimplementedError('A reply to an issue comes with S569.');
+
+  @override
+  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) =>
+      throw UnimplementedError("A reply's Post comes with S569.");
+
+  @override
+  Future<void> postIssueReply(
+    ProjectId project,
+    int number, {
+    required String words,
+  }) => throw UnimplementedError("A reply's Post comes with S569.");
+
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.
   @override

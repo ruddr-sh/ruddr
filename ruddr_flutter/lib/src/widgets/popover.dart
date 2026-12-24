@@ -907,6 +907,21 @@ class _Within extends InheritedWidget {
       !listEquals(popovers, oldWidget.popovers);
 }
 
+/// [child], whose popovers' panels and sheets stand in [group]'s taps too,
+/// as a popover's do in each popover it stands in (A90): a tap on what they
+/// float is in [group], so that what closes on a tap outside it, as an
+/// issue's Glance does with its tap group, stays for it.
+class PopoversWithin extends StatelessWidget {
+  const PopoversWithin({super.key, required this.group, required this.child});
+
+  final Object group;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Within(popovers: [..._Within.of(context), group], child: child);
+}
+
 /// How a sheet on the phone follows a swipe, the popover's and a page's
 /// alike (L97): where it is on its rise, from the screen's foot at 0 to its
 /// place at 1, goes down with the finger, and let go, it closes when flung
