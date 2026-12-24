@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # One machine's runs of the hunt for flaky tests (L525;
-# .github/workflows/flakes.yml): each run of <part>'s tests given, one
-# after another, whatever fails, in the folder's reports.
+# .github/workflows/flakes.yml), or of a member's try (S675;
+# .github/workflows/try.yml): each run of <part>'s tests given, one after
+# another, whatever fails, in the folder's reports.
 #
 #   tool/ci/flakes.sh server <folder> 1/4 5/5
 #   tool/ci/flakes.sh server <folder> alone:test/chats/a_test.dart
 #   tool/ci/flakes.sh app <folder> batch:test/shell/a_test.dart,test/model/b_test.dart
 #
-# <part> is server, units, app or client, and a run is, as
-# ruddr_server/tool/ci_flakes.dart deals them:
+# <part> is server, units, app or client, or tool for tool/test's, which no
+# part runs, and a run is, as ruddr_server/tool/ci_flakes.dart and
+# ci_try.dart deal them:
 #
 #   3/11          the part's job 3 of 11, as the CI deals its files. Each
 #                 total puts other files beside each file, and the server
 #                 part's batches grow with it, 5 a job, so other files
 #                 share its isolate too; at the CI's own 8 jobs they're the
 #                 check's 40;
+#   files:<file>,<file>…  those files in one run and no others, as the
+#                 part's script runs its own, the server part's each in an
+#                 isolate of its own;
 #   alone:<file>  that file by itself, from its package's folder;
 #   batch:<file>,<file>…  those files in one run, as a land runs its
 #                 failing files again: the server part's in the batches of
@@ -59,13 +64,21 @@ for run in "$@"; do
   batches=40
   files=()
   case $run in
-    alone:* | batch:*) IFS=, read -r -a files <<< "${run#*:}" ;;
+    alone:* | batch:* | files:*) IFS=, read -r -a files <<< "${run#*:}" ;;
     *)
       job=$run
       batches=$((5 * ${run#*/}))
       ;;
   esac
   case $part:$run in
+    tool:*)
+      command=(env -C tool dart test -j "$jobs"
+        --file-reporter "json:$report" "${files[@]:-test}")
+      ;;
+    server:files:*)
+      command=(env "RUDDR_TESTS_REPORT=$report"
+        tool/ci/server.sh --alone 1 1 "${files[@]}")
+      ;;
     client:*)
       command=(env -C ruddr_client dart test -j "$jobs"
         --file-reporter "json:$report" "${files[@]:-test}")

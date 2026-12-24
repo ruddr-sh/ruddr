@@ -91,7 +91,7 @@ List<FlakeJob> flakeJobs(
   final runs = files.isEmpty
       ? _everyPart(root, tests.keys, times)
       : _filesRuns(root, tests, files, times, company);
-  final setups = _setupsIn(root);
+  final setups = ciSetupsIn(root);
   return [
     for (final MapEntry(key: part, value: (:machines, :runs)) in runs.entries)
       for (var place = 1; place <= machines; place++)
@@ -144,6 +144,31 @@ _Runs _filesRuns(
   int times,
   FlakeCompany company,
 ) {
+  final ofPart = ciFilesByPart(root, tests, files);
+  List<String> runsOf(List<String> files) => [
+    for (var time = 0; time < times; time++)
+      ...switch (company) {
+        FlakeCompany.alone => [for (final file in files) 'alone:$file'],
+        FlakeCompany.batch => ['batch:${files.join(',')}'],
+      },
+  ];
+  final share = ciMachines ~/ ofPart.length;
+  return {
+    for (final MapEntry(key: part, value: files) in ofPart.entries)
+      if (runsOf(files) case final runs)
+        part: (machines: min(share, runs.length), runs: runs),
+  };
+}
+
+/// [files], each from [root], by the part whose [tests] hold it
+/// ([ciPartTestsIn]), each from its part's package's folder.
+///
+/// Throws [FlakesException] for one that's no test file of a part's.
+Map<String, List<String>> ciFilesByPart(
+  String root,
+  Map<String, List<String>> tests,
+  Iterable<String> files,
+) {
   final ofPart = <String, List<String>>{};
   for (final file in {...files}) {
     final part = tests.entries
@@ -166,24 +191,12 @@ _Runs _filesRuns(
         .putIfAbsent(part, () => [])
         .add(file.substring(file.indexOf('/') + 1));
   }
-  List<String> runsOf(List<String> files) => [
-    for (var time = 0; time < times; time++)
-      ...switch (company) {
-        FlakeCompany.alone => [for (final file in files) 'alone:$file'],
-        FlakeCompany.batch => ['batch:${files.join(',')}'],
-      },
-  ];
-  final share = ciMachines ~/ ofPart.length;
-  return {
-    for (final MapEntry(key: part, value: files) in ofPart.entries)
-      if (runsOf(files) case final runs)
-        part: (machines: min(share, runs.length), runs: runs),
-  };
+  return ofPart;
 }
 
 /// What each job of [ciWorkflow] in the repository at [root] gives its
 /// setup, by the job's name, so the hunt's machines are the check's.
-Map<String, ({String needs, String packages})> _setupsIn(String root) {
+Map<String, ({String needs, String packages})> ciSetupsIn(String root) {
   final workflow =
       loadYaml(File('$root/$ciWorkflow').readAsStringSync()) as YamlMap;
   return {
@@ -239,20 +252,26 @@ List<FlakeJob> flakeJobsOf(String matrix) => [
 /// One run of the hunt: [job]'s [at]th, from 1, [run] as
 /// tool/ci/flakes.sh takes it; its [exit] and its [seconds], null for one
 /// that didn't end, as one a cancelled hunt cut short or never started.
-typedef _Run = ({FlakeJob job, int at, String run, int? exit, int? seconds});
+typedef FlakeRun = ({
+  FlakeJob job,
+  int at,
+  String run,
+  int? exit,
+  int? seconds,
+});
 
 /// How many times one test ran and failed, and its first failure: its
 /// words, and the run it came in.
-final class _Tally {
+final class RanTally {
   int ran = 0;
   int failed = 0;
 
   /// Whether it's a test of its own, not what a report hides while it
   /// passes, as a file's loading or a group's setUpAll.
   bool shown = false;
-  ({String words, _Run run})? first;
+  ({String words, FlakeRun run})? first;
 
-  void failedIn(_Run run, String words) {
+  void failedIn(FlakeRun run, String words) {
     failed++;
     shown = true;
     first ??= (words: words, run: run);
@@ -260,7 +279,7 @@ final class _Tally {
 }
 
 /// A test, by its file, from the repository's root, and its name.
-typedef _Test = ({String file, String name});
+typedef RanTest = ({String file, String name});
 
 /// What the runs of [jobs] found, in Markdown, from their reports in
 /// [reports], as tool/ci/flakes.sh wrote them (L525): a table of the tests
@@ -274,21 +293,7 @@ typedef _Test = ({String file, String name});
 /// for a hang; in a run the hunt itself was cut short in, it counts for
 /// nothing.
 String flakesTable(List<FlakeJob> jobs, Directory reports) {
-  final most = [for (final job in jobs) job.runs.length].fold(0, max);
-  final runs = [
-    for (var at = 1; at <= most; at++)
-      for (final job in jobs)
-        if (at <= job.runs.length) _runIn(reports, job, at, job.runs[at - 1]),
-  ];
-  final tallies = <_Test, _Tally>{};
-  final outside = <_Run>[];
-  for (final run in runs) {
-    final report = File(
-      '${reports.path}/${flakeFolder(run.job)}/${run.at}.json',
-    );
-    final failed = report.existsSync() && _read(report, run, tallies);
-    if (run.exit case final exit? when exit != 0 && !failed) outside.add(run);
-  }
+  final (:runs, :tallies, :outside) = foundIn(jobs, reports);
   final failing =
       [
         for (final MapEntry(key: test, value: tally) in tallies.entries)
@@ -335,14 +340,42 @@ String flakesTable(List<FlakeJob> jobs, Directory reports) {
       '',
       for (final run in outside)
         '- ${_where(run)}: exit ${run.exit} after ${run.seconds} s'
-            '${_stopped(run) ? ', stopped as it went on too long' : ''}',
+            '${stoppedAtLimit(run) ? ', stopped as it went on too long' : ''}',
     ],
     '',
   ].join('\n');
 }
 
+/// What the runs of [jobs] found, from their reports in [reports], as
+/// tool/ci/flakes.sh wrote them: the runs, the first of each machine, then
+/// the second, with how each ended; each test they ran, with how often; and
+/// the runs that failed with no test of theirs failing.
+({
+  List<FlakeRun> runs,
+  Map<RanTest, RanTally> tallies,
+  List<FlakeRun> outside,
+})
+foundIn(List<FlakeJob> jobs, Directory reports) {
+  final most = [for (final job in jobs) job.runs.length].fold(0, max);
+  final runs = [
+    for (var at = 1; at <= most; at++)
+      for (final job in jobs)
+        if (at <= job.runs.length) _runIn(reports, job, at, job.runs[at - 1]),
+  ];
+  final tallies = <RanTest, RanTally>{};
+  final outside = <FlakeRun>[];
+  for (final run in runs) {
+    final report = File(
+      '${reports.path}/${flakeFolder(run.job)}/${run.at}.json',
+    );
+    final failed = report.existsSync() && _read(report, run, tallies);
+    if (run.exit case final exit? when exit != 0 && !failed) outside.add(run);
+  }
+  return (runs: runs, tallies: tallies, outside: outside);
+}
+
 /// The [at]th run of [job], [run], with how it ended, from [reports].
-_Run _runIn(Directory reports, FlakeJob job, int at, String run) {
+FlakeRun _runIn(Directory reports, FlakeJob job, int at, String run) {
   final ended = File('${reports.path}/${flakeFolder(job)}/$at.ended');
   final words = ended.existsSync()
       ? ended.readAsStringSync().trim().split(' ')
@@ -357,13 +390,13 @@ _Run _runIn(Directory reports, FlakeJob job, int at, String run) {
 }
 
 /// Whether [run] was ended at its limit: timeout's exits for it.
-bool _stopped(_Run run) => run.exit == 124 || run.exit == 137;
+bool stoppedAtLimit(FlakeRun run) => run.exit == 124 || run.exit == 137;
 
 /// Adds to [tallies] each test [report], [run]'s, tells of, but those it
 /// skipped; returns whether one failed. It holds one dart test's or
 /// flutter test's json events, or several's, one after another, each from
 /// its start, as units.sh writes them.
-bool _read(File report, _Run run, Map<_Test, _Tally> tallies) {
+bool _read(File report, FlakeRun run, Map<RanTest, RanTally> tallies) {
   var anyFailed = false;
   final suites = <int, String>{};
   final started = <int, _Started>{};
@@ -378,11 +411,11 @@ bool _read(File report, _Run run, Map<_Test, _Tally> tallies) {
     if (run.exit == null) return;
     for (final test in started.values) {
       if (test.done) continue;
-      tallies.putIfAbsent(test.test, _Tally.new).ran++;
+      tallies.putIfAbsent(test.test, RanTally.new).ran++;
       failed(
         test,
         test.error ??
-            'never ended: its run ${_stopped(run) ? 'was stopped after ${run.seconds} s' : 'ended with exit ${run.exit}'}',
+            'never ended: its run ${stoppedAtLimit(run) ? 'was stopped after ${run.seconds} s' : 'ended with exit ${run.exit}'}',
       );
     }
   }
@@ -444,7 +477,7 @@ bool _read(File report, _Run run, Map<_Test, _Tally> tallies) {
         if (test == null) continue;
         test.done = true;
         if (event['skipped'] == true) continue;
-        final tally = tallies.putIfAbsent(test.test, _Tally.new)..ran += 1;
+        final tally = tallies.putIfAbsent(test.test, RanTally.new)..ran += 1;
         if (event['hidden'] != true) tally.shown = true;
         if (result != 'success') failed(test, test.error ?? result);
     }
@@ -458,7 +491,7 @@ bool _read(File report, _Run run, Map<_Test, _Tally> tallies) {
 final class _Started {
   _Started(this.test);
 
-  final _Test test;
+  final RanTest test;
   final printed = <String>[];
   String? error;
   bool done = false;
@@ -487,7 +520,7 @@ final class _Started {
 /// The test a report names [name], of the suite at [path], run from the
 /// folder [package]: its file from the repository's root, a batch's test
 /// by its own file, which its name starts with (test_batches.dart).
-_Test _testOf(String package, String path, String name) {
+RanTest _testOf(String package, String path, String name) {
   final from = path.lastIndexOf('/$package/');
   final file = from < 0 ? path : path.substring(from + package.length + 2);
   if (file.contains('.dart_tool/test_batches/')) {
@@ -503,7 +536,7 @@ _Test _testOf(String package, String path, String name) {
 }
 
 /// The table's lines for [tests], each with its tally.
-List<String> _rows(List<(_Test, _Tally)> tests) => [
+List<String> _rows(List<(RanTest, RanTally)> tests) => [
   '| Test | Failed | Its first failure |',
   '|---|---|---|',
   for (final (test, tally) in tests)
@@ -513,12 +546,12 @@ List<String> _rows(List<(_Test, _Tally)> tests) => [
 ];
 
 /// Where [run] ran, and what to give tool/ci/flakes.sh to run it again.
-String _where(_Run run) =>
+String _where(FlakeRun run) =>
     '${run.job.part} ${run.job.place}, run ${run.at}: '
     '${_code('${run.job.part} ${run.run}')}';
 
 /// The jobs of [runs] with some that didn't end, each with how many.
-String _cutShort(List<_Run> runs) {
+String _cutShort(List<FlakeRun> runs) {
   final missing = <String, int>{};
   for (final run in runs) {
     if (run.exit != null) continue;
