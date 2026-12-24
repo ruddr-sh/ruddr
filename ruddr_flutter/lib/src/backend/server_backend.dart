@@ -1121,6 +1121,12 @@ final class ServerBackend implements Backend {
   }
 
   @override
+  Future<Uint8List> pageImage(PageId page, String id) async {
+    final bytes = await _api.pageImage(page.value, id);
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
+  @override
   Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
 
   /// The server's refusal comes as [Refused], in its words: for a Codex
@@ -2762,6 +2768,59 @@ final class ServerBackend implements Backend {
     int number, {
     required bool pinned,
   }) => _refusedIn(() => _api.pinPullRequest(project.value, number, pinned));
+
+  @override
+  Future<AgentPage> openPull(ProjectId project, int number) => _refusedIn(
+    () async => _givenPageOf(await _api.openPull(project.value, number)),
+  );
+
+  @override
+  Future<void> setReviewAsk(PageId page, String ask) =>
+      _refusedIn(() => _api.setReviewAsk(page.value, ask));
+
+  @override
+  Future<AgentPage> giveReview(PageId page, ChatId chat, String ask) =>
+      _refusedIn(
+        () async =>
+            _givenPageOf(await _api.giveReview(page.value, chat.value, ask)),
+      );
+
+  @override
+  Future<ChatId> startReviewer(
+    PageId page, {
+    required AgentKind kind,
+    required String ask,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+  }) => _refusedIn(() async {
+    // The server sets its folder, its name and its message, from the ask
+    // as the box has it (S567).
+    final agent = await _api.startReviewer(
+      page.value,
+      wire.LaunchRequest(
+        kind: wireKindOf(kind),
+        cwd: '',
+        task: ask,
+        avatarSeed: seed,
+        role: role,
+        model: model,
+        effort: effort,
+      ),
+    );
+    if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
+    return ChatId(agent.chatId);
+  });
+
+  @override
+  Future<AgentPage> takeReviewBack(PageId page) => _refusedIn(
+    () async => _givenPageOf(await _api.takeReviewBack(page.value)),
+  );
+
+  /// The page a review's call answers with, as the app lists it.
+  static AgentPage _givenPageOf(wire.Page row) =>
+      agentPageOf(row) ?? (throw StateError('a page with no id'));
 
   /// The list as the server tells it, whole, each time it moves (S556); a
   /// login of a place the app doesn't know is passed by. The server's

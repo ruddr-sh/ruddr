@@ -586,13 +586,14 @@ class ChatActions {
   /// page or another review took its place, or a Back left it, its answer,
   /// a refusal too, lands nowhere.
   void _reviewIn(
-    ChatId chat, {
+    ChatId? chat, {
     required bool expand,
     String? unit,
     bool waiting = false,
     String? commit,
     required Future<PageId> Function(Backend backend) open,
     required String doing,
+    String? refused,
   }) {
     final toast = _ref.read(menuToastProvider.notifier);
     final asked = _ref
@@ -606,9 +607,11 @@ class ChatActions {
         page = await open(backend);
       } on Refused catch (refusal) {
         if (!lands()) return;
-        final name = _chatIn(_ref.read(chatsProvider).value, chat)?.name;
+        final name = chat == null
+            ? null
+            : _chatIn(_ref.read(chatsProvider).value, chat)?.name;
         toast.show(
-          'No review of ${name ?? 'this chat'} yet',
+          refused ?? 'No review of ${name ?? 'this chat'} yet',
           line: refusal.reason,
         );
         return;
@@ -655,6 +658,20 @@ class ChatActions {
     commit: commit,
     open: (backend) async => page ?? await backend.openReview(chat),
     doing: "while opening a work's review",
+  );
+
+  /// A PR's row in its project's PRs (github-prs/p3 A; S567): opens its
+  /// review given the window where the lane was, in the PRs view's own
+  /// panel, whose ‹ comes back to the lane as you left it
+  /// ([pagesBackToView]): the one project [project] has of PR [number], as
+  /// it stands, or one no chat holds, yours alone, which starts nothing.
+  /// One the server refuses says why in the menu's toast.
+  void reviewPull(ProjectId project, int number) => _reviewIn(
+    null,
+    expand: true,
+    open: (backend) async => (await backend.openPull(project, number)).id,
+    doing: "while opening a PR's review",
+    refused: 'No review of #$number',
   );
 
   /// Writes coordinator [chat]'s team as team template [name] in [place];
@@ -709,7 +726,7 @@ class ChatActions {
   /// [chat]'s name as its row has it (L320); every failure, a refusal too,
   /// goes to the error log, as [doing].
   void _ask(
-    ChatId chat,
+    ChatId? chat,
     Future<void> Function(Backend backend) call,
     String doing, {
     VoidCallback? then,
@@ -720,7 +737,10 @@ class ChatActions {
       onError: (Object error, StackTrace stack) {
         failed?.call();
         if (error is Refused) {
-          _ref.read(menuToastProvider.notifier).showRefused(chat, error);
+          final toast = _ref.read(menuToastProvider.notifier);
+          chat == null
+              ? toast.show(error.reason)
+              : toast.showRefused(chat, error);
         }
         FlutterError.reportError(
           FlutterErrorDetails(

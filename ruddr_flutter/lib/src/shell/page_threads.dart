@@ -790,6 +790,26 @@ Future<void> _turnNotes(WidgetRef ref, AgentPage page) => _reported(
   "while turning a page's notes",
 );
 
+/// Ctrl+Enter's ask for Ask an agent on a review no chat holds, by its
+/// page, where Send notes' place holds Ask an agent (S567): each ask one
+/// more, which opens its sheet under that button, else under ⋯ where the
+/// bar folded it ([_PageButtons]). The key and the button do one thing.
+final askAgentKeyProvider = NotifierProvider.family<AskAgentKey, int, PageId>(
+  AskAgentKey.new,
+);
+
+class AskAgentKey extends Notifier<int> {
+  AskAgentKey(this.page);
+
+  final PageId page;
+
+  @override
+  int build() => 0;
+
+  /// Ctrl+Enter asked for Ask an agent's sheet.
+  void ask() => state++;
+}
+
 /// Send notes on [page] (S81), as its button, its item and its key do
 /// ([Keys.sendNotes]; A205).
 Future<void> sendNotesOn(WidgetRef ref, PageId page) => _reported(
@@ -863,6 +883,7 @@ class _SendNotes extends ConsumerWidget {
     required this.count,
     required this.shows,
     this.gap = 0,
+    this.asked,
   });
 
   final AgentPage? page;
@@ -870,27 +891,59 @@ class _SendNotes extends ConsumerWidget {
   final bool shows;
   final double gap;
 
+  /// What opens Ask an agent's sheet when it changes, where it stands in
+  /// Send notes' place: Ctrl+Enter's ask ([askAgentKeyProvider]).
+  final Object? asked;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final page = this.page;
     return Fold(
       axis: Axis.horizontal,
       fades: true,
-      child: page == null || page.notes != PageNotes.together || count == 0
-          ? null
-          : Padding(
-              padding: EdgeInsetsDirectional.only(start: gap),
-              child: _BarButton(
-                glyph: Glyphs.send,
-                label: 'Send notes',
-                shows: shows,
-                count: count,
-                on: false,
-                gold: true,
-                keys: Keys.sendNotes,
-                onPressed: () => unawaited(sendNotesOn(ref, page.id)),
+      child: switch (page) {
+        null => null,
+        // With no agent in a PR's review, its Send notes is Ask an agent
+        // (github.md, *The row's hover holds Ask an agent*; S567): it gives
+        // the review, your notes with it, to the chat you pick.
+        AgentPage(chat: null) => Padding(
+          padding: EdgeInsetsDirectional.only(start: gap),
+          child: AskAgentButton(
+            page: page.id,
+            project: page.project,
+            number: pullNumberOf(
+              ref.watch(
+                reviewShownProvider(
+                  page.id,
+                ).select((review) => review.value?.url),
               ),
             ),
+            openOn: asked,
+            button: (toggle) => _BarButton(
+              glyph: Glyphs.agent,
+              label: AskAgentSheet.title,
+              shows: shows,
+              count: count == 0 ? null : count,
+              on: false,
+              onPressed: toggle,
+            ),
+          ),
+        ),
+        _ when page.notes != PageNotes.together || count == 0 => null,
+        _ => Padding(
+          padding: EdgeInsetsDirectional.only(start: gap),
+          child: _BarButton(
+            glyph: Glyphs.send,
+            label: 'Send notes',
+            shows: shows,
+            count: count,
+            on: false,
+            gold: true,
+            keys: Keys.sendNotes,
+            onPressed: () => unawaited(sendNotesOn(ref, page.id)),
+          ),
+        ),
+      },
     );
   }
 }

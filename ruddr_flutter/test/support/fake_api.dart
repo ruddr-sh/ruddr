@@ -600,6 +600,20 @@ class FakeApi implements ServerApi {
   final chatImages = <(int, String), ByteData>{};
 
   @override
+  Future<ByteData> pageImage(int pageId, String imageId) async {
+    calls.add(['pageImage', pageId, imageId]);
+    return pageImages[(pageId, imageId)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no image $imageId on page $pageId',
+        ));
+  }
+
+  /// Each page's notes' images the server serves, by the page and their
+  /// ids (S567).
+  final pageImages = <(int, String), ByteData>{};
+
+  @override
   Future<ByteData> chatImage(int chatId, String imageId) async {
     calls.add(['chatImage', chatId, imageId]);
     return chatImages[(chatId, imageId)] ??
@@ -1926,6 +1940,65 @@ class FakeApi implements ServerApi {
   @override
   Future<void> pinPullRequest(int projectId, int number, bool pinned) async {
     calls.add(['pinPullRequest', projectId, number, pinned]);
+  }
+
+  /// What each of a PR's review's calls answers with (S567): the page as
+  /// the server tells it, which the test sets, none refusing it.
+  wire.Page? pullPage;
+
+  wire.Page _pullPageOr(String call) =>
+      pullPage ??
+      (throw wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 'no review for $call',
+      ));
+
+  @override
+  Future<wire.Page> openPull(int projectId, int number) async {
+    calls.add(['openPull', projectId, number]);
+    return _pullPageOr('openPull');
+  }
+
+  @override
+  Future<void> setReviewAsk(int pageId, String ask) async {
+    calls.add(['setReviewAsk', pageId, ask]);
+  }
+
+  @override
+  Future<wire.Page> giveReview(int pageId, int chatId, String ask) async {
+    calls.add(['giveReview', pageId, chatId, ask]);
+    return _pullPageOr('giveReview');
+  }
+
+  @override
+  Future<wire.AgentView> startReviewer(
+    int pageId,
+    wire.LaunchRequest request,
+  ) async {
+    calls.add([
+      'startReviewer',
+      pageId,
+      request.kind,
+      request.task,
+      request.avatarSeed,
+      request.role,
+      request.model,
+      request.effort,
+    ]);
+    return wire.AgentView(
+      id: 't9',
+      chatId: 9,
+      kind: request.kind,
+      cwd: request.cwd,
+      live: true,
+      pendingApprovals: [],
+    );
+  }
+
+  @override
+  Future<wire.Page> takeReviewBack(int pageId) async {
+    calls.add(['takeReviewBack', pageId]);
+    return _pullPageOr('takeReviewBack');
   }
 
   /// Each opening of each project's Collaborators list's stream, by its

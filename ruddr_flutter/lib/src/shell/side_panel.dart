@@ -2101,7 +2101,7 @@ class _CodeShows extends ConsumerWidget {
     final _PanelShown(:shown, :owner) = _PanelShown.of(context, PanelKind.code);
     final code = shown.code;
     final panel = ref.read(sidePanelProvider.notifier);
-    final reviewing = code.reviewing?.chat;
+    final reviewing = code.reviewing;
     final back = code.of != null || code.from != null || pagesBackToView(owner);
     return AnimatedSwitcher(
       duration: motion.medium,
@@ -2110,16 +2110,21 @@ class _CodeShows extends ConsumerWidget {
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch ((reviewing, code.review, code.of)) {
-        (final chat?, _, _) => KeyedSubtree(
+        // A PR's review, which no chat holds, waits with no agent's face
+        // (S567).
+        (ReviewAsked(:final chat), _, _) => KeyedSubtree(
           key: const ValueKey(#reviewing),
           child: WaitsFor(
             wait: const ViewReading('Reading the review'),
-            chat: ref.watch(
-              chatsProvider.select(
-                (chats) =>
-                    chats.value?.where((each) => each.id == chat).firstOrNull,
-              ),
-            ),
+            chat: chat == null
+                ? null
+                : ref.watch(
+                    chatsProvider.select(
+                      (chats) => chats.value
+                          ?.where((each) => each.id == chat)
+                          .firstOrNull,
+                    ),
+                  ),
             builder: (_) => const SizedBox(),
           ),
         ),
@@ -2135,10 +2140,21 @@ class _CodeShows extends ConsumerWidget {
               threads: code.reviewThreads,
               shows: code.reviewShows,
               goes: code.reviewGoes,
-              onBack: back ? () => panel.collapseOr(panel.leave) : null,
-              backTip: code.of != null || code.from != null
-                  ? "Back to the chat's work"
-                  : "Back to Code's Work",
+              // A PR's review, from its row, stands where the lane was, and
+              // its ‹ goes back to the lane, never docks it beside it
+              // (github-prs/p3 A).
+              onBack: switch (owner) {
+                _ when !back => null,
+                (_, ProjectPage.pullRequests) => panel.leave,
+                _ => () => panel.collapseOr(panel.leave),
+              },
+              backTip: switch (owner) {
+                _ when code.of != null || code.from != null =>
+                  "Back to the chat's work",
+                // A PR's, from its row, back to its lane (github-prs/p3 A).
+                (_, ProjectPage.pullRequests) => 'Back to the PRs',
+                _ => "Back to Code's Work",
+              },
             ),
           ),
         ),
@@ -2664,6 +2680,18 @@ final _pageFromProvider = Provider.autoDispose.family<String, PageId>((
   id,
 ) {
   final page = ref.watch(agentPageProvider(id));
+  // A PR's review no chat holds yet, opened from its row, names the
+  // project's PRs where its chat's name stands once an agent holds it
+  // (github.md, *A click anywhere on a row opens its review*; A392).
+  if (page case AgentPage(chat: null, :final project)) {
+    final name = ref.watch(
+      projectsProvider.select(
+        (all) =>
+            all.value?.where((each) => each.id == project).firstOrNull?.name,
+      ),
+    );
+    return name == null ? 'PRs' : '$name · PRs';
+  }
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == page?.chat).firstOrNull;
   if (chat == null) return '';

@@ -358,12 +358,69 @@ Project? projectOfChat(Ref ref, Chat? chat) {
             ));
 }
 
+/// What a new chat's card picks on its draft (A392): its role, its agent,
+/// its model and its effort, until it starts. The new chat's own
+/// ([NewChatNotifier]), and New reviewer's in Ask an agent's sheet
+/// ([ReviewerDraft]), take them alike.
+mixin NewChatPicks on Notifier<NewChat?> {
+  /// Starts it in the role [name] instead, or in none when it's null, until
+  /// you send. A role brings the agent its file names to Runs on; No role
+  /// leaves Runs on as it is. Either brings what its file names to run on,
+  /// in place of a pick.
+  void chooseRole(String? name) {
+    final draft = state;
+    if (draft == null || draft.starting != null) return;
+    final file = draft.roles?.where((file) => file.name == name).firstOrNull;
+    state = draft.copyWith(
+      role: name,
+      roleChosen: true,
+      kind: name == null ? null : file?.agent,
+      kindChosen: name == null ? null : false,
+      pickedModel: null,
+      pickedEffort: null,
+    );
+  }
+
+  /// Starts it on [kind] instead, until you send, on what its role names
+  /// for it, else its own, in place of a pick (picker.md: choosing Codex
+  /// redraws the rows).
+  void runOn(AgentKind kind) {
+    final draft = state;
+    if (draft == null || draft.starting != null) return;
+    // The agent it stands on already keeps what you picked for it.
+    final same = agentOn(draft.kind, ref.read(agentsProvider).value) == kind;
+    state = draft.copyWith(
+      kind: kind,
+      kindChosen: true,
+      pickedModel: same ? draft.pickedModel : null,
+      pickedEffort: same ? draft.pickedEffort : null,
+    );
+  }
+
+  /// Starts it on [model], one of its agent's, as a pick keeps it, by the
+  /// id its tab showed where the lists tell one ([AgentModels.pickOf];
+  /// A350), until you send, at the effort it starts on else.
+  void pickModel(String model) {
+    final draft = state;
+    if (draft == null || draft.starting != null) return;
+    state = draft.copyWith(pickedModel: model);
+  }
+
+  /// Starts it at [effort], one of its agent's, until you send, on the
+  /// model it starts on else.
+  void pickEffort(String effort) {
+    final draft = state;
+    if (draft == null || draft.starting != null) return;
+    state = draft.copyWith(pickedEffort: effort);
+  }
+}
+
 /// The new chat in the window, or null while there is none.
 final newChatProvider = NotifierProvider<NewChatNotifier, NewChat?>(
   NewChatNotifier.new,
 );
 
-class NewChatNotifier extends Notifier<NewChat?> {
+class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// Its reads of the roles a new chat can take (SPEC §12.5), at the new
   /// chat it was read for and the project it starts in.
   late final _roles = KeyedReads<Symbol>(
@@ -514,57 +571,6 @@ class NewChatNotifier extends Notifier<NewChat?> {
     if (draft == null || draft.starting != null) return;
     state = draft.copyWith(project: null, folder: folder);
     _rolesRead = _readRoles(null);
-  }
-
-  /// Starts it in the role [name] instead, or in none when it's null, until
-  /// you send. A role brings the agent its file names to Runs on; No role
-  /// leaves Runs on as it is. Either brings what its file names to run on,
-  /// in place of a pick.
-  void chooseRole(String? name) {
-    final draft = state;
-    if (draft == null || draft.starting != null) return;
-    final file = draft.roles?.where((file) => file.name == name).firstOrNull;
-    state = draft.copyWith(
-      role: name,
-      roleChosen: true,
-      kind: name == null ? null : file?.agent,
-      kindChosen: name == null ? null : false,
-      pickedModel: null,
-      pickedEffort: null,
-    );
-  }
-
-  /// Starts it on [kind] instead, until you send, on what its role names
-  /// for it, else its own, in place of a pick (picker.md: choosing Codex
-  /// redraws the rows).
-  void runOn(AgentKind kind) {
-    final draft = state;
-    if (draft == null || draft.starting != null) return;
-    // The agent it stands on already keeps what you picked for it.
-    final same = agentOn(draft.kind, ref.read(agentsProvider).value) == kind;
-    state = draft.copyWith(
-      kind: kind,
-      kindChosen: true,
-      pickedModel: same ? draft.pickedModel : null,
-      pickedEffort: same ? draft.pickedEffort : null,
-    );
-  }
-
-  /// Starts it on [model], one of its agent's, as a pick keeps it, by the
-  /// id its tab showed where the lists tell one ([AgentModels.pickOf];
-  /// A350), until you send, at the effort it starts on else.
-  void pickModel(String model) {
-    final draft = state;
-    if (draft == null || draft.starting != null) return;
-    state = draft.copyWith(pickedModel: model);
-  }
-
-  /// Starts it at [effort], one of its agent's, until you send, on the
-  /// model it starts on else.
-  void pickEffort(String effort) {
-    final draft = state;
-    if (draft == null || draft.starting != null) return;
-    state = draft.copyWith(pickedEffort: effort);
   }
 
   /// Names it [typed], as its name's field keeps it, or leaves it New chat

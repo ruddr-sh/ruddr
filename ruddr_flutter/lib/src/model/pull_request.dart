@@ -538,3 +538,8 @@ class IssuePostSheet {
   int get hashCode =>
       Object.hash(login, repository, Object.hashAll(notifies), words);
 }
+
+/// PR [number]'s page on GitHub, of the repository [repository] names as
+/// `owner/name`.
+Uri pullOnGitHub(String repository, int number) =>
+    Uri.https('github.com', '/$repository/pull/$number');

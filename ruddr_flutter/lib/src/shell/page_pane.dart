@@ -55,6 +55,7 @@ import '../widgets/folding_row.dart';
 import '../widgets/middle_cut.dart' show EndCut;
 import '../widgets/popover.dart'
     show
+        AskedFor,
         MenuDivider,
         MenuItem,
         MenuPanel,
@@ -93,7 +94,7 @@ import 'file_place.dart' show filePlaceOf;
 import 'info_run.dart';
 import 'margin.dart';
 import 'mentions.dart';
-import 'message_images.dart' show imageShowsWhole;
+import 'message_images.dart' show PageImages, imageShowsWhole;
 import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';
@@ -135,6 +136,7 @@ import 'composer.dart'
         BoxTools,
         MessageBox,
         composerDraftsProvider;
+import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 
 part 'page_bar.dart';
 part 'page_threads.dart';
@@ -1527,15 +1529,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     // in the chat it belongs to (navigation.md, *A thing's head carries its
     // links*).
     final shows = DecisionShows.of(context, ref);
+    // A review no chat holds has no card to go back to (S567).
     final VoidCallback? toItsCard = switch (page) {
-      final page? => () => landOnCard(
+      AgentPage(:final chat?, :final id) => () => landOnCard(
         context,
         ref,
-        page.chat,
-        page: page.id,
+        chat,
+        page: id,
         shows: shows,
       ),
-      null => null,
+      _ => null,
     };
     // The chat that holds it, which its bar names, and whose agent its
     // notes go to (navigation/p6 A: "the page says so").
@@ -2044,7 +2047,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     // ([OnShow]): only this hears it turn, never what the page holds.
     final scoped = OnShowHeard(
       onChanged: _onShowChanged,
-      child: MentionsFor(chat: page?.chat, note: true, child: pane),
+      child: MentionsFor(
+        chat: page?.chat,
+        note: true,
+        child: PageImages(page: widget.page, child: pane),
+      ),
     );
     if (!phone) return scoped;
     // On the phone, Back goes up the sheet's levels first ([_sheetBack]),

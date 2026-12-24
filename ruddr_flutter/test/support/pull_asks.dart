@@ -1,0 +1,152 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/ask_agent.dart';
+import 'package:ruddr_flutter/src/shell/review_pane.dart';
+
+import 'fixtures.dart';
+import 'motion.dart';
+import 'pull_requests.dart';
+import 'pull_review_fixtures.dart';
+import 'review_fixtures.dart';
+
+// A PR's review opened from its row, yours alone until Ask an agent gives
+// it to one of the project's chats or a new reviewer (github-prs/p3 A;
+// github.md, *Pull requests, Collaborators*; design page 98 v8; A392):
+// harbor's PR #5602, its review as the fixture's PR's reads, made up.
+
+abstract final class HarborAsk {
+  /// The PR whose row opens it.
+  static final pull = HarborPulls.tideTables;
+
+  /// Its review's page, no chat holding it: the fixture review's own, as
+  /// its review is the fixture PR's.
+  static const page = ReviewPage.id;
+
+  /// Its review's row, as the server opens it from the PR's row (S567): in
+  /// harbor, no chat's, its notes going together.
+  static final row = AgentPage(
+    id: page,
+    project: MadeUp.harbor.id,
+    topic: 'pr-harbor-dev-harbor-5602',
+    chat: null,
+    file: '',
+    latestVersion: 0,
+    kind: PageKind.review,
+    openedAt: HarborPulls.drawnAt,
+    notes: PageNotes.together,
+    title: pull.title,
+  );
+
+  /// Its review: the fixture PR's change and conversation, as harbor's
+  /// PR #5602's.
+  static final review = ReviewPage.reviewOf(
+    source: ReviewSource.pr,
+    url: 'https://github.com/harbor-dev/harbor/pull/5602',
+    title: pull.title,
+    github: PullReview.githubOf(),
+  );
+
+  /// Its review with none of GitHub's threads on its lines: the fixture
+  /// PR's change, as harbor's PR #5602's.
+  static final reviewWithNoThreads = ReviewPage.reviewOf(
+    source: ReviewSource.pr,
+    url: 'https://github.com/harbor-dev/harbor/pull/5602',
+    title: pull.title,
+  );
+
+  /// harbor's other chat, a coordinator's, beside Docs pass.
+  static final releaseNotes = Chat(
+    id: const ChatId(74),
+    name: 'Release notes',
+    project: MadeUp.harbor.name,
+    projectId: MadeUp.harbor.id,
+    palette: MadeUp.harbor.palette,
+    folder: MadeUp.harbor.folder,
+    latest: 'The 3.2 notes are in.',
+    latestAt: DateTime(2026, 11, 6, 14, 12),
+    seed: 'ab78',
+  );
+
+  /// Your note on the picker's lines 42 to 43, waiting to go with the ask.
+  static final note = ReviewPage.note;
+
+  /// The made-up projects' chats at rest, Release notes among harbor's,
+  /// harbor's open PRs, and PR #5602's review, [review] when given, else
+  /// [HarborAsk.review], which its row opens held by [heldBy], no chat
+  /// unless given, its thread [thread], none of your notes in it unless
+  /// given.
+  static FakeBackend backend({
+    List<PageEntry> thread = const [],
+    ChatId? heldBy,
+    Review? review,
+  }) => FakeBackend(
+    chats: [...MadeUp.chats, releaseNotes],
+    projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
+    pullRequests: {MadeUp.harbor.id: HarborPulls.all},
+    pullOpens: {(MadeUp.harbor.id, pull.number): row.heldBy(heldBy)},
+    reviews: {page: review ?? HarborAsk.review},
+    pageViews: {
+      page: AgentPageView(page: page, version: 0, file: '', thread: thread),
+    },
+    reviewFiles: {
+      (page, ReviewPage.picker, CodeSide.head): ReviewPage.pickerAtHead,
+    },
+  );
+}
+
+/// The review that stands where the lane was.
+Finder get pullReview => find.byType(ReviewPane);
+
+/// Clicks PR [number]'s row, and lets its review open where the lane was.
+Future<void> openPullFromRow(WidgetTester tester, int number) async {
+  await tester.tap(prRow(number));
+  await settle(tester);
+}
+
+/// Ask an agent's sheet, while it shows.
+Finder get askSheet => find.byType(AskAgentSheet);
+
+/// What [finder] finds in Ask an agent's sheet.
+Finder inAskSheet(Finder finder) =>
+    find.descendant(of: askSheet, matching: finder);
+
+/// The lane's scroll, by how far down it stands.
+double laneScrolled(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(of: prsLane, matching: find.byType(Scrollable)).first,
+    )
+    .position
+    .pixels;
+
+/// Rests a mouse on PR [number]'s row, clicks Ask an agent in its hover,
+/// and takes the mouse away, letting its sheet open.
+Future<void> askFromRow(WidgetTester tester, int number) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(prRow(number)));
+  await settle(tester);
+  await tester.tap(
+    find.descendant(of: prRow(number), matching: find.text('Ask an agent')),
+  );
+  await mouse.removePointer();
+  await settle(tester);
+}
+
+/// Clicks Ask an agent in the review's head, letting its sheet open.
+Future<void> askFromReview(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(of: pullReview, matching: find.text('Ask an agent')),
+  );
+  await settle(tester);
+}
+
+/// Clicks [words] in Ask an agent's sheet, and lets what it does end.
+Future<void> clickInSheet(WidgetTester tester, String words) async {
+  await tester.tap(inAskSheet(find.text(words)));
+  await settle(tester);
+}

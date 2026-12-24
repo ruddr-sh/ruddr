@@ -92,8 +92,10 @@ class AgentPage {
   /// are its project's decisions of this topic.
   final String topic;
 
-  /// The chat whose agent draws it, and answers its notes.
-  final ChatId chat;
+  /// The chat whose agent draws it, and answers its notes; null for a
+  /// review no chat holds, yours alone until Ask an agent gives it to one
+  /// (github-prs/p3 A; S567, whose wire says 0 for it).
+  final ChatId? chat;
 
   /// Its file, by its path from its chat's folder, as
   /// `design/decisions/index.html`.
@@ -187,6 +189,28 @@ class AgentPage {
     final title? when title.isNotEmpty => title,
     _ => topicLabel,
   };
+
+  /// It, held by [chat], or by no chat for none: a PR's review given by
+  /// Ask an agent, or given back with Undo (S567; A392).
+  AgentPage heldBy(ChatId? chat) => AgentPage(
+    id: id,
+    project: project,
+    topic: topic,
+    chat: chat,
+    file: file,
+    latestVersion: latestVersion,
+    kind: kind,
+    openedAt: openedAt,
+    seenVersion: seenVersion,
+    replyUnseen: replyUnseen,
+    title: title,
+    notes: notes,
+    sentUpTo: sentUpTo,
+    watchedUpTo: watchedUpTo,
+    droppedAt: droppedAt,
+    waitsOnYou: waitsOnYou,
+    waitsOnYouSince: waitsOnYouSince,
+  );
 
   AgentPage copyWith({
     ChatId? chat,

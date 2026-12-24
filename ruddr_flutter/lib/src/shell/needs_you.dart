@@ -769,7 +769,7 @@ class NeedCard extends HookConsumerWidget {
             onOpen: () => opened(() {
               ref
                   .read(openChatIdProvider.notifier)
-                  .open(page.chat, fromRail: true);
+                  .open(page.chat ?? chat.id, fromRail: true);
               openPageAt(ref, page, [
                 for (final listed in questions)
                   if (listed.decision.onPage) listed.decision,
@@ -1119,10 +1119,13 @@ class _CardReview extends StatelessWidget {
 /// place, then the review beside it, as Review its work in the chat's menu
 /// opens it, at what waits on you (A230).
 void openReviewWaiting(WidgetRef ref, AgentPage review) {
-  ref.read(openChatIdProvider.notifier).open(review.chat, fromRail: true);
+  // A review no chat holds waits on no one but you, in no chat (S567).
+  final chat = review.chat;
+  if (chat == null) return;
+  ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
   ref
       .read(chatActionsProvider)
-      .reviewWork(review.chat, page: review.id, expand: false, waiting: true);
+      .reviewWork(chat, page: review.id, expand: false, waiting: true);
 }
 
 /// A stop or an Allow? in a chat's card, before its questions: why it

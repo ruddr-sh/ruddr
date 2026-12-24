@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
-import '../model/page.dart' show PageId;
+import '../model/page.dart' show AgentPage, PageId;
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/primary_key.dart';
@@ -25,9 +25,9 @@ import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
 import 'news.dart' show chatsOnScreenProvider;
 import 'open_chat.dart' show openScreenProvider;
-import 'page_pane.dart' show sendNotesOn;
+import 'page_pane.dart' show askAgentKeyProvider, sendNotesOn;
 import 'page_web.dart';
-import 'pages_state.dart' show pageNotesToSendProvider;
+import 'pages_state.dart' show agentPageProvider, pageNotesToSendProvider;
 import 'quick_note.dart';
 import 'theme_choice.dart';
 import 'web_page_pane.dart';
@@ -361,8 +361,14 @@ void sendNotesHere(WidgetRef ref) {
 /// Sends the notes that wait on [page], as its Send notes does: Ctrl+Enter's
 /// in the window ([sendNotesHere]), and in the page's own view, as its view
 /// read it from the key itself (navigation.md, *Keys for what's used most*;
-/// L355). Nothing while none of its notes waits.
+/// L355). Nothing while none of its notes waits. On a review no chat holds,
+/// it opens Ask an agent, which stands in Send notes' place there, whether
+/// notes wait or not, as its button does ([askAgentKeyProvider]).
 void sendNotesOf(WidgetRef ref, PageId page) {
+  if (ref.read(agentPageProvider(page)) case AgentPage(chat: null)) {
+    ref.read(askAgentKeyProvider(page).notifier).ask();
+    return;
+  }
   if (ref.read(pageNotesToSendProvider(page)) == 0) return;
   unawaited(sendNotesOn(ref, page));
 }

@@ -14,6 +14,14 @@ export 'code_blame.dart';
 export 'code_symbols.dart';
 export 'review_github.dart';
 
+/// The line that follows a review's ask when your notes go with it
+/// (github.md, *The box holds the ask*; n25), which the server writes after
+/// them: Ask an agent's box shows it as a line of its own and never sends
+/// it as part of the ask (S567).
+const notesGoLine =
+    'Where a note explicitly asks for a change, make it. Otherwise, discuss '
+    'it with me before changing anything.';
+
 // A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and
 // *Built in Ruddr*): a page of its chat, of the review kind, its files and
 // commits read from git between its base and its head, and where it stands,
@@ -1062,6 +1070,7 @@ class ReviewState {
     this.places = const {},
     this.resolvedBases = const {},
     this.box = ReviewBox.note,
+    this.ask,
   });
 
   final String head;
@@ -1108,6 +1117,11 @@ class ReviewState {
   /// for a new review, and from a server before S492.
   final ReviewBox box;
 
+  /// What Ask an agent's box asks of an agent, as you last wrote it (S567;
+  /// github.md, *The box holds the ask*); null for none yet, when the box
+  /// starts from its PR's ask ([reviewAskOf]).
+  final String? ask;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewState &&
@@ -1123,7 +1137,8 @@ class ReviewState {
       setEquals(other.changed, changed) &&
       mapEquals(other.places, places) &&
       setEquals(other.resolvedBases, resolvedBases) &&
-      other.box == box;
+      other.box == box &&
+      other.ask == ask;
 
   @override
   int get hashCode => Object.hash(
@@ -1140,6 +1155,7 @@ class ReviewState {
     Object.hashAllUnordered(places.entries.map((at) => (at.key, at.value))),
     Object.hashAllUnordered(resolvedBases),
     box,
+    ask,
   );
 
   /// Whether [note]'s lines changed since its commit, as its card says:
@@ -1487,6 +1503,7 @@ class Review implements ReviewHead {
           note: (path: null, side: place.side),
       }),
       box: state.box,
+      ask: state.ask,
     ),
     closed: how,
   );
@@ -1634,6 +1651,7 @@ class Review implements ReviewHead {
       places: state.places,
       resolvedBases: state.resolvedBases,
       box: state.box,
+      ask: state.ask,
     );
     _narrowed[state] = (unit, (files, commits, narrowed));
     return narrowed;
