@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
 
 import '../support/app.dart' show inChatArea;
+import '../support/big_review.dart' show scrollReviewList;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -62,6 +63,62 @@ Future<void> openItsThread(WidgetTester tester) async {
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    'Given the review given the window, 60 notes on it in its Threads, scrolled 60 down, '
+    'when Note is clicked, and five lines are typed in its box, '
+    'then the box grows down as each comes, its first line where it stood.',
+    (tester) async {
+      await startWithReview(
+        tester,
+        noteBackend(
+          thread: [
+            for (var n = 0; n < 60; n++)
+              PageEntry(
+                kind: PageEntryKind.note,
+                at: DateTime(2026, 11, 6, 14, n),
+                id: 'thought-$n',
+                note: 'thought-$n',
+                words: 'Thought $n',
+                path: 'review',
+              ),
+          ],
+        ),
+      );
+      await openReviewExpanded(tester);
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      await scrollReviewList(tester, 60);
+
+      await tester.tap(noteButton);
+      await letPageSettle(tester);
+      final field = find.descendant(
+        of: boxInList,
+        matching: find.byType(EditableText),
+      );
+      final fields = <Rect>[];
+      for (final words in [
+        'One',
+        'One\nTwo',
+        'One\nTwo\nThree',
+        'One\nTwo\nThree\nFour',
+        'One\nTwo\nThree\nFour\nFive',
+      ]) {
+        await tester.enterText(field, words);
+        await letPageSettle(tester);
+        fields.add(tester.getRect(field));
+      }
+
+      expect([
+        for (final field in fields) field.top,
+      ], everyElement(fields.first.top));
+      expect(fields.last.height, greaterThan(fields.first.height));
+      expect(
+        fields.first.top,
+        greaterThanOrEqualTo(tester.getRect(threadsKey).bottom),
+      );
+    },
+  );
 
   group(
     "Given the review given the window, your note on lines 42 to 43 and its agent's reply,",

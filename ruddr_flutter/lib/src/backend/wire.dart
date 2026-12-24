@@ -1093,13 +1093,7 @@ ChatShortcuts chatShortcutsOf(wire.ChatShortcuts lists) {
 /// change; a source it doesn't know yet, as a chat's work's.
 Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   page: PageId(view.pageId),
-  source: switch (view.source) {
-    wire.ReviewSource.pr => ReviewSource.pr,
-    wire.ReviewSource.team => ReviewSource.team,
-    // A local branch's (S283) reads as a chat's work's.
-    wire.ReviewSource.local => ReviewSource.branch,
-    _ => ReviewSource.branch,
-  },
+  source: _reviewSourceOf(view.source),
   url: view.url,
   title: view.title,
   branch: view.branch,
@@ -1109,49 +1103,13 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   // Where its code lives, for Open in VS Code (S184; A136).
   path: view.path,
   wslDistro: view.wslDistro,
-  folders: List.unmodifiable([
-    for (final folder in view.folders ?? const <wire.ReviewFolderView>[])
-      ReviewFolder(
-        key: folder.key,
-        name: folder.name,
-        branch: folder.branch,
-        base: folder.base,
-        head: folder.head,
-        uncommitted: folder.uncommitted,
-        started: folder.started,
-        path: folder.path,
-      ),
-  ]),
-  units: List.unmodifiable([
-    for (final unit in view.units ?? const <wire.ReviewUnitView>[])
-      ReviewUnit(
-        key: unit.key,
-        name: unit.name,
-        title: unit.title,
-        member: unit.member,
-        reviewer: unit.reviewer,
-        status: unitStatusOf(unit.status),
-        round: unit.round,
-      ),
-  ]),
+  folders: _reviewFoldersOf(view.folders ?? const []),
+  units: _reviewUnitsOf(view.units ?? const []),
   files: List.unmodifiable([for (final file in view.files) reviewFileOf(file)]),
   commits: List.unmodifiable([
     for (final commit in view.commits) reviewCommitOf(commit),
   ]),
-  // The force pushes its folders took, as History draws them (S200).
-  pushes: List.unmodifiable([
-    for (final push in view.pushes ?? const <wire.ReviewPushView>[])
-      ReviewPush(
-        folderKey: push.folder,
-        at: push.at,
-        was: push.was,
-        head: push.head,
-        onto: push.onto,
-        replaced: List.unmodifiable([
-          for (final commit in push.replaced) reviewCommitOf(commit),
-        ]),
-      ),
-  ]),
+  pushes: _reviewPushesOf(view.pushes ?? const []),
   state: reviewStateOf(state),
 );
 
@@ -1195,6 +1153,158 @@ ReviewChecksRow _reviewChecksRowOf(wire.ReviewChecksRow row) => ReviewChecksRow(
   url: row.url,
   step: row.step,
 );
+
+/// [held], a review as the server told it last, at the new head [view] and
+/// [state] tell by what moved since (S665): the files and the commits that
+/// moved or came, each at its place among those that stay, without those
+/// that went; what the view tells always; its folders, its units and its
+/// pushes, each where it moved; then its state's move over the rows of what
+/// it holds now. It's, field for field, the review [reviewOf] makes of the
+/// same head told whole, and what didn't move is the object it was.
+Review reviewHeadMoved(
+  Review held,
+  wire.ReviewViewMove view,
+  wire.ReviewStateMove state,
+) {
+  final files = _reviewPlaced(
+    held.files,
+    come: [for (final file in view.files) reviewFileOf(file)],
+    at: view.filesAt,
+    gone: view.filesGone,
+    keyOf: (file) => file.path,
+  );
+  final commits = _reviewPlaced(
+    held.commits,
+    come: [for (final commit in view.commits) reviewCommitOf(commit)],
+    at: view.commitsAt,
+    gone: view.commitsGone,
+    keyOf: (commit) => commit.key,
+  );
+  final rows = held.state;
+  return Review(
+    page: held.page,
+    source: _reviewSourceOf(view.source),
+    url: view.url,
+    title: view.title,
+    branch: view.branch,
+    baseBranch: view.baseBranch,
+    base: view.base,
+    head: view.head,
+    path: view.path,
+    wslDistro: view.wslDistro,
+    folders: switch (view.folders) {
+      final folders? => _reviewFoldersOf(folders),
+      null => held.folders,
+    },
+    units: switch (view.units) {
+      final units? => _reviewUnitsOf(units),
+      null => held.units,
+    },
+    files: files,
+    commits: commits,
+    pushes: switch (view.pushes) {
+      final pushes? => _reviewPushesOf(pushes),
+      null => held.pushes,
+    },
+    state: _reviewStateMoved(
+      rows,
+      state,
+      files: (moved) =>
+          view.filesGone.isEmpty && files.length == rows.files.length
+          ? rows.files.withRows(moved)
+          : rows.files.over(files.map((file) => file.path), moved),
+      commits: (moved) =>
+          view.commitsGone.isEmpty && commits.length == rows.commits.length
+          ? rows.commits.withRows(moved)
+          : rows.commits.over(commits.map((commit) => commit.key), moved),
+    ),
+  );
+}
+
+/// [held], a review's files or its commits, with those that moved or came,
+/// [come], each at its place in the list they make, [at], ascending, and
+/// without those keyed [gone] (S665): one [held] holds, by its key
+/// ([keyOf]), in place of what it was, the others around them in the order
+/// they had. [held] itself where none moved.
+List<T> _reviewPlaced<T>(
+  List<T> held, {
+  required List<T> come,
+  required List<int> at,
+  required List<String> gone,
+  required String Function(T each) keyOf,
+}) {
+  if (come.isEmpty && gone.isEmpty) return held;
+  final leave = {...gone, for (final each in come) keyOf(each)};
+  final now = <T>[];
+  var next = 0;
+  void placeThoseDue() {
+    while (next < come.length && at[next] <= now.length) {
+      now.add(come[next++]);
+    }
+  }
+
+  for (final each in held) {
+    if (leave.contains(keyOf(each))) continue;
+    placeThoseDue();
+    now.add(each);
+  }
+  return List.unmodifiable(now..addAll(come.skip(next)));
+}
+
+/// What a review of [source] reads: a source the app doesn't know yet, as a
+/// chat's work's, and a local branch's (S283) too.
+ReviewSource _reviewSourceOf(wire.ReviewSource source) => switch (source) {
+  wire.ReviewSource.pr => ReviewSource.pr,
+  wire.ReviewSource.team => ReviewSource.team,
+  _ => ReviewSource.branch,
+};
+
+/// The [folders] of a chat's work, or of a team's (S130, S131).
+List<ReviewFolder> _reviewFoldersOf(List<wire.ReviewFolderView> folders) =>
+    List.unmodifiable([
+      for (final folder in folders)
+        ReviewFolder(
+          key: folder.key,
+          name: folder.name,
+          branch: folder.branch,
+          base: folder.base,
+          head: folder.head,
+          uncommitted: folder.uncommitted,
+          started: folder.started,
+          path: folder.path,
+        ),
+    ]);
+
+/// The [units] of a team's review (S131).
+List<ReviewUnit> _reviewUnitsOf(List<wire.ReviewUnitView> units) =>
+    List.unmodifiable([
+      for (final unit in units)
+        ReviewUnit(
+          key: unit.key,
+          name: unit.name,
+          title: unit.title,
+          member: unit.member,
+          reviewer: unit.reviewer,
+          status: unitStatusOf(unit.status),
+          round: unit.round,
+        ),
+    ]);
+
+/// The force [pushes] a review's folders took, as History draws them (S200).
+List<ReviewPush> _reviewPushesOf(List<wire.ReviewPushView> pushes) =>
+    List.unmodifiable([
+      for (final push in pushes)
+        ReviewPush(
+          folderKey: push.folder,
+          at: push.at,
+          was: push.was,
+          head: push.head,
+          onto: push.onto,
+          replaced: List.unmodifiable([
+            for (final commit in push.replaced) reviewCommitOf(commit),
+          ]),
+        ),
+    ]);
 
 /// A PR's own parts of its review as the app draws them (S258): an item of
 /// its Conversation of a kind the app doesn't know yet left out, as one
@@ -1769,37 +1879,52 @@ ReviewState reviewStateOf(wire.ReviewState state) => ReviewState(
 /// [held]'s own, its rows, marks and lists the objects they were, so that
 /// what reads them by identity builds nothing again.
 ReviewState reviewStateMoved(ReviewState held, wire.ReviewStateMove move) =>
-    ReviewState(
-      head: move.head,
-      seenHead: move.seenHead,
-      seenAt: move.seenAt,
-      seen: switch (move.seen) {
-        final seen? => _reviewSeenOf(seen),
-        null => held.seen,
-      },
-      marked: _reviewIdsMoved(held.marked, move.marked, move.unmarked),
-      parts: _reviewIdsMoved(held.parts, move.parts, move.partsGone),
-      since: switch (move.since) {
-        final since? => List.unmodifiable(since),
-        null => held.since,
-      },
-      files: held.files.withRows(move.files.map(_reviewRowOf)),
-      commits: held.commits.withRows(move.commits.map(_reviewRowOf)),
-      changed: switch (move.changed) {
-        final changed? => Set.unmodifiable(changed),
-        null => held.changed,
-      },
-      places: switch (move.lines) {
-        final lines? => _reviewPlacesOf(lines),
-        null => held.places,
-      },
-      resolvedBases: switch (move.resolvedBases) {
-        final bases? => Set.unmodifiable(bases),
-        null => held.resolvedBases,
-      },
-      box: _reviewBoxOf(move.box),
-      ask: move.ask,
+    _reviewStateMoved(
+      held,
+      move,
+      files: held.files.withRows,
+      commits: held.commits.withRows,
     );
+
+/// [held] as [move] moves it ([reviewStateMoved]), its rows with those that
+/// moved as [files] and [commits] place them: in their keys' places, or over
+/// a new head's (S665).
+ReviewState _reviewStateMoved(
+  ReviewState held,
+  wire.ReviewStateMove move, {
+  required ReviewRows Function(Iterable<ReviewRow> moved) files,
+  required ReviewRows Function(Iterable<ReviewRow> moved) commits,
+}) => ReviewState(
+  head: move.head,
+  seenHead: move.seenHead,
+  seenAt: move.seenAt,
+  seen: switch (move.seen) {
+    final seen? => _reviewSeenOf(seen),
+    null => held.seen,
+  },
+  marked: _reviewIdsMoved(held.marked, move.marked, move.unmarked),
+  parts: _reviewIdsMoved(held.parts, move.parts, move.partsGone),
+  since: switch (move.since) {
+    final since? => List.unmodifiable(since),
+    null => held.since,
+  },
+  files: files(move.files.map(_reviewRowOf)),
+  commits: commits(move.commits.map(_reviewRowOf)),
+  changed: switch (move.changed) {
+    final changed? => Set.unmodifiable(changed),
+    null => held.changed,
+  },
+  places: switch (move.lines) {
+    final lines? => _reviewPlacesOf(lines),
+    null => held.places,
+  },
+  resolvedBases: switch (move.resolvedBases) {
+    final bases? => Set.unmodifiable(bases),
+    null => held.resolvedBases,
+  },
+  box: _reviewBoxOf(move.box),
+  ask: move.ask,
+);
 
 /// [held] with [come] and without [gone], ids of changes or of parts: itself
 /// when neither names any.

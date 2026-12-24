@@ -1102,6 +1102,14 @@ class ReviewRows extends UnmodifiableListView<ReviewRow> {
       if (was.rowOf(row.key) != row) yield (at, row);
     }
   }
+
+  /// These over [keys], the files or the commits of a new head told by what
+  /// moved (S665), in its order: each of [moved] in its key's place, every
+  /// other the row it was, and the rows of what went gone with it.
+  ReviewRows over(Iterable<String> keys, Iterable<ReviewRow> moved) {
+    final byKey = {for (final row in moved) row.key: row};
+    return ReviewRows([for (final key in keys) ?(byKey[key] ?? rowOf(key))]);
+  }
 }
 
 /// Where a review stands: the head it stands at, the head you last looked
@@ -1982,47 +1990,72 @@ class Review implements ReviewHead {
   ///
   /// In a chat's work, a file's code is kept while its own folder's base
   /// and end are the same ([endsOf]).
-  Review keepingCodeOf(Review? before) {
+  ///
+  /// Moved from [told], the review as the server told it at the head
+  /// before, by what moved since (S665), it keeps the lines of each file
+  /// that didn't, and who wrote them, whatever its ends: the very file the
+  /// one [before] held was read for, at the same blobs, of the same commits,
+  /// it stays the one the window holds.
+  Review keepingCodeOf(Review? before, {Review? told}) {
     if (before == null) return this;
-    return _keepingReadsOf(before)._keepingCodeOf(before);
+    return _keepingReadsOf(before, told)._keepingCodeOf(before);
   }
 
   /// It with the changes' lines and the commits' lenses [before] had read
   /// (S224), as [keepingCodeOf] keeps them.
-  Review _keepingReadsOf(Review before) {
-    var kept = this;
-    for (final file in files) {
-      if (file.folded || file.linesIn) continue;
-      final had = before.fileAt(file.path);
-      if (had == null || !had.linesIn || had.folded) continue;
-      final ends = before.endsOf(file.path);
-      kept = kept.withChangesOf((
-        base: ends.base,
-        head: ends.head,
-        path: file.path,
-        changes: had.changes,
-      ));
+  Review _keepingReadsOf(Review before, Review? told) {
+    final read = {
+      for (final file in before.files)
+        if (file.linesIn && !file.folded) file.path: file,
+    };
+    if (read.isEmpty) return _keepingLensesOf(before);
+    // Those of them the server told once, at both heads.
+    final once = {
+      for (final file in told?.files ?? const <ReviewFile>[])
+        if (read.containsKey(file.path)) file.path: file,
+    };
+    final files = [...this.files];
+    var written = this.written;
+    var kept = false;
+    for (final (at, file) in files.indexed) {
+      final had = read[file.path];
+      if (had == null || file.folded || file.linesIn) continue;
+      if (identical(once[file.path], file)) {
+        files[at] = had;
+      } else if (before._endsOfFolder(had.folderKey) ==
+              _endsOfFolder(file.folderKey) &&
+          _sameChanges(file.changes, had.changes)) {
+        files[at] = file.withChanges(had.changes);
+      } else {
+        continue;
+      }
+      kept = true;
       // Who wrote them with them (S517), as their commits came after them,
       // or are coming.
-      if (kept.fileAt(file.path)?.linesIn ?? false) {
-        if (before.written.lines[file.path] case final writers?) {
-          kept = kept._with(written: kept.written.cameTo(file.path, writers));
-        } else if (before.written.coming.contains(file.path)) {
-          kept = kept._with(written: kept.written.comingTo(file.path));
-        }
+      if (before.written.lines[file.path] case final writers?) {
+        written = written.cameTo(file.path, writers);
+      } else if (before.written.coming.contains(file.path)) {
+        written = written.comingTo(file.path);
       }
     }
-    return kept.withLenses([
-      for (final commit in before.commits)
-        if (commit.changes case final changes?)
-          (
-            commit: commit.key,
-            base: before._endsOfFolder(commit.folderKey).base,
-            head: before._endsOfFolder(commit.folderKey).head,
-            changes: changes,
-          ),
-    ]);
+    return (kept
+            ? _with(files: List.unmodifiable(files), written: written)
+            : this)
+        ._keepingLensesOf(before);
   }
+
+  /// It with its commits' lenses [before] had read, each while its folder's
+  /// ends are the same.
+  Review _keepingLensesOf(Review before) => withLenses([
+    for (final commit in before.commits)
+      if (commit.changes case final changes?)
+        (
+          commit: commit.key,
+          base: before._endsOfFolder(commit.folderKey).base,
+          head: before._endsOfFolder(commit.folderKey).head,
+          changes: changes,
+        ),
+  ]);
 
   /// It with the code and the texts [before] had, as [keepingCodeOf] keeps
   /// them.

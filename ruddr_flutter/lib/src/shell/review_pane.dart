@@ -5680,7 +5680,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ? was.tree
         : FilesTree.ofPaths([
             for (final each in review.files) pathAt(each, side),
-          ]);
+          ], before: was?.tree);
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     final bar = CodePathBar(
       path: pathAt(file, side),

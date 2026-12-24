@@ -41,6 +41,11 @@ class GlideItem {
   GlideEdge? get cameFrom => _cameFrom;
   GlideEdge? _cameFrom;
 
+  /// Whether it changed place among those that stayed, in the last change,
+  /// or took its place in it, having glided off.
+  bool get moved => _moved;
+  bool _moved = false;
+
   /// How open it stands, on the one curve: whole while nothing opens or
   /// folds it, and shut once it folded away kept.
   Animation<double> get size =>
@@ -287,7 +292,8 @@ class GlideItems {
     for (var index = 0; index < kept.length; index++) {
       kept[index]
         ..child = children[index]
-        .._cameFrom = null;
+        .._cameFrom = null
+        .._moved = false;
     }
     _kept = kept;
 
@@ -309,8 +315,11 @@ class GlideItems {
     // moved from there glides in from the edge it comes by. One moved when
     // both its neighbours changed.
     final wasGoingOff = {for (final item in stood) item: item._goingOff};
+    final moved = _moved(was, arranged);
     for (final item in arranged) {
-      item._goingOff = null;
+      item
+        .._goingOff = null
+        .._moved = wasGoingOff[item] != null || moved.contains(item);
     }
     if (_duration > Duration.zero) {
       bool built(GlideItem item) => !arriving.contains(item) && builds(item);
@@ -327,7 +336,6 @@ class GlideItems {
       late final firstBuilt = kept.indexWhere(built);
       late final lastBuilt = kept.lastIndexWhere(built);
       late final builtFrom = before.indexWhere(builds);
-      final moved = _moved(was, arranged);
       for (var index = first; index < last; index++) {
         final item = kept[index];
         if (!moved.contains(item) || back.contains(item)) continue;
