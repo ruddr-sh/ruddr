@@ -5173,8 +5173,8 @@ class FakeBackend implements Backend {
   }
 
   /// Writes [chat]'s pause or resume at [at], in its thread, saying what
-  /// stopped its terminal, [why], for a restart's pause (S233), and, naming
-  /// it, in its coordinator's, as the server's pause lines are.
+  /// stopped its terminal, [why], for a restart's pause (S233), as the
+  /// server's pause lines are.
   void _lines(
     Chat chat, {
     required DateTime at,
@@ -5185,16 +5185,6 @@ class FakeBackend implements Backend {
     write(chat.id, [
       Pause(id: '$what:${_made++}', at: at, resumed: resumed, why: why),
     ]);
-    if (chat.coordinator case final coordinator?) {
-      write(coordinator, [
-        Pause(
-          id: '$what:${_made++}',
-          at: at,
-          resumed: resumed,
-          member: chat.memberName,
-        ),
-      ]);
-    }
   }
 
   /// The projects as the server lists them now, in the order they were made.

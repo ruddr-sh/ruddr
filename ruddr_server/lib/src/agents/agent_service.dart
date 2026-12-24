@@ -14130,58 +14130,42 @@ final class AgentService {
     }
   }
 
-  /// Tells [chatId]'s watchers, and its coordinator's, of [pause]: its
-  /// agent paused, or, when [resumed], came back (§21).
+  /// Tells [chatId]'s watchers of [pause]: its agent paused, or, when
+  /// [resumed], came back (§21).
   void _tellPause(int chatId, ChatPause pause, {required bool resumed}) {
     if (_liveLines.isClosed) return;
-    for (final (:chatId, :line) in _pauseLines(chatId, pause, resumed)) {
+    if (_pauseLine(pause, resumed: resumed) case final line?) {
       _liveLines.add((chatId: chatId, line: line));
     }
   }
 
-  /// [pause]'s line, or its resume's, for each chat that shows it: its own,
-  /// and its coordinator's, naming the member.
-  List<({int chatId, ChatItem line})> _pauseLines(
-    int chatId,
-    ChatPause pause,
-    bool resumed,
-  ) {
-    final at = resumed ? pause.resumedAt : pause.pausedAt;
-    if (at == null) return const [];
-    final chat = _chats[chatId];
-    ChatItem line({String? name, int? to}) => ChatItem(
-      id: '${resumed ? 'resumed' : 'paused'}:${pause.id}',
-      kind: resumed ? ChatItemKind.resumed : ChatItemKind.paused,
-      // A restart's, in its own chat: what stopped its terminal (S233).
-      pauseWhy: resumed || name != null
-          ? null
-          : restartWords(pause.reason, onWsl: onWsl),
-      toName: name,
-      toChatId: to,
-      truncated: false,
-      running: false,
-      queued: false,
-      at: at,
-    );
-    return [
-      (chatId: chatId, line: line()),
-      if (chat?.coordinatorChatId case final coordinator?)
-        (chatId: coordinator, line: line(name: chat!.memberName, to: chatId)),
-    ];
-  }
+  /// [pause]'s line, or its resume's, in its agent's own chat, the one that
+  /// shows it: the team's strip tells a coordinator who's paused (A482).
+  /// Null for a resume that hasn't come.
+  ChatItem? _pauseLine(ChatPause pause, {required bool resumed}) =>
+      switch (resumed ? pause.resumedAt : pause.pausedAt) {
+        final at? => ChatItem(
+          id: '${resumed ? 'resumed' : 'paused'}:${pause.id}',
+          kind: resumed ? ChatItemKind.resumed : ChatItemKind.paused,
+          // A restart's: what stopped its terminal (S233).
+          pauseWhy: resumed ? null : restartWords(pause.reason, onWsl: onWsl),
+          truncated: false,
+          running: false,
+          queued: false,
+          at: at,
+        ),
+        null => null,
+      };
 
   /// When [chatId]'s agent last came back from a pause, or null.
   DateTime? lastResumedAt(int chatId) => _pauses[chatId]?.lastOrNull?.resumedAt;
 
-  /// The lines of the pauses [chatId] shows (§21): its agent's, and its
-  /// members' for a coordinator, oldest first.
+  /// The lines of [chatId]'s agent's pauses (§21), oldest first.
   List<ChatItem> pauseLinesOf(int chatId) => [
-    for (final MapEntry(key: paused, value: pauses) in _pauses.entries)
-      if (paused == chatId || _chats[paused]?.coordinatorChatId == chatId)
-        for (final pause in pauses)
-          for (final resumed in const [false, true])
-            for (final shown in _pauseLines(paused, pause, resumed))
-              if (shown.chatId == chatId) shown.line,
+    for (final pause in _pauses[chatId] ?? const <ChatPause>[]) ...[
+      ?_pauseLine(pause, resumed: false),
+      ?_pauseLine(pause, resumed: true),
+    ],
   ]..sort((a, b) => a.at.compareTo(b.at));
 
   FleetEvent _snapshot() =>
