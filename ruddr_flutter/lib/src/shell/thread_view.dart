@@ -624,6 +624,17 @@ class ThreadView extends HookConsumerWidget {
       if (context.mounted) heading.value = false;
     }
 
+    // A message you send, or send again, goes on its way at the thread's
+    // foot, and the view goes there with it, from wherever you read up the
+    // thread (A514; chat.md, *What waits to go in stands at the foot*).
+    final sends = useRef(thread.sends);
+    if (thread.sends > sends.value && !atEnd()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) unawaited(toTheLatest());
+      });
+    }
+    sends.value = thread.sends;
+
     final last = keyed.length - 1;
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
@@ -1948,6 +1959,8 @@ class BubbleView extends StatefulWidget {
     this.mark,
     this.end,
     this.unread = false,
+    this.over,
+    this.box,
   });
 
   /// How it is drawn: in the chat, or as a page's note is.
@@ -1969,10 +1982,18 @@ class BubbleView extends StatefulWidget {
   /// As a note, what names the agent, as a unit's reviewer by its name in
   /// its team, else [face]'s; what follows its name, as a finding's round;
   /// and whether a dot leads the agent's words, a reply you hadn't read
-  /// ([AgentNote]).
+  /// ([AgentNote]). In the line [over] your words, [detail] comes before
+  /// when.
   final String? name;
   final String? detail;
   final bool unread;
+
+  /// As a note of yours, what leads the line over your words, what they're
+  /// on or what they answered, with [detail] and when after it; null where
+  /// they have no line, as what they're on stands over the thread they're
+  /// in. And what stands in your words' place while you edit them.
+  final List<Widget>? over;
+  final Widget? box;
 
   /// The chat whose thread it is in, which keeps its images: null
   /// while its place doesn't know it yet, as a page's note before its
@@ -2170,13 +2191,32 @@ class _BubbleViewState extends State<BubbleView> {
   };
 
   /// It as a page's note, [words] its own: yours as you wrote them, its
-  /// Copy floating over the end of their first line, or the agent's led by
-  /// its face, its name and when, its Copy after them; dimmed as in the
-  /// chat while on its way or queued, what it says then under it.
+  /// Copy floating over the end of their first line, or after the line over
+  /// them where they have one ([BubbleView.over]), with nothing under that
+  /// line where they say nothing, as an answer given with no words; or the
+  /// agent's led by its face, its name and when, its Copy after them;
+  /// dimmed as in the chat while on its way or queued, what it says then
+  /// under it.
   Widget _note(Palette palette, MessageFrameState? frame, Widget words) {
     final bubble = widget.bubble;
     final sending = bubble.sending;
-    final body = bubble.yours
+    final body = widget.over != null
+        ? YourNote(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  _lineOver(palette, frame, widget.over!),
+                  if (widget.box case final box?)
+                    box
+                  else if (!_saysNothing(bubble))
+                    KeyedSubtree(key: frame?.marks, child: words),
+                ],
+              ),
+            ],
+          )
+        : bubble.yours
         ? YourNote(
             children: [
               Stack(
@@ -2243,6 +2283,32 @@ class _BubbleViewState extends State<BubbleView> {
       ],
     );
   }
+
+  /// The line over your words as a note ([BubbleView.over]): [over], then
+  /// [BubbleView.detail] and when, as an agent's name's line says them
+  /// ([AgentNote]), going on under it where they need more than its width.
+  Widget _lineOver(
+    Palette palette,
+    MessageFrameState? frame,
+    List<Widget> over,
+  ) => Wrap(
+    spacing: 6,
+    runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      ...over,
+      KeyedSubtree(
+        key: frame?.time,
+        child: Text(
+          [
+            ?widget.detail,
+            stampLabel(widget.bubble.blocks.last.at, widget.now),
+          ].join(' · '),
+          style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+        ),
+      ),
+    ],
+  );
 
   /// What a long press on a queued message does on the phone: takes it
   /// back into its box to edit, as ↑ does on the desktop and a tap on
@@ -2335,13 +2401,21 @@ String _textOf(ThreadItem block) => switch (block) {
   _ => '',
 };
 
+/// Whether [bubble] holds no words and no images, as an answer of yours
+/// given with none.
+bool _saysNothing(Bubble bubble) => bubble.blocks.every(
+  (block) =>
+      _textOf(block).trim().isEmpty &&
+      !(block is YourMessage && MessageImages.any(block)),
+);
+
 /// What a message's [blocks] say, as your bubble, the agent's words and a
 /// note draw them: each block's words a paragraph, as far apart as a
 /// block's own paragraphs, those [joins] names opening in; then, 6 px under
 /// them, the images yours carried, which [chat] keeps (the shell page's
 /// `.shot`). A message of images alone has no words to draw. Each block is
 /// known by the id [drawnAs] gives it, or its own ([BubbleView.drawnAs]).
-/// Your bubble draws it, and a decision's thread your words in theirs
+/// Your bubble draws it, and a thread's note your words with none
 /// (AGENTS.md, Code: one core).
 class MessageWords extends StatelessWidget {
   const MessageWords({
@@ -2440,7 +2514,9 @@ enum BubbleLook { chat, note }
 /// in thread (threads.md, *A thread is a thread, not a chat*), shown as the
 /// chat shows it. A message of [thread]'s that wasn't sent is sent again
 /// there, and one it queued comes back into its box on the phone, at a long
-/// press on it or a tap on its Queued line ([editQueued]).
+/// press on it or a tap on its Queued line ([editQueued]). A decision's
+/// thread draws its notes, answers and replies so too, with a line [over]
+/// yours that says what each is on (small-r5/p2 A).
 class ThreadNote extends ConsumerWidget {
   const ThreadNote({
     super.key,
@@ -2458,6 +2534,8 @@ class ThreadNote extends ConsumerWidget {
     this.mark,
     this.end,
     this.actions = const [],
+    this.over,
+    this.box,
   });
 
   /// The chat that keeps its images and takes what it queued: null while
@@ -2502,9 +2580,20 @@ class ThreadNote extends ConsumerWidget {
   /// comment's Ask about it.
   final List<MessageAction> actions;
 
+  /// What leads the line over your words, as a decision's note says what
+  /// it's pinned to, before [detail] and when ([BubbleView.over]); null for
+  /// no line. And the box your words are edited in, in their place under
+  /// that line ([BubbleView.box]).
+  final List<Widget>? over;
+  final Widget? box;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chat = this.chat;
+    // Under its line, with no words or with them in their box, there's
+    // nothing to copy.
+    if (over != null && (box != null || _saysNothing(bubble))) {
+      return _view(ref);
+    }
     return MessageFrame(
       text: [for (final block in bubble.blocks) _textOf(block)].join('\n\n'),
       // Yours has no bubble for a tap's mark to ring but its words' box, a
@@ -2512,47 +2601,55 @@ class ThreadNote extends ConsumerWidget {
       ring: bubble.yours ? BorderRadius.circular(Radii.card) : null,
       actions: actions,
       copyGround: Palette.of(context).page,
-      child: BubbleView(
-        chat: chat,
-        bubble: bubble,
-        now: now,
-        arrivals: arrivals,
-        drawnAs: drawnAs,
-        look: BubbleLook.note,
-        face: face,
-        avatar: avatar,
-        mark: mark,
-        end: end,
-        name: name,
-        detail: detail,
-        unread: unread,
-        onInterrupt: chat == null
-            ? null
-            : () => unawaited(pressStopKey(ref, chat)),
-        // What you queued in one of the chat's threads comes back into its
-        // box, as the chat's into its composer.
-        onEditQueued: switch ((chat, thread)) {
-          (final chat?, final thread?) => () => unawaited(
-            editQueued(ref, chat, thread: thread),
+      copyAfter: over == null ? null : true,
+      child: _view(ref),
+    );
+  }
+
+  Widget _view(WidgetRef ref) {
+    final chat = this.chat;
+    return BubbleView(
+      chat: chat,
+      bubble: bubble,
+      now: now,
+      arrivals: arrivals,
+      drawnAs: drawnAs,
+      look: BubbleLook.note,
+      face: face,
+      avatar: avatar,
+      mark: mark,
+      end: end,
+      name: name,
+      detail: detail,
+      unread: unread,
+      over: over,
+      box: box,
+      onInterrupt: chat == null
+          ? null
+          : () => unawaited(pressStopKey(ref, chat)),
+      // What you queued in one of the chat's threads comes back into its
+      // box, as the chat's into its composer.
+      onEditQueued: switch ((chat, thread)) {
+        (final chat?, final thread?) => () => unawaited(
+          editQueued(ref, chat, thread: thread),
+        ),
+        _ => null,
+      },
+      line: switch ((bubble, chat)) {
+        (Bubble(held: final message?), final chat?) => HeldLine(
+          chat: chat,
+          message: message,
+        ),
+        (
+          Bubble(
+            sending: Sending(notSent: true),
+            blocks: [final YourMessage message],
           ),
-          _ => null,
-        },
-        line: switch ((bubble, chat)) {
-          (Bubble(held: final message?), final chat?) => HeldLine(
-            chat: chat,
-            message: message,
-          ),
-          (
-            Bubble(
-              sending: Sending(notSent: true),
-              blocks: [final YourMessage message],
-            ),
-            final chat?,
-          ) =>
-            NotSentLine(chat: chat, thread: thread, message: message),
-          _ => null,
-        },
-      ),
+          final chat?,
+        ) =>
+          NotSentLine(chat: chat, thread: thread, message: message),
+        _ => null,
+      },
     );
   }
 }

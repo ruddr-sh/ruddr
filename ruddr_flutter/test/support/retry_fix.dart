@@ -14,13 +14,14 @@ import 'wire_fixtures.dart';
 /// Retry fix's chat.
 const retryFix = ChatId(1);
 
-/// Starts the app over [api], which lists Retry fix and Search, and opens
-/// Retry fix, the app and its backend telling the time by [clock] when
-/// given.
+/// Starts the app over [api], which lists Retry fix, as [row] when given,
+/// and Search, and opens Retry fix, the app and its backend telling the time
+/// by [clock] when given.
 Future<void> openRetryFix(
   WidgetTester tester,
   FakeApi api, {
   Clock? clock,
+  wire.ChatListRow? row,
 }) async {
   await pumpApp(
     tester,
@@ -31,7 +32,7 @@ Future<void> openRetryFix(
     wire.ChatListEvent(
       kind: wire.ChatListEventKind.snapshot,
       rows: [
-        retryFixRow(),
+        row ?? retryFixRow(),
         retryFixRow(name: 'Search').copyWith(chatId: 2, agentId: 't8'),
       ],
     ),

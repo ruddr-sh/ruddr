@@ -49,15 +49,12 @@ void main() {
           expect(threadWords(tester), [
             'THREAD',
             '· 2',
-            'you',
-            '14:36',
             'on A',
-            'at v1',
+            'at v1 · 14:36',
             'Pop-out or the expand button that we have already added',
             'v2',
             'Patched A',
-            'Design pages',
-            '14:38',
+            'Design pages · 14:38',
             DecisionsPage.p8Reply.text,
           ]);
         },
@@ -79,37 +76,6 @@ void main() {
           [DecisionsPage.designPages.avatarSeed],
         );
       });
-
-      testWidgets(
-        'when it shows, '
-        "then your note's bubble is as wide as its words, narrower than the reply's.",
-        (tester) async {
-          await showDecision(tester, backend, DecisionsPage.p8.id);
-
-          expect(
-            tester
-                .getSize(
-                  find
-                      .ancestor(
-                        of: inThread(
-                          find.text(
-                            'Pop-out or the expand button that we have already '
-                            'added',
-                          ),
-                        ),
-                        matching: find.byType(Container),
-                      )
-                      .first,
-                )
-                .width,
-            lessThan(
-              tester
-                  .getSize(inThread(find.text(DecisionsPage.p8Reply.text!)))
-                  .width,
-            ),
-          );
-        },
-      );
 
       testWidgets('when it shows, '
           'then A counts the note on it.', (tester) async {
@@ -152,8 +118,8 @@ void main() {
       final words = threadWords(tester);
       expect(
         (
-          chat: words.where((each) => each == 'Design pages').length,
-          role: words.where((each) => each == 'coordinator').length,
+          chat: words.where((each) => each.startsWith('Design pages')).length,
+          role: words.where((each) => each.startsWith('coordinator')).length,
         ),
         (chat: 1, role: 0),
       );
@@ -214,9 +180,8 @@ void main() {
     expect(threadWords(tester), [
       'THREAD',
       '· 1',
-      'you',
-      '14:36',
       'on a.desktop.2560.light',
+      '14:36',
       'The panel is cut at the right.',
     ]);
   });
@@ -240,19 +205,15 @@ void main() {
     expect(threadWords(tester), [
       'THREAD',
       '· 3',
-      'you',
-      '14:36',
       'on A',
-      'at v1',
+      'at v1 · 14:36',
       'Pop-out or the expand button that we have already added',
       'v2',
       'Patched A',
-      'Design pages',
-      '14:38',
+      'Design pages · 14:38',
       DecisionsPage.p8Reply.text,
-      'you',
-      '14:44',
       'answered A',
+      '14:44',
       'Settled on A',
     ]);
   });
@@ -286,14 +247,7 @@ void main() {
       DecisionsPage.screenCheck.id,
     );
 
-    expect(threadWords(tester), [
-      'THREAD',
-      '· 1',
-      'you',
-      '14:10',
-      'Done',
-      'Done',
-    ]);
+    expect(threadWords(tester), ['THREAD', '· 1', 'Done', '14:10', 'Done']);
   });
 
   testWidgets(
@@ -318,9 +272,8 @@ void main() {
       expect(threadWords(tester), [
         'THREAD',
         '· 1',
-        'you',
-        '14:41',
         'Approved',
+        '14:41',
         'Approved',
       ]);
     },
@@ -388,7 +341,6 @@ void main() {
         expect(threadWords(tester), [
           'THREAD',
           '· 1',
-          'you',
           '14:40',
           'Which screen is primary?',
         ]);
@@ -412,7 +364,7 @@ void main() {
       });
 
       testWidgets('when a note holding a Markdown table is sent, '
-          'then your bubble in the thread draws its table.', (tester) async {
+          'then your note in the thread draws its table.', (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await writeInDecision(
@@ -557,15 +509,12 @@ void main() {
           expect(threadWords(tester), [
             'THREAD',
             '· 2',
-            'you',
-            '14:36',
             'on A',
-            'at v1',
+            'at v1 · 14:36',
             'Pop-out or the expand button that we have already added',
             'v2',
             'Patched A',
-            'Design pages',
-            '14:38',
+            'Design pages · 14:38',
             DecisionsPage.p8Reply.text,
           ]);
         },

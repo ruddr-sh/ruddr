@@ -43,7 +43,7 @@ void main() {
   testWidgets(
     'Given two identical dequeued messages with only the first transcript line received, '
     'when that line repeats before the second arrives, '
-    'then the second queued place waits for its own line and that line keeps it.',
+    'then the second queued place waits under it (A514) for its own line, which takes that place.',
     (tester) async {
       const words = 'And the same in dark theme.';
       final backend = pairing.QueueStream();
@@ -64,7 +64,7 @@ void main() {
       await tester.pump();
       final result = container.read(threadProvider(pairing.chat));
 
-      expect(repeated.items.map((item) => item.id), ['live:q:2', 'm:1']);
+      expect(repeated.items.map((item) => item.id), ['m:1', 'live:q:2']);
       expect(repeated.taken, {'live:q:2': words});
       expect(result.fromQueue, {'m:1': 'live:q:1', 'm:2': 'live:q:2'});
       expect(result.taken, isEmpty);

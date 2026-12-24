@@ -366,6 +366,61 @@ void main() {
   );
 
   testWidgets(
+    'Given P8 at v2, notes of yours at v1 on its question, on a capture of A and on Flags 2 of its page, an answer with no words, and a reply you have not seen, '
+    'when the side panel and the phone show it, '
+    'then both say the same words of its thread, what each is on or answered and when.',
+    (tester) async {
+      DecisionEntry noted(String id, int minute, {String? pin, String? on}) =>
+          DecisionEntry(
+            id: id,
+            kind: DecisionEntryKind.note,
+            at: at(minute),
+            version: 1,
+            pin: pin,
+            path: on == null ? null : '#flags > button:nth-child(2)',
+            element: on,
+            text: 'Note $id',
+          );
+      final said = await saidOf(tester, (
+        decision: DecisionsPage.p8.copyWith(
+          latestVersion: 2,
+          seenVersion: 2,
+          replyUnseen: true,
+        ),
+        view: DecisionsPage.p8Patched.copyWith(
+          thread: [
+            noted('n1', 32, pin: 'q'),
+            noted('n2', 33, pin: 'a.desktop.2560.light.png'),
+            noted('n3', 34, on: 'Flags 2'),
+            DecisionsPage.p8Patch,
+            answered(['A']),
+            DecisionEntry(
+              id: 'n10',
+              kind: DecisionEntryKind.reply,
+              at: at(46),
+              text: 'Docked at which width?',
+            ),
+          ],
+        ),
+      ));
+
+      expect(said.phone, said.panel);
+      expect(
+        said.phone['question'],
+        containsAll([
+          'at v1',
+          '14:32',
+          'on a.desktop.2560.light',
+          'on “flags 2”',
+          'answered a',
+          '14:44',
+          'docked at which width?',
+        ]),
+      );
+    },
+  );
+
+  testWidgets(
     'Given P8 at v3, its question and its context patched since you saw v1, '
     'when the side panel and the phone show it, '
     'then both say the same words of it, marked changed with its question alone.',
