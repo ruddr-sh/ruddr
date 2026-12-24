@@ -159,6 +159,8 @@ abstract class UnitTry
 
   int machines;
 
+  /// When it was asked for, or when the one whose place in line it took was
+  /// (L595).
   DateTime askedAt;
 
   /// Whether a unit's review asked for it, as its asker held one in hand
@@ -178,7 +180,9 @@ abstract class UnitTry
 
   String? url;
 
-  /// When its asker's wake was fired with what it came to.
+  /// When its asker's wake was fired with what it came to, or when it was
+  /// taken back, by its asker or by a newer one in its place, and tells no
+  /// one (L595): what's left is its run's stop and its branch's end.
   DateTime? endedAt;
 
   /// When its branch was gone from GitHub.
@@ -633,6 +637,8 @@ class UnitTryTable extends _is.Table<int?> {
 
   late final _is.ColumnInt machines;
 
+  /// When it was asked for, or when the one whose place in line it took was
+  /// (L595).
   late final _is.ColumnDateTime askedAt;
 
   /// Whether a unit's review asked for it, as its asker held one in hand
@@ -652,7 +658,9 @@ class UnitTryTable extends _is.Table<int?> {
 
   late final _is.ColumnString url;
 
-  /// When its asker's wake was fired with what it came to.
+  /// When its asker's wake was fired with what it came to, or when it was
+  /// taken back, by its asker or by a newer one in its place, and tells no
+  /// one (L595): what's left is its run's stop and its branch's end.
   late final _is.ColumnDateTime endedAt;
 
   /// When its branch was gone from GitHub.

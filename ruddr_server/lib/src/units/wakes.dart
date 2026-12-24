@@ -300,9 +300,14 @@ final class Wakes implements OwedLines {
   Future<void> askTests(
     int chatId,
     String target,
-    Future<void> Function(Session session, Transaction transaction, int askId)
+    Future<Iterable<int?>> Function(
+      Session session,
+      Transaction transaction,
+      int askId,
+    )
     write,
   ) => units.locked(() async {
+    var dropped = const <int?>[];
     final saved = await withSession(
       (session) => session.db.transaction((transaction) async {
         final ask = await WakeAsk.db.insertRow(
@@ -315,10 +320,12 @@ final class Wakes implements OwedLines {
           ),
           transaction: transaction,
         );
-        await write(session, transaction, ask.id!);
+        dropped = [...await write(session, transaction, ask.id!)];
+        await _writeDropped(session, transaction, dropped);
         return ask;
       }),
     );
+    dropped.forEach(_asks.remove);
     _asks[saved.id!] = saved;
     // A wait of its: its stall waits too (S297).
     units.wakesMoved([chatId]);
@@ -349,6 +356,44 @@ final class Wakes implements OwedLines {
     );
     if (woken != null) fired([woken]);
   });
+
+  /// Drops ask [askId], a try's its asker took back ([askTests]; L595), as
+  /// [drop] does, with what [write] writes, in one transaction: it tells no
+  /// one. Returns whether it did: one that fired already is left as it is,
+  /// and [write] isn't called.
+  Future<bool> dropTests(
+    int? askId,
+    Future<void> Function(Session session, Transaction transaction) write,
+  ) => units.locked(() async {
+    if (_asks[askId]?.firedAt != null) return false;
+    await withSession(
+      (session) => session.db.transaction((transaction) async {
+        await write(session, transaction);
+        await _writeDropped(session, transaction, [askId]);
+      }),
+    );
+    units.wakesMoved([?_asks.remove(askId)?.chatId]);
+    return true;
+  });
+
+  /// Writes those of [askIds] that wait still as dropped, their rows kept
+  /// as [drop] keeps one's.
+  Future<void> _writeDropped(
+    Session session,
+    Transaction transaction,
+    Iterable<int?> askIds,
+  ) async {
+    for (final id in askIds) {
+      if (_asks[id] case final ask?) {
+        await WakeAsk.db.updateRow(
+          session,
+          ask.copyWith(droppedAt: _now().toUtc()),
+          columns: (t) => [t.droppedAt],
+          transaction: transaction,
+        );
+      }
+    }
+  }
 
   /// Forgets ask [askId], a try's whose call refused it after all
   /// ([askTests]), with what [write] writes, in one transaction (S679).

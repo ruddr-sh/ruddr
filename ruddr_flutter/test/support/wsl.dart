@@ -11,6 +11,8 @@ import 'package:ruddr_flutter/src/shell/startup.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
+import 'registry.dart';
+
 // WSL as the startup tests answer it (startup.md; A179), in place of
 // Windows' `wsl.exe`, and the window's foot as they read it.
 
@@ -102,6 +104,9 @@ class FakeWsl implements Wsl {
   }) => throw UnimplementedError();
 
   @override
+  Future<void> skipWelcome() async {}
+
+  @override
   Future<DistroStand> standOf(String distro) async => DistroStand.opened;
 
   @override
@@ -129,7 +134,11 @@ Future<WslExe> wslHere(String folder, {required String temporary}) async {
     'wait \$!\n',
   );
   await Process.run('chmod', ['+x', exe.path]);
-  return WslExe(executable: exe.path, program: exe.path);
+  return WslExe(
+    registry: registryWithWsl(),
+    executable: exe.path,
+    program: exe.path,
+  );
 }
 
 /// What [run] gives, where the time it gives something, [within], is up as

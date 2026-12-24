@@ -14,7 +14,7 @@ import 'window_place.dart';
 //
 // With no WSL here, Windows has a small `wsl.exe` of its own, which any call
 // but its install's opens a window from, "Press any key to install…". So
-// nothing here runs `wsl.exe` until WSL's own file is there.
+// nothing here runs `wsl.exe` until WSL is there ([WslExe.installed]).
 
 /// What a command run wrote, and how it ended: in WSL, or as the app sets
 /// its server up on Linux (S282).
@@ -69,6 +69,11 @@ abstract interface class Wsl {
     required void Function(int process) started,
   });
 
+  /// Has WSL open no welcome of its own, a window that comes over whatever is
+  /// there as its first distro goes in, by the mark WSL keeps of one seen.
+  /// One that's there is left as it is.
+  Future<void> skipWelcome();
+
   /// How [distro] stands by WSL's own marks. It's read, and starts nothing.
   Future<DistroStand> standOf(String distro);
 
@@ -116,11 +121,12 @@ final wslProvider = Provider<Wsl?>((ref) => null);
 /// Windows' WSL, through `wsl.exe`, which the app runs with no window and
 /// which never takes the focus (A179's probe): its words in UTF-8, as
 /// `WSL_UTF8` asks ([wslText]). None of its calls runs `wsl.exe` until
-/// WSL's own file, [program], is there: one made before throws [WslFailed],
-/// and a list names none. A test names another [executable], [program],
-/// [tar] and [folder].
+/// WSL is here ([installed]): one made before throws [WslFailed], and a list
+/// names none. A test names another [executable], [program], [tar] and
+/// [folder].
 final class WslExe implements Wsl {
   const WslExe({
+    required this.registry,
     this.executable = 'wsl.exe',
     this.program,
     this.tar,
@@ -128,6 +134,9 @@ final class WslExe implements Wsl {
     this.cmd,
     this.folder,
   });
+
+  /// Windows' registry, which names WSL's service once it's in.
+  final Registry registry;
 
   final String executable;
 
@@ -153,10 +162,18 @@ final class WslExe implements Wsl {
   static String _under(String variable, String fallback, String rest) =>
       '${Platform.environment[variable] ?? fallback}$rest';
 
+  /// By its own file and its service, which its installer puts in after it:
+  /// between the two, a call still reaches Windows' small `wsl.exe`, which
+  /// says there's no WSL (A466).
   @override
-  Future<bool> installed() => File(
-    program ?? _under('ProgramFiles', r'C:\Program Files', r'\WSL\wsl.exe'),
-  ).exists();
+  Future<bool> installed() async =>
+      registry.has(service, ofMachine: true) &&
+      await File(
+        program ?? _under('ProgramFiles', r'C:\Program Files', r'\WSL\wsl.exe'),
+      ).exists();
+
+  /// The key of WSL's own service, the machine's.
+  static const service = r'SYSTEM\CurrentControlSet\Services\WSLService';
 
   /// Throws where WSL isn't here, so that nothing runs `wsl.exe` then.
   Future<void> _here() async {
@@ -297,23 +314,45 @@ final class WslExe implements Wsl {
     required void Function(int process) started,
   }) => _run(['--install', distro, '--no-launch'], started: started);
 
+  /// WSL keeps the mark itself, `OOBEComplete`, and opens its welcome where
+  /// it has none (`LxssUserSession.cpp`, `_LaunchOOBEIfNeeded`). It's no
+  /// documented setting: a WSL that stops reading it shows its welcome
+  /// again, and nothing else changes. `reg.exe` writes it, since what a
+  /// package writes there itself is private to it, while a program it starts
+  /// runs outside of it. One that can't leaves the welcome to show.
+  @override
+  Future<void> skipWelcome() async {
+    final had = await _reg(['query', _entries, '/v', _welcomed]);
+    if (had?.code != 1) return;
+    await _reg([
+      ...['add', _entries, '/v', _welcomed],
+      ...['/t', 'REG_DWORD', '/d', '1', '/f'],
+    ]);
+  }
+
+  static const _welcomed = 'OOBEComplete';
+
   /// By [distro]'s entry in the registry, where WSL's service writes
   /// `State`, 3 while it goes in, and `RunOOBE`, 1 until its first start with
   /// no command went through (`DistributionRegistration.cpp`,
   /// `WslCoreInstance.cpp`; A486). One that can't be read is taken as it is.
   @override
   Future<DistroStand> standOf(String distro) async {
-    final CommandRun? ran;
+    final ran = await _reg(['query', _entries, '/s']);
+    return distroStandIn(ran?.out ?? '', distro);
+  }
+
+  /// Runs Windows' `reg.exe` with [arguments]; null where it can't.
+  Future<CommandRun?> _reg(List<String> arguments) async {
     try {
-      ran = await runWithin(
+      return await runWithin(
         reg ?? _under('SystemRoot', r'C:\Windows', r'\System32\reg.exe'),
-        ['query', _entries, '/s'],
+        arguments,
         within: _readWithin,
       );
     } on ProcessException {
-      return DistroStand.opened;
+      return null;
     }
-    return distroStandIn(ran?.out ?? '', distro);
   }
 
   /// Where WSL keeps an entry for each distro.
@@ -323,6 +362,8 @@ final class WslExe implements Wsl {
   static const _readWithin = Duration(seconds: 30);
 
   /// By `start`, which gives it a window: one the app runs itself has none.
+  /// The app goes on beside it, with none of cmd.exe's words, which would end
+  /// only as the window closed (A466).
   @override
   Future<void> open(String distro) async {
     await _here();
@@ -331,6 +372,7 @@ final class WslExe implements Wsl {
         cmd ?? _under('SystemRoot', r'C:\Windows', r'\System32\cmd.exe'),
         ['/c', 'start', '', executable, '-d', distro],
         within: _readWithin,
+        words: false,
       );
     } on ProcessException catch (failed) {
       throw WslFailed(firstLineOf(failed.message) ?? 'cmd.exe failed');
@@ -375,13 +417,17 @@ final class WslExe implements Wsl {
 /// given, to its end. One still running [within], when given, is stopped,
 /// by its own process, and gives null once it ended. One that writes [until],
 /// plain ASCII, when given, is left to run on from there, by itself, and
-/// reads as ended well, having written nothing. [started] is told its process
-/// as it starts. Throws [ProcessException] when it can't run.
+/// reads as ended well, having written nothing. With [words] false, one that
+/// ended reads as having written nothing: a program it leaves running, as
+/// `start` does, can hold open what it wrote to for as long as that one runs.
+/// [started] is told its process as it starts. Throws [ProcessException] when
+/// it can't run.
 Future<CommandRun?> runWithin(
   String executable,
   List<String> arguments, {
   Duration? within,
   String? until,
+  bool words = true,
   Map<String, String>? environment,
   Stream<List<int>>? input,
   String Function(List<int> bytes) text = wslText,
@@ -417,6 +463,7 @@ Future<CommandRun?> runWithin(
     return null;
   }
   if (wrote.isCompleted) return (code: 0, out: '', err: '');
+  if (!words) return (code: code, out: '', err: '');
   return (code: code, out: text(await out), err: text(await err));
 }
 

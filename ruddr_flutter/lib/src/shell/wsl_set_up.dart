@@ -690,6 +690,8 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
   Stream<WslStand> _putUbuntuIn() async* {
     yield const WslStopped(WslStop.installing);
     try {
+      // The one it's tried with is WSL's first as well.
+      await wsl.skipWelcome();
       final tried = await wsl.tryMachine();
       if (tried != null && _saysOff(tried)) {
         yield const WslStopped(WslStop.virtualizationOff);

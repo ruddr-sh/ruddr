@@ -44,30 +44,10 @@ windows=$(cd "$(dirname "$0")" && pwd)
 app=$(dirname "$windows")
 work=$(cygpath -u "$RUNNER_TEMP")/ruddr-package
 mkdir -p "$work/standin/ruddr"
-export WSL_UTF8=1
-
-distro=Ubuntu-24.04
-# A command in the runner's WSL, as $1, from this folder.
-in_wsl() {
-  local user=$1
-  shift
-  MSYS_NO_PATHCONV=1 wsl.exe -d "$distro" -u "$user" \
-    --cd "$(cygpath -w "$windows")" --exec "$@"
-}
+. "$windows/look_server.sh"
 
 # The WSL and the server's build there go on beside the first package's.
-(
-  # WSL opens a window of its own, its welcome, over the app's as its first
-  # distribution goes in, unless this mark of its says you've seen it.
-  MSYS_NO_PATHCONV=1 reg.exe add \
-    'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss' \
-    /v OOBEComplete /t REG_DWORD /d 1 /f
-  MSYS_NO_PATHCONV=1 wsl.exe --install "$distro" --no-launch --web-download
-  in_wsl root bash package/look_wsl.sh prepare
-  # The next start has its systemd.
-  wsl.exe --terminate "$distro"
-  in_wsl you bash package/look_wsl.sh stage "$(cygpath -m "$work")/server"
-) > "$out/wsl.log" 2>&1 &
+(build_server "$work/server") > "$out/wsl.log" 2>&1 &
 staging=$!
 
 printf '#!/bin/sh\necho "install.sh: a stand-in, which sets up nothing." >&2\nexit 1\n' \
@@ -84,8 +64,7 @@ RUDDR_PACKAGE_TARGET=integration_test/package_call.dart \
   "$windows/package.sh" "$work/call" 1.0.1 > "$out/package-call.log" 2>&1
 
 if wait "$staging" && [ -f "$work/server/ruddr.tar.gz" ]; then
-  rm -rf "$app/server"
-  cp -R "$work/server" "$app/server"
+  carry_server "$work/server"
 else
   distro=
 fi

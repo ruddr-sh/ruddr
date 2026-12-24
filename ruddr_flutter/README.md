@@ -155,6 +155,13 @@ never runs on a PC of yours.
 none, and draws what Windows shows, says and returns at each step. It never
 runs on a PC of yours either.
 
+`windows/first_look.sh` opens the package there on a PC with no WSL, and goes
+by Install WSL alone to the stop that asks which agent you use, drawing each
+one it meets; then again with the app closed halfway, with WSL put in by hand
+beside it, and with a restart due. It makes the package,
+and the `first_look_*.sh` beside it go through a part or two each, on a machine
+of their own. It never runs on a PC of yours: it takes WSL out first.
+
 `windows/restart_look.sh` tries there what could bring WSL and the server back
 after a restart that nobody signs in to, and draws how long each stays up. Nor
 does it run on a PC of yours.
