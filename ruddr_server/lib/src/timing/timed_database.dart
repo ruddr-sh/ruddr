@@ -3,49 +3,129 @@ import 'dart:async';
 import 'package:serverpod/serverpod.dart';
 
 import 'call_timing.dart';
+import 'loop_watch.dart';
 
 /// The turns on the database's one writer (S629): SQLite takes one write at
 /// a time, and its pool hands the writer on in the order it was asked for,
 /// so a write waits until the one before it ends. One for the server: every
 /// session's [TimedDatabase] shares it.
+///
+/// Each write has the name of who asked (L598): the call running now, or
+/// the server's own work by the name its code gives it ([as]), so that a
+/// call's long wait says who held the writer meanwhile, and how long
+/// [loop] saw the event loop held in that time, since a write under way
+/// waits its turn on it.
 final class WriterTurns {
-  /// The last write asked for, until it ends.
-  Future<void>? _last;
+  WriterTurns({this.loop, this.named = const Duration(milliseconds: 100)});
+
+  final LoopWatch? loop;
+
+  /// How long a wait is, at least, for the call's record to name who held
+  /// the writer: a shorter one says nothing of a slow call.
+  final Duration named;
+
+  static const _key = #ruddr.writes;
+
+  /// The writes asked for and not ended, in that order: the first has the
+  /// writer.
+  final _asked = <_Turn>[];
+
+  final _clock = Stopwatch()..start();
+
+  /// Runs [work], the server's own, whose writes are [name]'s, as `threads`:
+  /// what its code calls it, never what it writes. In a call, they're the
+  /// call's.
+  static R as<R>(String name, R Function() work) =>
+      runZoned(work, zoneValues: {_key: name});
 
   /// Runs [write], the next to ask for the writer, and tells [timing], when
   /// given, its wait and its own time apart: it has the writer once it calls
   /// what it's given, as a transaction does as it begins, or, for one
-  /// statement, which can't tell, once the write before it ended.
+  /// statement, which can't tell, once the write before it ended. It's
+  /// [by]'s when neither a call nor [as] names it.
   Future<T> run<T>(
     CallTiming? timing,
-    Future<T> Function(void Function() has) write,
-  ) async {
-    final watch = Stopwatch()..start();
-    var waited = Duration.zero;
-    var told = false;
-    final done = Completer<void>();
-    final before = _last;
-    final turn = _last = done.future;
-    if (before != null) {
-      unawaited(
-        before.then((_) {
-          if (!told) waited = watch.elapsed;
-        }),
-      );
-    }
+    Future<T> Function(void Function() has) write, {
+    required String by,
+  }) async {
+    final turn = _Turn(
+      CallTiming.running ?? Zone.current[_key] as String? ?? by,
+      _now,
+    );
+    if (_asked.isEmpty) turn.waited = Duration.zero;
+    _asked.add(turn);
     try {
-      return await write(() {
-        told = true;
-        waited = watch.elapsed;
-      });
+      return await write(() => _has(turn));
     } finally {
-      done.complete();
-      if (identical(_last, turn)) _last = null;
+      _end(turn);
+      final waited = turn.waited!;
       timing
         ?..count(CallPart.writer, waited)
-        ..count(CallPart.database, watch.elapsed - waited);
+        ..count(CallPart.database, _clock.elapsed - turn.asked.at - waited);
+      if (waited >= named) timing?.countHolds(turn.holds);
     }
   }
+
+  _Moment get _now => (at: _clock.elapsed, late: loop?.late ?? Duration.zero);
+
+  /// [turn] has the writer: its wait is over.
+  void _has(_Turn turn) {
+    final now = _now;
+    if (turn.waited == null) _countHold(turn, now);
+    turn.waited = now.at - turn.asked.at;
+  }
+
+  /// [turn] ended: the next asked for has the writer.
+  void _end(_Turn turn) {
+    if (turn.waited == null) _has(turn);
+    if (!identical(_asked.first, turn)) {
+      _asked.remove(turn);
+      return;
+    }
+    final now = _now;
+    for (final waiting in _asked) {
+      if (waiting.waited == null) _countHold(waiting, now);
+    }
+    _asked.removeAt(0);
+    if (_asked.isEmpty) return;
+    final next = _asked.first..since = now;
+    next.waited ??= now.at - next.asked.at;
+  }
+
+  /// Counts for [waiting] how long the write that has the writer held it
+  /// until [now], from when that wait began.
+  void _countHold(_Turn waiting, _Moment now) {
+    final holder = _asked.first;
+    final from = holder.since.at > waiting.asked.at
+        ? holder.since
+        : waiting.asked;
+    final before = waiting.holds[holder.by] ?? WriterHold.none;
+    waiting.holds[holder.by] =
+        before + WriterHold(now.at - from.at, loop: now.late - from.late);
+  }
+}
+
+/// A time on [WriterTurns]' clock, and how long the event loop had been held
+/// by then.
+typedef _Moment = ({Duration at, Duration late});
+
+/// A write asked for, until it ends.
+final class _Turn {
+  _Turn(this.by, this.asked) : since = asked;
+
+  /// Who asked for it.
+  final String by;
+
+  final _Moment asked;
+
+  /// Since when it has the writer, once it's the first.
+  _Moment since;
+
+  /// How long it waited; null while it waits.
+  Duration? waited;
+
+  /// Who held the writer as it waited, by name.
+  final holds = <String, WriterHold>{};
 }
 
 /// A session's database whose statements tell the call that makes them
@@ -57,10 +137,29 @@ final class WriterTurns {
 /// A statement of a transaction, or one Serverpod makes for another, is
 /// that one's, never counted twice.
 final class TimedDatabase implements Database {
-  TimedDatabase(this._inner, this._turns);
+  TimedDatabase(this._inner, this._turns, {this.by = serverpod});
 
   final Database _inner;
   final WriterTurns _turns;
+
+  /// Whose its writes are when neither a call nor [WriterTurns.as] names
+  /// them.
+  final String by;
+
+  /// What Serverpod itself writes by, as its sessions' log.
+  static const serverpod = 'Serverpod';
+
+  /// What [session]'s own writes are named by: its endpoint's method, as a
+  /// stream's, or its future call.
+  static String nameOf(Session session) => switch (session) {
+    FutureCallSession(:final futureCallName) => futureCallName,
+    MethodCallSession(:final endpoint, :final method) ||
+    MethodStreamSession(
+      :final endpoint,
+      :final method,
+    ) => '$endpoint.$method',
+    _ => serverpod,
+  };
 
   static const _key = #ruddr.statement;
 
@@ -87,7 +186,7 @@ final class TimedDatabase implements Database {
 
   Future<T> _write<T>(Transaction? transaction, Future<T> Function() write) {
     if (transaction != null || _within) return write();
-    return _turns.run(CallTiming.current, (_) => _as(write));
+    return _turns.run(CallTiming.current, (_) => _as(write), by: by);
   }
 
   /// [query], a raw one: a read when it only selects.
@@ -117,6 +216,7 @@ final class TimedDatabase implements Database {
           return transactionFunction(transaction);
         }, settings: settings),
       ),
+      by: by,
     );
   }
 

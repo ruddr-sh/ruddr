@@ -35,7 +35,7 @@ void timeCalls(
         params: method.params,
         returnsVoid: method.returnsVoid,
         call: (session, params) {
-          final timing = CallTiming()..begin();
+          final timing = CallTiming(call)..begin();
           final clock = watch()..start();
           final before = loop?.late ?? Duration.zero;
           session.addWillCloseListener((session) {
