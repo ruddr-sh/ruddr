@@ -251,7 +251,7 @@
 - feat: Leaves Ruddr in the Dock when the red button closes its window on a Mac, with the window back as it was at a click there, and ⌘Q to quit. <!-- 20261222092033-A404.md -->
 - feat: Does what your Mac's own setting says at a double click on an empty part of a head: Fill, Zoom, Minimize or nothing. <!-- 20261222092033-A404.md -->
 - feat: Holding Ctrl shows each chat's agent, model and effort in the list, and a hover on an avatar names them. <!-- 20261222110519-A395.md -->
-- fix: Your phone asks to send notifications once it's paired, never over the address you're typing. <!-- 20261222140716-A415.md -->
+- fix: Your phone asks to send notifications once it's paired, never over the address you're typing. <!-- on phone --> <!-- 20261222140716-A415.md -->
 - feat: Privacy opens Ruddr's privacy page, from Machine and from Pair with your PC <!-- 20261222155024-L498.md -->
 - fix: Gives your words the whole width of a decision's box on the phone, and makes that box the same on a page as on the decision's own screen. <!-- 20261222171855-A418.md -->
 - fix: Keeps a decision's box whole above its answer while you write on a page's sheet on a phone turned sideways, the page's bar and the sheet's grab giving way meanwhile. <!-- 20261222171855-A418.md -->
