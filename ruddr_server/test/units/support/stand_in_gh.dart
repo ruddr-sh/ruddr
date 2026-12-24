@@ -322,7 +322,9 @@ final class StandInGh {
   /// check of each of [jobs], by its name, of run [run]: `pass`, `fail`,
   /// `cancel` or `skipping`, `running` for one under way, or `queued` for
   /// one not started; and `run view [run] --json` with them, as [jobsOf]
-  /// does, its [conclusion], its [attempt] and its [failedSteps] too.
+  /// does, its [conclusion], its [attempt], its [failedSteps] and whether
+  /// it [ended] too; and with [statuses], another app's checks, of no run,
+  /// in the same words.
   Future<void> checksOn(
     String head,
     Map<String, String> jobs, {
@@ -330,6 +332,8 @@ final class StandInGh {
     String? conclusion,
     int attempt = 1,
     Map<String, String?> failedSteps = const {},
+    bool? ended,
+    Map<String, String> statuses = const {},
   }) async {
     await jobsOf(
       run,
@@ -337,12 +341,15 @@ final class StandInGh {
       conclusion: conclusion,
       attempt: attempt,
       failedSteps: failedSteps,
+      ended: ended,
     );
     await Directory('$folder/checks').create(recursive: true);
     await File('$folder/checks/$head.json').writeAsString(
       jsonEncode([
-        for (final (at, MapEntry(key: name, value: state))
-            in jobs.entries.indexed)
+        for (final (at, MapEntry(key: name, value: state)) in [
+          ...jobs.entries,
+          ...statuses.entries,
+        ].indexed)
           {
             'name': name,
             'bucket': switch (state) {
@@ -357,8 +364,9 @@ final class StandInGh {
               'running' => 'IN_PROGRESS',
               _ => 'QUEUED',
             },
-            'link':
-                'https://github.com/owner/app/actions/runs/$run/job/${at + 1}',
+            'link': at < jobs.length
+                ? 'https://github.com/owner/app/actions/runs/$run/job/${at + 1}'
+                : 'https://previews.example.com/${at + 1}',
             'startedAt': state == 'queued'
                 ? '0001-01-01T00:00:00Z'
                 : '2026-12-10T10:00:00Z',
@@ -436,27 +444,29 @@ final class StandInGh {
   /// `failure` once one failed, else `cancelled` once one was cancelled,
   /// else `success`. It's the run's attempt [attempt]. A job that failed
   /// did in the step [failedSteps] gives for it, none for a job GitHub
-  /// lost, else in its step `Its tests`, the steps before it passed.
+  /// lost, else in its step `Its tests`, the steps before it passed. The
+  /// run [ended] once none of its jobs runs or waits, unless given, as one
+  /// that hasn't yet while GitHub lists no more of its jobs.
   Future<void> jobsOf(
     String run,
     Map<String, String> jobs, {
     String? conclusion,
     int attempt = 1,
     Map<String, String?> failedSteps = const {},
+    bool? ended,
   }) async {
     final states = jobs.values.toSet();
+    final over =
+        ended ?? !states.contains('running') && !states.contains('queued');
     await Directory('$folder/runs').create(recursive: true);
     await File('$folder/runs/$run.json').writeAsString(
       jsonEncode({
         'attempt': attempt,
-        'status': states.contains('running') || states.contains('queued')
-            ? 'in_progress'
-            : 'completed',
+        'status': over ? 'completed' : 'in_progress',
         'conclusion':
             conclusion ??
             switch (states) {
-              _ when states.contains('running') || states.contains('queued') =>
-                '',
+              _ when !over => '',
               _ when states.contains('fail') || states.contains('timeout') =>
                 'failure',
               _ when states.contains('cancel') => 'cancelled',

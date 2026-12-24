@@ -221,14 +221,22 @@ void main() {
 
               setUpAll(() async {
                 under82 = await _filesAt(lands, heads[2]);
-                await lands.gh.checksOn(heads[0], {'server': 'running'});
-                await lands.gh.checksOn(heads[1], {'app': 'pass'});
-                await lands.gh.checksOn(heads[2], {'server': 'running'});
+                await lands.gh.checksOn(heads[0], {
+                  'server': 'running',
+                }, run: '80');
+                await lands.gh.checksOn(heads[1], {'app': 'pass'}, run: '81');
+                await lands.gh.checksOn(heads[2], {
+                  'server': 'running',
+                }, run: '82');
                 await lands.aMinutePasses();
                 first = await lands.pool.landed();
 
-                await lands.gh.checksOn(heads[0], {'server': 'pass'});
-                await lands.gh.checksOn(heads[2], {'server': 'pass'});
+                await lands.gh.checksOn(heads[0], {
+                  'server': 'pass',
+                }, run: '80');
+                await lands.gh.checksOn(heads[2], {
+                  'server': 'pass',
+                }, run: '82');
                 await lands.aMinutePasses();
                 merges = _mergedHeads(lands);
               });

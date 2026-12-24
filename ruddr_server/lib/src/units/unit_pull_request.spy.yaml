@@ -16,3 +16,6 @@ fields:
   ### When [head] was pushed, from which a run with no check started
   ### counts its 10 minutes, a land that keeps it included.
   pushedAt: DateTime
+  ### How many jobs its last run on GitHub was dealt (S692), as
+  ### [LandPullRequest.jobs]; null before any was.
+  jobs: int?
