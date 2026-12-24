@@ -1895,10 +1895,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             boxed: boxed,
             hint: comment ? 'Write a comment for GitHub' : null,
             edge: kindColourOf(kind, palette),
-            actions: [
-              PreviewToggle(box: box),
-              if (comments) BoxSwitch(page: page),
-            ],
+            actions: [PreviewToggle(box: box)],
+            choice: comments ? BoxSwitch.choiceIn(context, page) : null,
             preview: previewing ? BoxPreview(box: box) : null,
             foot: (tools) => CardFoot(
               tools: tools,

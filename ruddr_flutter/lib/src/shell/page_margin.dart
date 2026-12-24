@@ -2122,6 +2122,7 @@ class NewNoteCard extends StatelessWidget {
     this.hint,
     this.edge,
     this.actions = const [],
+    this.choice,
     this.foot,
     this.preview,
     this.says,
@@ -2149,8 +2150,13 @@ class NewNoteCard extends StatelessWidget {
   final Color? edge;
 
   /// What stands at its head's right, after what it notes on: a review's
-  /// Preview and its Note and Comment.
+  /// Preview.
   final List<Widget> actions;
+
+  /// A PR's review's Note and Comment, after its [actions], or on a row of
+  /// its own under the head where what it notes on couldn't be read whole
+  /// beside them ([ChoiceHead]); none for the rest.
+  final HeadChoice? choice;
 
   /// Its tools and buttons under its words, in its box, as a review's card
   /// has them ([MessageBox.foot]), where Enter gives what its [onSend]
@@ -2228,7 +2234,15 @@ class NewNoteCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        if (actions.isEmpty)
+        if (choice case final choice?)
+          ChoiceHead(
+            spacing: 6,
+            title: CardOn(element: element, rest: name),
+            titleWhole: CardOn.widthIn(context, element: element, rest: name),
+            actions: actions,
+            choice: choice,
+          )
+        else if (actions.isEmpty)
           CardOn(element: element, rest: name)
         else
           Row(

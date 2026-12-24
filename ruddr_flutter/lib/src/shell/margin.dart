@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
+import '../widgets/giving_head.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hover_rest.dart';
 import '../widgets/avatar.dart';
@@ -27,6 +28,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -1943,7 +1945,9 @@ class _Over extends StatelessWidget {
 /// [actions], icons that take their own clicks, never its card's
 /// ([OwnClick]), shown only rested on, clicked or tapped (shell.md, *An
 /// item's actions are icons*). [apart], on the desktop, it's read apart
-/// from its card, as the part of it a click folds by.
+/// from its card, as the part of it a click folds by. With a [choice], as
+/// Note and Comment, that stands after its [actions], before its [last]
+/// one, or on a row of its own ([ChoiceHead]).
 class CardHead extends StatelessWidget {
   const CardHead({
     super.key,
@@ -1952,13 +1956,32 @@ class CardHead extends StatelessWidget {
     this.stands,
     this.actions = const [],
     this.apart = true,
-  });
+  }) : titleWhole = 0,
+       choice = null,
+       last = null;
+
+  const CardHead.choosing({
+    super.key,
+    required this.title,
+    required this.titleWhole,
+    this.actions = const [],
+    required HeadChoice this.choice,
+    this.last,
+    this.apart = true,
+  }) : lead = null,
+       stands = null;
 
   final Widget? lead;
   final Widget title;
   final Widget? stands;
   final List<Widget> actions;
   final bool apart;
+
+  /// What its [title] keeps whole beside its [choice], and that choice,
+  /// with the action after it ([ChoiceHead]).
+  final double titleWhole;
+  final HeadChoice? choice;
+  final Widget? last;
 
   /// How tall its line is (page 11's `.tc-h`).
   static const height = 20.0;
@@ -1968,21 +1991,142 @@ class CardHead extends StatelessWidget {
     child: Semantics(
       container: apart && FormFactor.of(context) != FormFactor.phone,
       explicitChildNodes: true,
-      child: SizedBox(
-        height: height,
-        child: Row(
-          spacing: 8,
-          children: [
-            ?lead,
-            Expanded(
-              child: Align(alignment: Alignment.centerLeft, child: title),
-            ),
-            ?stands,
-            for (final action in actions) OwnClick(child: action),
-          ],
+      child: switch (choice) {
+        final choice? => ChoiceHead(
+          height: height,
+          title: title,
+          titleWhole: titleWhole,
+          actions: [for (final action in actions) OwnClick(child: action)],
+          choice: choice,
+          last: switch (last) {
+            final last? => OwnClick(child: last),
+            null => null,
+          },
         ),
-      ),
+        null => SizedBox(
+          height: height,
+          child: Row(
+            spacing: 8,
+            children: [
+              ?lead,
+              Expanded(
+                child: Align(alignment: Alignment.centerLeft, child: title),
+              ),
+              ?stands,
+              for (final action in actions) OwnClick(child: action),
+            ],
+          ),
+        ),
+      },
     ),
+  );
+}
+
+/// A choice in a card's head, as Note and Comment on a PR's review's cards:
+/// its [tabs], and how wide they stand whole and at their least, their
+/// sides narrowed (look.md, *Tabs*).
+typedef HeadChoice = ({Widget tabs, double whole, double least});
+
+/// A card's head with a [choice] among its actions, a GitHub thread's and a
+/// new note's alike (review.md, *Round 6*'s *A note's card*): its [title],
+/// its [actions], the choice, and its [last] action at its end, as a view's
+/// head stands with its switch ([GivingHead]). Short of room, its title
+/// gives way down to what it keeps whole, [titleWhole] wide, then the
+/// choice's tabs narrow their sides; where the choice can't stand beside
+/// that, it takes a row of its own under the head, from the card's edge, as
+/// a view's switch does (L482; L551), from its first frame. Its actions are
+/// small icons.
+class ChoiceHead extends StatelessWidget {
+  const ChoiceHead({
+    super.key,
+    required this.title,
+    required this.titleWhole,
+    required this.actions,
+    required this.choice,
+    this.last,
+    this.spacing = 8,
+    this.height,
+  });
+
+  final Widget title;
+  final double titleWhole;
+  final List<Widget> actions;
+  final HeadChoice choice;
+  final Widget? last;
+
+  /// How far apart its parts stand.
+  final double spacing;
+
+  /// How tall its first row is; as tall as what it holds when null.
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) => WidthBuilder(
+    builder: (context, width) {
+      final action = spacing + IconButtonGhost.sideOf(small: true);
+      final name = titleWhole + actions.length * action;
+      final its = Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: title,
+      );
+      if (GivingHead.fits(
+        width,
+        name: name,
+        beside: choice.least,
+        end: last == null ? 0 : action,
+        spacing: spacing,
+      )) {
+        return SizedBox(
+          height: height,
+          child: GivingHead(
+            spacing: spacing,
+            name: (whole: name, least: name),
+            heading: double.infinity,
+            beside: (whole: choice.whole, least: choice.least),
+            children: [
+              Row(
+                spacing: spacing,
+                children: [
+                  Expanded(child: its),
+                  ...actions,
+                ],
+              ),
+              choice.tabs,
+              switch (last) {
+                final last? => Padding(
+                  padding: EdgeInsetsDirectional.only(start: spacing),
+                  child: last,
+                ),
+                null => const SizedBox.shrink(),
+              },
+            ],
+          ),
+        );
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ThreadCardBody.gap,
+        children: [
+          SizedBox(
+            height: height,
+            child: Row(
+              spacing: spacing,
+              children: [
+                Expanded(child: its),
+                ...actions,
+                ?last,
+              ],
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: choice.tabs,
+          ),
+        ],
+      );
+    },
   );
 }
 
