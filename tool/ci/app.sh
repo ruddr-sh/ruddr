@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# The app's tests, job <shard> of <total> (S399; S366 §4): of the test files
-# in the folders the app part's check runs (team.yaml), sorted by path, the
-# <shard>th and every <total>th after it. flutter test deals no whole files
-# (it has no --shard-by-suite), so each job is given its own.
+# The app's tests, job <shard> of <total> (S399; S366 §4): its share of the
+# test files in the folders the app part's check runs (team.yaml), dealt by
+# the seconds each took in the check's recent runs (A469), so its jobs, and
+# a job's processes, end together. flutter test deals no whole files (it has
+# no --shard-by-suite), so each job is given its own.
 #
 #   tool/ci/app.sh 3 8
 #   tool/ci/app.sh 1 1 test/shell/a_test.dart test/model/b_test.dart
@@ -30,9 +31,20 @@
 # its own. A job runs a process for each of the runner's cores, as many as
 # its memory holds at 3.5 GB each, or RUDDR_TEST_JOBS when set: 2 on a
 # private repository's runner (2 CPUs, 8 GB), 4 on a public one's (4 CPUs,
-# 16 GB); never more than its files (S538). The batches are dealt the
-# job's files in turn, and each process takes the next batch as it ends
-# one, so a slow batch holds up one process only.
+# 16 GB); never more than its files (S538). Each process takes the next
+# batch as it ends one, so a slow batch holds up one process only.
+#
+# The deal (tool/ci/seconds.py deal) reads each file's seconds from the
+# table RUDDR_TESTS_SECONDS names, as an app job on GitHub restores the one
+# the last land kept (.github/workflows/after.yml): the costliest first,
+# each file goes to the job that costs least so far, then likewise to the
+# job's batches, which run the costliest first. A file the table hasn't costs its
+# folder's median. With no table, or one it can't read, each file costs the
+# same, and the deal is the one by path, in turn, the jobs had before: a
+# stale table only deals less well. With RUDDR_TESTS_TOOK set, each batch's
+# files' seconds are added there as it ends, a line each, as the table has
+# them, which the job keeps (.github/workflows/ci.yml) for the next table;
+# seconds it can't add fail no batch.
 #
 # It fetches the app's packages alone, with Flutter, which resolves the
 # client by its path, as no test of the app's reads the client's own
@@ -94,6 +106,17 @@ captures=()
 if [ -n "${RUDDR_CAPTURES_DIR:-}" ]; then
   captures=("--dart-define=CAPTURES_DIR=$(realpath -m -- "$RUDDR_CAPTURES_DIR")")
 fi
+# The table the job's files are dealt by, and where each file's seconds go
+# as its batch ends, by their paths whole too (A469).
+seconds=
+if [ -n "${RUDDR_TESTS_SECONDS:-}" ]; then
+  seconds=$(realpath -m -- "$RUDDR_TESTS_SECONDS")
+fi
+took=
+if [ -n "${RUDDR_TESTS_TOOK:-}" ]; then
+  took=$(realpath -m -- "$RUDDR_TESTS_TOOK")
+  mkdir -p "$(dirname "$took")"
+fi
 cores=$(nproc)
 fits=$(($(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / (3584 * 1024)))
 processes=${RUDDR_TEST_JOBS:-$((cores < fits ? cores : fits))}
@@ -146,11 +169,14 @@ stopped=0
 # What its batches write goes once they've ended, as after a stop.
 trap 'wait; rm -rf "$work" "${copies[@]}"' EXIT
 trap 'stopped=1' INT TERM
-# Through a file, whose pipe fails the job as it fails (pipefail), where
-# mapfile reading it would take no status from it.
-printf '%s\n' "$found" | LC_ALL=C sort -u |
-  awk -v shard="$shard" -v total="$total" '(NR - shard) % total == 0' \
-    > "$work/files"
+# The job's files, each after its batch's number, the costliest batch
+# first (A469; tool/ci/seconds.py deal), through a file, whose pipe fails
+# the job as it fails (pipefail), where mapfile reading it would take no
+# status from it.
+printf '%s\n' "$found" |
+  python3 "$root/tool/ci/seconds.py" deal "$shard" "$total" "$processes" \
+    "$most" ${seconds:+"$seconds"} > "$work/deal"
+awk '{ print $2 }' "$work/deal" > "$work/files"
 mapfile -t files < "$work/files"
 if [ "${#files[@]}" = 0 ]; then
   echo "app.sh: job $shard of $total has no files" >&2
@@ -247,11 +273,9 @@ if [ -n "$report" ]; then
   printf '{"protocolVersion":"0.1.1","runnerVersion":null,"pid":%s,"type":"start","time":0}\n{"count":%s,"time":0,"type":"allSuites"}\n' \
     "$$" "${#files[@]}" > "$report"
 fi
-rounds=$(((${#files[@]} + processes * most - 1) / (processes * most)))
-batches=$((processes * rounds))
-for i in "${!files[@]}"; do
-  printf '%s\n' "${files[i]}" >> "$work/$(printf 'batch_%03d' $((i % batches)))"
-done
+while read -r number file; do
+  printf '%s\n' "$file" >> "$work/$(printf 'batch_%03d' "$number")"
+done < "$work/deal"
 # The batches holding a file that starts Chromium, which wait for the page
 # check, a name a line (L547).
 if [ -n "$page" ]; then
@@ -375,7 +399,7 @@ run_batches() {
     name=${batch##*/}
     mapfile -t part < "$batch.$process"
     reporter=()
-    if [ -n "$report" ]; then
+    if [ -n "$report" ] || [ -n "$took" ]; then
       reporter=(--file-reporter "json:$work/$name.json")
     fi
     started=$SECONDS
@@ -398,6 +422,11 @@ run_batches() {
     fi
     if [ -n "$report" ]; then
       merge "$name" "$folder"
+    fi
+    if [ -n "$took" ] && [ -s "$work/$name.json" ]; then
+      python3 "$root/tool/ci/seconds.py" took "$work/$name.json" "$folder" |
+        flock "$took" tee -a "$took" > /dev/null ||
+        echo "app.sh: $name's seconds weren't kept" >&2
     fi
     echo "app.sh: $name, ${#part[@]} files, $ended in $((SECONDS - started)) s"
     if [ "$ended" != passed ]; then
