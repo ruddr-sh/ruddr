@@ -99,9 +99,10 @@ class _Frame extends ConsumerWidget {
 /// menus and tips included, and Escape's order under it ([EscapeKeys]). An
 /// Android screen as big as a desktop's window, which has the desktop's frame
 /// but no window of a desktop's, keeps its sizes. It tells whether the window
-/// has the focus, which a working avatar moves only with: the desktop window's
-/// own, and on the phone, which has none, while the app is in front. Once
-/// its first frame is drawn, it makes ready what pages wait for
+/// has the focus, the desktop window's own, and on the phone, which has none,
+/// while the app is in front, and whether somebody has touched it lately
+/// ([AppInSight.touched]): a working avatar moves only with both. Once its
+/// first frame is drawn, it makes ready what pages wait for
 /// ([PageWeb.warm]), and has the phone's web views reach localhost through
 /// the server's proxy ([PageWeb.localhost]). What it holds reads the
 /// keyboard's inset as zero at the least ([KeyboardFromZero]), and is seen
@@ -125,6 +126,9 @@ class AppRoot extends HookConsumerWidget {
     // Whether you're in front, by the calls' own answer: nothing under it is
     // seen while you aren't (A450).
     final inSight = useInSight(ref);
+    final touched = useValueListenable(
+      ref.watch(appInSightProvider.notifier).touched,
+    );
     // Once the first frame is drawn, the app's entry in Startup apps is
     // written again, for the distro kept, so an update's new path holds
     // (platform.md, *The app sets up its own server*); what a first page
@@ -156,6 +160,7 @@ class AppRoot extends HookConsumerWidget {
           focused: window
               ? windowFocused || !hadFocus.value
               : lifecycle == null || lifecycle == AppLifecycleState.resumed,
+          touched: touched,
           child: FormFactorScope(
             formFactor: formFactor,
             child: TouchTargets(
