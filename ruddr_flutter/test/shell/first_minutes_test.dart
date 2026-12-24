@@ -1760,6 +1760,100 @@ void main() {
     },
   );
 
+  group("Given Windows' first start, its server adding hc, every agent missing,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = notAnsweringYet();
+    });
+
+    /// The server adds hc, every agent missing.
+    Future<void> addsHc(WidgetTester tester) async {
+      await startFirst(tester, backend);
+      await answerWith(
+        tester,
+        backend,
+        readingWith(
+          missing: [hcGap, ...everyAgentMissing],
+          adding: const MachineAdding('hc', attempt: 1),
+        ),
+      );
+      await letItMove(tester);
+    }
+
+    /// hc is in, and its core didn't start, for [why].
+    Future<void> coreFails(WidgetTester tester, {required String why}) async {
+      await answerWith(
+        tester,
+        backend,
+        readingWith(
+          missing: everyAgentMissing,
+          coreAnswers: false,
+          coreFailure: why,
+        ),
+      );
+      await letItMove(tester);
+    }
+
+    testWidgets(
+      "when hc is in and its core didn't start, as no systemd user manager answers, "
+      "then it says hc's core couldn't start and why, with Try again, before any was clicked.",
+      (tester) async {
+        await addsHc(tester);
+
+        await coreFails(tester, why: 'no systemd user manager answers');
+
+        expect(
+          [firstSays(tester), backend.coreStarts],
+          [
+            [
+              'Setting up Ruddr',
+              "hc's core couldn't start: no systemd user manager answers",
+              'Try again',
+            ],
+            0,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when hc is in and its core didn't start, as no systemd user manager answers, and Try again starts it, "
+      'then it goes on to your agent.',
+      (tester) async {
+        await addsHc(tester);
+        await coreFails(tester, why: 'no systemd user manager answers');
+
+        await tester.tap(firstButton('Try again'));
+        await letItMove(tester);
+
+        expect(firstSays(tester), pickOnWindows);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when hc is in and its core didn't start, as no systemd user manager answers, and Try again fails as hc server start ended with 1, "
+      "then it says hc's core couldn't start as hc server start ended with 1, with Try again.",
+      (tester) async {
+        backend.coreStartRefused = 'hc server start ended with 1';
+        await addsHc(tester);
+        await coreFails(tester, why: 'no systemd user manager answers');
+
+        await tester.tap(firstButton('Try again'));
+        await letItMove(tester);
+
+        expect(firstSays(tester), [
+          'Setting up Ruddr',
+          "hc's core couldn't start: hc server start ended with 1",
+          'Try again',
+        ]);
+      },
+      variant: windows,
+    );
+  });
+
   group(
     "Given Linux's first start, carrying the server b7, none found as the window started, systemd with no unit of its,",
     () {
