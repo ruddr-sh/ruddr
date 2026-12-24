@@ -149,10 +149,11 @@ final class HeldWrittenAt {
 /// held as asked (S185), as a world started in it makes its chats': from
 /// [holdStarts], each read of it from its first byte, as its session's
 /// start is read (S95); from [holdLengths], each look at how long it is,
-/// as only its background commands' reads look (S58). Each waits until
-/// [release], [held] telling one waits, and [ended] tells once each read
-/// that waited has closed its handle again. The tail that follows it,
-/// past its start, reads on.
+/// as only its background commands' reads look (S58); from [holdLeaving],
+/// each end of a watch of it, as its tail's before it moves to another
+/// transcript (S725). Each waits until [release], [held] telling one
+/// waits, and [ended] tells once each that waited is done. The tail that
+/// follows it, past its start, reads on.
 final class HeldTranscript {
   HeldTranscript(this.path);
 
@@ -162,12 +163,14 @@ final class HeldTranscript {
   final _ended = Completer<void>();
   var _starts = false;
   var _lengths = false;
+  var _leaving = false;
   var _waiting = 0;
 
   /// Done once a read waits.
   Future<void> get held => _held.future;
 
-  /// Done once each read that waited, let go, has closed its handle.
+  /// Done once each read that waited, let go, has closed its handle, and
+  /// each watch that did has ended.
   Future<void> get ended => _ended.future;
 
   /// Holds the reads of it from its first byte from now on.
@@ -176,13 +179,16 @@ final class HeldTranscript {
   /// Holds the looks at how long it is from now on.
   void holdLengths() => _lengths = true;
 
+  /// Holds the end of each watch of it from now on: its tail stays on it.
+  void holdLeaving() => _leaving = true;
+
   /// Lets every read go, those waiting and those after.
   void release() {
     if (!_released.isCompleted) _released.complete();
   }
 
   /// Runs [body], each file at [path] that it, or what it starts, makes
-  /// read as [holdStarts] and [holdLengths] say.
+  /// read as [holdStarts], [holdLengths] and [holdLeaving] say.
   T run<T>(T Function() body) {
     final outside = Zone.current;
     return IOOverrides.runZoned(
@@ -204,6 +210,27 @@ final class HeldTranscript {
 
   void _done() {
     if (--_waiting == 0 && !_ended.isCompleted) _ended.complete();
+  }
+
+  /// [watch], whose end waits as [holdLeaving] says.
+  Stream<FileSystemEvent> _watched(Stream<FileSystemEvent> watch) {
+    StreamSubscription<FileSystemEvent>? watching;
+    late final StreamController<FileSystemEvent> told;
+    told = StreamController(
+      sync: true,
+      onListen: () => watching = watch.listen(
+        told.add,
+        onError: told.addError,
+        onDone: told.close,
+      ),
+      onCancel: () async {
+        await watching?.cancel();
+        if (!_leaving || !_holding) return;
+        await _wait();
+        _done();
+      },
+    );
+    return told.stream;
   }
 }
 
@@ -267,7 +294,7 @@ final class _HeldTranscriptFile implements File {
   Stream<FileSystemEvent> watch({
     int events = FileSystemEvent.all,
     bool recursive = false,
-  }) => file.watch(events: events, recursive: recursive);
+  }) => held._watched(file.watch(events: events, recursive: recursive));
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
