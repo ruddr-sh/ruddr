@@ -7,13 +7,12 @@ SQLite.
 
 ## Install it from source
 
-You need three tools:
+You need two tools:
 
 - **Flutter,** at [the version our checks
   run](../.github/actions/setup/action.yml). Its Dart builds the server.
 - **[cargo](https://rustup.rs),** to build iroh, which connects your phone from
   anywhere.
-- **npm,** for the reader of Grok's sessions.
 
 ### Linux, and Windows in WSL
 
@@ -210,12 +209,15 @@ FOLDER/install.sh                    # or install.sh with a folder or a file
 
 A bundle holds the compiled server (`bundle/`), the agents' CLI (`ruddr`),
 `config/` (`production.yaml` and `models.yaml`), `migrations/`, `hooks/`, Grok's
-reader and its packages (`grok/`), the roles Ruddr ships (`roles/`), and
-`install.sh`, `uninstall.sh` and `restore.sh`. When the checkout has a git
+reader (`grok/`), the roles Ruddr ships (`roles/`), and `install.sh`,
+`uninstall.sh` and `restore.sh`. Cursor's SDK, which that reader runs on, isn't
+in it: its licence lets nobody else hand out copies, so the server fetches it
+from npm's registry, on a machine that has Grok. When the checkout has a git
 history, `config/changes.json` holds the build and changes baked from it;
-`team.yaml` is included when the checkout has one. An archive holds the same in
-a folder named `ruddr`. `build_bundle.sh` builds it beside where it goes and
-moves it there whole.
+`team.yaml` is included when the checkout has one. `NOTICES` holds the
+copyright and licence of all of it that others wrote, Serverpod's with where
+its source is. An archive holds the same in a folder named `ruddr`.
+`build_bundle.sh` builds it beside where it goes and moves it there whole.
 
 The server in it carries iroh's library beside it, which Anywhere's endpoint
 loads. Build that first with `tool/build_iroh.sh`, once for each
@@ -339,13 +341,12 @@ Tests take free ports, never 8080 to 8082 or 8740 to 8742.
 
 The tests of Grok's reader (`test/grok`) read Grok's sessions through
 Cursor's own SDK, by the Node reader beside the server (`grok/reader.mjs`).
-`tool/grok_sdk.sh` installs the SDK beside it, as `dart pub get`
-gets the server's packages: what `grok/package-lock.json` locks, with `npm
-ci`, into `grok/node_modules`, once until the lock changes, with the npm on
-your PATH or nvm's newest. `tool/test_server.sh` runs it too. Without it
-those tests fail, naming it. They run the reader on Grok's own Node, the
-newest runtime's in your `~/.grok`; where there's none they fail too, never
-skip.
+They fetch the SDK from npm's registry themselves, as the server does: what
+`grok/package-lock.json` locks, into `~/.cache/ruddr/grok-sdk`, once until the
+lock changes, for all your checkouts. It takes no npm, and
+`dart run tool/grok_sdk.dart` does it alone. When it can't come, those tests
+fail, saying why. They run the reader on Grok's own Node, the newest runtime's
+in your `~/.grok`; where there's none they fail too, never skip.
 
 A test that starts the server as a process, here or in the app's `--tags server`
 tests, runs one executable, which `tool/test_server.sh` builds with `dart build
