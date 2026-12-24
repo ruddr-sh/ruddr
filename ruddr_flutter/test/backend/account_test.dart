@@ -126,6 +126,21 @@ void main() {
     );
 
     test(
+      'when the server tells it signed in as you@example.com, its account holding no plan, '
+      'then the window reads it signed in as you@example.com on no plan (S678).',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            email: 'you@example.com',
+          ),
+        );
+
+        expect(accounts.said.single, const SignedIn(email: 'you@example.com'));
+      },
+    );
+
+    test(
       'when the server tells it signed in, its account having held Anywhere yearly by subscription until it ended on Dec 20, '
       'then the window reads it signed in on no plan, that one ended on Dec 20.',
       () async {

@@ -31,7 +31,7 @@ void main() {
       group('when the server\'s cloud client makes each of those calls,', () {
         late cloud.MachineSignInStarted started;
         late cloud.MachineSignInCollected? collected;
-        late cloud.MachineHolding? holding;
+        late cloud.MachineAccount account;
         late cloud.MachinePlan? plan;
         late cloud.PushAnswer push;
         late bool ticketTaken;
@@ -49,7 +49,7 @@ void main() {
             secret: 'a-sign-in-secret',
           );
           const credential = 'a-machine-credential';
-          holding = await client.machine.holding(credential: credential);
+          account = await client.machine.account(credential: credential);
           plan = await client.machine.plan(credential: credential);
           push = await client.machine.push(
             credential: credential,
@@ -117,13 +117,13 @@ void main() {
         );
 
         test(
-          'then what the account holds reads Anywhere, for you@example.com, until 2026-12-24 at 09:00.',
+          'then the account reads you@example.com, holding Anywhere until 2026-12-24 at 09:00.',
           () {
             expect(
-              [holding?.plan, holding?.email, holding?.until],
+              [account.email, account.holding?.plan, account.holding?.until],
               [
-                cloud.MachinePlanName.anywhere,
                 'you@example.com',
+                cloud.MachinePlanName.anywhere,
                 DateTime.utc(2026, 12, 24, 9),
               ],
             );
@@ -184,7 +184,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr\'s cloud refusing a sign-in\'s start, what an account holds and a home relay as its Serverpod 4.2.0 server wrote those refusals, '
+    'Given Ruddr\'s cloud refusing a sign-in\'s start, a machine\'s account and a home relay as its Serverpod 4.2.0 server wrote those refusals, '
     'and its values made up (fixtures/cloud_answers.json),',
     () {
       late StandInCloud standIn;
@@ -198,7 +198,7 @@ void main() {
 
       group('when the server\'s cloud client makes those calls,', () {
         late Object? start;
-        late Object? holding;
+        late Object? account;
         late Object? homeRelay;
 
         setUpAll(() async {
@@ -211,8 +211,8 @@ void main() {
               name: 'studio',
             ),
           );
-          holding = await refusalOf(
-            client.machine.holding(credential: credential),
+          account = await refusalOf(
+            client.machine.account(credential: credential),
           );
           homeRelay = await refusalOf(
             client.machine.setHomeRelay(
@@ -234,10 +234,10 @@ void main() {
         });
 
         test(
-          'then what the account holds is refused as a credential not this machine\'s, in the cloud\'s words.',
+          'then the account is refused as a credential not this machine\'s, in the cloud\'s words.',
           () {
             expect(
-              holding,
+              account,
               isA<cloud.MachineCredentialRefused>().having(
                 (refused) => refused.message,
                 'message',

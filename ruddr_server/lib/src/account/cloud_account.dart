@@ -20,21 +20,24 @@ import '../whole_file.dart';
 ///   [collectEvery] until the browser finished it, or the app cancelled it
 ///   ([cancel]); it ends, signed out, as its link ends, whatever the cloud
 ///   answered. Nothing listens on a port.
-/// - **What it keeps,** once collected: the credential it calls the cloud with
-///   and what the account holds, in its file in [folder] ([fileName]), the
-///   folder and the file readable by you alone. The credential reaches the
+/// - **What it keeps,** once collected: the credential it calls the cloud with,
+///   the account's email and what the account holds, in its file in [folder]
+///   ([fileName]), the folder and the file readable by you alone. The credential reaches the
 ///   cloud's `machine` calls and an admin's two of `feedback` alone: it is
 ///   never logged, nor in a command line, nor in what the app reads ([watch]);
 ///   nor is the secret. A failure is logged by its kind alone, never by what
 ///   the cloud answered.
-/// - **What the account holds,** its plan, its email and its end, is asked
-///   of the cloud right after signing in, then [renewEvery] after the last
-///   ask that went through; one that failed, as with the cloud unreachable,
-///   is tried again [retryAfter] later. It is kept until its end, then
-///   dropped, whatever the cloud is doing. An ask that answers none, as
-///   while the account holds nothing, leaves none. A file a server from
-///   before S576 wrote says nothing of it in plain: it's asked at once as
-///   the server starts.
+/// - **Whose account it is and what it holds,** its email, and its plan with
+///   its end, are asked of the cloud in one call (`machine.account`) right
+///   after signing in, then [renewEvery] after the last ask that went
+///   through; one that failed, as with the cloud unreachable, is tried again
+///   [retryAfter] later. The plan is kept until its end, then dropped,
+///   whatever the cloud is doing, and an ask that answers none, as while the
+///   account holds nothing, leaves none. The email stays all the while the
+///   machine is signed in, a plan or none (S678). A file a server from
+///   before S678 wrote keeps no email of its own: it's asked at once as the
+///   server starts, what that file held standing meanwhile, with the email
+///   in it.
 /// - **Signing out** ([signOut]) tells the cloud, then forgets the credential
 ///   and what the account holds, even when the cloud can't be reached. A
 ///   renewal the cloud refuses the credential for forgets them too, as the
@@ -54,7 +57,7 @@ import '../whole_file.dart';
 ///   [lookEvery] until it holds a plan, for [lookFor] at most, and its plan
 ///   read once it does, so the app turns into your plan by itself, and
 ///   Anywhere's endpoint binds, with no day's wait for the next renewal. A
-///   look asks `machine.holding` alone, which reads the cloud's own
+///   look asks `machine.account` alone, which reads the cloud's own
 ///   records; the plan, which asks the seller, waits for a plan to hold.
 ///   [readPlan] looks at once meanwhile, as the app asks once its window
 ///   comes to the front.
@@ -177,9 +180,9 @@ final class CloudAccount {
   var _planShown = 0;
   var _closed = false;
 
-  /// Reads what was kept, as the server starts: the account signed in,
-  /// what it holds kept until its end, and its renewal due as it was, or
-  /// now when that's past, or when a server from before S576 wrote the
+  /// Reads what was kept, as the server starts: the account signed in, its
+  /// email, what it holds kept until its end, and its renewal due as it was,
+  /// or now when that's past, or when a server from before S678 wrote the
   /// file; its plan read then, or now when its renewal isn't due, without
   /// waiting for it. With nothing kept, it's signed out.
   Future<void> start() async {
@@ -189,6 +192,7 @@ final class CloudAccount {
       _SignedIn(
         credential: kept.credential,
         account: kept.account,
+        email: kept.email,
         holds: _untilItsEnd(kept.holds),
         renewAt: kept.renewAt,
         plan: null,
@@ -697,6 +701,7 @@ final class CloudAccount {
           _SignedIn(
             credential: credential,
             account: account,
+            email: null,
             holds: null,
             renewAt: _now(),
             plan: null,
@@ -710,10 +715,10 @@ final class CloudAccount {
   }
 
   /// Renews the account of the machine signed in, as its renewal comes due:
-  /// what it holds, then its plan ([_thenPlan]). Nothing happens while it isn't
-  /// signed in, nor while its credential's renewal is under way, which is its
-  /// only one; another credential's, as after signing out and in again, goes on
-  /// beside it.
+  /// its email and what it holds, then its plan ([_thenPlan]). Nothing
+  /// happens while it isn't signed in, nor while its credential's renewal is
+  /// under way, which is its only one; another credential's, as after signing
+  /// out and in again, goes on beside it.
   void _renew() {
     final asked = _stage;
     if (asked is! _SignedIn || !_renewing.add(asked.credential)) return;
@@ -725,15 +730,15 @@ final class CloudAccount {
     );
   }
 
-  /// Asks what [asked]'s account holds, kept at once in place of what it
-  /// held, none while it holds nothing. One the cloud refused the
-  /// credential for forgets the sign-in. What the cloud answers counts
-  /// only while the same credential is held: the machine may have signed
-  /// out, or what it held ended, meanwhile.
+  /// Asks for the email of [asked]'s account and what it holds, kept at once
+  /// in place of those before, none held while it holds nothing. One the
+  /// cloud refused the credential for forgets the sign-in. What the cloud
+  /// answers counts only while the same credential is held: the machine may
+  /// have signed out, or what it held ended, meanwhile.
   Future<_Renewal> _askHeld(_SignedIn asked, {bool looking = false}) async {
-    final cloud.MachineHolding? answer;
+    final cloud.MachineAccount answer;
     try {
-      answer = await client.machine.holding(credential: asked.credential);
+      answer = await client.machine.account(credential: asked.credential);
     } on cloud.MachineCredentialRefused {
       await _forget(asked.credential, _noLongerKnown);
       return _Renewal.forgotten;
@@ -748,18 +753,18 @@ final class CloudAccount {
     }
     final now = _heldNow(asked.credential);
     if (now == null) return _Renewal.forgotten;
-    if (answer == null && !looking) _log('the account holds nothing');
-    // Nothing held, as before: nothing changes, nor is written again.
-    if (answer == null && now.holds == null) return _Renewal.answered;
-    final holds = switch (answer) {
+    final cloud.MachineAccount(:email, :holding) = answer;
+    if (holding == null && !looking) _log('the account holds nothing');
+    // Nothing held, as before, on the same email: nothing changes, nor is
+    // written again.
+    if (holding == null && now.holds == null && email == now.email) {
+      return _Renewal.answered;
+    }
+    final holds = switch (holding) {
       null => null,
-      final answer => _Holds(
-        plan: answer.plan,
-        email: answer.email,
-        until: answer.until,
-      ),
+      final holding => _Holds(plan: holding.plan, until: holding.until),
     };
-    _enter(now.copy(holds: _untilItsEnd(holds)));
+    _enter(now.copy(email: email, holds: _untilItsEnd(holds)));
     return _Renewal.answered;
   }
 
@@ -928,6 +933,7 @@ final class CloudAccount {
         case _SignedIn(
           :final credential,
           :final account,
+          :final email,
           :final holds,
           :final renewAt,
         ):
@@ -936,6 +942,7 @@ final class CloudAccount {
             jsonEncode({
               'credential': credential,
               'account': account.uuid,
+              'email': email,
               'holds': holds?.kept,
               'renewAt': renewAt.toUtc().toIso8601String(),
             }),
@@ -952,8 +959,9 @@ final class CloudAccount {
   });
 
   /// What its file keeps; null with none, and for one that can't be read,
-  /// which is logged. One a server from before S576 wrote has no `holds`:
-  /// its renewal is due at once.
+  /// which is logged. One a server from before S678 wrote has no `email` of
+  /// its own: its renewal is due at once, with the email in what it held,
+  /// if any, and what it held, if it says so in plain (S576).
   Future<_Kept?> _readKept() async {
     final String text;
     try {
@@ -969,12 +977,14 @@ final class CloudAccount {
         {
           'credential': final String credential,
           'account': final String account,
+          'email': final String? email,
           'holds': final Map<String, dynamic>? holds,
           'renewAt': final String renewAt,
         } =>
           _Kept(
             credential: credential,
             account: cloud.UuidValue.fromString(account),
+            email: email,
             holds: holds == null ? null : _Holds.fromKept(holds),
             renewAt: DateTime.parse(renewAt),
           ),
@@ -983,11 +993,18 @@ final class CloudAccount {
                   'account': final String account,
                 } &&
                 final Map<String, dynamic> kept
-            when !kept.containsKey('holds') =>
+            when !kept.containsKey('email') =>
           _Kept(
             credential: credential,
             account: cloud.UuidValue.fromString(account),
-            holds: null,
+            email: switch (kept['holds']) {
+              {'email': final String email} => email,
+              _ => null,
+            },
+            holds: switch (kept['holds']) {
+              final Map<String, dynamic> holds => _Holds.fromKept(holds),
+              _ => null,
+            },
             renewAt: _now(),
           ),
         _ => throw const FormatException('not a sign-in'),
@@ -1094,46 +1111,40 @@ final class _Kept {
   const _Kept({
     required this.credential,
     required this.account,
+    required this.email,
     required this.holds,
     required this.renewAt,
   });
 
   final String credential;
   final cloud.UuidValue account;
+  final String? email;
   final _Holds? holds;
   final DateTime renewAt;
 }
 
 /// What the account holds, as the cloud said it: its plan, unknown for one
-/// a later cloud sells, its email, none while it has none, and its end.
+/// a later cloud sells, and its end.
 final class _Holds {
-  const _Holds({required this.plan, required this.email, required this.until});
+  const _Holds({required this.plan, required this.until});
 
   /// What [kept], the file's, says.
   ///
   /// Throws a [FormatException] when it's none.
   factory _Holds.fromKept(Map<String, dynamic> kept) => switch (kept) {
-    {
-      'plan': final String plan,
-      'email': final String? email,
-      'until': final String until,
-    } =>
-      _Holds(
-        plan: cloud.MachinePlanName.fromJson(plan),
-        email: email,
-        until: DateTime.parse(until),
-      ),
+    {'plan': final String plan, 'until': final String until} => _Holds(
+      plan: cloud.MachinePlanName.fromJson(plan),
+      until: DateTime.parse(until),
+    ),
     _ => throw const FormatException('not what an account holds'),
   };
 
   final cloud.MachinePlanName plan;
-  final String? email;
   final DateTime until;
 
   /// It as the file keeps it.
   Map<String, Object?> get kept => {
     'plan': plan.name,
-    'email': email,
     'until': until.toUtc().toIso8601String(),
   };
 }
@@ -1183,6 +1194,7 @@ final class _SignedIn extends _Stage {
   const _SignedIn({
     required this.credential,
     required this.account,
+    required this.email,
     required this.holds,
     required this.renewAt,
     required this.plan,
@@ -1194,6 +1206,10 @@ final class _SignedIn extends _Stage {
 
   /// The account it signed in to.
   final cloud.UuidValue account;
+
+  /// That account's email, as the cloud last said, whatever it holds; none
+  /// while it has none, and until it's first asked.
+  final String? email;
 
   /// What the account holds, as the cloud last said, until its end; none
   /// while it holds nothing, and until it's first asked.
@@ -1207,12 +1223,14 @@ final class _SignedIn extends _Stage {
   final cloud.MachinePlan? plan;
 
   _SignedIn copy({
+    Object? email = _same,
     Object? holds = _same,
     DateTime? renewAt,
     Object? plan = _same,
   }) => _SignedIn(
     credential: credential,
     account: account,
+    email: identical(email, _same) ? this.email : email as String?,
     holds: identical(holds, _same) ? this.holds : holds as _Holds?,
     renewAt: renewAt ?? this.renewAt,
     plan: identical(plan, _same) ? this.plan : plan as cloud.MachinePlan?,
@@ -1223,7 +1241,7 @@ final class _SignedIn extends _Stage {
     stage: RuddrAccountStage.signedIn,
     account: account,
     plan: holds?.plan.name,
-    email: holds?.email,
+    email: email,
     until: holds?.until,
     planHeld: plan,
   );

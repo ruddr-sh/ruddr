@@ -17,8 +17,9 @@ import '../account/ruddr_account_stage.dart' as _i6v8bnpl;
 /// Where this machine stands with its Ruddr account (S418; payments.md,
 /// Signing in and the plan), for the app's watch: signed out; signing in,
 /// with the link its browser opens and when that ends; or signed in, to its
-/// account, with the plan it holds and its end, as Ruddr's cloud said them
-/// last (S576), or with none, and that plan as the R reads it (S419).
+/// account, with its email, and the plan it holds and its end, or none, as
+/// Ruddr's cloud said them last (S576), and that plan as the R reads it
+/// (S419).
 /// Never the credential the server calls the cloud with, nor the secret it
 /// collects its sign-in with.
 abstract class RuddrAccount
@@ -88,8 +89,9 @@ abstract class RuddrAccount
   /// nothing, and until the cloud first said.
   String? plan;
 
-  /// Signed in: its account's email (cloud's C29). None while [plan] is
-  /// none, and while the account has none.
+  /// Signed in: its account's email (cloud's C29), whether it holds a plan
+  /// or not (S678). None while the account has none, and until the cloud
+  /// first said.
   String? email;
 
   /// Signed in: how long [plan] stands without the cloud saying it again;

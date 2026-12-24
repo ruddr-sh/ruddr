@@ -21,7 +21,8 @@ typedef RelayedPush = ({
 /// own encoding, as ruddr_cloud_server's machines.dart and
 /// machine_endpoints.dart answer them, with no database. It holds one sign-in
 /// at a time, whose link lasts 15 minutes on the test's clock ([now]), and says
-/// what its account holds ([holding]) until 14 days from then. Its `machine`
+/// whose account it is ([email]) and what it holds ([holding]), until 14 days
+/// from then. Its `machine`
 /// calls take the credential its collect gave, or [knows] named, alone, as the
 /// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is sent
 /// unless [answerPushes] says otherwise. Its `plans.prices`, which takes no
@@ -149,7 +150,7 @@ final class StandInCloud {
   /// ([holding]), as the cloud's.
   final tickets = <({String ticket, bool took})>[];
 
-  /// The plan the account holds, as `machine.holding` answers it; none
+  /// The plan the account holds, as `machine.account` answers it; none
   /// while it holds nothing.
   cloud.MachinePlanName? holding;
 
@@ -165,8 +166,8 @@ final class StandInCloud {
   /// such as one a later cloud sells.
   String? planWord;
 
-  /// The account's email, which `machine.holding` names; none while it has
-  /// none.
+  /// The account's email, which `machine.account` names whatever it holds;
+  /// none while it has none.
   String? email;
 
   /// What each call is answered with while set, whatever it asks: the
@@ -198,7 +199,7 @@ final class StandInCloud {
   Completer<void>? keysHeld;
 
   /// The calls answered 503, as by a cloud's server that fails, while
-  /// named here, such as `machine.holding`.
+  /// named here, such as `machine.account`.
   final failing = <String>{};
 
   /// Whether it refuses every credential, as one no machine's.
@@ -271,7 +272,7 @@ final class StandInCloud {
       return;
     }
     final held = switch (call) {
-      'machine.holding' => renewalsHeld,
+      'machine.account' => renewalsHeld,
       'machine.plan' => plansHeld,
       _ => null,
     };
@@ -285,7 +286,7 @@ final class StandInCloud {
           'credential': 42,
         },
         'machineSignIn.collect' => _collect(arguments),
-        'machine.holding' => _holding(arguments, (_) => _held()),
+        'machine.account' => _holding(arguments, (_) => _account()),
         'machine.signOut' => _holding(arguments, (_) {
           _collected = null;
           return null;
@@ -448,6 +449,12 @@ final class StandInCloud {
     }
     return answer();
   }
+
+  /// The account's [email], and what it holds ([_held]).
+  Map<String, dynamic> _account() => {
+    ...cloud.MachineAccount(email: email).toJson(),
+    'holding': ?_held(),
+  };
 
   /// [holding], its plan sent as [planWord] when set.
   Map<String, dynamic>? _held() => switch (holding) {

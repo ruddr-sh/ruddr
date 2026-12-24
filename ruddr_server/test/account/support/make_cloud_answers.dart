@@ -45,11 +45,14 @@ Future<void> main() async {
         ),
       ),
     ),
-    'machine.holding': answer(
-      cloud.MachineHolding(
+    'machine.account': answer(
+      cloud.MachineAccount(
         email: 'you@example.com',
-        plan: cloud.MachinePlanName.anywhere,
-        until: DateTime.utc(2026, 12, 24, 9),
+        holding: cloud.MachineHolding(
+          email: 'you@example.com',
+          plan: cloud.MachinePlanName.anywhere,
+          until: DateTime.utc(2026, 12, 24, 9),
+        ),
       ),
     ),
     'machine.signOut': answer(null),
@@ -80,7 +83,7 @@ Future<void> main() async {
         reason: cloud.MachineSignInRefusal.tooManyAttempts,
       ),
     ),
-    'machine.holding': refusal(
+    'machine.account': refusal(
       cloud.MachineCredentialRefused(
         message: 'That credential isn\'t this machine\'s any more.',
       ),

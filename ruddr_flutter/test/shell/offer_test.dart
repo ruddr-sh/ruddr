@@ -44,12 +44,16 @@ const endedLine =
     'Tailscale.';
 
 /// Signed in to an account that never held a plan.
-const holdsNone = SignedIn(id: '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13');
+const holdsNone = SignedIn(
+  id: '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+  email: 'you@example.com',
+);
 
 /// Signed in to an account whose plan, Anywhere yearly through its
 /// subscription, ended on Nov 26.
 final yearlyEnded = SignedIn(
   id: '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+  email: 'you@example.com',
   held: HeldPlan(
     plan: PlanName.anywhere,
     cycle: PlanCycle.yearly,
@@ -446,7 +450,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in to an account that holds no plan, ruddr.sh selling Anywhere at \$9.99 a month,',
+    'Given Ruddr signed in as you@example.com, to an account that holds no plan, ruddr.sh selling Anywhere at \$9.99 a month,',
     () {
       late FakeBackend backend;
       late OpenedLinks links;
@@ -464,7 +468,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Signed in", the card in Manage your plan\'s place, then Keys and Sign out (page 110, rule 4).',
+        'then its menu reads "Signed in" over you@example.com, the card in Manage your plan\'s place, then Keys and Sign out (page 110, rule 4).',
         (tester) async {
           await startOn(tester, backend);
 
@@ -472,6 +476,7 @@ void main() {
 
           expect(accountMenuWords(tester), [
             'Signed in',
+            'you@example.com',
             'Anywhere',
             '\$9.99 a month',
             anywhereLine,
@@ -603,7 +608,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in to an account whose plan, Anywhere each year, ended on Nov 26, ruddr.sh selling Anywhere at \$9.99 a month,',
+    'Given Ruddr signed in as you@example.com, to an account whose plan, Anywhere each year, ended on Nov 26, ruddr.sh selling Anywhere at \$9.99 a month,',
     () {
       late FakeBackend backend;
       late OpenedLinks links;
@@ -619,7 +624,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Signed in", the card saying it ended on Nov 26 with Renew, then Manage your plan, Keys and Sign out (page 110, rule 5).',
+        'then its menu reads "Signed in" over you@example.com, the card saying it ended on Nov 26 with Renew, then Manage your plan, Keys and Sign out (page 110, rule 5).',
         (tester) async {
           await startOn(tester, backend);
 
@@ -627,6 +632,7 @@ void main() {
 
           expect(accountMenuWords(tester), [
             'Signed in',
+            'you@example.com',
             'Anywhere',
             '\$9.99 a month',
             endedLine,

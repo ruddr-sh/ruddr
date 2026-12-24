@@ -995,10 +995,10 @@ packages:
     dependency: "direct main"
     description:
       name: ruddr_cloud_client
-      sha256: a0272dcf0fb4b0d9b024b7420306c208532c03b629ce26df79d977f08cc756d7
+      sha256: "175e437dfdda606ff18ebfc9048cd6db484c272c6231d92ade74ede9c8e905a4"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.2"
+    version: "0.2.5"
   screen_retriever:
     dependency: "direct main"
     description:

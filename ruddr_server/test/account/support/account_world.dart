@@ -200,3 +200,32 @@ Future<String> keptBeforePlainAnswers({
   });
   return folder;
 }
+
+/// A fresh data folder holding the file a server from S576 until S678 kept of
+/// a machine signed in to [account] with [credential], its next renewal at
+/// [renewAt]: its account's email only in what it [holds], and none of either
+/// while it holds nothing.
+Future<String> keptBeforeEmailAlone({
+  required String credential,
+  required rc.UuidValue account,
+  required ({String plan, String email, DateTime until})? holds,
+  required DateTime renewAt,
+}) async {
+  final folder = await newScratch('account-data');
+  await writeFiles(folder, {
+    'account/${CloudAccount.fileName}': jsonEncode({
+      'credential': credential,
+      'account': account.uuid,
+      'holds': switch (holds) {
+        (:final plan, :final email, :final until) => {
+          'plan': plan,
+          'email': email,
+          'until': until.toIso8601String(),
+        },
+        null => null,
+      },
+      'renewAt': renewAt.toIso8601String(),
+    }),
+  });
+  return folder;
+}

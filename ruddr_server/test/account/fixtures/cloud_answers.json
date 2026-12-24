@@ -9,9 +9,9 @@
       "status": 200,
       "body": "{\"__className__\":\"MachineSignInCollected\",\"finished\":true,\"credential\":\"a-machine-credential\",\"account\":\"0b9d2c4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e\"}"
     },
-    "machine.holding": {
+    "machine.account": {
       "status": 200,
-      "body": "{\"__className__\":\"MachineHolding\",\"email\":\"you@example.com\",\"plan\":\"anywhere\",\"until\":\"2026-12-24T09:00:00.000Z\"}"
+      "body": "{\"__className__\":\"MachineAccount\",\"email\":\"you@example.com\",\"holding\":{\"__className__\":\"MachineHolding\",\"email\":\"you@example.com\",\"plan\":\"anywhere\",\"until\":\"2026-12-24T09:00:00.000Z\"}}"
     },
     "machine.signOut": {
       "status": 200,
@@ -47,7 +47,7 @@
       "status": 400,
       "body": "{\"className\":\"MachineSignInRefused\",\"data\":{\"__className__\":\"MachineSignInRefused\",\"reason\":\"tooManyAttempts\"}}"
     },
-    "machine.holding": {
+    "machine.account": {
       "status": 400,
       "body": "{\"className\":\"MachineCredentialRefused\",\"data\":{\"__className__\":\"MachineCredentialRefused\",\"message\":\"That credential isn't this machine's any more.\"}}"
     },
