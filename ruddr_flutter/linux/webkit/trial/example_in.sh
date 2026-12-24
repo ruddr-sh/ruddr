@@ -4,9 +4,11 @@
 set -euo pipefail
 
 export PATH=/flutter/bin:$PATH PUB_CACHE=/tmp/pub
-# Ours isn't where compilers look by themselves.
+# Ours isn't where compilers look by themselves, nor where the linker looks,
+# as it links the app, for the library that the plugin needs.
 export PKG_CONFIG_PATH=/usr/lib/ruddr-webkit/lib/pkgconfig
 export LIBRARY_PATH=/usr/lib/ruddr-webkit/lib
+export LDFLAGS=-Wl,-rpath-link,/usr/lib/ruddr-webkit/lib
 
 cd /plugin
 patch -p1 < /trial/plugin.patch
@@ -20,5 +22,5 @@ flutter --suppress-analytics build linux --release -v
 # The plugin copies WebKit's library beside the app's own; the whole WebKit
 # goes in a folder of its own instead, where the plugin then looks.
 tar -C build/linux/x64/release/bundle --exclude='libWPE*' -cf - . | tar -C /app -xf -
-patchelf --force-rpath --set-rpath '$ORIGIN:$ORIGIN/webkit' \
+patchelf --set-rpath '$ORIGIN:$ORIGIN/webkit' \
   /app/lib/libflutter_inappwebview_linux_plugin.so

@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # build.sh's part in the container: configures and compiles the WebKit in
-# /src into /build, and leaves its two archives, with their sizes and the
-# time they took, in /folder.
+# /src into /build, and leaves its archive, and the time it took, in /folder.
 set -euo pipefail
 
 version=$1
 prefix=/usr/lib/ruddr-webkit
-said() { echo "- $*" | tee -a /folder/report.md; }
 
 # No video, sound, speech, gamepads, spelling, AVIF or JPEG XL: each brings
 # libraries of its own to carry. GCC frees its memory sooner than it would
@@ -42,14 +40,9 @@ if ! timeout "${MINUTES}m" bash -c '
   exit 1
 fi
 compiled=$(date +%s)
-said "**Time:** $(((compiled - configured) / 60)) minutes to compile, $JOBS files at once, after $((configured - started)) s to configure."
+echo "- **Time:** $(((compiled - configured) / 60)) minutes to compile, $JOBS files at once, after $((configured - started)) s to configure." \
+  | tee -a /folder/report.md
 
 DESTDIR=/out cmake --install /build --strip
 XZ_OPT=-T0 tar -C /out/usr/lib -cJf "/folder/webkit-$version-dev.tar.xz" \
   ruddr-webkit
-
-bash /webkit/gather.sh /out$prefix/lib /out$prefix/lib/wpe-webkit-2.0 \
-  /usr/lib/x86_64-linux-gnu/gio/modules/libgiognutls.so /out/webkit \
-  | tee -a /folder/report.md
-tar -C /out -cJf "/folder/webkit-$version.tar.xz" webkit
-said "**In the download:** $(stat -c %s "/folder/webkit-$version.tar.xz" | awk '{printf "%.1f", $1 / 1e6}') MB, as \`webkit-$version.tar.xz\`."
