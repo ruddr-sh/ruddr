@@ -10,10 +10,7 @@ import 'package:ruddr_flutter/src/model/thread.dart' show PageLine;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
-import '../support/app.dart' show showChat;
 import '../support/calls.dart' show containerOf;
-import '../support/chat_menu.dart';
-import '../support/fixtures.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
@@ -21,96 +18,13 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 
 // A review stands behind its chat's Code door, never in its Pages (A156;
-// review.md, *Round 4*, Where a review opens): opened by Review its work in
-// the chat's ⋮, beside the chat (A116), once its branch has a commit beyond
-// its base, the server's words in a toast before that; opened by its agent,
-// its card in the chat; and the chat's lines of a commit landing, of
-// your notes sent and of its close (S291), each opening the review there.
+// review.md, *Round 4*, Where a review opens): opened by its agent, its
+// card in the chat; and the chat's lines of a commit landing, of your notes
+// sent and of its close (S291), each opening the review there. Its Code
+// door's row opens it too (code_door_test).
 
 void main() {
   readsSemantics();
-
-  group(
-    'Given Design pages, whose branch has a commit beyond main, and no review yet,',
-    () {
-      late FakeBackend backend;
-
-      setUp(() => backend = ReviewPage.backend(listed: false));
-
-      testWidgets('when its ⋮ opens, '
-          'then Review its work stands after Start fresh.', (tester) async {
-        await startWithReview(tester, backend);
-
-        await tester.tap(headerMenu);
-        await letItEnd(tester);
-
-        expect(menuOf(tester), contains('Start fresh, Review its work'));
-      });
-
-      testWidgets(
-        'when Review its work is chosen in its ⋮, '
-        'then the review stands beside the chat, docked under Code, its code showing, its list folded.',
-        (tester) async {
-          await startWithReview(tester, backend);
-
-          await chooseInChatMenu(tester, 'Review its work');
-          await letPageSettle(tester);
-
-          expect(
-            (
-              expanded: containerOf(tester).read(sidePanelProvider).expanded,
-              door: panelNamed('Code').evaluate().length,
-              list: reviewList.evaluate().length,
-              code: reviewCode.evaluate().length,
-            ),
-            (expanded: false, door: 1, list: 0, code: 1),
-          );
-        },
-      );
-
-      testWidgets(
-        'when Review its work is chosen in its ⋮, '
-        'then the chat has no Pages door, its one page a review, which is never a page.',
-        (tester) async {
-          await startWithReview(tester, backend);
-
-          await chooseInChatMenu(tester, 'Review its work');
-          await letPageSettle(tester);
-
-          expect(pagesButton, findsNothing);
-        },
-      );
-    },
-  );
-
-  group('Given Design pages, whose branch has no commit beyond main,', () {
-    late FakeBackend backend;
-
-    setUp(() => backend = ReviewPage.backend(listed: false, opens: false));
-
-    testWidgets('when Review its work is chosen in its ⋮, '
-        "then a toast says why, in the server's words.", (tester) async {
-      await startWithReview(tester, backend);
-
-      await chooseInChatMenu(tester, 'Review its work');
-
-      expect(
-        (
-          head: inMenuToast(
-            find.text('No review of Design pages yet'),
-          ).evaluate().length,
-          why: inMenuToast(
-            find.text(
-              'its branch has no commit beyond main yet: a review opens once '
-              'it has one',
-            ),
-          ).evaluate().length,
-          review: theReview.evaluate().length,
-        ),
-        (head: 1, why: 1, review: 0),
-      );
-    });
-  });
 
   group("Given the review its agent opened, and its card in Design pages' chat,", () {
     late FakeBackend backend;
@@ -525,54 +439,6 @@ void main() {
           await letPageSettle(tester);
 
           expect(reviewCode, findsOneWidget);
-        },
-      );
-    },
-  );
-
-  // A chat's review lands in its own panel, its chat shown or not (A132,
-  // round 4's rule 1). The server's answer is held inside the tester's
-  // zone, where it can come while the test runs.
-  group(
-    'Given Design pages, whose branch has a commit beyond main, no review yet, and a server slow to open one,',
-    () {
-      testWidgets(
-        'when Review its work is chosen in its ⋮, Search shown as the review is on its way, and the server opens it, '
-        "then Search's panel stays closed.",
-        (tester) async {
-          final opens = Completer<void>();
-          addTearDown(() => opens.isCompleted ? null : opens.complete());
-          final backend = ReviewPage.backend(listed: false)
-            ..reviewOpensWait.add(opens.future);
-          await startWithReview(tester, backend);
-          await chooseInChatMenu(tester, 'Review its work');
-
-          await showChat(tester, ChatState.search.id);
-          opens.complete();
-          await letPageSettle(tester);
-
-          expect(containerOf(tester).read(sidePanelProvider).open, isFalse);
-        },
-      );
-
-      testWidgets(
-        'when Review its work is chosen in its ⋮, Search shown as the review is on its way, the server opens it, and Design pages shown again, '
-        'then the review stands beside it.',
-        (tester) async {
-          final opens = Completer<void>();
-          addTearDown(() => opens.isCompleted ? null : opens.complete());
-          final backend = ReviewPage.backend(listed: false)
-            ..reviewOpensWait.add(opens.future);
-          await startWithReview(tester, backend);
-          await chooseInChatMenu(tester, 'Review its work');
-
-          await showChat(tester, ChatState.search.id);
-          opens.complete();
-          await letPageSettle(tester);
-          await showChat(tester, ReviewPage.chat.id);
-          await letPageSettle(tester);
-
-          expect(theReview, findsOneWidget);
         },
       );
     },

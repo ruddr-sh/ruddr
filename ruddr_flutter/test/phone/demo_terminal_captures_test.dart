@@ -16,12 +16,12 @@ import 'demo_terminal_test.dart'
 void main() {
   testWidgets(
     "Given an Android phone that holds no token, in the demo, Search's chat open, in the light theme, "
-    'when Terminal is chosen in its menu and the screen is captured, '
+    "when Agent's terminal is chosen in its menu and the screen is captured, "
     'then the capture is the size of the drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       final size = await captureWindow(tester, 'demo-terminal.light');
 
@@ -31,12 +31,12 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, Search's chat open, in the dark theme, "
-    'when Terminal is chosen in its menu and the screen is captured, '
+    "when Agent's terminal is chosen in its menu and the screen is captured, "
     'then the capture is the size of the drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       final size = await captureWindow(tester, 'demo-terminal.dark');
 
@@ -51,7 +51,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'git status');
 
       final size = await captureWindow(tester, 'demo-terminal-status.light');
@@ -67,7 +67,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'git status');
 
       final size = await captureWindow(tester, 'demo-terminal-status.dark');

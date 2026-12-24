@@ -147,7 +147,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, New terminal, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          "New: New thread · New page · New terminal, —, Start fresh, Agent's terminal, —, Archive, Delete…",
         );
       });
 
@@ -316,7 +316,7 @@ void main() {
 
       expect(
         menuOf(tester),
-        'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+        "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, —, Archive, Delete…",
       );
     });
 

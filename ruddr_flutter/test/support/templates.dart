@@ -205,6 +205,44 @@ Future<void> addMember(WidgetTester tester, String role) async {
   await settle(tester);
 }
 
+/// Teams' + in Roles and teams, on the desktop or the phone, which names
+/// a new team, or, while a team runs, opens a menu of Empty team and the
+/// running teams, which Save as a template (small-r4/p2 A).
+Finder get teamsPlus => descendant(
+  of: find.byType(TemplateList),
+  matching: iconButtonSaying('New team template'),
+);
+
+/// Opens Roles and teams from a new chat's Role, then clicks Teams' +, and
+/// lets what it opens come.
+Future<void> openTeamsPlus(WidgetTester tester) async {
+  await openRolesAndTeams(tester);
+  await tester.tap(teamsPlus);
+  await settle(tester);
+}
+
+/// What the menu Teams' + opens holds, in its order: each item's words,
+/// and `—` for a line between them.
+String teamsPlusMenuOf(WidgetTester tester) => [
+  for (final widget in tester.widgetList<Widget>(
+    find.descendant(
+      of: find.byType(MenuPanel),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is MenuItem || widget is MenuDivider,
+      ),
+    ),
+  ))
+    widget is MenuItem ? widget.label : '—',
+].join(', ');
+
+/// Opens Save as a template's sheet for the team of the chat named [name],
+/// picked in Teams' +, and lets it grow in.
+Future<void> openSaveFromTeams(WidgetTester tester, String name) async {
+  await openTeamsPlus(tester);
+  await tester.tap(itemSaying(name));
+  await settle(tester);
+}
+
 /// Save as a template's sheet, while it shows.
 Finder get saveTemplateSheet => find.byType(SaveTemplateSheet);
 

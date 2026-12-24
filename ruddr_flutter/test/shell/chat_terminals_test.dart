@@ -22,7 +22,7 @@ import '../support/chat_terminals.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart';
 import '../support/motion.dart';
-import '../support/chat_menu.dart' show inMenuToast;
+import '../support/chat_menu.dart' show inMenuToast, menuItem;
 import '../support/page_fixtures.dart' show PagesPage;
 import '../support/pages.dart' show doorTipOf, doorTo, pagesList;
 import '../support/semantics.dart';
@@ -356,7 +356,7 @@ void main() {
 
         await tester.tap(find.byType(ChatMenuButton));
         await settle(tester);
-        await tester.tap(find.text('New terminal'));
+        await tester.tap(menuItem('New terminal'));
         await letStart(tester);
 
         expect(backend.startedTerminals, [ChatState.search.id]);

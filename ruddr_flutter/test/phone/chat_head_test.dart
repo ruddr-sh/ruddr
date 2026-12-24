@@ -214,7 +214,7 @@ void main() {
 
       testWidgets(
         'when you open ⋮, '
-        'then its menu holds Pause with New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work and Terminal, and past a line Archive and Delete….',
+        "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal and Pause…, and past a line Archive and Delete… (small-r4/p2 A).",
         (tester) async {
           await openTheChat(tester, backend);
 
@@ -223,19 +223,22 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+            "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           );
         },
       );
 
-      testWidgets('when you choose Pause in ⋮, '
-          'then the server is asked to pause it.', (tester) async {
-        await openTheChat(tester, backend);
+      testWidgets(
+        'when you choose Pause… in ⋮, '
+        'then the server is asked to pause it at once, as its team is at rest.',
+        (tester) async {
+          await openTheChat(tester, backend);
 
-        await chooseInChatMenu(tester, 'Pause');
+          await chooseInChatMenu(tester, 'Pause…');
 
-        expect(backend.pauses, [PhoneHead.alone.id]);
-      });
+          expect(backend.pauses, [PhoneHead.alone.id]);
+        },
+      );
     },
   );
 

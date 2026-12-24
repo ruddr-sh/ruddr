@@ -52,7 +52,6 @@ import 'menu_toast.dart';
 import 'new_chat.dart' show NewChat, newChatDraftsProvider;
 import 'review_state.dart' show reviewPlaceProvider;
 import 'roles_view.dart';
-import 'save_template.dart';
 import 'status_bar.dart';
 import 'team.dart';
 import 'time.dart';
@@ -60,10 +59,11 @@ import 'web_page_pane.dart' show LiveNewPage, liveNewPageProvider;
 import 'warm_chat.dart' show OverList;
 import 'window_keys.dart' show Keys;
 
-// A chat's menu and what it does (agents.md, *A chat's menu*; design page
-// 17): New thread, Rename, Start fresh with its toast, Pause, Archive and
-// Delete with its sheet, and the archived chats at the list's foot, each
-// with Reopen. A chat's role is picked on its agent's card (L215).
+// A chat's menu and what it does (agents.md, *A chat's menu*; design pages
+// 17 and 118): New's thread, page and terminal, Rename, Start fresh with its
+// toast, Agent's terminal, Pause asking first, Archive, and Delete with its
+// sheet, and the archived chats at the list's foot, each with Reopen. A
+// chat's role is picked on its agent's card (L215).
 
 /// Asks a chat's name to open as its field, as Rename in its menu does: the
 /// chat, until its name in its header takes the ask ([ChatName]).
@@ -522,15 +522,7 @@ class ChatActions {
     );
   }
 
-  /// Review its work (A101, A116; review.md, *Round 4*, Where a review
-  /// opens): opens the review of [chat]'s work behind its Code door, beside
-  /// the chat, the chat shown first, its ‹ back to the chat's work; on the
-  /// phone over it. A review is never a page (A156). One the server
-  /// refuses, as a chat whose folders hold no change of its own yet, says
-  /// why in the menu's toast, in the server's words.
-  void review(ChatId chat) => _openReview(chat);
-
-  /// Terminal (A124; shell.md, *The agent's live terminal*): shows
+  /// Agent's terminal (A124; shell.md, *The agent's live terminal*): shows
   /// [chat], then its agent's live terminal in its thread's place, as Open
   /// screen on an Allow?'s card does, on both devices.
   void terminal(ChatId chat) {
@@ -543,7 +535,7 @@ class ChatActions {
   /// coordinator [chat]'s team's review given the window in its project's
   /// Code (A156), as Expand gives a review the window, on unit [unit]'s
   /// row, its files in the code; a chat of no project's, behind its Code
-  /// door. On the [phone], over the chat, as Review its work opens it.
+  /// door. On the [phone], over the chat, as a chat's review opens there.
   void reviewUnit(ChatId chat, String unit, {bool phone = false}) {
     final project = _chatIn(_ref.read(chatsProvider).value, chat)?.projectId;
     if (!phone &&
@@ -563,9 +555,9 @@ class ChatActions {
   }
 
   /// Opens the review of [chat]'s work behind its Code door, the chat
-  /// shown first, on [unit]'s row when given; one the server refuses says
-  /// why in the menu's toast.
-  void _openReview(ChatId chat, {String? unit}) {
+  /// shown first, on [unit]'s row; one the server refuses says why in the
+  /// menu's toast.
+  void _openReview(ChatId chat, {required String unit}) {
     _ref.read(openChatIdProvider.notifier).open(chat);
     _reviewIn(
       chat,
@@ -759,29 +751,29 @@ class ChatActions {
 Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
     chats?.where((each) => each.id == chat).firstOrNull;
 
-/// A chat's menu (design page 17's `.menu.row`; agents.md, *A chat's
-/// menu*; design page 23, Menus), from its row, its header and the phone's
-/// ⋮ alike, the same items in the same groups on both devices
-/// ([menuGroups]; navigation.md, *Doors, menus and keys*, rule 2): New
-/// thread (threads.md, L162), New page, Rename but for a member, whose name
-/// is its team's (L232), Save as a template… for a
-/// coordinator with
-/// members, which asks in its sheet ([onSaveAsTemplate]), Start fresh,
-/// Review its work (A116), Terminal while its agent has one (A124), Pause
-/// or Resume as its header's Pause offers them, then under a line Archive,
-/// and Delete… in red, which
-/// asks in Delete's sheet first ([onDelete]). An archived chat's holds
-/// Reopen and Delete… (the Overview's `.arm`). Each item closes it. On the
-/// phone's sheet the chat's name and its project title it (design page 21,
-/// A menu; L128). It reads the chat itself, as the phone's sheet comes a
-/// frame after the control that opened it.
+/// A chat's menu (agents.md, *A chat's menu*; small-r4/p2 A, design page
+/// 118's `#menu` and `#phone`), from its row, its header and the phone's ⋮
+/// alike, the same items in the same groups on both devices ([menuGroups];
+/// navigation.md, *Doors, menus and keys*, rule 2): New, a row of three,
+/// a thread (threads.md, L162), a page and a terminal of yours (A257);
+/// under a line, Rename but for a member, whose name is its team's (L232),
+/// Start fresh, Agent's terminal while its agent has one (A124), and,
+/// where it [pauses], Pause…, which asks first ([onPause]; [pauseOrAsk]),
+/// or Resume, which asks nothing, as its header's Pause offers them; under
+/// another, Archive, and Delete… in red, which asks in Delete's sheet first
+/// ([onDelete]). An archived chat's holds Reopen and Delete… (the
+/// Overview's `.arm`). Each item closes it. On the phone's sheet the
+/// chat's name and its project title it (design page 21, A menu; L128).
+/// It reads the chat itself, as the phone's sheet comes a frame after the
+/// control that opened it.
 class ChatMenuPanel extends ConsumerWidget {
   const ChatMenuPanel({
     super.key,
     required this.chat,
     required this.close,
     required this.onDelete,
-    required this.onSaveAsTemplate,
+    required this.onPause,
+    this.pauses = true,
   });
 
   final ChatId chat;
@@ -790,21 +782,17 @@ class ChatMenuPanel extends ConsumerWidget {
   /// Opens Delete's sheet.
   final VoidCallback onDelete;
 
-  /// Opens Save as a template's sheet.
-  final VoidCallback onSaveAsTemplate;
+  /// Asks Pause's question ([PauseAsk]).
+  final VoidCallback onPause;
+
+  /// Whether it holds Pause, or Resume: not where Pause stands beside it,
+  /// as in a chat's head on the desktop (navigation.md, rule 2).
+  final bool pauses;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = ref.watch(
       chatsProvider.select((chats) => _chatIn(chats.value, this.chat)),
-    );
-    final saves = ref.watch(
-      chatsProvider.select(
-        (chats) => switch (_chatIn(chats.value, this.chat)) {
-          final chat? => savesAsTemplate(chat, chats.value!),
-          null => false,
-        },
-      ),
     );
     if (chat == null) return const MenuPanel(children: []);
     final actions = ref.read(chatActionsProvider);
@@ -840,11 +828,11 @@ class ChatMenuPanel extends ConsumerWidget {
         ],
       );
     }
-    final pause = switch (pauseOfferOf(chat)) {
+    final pause = switch (pauses ? pauseOfferOf(chat) : PauseOffer.none) {
       PauseOffer.pause => MenuItem(
         glyph: Glyphs.pause,
-        label: 'Pause',
-        onTap: then(() => actions.pause(chat.id)),
+        label: 'Pause…',
+        onTap: then(() => pauseOrAsk(ref, chat.id, onPause)),
       ),
       PauseOffer.resume => MenuItem(
         glyph: Glyphs.resume,
@@ -861,27 +849,32 @@ class ChatMenuPanel extends ConsumerWidget {
       ),
       PauseOffer.none => null,
     };
-    // Its items in their groups, one list for every way it opens, on both
-    // devices (design page 23, Menus and The phone).
-    final made = [
-      MenuItem(
-        glyph: Glyphs.thread,
-        label: 'New thread',
-        onTap: then(() => actions.newThread(chat.id)),
-      ),
-      MenuItem(
-        glyph: Glyphs.web,
-        label: 'New page',
-        keys: Keys.newPage,
-        onTap: then(() => actions.newPage(chat.id)),
-      ),
-      // A terminal of yours, its team's, behind the chat's door (A257).
-      MenuItem(
-        glyph: Glyphs.terminal,
-        label: 'New terminal',
-        keys: Keys.newTerminal,
-        onTap: then(() => actions.newTerminal(chat.id)),
-      ),
+    // A thread, a page and a terminal of yours, its team's, behind the
+    // chat's door (A257), each named with its key in its tip: they need a
+    // place here, as a door shows only once there's something behind it.
+    final made = MenuButtonsRow(
+      label: 'New',
+      buttons: [
+        MenuButton(
+          glyph: Glyphs.thread,
+          label: 'New thread',
+          onTap: then(() => actions.newThread(chat.id)),
+        ),
+        MenuButton(
+          glyph: Glyphs.web,
+          label: 'New page',
+          keys: Keys.newPage,
+          onTap: then(() => actions.newPage(chat.id)),
+        ),
+        MenuButton(
+          glyph: Glyphs.terminal,
+          label: 'New terminal',
+          keys: Keys.newTerminal,
+          onTap: then(() => actions.newTerminal(chat.id)),
+        ),
+      ],
+    );
+    final own = [
       // A member's name is its team's, its coordinator's address for it,
       // not the app's to change (L232).
       if (chat.memberName == null)
@@ -897,28 +890,17 @@ class ChatMenuPanel extends ConsumerWidget {
             rename.ask(chat.id);
           }),
         ),
-      if (saves)
-        MenuItem(
-          glyph: Glyphs.role,
-          label: 'Save as a template…',
-          onTap: then(onSaveAsTemplate),
-        ),
       MenuItem(
         glyph: Glyphs.fresh,
         label: 'Start fresh',
         onTap: then(() => actions.startFresh(chat.id)),
       ),
-      // The review of its work, on both devices (A101, A116).
-      MenuItem(
-        glyph: Glyphs.review,
-        label: 'Review its work',
-        onTap: then(() => actions.review(chat.id)),
-      ),
-      // Its agent's live terminal, while it has one (A124).
+      // The terminal its agent works in, while it has one (A124), beside
+      // New's, which is yours.
       if (hasLiveTerminal(chat))
         MenuItem(
           glyph: Glyphs.terminal,
-          label: 'Terminal',
+          label: "Agent's terminal",
           keys: Keys.terminal,
           onTap: then(() => actions.terminal(chat.id)),
         ),
@@ -932,7 +914,8 @@ class ChatMenuPanel extends ConsumerWidget {
     return MenuPanel(
       sheetTitle: title,
       children: menuGroups([
-        made,
+        [made],
+        own,
         [archive, delete],
       ]),
     );
@@ -940,12 +923,12 @@ class ChatMenuPanel extends ConsumerWidget {
 }
 
 /// A chat's one menu ([ChatMenuPanel]; navigation.md, *Doors, menus and
-/// keys*, rule 2), with the sheets its Delete… and Save as a template…
-/// open, growing from where it stands: opened by [anchor]'s toggle, as its
-/// header's ⋯ and the phone's ⋮ open it, or with none, under the pointer
-/// as [openOn] changes, as a right-click on its row does. It tells
-/// [onOpen] while it or one of its sheets shows, as the row keeps its
-/// ground then.
+/// keys*, rule 2), with the questions its Delete… and Pause… ask, growing
+/// from where it stands: opened by [anchor]'s toggle, as its header's ⋯
+/// and the phone's ⋮ open it, or with none, under the pointer as [openOn]
+/// changes, as a right-click on its row does. It holds Pause where it
+/// [pauses]. It tells [onOpen] while it or one of its questions shows, as
+/// the row keeps its ground then.
 class ChatMenu extends HookWidget {
   const ChatMenu({
     super.key,
@@ -953,6 +936,7 @@ class ChatMenu extends HookWidget {
     this.anchor,
     this.openOn,
     this.onOpen,
+    this.pauses = true,
   });
 
   final ChatId chat;
@@ -960,14 +944,17 @@ class ChatMenu extends HookWidget {
   final Object? openOn;
   final ValueChanged<bool>? onOpen;
 
+  /// [ChatMenuPanel.pauses].
+  final bool pauses;
+
   @override
   Widget build(BuildContext context) {
     final deleting = useState(0);
-    final saving = useState(0);
+    final asking = useState(0);
     final menu = useRef(false);
     final sheet = useRef(false);
-    final template = useRef(false);
-    void told() => onOpen?.call(menu.value || sheet.value || template.value);
+    final pause = useRef(false);
+    void told() => onOpen?.call(menu.value || sheet.value || pause.value);
     final anchor = this.anchor;
     final chatMenu = Popover(
       toEnd: anchor != null,
@@ -980,11 +967,12 @@ class ChatMenu extends HookWidget {
       panel: (context, close) => ChatMenuPanel(
         chat: chat,
         close: close,
+        pauses: pauses,
         onDelete: () => deleting.value++,
-        onSaveAsTemplate: () => saving.value++,
+        onPause: () => asking.value++,
       ),
     );
-    // Its sheets, built once their item is chosen (A318).
+    // Its questions, built once their item is chosen (A318).
     final parts = [
       chatMenu,
       AskedFor(
@@ -999,12 +987,12 @@ class ChatMenu extends HookWidget {
         ),
       ),
       AskedFor(
-        asked: saving.value,
-        builder: (context, asked) => SaveTemplatePopover(
+        asked: asking.value,
+        builder: (context, asked) => PauseAsk(
           chat: chat,
-          asked: asked,
+          openOn: asked,
           onOpen: (open) {
-            template.value = open;
+            pause.value = open;
             told();
           },
         ),
@@ -1066,16 +1054,25 @@ class DraftMenu extends StatelessWidget {
 /// sheet ([ChatMenu]); Delete… in it opens Delete's sheet, growing from the
 /// button.
 class ChatMenuButton extends StatelessWidget {
-  const ChatMenuButton({super.key, required this.chat, this.appBar = false});
+  const ChatMenuButton({
+    super.key,
+    required this.chat,
+    this.appBar = false,
+    this.pauses = true,
+  });
 
   final ChatId chat;
 
   /// Whether it is in the phone's app bar, at the bar's buttons' size.
   final bool appBar;
 
+  /// [ChatMenuPanel.pauses].
+  final bool pauses;
+
   @override
   Widget build(BuildContext context) => ChatMenu(
     chat: chat,
+    pauses: pauses,
     anchor: (context, toggle) => IconButtonGhost(
       glyph: Glyphs.more,
       label: 'More',

@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 
 import '../support/app.dart';
+import '../support/ask_once.dart' show inQuestion;
 import '../support/chat_menu.dart'
     show chatMenu, inDeleteSheet, menuInSheet, menuItem, menuOf, rightClick;
 import '../support/captures.dart' show setDesktopDrawingSize;
@@ -53,7 +54,7 @@ void main() {
 
       testWidgets(
         "when Contagens's row is right-clicked, "
-        "then its chat's menu opens: New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete… (A257).",
+        "then its chat's menu opens: New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (A257; small-r4/p2 A).",
         (tester) async {
           await showOverview(tester, backend);
 
@@ -62,8 +63,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, '
-            'Review its work, Terminal, Pause, —, Archive, Delete…',
+            "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           );
         },
       );
@@ -93,16 +93,19 @@ void main() {
         );
       });
 
-      testWidgets("when Pause is chosen on Contagens's implementer's row, "
-          'then the server is asked to pause the implementer alone.', (
-        tester,
-      ) async {
-        await showOverview(tester, backend);
+      testWidgets(
+        "when Pause… is chosen on Contagens's implementer's row, at work, and Pause in what it asks, "
+        'then the server is asked to pause the implementer alone.',
+        (tester) async {
+          await showOverview(tester, backend);
+          await chooseOnRow(tester, ProjectState.implementer.id, 'Pause…');
 
-        await chooseOnRow(tester, ProjectState.implementer.id, 'Pause');
+          await tester.tap(inQuestion(find.text('Pause')));
+          await settle(tester);
 
-        expect(backend.pauses, [ProjectState.implementer.id]);
-      });
+          expect(backend.pauses, [ProjectState.implementer.id]);
+        },
+      );
 
       testWidgets("when Archive is chosen on Contagens's row, "
           'then Contagens, its implementer and its reviewer leave the tree.', (
@@ -170,8 +173,7 @@ void main() {
           (
             sheet: true,
             items:
-                'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, '
-                'Review its work, Terminal, Pause, —, Archive, Delete…',
+                "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           ),
         );
       });

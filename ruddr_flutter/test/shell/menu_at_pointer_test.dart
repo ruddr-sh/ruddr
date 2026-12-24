@@ -275,7 +275,7 @@ void main() {
   );
 
   testWidgets(
-    "Given field_notebook's Terminals, Observações running four more shells over Contagens's row, "
+    "Given field_notebook's Terminals, Observações running two more shells over Contagens's row, "
     'and a window 480 px tall, too short over the row or under it for its menu, '
     'when its row is right-clicked, '
     'then its menu opens over the pointer, the taller side, its bottom left corner there, its items scrolling (L512).',
@@ -285,7 +285,7 @@ void main() {
         FieldNotebookTerminals.backend([
           FieldNotebookTerminals.flutterRun,
           FieldNotebookTerminals.bash,
-          ...moreOfObservacoes(4),
+          ...moreOfObservacoes(2),
           FieldNotebookTerminals.dartTest,
         ]),
         page: ProjectPage.terminals,

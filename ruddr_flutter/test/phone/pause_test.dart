@@ -39,7 +39,7 @@ void main() {
       });
 
       testWidgets('when its ⋮ is opened, '
-          'then its menu offers Pause.', (tester) async {
+          'then its menu offers Pause….', (tester) async {
         await openOnPhone(
           tester,
           FakeBackend(chats: PauseOneState.atRest, clock: drawingClock(now)),
@@ -52,24 +52,27 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       });
 
-      testWidgets('when Pause is chosen in its ⋮, '
-          'then the server is asked to pause Search.', (tester) async {
-        final backend = FakeBackend(
-          chats: PauseOneState.atRest,
-          clock: drawingClock(now),
-        );
-        await openOnPhone(tester, backend, now: now, row: 'Search · Larch');
+      testWidgets(
+        'when Pause… is chosen in its ⋮, '
+        'then the server is asked to pause Search at once, as its team is at rest.',
+        (tester) async {
+          final backend = FakeBackend(
+            chats: PauseOneState.atRest,
+            clock: drawingClock(now),
+          );
+          await openOnPhone(tester, backend, now: now, row: 'Search · Larch');
 
-        await chooseInChatMenu(tester, 'Pause');
+          await chooseInChatMenu(tester, 'Pause…');
 
-        expect(backend.pauses, [PauseOneState.search.id]);
-      });
+          expect(backend.pauses, [PauseOneState.search.id]);
+        },
+      );
 
-      testWidgets('when Pause is chosen in its ⋮ and Search has paused, '
+      testWidgets('when Pause… is chosen in its ⋮ and Search has paused, '
           'then its ⋮ offers Resume in its place.', (tester) async {
         await openOnPhone(
           tester,
@@ -78,7 +81,7 @@ void main() {
           row: 'Search · Larch',
         );
 
-        await chooseInChatMenu(tester, 'Pause');
+        await chooseInChatMenu(tester, 'Pause…');
         await deliver(tester);
         await settle(tester);
         await tester.tap(headerMenu);
@@ -86,7 +89,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Resume, —, Archive, Delete…',
+          'New: New thread · New page · New terminal, —, Rename, Start fresh, Resume, —, Archive, Delete…',
         );
       });
     },

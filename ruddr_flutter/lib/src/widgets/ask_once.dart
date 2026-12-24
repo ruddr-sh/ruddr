@@ -41,6 +41,8 @@ class AskOnce extends StatefulWidget {
     required this.anchor,
     this.openOn,
     this.onOpen,
+    this.toEnd = true,
+    this.widthInPlace = AskOnce.width,
   });
 
   final String title;
@@ -75,6 +77,15 @@ class AskOnce extends StatefulWidget {
   /// Told as it opens, and as it closes.
   final ValueChanged<bool>? onOpen;
 
+  /// Whether, in place, its end stands on its [anchor]'s, as Remove's near
+  /// the window's end does, rather than its start, as a chat's Pause asks
+  /// after its name (design page 118, `#menu-pause`).
+  final bool toEnd;
+
+  /// How wide it is in place, its line around it: [width], or as wide as
+  /// its page draws it, as Pause's that says how many it stops.
+  final double widthInPlace;
+
   /// How wide it is in place, as the pages draw it (`.g-ask`, `.up-ask`),
   /// its line around it.
   static const width = 260.0;
@@ -86,6 +97,14 @@ class AskOnce extends StatefulWidget {
 class _AskOnceState extends State<AskOnce> {
   /// The question at the phone's centre while it shows.
   _CentreRoute? _route;
+
+  /// The question in place, as last asked: as it goes, it goes on showing
+  /// the words it was answered on, as the one at the centre does
+  /// ([_CentreRoute._asks]), whatever its answer changed.
+  late AskOnce _asks = widget;
+
+  /// Whether the question in place has started to go, and not come again.
+  var _goes = false;
 
   /// Whether it asks at the centre, as on the phone, rather than in place.
   bool get _centred => FormFactor.of(context) == FormFactor.phone;
@@ -107,6 +126,8 @@ class _AskOnceState extends State<AskOnce> {
   void didUpdateWidget(AskOnce oldWidget) {
     super.didUpdateWidget(oldWidget);
     _route?.refresh();
+    if (widget.openOn != oldWidget.openOn) _goes = false;
+    if (!_goes) _asks = widget;
     if (widget.openOn != oldWidget.openOn && _centred) {
       // It opens after the frame that asks: a route can't be pushed while
       // the tree is built.
@@ -141,18 +162,25 @@ class _AskOnceState extends State<AskOnce> {
     if (mounted) widget.onOpen?.call(false);
   }
 
+  /// The question in place opens, or starts to go.
+  void _opens(bool open) {
+    _goes = !open;
+    if (open) _asks = widget;
+    widget.onOpen?.call(open);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_centred) return widget.anchor(context, _ask);
     return Popover(
       openOn: widget.openOn,
-      toEnd: true,
+      toEnd: widget.toEnd,
       orAbove: true,
-      onOpen: widget.onOpen,
+      onOpen: _opens,
       anchor: widget.anchor,
       panel: (context, close) => PopPanel(
-        width: AskOnce.width,
-        children: [AskedOnce(ask: () => widget, close: close, centred: false)],
+        width: widget.widthInPlace,
+        children: [AskedOnce(ask: () => _asks, close: close, centred: false)],
       ),
     );
   }

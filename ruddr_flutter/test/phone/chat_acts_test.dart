@@ -85,14 +85,14 @@ void main() {
 
   testWidgets(
     'Given Search open on the phone 360 wide at rest with its team, the server holding what you do to a chat, '
-    'when Pause is chosen in its ⋮, '
+    'when Pause… is chosen in its ⋮, '
     'then in the frame you choose it its ⋮ offers Pausing in its place.',
     (tester) async {
       final backend = FakeBackend(chats: PauseOneState.atRest);
       holdChatActs(backend);
       await openNarrow(tester, backend, row: 'Search · Larch');
 
-      await chooseInMenu(tester, 'Pause');
+      await chooseInMenu(tester, 'Pause…');
       await settle(tester);
       await tester.tap(headerMenu);
       await settle(tester);
@@ -100,7 +100,7 @@ void main() {
       expect(
         (
           pausing: menuItem('Pausing').evaluate().length,
-          pause: menuItem('Pause').evaluate().length,
+          pause: menuItem('Pause…').evaluate().length,
         ),
         (pausing: 1, pause: 0),
       );

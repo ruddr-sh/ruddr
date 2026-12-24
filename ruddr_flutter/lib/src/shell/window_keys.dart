@@ -380,9 +380,9 @@ bool _boxHasCursor() =>
     null;
 
 /// Does what Ctrl+` does in the window ([Keys.terminal]): from the chat it
-/// shows, opens its agent's live terminal, as Terminal in its menu does
-/// (A124); from that terminal's view, with the keys anywhere but in the
-/// terminal, which gives them back itself, goes back to the chat, as
+/// shows, opens its agent's live terminal, as Agent's terminal in its menu
+/// does (A124); from that terminal's view, with the keys anywhere but in
+/// the terminal, which gives them back itself, goes back to the chat, as
 /// ‹ Chat does (L366). Nothing while the window shows no chat, or its
 /// agent has no terminal.
 void terminalKeyHere(WidgetRef ref) {

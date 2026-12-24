@@ -22,11 +22,12 @@ import 'team.dart';
 import 'on_its_way.dart';
 
 // Save as a template (agents.md, *A chat's menu*; S101): a running team,
-// from its coordinator's menu, written as a team template, the project's
-// own or yours, for New team to start from.
+// picked by its coordinator in Teams' + in Roles and teams (small-r4/p2 A),
+// written as a team template, the project's own or yours, for New team to
+// start from.
 
-/// Whether [chat]'s menu offers Save as a template: a coordinator, with a
-/// member among [chats] that hasn't ended.
+/// Whether Teams' + offers [chat]'s team to save as a template: a
+/// coordinator, with a member among [chats] that hasn't ended.
 bool savesAsTemplate(Chat chat, List<Chat> chats) =>
     chat.coordinator == null &&
     membersOf(chat, chats).any((member) => !hasEnded(member));

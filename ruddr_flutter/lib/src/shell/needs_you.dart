@@ -1116,8 +1116,8 @@ class _CardReview extends StatelessWidget {
 
 /// Opens [review], which waits on you, where its chat's Code door holds it
 /// (A156; review.md, *A review that waits on you*): its chat, a member's in
-/// place, then the review beside it, as Review its work in the chat's menu
-/// opens it, at what waits on you (A230).
+/// place, then the review beside it, as its work's row in that door opens
+/// it, at what waits on you (A230).
 void openReviewWaiting(WidgetRef ref, AgentPage review) {
   // A review no chat holds waits on no one but you, in no chat (S567).
   final chat = review.chat;

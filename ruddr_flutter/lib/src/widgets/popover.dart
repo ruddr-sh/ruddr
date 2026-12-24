@@ -12,6 +12,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'control.dart';
 import 'escape_order.dart';
 import 'floating.dart';
 import 'glyph.dart';
@@ -2722,6 +2723,118 @@ class _MenuItemState extends State<MenuItem> {
   }
 }
 
+/// One of a [MenuButtonsRow]'s buttons: its [glyph], its [label], which its
+/// tip and screen readers say, with the [keys] that do what it does, and
+/// what it does.
+@immutable
+class MenuButton {
+  const MenuButton({
+    required this.glyph,
+    required this.label,
+    this.keys,
+    required this.onTap,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final SingleActivator? keys;
+  final VoidCallback onTap;
+}
+
+/// A menu's row of buttons that are their icons alone, after its word, as a
+/// chat's New: a thread, a page and a terminal (design page 118's `.nw`;
+/// agents.md, *A chat's menu*). [label] stands muted where its items'
+/// glyphs do, and [buttons] at its end, each with its tip: its name and the
+/// key that does it ([MenuButton]; navigation.md, *Doors, menus and keys*,
+/// rule 1). In the phone's sheet each is a thumb's size, on the page's
+/// ground, as far from the sheet's end as its items' glyphs are from its
+/// start.
+class MenuButtonsRow extends StatelessWidget {
+  const MenuButtonsRow({super.key, required this.label, required this.buttons});
+
+  final String label;
+  final List<MenuButton> buttons;
+
+  /// How tall it is, as drawn: a thumb's button and its room in the
+  /// phone's sheet.
+  static double _heightOf({required bool sheet}) => sheet ? 52 : 32;
+
+  /// Each button's size, a thumb's in the phone's sheet.
+  static Size _buttonOf({required bool sheet}) =>
+      sheet ? const Size(48, 44) : const Size.square(28);
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    final inset = MenuPanel.wordsInset(context);
+    return Container(
+      height: _heightOf(sheet: sheet),
+      padding: EdgeInsetsDirectional.only(start: inset, end: sheet ? inset : 2),
+      child: Row(
+        spacing: sheet ? 8 : 2,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: palette.ink3),
+            ),
+          ),
+          for (final button in buttons)
+            _MenuRowButton(
+              button: button,
+              size: _buttonOf(sheet: sheet),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A [MenuButtonsRow]'s [button], at [size]: its glyph on no ground until
+/// hovered on the desktop, on the page's in the phone's sheet.
+class _MenuRowButton extends StatelessWidget {
+  const _MenuRowButton({required this.button, required this.size});
+
+  final MenuButton button;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    return Control(
+      onTap: button.onTap,
+      label: button.label,
+      tip: button.label,
+      keys: button.keys,
+      tipOnPhone: true,
+      builder: (context, look, _) => Container(
+        width: size.width,
+        height: size.height,
+        decoration: BoxDecoration(
+          color: sheet
+              ? Color.lerp(palette.page, palette.hoverRaised, look.hover)
+              : palette.hoverRaised.withValues(
+                  alpha: palette.hoverRaised.a * look.hover,
+                ),
+          borderRadius: BorderRadius.circular(Radii.control(size.height)),
+        ),
+        child: Center(
+          child: Glyph(
+            button.glyph,
+            size: sheet ? SheetSizes.glyph : 14,
+            color: Color.lerp(palette.ink2, palette.ink, look.hover),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A sheet's grab at its top (app.css's `.grab`): a bar 36 px wide and 4
 /// tall, in the second line's colour, with [margin] above and under it.
 class SheetGrab extends StatelessWidget {
@@ -3000,17 +3113,22 @@ class _BuiltByAsk extends InheritedWidget {
   bool updateShouldNotify(_BuiltByAsk oldWidget) => false;
 }
 
-/// The line between a menu's groups (app.css's `.menu hr`).
+/// The line between a menu's groups (app.css's `.menu hr`), standing in
+/// from its sides. In the phone's sheet, in line with its items' glyphs,
+/// [SheetSizes.side] from the sheet's sides, as the desktop's stands in
+/// from the menu's (phone.md, *Sheets at the phone's own sizes*; the
+/// owner's n3 on design page 118).
 class MenuDivider extends StatelessWidget {
   const MenuDivider({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // In the phone's sheet, across it as far as its items go (page 21's
-    // `.sh hr`).
     return PixelLine(
       margin: Popover.inSheet(context)
-          ? const EdgeInsets.symmetric(vertical: 6)
+          ? EdgeInsets.symmetric(
+              vertical: 6,
+              horizontal: MenuPanel.wordsInset(context),
+            )
           : const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
       color: Palette.of(context).line,
     );

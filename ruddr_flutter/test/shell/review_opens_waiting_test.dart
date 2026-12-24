@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
 import '../support/calls.dart' show containerOf;
-import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/focus.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart' show PullReview;
@@ -290,7 +289,7 @@ void main() {
       );
       setReducedMotion(tester);
       await startWithReview(tester, backend);
-      await chooseInChatMenu(tester, 'Review its work');
+      await tester.tap(find.text('Open review'));
       await letPageSettle(tester);
       await showReviewList(tester);
       await tester.tap(testRow);
@@ -326,7 +325,7 @@ void main() {
       );
       setReducedMotion(tester);
       await startWithReview(tester, backend);
-      await chooseInChatMenu(tester, 'Review its work');
+      await tester.tap(find.text('Open review'));
       await letPageSettle(tester);
       await showReviewList(tester);
       await tester.tap(testRow);
