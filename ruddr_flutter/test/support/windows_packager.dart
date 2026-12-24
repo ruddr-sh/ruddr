@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'programs.dart';
+
 /// `windows/package.sh` on this machine, in a checkout of its own, with
 /// stand-ins for what only Windows runs: git, at the commit
 /// 0123456789abcdef, dart, which numbers it 1300 and bakes its changelog's
@@ -89,7 +91,7 @@ class Packager {
     String? release,
     Map<String, String> store = const {},
   }) async {
-    final ran = await Process.run(
+    final ran = await runProgram(
       '$root/ruddr_flutter/windows/package.sh',
       ['$root/out', version],
       environment: {

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'programs.dart';
+
 // Linux's install.sh as the tests run it (S585): the script itself, with a
 // scratch home and a clean environment, on releases packed as release.sh
 // packs one, signed by a key of the test's own.
@@ -147,7 +149,7 @@ final class LinuxHome {
     bool desktop = false,
     String? from,
     String? dataHome,
-  }) => Process.run(
+  }) => runProgram(
     '/bin/sh',
     [
       ...['-c', r'exec 8>&1; script=$1; shift; /bin/sh -s -- "$@" < "$script"'],
@@ -159,7 +161,7 @@ final class LinuxHome {
 
   /// Runs the script the app holds as the app runs it, its files from [from],
   /// else this home's releases.
-  Future<ProcessResult> update({String? from}) => Process.run(
+  Future<ProcessResult> update({String? from}) => runProgram(
     '/bin/sh',
     ['$app/install.sh', '--update'],
     environment: environment(from: from),
@@ -230,7 +232,7 @@ String? textIn(String path) {
 }
 
 Future<ProcessResult> _ran(String executable, List<String> arguments) async {
-  final ran = await Process.run(executable, arguments);
+  final ran = await runProgram(executable, arguments);
   if (ran.exitCode != 0) {
     throw StateError('$executable $arguments: ${ran.stderr}');
   }

@@ -1,5 +1,4 @@
 @Tags(['server'])
-@Timeout(Duration(minutes: 3))
 library;
 
 import 'dart:ui' show Brightness, Size;

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../../ruddr_server/test/support/github_stand_in.dart';
+import 'programs.dart';
 
 /// Puts pull request [number] of [repository], as `harbor-dev/harbor`, on
 /// [github], GitHub's stand-in (S618), open, titled [title], by [author],
@@ -98,7 +99,7 @@ final class _Checkout {
   final String folder;
 
   Future<String> call(List<String> arguments) async {
-    final ran = await Process.run(
+    final ran = await runProgram(
       'git',
       ['-C', folder, ...arguments],
       environment: {

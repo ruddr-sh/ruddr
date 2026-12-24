@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import '../support/carried_build.dart';
+import '../support/programs.dart';
 import '../support/wsl.dart';
 
 // The server the Linux and Windows apps carry and set up (S282; platform.md,
@@ -41,7 +42,7 @@ Future<void> archive(
   await write('$from/ruddr/install.sh', installSh);
   await File('$from/ruddr/payload').writeAsBytes(payload);
   await File(path).parent.create(recursive: true);
-  final made = await Process.run('tar', ['-czf', path, '-C', from, 'ruddr']);
+  final made = await runProgram('tar', ['-czf', path, '-C', from, 'ruddr']);
   if (made.exitCode != 0) throw StateError('${made.stderr}');
 }
 

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'programs.dart';
+
 // The Linux app's build as it carries its server (S282): its CMakeLists'
 // install step, tool/carry_server.cmake, run by CMake as a Flutter build's
 // install runs it.
@@ -29,7 +31,7 @@ include("\${CMAKE_CURRENT_SOURCE_DIR}/../tool/carry_server.cmake")
     ['-S', '$app/linux', '-B', build, '-DCMAKE_BUILD_TYPE=$config'],
     ['--install', build],
   ]) {
-    final ran = await Process.run('cmake', arguments);
+    final ran = await runProgram('cmake', arguments);
     if (ran.exitCode != 0) {
       throw StateError(
         'cmake ${arguments.join(' ')}: ${ran.stdout}${ran.stderr}',

@@ -1,5 +1,4 @@
 @Tags(['server'])
-@Timeout(Duration(minutes: 3))
 library;
 
 import 'package:flutter_test/flutter_test.dart';
