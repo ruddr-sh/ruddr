@@ -106,7 +106,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
 
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           expect(
             (
@@ -134,7 +134,7 @@ void main() {
         "then its card shows GitHub on its head and tvaldez's comment on GitHub.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await openGitHubThread(tester);
 
@@ -207,7 +207,7 @@ void main() {
         'then Post review waits with your reply, and nothing goes to GitHub.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await askDraftWith(tester, 'Say it keeps nothing');
@@ -233,7 +233,7 @@ void main() {
         "then the thread's box holds And why here?.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           final takes = Completer<void>();
           backend.notedAfter = takes.future;
@@ -254,7 +254,7 @@ void main() {
         "then you're still in its thread, its card in its ring.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await openGitHubThread(tester);
           backend.tellReview(PullReview.beforeGitHub());
@@ -269,7 +269,7 @@ void main() {
       testWidgets("when Ask about it is clicked on tvaldez's comment, "
           "then the thread's box holds the comment, quoted.", (tester) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await openGitHubThread(tester);
         await restOn(
           tester,
@@ -295,7 +295,7 @@ void main() {
         'then its icons stand after its head\'s words, covering none of its author, when or on GitHub (L431).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await restOn(
@@ -353,7 +353,7 @@ void main() {
             'then the server takes your words as Draft comment in the thread, its note begun with them.',
             (tester) async {
               await startWithReview(tester, backend);
-              await openReviewExpanded(tester);
+              await openReviewOnFile(tester, 'picker.dart');
               await openGitHubThread(tester);
 
               await askDraftWith(tester, 'Say it keeps nothing');
@@ -370,7 +370,7 @@ void main() {
 
           testWidgets('then nothing goes to GitHub.', (tester) async {
             await startWithReview(tester, backend);
-            await openReviewExpanded(tester);
+            await openReviewOnFile(tester, 'picker.dart');
             await openGitHubThread(tester);
 
             await askDraftWith(tester, 'Say it keeps nothing');
@@ -382,7 +382,7 @@ void main() {
             "then the thread's box is empty, and your words stand under tvaldez's comment.",
             (tester) async {
               await startWithReview(tester, backend);
-              await openReviewExpanded(tester);
+              await openReviewOnFile(tester, 'picker.dart');
               await openGitHubThread(tester);
 
               await askDraftWith(tester, 'Say it keeps nothing');
@@ -440,7 +440,7 @@ void main() {
         "then its card says you asked for a draft, and shows the draft as your reply in your review, Pending, drafted by Design pages (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await openGitHubThread(tester);
 
@@ -476,7 +476,7 @@ void main() {
       ) async {
         await startWithReview(tester, backend);
 
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
 
         expect(
           (
@@ -492,7 +492,7 @@ void main() {
         "then the thread's box holds its words, on Comment (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
@@ -513,7 +513,7 @@ void main() {
         'then the server keeps them as your edit of the draft.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await editDraftTo(tester, 'A second pick keeps nothing.');
@@ -533,7 +533,7 @@ void main() {
         "then your reply reads as yours, from You, and the thread's box is empty (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await editDraftTo(tester, 'A second pick keeps nothing.');
@@ -556,7 +556,7 @@ void main() {
         'then the server takes your words as your reply on GitHub, and nothing for its agent (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
@@ -589,7 +589,7 @@ void main() {
         'then the server keeps them as your edit of the draft, and nothing goes to its agent.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
@@ -618,7 +618,7 @@ void main() {
         'then the server discards it, and the card shows no reply of yours (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await tester.tap(
@@ -644,7 +644,7 @@ void main() {
         'then the card says it is posted on GitHub, and shows no reply of yours.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           backend.postedInPageNote(
@@ -749,7 +749,7 @@ void main() {
         "then the server makes the answer the thread's draft, drafted by its agent.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           await restOn(
             tester,
@@ -790,7 +790,7 @@ void main() {
         "then the server resolves it here, GitHub's thread stays unresolved, and nothing goes to GitHub.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
@@ -818,7 +818,7 @@ void main() {
         (tester) async {
           backend.notedAfter = Completer<void>().future;
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
@@ -837,7 +837,7 @@ void main() {
         tester,
       ) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await openGitHubThread(tester);
         await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
@@ -1085,7 +1085,7 @@ void main() {
           'then your question stands open under its lines.', (tester) async {
         await startWithReview(tester, backend);
 
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
 
         expect(
           find.descendant(
@@ -1104,7 +1104,7 @@ void main() {
         "then the thread's box holds And why here?.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await tester.enterText(
             find.descendant(
@@ -1184,7 +1184,7 @@ void main() {
         'then the thread stands open in it, on lines 42 to 43 as they were, outdated.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await takeCodeToFoot(tester);
 
           await tester.tap(
@@ -1258,7 +1258,7 @@ void main() {
       testWidgets('when it is opened whole, '
           'then your comment on GitHub is drawn as You.', (tester) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
 
         await openGitHubThread(tester);
 
@@ -1284,7 +1284,7 @@ void main() {
         "then the server asks its agent for your comment in your note's thread, with your words.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openWhole(tester, inReviewCode(find.byType(NoteCard)));
 
           await tester.enterText(
@@ -1324,7 +1324,7 @@ void main() {
         thread: [ReviewPage.note, PullReview.lineDrafted],
       );
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
 
       await openWhole(tester, inReviewCode(find.byType(NoteCard)));
 

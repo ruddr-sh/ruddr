@@ -148,7 +148,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(tester, talkedOver());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-thread.light');
@@ -164,7 +164,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(tester, talkedOver());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-thread.dark');
@@ -195,7 +195,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(tester, outdatedOnGitHub());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openFromPile(tester);
 
       final size = await captureWindow(tester, 'review-github-outdated.light');
@@ -211,7 +211,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(tester, outdatedOnGitHub());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openFromPile(tester);
 
       final size = await captureWindow(tester, 'review-github-outdated.dark');
@@ -227,7 +227,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(tester, await onComment());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
       await writeInCard(tester, yourReply);
       // The card grows to its box's second line over a few frames.
@@ -248,7 +248,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(tester, await onComment());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
       await writeInCard(tester, yourReply);
       // The card grows to its box's second line over a few frames.
@@ -269,7 +269,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(tester, yourReplyPending());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-pending.light');
@@ -285,7 +285,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(tester, yourReplyPending());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-pending.dark');

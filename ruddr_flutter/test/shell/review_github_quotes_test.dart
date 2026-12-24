@@ -53,7 +53,7 @@ void main() {
         'then its card quotes lines 12 and 13 as the first commit wrote them.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await takeCodeToFoot(tester);
 
           await tester.tap(
@@ -136,7 +136,7 @@ void main() {
         ),
       );
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
 
       await openGitHubThread(tester);
 

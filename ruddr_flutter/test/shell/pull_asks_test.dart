@@ -25,6 +25,10 @@ import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
+import '../support/pull_review_fixtures.dart' show PullReview;
+import '../support/pull_reviews.dart' show conversation, inConversation;
+import '../support/reviews.dart' show codeLine, inReviewList;
+import 'review_beside_test.dart' show testLine, testRow;
 
 // A PR's row opens its review, yours alone until Ask an agent gives it to
 // one of the project's chats or a new reviewer, and you stay where you
@@ -88,6 +92,49 @@ void main() {
             'opened': [(_harbor, 5602)],
             'chat': null,
           },
+        );
+      },
+    );
+
+    testWidgets(
+      "when PR #5602's row is clicked, "
+      'then its review shows its Conversation, what the PR says first (github-prs/p3 A).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await openPullFromRow(tester, 5602);
+
+        expect(
+          inConversation(
+            find.textContaining(
+              PullReview.description.body!,
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      "when PR #5602's row is clicked, picker_test.dart is clicked in its review's list, its ‹ is clicked and the row is clicked again, "
+      'then its review shows picker_test.dart, where you left it.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await openPullFromRow(tester, 5602);
+        await tester.tap(testRow);
+        await settle(tester);
+        await tester.tap(findTip('Back to the PRs'));
+        await settle(tester);
+
+        await openPullFromRow(tester, 5602);
+
+        expect(
+          (
+            test: codeLine(testLine).evaluate().length,
+            conversation: conversation.evaluate().length,
+          ),
+          (test: 1, conversation: 0),
         );
       },
     );
@@ -169,6 +216,18 @@ void main() {
         await askFromRow(tester, 5602);
 
         expect(inAskSheet(find.text(_ask)), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, "
+      'then its box has no line on what to do with your notes, as none goes with the ask.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await askFromRow(tester, 5602);
+
+        expect(inAskSheet(find.text(notesGoLine)), findsNothing);
       },
     );
 
@@ -369,6 +428,50 @@ void main() {
       },
     );
 
+    testWidgets("when Ask an agent on PR #5602's row is clicked, "
+        "then one line parts New reviewer from harbor's chats.", (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend);
+
+      await askFromRow(tester, 5602);
+
+      expect(sheetLinesUnder(tester, 'New reviewer'), 1);
+    });
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked and New reviewer is clicked, "
+      'then no line stands under Start reviewer (github-prs/p5 n35).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+
+        await clickInSheet(tester, 'New reviewer');
+
+        expect(sheetLinesUnder(tester, 'Start reviewer'), 0);
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and clicked again, "
+      "then the line comes back with harbor's chats.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New reviewer');
+
+        await clickInSheet(tester, 'New reviewer');
+
+        expect(
+          {
+            'lines': sheetLinesUnder(tester, 'New reviewer'),
+            'rows': sheetRows(tester, _rows),
+          },
+          {'lines': 1, 'rows': _rows},
+        );
+      },
+    );
+
     testWidgets(
       "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and its ⌃ is clicked, "
       "then its card folds, and harbor's chats come back (A392).",
@@ -553,6 +656,30 @@ void main() {
         },
       );
 
+      testWidgets("when Ask an agent on PR #5602's row is clicked, "
+          'then the line on what to do with your notes reads whole.', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        await askFromRow(tester, 5602);
+
+        expect(readsWhole(tester, notesGoLine), isTrue);
+      });
+
+      testWidgets(
+        "when PR #5602's row is clicked and Ask an agent in its review's head is clicked, "
+        'then the line on what to do with your notes reads whole.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          await openPullFromRow(tester, 5602);
+
+          await askFromReview(tester);
+
+          expect(readsWhole(tester, notesGoLine), isTrue);
+        },
+      );
+
       testWidgets(
         "when Ask an agent on PR #5602's row is clicked and Docs pass is clicked, "
         'then Docs pass is sent the ask, the PR, your note and the line on what to do with it (A392).',
@@ -636,23 +763,27 @@ void main() {
       });
 
       testWidgets(
-        "when PR #5602's row is clicked, "
+        "when PR #5602's row is clicked and picker.dart is clicked in its review's list, "
         "then your note's screenshot shows under its words in the review, read from the review's page.",
         (tester) async {
           await startOnHarbor(tester, backend);
 
           await openPullFromRow(tester, 5602);
+          await tester.tap(inReviewList(find.text('picker.dart')));
+          await settle(tester);
 
           expect(imageOf(screenshot, within: pullReview), findsOneWidget);
         },
       );
 
       testWidgets(
-        "when PR #5602's row is clicked, then Ask an agent in its head, then Docs pass, "
+        "when PR #5602's row is clicked, then picker.dart in its review's list, then Ask an agent in its head, then Docs pass, "
         "then your note's screenshot still shows under its words, Docs pass holding the review (A392).",
         (tester) async {
           await startOnHarbor(tester, backend);
           await openPullFromRow(tester, 5602);
+          await tester.tap(inReviewList(find.text('picker.dart')));
+          await settle(tester);
 
           await askFromReview(tester);
           await clickInSheet(tester, 'Docs pass');

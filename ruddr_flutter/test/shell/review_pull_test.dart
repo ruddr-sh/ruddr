@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy, YourReviewCard;
@@ -80,6 +80,28 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      "when its card's Open review is clicked in Design pages' chat, "
+      'then it opens beside the chat on its Conversation, what the PR says first (github-prs/p3 A).',
+      (tester) async {
+        await startWithReview(tester, backend);
+
+        await tester.tap(find.text('Open review'));
+        await letPageSettle(tester);
+        await letPageSettle(tester);
+
+        expect(
+          inConversation(
+            find.textContaining(
+              PullReview.description.body!,
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'when Conversation is clicked in its list, '
@@ -443,7 +465,10 @@ void main() {
 
       expect(
         tester.getSemantics(
-          inReview(find.bySemanticsLabel(PostReviewSheet.title)),
+          find.descendant(
+            of: inReview(find.byType(PageBar)),
+            matching: find.bySemanticsLabel(PostReviewSheet.title),
+          ),
         ),
         isSemantics(
           label: PostReviewSheet.title,
