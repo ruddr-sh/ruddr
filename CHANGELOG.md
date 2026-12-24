@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-33
+<!-- at 022a550c -->
+
+- fix: A chat at rest reads as resting, and its next unit comes, on a computer whose clock steps back. <!-- 20261224031705-S674.md -->
+- fix: Waits for you to answer your own Ubuntu's questions, however long you take, where Ruddr set itself up in it after 3 minutes. <!-- on windows --> <!-- 20261224165612-A506.md -->
+- perf: After a restart, the chat you have open and your clicks answer sooner. <!-- 20261224173539-S715.md -->
+
 ## 1.1.0-32
 <!-- at bfc16d31 -->
 
