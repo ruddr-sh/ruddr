@@ -11,4 +11,6 @@ bubblewrap
 xdg-dbus-proxy
 dbus
 xvfb
+xdotool
+openssl
 procps

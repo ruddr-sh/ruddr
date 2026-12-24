@@ -1,7 +1,10 @@
 # The setup each job of ci.yml shares (S399; docs/probes/s366-clean-runner.md
 # §1): Flutter 3.44.4, with Dart 3.12.2, as the lands run (.github/actions/dart
 # names that Dart by itself, so the two move together), its SDK and the
-# pub cache and the server's hook downloads kept between runs; what the
+# server's hook downloads kept between runs; every package, as main keeps
+# them (.github/workflows/after.yml), of which a run keeps no copy of its own
+# while it finds one there (A468): a copy each, 50 to 120 MB, took GitHub's
+# cache past its 10 GB, where what was read longest ago goes; what the
 # job's tests take from a machine that the runner lacks
 # (tool/ci/runner.sh); and the packages they read (tool/ci/fetch.sh),
 # named for the job's later steps in RUDDR_FETCHED, so tool/ci/app.sh
@@ -18,14 +21,34 @@ inputs:
   packages:
     description: The package folders tool/ci/fetch.sh fetches the packages of, apart by spaces.
     default: ''
+outputs:
+  packages-key:
+    description: The key main keeps every package under, by the locks.
+    value: ${{ steps.kept.outputs.cache-primary-key }}
+  packages-hit:
+    description: Whether main keeps them under that key already, 'true' when so.
+    value: ${{ steps.kept.outputs.cache-hit }}
 runs:
   using: composite
   steps:
     - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      id: flutter
       with:
         flutter-version: 3.44.4
         channel: stable
         cache: true
+        # It would keep each run's packages apart: the next step takes
+        # main's.
+        pub-cache: 'false'
+    # With the locks changed since, the newest main keeps, of which
+    # tool/ci/fetch.sh lacks only what changed.
+    - name: The packages main keeps
+      id: kept
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
+        key: packages-${{ runner.os }}-${{ hashFiles('ruddr_flutter/pubspec.lock', 'ruddr_server/pubspec.lock', 'tool/pubspec.lock') }}
+        restore-keys: packages-${{ runner.os }}-
     # What the server's build hooks download, sqlite3's library, as
     # tool/ci/fetch.sh runs them: a download each job makes is one that
     # can come broken (L523).
@@ -49,3 +72,11 @@ runs:
       run: |
         tool/ci/fetch.sh $PACKAGES
         echo "RUDDR_FETCHED=$PACKAGES" >> "$GITHUB_ENV"
+    # As on Windows and the Mac, whose packages main's own job keeps none
+    # of. They're this job's alone, so never under main's key.
+    - name: Kept for the next run, where it found none
+      if: inputs.packages != '' && steps.kept.outputs.cache-matched-key == ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
+        key: ${{ steps.kept.outputs.cache-primary-key }}-some

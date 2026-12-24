@@ -1,0 +1,16 @@
+WebKit draws pages with no sandbox inside a Flatpak, a Snap or a container
+that refuses one, and takes a program for a Snap by variables that a Snap's
+terminal, as VS Code's, hands on. Ruddr is none of those, tries the sandbox
+before it starts WebKit, and never draws a page without it.
+
+--- a/Source/WTF/wtf/glib/Sandbox.cpp
++++ b/Source/WTF/wtf/glib/Sandbox.cpp
+@@ -83,7 +83,7 @@
+ bool shouldUseBubblewrap()
+ {
+ #if ENABLE(BUBBLEWRAP_SANDBOX)
+-    return !isInsideFlatpak() && !isInsideSnap() && !isInsideUnsupportedContainer();
++    return true;
+ #else
+     return false;
+ #endif

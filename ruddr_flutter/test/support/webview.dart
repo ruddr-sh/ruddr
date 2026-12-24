@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart';
 import 'package:flutter_inappwebview_ios/flutter_inappwebview_ios.dart';
+import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
 import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
     show UserScriptInjectionTime;
@@ -67,9 +68,16 @@ class WebViewChannels {
     'com.pichillilorenzo/flutter_inappwebview_$id',
   );
 
+  /// Sets the plugin's platform.
+  void register() => WindowsInAppWebViewPlatform.registerWith();
+
+  /// What the plugin hands the app of a call the page made, with
+  /// [arguments], in JSON.
+  Map<String, Object?> handed(String arguments) => {'args': arguments};
+
   /// Answers the channels: still as the view goes, after the test.
   void answer(WidgetTester tester) {
-    WindowsInAppWebViewPlatform.registerWith();
+    register();
     final messenger = tester.binding.defaultBinaryMessenger;
     Future<String?> inPage(MethodCall call) async {
       scripts.add(call);
@@ -161,7 +169,7 @@ class WebViewChannels {
           const StandardMethodCodec().encodeMethodCall(
             MethodCall('onCallJsHandler', {
               'handlerName': name,
-              'args': jsonEncode([argument]),
+              ...handed(jsonEncode([argument])),
             }),
           ),
           null,
@@ -197,6 +205,26 @@ class WebViewChannels {
           ))
         jsonDecode((call.arguments as Map)['arguments'] as String)
             as Map<String, dynamic>,
+  ];
+}
+
+/// [WebViewChannels] as the plugin's Linux part speaks on them (A485;
+/// third_party/flutter_inappwebview_linux), with WebKit started.
+class WebKitChannels extends WebViewChannels {
+  WebKitChannels({super.page}) : super(wheelLines: 3);
+
+  @override
+  void register() => LinuxInAppWebViewPlatform.registerWith();
+
+  @override
+  Map<String, Object?> handed(String arguments) => {
+    'data': {'args': arguments},
+  };
+
+  /// What each view last was, in sight or hidden, as it was told.
+  List<Object?> get visible => [
+    for (final call in scripts)
+      if (call.method == 'setVisible') call.arguments,
   ];
 }
 
@@ -875,13 +903,13 @@ Map<String, Object?> _requestOf(Uri url, bool? mainFrame) => {
 };
 
 /// The plugin's message that a load of [url] couldn't reach it, for the
-/// reason [type], the platform's own number for it, in the view's main
+/// reason [type], the platform's own number or name for it, in the view's main
 /// frame, or, not [mainFrame], for a picture or a script inside its page,
 /// or with no frame said, null, as a Mac says none; as a platform's web
 /// view tells it.
 MethodCall unreachedCall(
   Uri url,
-  int type, {
+  Object type, {
   bool? mainFrame = true,
   String description = '',
 }) => MethodCall('onReceivedError', {

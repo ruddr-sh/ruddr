@@ -579,7 +579,7 @@ void main() {
 
       testWidgets(
         'when Try a demo is clicked, then Leave, '
-        'then it asks you to sign in to Codex again, Try a demo beside Sign in.',
+        'then it asks you to sign in to Codex again, Try a demo after Sign in and Another agent.',
         (tester) async {
           await startFirstRoots(tester, backend);
           await answerWith(tester, backend, codexSignedOut());
@@ -604,7 +604,7 @@ void main() {
 
       testWidgets(
         'when Try a demo is clicked, then Leave, '
-        'then it asks you to sign in to Grok Build again, Try a demo under its two kinds of account.',
+        'then it asks you to sign in to Grok Build again, Another agent and Try a demo under its two kinds of account.',
         (tester) async {
           await startFirstRoots(tester, backend);
           await answerWith(tester, backend, grokSignedOut());
@@ -619,6 +619,7 @@ void main() {
                 'never sees your password.',
             'Cursor account',
             'Grok account',
+            'Another agent',
             tryDemoWords,
           ]);
         },

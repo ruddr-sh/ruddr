@@ -53,6 +53,7 @@ import 'page_pane.dart'
         PageHeadMode,
         PageHeadTitle;
 import 'page_web.dart';
+import 'pages_elsewhere.dart';
 import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
 import 'search_engine.dart';
 import 'side_panel.dart';
@@ -189,7 +190,8 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                             child: switch (life) {
                               final life? => LiveSiteView(
                                 life: life,
-                                chat: page?.chat,
+                                url: page!.url,
+                                chat: page.chat,
                               ),
                               null => const SizedBox.expand(),
                             },
@@ -230,11 +232,19 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
 /// site's and a Glance's alike. Where the pointer goes up over it, its life
 /// keeps ([SiteLife.pointerUp]). Its view goes while its panel is kept out
 /// of sight, for the chat's preview to show, and comes back with it, the
-/// rest standing as it was ([PageAway]; A283).
+/// rest standing as it was ([PageAway]; A283). On a Linux that has the app
+/// draw none, [url] opened in your browser, and its place says so
+/// ([PagesElsewhere]; A485).
 class LiveSiteView extends ConsumerWidget {
-  const LiveSiteView({super.key, required this.life, required this.chat});
+  const LiveSiteView({
+    super.key,
+    required this.life,
+    required this.url,
+    required this.chat,
+  });
 
   final SiteLife life;
+  final Uri url;
   final ChatId? chat;
 
   @override
@@ -266,6 +276,19 @@ class LiveSiteView extends ConsumerWidget {
                   ),
                 ),
               ),
+            Positioned.fill(
+              child: PagesElsewhere(
+                open: () => openElsewhere(ref.read, () => url),
+                ground: Palette.of(context).page,
+                chat: ref.watch(
+                  chatsProvider.select(
+                    (chats) => chats.value
+                        ?.where((each) => each.id == chat)
+                        .firstOrNull,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -875,7 +898,15 @@ class LiveHead extends HookConsumerWidget {
                     page: page,
                     owner: owner,
                     expanded: expanded,
-                    onShow: site == null ? null : panel.showPage,
+                    onShow: site == null
+                        ? null
+                        : () {
+                            panel.showPage();
+                            openPageElsewhere(
+                              ProviderScope.containerOf(context, listen: false),
+                              page,
+                            );
+                          },
                     onClose: opened
                         ? () {
                             final shown =
@@ -1566,11 +1597,15 @@ class SiteIcon extends StatelessWidget {
 }
 
 /// Shows [site], one of its chat's, on screen in the panel, as a click on
-/// its tab does: beside the page of Ruddr's, which stays at the head's
-/// left (live.md, *Round 2: the head beside the page*).
+/// its tab or on its row in the chat's Pages does: beside the page of
+/// Ruddr's, which stays at the head's left (live.md, *Round 2: the head
+/// beside the page*). On a Linux that has the app draw none, one that wasn't
+/// on screen already opens in your browser too ([openElsewhere]; A485).
 void showSite(WidgetRef ref, LivePage site) {
+  final stood = ref.read(livePagesProvider).onScreen == site.id;
   ref.read(livePagesProvider.notifier).show(site.id);
   ref.read(sidePanelProvider.notifier).openWeb(site.url, from: site.chat);
+  if (!stood) openElsewhere(ref.read, () => site.url);
 }
 
 /// A chat's sites in the panel's head (live.md, *Round 2: the head beside
