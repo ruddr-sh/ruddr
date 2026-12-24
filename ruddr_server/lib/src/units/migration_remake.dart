@@ -6,6 +6,7 @@ import 'package:yaml/yaml.dart';
 import '../generated/protocol.dart' show ReviewLineKind;
 import '../projects/ruddr_folder.dart';
 import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
+import '../serial.dart';
 
 /// How an apply takes a patch whose one conflict is its Serverpod server
 /// package's migration registry (S496), as a sibling's land, a migration
@@ -183,7 +184,7 @@ final class MigrationRemakes {
   /// none.
   Future<String?> Function(String registry, String version)? replaced;
 
-  final _last = <String, Future<void>>{};
+  final _makes = KeyedSerial<String>('migrations');
 
   /// The folder [repository]'s migrations are made again in: its main
   /// repository, as its caller found it. With [checks], the one a scratch
@@ -321,13 +322,8 @@ final class MigrationRemakeFolder {
   }
 
   /// [run], once the makes before it in this folder ended.
-  Future<T> locked<T>(Future<T> Function() run) {
-    final done = (_remakes._last[path] ?? Future<void>.value()).then(
-      (_) => run(),
-    );
-    _remakes._last[path] = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  }
+  Future<T> locked<T>(Future<T> Function() run) =>
+      _remakes._makes.run(path, run);
 
   /// Fetches the packages of server package [package] in the tree, from
   /// the machine's cache alone; null once fetched, else why not.

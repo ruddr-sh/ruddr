@@ -9,6 +9,7 @@ import 'package:ruddr_client/page_kit.dart';
 
 import '../generated/protocol.dart' show PageFilePart;
 import '../machine/system_reader.dart';
+import '../serial.dart';
 import 'headless_chromium.dart';
 import 'page_shot.dart';
 
@@ -83,8 +84,8 @@ final class PagePictures {
   /// The version folders that couldn't be pictured.
   final _failed = <String>{};
 
-  /// The latest picture taken or waiting: each waits for the one before.
-  Future<void> _last = Future.value();
+  /// The pictures, taken one at a time.
+  final _turns = Serial('page pictures');
 
   /// The profiles left under [home] by servers that ended mid-picture,
   /// removed before the first picture ([HeadlessChromium.sweep]).
@@ -133,7 +134,7 @@ final class PagePictures {
     required ShotSize size,
     String? on,
   }) {
-    final shot = _last.then((_) async {
+    return _turns.run(() async {
       final program = chromium;
       if (program == null) {
         throw const ShotFault('no Chromium on this machine, to draw it in');
@@ -167,14 +168,12 @@ final class PagePictures {
         await server.close(force: true);
       }
     });
-    _last = shot.then((_) {}, onError: (Object _) {});
-    return shot;
   }
 
   /// Takes no picture from now on, and waits for the one being taken.
   Future<void> close() async {
     _closed = true;
-    await _last;
+    await _turns.idle;
   }
 
   Future<void> _taken(String folder, String page, {String? root}) {
@@ -182,7 +181,7 @@ final class PagePictures {
       return Future.value();
     }
     if (_taking[folder] case final taking?) return taking;
-    final taking = _last.then((_) async {
+    return _taking[folder] = _turns.run(() async {
       try {
         if (!_has(folder) && !_closed) {
           await _picture(folder, page, root);
@@ -191,8 +190,6 @@ final class PagePictures {
         _taking.removeWhere((taken, _) => taken == folder);
       }
     });
-    _last = taking;
-    return _taking[folder] = taking;
   }
 
   bool _has(String folder) =>

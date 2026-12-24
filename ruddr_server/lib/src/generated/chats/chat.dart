@@ -66,6 +66,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.followsTab,
     this.followsKept,
     this.freshName,
+    this.sendId,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -115,6 +116,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? followsTab,
     bool? followsKept,
     String? freshName,
+    String? sendId,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -207,6 +209,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['followsKept']),
       freshName: jsonSerialization['freshName'] as String?,
+      sendId: jsonSerialization['sendId'] as String?,
     );
   }
 
@@ -461,6 +464,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// yours, or no title. Last, as a migration adds its column.
   String? freshName;
 
+  /// The id the app sent its launch with (S629; ChatListRow.sendId), for
+  /// good: a launch of that id sent again starts no other. Null for one
+  /// launched with none. Last, as a migration adds its column.
+  String? sendId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -515,6 +523,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? followsTab,
     bool? followsKept,
     String? freshName,
+    String? sendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -568,6 +577,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (followsTab != null) 'followsTab': followsTab,
       if (followsKept != null) 'followsKept': followsKept,
       if (freshName != null) 'freshName': freshName,
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -682,6 +692,7 @@ class _ChatImpl extends Chat {
     String? followsTab,
     bool? followsKept,
     String? freshName,
+    String? sendId,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -727,6 +738,7 @@ class _ChatImpl extends Chat {
          followsTab: followsTab,
          followsKept: followsKept,
          freshName: freshName,
+         sendId: sendId,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -781,6 +793,7 @@ class _ChatImpl extends Chat {
     Object? followsTab = _Undefined,
     Object? followsKept = _Undefined,
     Object? freshName = _Undefined,
+    Object? sendId = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -857,6 +870,7 @@ class _ChatImpl extends Chat {
       followsTab: followsTab is String? ? followsTab : this.followsTab,
       followsKept: followsKept is bool? ? followsKept : this.followsKept,
       freshName: freshName is String? ? freshName : this.freshName,
+      sendId: sendId is String? ? sendId : this.sendId,
     );
   }
 }
@@ -1096,6 +1110,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.freshName,
     value,
   );
+
+  _is.ColumnValue<String, String> sendId(String? value) => _is.ColumnValue(
+    table.sendId,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1275,6 +1294,10 @@ class ChatTable extends _is.Table<int?> {
     );
     freshName = _is.ColumnString(
       'freshName',
+      this,
+    );
+    sendId = _is.ColumnString(
+      'sendId',
       this,
     );
   }
@@ -1525,6 +1548,11 @@ class ChatTable extends _is.Table<int?> {
   /// yours, or no title. Last, as a migration adds its column.
   late final _is.ColumnString freshName;
 
+  /// The id the app sent its launch with (S629; ChatListRow.sendId), for
+  /// good: a launch of that id sent again starts no other. Null for one
+  /// launched with none. Last, as a migration adds its column.
+  late final _is.ColumnString sendId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1571,6 +1599,7 @@ class ChatTable extends _is.Table<int?> {
     followsTab,
     followsKept,
     freshName,
+    sendId,
   ];
 }
 

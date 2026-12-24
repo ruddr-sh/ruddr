@@ -120,7 +120,7 @@ final class _After {
   static const key = #ruddr.afterReply;
 
   /// What the calls handed on, one after another, in the order they came.
-  static final _queue = Serial();
+  static final _queue = Serial('after replies');
 
   final void Function(String message) _log;
   final jobs = <FutureOr<void> Function()>[];

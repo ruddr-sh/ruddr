@@ -2736,6 +2736,7 @@ final class ChatList {
         atWork: agents.atWorkOf(chat.id!),
         turnOpen: agents.turnOpenOf(chat.id!),
         turnSince: agents.turnSinceOf(chat.id!),
+        sendId: chat.sendId,
       ),
     );
   }

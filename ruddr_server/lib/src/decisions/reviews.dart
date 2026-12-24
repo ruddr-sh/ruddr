@@ -73,7 +73,7 @@ final class ReviewService {
   final _askedBy = <int, Set<int>>{};
 
   /// Each review's work, one at a time, by its page's id.
-  final _queues = KeyedSerial<int>();
+  final _queues = KeyedSerial<int>('reviews');
 
   /// Each review's events, as [get] streams them.
   final _views = StreamController<({int pageId, ReviewEvent event})>.broadcast(
@@ -92,7 +92,7 @@ final class ReviewService {
   final _stateQueued = <int>{};
 
   /// Each clone's git work, one at a time, by its folder.
-  final _clones = KeyedSerial<String>();
+  final _clones = KeyedSerial<String>('clones');
 
   /// Where each note written on an older commit stands now, its lines
   /// carried to its folder's head or base, or outdated (S284), by its
@@ -126,7 +126,7 @@ final class ReviewService {
   /// Each review's reads of its notes, one after another, by its page's
   /// id ([_readNotes]): a read its key dropped stops its git there, so it
   /// holds the next back no more (S229).
-  final _notesRead = KeyedSerial<int>();
+  final _notesRead = KeyedSerial<int>('review notes');
 
   /// The language servers the reviews ask, Files' too (S161).
   LanguageServers get _servers => _decisions.servers;
@@ -234,7 +234,7 @@ final class ReviewService {
 
   /// Each review's base folder's work, one at a time, by its page's id
   /// ([_baseFolder]).
-  final _bases = KeyedSerial<int>();
+  final _bases = KeyedSerial<int>('review bases');
 
   /// The reads under way in each base folder, by its path ([_baseFolder]):
   /// one no longer its review's base goes once its last read ends.

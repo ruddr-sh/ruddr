@@ -69,7 +69,7 @@ final class AnywhereRecord {
 
   /// Its keys' tells, each read as its turn comes, one after another, so
   /// the last asked stands.
-  final _keys = Serial();
+  final _keys = Serial('anywhere keys');
   final _following = <StreamSubscription<Object?>>[];
 
   /// What ruddr.sh didn't take when it was last told, and is told again.

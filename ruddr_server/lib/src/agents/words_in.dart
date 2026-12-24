@@ -70,7 +70,7 @@ final class WordsIn {
 
   /// What goes into each agent, by its terminal, its words and their Enter
   /// one piece.
-  final _into = KeyedSerial<String>();
+  final _into = KeyedSerial<String>('words typed in');
 
   /// The agents whose words wait in their box.
   final _waiting = <String>{};

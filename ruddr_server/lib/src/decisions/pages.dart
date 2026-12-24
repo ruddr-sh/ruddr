@@ -3737,13 +3737,14 @@ final class PageService {
 
   /// The `<title>` of version [number] in [folder], as held ([_titles]),
   /// else read from [file], the page the app opens of it, and held from
-  /// here. A page that can't be read, as one that isn't UTF-8, costs its
-  /// title alone: null, logged.
+  /// here. A page that can't be read costs its title alone: null, logged,
+  /// and not held, so that one that couldn't be for a moment has it at the
+  /// next look.
   Future<String?> _titleHeld(String folder, int number, String file) async {
     if (_titles[folder] case final held? when held.number == number) {
       return held.title;
     }
-    String? title;
+    final String? title;
     try {
       title = _titleOf(
         await File('$_directory/$folder/v$number/files/$file').readAsString(),
@@ -3752,6 +3753,7 @@ final class PageService {
       _decisions._log(
         '$folder: the title of v$number can\'t be read: ${error.message}',
       );
+      return null;
     }
     _titles[folder] = (number: number, title: title);
     return title;

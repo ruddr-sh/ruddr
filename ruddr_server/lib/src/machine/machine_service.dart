@@ -215,7 +215,7 @@ final class MachineService implements SubscriptionRooms {
   /// The name you gave it; null for none.
   String? _named;
 
-  final _renames = Serial();
+  final _renames = Serial('machine name');
 
   /// What a phone calls this PC (S448): the name you gave it, else its
   /// [host]'s.

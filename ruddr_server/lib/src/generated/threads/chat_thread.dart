@@ -50,6 +50,8 @@ abstract class ChatThread
     this.lastLine,
     this.waitsOnYou,
     this.unread,
+    this.sendId,
+    this.resolveSendId,
   }) : replies = replies ?? 0,
        lastByAgent = lastByAgent ?? false,
        yoursIn = yoursIn ?? false;
@@ -78,6 +80,8 @@ abstract class ChatThread
     int? lastLine,
     bool? waitsOnYou,
     bool? unread,
+    String? sendId,
+    String? resolveSendId,
   }) = _ChatThreadImpl;
 
   factory ChatThread.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -133,6 +137,8 @@ abstract class ChatThread
       unread: jsonSerialization['unread'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['unread']),
+      sendId: jsonSerialization['sendId'] as String?,
+      resolveSendId: jsonSerialization['resolveSendId'] as String?,
     );
   }
 
@@ -226,6 +232,19 @@ abstract class ChatThread
   /// from the row each time it is sent, never kept.
   bool? unread;
 
+  /// The id the app sent your start of it with (S629; threads.start):
+  /// a start of that id sent again starts no other, and the app knows by
+  /// it the thread it already shows. Null for one its agent started, one
+  /// started with no id, and one from before it. Last, as a migration
+  /// adds its column.
+  String? sendId;
+
+  /// The id the app sent your latest Resolve of it with (S629;
+  /// threads.resolve), through its opening again: a Resolve of that id
+  /// sent again changes nothing. Null for none sent with one. Last, as a
+  /// migration adds its column.
+  String? resolveSendId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -256,6 +275,8 @@ abstract class ChatThread
     int? lastLine,
     bool? waitsOnYou,
     bool? unread,
+    String? sendId,
+    String? resolveSendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -284,6 +305,8 @@ abstract class ChatThread
       if (lastLine != null) 'lastLine': lastLine,
       if (waitsOnYou != null) 'waitsOnYou': waitsOnYou,
       if (unread != null) 'unread': unread,
+      if (sendId != null) 'sendId': sendId,
+      if (resolveSendId != null) 'resolveSendId': resolveSendId,
     };
   }
 
@@ -314,6 +337,8 @@ abstract class ChatThread
       if (lastLine != null) 'lastLine': lastLine,
       if (waitsOnYou != null) 'waitsOnYou': waitsOnYou,
       if (unread != null) 'unread': unread,
+      if (sendId != null) 'sendId': sendId,
+      if (resolveSendId != null) 'resolveSendId': resolveSendId,
     };
   }
 
@@ -377,6 +402,8 @@ class _ChatThreadImpl extends ChatThread {
     int? lastLine,
     bool? waitsOnYou,
     bool? unread,
+    String? sendId,
+    String? resolveSendId,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -401,6 +428,8 @@ class _ChatThreadImpl extends ChatThread {
          lastLine: lastLine,
          waitsOnYou: waitsOnYou,
          unread: unread,
+         sendId: sendId,
+         resolveSendId: resolveSendId,
        );
 
   /// Returns a shallow copy of this [ChatThread]
@@ -431,6 +460,8 @@ class _ChatThreadImpl extends ChatThread {
     Object? lastLine = _Undefined,
     Object? waitsOnYou = _Undefined,
     Object? unread = _Undefined,
+    Object? sendId = _Undefined,
+    Object? resolveSendId = _Undefined,
   }) {
     return ChatThread(
       id: id is int? ? id : this.id,
@@ -460,6 +491,10 @@ class _ChatThreadImpl extends ChatThread {
       lastLine: lastLine is int? ? lastLine : this.lastLine,
       waitsOnYou: waitsOnYou is bool? ? waitsOnYou : this.waitsOnYou,
       unread: unread is bool? ? unread : this.unread,
+      sendId: sendId is String? ? sendId : this.sendId,
+      resolveSendId: resolveSendId is String?
+          ? resolveSendId
+          : this.resolveSendId,
     );
   }
 }
@@ -567,6 +602,17 @@ class ChatThreadUpdateTable extends _is.UpdateTable<ChatThreadTable> {
     table.lastLine,
     value,
   );
+
+  _is.ColumnValue<String, String> sendId(String? value) => _is.ColumnValue(
+    table.sendId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> resolveSendId(String? value) =>
+      _is.ColumnValue(
+        table.resolveSendId,
+        value,
+      );
 }
 
 class ChatThreadTable extends _is.Table<int?> {
@@ -651,6 +697,14 @@ class ChatThreadTable extends _is.Table<int?> {
       'lastLine',
       this,
     );
+    sendId = _is.ColumnString(
+      'sendId',
+      this,
+    );
+    resolveSendId = _is.ColumnString(
+      'resolveSendId',
+      this,
+    );
   }
 
   late final ChatThreadUpdateTable updateTable;
@@ -719,6 +773,19 @@ class ChatThreadTable extends _is.Table<int?> {
 
   late final _is.ColumnInt lastLine;
 
+  /// The id the app sent your start of it with (S629; threads.start):
+  /// a start of that id sent again starts no other, and the app knows by
+  /// it the thread it already shows. Null for one its agent started, one
+  /// started with no id, and one from before it. Last, as a migration
+  /// adds its column.
+  late final _is.ColumnString sendId;
+
+  /// The id the app sent your latest Resolve of it with (S629;
+  /// threads.resolve), through its opening again: a Resolve of that id
+  /// sent again changes nothing. Null for none sent with one. Last, as a
+  /// migration adds its column.
+  late final _is.ColumnString resolveSendId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -741,6 +808,8 @@ class ChatThreadTable extends _is.Table<int?> {
     path,
     firstLine,
     lastLine,
+    sendId,
+    resolveSendId,
   ];
 }
 

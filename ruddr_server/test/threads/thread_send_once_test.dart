@@ -153,6 +153,64 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given your thread "Release notes" in an idle Claude chat, and hc holding what it types there,',
+        () {
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late ChatThread thread;
+          late Completer<void> types;
+
+          setUpAll(() async {
+            world = await ThreadWorld.start(builder);
+            chat = await world.claudeChat();
+            thread = await world.threads.begin(
+              chat.chatId,
+              'Shall the notes list the fixes?',
+              topic: 'Release notes',
+            );
+            types = Completer();
+            addTearDown(() {
+              if (!types.isCompleted) types.complete();
+            });
+            world.chats.terminals.answeringSend = (_, _) => types.future;
+          });
+
+          test(
+            'when you write "First", then "Second" with the id app-3, sent twice at once, then "Third", '
+            'then the thread holds all three, each once, while hc still types.',
+            () async {
+              final written = [
+                world.threads.write(thread.id!, 'First'),
+                world.threads.write(thread.id!, 'Second', sendId: 'app-3'),
+                world.threads.write(thread.id!, 'Second', sendId: 'app-3'),
+                world.threads.write(thread.id!, 'Third'),
+              ];
+              await until(
+                () => world.threadOf(chat, 1).replies >= 3,
+                what: 'the third in the thread',
+                within: const Duration(seconds: 30),
+              );
+              final replies = world.threadOf(chat, 1).replies;
+              types.complete();
+              await Future.wait(written);
+
+              expect(
+                [replies, world.typedInto(chat).skip(1)],
+                [
+                  3,
+                  [
+                    '[thread t1 · Release notes] First',
+                    '[thread t1 · Release notes] Second',
+                    '[thread t1 · Release notes] Third',
+                  ],
+                ],
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

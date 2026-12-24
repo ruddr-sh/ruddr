@@ -1394,12 +1394,17 @@ final class Archive extends AgentMove {
 /// Brought in again (§8.5), its first launch's answer lost and its wait
 /// for a terminal over: that launch, of the same attempt, runs again,
 /// waiting for hc's answer as it did (S168, today's replay of a stuck
-/// chat).
+/// chat). So does a new chat's, its launch [sent] again by its id (S629),
+/// where hc's answer was lost so, or a restart found hc never took it.
 final class Rerun extends AgentMove {
-  const Rerun();
+  const Rerun({this.sent = false});
+
+  /// Whether its launch was sent again, else its session brought in again.
+  final bool sent;
 
   @override
-  Cause get cause => const Cause(Asker.you, 'brought in again');
+  Cause get cause =>
+      Cause(Asker.you, sent ? 'its launch sent again' : 'brought in again');
 
   @override
   String get name => 'rerun';

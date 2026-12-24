@@ -874,7 +874,10 @@ final class FilesService {
   /// anchored at the worktree, the file and those lines
   /// ([ThreadService.begin]), with your [images] as any message of yours
   /// takes them. Lines past the file's end are cut there.
-  /// Returns the thread.
+  /// Returns the thread. With your [sendId], the app's id for it, it starts
+  /// once (S629; [ThreadService.begin]): one sent before returns the thread
+  /// it started, whatever its file holds by now, and only words that never
+  /// went in go again, on its lines as they are.
   ///
   /// Throws [AgentException]: as [file] does; `invalid` for lines that
   /// aren't the file's, a file of no text, or no chat to answer: none
@@ -891,7 +894,52 @@ final class FilesService {
     int? chatId,
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
+    await threads.ready;
+    final started = threads.startedAs(sendId);
+    ThreadPlace Function() place;
+    try {
+      final read = await _linesOf(projectId, worktree, path, first, last);
+      place = () => read;
+    } on AgentException catch (error) {
+      // One sent before may have gone in, whatever its file holds by now.
+      if (started == null) rethrow;
+      place = () => throw error;
+    }
+    final answers =
+        started?.chatId ??
+        chatId ??
+        (await worktrees(
+          projectId,
+        )).where((each) => each.path == place().folder).firstOrNull?.answers;
+    if (answers == null) {
+      throw _invalid(
+        'no chat wrote in ${place().folder}: name the chat that answers your '
+        'note',
+      );
+    }
+    return threads.begin(
+      answers,
+      text,
+      topic: topic,
+      images: images,
+      chips: chips,
+      place: place,
+      sendId: sendId,
+    );
+  }
+
+  /// Lines [first] to [last], from 1, of the file at [path] of [worktree],
+  /// as they are now, those past its end cut there: what a [note] on them
+  /// tells its agent.
+  Future<ThreadPlace> _linesOf(
+    int projectId,
+    String worktree,
+    String path,
+    int first,
+    int last,
+  ) async {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
     final read = (await _read(top, local)).text;
@@ -903,30 +951,13 @@ final class FilesService {
         'from 1',
       );
     }
-    final answers =
-        chatId ??
-        (await worktrees(
-          projectId,
-        )).where((each) => each.path == top).firstOrNull?.answers;
-    if (answers == null) {
-      throw _invalid(
-        'no chat wrote in $top: name the chat that answers your note',
-      );
-    }
     final end = min(last, lines.length);
-    return threads.begin(
-      answers,
-      text,
-      topic: topic,
-      images: images,
-      chips: chips,
-      place: (
-        folder: top,
-        path: local,
-        first: first,
-        last: end,
-        lines: lines.sublist(first - 1, end),
-      ),
+    return (
+      folder: top,
+      path: local,
+      first: first,
+      last: end,
+      lines: lines.sublist(first - 1, end),
     );
   }
 

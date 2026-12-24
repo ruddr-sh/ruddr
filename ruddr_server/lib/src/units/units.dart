@@ -348,11 +348,11 @@ final class Units implements OwedLines, TeamUnits {
 
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
-  final _writes = Serial();
+  final _writes = Serial('units');
 
   /// The team settings' writes, one after another, in the order their
   /// renames came, outside the units' lock (S599; [renameMember]).
-  final _settingsWrites = Serial();
+  final _settingsWrites = Serial('team settings');
   var _closed = false;
 
   /// The lands not ended, by their keys, the first called first (S164):

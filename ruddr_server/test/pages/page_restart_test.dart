@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 
@@ -74,6 +77,57 @@ void main() {
             test('then the app\'s row is the page, with its title.', () {
               expect((listed.topic, listed.title), ('design', 'Decisions'));
             });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the page "Decisions" on "design", and a server that started again while its file couldn\'t be read,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+        late File file;
+        late File away;
+
+        /// The page as the app lists it.
+        Future<Page> listed() async => (await untilDone(
+          world.pages.watch().first,
+          'the app\'s list of pages',
+        )).pages!.singleWhere((page) => page.chatId == coordinator.chatId);
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(
+            repository,
+            'design/index.html',
+            '<title>Decisions</title>',
+          );
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          file = File(
+            '${world.pageFolderOf(coordinator, 'design')}'
+            '/v1/files/design/index.html',
+          );
+          away = await file.rename('${file.path}.away');
+          await world.restart();
+        });
+
+        test(
+          'when its file can be read again, and you look at its v1, '
+          'then the app lists it with its title, where it had none.',
+          () async {
+            final before = await listed();
+            await away.rename(file.path);
+            await world.pages.seen(before.id!, version: 1);
+            final after = await listed();
+
+            expect((before.title, after.title), (null, 'Decisions'));
           },
         );
       },

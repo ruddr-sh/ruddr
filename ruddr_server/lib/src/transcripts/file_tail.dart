@@ -194,7 +194,7 @@ final class FileTail {
       <String, ({int length, DateTime written, WholeLines lines, int mark})>{};
 
   /// The asks of each file, one at a time.
-  static final _asks = KeyedSerial<String>();
+  static final _asks = KeyedSerial<String>('transcript asks');
 
   /// How many writings of files [linesOf] told apart: each takes the next.
   static var _writings = 0;

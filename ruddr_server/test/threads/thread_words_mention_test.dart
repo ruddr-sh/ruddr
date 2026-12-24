@@ -106,7 +106,7 @@ void main() {
                 coordinator.chatId,
                 'Can this wait?',
                 topic: 'Notes',
-                place: (
+                place: () => (
                   folder: '/home/app',
                   path: 'lib/notes.dart',
                   first: 3,

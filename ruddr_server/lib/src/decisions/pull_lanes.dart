@@ -77,10 +77,10 @@ final class _PullLanes {
   final _polls = <int, Timer>{};
 
   /// Each project's reads, one after another.
-  final _reads = KeyedSerial<int>();
+  final _reads = KeyedSerial<int>('PR reads');
 
   /// Each project's pins and list moves, one after another.
-  final _moves = KeyedSerial<int>();
+  final _moves = KeyedSerial<int>('PR pins and moves');
 
   /// The PRs whose project's review holds a draft waiting for Post (S567;
   /// github.md: "Left unposted, the row reads 'your review, pending'"),

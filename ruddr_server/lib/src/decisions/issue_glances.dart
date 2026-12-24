@@ -36,7 +36,7 @@ final class _IssueGlances {
   final _watchers = <(int, int), int>{};
 
   /// Each issue's reads, replies and Posts, one after another.
-  final _turns = KeyedSerial<(int, int)>();
+  final _turns = KeyedSerial<(int, int)>('issue glances');
 
   /// Each Post whose answer GitHub lost, by its project and its number:
   /// the issue's comments before it, its words, and when the draft it sent

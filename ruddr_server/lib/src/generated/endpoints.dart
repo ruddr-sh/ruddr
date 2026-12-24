@@ -417,6 +417,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_iu2qilf2.LaunchRequest>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -426,6 +431,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).launch(
                     session,
                     params['request'],
+                    sendId: params['sendId'],
                   ),
         ),
         'descriptors': _is.MethodConnector(
@@ -3474,6 +3480,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3491,6 +3502,7 @@ class Endpoints extends _is.EndpointDispatch {
                 chatId: params['chatId'],
                 images: params['images'],
                 chips: params['chips'],
+                sendId: params['sendId'],
               ),
         ),
         'save': _is.MethodConnector(
@@ -9095,6 +9107,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i4vdkbz7.QuotedWords?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -9110,6 +9127,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     chips: params['chips'],
                     words: params['words'],
+                    sendId: params['sendId'],
                   ),
         ),
         'write': _is.MethodConnector(
@@ -9163,6 +9181,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -9172,6 +9195,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).resolve(
                     session,
                     params['threadId'],
+                    sendId: params['sendId'],
                   ),
         ),
         'read': _is.MethodConnector(

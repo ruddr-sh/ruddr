@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart' show pngImage;
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
@@ -362,6 +366,181 @@ void main() {
                     '  5 |   return 1\n'
                     '${world.images}/${chat.chatId}/'
                     '20261120T100000.000Z-pasted-1.png',
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given app holding lib/sled.sled, and an idle chat started in app,',
+      () {
+        late FilesWorld world;
+        late String app;
+        late Teammate chat;
+        late int projectId;
+
+        /// Your note "Is this slow?" on line 5 of lib/sled.sled, naming the
+        /// chat, sent with [sendId].
+        Future<ChatThread> noted(String sendId) => world.files.note(
+          projectId,
+          app,
+          'lib/sled.sled',
+          5,
+          5,
+          'Is this slow?',
+          chatId: chat.chatId,
+          sendId: sendId,
+        );
+
+        /// The threads the chat holds.
+        List<int> threads() => [
+          for (final each in world.threads.threadsOf(chat.chatId)) each.id!,
+        ];
+
+        /// lib/sled.sled cut to its first line since.
+        Future<void> cutToOneLine() =>
+            File('$app/lib/sled.sled').writeAsString('fn brake(speed) {\n');
+
+        setUp(() async {
+          world = await FilesWorld.start(sessionBuilder);
+          app = await gitRepository();
+          await commitChanges(
+            app,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-20T08:00:00Z',
+            files: {'lib/sled.sled': sled},
+          );
+          chat = await world.chatIn(app);
+          projectId = world.projectOf(chat);
+        });
+
+        test(
+          'when you note line 5, "Is this slow?", with the id note-1, and the app sends it again as it\'s typed, which hc then refuses, '
+          'then the first fails, and the second starts the chat\'s one thread.',
+          () async {
+            final typed = Completer<void>();
+            final refuses = Completer<void>();
+            world.chats.terminals.answeringSend = (_, _) {
+              if (typed.isCompleted) return Future.value();
+              typed.complete();
+              return refuses.future;
+            };
+
+            final first = noted('note-1').then<Object>(
+              (thread) => thread,
+              onError: (Object error) => error,
+            );
+            await untilDone(typed.future, 'the note typed');
+            final again = noted('note-1');
+            await pumpEventQueue();
+            refuses.completeError(
+              FakeHcError('blocked', 'Waiting for your approval'),
+            );
+
+            expect(
+              [
+                (await untilDone(first, 'the first note')) is AgentException,
+                (await untilDone(again, 'the note sent again')).id,
+              ],
+              [true, threads().single],
+            );
+          },
+        );
+
+        test(
+          'when the chat is paused, you note line 5 with the id note-2, cancel it as it waits for its agent, and the app sends it again, '
+          'then it waits for its agent, in the thread it started.',
+          () async {
+            await world.chats.pause(chat.chatId, session: 'files-session');
+            await until(
+              () => world.chats.agents.rowOf(chat.chatId)?.pausedAt != null,
+              what: 'the chat paused',
+            );
+            final started = await noted('note-2');
+            await world.chats.agents.cancelHeld(
+              chat.chatId,
+              world.chats.agents.heldOf(chat.chatId).single.id,
+            );
+            await noted('note-2');
+
+            expect(
+              [
+                threads(),
+                [
+                  for (final item in world.chats.agents.heldOf(chat.chatId))
+                    (item.text, item.threadId),
+                ],
+              ],
+              [
+                [started.id],
+                [
+                  (
+                    'Is this slow?\n'
+                        '\n'
+                        'on lib/sled.sled:5 in $app:\n'
+                        '  5 |   return 1',
+                    started.id,
+                  ),
+                ],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when you note line 5 with the id note-3, lib/sled.sled then loses that line, and the app sends the note again, '
+          'then it\'s answered with the thread it started, its agent told once.',
+          () async {
+            final started = await noted('note-3');
+            await cutToOneLine();
+            final again = await noted('note-3');
+
+            expect(
+              [
+                again.id,
+                threads(),
+                world.typedInto(chat).where((text) => text.contains('slow?')),
+              ],
+              [
+                started.id,
+                [started.id],
+                hasLength(1),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when the chat is paused, you note line 5 with the id note-4 and cancel it, lib/sled.sled then loses that line, and the app sends the note again, '
+          'then it\'s refused, as the line isn\'t the file\'s, and nothing waits for its agent.',
+          () async {
+            await world.chats.pause(chat.chatId, session: 'files-session');
+            await until(
+              () => world.chats.agents.rowOf(chat.chatId)?.pausedAt != null,
+              what: 'the chat paused',
+            );
+            await noted('note-4');
+            await world.chats.agents.cancelHeld(
+              chat.chatId,
+              world.chats.agents.heldOf(chat.chatId).single.id,
+            );
+            await cutToOneLine();
+            final again = await noted('note-4').then<Object>(
+              (thread) => thread,
+              onError: (Object error) => error,
+            );
+
+            expect(
+              [
+                (again as AgentException).message,
+                world.chats.agents.heldOf(chat.chatId),
+              ],
+              [
+                'lines 5 to 5 aren\'t lib/sled.sled\'s: it has 1, from 1',
+                isEmpty,
               ],
             );
           },

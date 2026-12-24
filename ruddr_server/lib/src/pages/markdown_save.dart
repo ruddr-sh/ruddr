@@ -128,7 +128,7 @@ String _own(String line) =>
 /// The saves of a file, one at a time by its real path (S408), so each
 /// reads the file as the one before wrote it: a page's and Files', whose
 /// file may be the same.
-final fileSaves = KeyedSerial<String>();
+final fileSaves = KeyedSerial<String>('file saves');
 
 /// Where each line of [edited] stands in [now], from 0: null for one taken
 /// out or changed since. Null when the diff doesn't reach.

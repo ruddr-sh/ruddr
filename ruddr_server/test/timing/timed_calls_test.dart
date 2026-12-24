@@ -1,17 +1,317 @@
+import 'dart:async';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/serial.dart';
+import 'package:ruddr_server/src/timing/call_time.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
 import 'package:ruddr_server/src/timing/call_timing.dart';
+import 'package:ruddr_server/src/timing/loop_watch.dart';
+import 'package:ruddr_server/src/timing/timed_database.dart';
 import 'package:ruddr_server/src/timing/timed_endpoints.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 
 /// Every call timed (S155): its time kept as its endpoint's and method's,
 /// and a call of 100 ms or more telling its session's log, which
-/// Serverpod writes as a slow session's, where that time went.
+/// Serverpod writes as a slow session's, where that time went; and where it
+/// went kept beside it (S629): the lock it waited for, the database's
+/// writer, and the event loop, each by its name.
 void main() {
+  /// How long a call is held in these tests: far over what one takes here
+  /// with nothing in its way.
+  const holds = Duration(milliseconds: 100);
+
+  /// The call [name] of an endpoint `asks`, timed in [folder]'s records, that
+  /// runs [work], the event loop watched by [loop] (mechanics only).
+  Future<CallTime> Function() timedCall(
+    String folder,
+    Future<void> Function() work, {
+    LoopWatch? loop,
+  }) {
+    final endpoints = _Endpoints({
+      'asks': {
+        'one': (session, params) => work(),
+      },
+    });
+    final times = CallTimes(folder: folder);
+    addTearDown(times.close);
+    timeCalls(endpoints, times, loop: loop);
+    final call =
+        endpoints.connectors['asks']!.methodConnectors['one']!
+            as MethodConnector;
+    return () async {
+      final session = _Session();
+      await call.call(session, {});
+      await session.closeNow();
+      await times.flush();
+      final kept = await CallTimes.readCalls(
+        folder,
+        since: DateTime.utc(2000),
+      );
+      return kept.single.call;
+    };
+  }
+
+  group('Given the units\' lock held by another call\'s write,', () {
+    late String folder;
+    late Serial lock;
+    late Completer<void> held;
+
+    setUpAll(() async {
+      folder = (await scratchFolder()).path;
+      lock = Serial('units');
+      held = Completer<void>();
+      unawaited(lock.run(() => held.future));
+    });
+
+    test(
+      'when a call waits 100 ms for it, '
+      'then its record names the units\' lock, with that time, and no other part.',
+      () async {
+        final call = timedCall(folder, () => lock.run(() async {}));
+        final answered = call();
+        final waited = Stopwatch()..start();
+        await until(() => waited.elapsed >= holds, what: '100 ms to pass');
+        held.complete();
+        final kept = await answered;
+
+        expect(
+          [
+            kept.locks.keys.toList(),
+            kept.locks['units']! >= holds,
+            kept.parts,
+          ],
+          [
+            ['units'],
+            true,
+            <CallPart, Duration>{},
+          ],
+        );
+      },
+    );
+  });
+
+  group('Given the event loop watched every 10 ms,', () {
+    late String folder;
+    late LoopWatch loop;
+
+    setUp(() async {
+      folder = (await scratchFolder()).path;
+      loop = LoopWatch(every: const Duration(milliseconds: 10))..start();
+      addTearDown(loop.stop);
+    });
+
+    test(
+      'when a call runs as other work holds the loop for 100 ms, '
+      'then its record says how long the loop was held.',
+      () async {
+        final call = timedCall(folder, () async {
+          Timer.run(() => _holdTheLoop(holds));
+          await pumpEventQueue();
+        }, loop: loop);
+
+        final kept = await call();
+
+        expect(kept.loop, greaterThanOrEqualTo(holds - loop.every));
+      },
+    );
+
+    test(
+      'when the loop was held for half a second before a call came, '
+      'then the call\'s record holds none of it.',
+      () async {
+        final call = timedCall(folder, () async {}, loop: loop);
+        _holdTheLoop(holds * 5);
+        final kept = await call();
+
+        expect(kept.loop, lessThan(holds * 5 - loop.every));
+      },
+    );
+  });
+
+  test(
+    'Given the event loop watched every 10 ms, its stalls kept with the calls\' times, '
+    'when the server\'s own work holds it for 100 ms with no call running, '
+    'then the stall is kept by itself, with how long it lasted.',
+    () async {
+      final folder = (await scratchFolder()).path;
+      final times = CallTimes(folder: folder);
+      addTearDown(times.close);
+      final told = Completer<void>();
+      final loop = LoopWatch(
+        every: const Duration(milliseconds: 10),
+        stall: holds ~/ 2,
+        onStall: (took) {
+          times.recordStall(took);
+          if (!told.isCompleted) told.complete();
+        },
+      )..start();
+      addTearDown(loop.stop);
+
+      _holdTheLoop(holds);
+      await untilDone(told.future, 'the stall told');
+      loop.stop();
+      await times.flush();
+      final kept = await CallTimes.readStalls(
+        folder,
+        since: DateTime.utc(2000),
+      );
+
+      expect(kept.first.took, greaterThanOrEqualTo(holds - loop.every));
+    },
+  );
+
+  final writer = WriterTurns();
+
+  withServerpod(
+    'A call that writes to the database',
+    (builder, _) {
+      /// A project's row, to write (mechanics only).
+      Project project(String name) => Project(
+        name: name,
+        folder: '/srv/$name',
+        palette: ProjectPalette.values.first,
+        createdAt: DateTime.utc(2026, 12, 23),
+      );
+
+      group(
+        'Given the database\'s writer held by a transaction of the server\'s own,',
+        () {
+          late String folder;
+          late Completer<void> held;
+          late Future<void> holding;
+
+          setUp(() async {
+            folder = (await scratchFolder()).path;
+            held = Completer<void>();
+            addTearDown(() {
+              if (!held.isCompleted) held.complete();
+            });
+            final begun = Completer<void>();
+            holding = builder.build().db.transaction((_) {
+              begun.complete();
+              return held.future;
+            });
+            await untilDone(begun.future, 'the transaction begun');
+          });
+
+          /// [call]'s record, the writer let go 100 ms after it was asked.
+          Future<CallTime> heldFor100Ms(
+            Future<CallTime> Function() call,
+          ) async {
+            final answered = call();
+            final waited = Stopwatch()..start();
+            await until(() => waited.elapsed >= holds, what: '100 ms to pass');
+            held.complete();
+            await holding;
+            return answered;
+          }
+
+          test(
+            'when a call that inserts a row waits 100 ms for it, '
+            'then its record says how long it waited for the writer, apart from its own statement.',
+            () async {
+              final kept = await heldFor100Ms(
+                timedCall(
+                  folder,
+                  () => Project.db.insertRow(builder.build(), project('tide')),
+                ),
+              );
+
+              final writer = kept.of(CallPart.writer);
+              expect(
+                [
+                  writer >= holds,
+                  writer + kept.of(CallPart.database) <= kept.took,
+                ],
+                [true, true],
+              );
+            },
+          );
+
+          test(
+            'when a call that writes two rows in a transaction waits 100 ms for it, '
+            'then its record says how long it waited for the writer, apart from its own statements.',
+            () async {
+              final kept = await heldFor100Ms(
+                timedCall(folder, () {
+                  final session = builder.build();
+                  return session.db.transaction((tx) async {
+                    for (final name in ['atlas', 'harbor']) {
+                      await Project.db.insertRow(
+                        session,
+                        project(name),
+                        transaction: tx,
+                      );
+                    }
+                  });
+                }),
+              );
+
+              final writer = kept.of(CallPart.writer);
+              expect(
+                [
+                  writer >= holds,
+                  writer + kept.of(CallPart.database) <= kept.took,
+                ],
+                [true, true],
+              );
+            },
+          );
+
+          test(
+            'when a call that inserts two rows in one statement waits 100 ms for it, '
+            'then its record says how long it waited for the writer once.',
+            () async {
+              final kept = await heldFor100Ms(
+                timedCall(
+                  folder,
+                  () => Project.db.insert(builder.build(), [
+                    project('cove'),
+                    project('reef'),
+                  ]),
+                ),
+              );
+
+              final writer = kept.of(CallPart.writer);
+              expect(
+                [
+                  writer >= holds,
+                  writer + kept.of(CallPart.database) <= kept.took,
+                ],
+                [true, true],
+              );
+            },
+          );
+
+          test(
+            'when a call only reads, '
+            'then it\'s answered while the writer is held, its record naming no wait for it.',
+            () async {
+              final kept = await untilDone(
+                timedCall(
+                  folder,
+                  () => Project.db.count(builder.build()),
+                )(),
+                'the read',
+              );
+
+              expect(kept.of(CallPart.writer), Duration.zero);
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+    databaseInterceptor: (_, database) => TimedDatabase(database, writer),
+  );
+
   group(
-    'Given decisions.answer timed, the calls\' times kept in a scratch folder, its call waiting 120 ms for a lock,',
+    'Given decisions.answer timed, the calls\' times kept in a scratch folder, its call waiting 120 ms for the units\' lock,',
     () {
       late String folder;
       late CallTimes times;
@@ -23,10 +323,7 @@ void main() {
         final endpoints = _Endpoints({
           'decisions': {
             'answer': (session, params) async {
-              CallTiming.add(
-                CallPart.lock,
-                const Duration(milliseconds: 120),
-              );
+              CallTiming.addLock('units', const Duration(milliseconds: 120));
               return 'answered';
             },
           },
@@ -41,7 +338,7 @@ void main() {
 
       test(
         'when it\'s called, taking 150 ms in all, '
-        'then its log says where its time went: lock 120 ms · files 0 ms · database 0 ms · voice check 0 ms · the rest 30 ms.',
+        'then its log says where its time went: lock units 120 ms · the rest 30 ms.',
         () async {
           took = const Duration(milliseconds: 150);
           final session = _Session();
@@ -50,7 +347,7 @@ void main() {
           await session.closeNow();
 
           expect(session.logged, [
-            'where its time went: lock 120 ms · files 0 ms · database 0 ms · voice check 0 ms · the rest 30 ms',
+            'where its time went: lock units 120 ms · the rest 30 ms',
           ]);
         },
       );
@@ -83,6 +380,13 @@ void main() {
       );
     },
   );
+}
+
+/// Holds the event loop for [time], as work that never lets go of it does
+/// (mechanics only).
+void _holdTheLoop(Duration time) {
+  final watch = Stopwatch()..start();
+  while (watch.elapsed < time) {}
 }
 
 /// Endpoints of [methods], each by its endpoint's name and its own.

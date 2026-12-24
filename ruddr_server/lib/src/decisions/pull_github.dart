@@ -95,7 +95,7 @@ final class _PullGitHub {
   /// Each review's writes to GitHub, its Posts and its single comments
   /// (S516), one after another, by its page's id: a draft one sends is
   /// never sent by the other too.
-  final _writes = KeyedSerial<int>();
+  final _writes = KeyedSerial<int>('posts to GitHub');
 
   /// The writes of Posts whose answer was lost, unconfirmed ([_send]), by
   /// their reviews' pages' ids, looked for by the review's next sheet

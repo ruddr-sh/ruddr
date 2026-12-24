@@ -287,3 +287,7 @@ fields:
   ### waiting. It goes with its move or its compaction: a pick its session
   ### never names is refused, and its move ends with it.
   pickStep: PickPhase?
+  ### The id the app sent its launch with (S629; agents.launch): by it the
+  ### app knows, before the launch answers, the chat it already shows.
+  ### Null for one launched with none, and from a server before it.
+  sendId: String?

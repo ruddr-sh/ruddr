@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../serial.dart';
 import '../starts/starts.dart';
 import 'branches.dart';
 
@@ -23,7 +24,7 @@ final class Worktrees {
   final Map<String, String>? environment;
 
   /// Adds run one at a time, so two asks for one branch make one worktree.
-  Future<void> _last = Future.value();
+  final _adds = Serial('team worktrees');
 
   /// The worktree of [branch] for the repository [cwd] is in, made when
   /// there's none: `<repository's parent>/<repository>-<branch>`, a `/` in
@@ -34,20 +35,8 @@ final class Worktrees {
   /// Throws [AgentException]: `invalid` for a name git takes for no
   /// branch ([isBranchName]), a folder in no repository, or a path taken by something
   /// else; `failed` when git fails otherwise.
-  Future<String> add(String cwd, String branch) {
-    final done = Completer<String>();
-    final previous = _last;
-    _last = done.future.then<void>((_) {}, onError: (_) {});
-    unawaited(
-      previous
-          .then((_) => _add(cwd, branch))
-          .then(
-            done.complete,
-            onError: done.completeError,
-          ),
-    );
-    return done.future;
-  }
+  Future<String> add(String cwd, String branch) =>
+      _adds.run(() => _add(cwd, branch));
 
   Future<String> _add(String cwd, String branch) async {
     if (!isBranchName(branch)) {

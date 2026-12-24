@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/timing/call_time.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
 import 'package:ruddr_server/src/timing/model_build.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart' show MapRead;
@@ -29,9 +30,11 @@ void main() {
         'when decisions.answer is kept at 09:59 taking 412 ms, and chats.seen at 10:00 taking 3 ms, '
         'then each is a line of its own hour\'s file.',
         () async {
-          times.record('decisions.answer', const Duration(milliseconds: 412));
+          times.record(
+            const CallTime('decisions.answer', Duration(milliseconds: 412)),
+          );
           now = DateTime.utc(2026, 11, 21, 10);
-          times.record('chats.seen', const Duration(milliseconds: 3));
+          times.record(const CallTime('chats.seen', Duration(milliseconds: 3)));
           await times.flush();
 
           expect(
@@ -72,7 +75,7 @@ void main() {
             File('$folder/$hour.jsonl').writeAsStringSync('');
           }
 
-          times.record('chats.seen', const Duration(milliseconds: 3));
+          times.record(const CallTime('chats.seen', Duration(milliseconds: 3)));
           await times.flush();
 
           expect(
@@ -90,12 +93,16 @@ void main() {
         'then the morning since 07:00 says decisions.answer: twenty calls, a median of 10 ms, a 95th percentile of 19 ms and a slowest of 400 ms.',
         () async {
           now = DateTime.utc(2026, 11, 21, 6);
-          times.record('chats.seen', const Duration(milliseconds: 3));
+          times.record(const CallTime('chats.seen', Duration(milliseconds: 3)));
           now = DateTime.utc(2026, 11, 21, 9, 59);
           for (var ms = 1; ms <= 19; ms++) {
-            times.record('decisions.answer', Duration(milliseconds: ms));
+            times.record(
+              CallTime('decisions.answer', Duration(milliseconds: ms)),
+            );
           }
-          times.record('decisions.answer', const Duration(milliseconds: 400));
+          times.record(
+            const CallTime('decisions.answer', Duration(milliseconds: 400)),
+          );
           await times.flush();
 
           final read = await CallTimes.read(
@@ -150,7 +157,9 @@ void main() {
               stretches: 52,
             );
             times.recordBuild(build);
-            times.record('decisions.answer', const Duration(milliseconds: 412));
+            times.record(
+              const CallTime('decisions.answer', Duration(milliseconds: 412)),
+            );
             await times.flush();
             final since = DateTime.utc(2026, 11, 21, 7);
             builds = await CallTimes.readBuilds(folder, since: since);
