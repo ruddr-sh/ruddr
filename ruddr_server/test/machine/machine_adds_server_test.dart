@@ -87,6 +87,55 @@ void main() {
   );
 
   group(
+    'Given no hc on the machine, the list beside the server naming a stand-in of hc\'s installer, and the start of hc\'s core as it ships, with no systemd user manager answering for the session,',
+    () {
+      late ScratchSession session;
+      late InstallWorld world;
+
+      setUpAll(() async {
+        session = await ScratchSession.make();
+        addTearDown(session.stop);
+        world = await InstallWorld.make();
+        await world.list({'hc': hcInstaller(world)});
+      });
+
+      group('when the server starts, and hc is in,', () {
+        late MachineRead read;
+
+        setUpAll(() async {
+          final server = await serverFor(
+            session,
+            start: shippedStart,
+            environment: {'RUDDR_HC': '', 'RUDDR_SHELL': world.shell},
+            files: {
+              'config/installers': File(
+                '${world.root}/config/installers',
+              ).readAsStringSync(),
+            },
+          );
+          addTearDown(server.stop);
+          read = await appReadsMachine(server, until: 'coreSilent');
+        });
+
+        test(
+          'then the app reads that hc\'s core doesn\'t answer, and why, with nothing asked of the server.',
+          () {
+            expect(
+              (read.coreAnswers, read.coreFailure),
+              (
+                false,
+                'start-core.sh: no systemd user manager answers here, so hc '
+                    'can\'t give its core a unit of its own, and the core '
+                    'would end with whatever started it: nothing started',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given no hc on the machine, hc\'s core silent for the server\'s session, and the list beside the server naming hc\'s installer as its maker\'s line does, a download piped into sh, its downloader a stand-in that fails as curl does with no network,',
     () {
       late ScratchSession session;

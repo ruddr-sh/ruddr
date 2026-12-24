@@ -195,7 +195,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
     final list = context.findRenderObject() as _RenderGlideList?;
     _motion.items.update(
       widget.children,
-      built: (key) => list?.builds(key) ?? false,
+      built: () => list?.built ?? const {},
       whole: widget.whole.contains,
       keeps: widget.keeps ?? _never,
       room: (after) => list?.roomAfter(after),
@@ -216,11 +216,11 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
 
   static bool _never(Key key) => false;
 
-  /// Each child's row as the list last built it, with what it built it from,
+  /// Each item's row as the list last built it, with what it built it from,
   /// so that a build of the list builds again only the rows whose child, fold
   /// or place changed, as when its selection moves: as [GlideColumn] keeps
   /// its slots (A323). And each row as [_Rows] last wrapped it.
-  var _slots = <Key, ({Object from, Widget row})>{};
+  final _slots = Expando<({Object from, Widget row})>();
   final _wrapped = Expando<Widget>();
 
   void _leave(GlideRows? rows) {
@@ -267,7 +267,6 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
         : null;
     final alignment = RestsOnFoot.alignmentOf(context);
     final selecting = SelectionContainer.maybeOf(context) != null;
-    final slots = <Key, ({Object from, Widget row})>{};
     Widget rowOf(GlideItem item) {
       final from = (
         item.child,
@@ -281,7 +280,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
         alignment,
         selecting,
       );
-      final row = switch (_slots[item.key]) {
+      final row = switch (_slots[item]) {
         (from: final last, :final row) when last == from => row,
         _ => _GlideRow(
           key: item.key,
@@ -309,16 +308,24 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
           ),
         ),
       };
-      slots[item.key] = (from: from, row: row);
+      _slots[item] = (from: from, row: row);
       return row;
     }
 
-    final rows = [for (final item in items) rowOf(item)];
-    _slots = slots;
     final wholes = widget.rows?._wholes;
     final extentOf = wholes == null
         ? widget.extentOf
         : (Key key) => wholes[key] ?? widget.extentOf?.call(key);
+    // Where each child stands, by its key, read down the list as far as the
+    // list looks for those it built.
+    final places = <Key, int>{};
+    int? placeOf(Key key) {
+      while (!places.containsKey(key) && places.length < items.length) {
+        places[items[places.length].key] = places.length;
+      }
+      return places[key];
+    }
+
     return _GlideSliver(
       gap: widget.gap,
       over: widget.gapOverFirst ? 0 : widget.gap,
@@ -359,7 +366,9 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
         },
         estimationKey: extentOf == null ? null : _motion.items.changes,
         delegate: _Rows(
-          rows,
+          (context, index) => rowOf(items[index]),
+          childCount: items.length,
+          findChildIndexCallback: placeOf,
           wrapped: _wrapped,
           addAutomaticKeepAlives: selecting || widget.keepsAlive,
           addRepaintBoundaries: false,
@@ -379,9 +388,11 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
 /// A [GlideList]'s rows, each wrapped as the list's sliver needs it once for
 /// as long as it's the same row, kept in [wrapped]: Flutter's own wraps each
 /// anew as any of them changes, which builds them all.
-class _Rows extends SliverChildListDelegate {
-  _Rows(
-    super.children, {
+class _Rows extends SliverChildBuilderDelegate {
+  const _Rows(
+    super.builder, {
+    required int super.childCount,
+    required super.findChildIndexCallback,
     required this.wrapped,
     required super.addAutomaticKeepAlives,
     required super.addRepaintBoundaries,
@@ -392,8 +403,8 @@ class _Rows extends SliverChildListDelegate {
 
   @override
   Widget? build(BuildContext context, int index) {
-    if (index < 0 || index >= children.length) return null;
-    return wrapped[children[index]] ??= super.build(context, index);
+    if (index < 0 || index >= childCount!) return null;
+    return wrapped[builder(context, index)!] ??= super.build(context, index);
   }
 }
 
@@ -752,8 +763,8 @@ class _RenderGlideList extends RenderProxySliver implements GlideSelection {
     ).dy;
   }
 
-  /// Whether the list builds the child [key] names now.
-  bool builds(Key key) => _rows.any((row) => row.id == key);
+  /// The children the list builds now, by their keys.
+  Set<Key> get built => {for (final row in _rows) row.id};
 
   /// The shortest a child of it has stood whole, as far as it has laid
   /// them out.

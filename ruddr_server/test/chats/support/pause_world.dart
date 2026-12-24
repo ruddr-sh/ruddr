@@ -69,6 +69,7 @@ final class PauseWorld {
     this.versionMoves,
     this.versions,
     this.logLines,
+    this._trusts,
   );
 
   /// Starts the services on a new fake core, or on [core] and its
@@ -199,6 +200,7 @@ final class PauseWorld {
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
     final logLines = <String>[];
+    final trusts = _Trusts();
     final agents = AgentService(
       gateway: gateway,
       hooksDirectory: hooksDirectory,
@@ -218,6 +220,9 @@ final class PauseWorld {
       homes: homes,
       launchPaths: launchPaths,
       home: home,
+      // The folder trusted as a launch runs in it, which a test can hold
+      // ([stopBeforeLaunch]).
+      trust: (folder) async => trusts.trust?.call(folder),
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;
@@ -364,6 +369,7 @@ final class PauseWorld {
             ),
       versions,
       logLines,
+      trusts,
     );
     // A coordinator's picks for its members go through the same (L213).
     team.picks = world.picks;
@@ -451,6 +457,10 @@ final class PauseWorld {
   /// What the services logged.
   final List<String> logLines;
 
+  /// What a launch does as it trusts its folder, none unless a test holds
+  /// it ([stopBeforeLaunch]).
+  final _Trusts _trusts;
+
   var _closed = false;
 
   /// Stops this server's services; its rows, the core and its terminals
@@ -467,6 +477,46 @@ final class PauseWorld {
     await list.close();
     await transcripts.close();
     await agents.close();
+  }
+
+  /// Stops this server between the move [move] asks of chat [chatId] and
+  /// that move's launch in hc, as an update's restart can (S662): the
+  /// launch is held as it trusts the chat's folder, once its old agent
+  /// ended, then goes on once the agents' close has stopped their
+  /// connection to hc. Returns once the stopping server left the launch to
+  /// the next start, as its log says, and all its services are closed.
+  Future<void> stopBeforeLaunch(
+    int chatId,
+    Future<void> Function() move,
+  ) async {
+    final folder = chatOf(chatId).cwd;
+    final reached = Completer<void>();
+    final release = Completer<void>();
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    _trusts.trust = (trusted) async {
+      if (trusted != folder || reached.isCompleted) return;
+      reached.complete();
+      await release.future;
+    };
+    await move();
+    await reached.future;
+    final closing = agents.close();
+    await until(
+      () => !agents.gateway.connected,
+      what: 'the agents\' connection to hc stopped',
+    );
+    release.complete();
+    await until(
+      () => logLines.contains(
+        'chat $chatId\'s launch waits for the next start: the server is '
+        'stopping',
+      ),
+      what: 'chat $chatId\'s launch left to the next start',
+    );
+    await closing;
+    await close();
   }
 
   /// Launches [kind] in a scratch folder, with [task] as its first message
@@ -655,4 +705,10 @@ final class PauseWorld {
 
   /// [chatId]'s agent's state now, its record's projection (S170).
   AgentColumns stateOf(int chatId) => agents.rowOf(chatId)!;
+}
+
+/// What a world's launches do as they trust their folder: nothing, unless
+/// a test holds it.
+final class _Trusts {
+  Future<void> Function(String folder)? trust;
 }

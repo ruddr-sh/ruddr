@@ -11,6 +11,7 @@ import '../generated/protocol.dart';
 import '../process_end.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart' show jsonObject;
+import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
 import 'machine_adds.dart';
 import 'machine_holders.dart';
@@ -125,7 +126,8 @@ import 'wsl_distro.dart';
 ///   connects, what the server's start found when it asked the core
 ///   ([coreAsked]), and unknown before it asked (S301; startup.md, *A
 ///   server restart is invisible unless it fails*): never false for a core
-///   no one asked yet.
+///   no one asked yet. While none answers, why the last start of it failed
+///   goes with it ([core]).
 ///
 /// [watch] gives the whole [Machine] once its first reading is taken, then
 /// at each change; and as the server stops, that it's restarting
@@ -335,6 +337,11 @@ final class MachineService implements SubscriptionRooms {
   /// stands now, and what's being added, in every [Machine] sent. Set by
   /// the server; with none, [missing] is the start's.
   MachineAdds? adds;
+
+  /// The server's start of hc's core (L554): why its last one failed, in
+  /// every [Machine] sent while no core answers. Set by the server; with
+  /// none, no reason is told.
+  CoreStart? core;
 
   /// The agents' own sign-ins (S580): which agents found here are signed
   /// out, which signs in, and the ways each signs in with, in every
@@ -1580,6 +1587,7 @@ $out.Flush()
       for (final AgentProgram(:kind) in agentPrograms)
         kind: _windowsOf(kind, startsNew[kind]),
     };
+    final coreAnswers = _coreAnswers();
     final machine = Machine(
       at: inVm ? windows?.at : (reading == null ? null : now),
       cpu: inVm ? windows?.cpu : systemCpu,
@@ -1618,7 +1626,8 @@ $out.Flush()
       os: inVm ? windows?.os : os,
       vm: vm,
       holders: holders,
-      coreAnswers: _coreAnswers(),
+      coreAnswers: coreAnswers,
+      coreFailure: coreAnswers == false ? core?.failure : null,
       wslDistro: wslDistro,
       windowsStopped: _stopped,
       proxyPort: _proxyPort,
@@ -1659,7 +1668,10 @@ $out.Flush()
   /// gateway's connection once it has connected; before, what the start's
   /// ask found, unknown before it asked.
   bool? _coreAnswers() {
-    if (gateway.connected) _connectedOnce = true;
+    if (gateway.connected) {
+      _connectedOnce = true;
+      core?.answered();
+    }
     return _connectedOnce ? gateway.connected : _coreAsked;
   }
 
