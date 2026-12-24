@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0-20
+<!-- at 0d7bb527 -->
+
+- feat: Antigravity's card has Helium beside Hydrogen. <!-- 20261223031949-L521.md -->
+- feat: Downloads a Mac's next version by itself, and turns Reopen gold once it's there: a click installs it and opens it where you were, and quitting installs it too. <!-- 20261223053910-A409.md -->
+- fix: A reply that comes while you're away stays unread, and its notification stays on your phone, whatever Ruddr was showing on your computer. <!-- 20261223123259-A450.md -->
+- fix: Prevents a new message from joining one still in Claude's box after a Send again was refused. <!-- 20261223190115-S660.md -->
+- perf: Makes going to Projects smooth from the first time, on a project with hundreds of pages. <!-- 20261223214610-A440.md -->
+- feat: Installs WSL for you on a PC that has none, behind one permission of Windows'. <!-- on windows --> <!-- 20261223224024-A465.md -->
+- feat: Your ended plan says the day it ended. <!-- 20261224011655-A457.md -->
+- fix: R's menu shows the plan you bought, which it had stopped reading. <!-- 20261224011655-A457.md -->
+- fix: A declined card's toast says the charge will be tried again, and names no seller. <!-- 20261224011655-A457.md -->
+
 ## 1.1.0-19
 <!-- at 1fbd6439 -->
 
