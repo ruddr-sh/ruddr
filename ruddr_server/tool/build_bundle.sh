@@ -31,6 +31,11 @@
 # it goes, as <folder>.part, and moved into place whole, so a failed build
 # leaves nothing.
 #
+# RUDDR_RELEASE=<version> makes it that release's: it bakes the releases'
+# changes alone, the newest of which is the version the server says it is, and
+# makes no bundle when the changelog's newest release is another (S651). With
+# none named, it bakes the installs'.
+#
 # DART names another command to run, for tests.
 #
 # iroh's library is the one tool/build_iroh.sh built from the source the
@@ -116,10 +121,17 @@ repo_dir=$(dirname "$source_dir")
 if build=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
   git -C "$repo_dir" rev-parse --verify --quiet HEAD 2>/dev/null); then
   printf '%s\n' "Baking the server's changes at $build"
+  if [ -n "${RUDDR_RELEASE:-}" ]; then
+    . "$repo_dir/ruddr_flutter/tool/release_steps.sh"
+    failed() { fail "$1"; }
+    checkout=$repo_dir version=$RUDDR_RELEASE
+    release_changes server "$work/changes.part"
+  else
+    (cd "$repo_dir" && "$dart" run tool/changelog.dart bake --for server \
+      --out "$work/changes.part") || fail "baking the server's changes failed"
+  fi
   number=$(cd "$repo_dir" && "$dart" run tool/changelog.dart number \
     --at "$build") || fail "counting the commits of $build failed"
-  (cd "$repo_dir" && "$dart" run tool/changelog.dart bake --for server \
-    --out "$work/changes.part") || fail "baking the server's changes failed"
   {
     printf '{"build": "%s", "buildNumber": %s, "changes": ' "$build" \
       "$number" && cat "$work/changes.part" && printf '}\n'

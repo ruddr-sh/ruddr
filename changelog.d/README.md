@@ -154,6 +154,18 @@ A release is what people outside get, once the owner approves it (first-release/
    ```
 
    `github` has the lines, then the rest by kind, folded. `google-play` and `app-store` have the lines the phone shows, in order and in plain text, as many whole ones as fit 500 and 4,000 characters; what doesn't fit is named on stderr, and it refuses when not even the first does.
+5. **Put it out,** with nothing else landing until `release.yml`'s run is done:
+
+   ```bash
+   gh workflow run ci.yml --ref main   # every check, on that commit
+   # Once they passed: Linux's app and Windows' package, and the Mac's.
+   gh workflow run release.yml --ref main -f version=1.1.0
+   RUDDR_RELEASE=1.1.0 ruddr_flutter/macos/release.sh <folder>
+   tool/release.sh --run <id> --mac <folder> --key <key> <folder>
+   tool/release.sh --publish 1.1.0     # once the owner approves the draft
+   ```
+
+   Each build is given the version it's for: it carries the releases' changes alone, and is refused when the changelog's newest release is another. The first call of `tool/release.sh` takes what `release.yml`'s run `<id>` built and what `macos/release.sh` made on a Mac, refuses files of two commits or of another version, signs Linux's, and puts Linux's and the Mac's in a draft of the GitHub Release, which nobody outside sees. Windows' package stays in `<folder>` as `Ruddr.msix`, for the Microsoft Store. The second makes that draft public as it is: nothing is built again. Its header has the rest.
 
 ### Baking a release
 

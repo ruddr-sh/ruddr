@@ -13,6 +13,11 @@
 # Store does, as it takes it, and package_look.ps1 with a certificate of its
 # own.
 #
+# RUDDR_RELEASE, the same version, makes it that release's, whose lines the
+# app carries as its What's new, and makes nothing when the changelog's
+# newest release is another (S651). With none named, the app carries every
+# install's changes.
+#
 # It needs:
 #   - the server staged in ruddr_flutter/server/, which only Linux or WSL
 #     builds (tool/stage_server.sh);
@@ -33,6 +38,7 @@ set -euo pipefail
 windows=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 app=$(dirname "$windows")
 repo=$(dirname "$app")
+. "$app/tool/release_steps.sh"
 
 if [ $# -ne 2 ] || [ -z "$1" ]; then
   echo "usage: package.sh <folder> <version>" >&2
@@ -48,6 +54,8 @@ fail() {
   printf 'package.sh: %s; no package was made.\n' "$1" >&2
   exit 1
 }
+# What release_steps.sh ends by.
+failed() { fail "$1"; }
 
 # A path as Windows' own programs read it.
 native() {
@@ -73,6 +81,8 @@ xml() {
 part='(0|[1-9][0-9]{0,4})'
 [[ $version =~ ^$part\.$part\.$part$ ]] ||
   fail "\"$version\" isn't a version of three numbers, as 1.0.0"
+[ "${RUDDR_RELEASE:-$version}" = "$version" ] ||
+  fail "$version isn't the release it's for, $RUDDR_RELEASE"
 
 given=0
 for each in "${RUDDR_STORE_NAME:-}" "${RUDDR_STORE_PUBLISHER:-}" \
@@ -124,8 +134,13 @@ fi
 commit=$(git -C "$repo" rev-parse HEAD) || fail "this checkout has no commit"
 number=$(cd "$repo" && dart run tool/changelog.dart number --at "$commit" |
   tr -d '\r') || fail "numbering the build failed"
-(cd "$repo" && dart run tool/changelog.dart bake --for app \
-  --out ruddr_flutter/assets/changes.json) || fail "baking its changes failed"
+if [ -n "${RUDDR_RELEASE:-}" ]; then
+  checkout=$repo
+  release_changes app ruddr_flutter/assets/changes.json
+else
+  (cd "$repo" && dart run tool/changelog.dart bake --for app \
+    --out ruddr_flutter/assets/changes.json) || fail "baking its changes failed"
+fi
 
 target=()
 if [ -n "${RUDDR_PACKAGE_TARGET:-}" ]; then
@@ -162,6 +177,10 @@ manifest=${manifest//@PUBLISHER@/"$(xml "$publisher")"}
 manifest=${manifest//@PUBLISHER_NAME@/"$(xml "$publisher_name")"}
 manifest=${manifest//@VERSION@/"$version"}
 printf '%s\n' "$manifest" > "$layout/AppxManifest.xml"
+# What it was built from, as Linux's archive says it, which tool/release.sh
+# holds every platform's to (S586).
+printf '%s\n' "$commit" > "$layout/ruddr.build"
+printf '%s\n' "$number" > "$layout/ruddr.number"
 
 makepri=$sdk/makepri.exe
 makeappx=$sdk/makeappx.exe

@@ -1,0 +1,741 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import 'support/release_scene.dart';
+
+/// A release's way out (S586; platform.md, *How people get it*;
+/// tool/release.sh), against a stand-in for GitHub: what its draft holds,
+/// what never becomes one, and that nothing's public before `--publish`.
+void main() {
+  group(
+    "Given the release 1.1.0 on main, with Linux's app, its server, Windows' package and the Mac's files built from it as 2431,",
+    () {
+      late ReleaseScene scene;
+
+      setUpAll(() async {
+        scene = await ReleaseScene.make(changelog: _release110);
+        await scene.keep(
+          run: '41',
+          linux: (scene.head, 2431, '1.1.0'),
+          server: (scene.head, 2431, '1.1.0'),
+          windows: (scene.head, 2431, '1.1.0'),
+          onMac: (scene.head, 2431, '1.1.0'),
+          line: 'Adds a window for each chat.',
+        );
+      });
+
+      group('when its files are taken,', () {
+        late ProcessResult result;
+
+        setUpAll(() async {
+          result = await scene.draft(run: '41');
+        });
+
+        test(
+          'then GitHub has a draft of it, of its commit, with its lines as the text.',
+          () {
+            expect(scene.github.release('v1.1.0'), (
+              isDraft: true,
+              target: scene.head,
+              title: 'Ruddr 1.1.0',
+              notes:
+                  '- Adds a window for each chat.\n'
+                  "- Fixes the tray's icon.\n",
+            ));
+          },
+        );
+
+        test('then nothing is public.', () {
+          expect(
+            [scene.github.tags, scene.github.latest],
+            [
+              ['v1.1.0'],
+              null,
+            ],
+          );
+        });
+
+        test(
+          'then the draft has each file by the name every release gives it.',
+          () {
+            expect(scene.github.filesOf('v1.1.0'), [
+              'Ruddr-linux-x64.tar.gz',
+              'Ruddr-linux-x64.tar.gz.sig',
+              'Ruddr.dmg',
+              'SHA256SUMS',
+              'appcast.xml',
+              'install.sh',
+              'latest.json',
+            ]);
+          },
+        );
+
+        test(
+          'then latest.json has the version, its commit, its number and its lines.',
+          () {
+            expect(
+              jsonDecode(
+                scene.github.read('releases/v1.1.0/files/latest.json'),
+              ),
+              {
+                'version': '1.1.0',
+                'build': scene.head,
+                'buildNumber': 2431,
+                'changes': [
+                  {'text': 'Adds a window for each chat.', 'version': '1.1.0'},
+                ],
+              },
+            );
+          },
+        );
+
+        test("then the .sig is Ruddr's key's, on the archive.", () {
+          final files = '${scene.github.folder}/releases/v1.1.0/files';
+
+          final checked = Process.runSync('openssl', [
+            ...['dgst', '-sha256', '-verify', '${scene.key}.pub'],
+            ...['-signature', '$files/Ruddr-linux-x64.tar.gz.sig'],
+            '$files/Ruddr-linux-x64.tar.gz',
+          ]);
+
+          expect(checked.stdout, 'Verified OK\n');
+        });
+
+        test('then SHA256SUMS has the sum of each other file.', () {
+          final checked = Process.runSync(
+            'sha256sum',
+            ['-c', 'SHA256SUMS'],
+            workingDirectory: '${scene.github.folder}/releases/v1.1.0/files',
+          );
+
+          expect(
+            checked.stdout,
+            'Ruddr-linux-x64.tar.gz: OK\n'
+            'Ruddr-linux-x64.tar.gz.sig: OK\n'
+            'Ruddr.dmg: OK\n'
+            'appcast.xml: OK\n'
+            'install.sh: OK\n'
+            'latest.json: OK\n',
+          );
+        });
+
+        test(
+          "then Windows' package stays beside the draft's files, for the Store.",
+          () {
+            expect(scene.left, ['Ruddr.msix', 'files', 'step']);
+          },
+        );
+
+        test('then it says how the draft goes public.', () {
+          expect(
+            result.stdout,
+            endsWith(
+              'Ruddr 1.1.0 is a draft. Once the owner approves it: '
+              'tool/release.sh --publish 1.1.0\n',
+            ),
+          );
+        });
+
+        test("then it says neither the key nor the key's path.", () {
+          final said = '${result.stdout}${result.stderr}';
+
+          expect(said, isNot(anyOf(contains(scene.key), contains('PRIVATE'))));
+        });
+      });
+    },
+  );
+
+  test("Given Linux's app and the Mac's of two commits, "
+      'when their files are taken, '
+      "then it refuses them, naming each one's commit.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (_anotherCommit, 2431, '1.1.0'),
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "files: they aren't of one build:\n"
+        '${scene.head} 2431 Ruddr-linux-x64.tar.gz\n'
+        '${scene.head} 2431 the server it carries\n'
+        '${scene.head} 2431 Ruddr.msix\n'
+        '$_anotherCommit 2431 Ruddr.dmg\n',
+      ),
+    );
+  });
+
+  test("Given Linux's app and the Mac's of one commit and two numbers, "
+      'when their files are taken, '
+      "then it refuses them, naming each one's number.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 1634, '1.1.0'),
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "files: they aren't of one build:\n"
+        '${scene.head} 2431 Ruddr-linux-x64.tar.gz\n'
+        '${scene.head} 2431 the server it carries\n'
+        '${scene.head} 2431 Ruddr.msix\n'
+        '${scene.head} 1634 Ruddr.dmg\n',
+      ),
+    );
+  });
+
+  test("Given Linux's app carrying another commit's server, "
+      'when its files are taken, '
+      "then it refuses them, naming each one's commit.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (_anotherCommit, 2430, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "files: they aren't of one build:\n"
+        '${scene.head} 2431 Ruddr-linux-x64.tar.gz\n'
+        '$_anotherCommit 2430 the server it carries\n'
+        '${scene.head} 2431 Ruddr.msix\n'
+        '${scene.head} 2431 Ruddr.dmg\n',
+      ),
+    );
+  });
+
+  test("Given Linux's app and Windows' package of two commits, "
+      'when their files are taken, '
+      "then it refuses them, naming each one's commit.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (_anotherCommit, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "files: they aren't of one build:\n"
+        '${scene.head} 2431 Ruddr-linux-x64.tar.gz\n'
+        '${scene.head} 2431 the server it carries\n'
+        '$_anotherCommit 2431 Ruddr.msix\n'
+        '${scene.head} 2431 Ruddr.dmg\n',
+      ),
+    );
+  });
+
+  test("Given Windows' package carrying a server of its own build, "
+      "when a release takes it with Linux's app, "
+      'then it refuses them, as both carry the very one.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+      windowsServer: 'the same commit, built again',
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "files: Windows' package carries another server than Linux's app\n",
+      ),
+    );
+  });
+
+  test(
+    "Given Linux's app built for no release, whose newest changes are 1.0.0-9's, "
+    'when the release 1.1.0 takes them, '
+    "then it refuses them, naming each one's version.",
+    () async {
+      final scene = await ReleaseScene.make(changelog: _release110);
+      await scene.keep(
+        run: '41',
+        linux: (scene.head, 2431, '1.0.0-9'),
+        server: (scene.head, 2431, '1.1.0'),
+        windows: (scene.head, 2431, '1.1.0'),
+        onMac: (scene.head, 2431, '1.1.0'),
+      );
+
+      await scene.draft(run: '41');
+
+      expect(
+        [scene.failed, scene.github.tags],
+        _refused(
+          "version: they aren't all of 1.1.0: build them for it, with "
+          '-f version=1.1.0 on GitHub and RUDDR_RELEASE=1.1.0 on the Mac:\n'
+          '1.0.0-9 Ruddr-linux-x64.tar.gz\n'
+          '1.1.0 the server it carries\n'
+          '1.1.0 Ruddr.msix\n'
+          '1.1.0 Ruddr.dmg\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given a server built for no release, which says it's 1.0.0-9, in both apps of 1.1.0, "
+    'when the release 1.1.0 takes them, '
+    "then it refuses them, naming each one's version.",
+    () async {
+      final scene = await ReleaseScene.make(changelog: _release110);
+      await scene.keep(
+        run: '41',
+        linux: (scene.head, 2431, '1.1.0'),
+        server: (scene.head, 2431, '1.0.0-9'),
+        windows: (scene.head, 2431, '1.1.0'),
+        onMac: (scene.head, 2431, '1.1.0'),
+      );
+
+      await scene.draft(run: '41');
+
+      expect(
+        [scene.failed, scene.github.tags],
+        _refused(
+          "version: they aren't all of 1.1.0: build them for it, with "
+          '-f version=1.1.0 on GitHub and RUDDR_RELEASE=1.1.0 on the Mac:\n'
+          '1.1.0 Ruddr-linux-x64.tar.gz\n'
+          '1.0.0-9 the server it carries\n'
+          '1.1.0 Ruddr.msix\n'
+          '1.1.0 Ruddr.dmg\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given Windows' package built for no release, whose newest changes are 1.0.0-9's, "
+    'when the release 1.1.0 takes them, '
+    "then it refuses them, naming each one's version.",
+    () async {
+      final scene = await ReleaseScene.make(changelog: _release110);
+      await scene.keep(
+        run: '41',
+        linux: (scene.head, 2431, '1.1.0'),
+        server: (scene.head, 2431, '1.1.0'),
+        windows: (scene.head, 2431, '1.0.0-9'),
+        onMac: (scene.head, 2431, '1.1.0'),
+      );
+
+      await scene.draft(run: '41');
+
+      expect(
+        [scene.failed, scene.github.tags],
+        _refused(
+          "version: they aren't all of 1.1.0: build them for it, with "
+          '-f version=1.1.0 on GitHub and RUDDR_RELEASE=1.1.0 on the Mac:\n'
+          '1.1.0 Ruddr-linux-x64.tar.gz\n'
+          '1.1.0 the server it carries\n'
+          '1.0.0-9 Ruddr.msix\n'
+          '1.1.0 Ruddr.dmg\n',
+        ),
+      );
+    },
+  );
+
+  test("Given the Mac's files built for no release, which name none, "
+      'when the release 1.1.0 takes them, '
+      "then it refuses them, naming each one's version.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, null),
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "version: they aren't all of 1.1.0: build them for it, with "
+        '-f version=1.1.0 on GitHub and RUDDR_RELEASE=1.1.0 on the Mac:\n'
+        '1.1.0 Ruddr-linux-x64.tar.gz\n'
+        '1.1.0 the server it carries\n'
+        '1.1.0 Ruddr.msix\n'
+        'none Ruddr.dmg\n',
+      ),
+    );
+  });
+
+  test("Given Windows' package named as a test's, "
+      'when a release takes it, '
+      'then it refuses it, saying what gives it its own name.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+      store: 'Ruddr.Test',
+    );
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "version: Ruddr.msix has a test's identity, which the Store takes for "
+        "nobody's: give the repository the variables RUDDR_STORE_NAME, "
+        'RUDDR_STORE_PUBLISHER and RUDDR_STORE_PUBLISHER_NAME, and build '
+        'again\n',
+      ),
+    );
+  });
+
+  test("Given the Mac's files with no Ruddr.dmg and no appcast.xml, "
+      'when a release takes them, '
+      'then it refuses, naming both.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    await File('${scene.mac}/Ruddr.dmg').delete();
+    await File('${scene.mac}/appcast.xml').delete();
+
+    await scene.draft(run: '41');
+
+    expect([
+      scene.failed,
+      scene.github.tags,
+    ], _refused('files: missing: Ruddr.dmg appcast.xml\n'));
+  });
+
+  test("Given a Ruddr.dmg that came over from the Mac in part, "
+      'when a release takes it, '
+      "then it refuses it, as not the one its done has the sum of.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    await File('${scene.mac}/Ruddr.dmg').writeAsString('the im');
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "files: Ruddr.dmg isn't the one macos/release.sh handed out: its done "
+        'has another sum\n',
+      ),
+    );
+  });
+
+  test("Given a run that kept no Linux app, "
+      'when a release takes its files, '
+      'then it refuses, naming what the run lacks.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    scene.github.keepRun('41', title: 'Release', conclusion: 'success');
+
+    await scene.draft(run: '41');
+
+    expect([
+      scene.failed,
+      scene.github.tags,
+    ], _refused('run: the run 41 has no Linux app to give\n'));
+  });
+
+  test("Given a run whose Windows' package is gone, "
+      'when a release takes its files, '
+      'then it refuses, naming what the run lacks.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    await scene.github.artifact('41', 'windows').delete(recursive: true);
+
+    await scene.draft(run: '41');
+
+    expect([
+      scene.failed,
+      scene.github.tags,
+    ], _refused('run: the run 41 has no Windows package to give\n'));
+  });
+
+  test("Given a night's rehearsal, which built every file of 1.1.0, "
+      'when a release takes its files, '
+      "then it refuses them, saying how a release's run starts.", () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    scene.github.keepRun('41', title: 'Rehearsal', conclusion: 'success');
+
+    await scene.draft(run: '41');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "run: the run 41 isn't a release's: start one with gh workflow run "
+        'release.yml --ref main -f version=<version>\n',
+      ),
+    );
+  });
+
+  test("Given a run that failed after it built Linux's app, "
+      'when a release takes its files, '
+      'then it refuses them, saying how the run ended.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    scene.github.keepRun('41', title: 'Release', conclusion: 'failure');
+
+    await scene.draft(run: '41');
+
+    expect([
+      scene.failed,
+      scene.github.tags,
+    ], _refused("run: the run 41 didn't end well: failure\n"));
+  });
+
+  test("Given Linux's app, whose install.sh checks against Ruddr's key, "
+      'when a release signs it with another key, '
+      'then it refuses it, as nobody could install it.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    await scene.newKey('${scene.folder}/another.pem');
+
+    await scene.draft(run: '41', signedBy: '${scene.folder}/another.pem');
+
+    expect(
+      [scene.failed, scene.github.tags],
+      _refused(
+        "sign: that key isn't the one install.sh checks with, so nobody could "
+        'install it\n',
+      ),
+    );
+  });
+
+  test('Given a draft of 1.1.0 on GitHub already, '
+      'when its files are taken again, '
+      'then it refuses, saying to delete that draft first.', () async {
+    final scene = await ReleaseScene.make(changelog: _release110);
+    await scene.keep(
+      run: '41',
+      linux: (scene.head, 2431, '1.1.0'),
+      server: (scene.head, 2431, '1.1.0'),
+      windows: (scene.head, 2431, '1.1.0'),
+      onMac: (scene.head, 2431, '1.1.0'),
+    );
+    await scene.draft(run: '41');
+    await Directory('${scene.folder}/out').delete(recursive: true);
+
+    await scene.draft(run: '41');
+
+    expect(
+      scene.failed,
+      'version: v1.1.0 has a draft already: delete it first, with '
+      'gh release delete v1.1.0 --repo ruddr-sh/ruddr\n',
+    );
+  });
+
+  group(
+    "Given files built from 1.1.0-14, an install and no release, with a test's package for Windows,",
+    () {
+      late ReleaseScene scene;
+
+      setUp(() async {
+        scene = await ReleaseScene.make(changelog: _install110);
+        await scene.keep(
+          run: '41',
+          linux: (scene.head, 2431, '1.1.0-14'),
+          server: (scene.head, 2431, '1.1.0-14'),
+          windows: (scene.head, 2431, '1.1.0-14'),
+          onMac: (scene.head, 2431, null),
+          store: 'Ruddr.Test',
+        );
+      });
+
+      test('when a release takes them, '
+          "then it refuses them, as no release's.", () async {
+        await scene.draft(run: '41');
+
+        expect(
+          [scene.failed, scene.github.tags],
+          _refused(
+            'version: ${scene.head} is 1.1.0-14, which is no release: cut one '
+            'first, or try it with --trial\n',
+          ),
+        );
+      });
+
+      test(
+        'when a trial takes them, '
+        "then GitHub has a draft that no version's --publish takes.",
+        () async {
+          await scene.draft(run: '41', options: ['--trial']);
+
+          expect(
+            [scene.github.tags, scene.github.release('trial-2431')],
+            [
+              ['trial-2431'],
+              (
+                isDraft: true,
+                target: scene.head,
+                title: 'Trial 2431, of 1.1.0-14',
+                notes: "A trial of a release. It's never public.\n",
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given the draft of 1.1.0,', () {
+    late ReleaseScene scene;
+
+    setUp(() async {
+      scene = await ReleaseScene.make(changelog: _release110);
+      await scene.keep(
+        run: '41',
+        linux: (scene.head, 2431, '1.1.0'),
+        server: (scene.head, 2431, '1.1.0'),
+        windows: (scene.head, 2431, '1.1.0'),
+        onMac: (scene.head, 2431, '1.1.0'),
+      );
+      await scene.draft(run: '41');
+    });
+
+    test('when 1.1.0 is published, '
+        "then it's public, and the newest.", () async {
+      await scene.publish('1.1.0');
+
+      expect(
+        (scene.github.release('v1.1.0')?.isDraft, scene.github.latest),
+        (false, 'v1.1.0'),
+      );
+    });
+
+    test('and its Ruddr.dmg changed since, '
+        'when 1.1.0 is published, '
+        'then it refuses, naming the file, and the draft stays one.', () async {
+      await File(
+        '${scene.github.folder}/releases/v1.1.0/files/Ruddr.dmg',
+      ).writeAsString('another image');
+
+      final result = await scene.publish('1.1.0');
+
+      expect(
+        (result.stderr, scene.github.release('v1.1.0')?.isDraft),
+        (
+          "release.sh: the draft's files aren't those it was made with: "
+              'Ruddr.dmg; nothing changed.\n',
+          true,
+        ),
+      );
+    });
+
+    test('and its appcast.xml gone since, '
+        'when 1.1.0 is published, '
+        'then it refuses, naming the file, and the draft stays one.', () async {
+      await File(
+        '${scene.github.folder}/releases/v1.1.0/files/appcast.xml',
+      ).delete();
+
+      final result = await scene.publish('1.1.0');
+
+      expect(
+        (result.stderr, scene.github.release('v1.1.0')?.isDraft),
+        (
+          "release.sh: the draft's files aren't those it was made with: "
+              'appcast.xml; nothing changed.\n',
+          true,
+        ),
+      );
+    });
+
+    test('when 1.2.0 is published, '
+        "then it refuses, as there's no draft of it.", () async {
+      final result = await scene.publish('1.2.0');
+
+      expect(
+        (result.stderr, scene.github.release('v1.1.0')?.isDraft),
+        ("release.sh: there's no draft of 1.2.0; nothing changed.\n", true),
+      );
+    });
+  });
+}
+
+/// A commit that isn't the checkout's.
+const _anotherCommit = '9f8e7d6c5b4a39281706f5e4d3c2b1a098765432';
+
+/// A changelog on top of which 1.1.0 is a release.
+const _release110 =
+    '# Changelog\n\n'
+    '## 1.1.0\n'
+    '<!-- at 1a2b3c4d -->\n'
+    '<!-- released 2027-01-19T14:20:00Z -->\n\n'
+    '- feat: Adds a window for each chat.\n'
+    "- fix: Fixes the tray's icon.\n";
+
+/// A changelog on top of which 1.1.0-14 is an install.
+const _install110 =
+    '# Changelog\n\n'
+    '## 1.1.0-14\n'
+    '<!-- at 1a2b3c4d -->\n\n'
+    '- feat: Adds a window for each chat. <!-- 20270104100000-L80.md -->\n';
+
+/// What a release that made no draft leaves: [why], and nothing on GitHub.
+List<Object> _refused(String why) => [why, const <String>[]];

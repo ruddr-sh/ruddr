@@ -23,8 +23,9 @@
 # as server.part/ and moved into place whole. A Debug build carries no
 # server, nor does one with nothing staged, and an app that carries none
 # sets none up. Run it in Linux or WSL, where the server's bundle builds:
-# DART names the Dart to build with, as build_bundle.sh takes it, and
-# STAGE_DIR another folder to stage in, for tests.
+# DART names the Dart to build with, and RUDDR_RELEASE the release it's for,
+# as build_bundle.sh takes both, and STAGE_DIR another folder to stage in,
+# for tests.
 set -eu
 
 app=$(cd "$(dirname "$0")/.." && pwd)

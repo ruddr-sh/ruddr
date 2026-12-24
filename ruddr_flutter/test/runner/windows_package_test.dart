@@ -122,6 +122,13 @@ void main() {
       },
     );
 
+    test('then it says the commit it was built from, and its number.', () {
+      expect(
+        (packaged.build, packaged.number),
+        ('0123456789abcdef\n', '1300\n'),
+      );
+    });
+
     test('then it holds each image its manifest names.', () {
       final document = XmlDocument.parse(packaged.manifest!);
       final visual = the(document, 'uap:VisualElements');
@@ -216,6 +223,87 @@ void main() {
         packaged.words,
         'package.sh: the Store takes no version that starts with 0, as 0.186.0; no package was made.',
       );
+    },
+  );
+
+  group(
+    "Given a build that carries its server, and a changelog whose newest release is 1.1.0, over the install 1.1.0-14,",
+    () {
+      late Packager packager;
+
+      setUp(() async {
+        packager = await Packager.start(
+          server: 'the server',
+          release: '1.1.0',
+          install: '1.1.0-14',
+        );
+      });
+
+      test('when 1.1.0 is packaged for that release, '
+          "then the app carries the release's changes alone.", () async {
+        final packaged = await packager.make(
+          version: '1.1.0',
+          release: '1.1.0',
+        );
+
+        expect(
+          [packaged.exitCode, packaged.changes],
+          [
+            0,
+            ['1.1.0'],
+          ],
+        );
+      });
+
+      test(
+        'when 1.2.0 is packaged for a release 1.2.0, '
+        "then no package is made, as the changelog's newest is 1.1.0.",
+        () async {
+          final packaged = await packager.make(
+            version: '1.2.0',
+            release: '1.2.0',
+          );
+
+          expect(
+            (packaged.exitCode, packaged.words, packaged.files),
+            (
+              1,
+              "package.sh: the changelog's newest release is 1.1.0, not 1.2.0; no package was made.",
+              null,
+            ),
+          );
+        },
+      );
+
+      test('when 1.1.0 is packaged for a release 1.2.0, '
+          'then no package is made, naming both.', () async {
+        final packaged = await packager.make(
+          version: '1.1.0',
+          release: '1.2.0',
+        );
+
+        expect(
+          (packaged.exitCode, packaged.words, packaged.files),
+          (
+            1,
+            "package.sh: 1.1.0 isn't the release it's for, 1.2.0; no package was made.",
+            null,
+          ),
+        );
+      });
+
+      test('when 1.1.0 is packaged for no release, '
+          "then the app carries the installs' changes.", () async {
+        final packaged = await packager.make(version: '1.1.0');
+
+        expect(
+          [packaged.exitCode, packaged.changes],
+          [
+            0,
+            ['1.1.0-14'],
+          ],
+        );
+      });
     },
   );
 

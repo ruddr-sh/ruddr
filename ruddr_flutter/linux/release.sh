@@ -6,6 +6,11 @@
 #
 #   ruddr_flutter/linux/release.sh <folder>
 #
+# RUDDR_RELEASE=<version> makes it that release's, whose lines the app
+# carries as its What's new, and makes nothing when the changelog's newest
+# release is another (S651). With none named, it's the changelog's newest
+# version, with every install's changes.
+#
 # Build it on the oldest Linux it runs on, Ubuntu 22.04, as a program runs
 # on its own C library or a later one: a build that asks for a later one
 # than 22.04's, 2.35, is refused. A container of it does. RUDDR_LIBC names
@@ -14,15 +19,16 @@
 # It needs flutter and dart on PATH, with what Flutter builds a Linux app
 # with (clang, cmake, ninja, pkg-config and GTK 3's headers), libsecret's
 # headers for the pairing's token, and cargo for iroh; and the server it
-# carries, staged first with ruddr_flutter/tool/stage_server.sh, or in its
-# place, for a release's own (S586).
+# carries, staged first with ruddr_flutter/tool/stage_server.sh. A release's
+# own are both built by tool/ci/release_linux.sh (S586).
 #
 # The archive holds a folder, ruddr: the app as Flutter builds it, with
 # install.sh; ruddr.png, the Mac's icon, whose margin is that of GNOME's and
 # KDE's too; ruddr.number, the build's number, as Flutter's Linux build
 # writes pubspec.yaml's in its version.json; and ruddr.build, the commit.
 # <folder>, made when it isn't there, gets the archive whole or not at all,
-# and nothing's signed here: release_key.sh says how the key signs it.
+# and nothing's signed here: tool/release.sh signs it, with the key that
+# release_key.sh made.
 set -eu
 unset CDPATH
 
@@ -30,6 +36,7 @@ linux=$(cd "$(dirname "$0")" && pwd)
 app_root=$(dirname "$linux")
 repo=$(dirname "$app_root")
 name=Ruddr-linux-x64.tar.gz
+. "$app_root/tool/release_steps.sh"
 # The C library of Ubuntu 22.04.
 newest=${RUDDR_LIBC:-2.35}
 
@@ -56,12 +63,20 @@ trap 'exit 1' HUP INT TERM
 build=$(git -C "$repo" rev-parse --verify HEAD) || failed "naming the commit failed"
 number=$(cd "$repo" && dart run tool/changelog.dart number --at "$build") ||
   failed "counting the commits of $build failed"
-version=$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' "$repo/CHANGELOG.md" | head -n 1)
+version=${RUDDR_RELEASE:-$(sed -n \
+  's/^## \([0-9][0-9.]*\(-[0-9]*\)\{0,1\}\)$/\1/p' \
+  "$repo/CHANGELOG.md" | head -n 1)}
 [ -n "$version" ] || failed "CHANGELOG.md names no version"
 
 printf '%s\n' "Building Ruddr $version ($number), $build"
-(cd "$repo" && dart run tool/changelog.dart bake --for app \
-  --out ruddr_flutter/assets/changes.json) || failed "baking its changes failed"
+if [ -n "${RUDDR_RELEASE:-}" ]; then
+  checkout=$repo
+  release_changes app ruddr_flutter/assets/changes.json
+else
+  (cd "$repo" && dart run tool/changelog.dart bake --for app \
+    --out ruddr_flutter/assets/changes.json) ||
+    failed "baking its changes failed"
+fi
 (cd "$app_root" && flutter build linux --release \
   --build-name="$version" --build-number="$number" \
   --dart-define=RUDDR_BUILD="$build" \

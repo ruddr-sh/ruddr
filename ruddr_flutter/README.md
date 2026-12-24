@@ -116,6 +116,13 @@ Center's identity comes in `RUDDR_STORE_NAME`, `RUDDR_STORE_PUBLISHER` and
 `RUDDR_STORE_PUBLISHER_NAME`; without them it's a test's. The manifest and the
 images are in `windows/package/`.
 
+A release's comes from `release.yml`, which runs that script on
+GitHub's Windows with the server its Linux job built
+([Cutting a release](../changelog.d/README.md#cutting-a-release)). There
+`RUDDR_RELEASE` names the version too, and the app carries that release's
+What's new in place of every install's changes. The server's bundle and the
+Linux and Mac scripts below take the same variable.
+
 The app is one, packaged or not, and asks Windows once, as it starts
 (`lib/src/shell/windows_package.dart`). In a package:
 - **Its files** are in the package's own folder,
@@ -181,17 +188,14 @@ in a container of it, as a build runs on its own C library or a later one;
 it refuses one that asks for a later one. Stage the server it carries first,
 as for Windows (above); its header says what else it needs. The archive is
 signed with the key that `linux/release_key.sh` makes once and never prints,
-`~/.config/ruddr/release.pem`:
+`~/.config/ruddr/release.pem`. Keep a copy of the key somewhere safe: an
+installed app takes only what that key signs.
 
-```sh
-openssl dgst -sha256 -sign ~/.config/ruddr/release.pem \
-  -out Ruddr-linux-x64.tar.gz.sig Ruddr-linux-x64.tar.gz
-```
-
-Keep a copy of the key somewhere safe: an installed app takes only what that
-key signs. A release has four files for Linux: the archive, its `.sig`,
-`install.sh`, and `latest.json`, which names the build, its `buildNumber` and
-its `changes`, as a build's own `changes.json` does, and its `version`.
+A release has four files for Linux: the archive, its `.sig`, `install.sh`,
+and `latest.json`, which names the build, its `buildNumber` and its
+`changes`, as a build's own `changes.json` does, and its `version`.
+`../tool/release.sh` signs the archive and puts the four out with the Mac's,
+as [Cutting a release](../changelog.d/README.md#cutting-a-release) says.
 
 ## Android
 

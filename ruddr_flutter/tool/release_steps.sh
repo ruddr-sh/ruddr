@@ -1,9 +1,14 @@
 # What a release script runs by, the Mac's (macos/release.sh, S413), the
-# iPhone's (ios/release.sh, S577) and Android's (android/release.sh, S638),
-# each sourcing it: a new folder that says how far the release got, and
-# what's handed out there only once every step ended well. A store's two, the
-# iPhone's and Android's, take their keys and their arguments, and carry
-# What's new, by the pieces after it.
+# iPhone's (ios/release.sh, S577), Android's (android/release.sh, S638) and
+# the one that puts them all out (tool/release.sh, S651), each sourcing it: a
+# new folder that says how far the release got, and what's handed out there
+# only once every step ended well. A store's two, the iPhone's and Android's,
+# take their keys and their arguments by the pieces after it.
+#
+# The last pieces give a build its release's changes, and say which version
+# one is of: for those above, and for the scripts that end their own way,
+# linux/release.sh, windows/package.sh and ruddr_server/tool/build_bundle.sh,
+# each with a failed of its own.
 #
 # <folder> gets:
 #   step    the step running, then the last that ran;
@@ -112,12 +117,7 @@ bake_release() {
   checkout=$(dirname "$app_root")
   commit=$(git -C "$checkout" rev-parse HEAD) ||
     failed "this checkout has no commit"
-  (cd "$checkout" && dart run tool/changelog.dart bake --for app --release \
-    --out ruddr_flutter/assets/changes.json) || failed "baking What's new failed"
-  newest=$(sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' \
-    "$app_root/assets/changes.json" | head -n 1)
-  [ "$newest" = "$version" ] ||
-    failed "the changelog's newest release is ${newest:-none}, not $version"
+  release_changes app ruddr_flutter/assets/changes.json
   # Its last line: dart's first run on a machine says more, before it.
   [ -n "$number" ] ||
     number=$(cd "$checkout" && dart run tool/changelog.dart number \
@@ -125,4 +125,32 @@ bake_release() {
   case $number in
     '' | *[!0-9]*) failed "\"$number\" is no build number" ;;
   esac
+}
+
+# Writes to <file>, from checkout, the changes that a release's <app or
+# server> carries: the releases alone. Fails when the newest isn't version.
+release_changes() {
+  (cd "$checkout" && "${dart:-dart}" run tool/changelog.dart bake --for "$1" \
+    --release --out "$2") || failed "baking What's new failed"
+  baked=$(cd "$checkout" && changes_version "$2")
+  [ "$baked" = "$version" ] ||
+    failed "the changelog's newest release is $baked, not $version"
+}
+
+# Prints the version on top of <changelog>, a release's or an install's: the
+# one its commit is. A release goes out from the commit where that's its own,
+# before an install's stands over it (tool/ci/release_commit.sh,
+# tool/release.sh).
+top_version() {
+  sed -n '/^## [0-9][0-9.]*\(-[0-9]*\)\{0,1\}$/{s/^## //p;q;}' "$1"
+}
+
+# Prints the version a build is of, by <file>, the changes it carries, the
+# newest first: a release's build has its own there, and an install's the
+# last install's. With no such file, or no version in it, it prints none.
+changes_version() {
+  carries=$(sed -n \
+    '/^ *"version": "/{s/^ *"version": "\([^"]*\)".*/\1/p;q;}' "$1" \
+    2> /dev/null) || true
+  printf '%s\n' "${carries:-none}"
 }
