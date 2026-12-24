@@ -34,12 +34,14 @@ import 'threads.dart' show restOn;
 // their tests open them and read them.
 
 /// Starts the app on [backend] in a desktop window the size of the shell
-/// page's, or [window], at the time its figures were read, with any other
-/// [overrides], and lets the machine's first reading reach the status bar.
+/// page's, or [window], at the time its figures were read, its frame
+/// [frame] when given, with any other [overrides], and lets the machine's
+/// first reading reach the status bar.
 Future<void> showDesktop(
   WidgetTester tester,
   FakeBackend backend, {
   Size? window,
+  FakeFrame? frame,
   List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
@@ -47,7 +49,7 @@ Future<void> showDesktop(
   await pumpApp(
     tester,
     backend: backend,
-    frame: FakeFrame(),
+    frame: frame ?? FakeFrame(),
     clock: drawingClock(MachinePage.readAt),
     overrides: overrides,
   );
@@ -183,14 +185,16 @@ List<Rect> raisedGrounds(WidgetTester tester) {
   ];
 }
 
-/// The ground lit in Providers under what [words] finds, as a row's or a
-/// subscription's under the pointer: the one drawn in the raised hover's
-/// colour, in any share of it but none, that holds it.
-Finder groundUnder(WidgetTester tester, Finder words) {
-  final raised = Palette.of(tester.element(providersPanel)).hoverRaised;
+/// The ground lit in Providers, or in [panel], under what [words] finds, as
+/// a row's or a subscription's under the pointer: the one drawn in the
+/// raised hover's colour, in any share of it but none, that holds it.
+Finder groundUnder(WidgetTester tester, Finder words, {Finder? panel}) {
+  final within = panel ?? providersPanel;
+  final raised = Palette.of(tester.element(within)).hoverRaised;
   final at = tester.getRect(words);
-  return inProvidersPanel(
-    find.byElementPredicate((element) {
+  return descendant(
+    of: within,
+    matching: find.byElementPredicate((element) {
       if (element.widget
           case DecoratedBox(decoration: BoxDecoration(:final color?))
           when color.a > 0 &&

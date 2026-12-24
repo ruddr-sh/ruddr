@@ -11,6 +11,7 @@ import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import '../support/side_lines.dart' show restMouse;
 
 /// Where [finder] stands in the Machine panel.
 Rect inPanel(WidgetTester tester, Finder finder) =>
@@ -196,5 +197,67 @@ void main() {
         );
       },
     );
+  });
+
+  testWidgets(
+    "Given This PC's Memory in a window 1280 by 600, its rows taller than their room, "
+    "when the pointer rests on Retry fix's row, "
+    "then the row's ground stands whole, past the list's sides.",
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          chats: ChatState.atRest,
+          projects: Projects.all,
+          machine: MachineDrawn.pc,
+          disk: MachineDrawn.pcDisk,
+        ),
+        window: const Size(1280, 600),
+      );
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      final row = inMachinePanel(find.text('Retry fix'));
+
+      await restMouse(tester, tester.getCenter(row));
+      await settle(tester);
+
+      final list = tester.state<ScrollableState>(
+        find.ancestor(of: row, matching: find.byType(Scrollable)).first,
+      );
+      final ground = groundUnder(tester, row, panel: machinePanel);
+      final drawn = tester.getRect(ground);
+      expect(
+        (
+          scrolls: list.position.maxScrollExtent > 0,
+          shows: uncutOf(tester, ground).intersect(drawn),
+        ),
+        (scrolls: true, shows: drawn),
+      );
+    },
+  );
+
+  testWidgets("Given This PC's Memory with its 2 more opened, "
+      "when the pointer rests on Triage's row under it, "
+      "then the row's ground stands whole, past the list's sides.", (
+    tester,
+  ) async {
+    await showDesktop(
+      tester,
+      FakeBackend(
+        chats: ChatState.atRest,
+        projects: Projects.all,
+        machine: MachineDrawn.pc,
+        disk: MachineDrawn.pcDisk,
+      ),
+    );
+    await openMachinePanel(tester, findGlyph(Glyphs.ram));
+    await tapInMachine(tester, find.text('2 more'));
+    final row = inMachinePanel(find.text(ChatState.triage.name));
+
+    await restMouse(tester, tester.getCenter(row));
+    await settle(tester);
+
+    final ground = groundUnder(tester, row, panel: machinePanel);
+    final drawn = tester.getRect(ground);
+    expect(uncutOf(tester, ground).intersect(drawn), drawn);
   });
 }

@@ -115,6 +115,7 @@ class GlideScrollView extends HookWidget {
     this.bars = BarsAt.none,
     this.lines = true,
     this.spot,
+    this.past = 0,
     this.child,
   }) : slivers = null,
        shrinkWrap = false;
@@ -136,6 +137,7 @@ class GlideScrollView extends HookWidget {
     required List<Widget> this.slivers,
   }) : scrollDirection = Axis.vertical,
        lines = true,
+       past = 0,
        child = null;
 
   /// Whether it shows the app's scrollbar as it scrolls, as where you read
@@ -168,6 +170,13 @@ class GlideScrollView extends HookWidget {
   /// scrolls, as a chat's list keeps where you left it ([ScrollSpot]); none
   /// for null.
   final ScrollSpot? spot;
+
+  /// How far past its sides, scrolling down, what it scrolls still draws
+  /// whole, as a row's ground reaches past its words and a working face's
+  /// ring past the face, where its rows stand on its own edges. Its rows and
+  /// its [bars]' lines stand as they do without it, and past it, as over its
+  /// head and under its foot, it's cut.
+  final double past;
 
   final Widget? child;
 
@@ -218,6 +227,8 @@ class GlideScrollView extends HookWidget {
         padding: padding,
         controller: controller ?? own,
         physics: physics,
+        // With [past], cut around it instead, that far past its sides.
+        clipBehavior: past > 0 ? Clip.none : Clip.hardEdge,
         child: switch (child) {
           null => null,
           final child => RepaintBoundary(
@@ -230,6 +241,7 @@ class GlideScrollView extends HookWidget {
         },
       ),
     };
+    if (past > 0) view = ClipRect(clipper: _PastSides(past), child: view);
     if (selecting) view = ScrolledSelection(child: view);
     if (!scrollbar) {
       view = ScrollConfiguration(
@@ -294,6 +306,23 @@ class GlideScrollView extends HookWidget {
       ],
     );
   }
+}
+
+/// A scroll's own room, and [past] more at each side ([GlideScrollView.past]).
+class _PastSides extends CustomClipper<Rect> {
+  const _PastSides(this.past);
+
+  final double past;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-past, 0, size.width + past, size.height);
+
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(_PastSides oldClipper) => oldClipper.past != past;
 }
 
 /// The ends of a scroll that a bar with no line of its own stands against:
