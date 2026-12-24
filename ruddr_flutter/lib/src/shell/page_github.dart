@@ -1024,8 +1024,8 @@ class PendingReply extends HookConsumerWidget {
 /// ([ThreadNote]; page 88's `#card-pending`; gh-reply/p1 A): its [words]
 /// at [at], by [name], [avatar] leading them in [face]'s place, Pending
 /// after the name, and Edit and Delete at its line's end, [onEdit] and
-/// [onDelete]. A GitHub thread's in your review ([PendingReply]), and an
-/// issue's at a glance (A397).
+/// [onDelete]: a GitHub thread's in your review ([PendingReply]). An
+/// issue's waits on the card your review waits on (`IssueReplyCard`).
 class PendingReplyNote extends StatelessWidget {
   const PendingReplyNote({
     super.key,

@@ -38,6 +38,8 @@ import 'context_donut.dart';
 import 'copy_button.dart';
 import 'find_field.dart';
 import 'input_while_shown.dart';
+import 'issue_view.dart';
+import 'kept_views.dart' show KeptSwitcher;
 import 'message_images.dart';
 import 'message_text.dart';
 import 'notes_state.dart';
@@ -50,6 +52,7 @@ import 'project_prs.dart';
 import 'project_rename.dart';
 import 'project_terminals.dart';
 import 'files_view.dart';
+import 'chat_area.dart' show viewRise;
 import '../widgets/giving_head.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
@@ -104,6 +107,115 @@ class ProjectPageView extends HookConsumerWidget {
     // Whether its switch, Code's or its PRs' lanes', stands beside its
     // heading, as its header last said it fits there.
     final switchBeside = useState(true);
+    // An issue opened from this view takes its place, rising in from below
+    // as another view does, and ‹ brings the view back from above as it
+    // stood, kept out of sight meanwhile (A432; github.md, *An issue,
+    // opened*; motion.md).
+    final opened = ref.watch(
+      issueOpenedProvider(
+        project.id,
+      ).select((opened) => opened?.from == page ? opened : null),
+    );
+    final view = KeyedSubtree(
+      key: const ValueKey('view'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WindowDrag(
+            child: Container(
+              height: header,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                border: PixelBorder.of(
+                  context,
+                  bottom: BorderSide(color: palette.line),
+                ),
+              ),
+              child: WindowRow(
+                children: [
+                  Expanded(
+                    child: switch (page) {
+                      ProjectPage.overview => _OverviewHeader(project: project),
+                      ProjectPage.decisions => _DecisionsHeader(
+                        project: project,
+                      ),
+                      ProjectPage.pages => _WithFind(
+                        heading: _Heading(title: 'Pages', detail: project.name),
+                        find: PagesFind(project: project.id),
+                        action: const PagesStyleButton(),
+                      ),
+                      ProjectPage.notes => _WithFind(
+                        heading: _Heading(title: 'Notes', detail: project.name),
+                        find: NotesFind(project: project),
+                        action: NewNoteButton(project: project),
+                      ),
+                      // Its lanes' switch beside its heading, as Code's
+                      // (look.md, *Tabs*; A222), and the Collaborators list
+                      // at its end (design page 98's head), the head giving
+                      // way as Code's does (A385). The switch's tabs say
+                      // how many each lane holds, so it's as wide as they
+                      // say.
+                      ProjectPage.pullRequests => Consumer(
+                        builder: (context, ref, _) => _HeadingBeside(
+                          title: ProjectPage.pullRequests.label,
+                          detail: [project.name, ?project.gitHub].join(' · '),
+                          beside: switchBeside.value
+                              ? PullRequestLaneSwitch(project: project.id)
+                              : const SizedBox.shrink(),
+                          widths: PullRequestLaneSwitch.widthsIn(
+                            context,
+                            ref,
+                            project.id,
+                          ),
+                          onBesideFits: (fits) => switchBeside.value = fits,
+                          end: CollaboratorsButton(project: project.id),
+                        ),
+                      ),
+                      // Files' actions stand at the head's end, however
+                      // long what comes before them (L208).
+                      ProjectPage.code => _HeadingBeside(
+                        title: ProjectPage.code.label,
+                        detail:
+                            '${project.name} · ${homeShortened(project.folder)}',
+                        beside: switchBeside.value
+                            ? CodeSwitch(project: project.id)
+                            : const SizedBox.shrink(),
+                        widths: CodeSwitch.widthsIn(context),
+                        onBesideFits: (fits) => switchBeside.value = fits,
+                        end: FilesHeadActions(project: project.id),
+                      ),
+                      ProjectPage.terminals => _TerminalsHeader(
+                        project: project,
+                      ),
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: switch (page) {
+              ProjectPage.overview => ProjectOverview(project: project),
+              ProjectPage.decisions => ProjectDecisions(project: project),
+              ProjectPage.pages => ChatPagesList.ofProject(
+                project: project.id,
+                wide: true,
+              ),
+              ProjectPage.notes => ProjectNotes(project: project),
+              ProjectPage.pullRequests => ProjectPullRequests(
+                project: project,
+                switchOver: !switchBeside.value,
+              ),
+              ProjectPage.code => ProjectCode(
+                project: project,
+                switchOver: !switchBeside.value,
+              ),
+              ProjectPage.terminals => ProjectTerminals(project: project),
+            },
+          ),
+        ],
+      ),
+    );
     return InputWhileShown(
       shows: (ref) => switch (ref.read(openPageProvider)) {
         (final shown, final page) =>
@@ -112,110 +224,16 @@ class ProjectPageView extends HookConsumerWidget {
       },
       child: ColoredBox(
         color: palette.page,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WindowDrag(
-              child: Container(
-                height: header,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  border: PixelBorder.of(
-                    context,
-                    bottom: BorderSide(color: palette.line),
-                  ),
-                ),
-                child: WindowRow(
-                  children: [
-                    Expanded(
-                      child: switch (page) {
-                        ProjectPage.overview => _OverviewHeader(
-                          project: project,
-                        ),
-                        ProjectPage.decisions => _DecisionsHeader(
-                          project: project,
-                        ),
-                        ProjectPage.pages => _WithFind(
-                          heading: _Heading(
-                            title: 'Pages',
-                            detail: project.name,
-                          ),
-                          find: PagesFind(project: project.id),
-                          action: const PagesStyleButton(),
-                        ),
-                        ProjectPage.notes => _WithFind(
-                          heading: _Heading(
-                            title: 'Notes',
-                            detail: project.name,
-                          ),
-                          find: NotesFind(project: project),
-                          action: NewNoteButton(project: project),
-                        ),
-                        // Its lanes' switch beside its heading, as Code's
-                        // (look.md, *Tabs*; A222), and the Collaborators list
-                        // at its end (design page 98's head), the head giving
-                        // way as Code's does (A385). The switch's tabs say
-                        // how many each lane holds, so it's as wide as they
-                        // say.
-                        ProjectPage.pullRequests => Consumer(
-                          builder: (context, ref, _) => _HeadingBeside(
-                            title: ProjectPage.pullRequests.label,
-                            detail: [project.name, ?project.gitHub].join(' · '),
-                            beside: switchBeside.value
-                                ? PullRequestLaneSwitch(project: project.id)
-                                : const SizedBox.shrink(),
-                            widths: PullRequestLaneSwitch.widthsIn(
-                              context,
-                              ref,
-                              project.id,
-                            ),
-                            onBesideFits: (fits) => switchBeside.value = fits,
-                            end: CollaboratorsButton(project: project.id),
-                          ),
-                        ),
-                        // Files' actions stand at the head's end, however
-                        // long what comes before them (L208).
-                        ProjectPage.code => _HeadingBeside(
-                          title: ProjectPage.code.label,
-                          detail:
-                              '${project.name} · ${homeShortened(project.folder)}',
-                          beside: switchBeside.value
-                              ? CodeSwitch(project: project.id)
-                              : const SizedBox.shrink(),
-                          widths: CodeSwitch.widthsIn(context),
-                          onBesideFits: (fits) => switchBeside.value = fits,
-                          end: FilesHeadActions(project: project.id),
-                        ),
-                        ProjectPage.terminals => _TerminalsHeader(
-                          project: project,
-                        ),
-                      },
-                    ),
-                  ],
-                ),
-              ),
+        child: KeptSwitcher(
+          keeps: opened == null,
+          rise: opened == null ? -viewRise : viewRise,
+          child: switch (opened) {
+            final opened? => KeyedSubtree(
+              key: ValueKey(('issue', opened.number)),
+              child: IssueView(project: project, opened: opened),
             ),
-            Expanded(
-              child: switch (page) {
-                ProjectPage.overview => ProjectOverview(project: project),
-                ProjectPage.decisions => ProjectDecisions(project: project),
-                ProjectPage.pages => ChatPagesList.ofProject(
-                  project: project.id,
-                  wide: true,
-                ),
-                ProjectPage.notes => ProjectNotes(project: project),
-                ProjectPage.pullRequests => ProjectPullRequests(
-                  project: project,
-                  switchOver: !switchBeside.value,
-                ),
-                ProjectPage.code => ProjectCode(
-                  project: project,
-                  switchOver: !switchBeside.value,
-                ),
-                ProjectPage.terminals => ProjectTerminals(project: project),
-              },
-            ),
-          ],
+            null => view,
+          },
         ),
       ),
     );

@@ -8153,10 +8153,17 @@ class FakeBackend implements Backend {
     _issueChanges.add(key);
   }
 
+  /// What the next replies kept wait for before the server answers, one
+  /// each in order, as writes the server takes its time with; none once
+  /// spent.
+  final issueRepliesWait = <Future<void>>[];
+
   /// Keeps [words] as the issue's one reply, at the fake's clock, and tells
-  /// each watch of it, as the server would; blank words are refused.
+  /// each watch of it, as the server would, once its wait ends
+  /// ([issueRepliesWait]); blank words are refused.
   @override
   Future<void> replyToIssue(ProjectId project, int number, String words) async {
+    await _waitFirst(issueRepliesWait);
     if (words.trim().isEmpty) throw const Refused('a reply needs its words');
     final issue = _issueOf(project, number);
     tellIssue(
@@ -8168,6 +8175,47 @@ class FakeBackend implements Backend {
   @override
   Future<void> discardIssueReply(ProjectId project, int number) async =>
       tellIssue(project, _issueOf(project, number).replied(null));
+
+  /// The issue's agent, chat [by], drafts [words] as your reply, in place
+  /// of the one that stands, and each watch of it is told, as the server
+  /// tells its agent's `ruddr note draft` (S591's wire).
+  void draftIssueReply(
+    ProjectId project,
+    int number,
+    String words, {
+    required ChatId by,
+  }) => tellIssue(
+    project,
+    _issueOf(
+      project,
+      number,
+    ).replied(IssueReply(words: words, at: _clock.now(), byChat: by)),
+  );
+
+  /// Each place sent for an issue, in order: its project, its number and
+  /// the id of the post or comment seen last.
+  final issuePlacesSent = <(ProjectId, int, int)>[];
+
+  /// Moves your place on to [upTo], as the server would: never back, by
+  /// where it stands in the issue, and never to one it doesn't hold. Where
+  /// the place's own comment is gone, by when it was written: one written
+  /// no later stands before the place (S591's wire).
+  @override
+  Future<void> seenIssue(ProjectId project, int number, int upTo) async {
+    issuePlacesSent.add((project, number, upTo));
+    final issue = _issueOf(project, number);
+    final said = issue.said;
+    final to = said.indexWhere((each) => each.id == upTo);
+    if (to < 0) return;
+    final from = said.indexWhere((each) => each.id == issue.seenUpTo);
+    final before = switch ((from, issue.seenAt)) {
+      (>= 0, _) => to <= from,
+      (_, final at?) => !said[to].at.isAfter(at),
+      _ => false,
+    };
+    if (before) return;
+    tellIssue(project, issue.seenTo(said[to]));
+  }
 
   /// The sheet as the server reads it: as the issue's [IssueGlance.login],
   /// to the project's repository, GitHub notifying the issue's people but

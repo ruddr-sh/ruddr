@@ -1011,6 +1011,13 @@ abstract interface class Backend {
     required String words,
   });
 
+  /// Your place in project [project]'s issue [number], on all your devices
+  /// (S591; github.md, *An issue, opened*): [upTo], a post's or comment's
+  /// GitHub id, as the latest you've seen. It moves only on, by the
+  /// comment's place in the issue, the post first: one before the place
+  /// leaves it where it is. Each watch of the issue is told it.
+  Future<void> seenIssue(ProjectId project, int number, int upTo);
+
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.
   Future<void> markReview(PageId page, List<String> changes, bool marked);

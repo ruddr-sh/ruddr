@@ -5,11 +5,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
-import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/copy_button.dart' show CopyButton;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show PendingReplyNote;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -24,8 +23,8 @@ import 'project_prs_test.dart' show pr;
 // 98's lane, its glance state): a click on its badge or on its card opens
 // it over the lane, grown from the click, as live.md's Glance opens a
 // link; ✕, Esc and a click outside fold it back; its post and comments are
-// a thread of the app's, and its box keeps your reply as a draft until
-// Post sends it through Post's sheet.
+// read as a PR's Conversation does (A432), and the review's box keeps
+// your reply as a draft until Post sends it through Post's sheet.
 
 /// The network images ask for, stood in for: each address asked, kept,
 /// none answered.
@@ -42,17 +41,6 @@ final class AvatarAsks implements HttpClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Your reply to #3410 as it waits for Post, by page 98's evening.
-final yourReply = IssueReply(
-  words: 'A first cut is in #5690: `default_schema` under `database`.',
-  at: HarborPulls.daysAgo(1),
-);
-
-/// Harbor's Collaborators on the fake, #5690 closing #3410, with
-/// [issues] as the server reads them.
-FakeBackend backendWith(List<IssueGlance> issues) =>
-    HarborPulls.backend(HarborPulls.collaborators, issues: issues);
-
 /// What the glance's head reads, then its Closed by: each run of its words
 /// in reading order, up to its thread.
 List<String> glanceHeadRead(WidgetTester tester) => [
@@ -63,10 +51,10 @@ List<String> glanceHeadRead(WidgetTester tester) => [
 /// The words of your one reply waiting for Post in the glance; null for
 /// none.
 String? pendingWords(WidgetTester tester) {
-  final waiting = tester.widgetList<PendingReplyNote>(
-    inGlance(find.byType(PendingReplyNote)),
+  final waiting = tester.widgetList<IssueReplyCard>(
+    inGlance(find.byType(IssueReplyCard)),
   );
-  return waiting.isEmpty ? null : waiting.single.words;
+  return waiting.isEmpty ? null : waiting.single.reply.words;
 }
 
 /// What the glance's box holds.
@@ -75,11 +63,11 @@ String glanceBoxWords(WidgetTester tester) => tester
     .controller
     .text;
 
-/// Writes [words] in the glance's box and clicks its Send.
+/// Writes [words] in the glance's box and presses Enter, which keeps them.
 Future<void> sendInGlance(WidgetTester tester, String words) async {
   await tester.enterText(inGlance(find.byType(EditableText)), words);
   await tester.pump();
-  await tester.tap(inGlance(find.byType(SendButton)));
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
   await waitOutMotion(tester);
 }
 
@@ -116,9 +104,15 @@ String postSheetWords(WidgetTester tester) => [
     paragraph.text.toPlainText(includePlaceholders: false),
 ].skip(2).takeWhile((words) => words != 'Cancel').join(' ');
 
-/// Clicks Post reply at the glance's box, and waits for its sheet.
+/// Clicks Post reply on the card your reply waits on in the glance, and
+/// waits for its sheet.
 Future<void> openPostSheet(WidgetTester tester) async {
-  await tester.tap(inGlance(find.byType(PostReplyButton)));
+  await tester.tap(
+    find.descendant(
+      of: inGlance(find.byType(IssueReplyCard)),
+      matching: find.byType(PostReplyButton),
+    ),
+  );
   await waitOutMotion(tester);
 }
 
@@ -187,17 +181,17 @@ void main() {
       });
 
       testWidgets(
-        "when #5690's badge of #3410 is clicked, "
-        'then its thread reads its post by quayside, member, then ferrylane, quayside, member, and driftnet, a contributor, untagged (A397, its answer 3).',
+        "when #5690's badge of #3410 is clicked in a window tall enough to hold its thread whole, "
+        'then its thread reads its post by quayside, Member, then ferrylane, quayside, Member, and driftnet, a contributor, untagged (A397, its answer 3).',
         (tester) async {
-          await startOnHarbor(tester, backend);
+          await startOnHarbor(tester, backend, window: tallWindow);
 
           await clickBadge(tester, 3410);
 
           expect(glanceThreadRead(tester), [
-            ('quayside', 'member'),
+            ('quayside', 'Member'),
             ('ferrylane', null),
-            ('quayside', 'member'),
+            ('quayside', 'Member'),
             ('driftnet', null),
           ]);
         },
@@ -373,122 +367,154 @@ void main() {
     },
   );
 
-  group('Given #3410 at a glance with no reply of yours,', () {
-    late FakeBackend backend;
+  group(
+    'Given #3410 at a glance in a window tall enough to hold it whole, with no reply of yours,',
+    () {
+      late FakeBackend backend;
 
-    setUp(() {
-      backend = backendWith([HarborPulls.glances[3410]!]);
-    });
+      setUp(() {
+        backend = backendWith([HarborPulls.glances[3410]!]);
+      });
 
-    testWidgets(
-      'when you write a reply in its box and click Send, '
-      'then it stands under its comments as yours, Pending, and nothing reaches GitHub (A397, its answer 1).',
-      (tester) async {
-        await startOnHarbor(tester, backend);
-        await clickBadge(tester, 3410);
+      testWidgets(
+        'when you write a reply in its box and press Enter, '
+        'then it stands under its comments as Your reply, Draft, and nothing reaches GitHub (A397, its answer 1; A432).',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
 
-        await sendInGlance(tester, 'Thanks, a first cut is in #5690.');
+          await sendInGlance(tester, 'Thanks, a first cut is in #5690.');
 
-        expect(
-          (
-            thread: glanceThreadRead(tester).last,
-            words: pendingWords(tester),
-            posted: backend.issueRepliesPosted.length,
-          ),
-          (
-            thread: ('You', 'Pending'),
-            words: 'Thanks, a first cut is in #5690.',
-            posted: 0,
-          ),
-        );
-      },
-    );
+          expect(
+            (
+              thread: glanceThreadRead(tester).last,
+              words: pendingWords(tester),
+              posted: backend.issueRepliesPosted.length,
+            ),
+            (
+              thread: (IssueReplyCard.title, 'Draft'),
+              words: 'Thanks, a first cut is in #5690.',
+              posted: 0,
+            ),
+          );
+        },
+      );
 
-    testWidgets('when Post reply is clicked, '
-        'then no sheet opens.', (tester) async {
-      await startOnHarbor(tester, backend);
-      await clickBadge(tester, 3410);
+      testWidgets(
+        'when its box is clicked, nothing written, and its Post reply, '
+        'then no sheet opens.',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
 
-      await openPostSheet(tester);
+          await tester.tap(inGlance(find.byType(EditableText)));
+          await waitOutMotion(tester);
+          await tester.tap(
+            inGlance(find.byType(PostReplyButton)).hitTestable(),
+          );
+          await waitOutMotion(tester);
 
-      expect(postSheet.evaluate(), isEmpty);
-    });
-  });
+          expect(postSheet.evaluate(), isEmpty);
+        },
+      );
+    },
+  );
 
-  group('Given #3410 at a glance, your reply to it waiting for Post,', () {
-    late FakeBackend backend;
+  group(
+    'Given #3410 at a glance in a window tall enough to hold it whole, your reply to it waiting for Post,',
+    () {
+      late FakeBackend backend;
 
-    setUp(() {
-      backend = backendWith([HarborPulls.glances[3410]!.replied(yourReply)]);
-    });
+      setUp(() {
+        backend = backendWith([HarborPulls.glances[3410]!.replied(yourReply)]);
+      });
 
-    testWidgets(
-      'when Post reply is clicked, '
-      "then Post's sheet reads who it's sent as, where, whom GitHub notifies, and your reply's words.",
-      (tester) async {
-        await startOnHarbor(tester, backend);
+      testWidgets(
+        'when Post reply is clicked, '
+        "then Post's sheet reads who it's sent as, where, whom GitHub notifies, and your reply's words.",
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+
+          await openPostSheet(tester);
+
+          expect(
+            (
+              read: postSheetRead(tester).take(2).join(' / '),
+              words: postSheetWords(tester),
+            ),
+            (
+              read:
+                  'Post your reply to #3410 / '
+                  'As harbor-owner, on harbor-dev/harbor. GitHub notifies quayside, ferrylane and driftnet.',
+              words: 'A first cut is in #5690: default_schema under database.',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Post reply is clicked, and its sheet's Post reply, "
+        'then your reply goes to GitHub once, the sheet closes, and the glance reads it among its comments as harbor-owner, Member, none waiting.',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+
+          await openPostSheet(tester);
+          await postFromSheet(tester);
+
+          expect(
+            (
+              posts: backend.issueRepliesPosted.length,
+              posted: backend.issueRepliesPosted.last,
+              sheet: postSheet.evaluate().length,
+              thread: glanceThreadRead(tester).last,
+              waiting: pendingWords(tester),
+            ),
+            (
+              posts: 1,
+              posted: (MadeUp.harbor.id, 3410, yourReply.words),
+              sheet: 0,
+              thread: ('harbor-owner', 'Member'),
+              waiting: null,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Post reply is clicked and a click lands on its sheet's words, "
+        'then the sheet and the glance both stay.',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+
+          await openPostSheet(tester);
+          await tester.tap(
+            find.descendant(
+              of: postSheet,
+              matching: find.text('Post your reply to #3410'),
+            ),
+          );
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              sheet: postSheet.evaluate().length,
+              glance: issueGlance.evaluate().length,
+            ),
+            (sheet: 1, glance: 1),
+          );
+        },
+      );
+
+      testWidgets('when Post reply is clicked and Escape is pressed, '
+          'then the sheet closes and the glance stays.', (tester) async {
+        await startOnHarbor(tester, backend, window: tallWindow);
         await clickBadge(tester, 3410);
 
         await openPostSheet(tester);
-
-        expect(
-          (
-            read: postSheetRead(tester).take(2).join(' / '),
-            words: postSheetWords(tester),
-          ),
-          (
-            read:
-                'Post your reply to #3410 / '
-                'As harbor-owner, on harbor-dev/harbor. GitHub notifies quayside, ferrylane and driftnet.',
-            words: 'A first cut is in #5690: default_schema under database.',
-          ),
-        );
-      },
-    );
-
-    testWidgets(
-      "when Post reply is clicked, and its sheet's Post reply, "
-      'then your reply goes to GitHub once, the sheet closes, and the glance reads it among its comments as yours, none waiting.',
-      (tester) async {
-        await startOnHarbor(tester, backend);
-        await clickBadge(tester, 3410);
-
-        await openPostSheet(tester);
-        await postFromSheet(tester);
-
-        expect(
-          (
-            posts: backend.issueRepliesPosted.length,
-            posted: backend.issueRepliesPosted.last,
-            sheet: postSheet.evaluate().length,
-            thread: glanceThreadRead(tester).last,
-            waiting: pendingWords(tester),
-          ),
-          (
-            posts: 1,
-            posted: (MadeUp.harbor.id, 3410, yourReply.words),
-            sheet: 0,
-            thread: ('You', 'member'),
-            waiting: null,
-          ),
-        );
-      },
-    );
-
-    testWidgets(
-      "when Post reply is clicked and a click lands on its sheet's words, "
-      'then the sheet and the glance both stay.',
-      (tester) async {
-        await startOnHarbor(tester, backend);
-        await clickBadge(tester, 3410);
-
-        await openPostSheet(tester);
-        await tester.tap(
-          find.descendant(
-            of: postSheet,
-            matching: find.text('Post your reply to #3410'),
-          ),
-        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await waitOutMotion(tester);
 
         expect(
@@ -496,72 +522,54 @@ void main() {
             sheet: postSheet.evaluate().length,
             glance: issueGlance.evaluate().length,
           ),
-          (sheet: 1, glance: 1),
+          (sheet: 0, glance: 1),
         );
-      },
-    );
+      });
 
-    testWidgets('when Post reply is clicked and Escape is pressed, '
-        'then the sheet closes and the glance stays.', (tester) async {
-      await startOnHarbor(tester, backend);
-      await clickBadge(tester, 3410);
-
-      await openPostSheet(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await waitOutMotion(tester);
-
-      expect(
-        (
-          sheet: postSheet.evaluate().length,
-          glance: issueGlance.evaluate().length,
-        ),
-        (sheet: 0, glance: 1),
-      );
-    });
-
-    testWidgets('when Edit is clicked on your reply, '
-        'then its words come back into the box.', (tester) async {
-      await startOnHarbor(tester, backend);
-      await clickBadge(tester, 3410);
-
-      await clickInGlance(tester, 'Edit');
-
-      expect(glanceBoxWords(tester), yourReply.words);
-    });
-
-    testWidgets(
-      'when Edit is clicked on your reply, and its words changed and sent, '
-      'then your one reply waiting reads them.',
-      (tester) async {
-        await startOnHarbor(tester, backend);
+      testWidgets('when Edit is clicked on your reply, '
+          'then its words come back into the box.', (tester) async {
+        await startOnHarbor(tester, backend, window: tallWindow);
         await clickBadge(tester, 3410);
 
         await clickInGlance(tester, 'Edit');
-        await sendInGlance(tester, 'A first cut is in #5690.');
 
-        expect(pendingWords(tester), 'A first cut is in #5690.');
-      },
-    );
+        expect(glanceBoxWords(tester), yourReply.words);
+      });
 
-    testWidgets('when Delete is clicked on your reply, '
-        'then it goes, nothing reaching GitHub.', (tester) async {
-      await startOnHarbor(tester, backend);
-      await clickBadge(tester, 3410);
+      testWidgets(
+        'when Edit is clicked on your reply, and its words changed and kept by Enter, '
+        'then your one reply waiting reads them.',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
 
-      await clickInGlance(tester, 'Delete');
+          await clickInGlance(tester, 'Edit');
+          await sendInGlance(tester, 'A first cut is in #5690.');
 
-      expect(
-        (
-          waiting: pendingWords(tester),
-          posted: backend.issueRepliesPosted.length,
-        ),
-        (waiting: null, posted: 0),
+          expect(pendingWords(tester), 'A first cut is in #5690.');
+        },
       );
-    });
-  });
+
+      testWidgets('when Delete is clicked on your reply, '
+          'then it goes, nothing reaching GitHub.', (tester) async {
+        await startOnHarbor(tester, backend, window: tallWindow);
+        await clickBadge(tester, 3410);
+
+        await clickInGlance(tester, 'Delete');
+
+        expect(
+          (
+            waiting: pendingWords(tester),
+            posted: backend.issueRepliesPosted.length,
+          ),
+          (waiting: null, posted: 0),
+        );
+      });
+    },
+  );
 
   group(
-    'Given #3410 at a glance, your reply to it waiting for Post, and GitHub refusing it,',
+    'Given #3410 at a glance in a window tall enough to hold it whole, your reply to it waiting for Post, and GitHub refusing it,',
     () {
       late FakeBackend backend;
 
@@ -572,9 +580,9 @@ void main() {
 
       testWidgets(
         "when Post reply is clicked, and its sheet's Post reply, "
-        "then the sheet stays open saying why in GitHub's words, and your reply stays waiting, Pending.",
+        "then the sheet stays open saying why in GitHub's words, and your reply stays waiting.",
         (tester) async {
-          await startOnHarbor(tester, backend);
+          await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
 
           await openPostSheet(tester);
@@ -628,8 +636,8 @@ void main() {
 
   testWidgets(
     "Given #3410 at a glance with twenty comments, scrolled to its foot, "
-    'when you write a reply in its box and click Send, '
-    'then the thread keeps its foot in view, your reply Pending in sight (motion.md, *The thread*).',
+    'when you write a reply in its box and press Enter, '
+    'then the thread keeps its foot in view, your reply in sight (motion.md, *The thread*).',
     (tester) async {
       final base = HarborPulls.glances[3410]!;
       final busy = IssueGlance(
@@ -678,47 +686,55 @@ void main() {
     },
   );
 
-  testWidgets('Given #3410 at a glance at 23:59, a comment of 23:58 in it, '
-      'when the clock passes midnight, '
-      "then that comment's stamp reads Yesterday.", (tester) async {
-    final base = HarborPulls.glances[3410]!;
-    final late = IssueGlance(
-      number: base.number,
-      title: base.title,
-      url: base.url,
-      post: base.post,
-      comments: [
-        IssueComment(
-          id: 78101,
-          login: 'ferrylane',
-          at: DateTime(2026, 12, 20, 23, 58),
-          body: 'The schema draft reads well.',
+  testWidgets(
+    'Given #3410 at a glance at 23:59 on New Year\'s Eve in a window tall enough to hold it whole, a comment of 23:58 in it, '
+    'when the clock passes midnight, '
+    "then that comment's card reads its date with its year, as a PR's Conversation does (A432).",
+    (tester) async {
+      final base = HarborPulls.glances[3410]!;
+      final late = IssueGlance(
+        number: base.number,
+        title: base.title,
+        url: base.url,
+        post: base.post,
+        comments: [
+          IssueComment(
+            id: 78101,
+            login: 'ferrylane',
+            at: DateTime(2026, 12, 31, 23, 58),
+            body: 'The schema draft reads well.',
+          ),
+        ],
+        login: base.login,
+      );
+      await startOnHarbor(
+        tester,
+        backendWith([late]),
+        at: DateTime(2026, 12, 31, 23, 59),
+        window: tallWindow,
+      );
+      await clickBadge(tester, 3410);
+      final before = tester
+          .widget<TalkCard>(inGlance(find.byType(TalkCard)).last)
+          .did;
+
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pump();
+
+      expect(
+        (
+          before: before,
+          after: tester
+              .widget<TalkCard>(inGlance(find.byType(TalkCard)).last)
+              .did,
         ),
-      ],
-      login: base.login,
-    );
-    await startOnHarbor(
-      tester,
-      backendWith([late]),
-      at: DateTime(2026, 12, 20, 23, 59),
-    );
-    await clickBadge(tester, 3410);
-    final before = inGlance(find.text('ferrylane · 23:58')).evaluate().length;
-
-    await tester.pump(const Duration(minutes: 2));
-    await tester.pump();
-
-    expect(
-      (
-        before: before,
-        after: inGlance(find.text('ferrylane · Yesterday')).evaluate().length,
-      ),
-      (before: 1, after: 1),
-    );
-  });
+        (before: 'commented · Dec 31', after: 'commented · Dec 31, 2026'),
+      );
+    },
+  );
 
   testWidgets(
-    "Given an issue at a glance whose post and a comment share GitHub's number, "
+    "Given an issue at a glance in a window tall enough to hold it whole, whose post and a comment share GitHub's number, "
     "when #5690's badge of #3410 is clicked, "
     'then its thread draws both.',
     (tester) async {
@@ -738,12 +754,12 @@ void main() {
         ],
         login: base.login,
       );
-      await startOnHarbor(tester, backendWith([shared]));
+      await startOnHarbor(tester, backendWith([shared]), window: tallWindow);
 
       await clickBadge(tester, 3410);
 
       expect(glanceThreadRead(tester), [
-        ('quayside', 'member'),
+        ('quayside', 'Member'),
         ('ferrylane', null),
       ]);
     },

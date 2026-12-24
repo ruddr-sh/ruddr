@@ -2098,11 +2098,15 @@ const _postedLabel = 'Posted on GitHub';
 /// images you paste or attach, as a chat's does; and why the last didn't
 /// go, when it didn't. Its note is the page's, on a question's element too
 /// (decisions.md, A note on any element starts its own thread). Enter sends
-/// on the desktop, as the decision's field does, and Escape closes it.
+/// on the desktop, as the decision's field does, and Escape closes it. With
+/// no [page], it's the box of what [draft] keys, as an issue's is (A432):
+/// its lists [chat]'s, none of its words on their way drawn in its place.
 class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
     required this.page,
+    this.draft,
+    this.chat,
     required this.going,
     required this.agent,
     required this.element,
@@ -2120,7 +2124,22 @@ class NewNoteCard extends StatelessWidget {
     this.actions = const [],
     this.foot,
     this.preview,
+    this.says,
+    this.takesImages = true,
+    this.typeIn,
   });
+
+  /// Whether its place takes images ([MessageBox.takesImages]): an issue's
+  /// box, whose words go to GitHub alone (S516), takes none.
+  final bool takesImages;
+
+  /// An ask to put you in its field ([MessageBox.typeIn]), as an issue's
+  /// reply's pencil makes.
+  final Object? typeIn;
+
+  /// What it says under its box, after why the last didn't go, as an
+  /// issue's box says its agent changed the draft you edit (A432).
+  final String? says;
 
   /// What its empty box says, where it goes; [agent]'s note's when null.
   final String? hint;
@@ -2142,12 +2161,21 @@ class NewNoteCard extends StatelessWidget {
   /// ([MessageBox.preview]).
   final Widget? preview;
 
-  /// The page it notes on, whose new note its box keeps.
-  final PageId page;
+  /// The page it notes on, whose new note its box keeps; none for the box
+  /// [draft] keys.
+  final PageId? page;
+
+  /// The key its words are kept by ([MessageBox.draft]): the [page]'s new
+  /// note's unless given.
+  final Object? draft;
+
+  /// The chat whose lists its box lists, with no [page]: as the page's
+  /// chat's are with one.
+  final ChatId? chat;
 
   /// What its note's words on their way are known by, its own
-  /// ([newNoteGoing]).
-  final Object going;
+  /// ([newNoteGoing]); none for the box of a [draft] with no [page].
+  final Object? going;
 
   /// The name the agent of the chat that holds the page goes by
   /// ([agentNameProvider]), which its notes go to; null until the window
@@ -2219,21 +2247,25 @@ class NewNoteCard extends StatelessWidget {
         // (A338), holding the box's focus, so that Escape still closes it.
         Consumer(
           builder: (context, ref, _) {
-            final chat = ref.watch(
-              agentPageProvider(page).select((row) => row?.chat),
-            );
-            final going = _goingIn(
-              ref,
-              this.going,
-              const [],
-              chat: chat,
-              face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
-              now: ref.watch(clockProvider).now(),
-            ).lastOrNull;
+            final page = this.page;
+            final chat = page == null
+                ? this.chat
+                : ref.watch(agentPageProvider(page).select((row) => row?.chat));
+            final going = switch (this.going) {
+              final known? => _goingIn(
+                ref,
+                known,
+                const [],
+                chat: chat,
+                face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
+                now: ref.watch(clockProvider).now(),
+              ).lastOrNull,
+              null => null,
+            };
             if (going != null) return Focus(focusNode: focus, child: going);
             return MessageBox(
               lists: listsForChat(ref, chat),
-              draft: newNoteDraft(page),
+              draft: draft ?? newNoteDraft(page!),
               look: foot == null ? BoxLook.card : BoxLook.noteCard,
               send: foot == null ? BoxSend.whileWritten : BoxSend.none,
               growsUp: false,
@@ -2251,12 +2283,15 @@ class NewNoteCard extends StatelessWidget {
               foot: foot,
               footAtRest: true,
               preview: preview,
+              takesImages: takesImages,
+              chips: takesImages,
+              typeIn: typeIn,
             );
           },
         ),
-        if (meta != null)
+        for (final said in [?meta, ?says])
           Text(
-            meta,
+            said,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

@@ -8,13 +8,12 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
+import 'package:ruddr_flutter/src/shell/issue_view.dart' show IssueView;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitFace;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
-import 'package:ruddr_flutter/src/shell/review_conversation.dart'
-    show DraftChip;
-import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadNote;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -28,6 +27,7 @@ import 'app.dart';
 import 'captures.dart' show setDesktopDrawingSize;
 import 'fixtures.dart';
 import 'motion.dart';
+import 'phone.dart' show setWindowSize;
 import 'project_terminals.dart' show waitOutMotion;
 
 // A project's PRs view (A381; github.md, *PR lanes and a project's PRs*;
@@ -581,17 +581,46 @@ abstract final class HarborPulls {
   );
 }
 
-/// Starts the app on [backend] at the desktop drawing's size and
-/// [HarborPulls.drawnAt], or [at] when given, in Projects on harbor,
-/// showing its [page], with [overrides] over the app's.
+/// Your reply to #3410 as it waits for Post, by page 98's evening.
+final yourReply = IssueReply(
+  words: 'A first cut is in #5690: `default_schema` under `database`.',
+  at: HarborPulls.daysAgo(1),
+);
+
+/// Docs pass's draft of your reply to #3410, as it waits for Post.
+final docsPassDraft = IssueReply(
+  words: 'Thanks for the push: the schema lands with #5690.',
+  at: HarborPulls.daysAgo(1),
+  byChat: MadeUp.docsPass.id,
+);
+
+/// harbor's Collaborators on the fake, #5690 closing #3410, with [issues]
+/// as the server reads them.
+FakeBackend backendWith(List<IssueGlance> issues) =>
+    HarborPulls.backend(HarborPulls.collaborators, issues: issues);
+
+/// A window as wide as page 98's, tall enough for #3410's glance to hold
+/// its head, its post, its comments and your reply whole.
+const tallWindow = Size(1280, 1600);
+
+/// Starts the app on [backend] at the desktop drawing's size, or
+/// [window] when given, and [HarborPulls.drawnAt], or [at] when given, in
+/// Projects on harbor, showing its [page], with [overrides] over the
+/// app's.
 Future<void> startOnHarbor(
   WidgetTester tester,
   FakeBackend backend, {
   ProjectPage page = ProjectPage.pullRequests,
   List<Override> overrides = const [],
   DateTime? at,
+  Size? window,
 }) async {
-  setDesktopDrawingSize(tester);
+  switch (window) {
+    case final window?:
+      setWindowSize(tester, window);
+    case null:
+      setDesktopDrawingSize(tester);
+  }
   await pumpApp(
     tester,
     backend: backend,
@@ -825,22 +854,49 @@ Finder get issueGlance => find.byWidgetPredicate(
 Finder inGlance(Finder finder) =>
     find.descendant(of: issueGlance, matching: finder);
 
-/// The glance's messages, its post's and its comments', and your reply
-/// waiting for Post, in order: who wrote each, as its line names them, and
-/// the tag after the name, their standing or Pending, none for none.
-List<(String?, String?)> glanceThreadRead(WidgetTester tester) => [
-  for (final note in tester.widgetList<ThreadNote>(
-    inGlance(find.byType(ThreadNote)),
-  ))
-    (
-      note.name,
-      switch (note.mark) {
-        IssueLabel(:final words) => words,
-        DraftChip() => 'Pending',
-        _ => null,
-      },
+/// What [within] reads of an issue's Conversation, in order: each card of
+/// its post and its comments, who wrote it, and the tag after them, their
+/// standing in the repository, none for none; then your reply waiting for
+/// Post, as its card's title, and Draft.
+List<(String?, String?)> talkRead(WidgetTester tester, Finder within) => [
+  for (final card in tester.widgetList(
+    find.descendant(
+      of: within,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is TalkCard || widget is IssueReplyCard,
+      ),
     ),
+  ))
+    switch (card) {
+      TalkCard(:final who, :final tag) => (who, tag),
+      _ => (IssueReplyCard.title, 'Draft'),
+    },
 ];
+
+/// What the glance reads of the issue's Conversation ([talkRead]).
+List<(String?, String?)> glanceThreadRead(WidgetTester tester) =>
+    talkRead(tester, issueGlance);
+
+/// The issue opened in the PRs' place, while it shows.
+Finder get issueView => find.byType(IssueView);
+
+/// What [finder] finds in the issue opened.
+Finder inIssue(Finder finder) =>
+    find.descendant(of: issueView, matching: finder);
+
+/// The button in [within] that says [label].
+Finder buttonIn(Finder within, String label) => find.descendant(
+  of: within,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == label,
+  ),
+);
+
+/// Clicks ⤢ on the glance, and waits out what it moves.
+Future<void> clickInPlace(WidgetTester tester) async {
+  await tester.tap(buttonIn(issueGlance, IssueGlanceOver.placeLabel));
+  await waitOutMotion(tester);
+}
 
 /// What the issue's card reads, each run of its words in reading order.
 List<String> issueCardRead(WidgetTester tester) => [

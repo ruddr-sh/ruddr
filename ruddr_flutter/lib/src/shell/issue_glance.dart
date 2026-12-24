@@ -8,7 +8,9 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
-import '../model/thread.dart' show AgentMessage, Bubble;
+import '../model/review.dart' show ReviewBox;
+import '../model/shortcuts.dart' show MessageChip;
+import '../model/thread.dart' show YourImage;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -19,15 +21,22 @@ import '../widgets/glance.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/in_view.dart';
 import '../widgets/popover.dart';
 import 'composer.dart';
 import 'decision_text.dart';
+import 'decisions_state.dart' show agentNameProvider;
+import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_follow.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart';
-import 'page_pane.dart' show PendingReplyNote;
+import 'page_pane.dart'
+    show BoxPreview, CardFoot, NewNoteCard, PreviewToggle, boxPreviewsProvider;
+import 'rail_state.dart' show ProjectPage;
 import 'review_post.dart' show PostReviewSheet, PostSheet, postedAsLabel;
-import 'thread_view.dart' show ThreadNote;
+import 'review_code.dart' show kindColourOf;
+import 'review_conversation.dart'
+    show DraftedBy, OnTalkLine, ReviewConversation, TalkCard, WaitsCard;
 import 'time.dart';
 
 // An issue a pull request closes, at a glance (A397; github-prs/p4 A;
@@ -120,6 +129,11 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
   void left() {
     if (state?.leaves ?? false) state = null;
   }
+
+  /// It goes at once, with nothing moving, ⤢ having given its issue the
+  /// lane's place: the lane, kept out of sight meanwhile, comes back
+  /// without it.
+  void gone() => state = null;
 }
 
 /// The project whose lane [child] is, which an issue's badge opens its
@@ -159,6 +173,7 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
 
   /// Its side's buttons' words, and tips.
   static const closeLabel = 'Close';
+  static const placeLabel = 'Open the issue';
   static const gitHubLabel = 'Open on GitHub';
 
   /// How wide its box is at the most, and how far it stands in from the
@@ -200,11 +215,27 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   @override
   void initState() {
     super.initState();
-    ref.listenManual(
-      issueGlanceProvider(widget.project),
-      (_, next) => _follow(next),
-    );
+    ref
+      ..listenManual(
+        issueGlanceProvider(widget.project),
+        (_, next) => _follow(next),
+      )
+      // Given the lane's place by ⤢, it leaves Escape to the issue, and
+      // goes as ‹ brings the lane back.
+      ..listenManual(issueOpenedProvider(widget.project), (was, next) {
+        if (next != null) {
+          _leaveEscapes?.call();
+          _leaveEscapes = null;
+        } else if (was != null) {
+          _glance.gone();
+        }
+      });
   }
+
+  /// ⤢: the issue at a glance, [shown], takes the lane's place, opened.
+  void _inPlace(IssueAtGlance shown) => ref
+      .read(issueOpenedProvider(widget.project).notifier)
+      .open(shown.issue, from: ProjectPage.pullRequests, pull: shown.pull);
 
   @override
   void didChangeDependencies() {
@@ -289,6 +320,7 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
       project: widget.project,
       number: shown.issue,
       onClose: _glance.close,
+      onInPlace: shown.leaves ? null : () => _inPlace(shown),
     );
     return AnimatedBuilder(
       key: _stage,
@@ -348,23 +380,26 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   }
 }
 
-/// A glance's side (page 98's `.gl-side`): ✕, as Esc and a click outside
-/// do, then GitHub's door, which opens the issue on GitHub once its read
-/// came. ⤢, to the project's Issues view, comes with that view.
+/// A glance's side (page 98's `.gl-side`; page 106's `.gl-s`): ✕, as Esc
+/// and a click outside do, then ⤢, [onInPlace], which gives the issue the
+/// lane's place, opened (A432), then GitHub's door, which opens the issue
+/// on GitHub once its read came.
 class _GlanceSide extends ConsumerWidget {
   const _GlanceSide({
     required this.project,
     required this.number,
     required this.onClose,
+    required this.onInPlace,
   });
 
   final ProjectId project;
   final int number;
   final VoidCallback onClose;
+  final VoidCallback? onInPlace;
 
-  /// Its room, as page 98's `.gl-side` draws it: two buttons of 30 on 4 of
+  /// Its room, as page 106's `.gl-s` draws it: buttons of 30 on 4 of
   /// padding, 4 apart.
-  static const measure = Size(38, 72);
+  static const measure = Size(38, 106);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -392,6 +427,11 @@ class _GlanceSide extends ConsumerWidget {
             onPressed: onClose,
           ),
           IconButtonGhost(
+            glyph: Glyphs.expand,
+            label: IssueGlanceOver.placeLabel,
+            onPressed: onInPlace,
+          ),
+          IconButtonGhost(
             glyph: Glyphs.external,
             label: IssueGlanceOver.gitHubLabel,
             onPressed: url == null || url.isEmpty
@@ -409,17 +449,16 @@ class _GlanceSide extends ConsumerWidget {
   }
 }
 
-/// Issue [number] of project [project] at a glance (page 98's `.glance`):
-/// its head, its glyph, title, number, whether it's open, who opened it
-/// when, its comments and its labels; then the pull request that closes
-/// it, [pull]; its post and comments as a thread of the app's, each by its
-/// author's face and login, their standing in the repository tagged, and
-/// their words drawn as a message's, Markdown and code included
-/// ([ThreadNote]); your reply waiting for Post under them, Pending, with
-/// Edit and Delete ([PendingReplyNote]); and its box, the one message box,
-/// whose Send keeps your words as that reply, beside Post reply, which
-/// opens Post's sheet. Until its read first comes, the wait's face stands
-/// in its thread's place ([WaitsFor]).
+/// Issue [number] of project [project] at a glance (page 98's `.glance`;
+/// page 106's `glance`): its head, its glyph, title, number, whether it's
+/// open, who opened it when, its comments and its labels; then the pull
+/// request that closes it, [pull]; its post and comments as a PR's
+/// Conversation draws its items, and your reply waiting for Post under
+/// them, on the card your review waits on ([IssueTalk]); and the review's
+/// box, On “the issue”, whose Comment keeps your words as that reply,
+/// beside Post reply, which opens Post's sheet ([IssueBox]). Until its
+/// read first comes, the wait's face stands in its thread's place
+/// ([WaitsFor]).
 class IssueGlanceView extends HookConsumerWidget {
   const IssueGlanceView({
     super.key,
@@ -432,31 +471,18 @@ class IssueGlanceView extends HookConsumerWidget {
   final int number;
   final PullRequest pull;
 
-  /// What its box says while it's empty, as page 98's `.gl-box` draws it.
-  static const hint = 'Reply on GitHub. It waits in Drafts until Post.';
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final read = ref.watch(issueReadProvider((project, number)));
     final issue = read.value;
-    // Each stamp of its thread moves on as a message's does: today's time
-    // to Yesterday at midnight, and a date takes its year on New Year's
-    // Day, the head's with them.
+    // Each card's date, and its head's, takes its year on New Year's Day,
+    // as a PR's Conversation's do.
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => switch (issue) {
-        final issue? => stampLabelsChange([
-          issue.post.at,
-          for (final comment in issue.comments) comment.at,
-          ?issue.reply?.at,
-        ], now),
-        null => null,
-      },
+      (now) => DateTime(now.year + 1),
     );
-    final box = issueReplyBoxOf(project, number);
-    // Asks its box to take the keys, as Edit does.
-    final typeIn = useState<Object?>(null);
+    final edits = useIssueReplyEdits(ref, project, number);
     final wait = issue != null
         ? null
         : waitOf(
@@ -468,58 +494,28 @@ class IssueGlanceView extends HookConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Head(number: number, issue: issue, now: now),
-        _ClosedBy(pull: pull),
+        IssueHeadline(number: number, issue: issue, now: now),
+        IssueClosedBy(pull: pull),
         Container(height: 1, color: palette.line),
         Expanded(
           child: WaitsFor(
             wait: wait,
-            builder: (context) => _Thread(
+            builder: (context) => IssueTalk(
+              project: project,
               issue: issue!,
               now: now,
-              onEdit: () {
-                ref
-                    .read(composerDraftsProvider.notifier)
-                    .write(box, issue.reply?.words ?? '');
-                typeIn.value = Object();
-              },
-              onDelete: () => unawaited(
-                _reported(
-                  ref.read(backendProvider).discardIssueReply(project, number),
-                  'while deleting your reply',
-                ),
-              ),
+              onEdit: edits.edit,
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
             ),
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: 8,
-            children: [
-              Expanded(
-                child: MessageBox(
-                  draft: box,
-                  hint: hint,
-                  look: BoxLook.card,
-                  // GitHub takes a comment's words alone (S516).
-                  takesImages: false,
-                  chips: false,
-                  send: BoxSend.whileWritten,
-                  growsUp: false,
-                  typeIn: typeIn.value,
-                  onSend: (text, images, chips) => ref
-                      .read(backendProvider)
-                      .replyToIssue(project, number, text),
-                ),
-              ),
-              PostReplyButton(
-                project: project,
-                number: number,
-                waits: issue?.reply != null,
-              ),
-            ],
+          child: IssueBox(
+            project: project,
+            number: number,
+            issue: issue,
+            edits: edits,
           ),
         ),
       ],
@@ -539,23 +535,31 @@ String commentsLabel(int count) => switch (count) {
   _ => '$count comments',
 };
 
-/// A glance's head (page 98's `.gl-h`): the issue's glyph, green while it's
+/// An issue's head (page 98's `.gl-h`; page 106's `.io-h`), at a glance and
+/// opened: the issue's glyph, green while it's
 /// open, its title, then its number, whether it's open, who opened it and
 /// when, its comments and its labels; its number alone until its read
 /// comes.
-class _Head extends StatelessWidget {
-  const _Head({required this.number, required this.issue, required this.now});
+class IssueHeadline extends StatelessWidget {
+  const IssueHeadline({
+    super.key,
+    required this.number,
+    required this.issue,
+    required this.now,
+    this.padding = const EdgeInsets.fromLTRB(18, 16, 18, 10),
+  });
 
   final int number;
   final IssueGlance? issue;
   final DateTime now;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final issue = this.issue;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+      padding: padding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
@@ -629,19 +633,24 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// The pull request that closes the issue, under the glance's head (page
-/// 98's `.gl-by`): its glyph, Closed by, its number, then its title and its
+/// The pull request that closes the issue, under its head (page 98's
+/// `.gl-by`; page 106's `.io-by`): its glyph, Closed by, its number, then its title and its
 /// author, which give way first.
-class _ClosedBy extends StatelessWidget {
-  const _ClosedBy({required this.pull});
+class IssueClosedBy extends StatelessWidget {
+  const IssueClosedBy({
+    super.key,
+    required this.pull,
+    this.margin = const EdgeInsets.fromLTRB(18, 0, 18, 12),
+  });
 
   final PullRequest pull;
+  final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+      margin: margin,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: ControlDecoration(color: palette.surface),
       child: Row(
@@ -681,70 +690,123 @@ class _ClosedBy extends StatelessWidget {
   }
 }
 
-/// The issue's post and comments, oldest first, as a thread of the app's,
-/// and your reply waiting for Post under them (page 98's `.gl-body`): at
-/// its foot, what comes in at its end, your reply as you keep it and a
-/// comment as it lands, keeps the view on the foot as it opens in, as
-/// every thread's does ([FollowsFoot]); scrolled up, the view stays where
-/// you are.
-class _Thread extends StatelessWidget {
-  const _Thread({
+/// An issue's post and comments, oldest first, as a PR's Conversation draws
+/// its items (design page 106's `.cv`; A432): each a card beside its
+/// author's face, who wrote it, opened it or commented, and when, their
+/// standing in the repository tagged, over its words, all on one line
+/// ([TalkCard], [OnTalkLine]); then your reply waiting for Post, where
+/// GitHub will show it ([IssueReplyCard]). What stands at its [top]
+/// scrolls with them, as the issue opened's head does. At its foot, what
+/// comes in at its end, your reply as you keep it and a comment as it
+/// lands, keeps the view on the foot as it opens in, as every thread's
+/// does ([FollowsFoot]); scrolled up, the view stays where you are. It
+/// opens at its top, at [opensAt], one of what the issue says, or at its
+/// foot, [opensAtFoot].
+class IssueTalk extends StatelessWidget {
+  const IssueTalk({
+    super.key,
+    required this.project,
     required this.issue,
     required this.now,
     required this.onEdit,
-    required this.onDelete,
+    this.top = const [],
+    this.padding,
+    this.width,
+    this.shown,
+    this.opensAt,
+    this.opensAtFoot = false,
   });
 
+  final ProjectId project;
   final IssueGlance issue;
   final DateTime now;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final List<Widget> top;
+  final EdgeInsetsGeometry? padding;
 
-  /// The room between its messages (page 98's `.gl-body`).
-  static const gap = 16.0;
+  /// How wide each of its items stands at the most, at its start; as wide
+  /// as its room for null.
+  final double? width;
+
+  /// Told each of what the issue says once half of it, or as much as the
+  /// view holds, has shown ([InView]); none for null.
+  final ValueChanged<IssueComment>? shown;
+
+  /// The post or comment whose card's top stands at the view's top as it
+  /// first lays out; none for its top, or its foot.
+  final IssueComment? opensAt;
+
+  /// Whether it opens at its foot, its last words in sight.
+  final bool opensAtFoot;
+
+  /// What a card says its author did.
+  static const openedLabel = 'opened it';
+  static const commentedLabel = 'commented';
 
   @override
   Widget build(BuildContext context) {
     final reply = issue.reply;
-    String nameOf(String login) => login == issue.login ? 'You' : login;
-    Widget note(Object key, IssueComment comment) => KeyedSubtree(
-      key: ValueKey(key),
-      child: ThreadNote(
-        chat: null,
-        bubble: Bubble([
-          AgentMessage(id: 'issue:$key', at: comment.at, text: comment.body),
-        ]),
-        face: null,
-        avatar: GitHubFace(
-          login: comment.login,
-          url: comment.avatarUrl,
-          size: 16,
+    final said = issue.said;
+    final shown = this.shown;
+    final width = this.width;
+    // Each at most as wide as [width], at its start.
+    Widget part(Widget child) => width == null
+        ? child
+        : Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width),
+              child: child,
+            ),
+          );
+    Widget seen(IssueComment comment, Widget child) => shown == null
+        ? child
+        : InView(
+            onRead: (share) {
+              if (share.half) shown(comment);
+            },
+            child: child,
+          );
+    Widget card(int at, IssueComment comment) => KeyedSubtree(
+      // Its post and its comments are each GitHub's own, numbered apart.
+      key: ValueKey(issueSaidKeyOf(issue, comment)),
+      child: seen(
+        comment,
+        part(
+          OnTalkLine(
+            line: OnTalkLine.lineAt(at, said.length),
+            child: TalkCard(
+              face: GitHubFace(login: comment.login, url: comment.avatarUrl),
+              who: comment.login,
+              did: [
+                at == 0 ? openedLabel : commentedLabel,
+                dayLabel(comment.at, now),
+              ].join(' · '),
+              tag: switch (comment.tag) {
+                final tag? => tag[0].toUpperCase() + tag.substring(1),
+                null => null,
+              },
+              body: DecisionText(comment.body.trim()),
+              blank: comment.body.trim().isEmpty,
+            ),
+          ),
         ),
-        name: nameOf(comment.login),
-        mark: switch (comment.tag) {
-          final tag? => IssueLabel(tag),
-          null => null,
-        },
-        now: now,
       ),
     );
-    // Its post and its comments are each GitHub's own, numbered apart.
     final entries = [
-      note(('post', issue.post.id), issue.post),
-      for (final comment in issue.comments)
-        note(('comment', comment.id), comment),
+      for (final each in top)
+        KeyedSubtree(key: each.key ?? ValueKey(each), child: part(each)),
+      for (final (at, comment) in said.indexed) card(at, comment),
       if (reply != null)
         KeyedSubtree(
           key: const ValueKey('reply'),
-          child: PendingReplyNote(
-            id: 'issue-reply:${issue.number}',
-            at: reply.at,
-            words: reply.words,
-            avatar: GitHubFace(login: issue.login, size: 16),
-            name: 'You',
-            now: now,
-            onEdit: onEdit,
-            onDelete: onDelete,
+          child: part(
+            IssueReplyCard(
+              project: project,
+              issue: issue,
+              reply: reply,
+              onEdit: onEdit,
+            ),
           ),
         ),
     ];
@@ -752,9 +814,80 @@ class _Thread extends StatelessWidget {
     // can hold many comments.
     return FollowsFoot.slivers(
       entries: entries.length,
-      calls: {for (final comment in issue.comments) ('comment', comment.id)},
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-      slivers: [GlideList(gap: gap, children: entries)],
+      calls: {
+        for (final comment in issue.comments) issueSaidKeyOf(issue, comment),
+      },
+      padding: padding,
+      opensAtFoot: opensAtFoot,
+      slivers: [
+        GlideList(
+          gap: ReviewConversation.gap,
+          opensAt: switch (opensAt) {
+            final comment? => ValueKey(issueSaidKeyOf(issue, comment)),
+            null => null,
+          },
+          children: entries,
+        ),
+      ],
+    );
+  }
+}
+
+/// What [comment], [issue]'s post or one of its comments, is known by among
+/// its Conversation's items, by which of the two it is: GitHub numbers the
+/// two apart, so a comment may carry its post's number.
+Object issueSaidKeyOf(IssueGlance issue, IssueComment comment) =>
+    identical(comment, issue.post)
+    ? ('post', comment.id)
+    : ('comment', comment.id);
+
+/// Your reply to [issue] waiting for Post, where GitHub will show it, on the
+/// card your review waits on (design page 106's `.ry`; github.md, *An
+/// issue, opened*): Draft, Your reply, and drafted by its agent, with its
+/// face, while its agent's words stand ([DraftedBy]; n33); its pencil,
+/// [onEdit], which puts its words in the box to change them, and Delete,
+/// which puts it away; its words; and Post reply, which opens Post's sheet.
+class IssueReplyCard extends ConsumerWidget {
+  const IssueReplyCard({
+    super.key,
+    required this.project,
+    required this.issue,
+    required this.reply,
+    required this.onEdit,
+  });
+
+  final ProjectId project;
+  final IssueGlance issue;
+  final IssueReply reply;
+  final VoidCallback onEdit;
+
+  /// Its title, and what its trash says.
+  static const title = 'Your reply';
+  static const deleteLabel = 'Delete';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final by = reply.byChat;
+    return WaitsCard(
+      title: title,
+      drafted: true,
+      whose: switch (by) {
+        final by? => DraftedBy(
+          chat: by,
+          agent: ref.watch(agentNameProvider(by)),
+        ),
+        null => null,
+      },
+      onEdit: onEdit,
+      onDelete: () => unawaited(
+        _reported(
+          ref.read(backendProvider).discardIssueReply(project, issue.number),
+          'while deleting your reply',
+        ),
+      ),
+      deleteLabel: deleteLabel,
+      body: DecisionText(reply.words),
+      foot: [PostReplyButton(project: project, number: issue.number)],
     );
   }
 }
@@ -787,20 +920,28 @@ class IssueLabel extends StatelessWidget {
   }
 }
 
-/// Post reply, at the end of an issue's box at a glance: in ink, as Post
-/// review is, counting the reply it sends, faded while none [waits]. It
-/// opens Post's sheet for it over the window ([PostReplySheet]).
+/// Post reply (design page 106's `.ry-b` and `.rx-b`): in ink, as Post
+/// review is. It opens Post's sheet for your reply over the window
+/// ([PostReplySheet]): on the card the reply waits on, for that reply; in
+/// the box, once [keep] has kept the box's words as your reply, through
+/// the box's one send, and only while they're [written].
 class PostReplyButton extends StatelessWidget {
   const PostReplyButton({
     super.key,
     required this.project,
     required this.number,
-    required this.waits,
+    this.keep,
+    this.written = true,
   });
 
   final ProjectId project;
   final int number;
-  final bool waits;
+
+  /// Keeps what the box holds as your reply, as its send does
+  /// ([BoxTools.send]), and then calls what it's given, once the reply is
+  /// kept; none for the reply that waits.
+  final void Function(VoidCallback kept)? keep;
+  final bool written;
 
   /// Its words, and its sheet's button's.
   static const label = 'Post reply';
@@ -812,12 +953,206 @@ class PostReplyButton extends StatelessWidget {
       label: label,
       look: ButtonLook.ink,
       small: true,
-      count: waits ? 1 : null,
-      onPressed: waits ? toggle : null,
+      onPressed: !written
+          ? null
+          : switch (keep) {
+              null => toggle,
+              final keep => () => keep(() {
+                if (context.mounted) toggle();
+              }),
+            },
     ),
     panel: (context, close) =>
         PostReplySheet(project: project, number: number, close: close),
   );
+}
+
+/// Where your edit of an issue's reply stands (design page 106's `.ry-e`;
+/// S591's wire): [edit], the reply card's pencil, puts the reply's words in
+/// the issue's box, on Comment, keeping the reply as it stood then
+/// ([issueReplyEditedProvider]), and asks the box to take the keys,
+/// [typeIn].
+typedef IssueReplyEdits = ({VoidCallback edit, Object? typeIn});
+
+/// The edits of project [project]'s issue [number]'s reply, for its view
+/// and its box.
+IssueReplyEdits useIssueReplyEdits(
+  WidgetRef ref,
+  ProjectId project,
+  int number,
+) {
+  final typeIn = useState<Object?>(null);
+  final box = issueReplyBoxOf(project, number);
+  return (
+    edit: () {
+      final reply = ref.read(issueReadProvider((project, number))).value?.reply;
+      ref.read(composerDraftsProvider.notifier).write(box, reply?.words ?? '');
+      ref.read(issueReplyEditedProvider.notifier).began(box, reply);
+      typeIn.value = Object();
+    },
+    typeIn: typeIn.value,
+  );
+}
+
+/// The reply each issue's box holds your edit of, as it stood as your edit
+/// began, by the box ([issueReplyBoxOf]), as its words are kept
+/// ([composerDraftsProvider]): so that the box says its agent changed it
+/// since, in the glance and in the issue opened alike, until its words are
+/// kept or cancelled.
+final issueReplyEditedProvider =
+    NotifierProvider<IssueReplyEdited, Map<Object, IssueReply>>(
+      IssueReplyEdited.new,
+    );
+
+class IssueReplyEdited extends Notifier<Map<Object, IssueReply>> {
+  @override
+  Map<Object, IssueReply> build() => const {};
+
+  /// Your edit of [reply] began in [box]; none for no reply.
+  void began(Object box, IssueReply? reply) => state = reply == null
+      ? ({...state}..remove(box))
+      : {...state, box: reply};
+
+  /// [box]'s edit ended, its words kept or cancelled.
+  void ended(Object box) {
+    if (state.containsKey(box)) state = {...state}..remove(box);
+  }
+}
+
+/// An issue's box at its foot, the review's (design page 106's `.rx`; n16,
+/// n26; github.md, *An issue, opened*): a new note's card ([NewNoteCard]),
+/// its head On “the issue”, with the eye, which shows your words as
+/// GitHub will ([PreviewToggle]); then the one message box, on Comment, in
+/// GitHub's colour, writing your reply on GitHub, its foot at rest. It
+/// holds Cancel, which empties it, and Post reply, which keeps your words
+/// as your reply through the box's one send and opens Post's sheet; Enter
+/// keeps them alone, the reply waiting on its card. While it holds your
+/// edit of a reply its agent changed since, it says so, and your words
+/// stay ([issueReplyEditedProvider]).
+class IssueBox extends HookConsumerWidget {
+  const IssueBox({
+    super.key,
+    required this.project,
+    required this.number,
+    required this.issue,
+    required this.edits,
+  });
+
+  final ProjectId project;
+  final int number;
+  final IssueGlance? issue;
+  final IssueReplyEdits edits;
+
+  /// What it notes on, as its head says it, and what it says while empty.
+  static const onLabel = 'the issue';
+  static const hint = 'Write a comment for GitHub';
+
+  /// What it says while it holds your edit of a reply its agent changed
+  /// since.
+  static String changedLabel(String agent) =>
+      '$agent changed the draft. Yours stays here until you post it.';
+
+  /// What its Cancel says.
+  static const cancelLabel = 'Cancel';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final box = issueReplyBoxOf(project, number);
+    final focus = useFocusNode();
+    final refusal = useState<String?>(null);
+    final words = ref.watch(
+      composerDraftsProvider.select((all) => all[box] ?? ''),
+    );
+    final previewing = ref.watch(
+      boxPreviewsProvider.select((all) => all.contains(box)),
+    );
+    final backend = ref.read(backendProvider);
+    // Your words kept as your reply, the edit of it they held ended: the
+    // window's, read before the save, so that it ends as the save does
+    // with the box gone too, as once you went back while it was on its
+    // way.
+    Future<void> reply(
+      String text,
+      List<YourImage> images,
+      List<MessageChip> chips,
+    ) async {
+      final edited = ref.read(issueReplyEditedProvider.notifier);
+      final previews = ref.read(boxPreviewsProvider.notifier);
+      await backend.replyToIssue(project, number, text);
+      edited.ended(box);
+      previews.done(box);
+      if (context.mounted) refusal.value = null;
+    }
+
+    // The reply its agent changed since your edit began, while the box
+    // still holds your words.
+    final from = ref.watch(issueReplyEditedProvider.select((all) => all[box]));
+    final now = issue?.reply;
+    final changedBy = switch ((from, now)) {
+      (final from?, final now?)
+          when words.trim().isNotEmpty &&
+              now.byChat != null &&
+              (now.words != from.words || now.at != from.at) =>
+        now.byChat,
+      _ => null,
+    };
+    return NewNoteCard(
+      page: null,
+      draft: box,
+      chat: issue?.chat,
+      going: null,
+      agent: null,
+      element: onLabel,
+      name: null,
+      focus: focus,
+      refusal: refusal.value,
+      ready: () => true,
+      onSend: reply,
+      onNotSent: (reason) {
+        if (context.mounted) refusal.value = reason;
+      },
+      onClose: focus.unfocus,
+      hint: hint,
+      edge: kindColourOf(ReviewBox.comment, palette),
+      actions: [PreviewToggle(box: box)],
+      preview: previewing ? BoxPreview(box: box) : null,
+      says: switch (changedBy) {
+        final chat? => changedLabel(ref.watch(agentNameProvider(chat))),
+        null => null,
+      },
+      // GitHub takes a comment's words alone (S516).
+      takesImages: false,
+      typeIn: edits.typeIn,
+      foot: (tools) => CardFoot(
+        tools: tools,
+        // GitHub takes a comment's words alone (S516).
+        pictures: false,
+        buttons: [
+          Button(
+            label: cancelLabel,
+            look: ButtonLook.ghost,
+            small: true,
+            onPressed: () {
+              ref.read(composerDraftsProvider.notifier).write(box, '');
+              ref.read(boxPreviewsProvider.notifier).done(box);
+              ref.read(issueReplyEditedProvider.notifier).ended(box);
+              focus.unfocus();
+            },
+          ),
+          PostReplyButton(
+            project: project,
+            number: number,
+            keep: (kept) => tools.send((text, images, chips) async {
+              await reply(text, images, chips);
+              kept();
+            }),
+            written: tools.written,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Post's sheet for your reply to project [project]'s issue [number]
@@ -885,14 +1220,17 @@ class PostReplySheet extends ConsumerWidget {
 }
 
 /// [done], reported once it fails, [what] naming what failed.
-Future<void> _reported(Future<void> done, String what) =>
-    done.catchError((Object error, StackTrace stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(what),
-        ),
-      );
-    });
+Future<void> _reported(Future<void> done, String what) => done.catchError(
+  (Object error, StackTrace stack) => _report(error, stack, what),
+);
+
+/// Reports [error], [what] naming what failed.
+void _report(Object error, StackTrace stack, String what) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(what),
+      ),
+    );

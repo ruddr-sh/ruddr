@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/message_words.dart' show ChatId;
 
 // A project's open pull requests, as its PRs view lists them in their lanes
 // (github.md, *PR lanes and a project's PRs*; the GitHub page's
@@ -356,29 +357,40 @@ class IssueComment {
   int get hashCode => Object.hash(id, login, avatarUrl, association, at, body);
 }
 
-/// Your reply to an issue, written in its glance's box and kept as its one
-/// draft until Post sends it (github-prs/p4 A): its words, and when you
-/// last wrote them.
+/// Your reply to an issue, written in its box and kept as its one draft
+/// until Post sends it (github-prs/p4 A): its words, when they were last
+/// written, and the chat whose agent wrote them last, [byChat], which its
+/// card says drafted it (S591; github.md, *An issue, opened*: "drafted by
+/// its agent, with its face"); none for yours, written or changed last by
+/// you.
 @immutable
 class IssueReply {
-  const IssueReply({required this.words, required this.at});
+  const IssueReply({required this.words, required this.at, this.byChat});
 
   final String words;
   final DateTime at;
+  final ChatId? byChat;
 
   @override
   bool operator ==(Object other) =>
-      other is IssueReply && other.words == words && other.at == at;
+      other is IssueReply &&
+      other.words == words &&
+      other.at == at &&
+      other.byChat == byChat;
 
   @override
-  int get hashCode => Object.hash(words, at);
+  int get hashCode => Object.hash(words, at, byChat);
 }
 
-/// An issue a pull request closes, as its glance shows it (github-prs/p4 A;
-/// design page 98's `.glance`): its number, its title, whether it's open,
-/// its labels, its address on GitHub, its opening post and its comments,
-/// oldest first, your reply waiting for Post, and your login on GitHub,
-/// whose face that reply draws.
+/// An issue of a project's repository, as its glance and the issue opened
+/// show it (github-prs/p4 A; design page 98's `.glance`; S591): its number,
+/// its title, whether it's open, its labels, its address on GitHub, its
+/// opening post and its comments, oldest first, your reply waiting for
+/// Post, and your login on GitHub, whose face that reply draws; the chat
+/// whose agent answers your notes on it, [chat], none while none does; and
+/// your place in it, on all your devices: the post or comment you saw
+/// last, [seenUpTo], by its GitHub id, and when it was written, [seenAt],
+/// both none before you first opened it.
 @immutable
 class IssueGlance {
   const IssueGlance({
@@ -391,6 +403,9 @@ class IssueGlance {
     this.comments = const [],
     this.reply,
     required this.login,
+    this.chat,
+    this.seenUpTo,
+    this.seenAt,
   });
 
   final int number;
@@ -402,31 +417,62 @@ class IssueGlance {
   final List<IssueComment> comments;
   final IssueReply? reply;
   final String login;
+  final ChatId? chat;
+  final int? seenUpTo;
+  final DateTime? seenAt;
+
+  /// Its post, then its comments, oldest first, as it reads.
+  List<IssueComment> get said => [post, ...comments];
+
+  /// The first of what it says that's new to you, by your place: none the
+  /// first time, when it opens at its top, nor when you've seen it all.
+  /// Once the one you saw last is gone from GitHub, the first written
+  /// after it (S591's wire).
+  IssueComment? get firstNew {
+    final upTo = seenUpTo;
+    if (upTo == null) return null;
+    final said = this.said;
+    final at = said.indexWhere((each) => each.id == upTo);
+    if (at >= 0) return at + 1 < said.length ? said[at + 1] : null;
+    final seenAt = this.seenAt;
+    if (seenAt == null) return null;
+    return said.where((each) => each.at.isAfter(seenAt)).firstOrNull;
+  }
 
   /// It as it stands with [reply] as your reply waiting for Post, or none.
-  IssueGlance replied(IssueReply? reply) => IssueGlance(
-    number: number,
-    title: title,
-    open: open,
-    labels: labels,
-    url: url,
-    post: post,
-    comments: comments,
-    reply: reply,
-    login: login,
-  );
+  IssueGlance replied(IssueReply? reply) => _with(reply: () => reply);
 
   /// It as it stands once [comment] came, after its comments, and your
   /// reply went, as Post leaves it.
-  IssueGlance commented(IssueComment comment) => IssueGlance(
+  IssueGlance commented(IssueComment comment) =>
+      _with(comments: [...comments, comment], reply: () => null);
+
+  /// It as it stands with [chat] answering your notes on it.
+  IssueGlance answeredBy(ChatId? chat) => _with(chat: () => chat);
+
+  /// It as it stands with your place at [comment], one of what it says.
+  IssueGlance seenTo(IssueComment comment) =>
+      _with(seenUpTo: () => comment.id, seenAt: () => comment.at);
+
+  IssueGlance _with({
+    List<IssueComment>? comments,
+    IssueReply? Function()? reply,
+    ChatId? Function()? chat,
+    int? Function()? seenUpTo,
+    DateTime? Function()? seenAt,
+  }) => IssueGlance(
     number: number,
     title: title,
     open: open,
     labels: labels,
     url: url,
     post: post,
-    comments: [...comments, comment],
+    comments: comments ?? this.comments,
+    reply: reply == null ? this.reply : reply(),
     login: login,
+    chat: chat == null ? this.chat : chat(),
+    seenUpTo: seenUpTo == null ? this.seenUpTo : seenUpTo(),
+    seenAt: seenAt == null ? this.seenAt : seenAt(),
   );
 
   @override
@@ -440,7 +486,10 @@ class IssueGlance {
       other.post == post &&
       listEquals(other.comments, comments) &&
       other.reply == reply &&
-      other.login == login;
+      other.login == login &&
+      other.chat == chat &&
+      other.seenUpTo == seenUpTo &&
+      other.seenAt == seenAt;
 
   @override
   int get hashCode => Object.hash(
@@ -453,6 +502,9 @@ class IssueGlance {
     Object.hashAll(comments),
     reply,
     login,
+    chat,
+    seenUpTo,
+    seenAt,
   );
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
@@ -14,6 +15,7 @@ import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/wheel_glide.dart';
+import 'chat_avatar.dart' show ChatAvatar;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'page_pane.dart' show DraftInPlace, noteBoxOf, threadBoxesProvider;
@@ -102,13 +104,7 @@ class ReviewConversation extends StatelessWidget {
                       github: review.github!,
                       onThread: onThread,
                       // Its part of the one line its items stand on.
-                      line: talk.length < 2
-                          ? TalkLine.none
-                          : at == 0
-                          ? TalkLine.below
-                          : at == talk.length - 1
-                          ? TalkLine.above
-                          : TalkLine.through,
+                      line: OnTalkLine.lineAt(at, talk.length),
                     ),
                   ),
                 part(const ValueKey('yours'), YourReviewCard(review: review)),
@@ -174,32 +170,8 @@ class ReviewTalkItem extends HookConsumerWidget {
   static const middle = 12.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final shown = _itemOf(context, ref);
-    if (line == TalkLine.none) return shown;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        PositionedDirectional(
-          start: 11,
-          top: switch (line) {
-            TalkLine.below => middle,
-            _ => -ReviewConversation.gap,
-          },
-          bottom: switch (line) {
-            TalkLine.above => null,
-            _ => 0,
-          },
-          height: line == TalkLine.above
-              ? middle + ReviewConversation.gap
-              : null,
-          child: Container(width: 2, color: palette.line),
-        ),
-        shown,
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) =>
+      OnTalkLine(line: line, child: _itemOf(context, ref));
 
   Widget _itemOf(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -275,80 +247,171 @@ class ReviewTalkItem extends HookConsumerWidget {
           ReviewTalkKind.review => 'reviewed',
           _ => 'commented',
         };
-        final body = item.body?.trim() ?? '';
         final threads = [for (final id in item.threads) ?github.threadOf(id)];
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            GitHubFace(login: who ?? '', url: item.avatarUrl),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                decoration: BoxDecoration(
-                  color: palette.page,
-                  borderRadius: BorderRadius.circular(Radii.card),
-                  border: Border.all(color: palette.line2),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 6,
-                  children: [
-                    Row(
-                      spacing: 7,
-                      children: [
-                        Flexible(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: who ?? '',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.ink,
-                                  ),
-                                ),
-                                TextSpan(text: '  $did · $day'),
-                              ],
-                            ),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              color: palette.ink3,
-                            ),
-                          ),
-                        ),
-                        if (item.state case final state?) _Tag(state.label),
-                      ],
-                    ),
-                    if (body.isNotEmpty)
-                      DefaultTextStyle.merge(
-                        style: TextStyle(
-                          fontSize: FontSizes.m,
-                          height: 1.5,
-                          color: palette.ink,
-                        ),
-                        child: DecisionText(body),
-                      ),
-                    // Each opens its thread, outdated ones in their
-                    // file's pile (A197).
-                    for (final thread in threads)
-                      ThreadLink(
-                        thread: thread,
-                        onTap: switch (onThread) {
-                          final onThread? => () => onThread(thread),
-                          null => null,
-                        },
-                      ),
-                  ],
-                ),
+        return TalkCard(
+          face: GitHubFace(login: who ?? '', url: item.avatarUrl),
+          who: who ?? '',
+          did: '$did · $day',
+          tag: item.state?.label,
+          body: DecisionText(item.body?.trim() ?? ''),
+          blank: (item.body?.trim() ?? '').isEmpty,
+          // Each opens its thread, outdated ones in their file's pile
+          // (A197).
+          after: [
+            for (final thread in threads)
+              ThreadLink(
+                thread: thread,
+                onTap: switch (onThread) {
+                  final onThread? => () => onThread(thread),
+                  null => null,
+                },
               ),
-            ),
           ],
         );
     }
+  }
+}
+
+/// [child], an item of a Conversation, with its part of the one line its
+/// items stand on behind its face or its icon, [line], across the room
+/// over it to the item before ([ReviewConversation.gap]): a PR's, and an
+/// issue's (A432).
+class OnTalkLine extends StatelessWidget {
+  const OnTalkLine({super.key, required this.line, required this.child});
+
+  final TalkLine line;
+  final Widget child;
+
+  /// Its part for the item at [at] of [count] items.
+  static TalkLine lineAt(int at, int count) => count < 2
+      ? TalkLine.none
+      : at == 0
+      ? TalkLine.below
+      : at == count - 1
+      ? TalkLine.above
+      : TalkLine.through;
+
+  @override
+  Widget build(BuildContext context) {
+    if (line == TalkLine.none) return child;
+    final palette = Palette.of(context);
+    const middle = ReviewTalkItem.middle;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        PositionedDirectional(
+          start: 11,
+          top: switch (line) {
+            TalkLine.below => middle,
+            _ => -ReviewConversation.gap,
+          },
+          bottom: switch (line) {
+            TalkLine.above => null,
+            _ => 0,
+          },
+          height: line == TalkLine.above
+              ? middle + ReviewConversation.gap
+              : null,
+          child: Container(width: 2, color: palette.line),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+/// A card of a Conversation (round 4's `.ev`; design page 106's `.cv-i`):
+/// its author's [face] beside it, who wrote it, [who], what they did and
+/// when, [did], a [tag] after them, as a review's verdict or an issue's
+/// author's standing in the repository, then its words, [body], unless
+/// they're [blank], and what stands [after] them, as a review's links to
+/// its threads. A PR's description, comments and reviews, and an issue's
+/// post and comments (A432), are each one.
+class TalkCard extends StatelessWidget {
+  const TalkCard({
+    super.key,
+    required this.face,
+    required this.who,
+    required this.did,
+    this.tag,
+    required this.body,
+    this.blank = false,
+    this.after = const [],
+  });
+
+  final Widget face;
+  final String who;
+  final String did;
+  final String? tag;
+  final Widget body;
+  final bool blank;
+  final List<Widget> after;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        face,
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            decoration: BoxDecoration(
+              color: palette.page,
+              borderRadius: BorderRadius.circular(Radii.card),
+              border: Border.all(color: palette.line2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Row(
+                  spacing: 7,
+                  children: [
+                    Flexible(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: who,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: palette.ink,
+                              ),
+                            ),
+                            TextSpan(text: '  $did'),
+                          ],
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                    if (tag case final tag?) _Tag(tag),
+                  ],
+                ),
+                if (!blank)
+                  DefaultTextStyle.merge(
+                    style: TextStyle(
+                      fontSize: FontSizes.m,
+                      height: 1.5,
+                      color: palette.ink,
+                    ),
+                    child: body,
+                  ),
+                ...after,
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -463,7 +526,6 @@ class YourReviewCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final page = review.page;
     final view = ref.watch(pageViewProvider(page)).value;
     final thread = view?.thread ?? const <PageEntry>[];
@@ -502,10 +564,10 @@ class YourReviewCard extends ConsumerWidget {
       (_, final begun?) when begun.trim().isNotEmpty => begun.trim(),
       _ => null,
     };
-    final whose = switch (drafted) {
-      PageEntry(byYou: true) => 'as you edited it',
-      PageEntry() => 'drafted by ${agent ?? 'its agent'}',
-      null when pending != null => 'begun on GitHub',
+    final Widget? whose = switch (drafted) {
+      PageEntry(byYou: true) => const Text('as you edited it'),
+      PageEntry() => DraftedBy(chat: chat, agent: agent),
+      null when pending != null => const Text('begun on GitHub'),
       null => null,
     };
     final goes = [
@@ -515,9 +577,90 @@ class YourReviewCard extends ConsumerWidget {
         '${toPost.replies} ${toPost.replies == 1 ? 'reply' : 'replies'}',
     ];
     final small = TextStyle(fontSize: 12.5, color: palette.ink3);
+    return WaitsCard(
+      title: 'Your review',
+      drafted: drafted != null || pending != null,
+      whose: whose,
+      onEdit: switch ((note, drafted)) {
+        (final note?, final drafted?) =>
+          () => ref
+              .read(threadBoxesProvider.notifier)
+              .edit(noteBoxOf(page, note), drafted),
+        _ => null,
+      },
+      body: switch ((note, drafted)) {
+        (final note?, final drafted?) when editing => DraftInPlace(
+          page: page,
+          note: note,
+          draft: drafted,
+        ),
+        _ when words != null => DecisionText(words),
+        _ => null,
+      },
+      foot: [
+        if (goes.isNotEmpty)
+          Text('With ${namesLabel(goes)} on its lines', style: small),
+        // Its agent drafts it on your ask while nothing is drafted; the
+        // head's pencil edits what is.
+        if (drafted == null)
+          Button(
+            label: 'Draft comment',
+            glyph: Glyphs.review,
+            small: true,
+            onPressed: () => unawaited(_askSummary(ref, page)),
+          ),
+        PostReviewButton(page: page, small: true),
+      ],
+    );
+  }
+}
+
+/// What waits for Post at a Conversation's foot, where GitHub will show it
+/// (round 4's `.cnv-rv`; design page 106's `.ry`): Draft while it's
+/// [drafted], its [title], and whose words it holds, [whose]; [onEdit],
+/// its head's pencil, which edits them; its words, [body], or the box
+/// that edits them in their place; then what stands at its [foot], Post
+/// among them. Your review on a PR ([YourReviewCard]), and your reply to
+/// an issue (A432).
+class WaitsCard extends StatelessWidget {
+  const WaitsCard({
+    super.key,
+    required this.title,
+    this.drafted = false,
+    this.whose,
+    this.onEdit,
+    this.onDelete,
+    this.deleteLabel = 'Delete',
+    this.body,
+    this.foot = const [],
+  });
+
+  final String title;
+  final bool drafted;
+  final Widget? whose;
+  final VoidCallback? onEdit;
+
+  /// Puts what waits away, its trash after the pencil; none for no trash.
+  final VoidCallback? onDelete;
+  final String deleteLabel;
+  final Widget? body;
+  final List<Widget> foot;
+
+  /// What its pencil says.
+  static const editLabel = 'Edit';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final small = TextStyle(fontSize: 12.5, color: palette.ink3);
+    final whose = this.whose;
+    final onEdit = this.onEdit;
+    final onDelete = this.onDelete;
+    final body = this.body;
     return Semantics(
       container: true,
-      label: 'Your review',
+      label: title,
       child: Container(
         margin: EdgeInsetsDirectional.only(start: phone ? 0 : 36),
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -536,9 +679,9 @@ class YourReviewCard extends ConsumerWidget {
             Row(
               spacing: 8,
               children: [
-                if (drafted != null || pending != null) const DraftChip(),
+                if (drafted) const DraftChip(),
                 Text(
-                  'Your review',
+                  title,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -548,61 +691,87 @@ class YourReviewCard extends ConsumerWidget {
                 // Whose it is takes the room up to the pencil, at the end.
                 if (whose != null)
                   Expanded(
-                    child: Text(
-                      whose,
+                    child: DefaultTextStyle.merge(
+                      style: small,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      style: small,
+                      child: whose,
                     ),
                   ),
-                if ((note, drafted) case (final note?, final drafted?)) ...[
-                  if (whose == null) const Spacer(),
+                if (whose == null && (onEdit != null || onDelete != null))
+                  const Spacer(),
+                if (onEdit != null)
                   IconButtonGhost(
                     glyph: Glyphs.edit,
-                    label: 'Edit',
+                    label: editLabel,
                     small: true,
-                    onPressed: () => ref
-                        .read(threadBoxesProvider.notifier)
-                        .edit(noteBoxOf(page, note), drafted),
+                    onPressed: onEdit,
                   ),
-                ],
+                if (onDelete != null)
+                  IconButtonGhost(
+                    glyph: Glyphs.trash,
+                    label: deleteLabel,
+                    small: true,
+                    onPressed: onDelete,
+                  ),
               ],
             ),
-            if ((note, drafted) case (final note?, final drafted?) when editing)
-              DraftInPlace(page: page, note: note, draft: drafted)
-            else if (words != null)
+            if (body != null)
               DefaultTextStyle.merge(
                 style: TextStyle(
                   fontSize: FontSizes.m,
                   height: 1.5,
                   color: palette.ink,
                 ),
-                child: DecisionText(words),
+                child: body,
               ),
             Wrap(
               spacing: 12,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               alignment: WrapAlignment.end,
-              children: [
-                if (goes.isNotEmpty)
-                  Text('With ${namesLabel(goes)} on its lines', style: small),
-                // Its agent drafts it on your ask while nothing is drafted;
-                // the head's pencil edits what is.
-                if (drafted == null)
-                  Button(
-                    label: 'Draft comment',
-                    glyph: Glyphs.review,
-                    small: true,
-                    onPressed: () => unawaited(_askSummary(ref, page)),
-                  ),
-                PostReviewButton(page: page, small: true),
-              ],
+              children: foot,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Who drafted what waits for Post, on its card (design page 106's
+/// `.ry-w`; n33): drafted by, then the face of chat [chat]'s agent beside
+/// its name, [agent], as a draft in a PR's thread has it ([PendingReply]):
+/// your review's summary, and your reply to an issue (A432). Until the
+/// window has the chat, its name alone.
+class DraftedBy extends ConsumerWidget {
+  const DraftedBy({super.key, required this.chat, required this.agent});
+
+  final ChatId? chat;
+  final String? agent;
+
+  /// How big its face is (`.ry-w .av`).
+  static const faceSize = 16.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final face = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        const Text('drafted by'),
+        if (face != null) ChatAvatar(chat: face, size: faceSize, dot: false),
+        Flexible(
+          child: Text(
+            agent ?? 'its agent',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 }

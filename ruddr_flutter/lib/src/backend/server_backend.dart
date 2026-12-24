@@ -2817,6 +2817,12 @@ final class ServerBackend implements Backend {
     required String words,
   }) => throw UnimplementedError("A reply's Post comes with S569.");
 
+  /// Your place in an issue comes from the server with S591, A432's server
+  /// half (`issues.seen`).
+  @override
+  Future<void> seenIssue(ProjectId project, int number, int upTo) =>
+      throw UnimplementedError('Your place in an issue comes with S591.');
+
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.
   @override

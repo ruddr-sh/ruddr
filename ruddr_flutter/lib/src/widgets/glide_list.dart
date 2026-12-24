@@ -52,6 +52,7 @@ class GlideList extends StatefulWidget {
     this.extentOf,
     this.rows,
     this.held,
+    this.opensAt,
   });
 
   final List<Widget> children;
@@ -59,6 +60,12 @@ class GlideList extends StatefulWidget {
   /// Tells where its rows stand, and goes to one, for what stands over the
   /// list ([GlideRows]).
   final GlideRows? rows;
+
+  /// The key of the child whose top stands at the view's top as the list is
+  /// first laid out, before its first frame, as a chat's thread opens where
+  /// you left it; none for the list's top. Later changes go unheard: it
+  /// only says where the list opens.
+  final Key? opensAt;
 
   /// The children moved to it from a list beside it, or from it to one, in
   /// the same group of lists, which stand where they stood: they come whole
@@ -258,6 +265,13 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       // place kept by its key as the children move.
       sliver: SuperSliverList(
         listController: widget.rows == null ? null : _controller,
+        initialIndex: switch (widget.opensAt) {
+          final key? => switch (items.indexWhere((item) => item.key == key)) {
+            final at when at >= 0 => at,
+            _ => null,
+          },
+          null => null,
+        },
         extentEstimation: switch (extentOf) {
           final extentOf? => (index, _) {
             // None for the list as a whole, so that it asks for each.
