@@ -22,7 +22,6 @@ void main() {
         server = await startWithWifi();
         token = await server.appToken;
         qr = await onApi(server, token, (client) => client.pairing.code());
-        pinStreams(server.wifiPort!, qr.key!);
       });
 
       test(
@@ -410,7 +409,6 @@ void main() {
       setUpAll(() async {
         server = await startWithWifi();
         key = await keyServedOn(server.wifiPort!);
-        pinStreams(server.wifiPort!, key);
       });
 
       test(

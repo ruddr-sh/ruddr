@@ -41,7 +41,8 @@ import 'wsl_set_up.dart';
 // themselves, named only when one fails; an agent goes in from one of four
 // tiles, then signs in in your browser; then a new chat on it opens by
 // itself, or your running agents, as a first start shows them. What's there
-// already is passed by itself. On a Mac, opened from anywhere but
+// already is passed by itself, and an agent found signed out is a start,
+// not a rule: Another agent brings the four tiles (L559). On a Mac, opened from anywhere but
 // Applications, Ruddr offers to install itself there before any of it (A408;
 // page 107, *A Mac's first open*).
 
@@ -139,12 +140,13 @@ final class RuddrFailed extends FirstStep {
 }
 
 /// One of the agents to pick, as the registry describes it, with the name
-/// of its command's gap, which [Backend.addToMachine] adds.
-typedef AgentTile = ({AgentDescriptor agent, String what});
+/// of its command's gap, which [Backend.addToMachine] adds; null for one
+/// that's here already, signed out, whose sign-in it goes to (L559).
+typedef AgentTile = ({AgentDescriptor agent, String? what});
 
-/// Which agent do you use: a tile for each the registry lists, the one
-/// [installing] at work, or the one that [failed], with its installer's
-/// words.
+/// Which agent do you use: a tile for each the registry lists, with none
+/// here, or once you pressed Another agent (L559); the one [installing] at
+/// work, or the one that [failed], with its installer's words.
 final class AgentPick extends FirstStep {
   const AgentPick(this.tiles, {this.installing, this.failed});
 
@@ -261,8 +263,11 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   var _installing = false;
   String? _notInstalled;
 
-  /// The agent you picked from the tiles.
+  /// The agent you picked from the tiles, until you press Another agent;
+  /// and whether you pressed it, which has the tiles stand, over an agent
+  /// found signed out too, until the one you pick from them is here (L559).
   AgentKind? _picked;
+  var _another = false;
 
   /// What you asked to add, until the server's reading has it under way or
   /// the server refuses it; and an add whose ask the server refused, in its
@@ -288,11 +293,12 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// server refuses another while one waits (A459).
   Future<void>? _cancelling;
 
-  /// Whether the sign-in Cancel stopped may still read as waiting, until a
-  /// reading of the server's says none does, or the server answers the
-  /// sign-in asked after it: what the server says of it meanwhile is of
-  /// the one cancelled, never of the one asked since (A459).
-  var _cancelledReads = false;
+  /// The agent whose sign-in Cancel stopped, while it may still read as
+  /// waiting: until a reading of the server's says it doesn't, or the
+  /// server answers the sign-in asked after it. What the server says of it
+  /// meanwhile is of the one cancelled, never of the one asked since
+  /// (A459), whichever agent's stop you went to meanwhile (L559).
+  AgentKind? _cancelledReads;
 
   @override
   FirstMinutes? build() {
@@ -420,11 +426,12 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       for (final kind in here)
         if (signedOut.contains(kind)) kind,
     ];
-    if (signingOn.isNotEmpty) {
-      final kind = signingOn.contains(_picked) ? _picked! : signingOn.first;
+    final pickedHere = signingOn.contains(_picked);
+    if (signingOn.isNotEmpty && (pickedHere || !_another)) {
+      final kind = pickedHere ? _picked! : signingOn.first;
       _signingInOn = kind;
-      if (_cancelledReads) {
-        if (machine.signingIn != kind) _cancelledReads = false;
+      if (_cancelledReads case final cancelled?) {
+        if (machine.signingIn != cancelled) _cancelledReads = null;
       } else if (machine.signingIn == kind) {
         _sawWaiting = true;
       } else if (_sawWaiting) {
@@ -450,14 +457,14 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     }
     final tiles = [
       for (final kind in kinds)
-        if (machine.gapOf(kind) case final gap?)
-          (agent: agents.of(kind), what: gap.what),
+        (agent: agents.of(kind), what: machine.gapOf(kind)?.what),
     ];
     final adding = machine.adding;
     final serverFailed = adding?.failed != null && adding != _retried;
     ({AgentKind agent, String words})? failed;
     AgentKind? installing;
     for (final tile in tiles) {
+      if (tile.what == null) continue;
       if (_addRefused case (:final what, :final words) when what == tile.what) {
         failed = (agent: tile.agent.kind, words: words);
       } else if (serverFailed && adding!.what == tile.what) {
@@ -564,12 +571,31 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   void goOnWithWsl() => ref.read(startupProvider.notifier).goOnWithWsl();
 
   /// Picks [kind] from the tiles, which adds it with its maker's
-  /// installer.
+  /// installer, or goes to its sign-in, for one that's here (L559).
   void pick(AgentKind kind) {
-    final gap = ref.read(machineProvider).value?.gapOf(kind);
-    if (gap == null) return;
+    final machine = ref.read(machineProvider).value;
+    if (machine == null) return;
     _picked = kind;
-    unawaited(_add(gap.what));
+    if (machine.gapOf(kind) case final gap?) {
+      unawaited(_add(gap.what));
+    } else {
+      ref.invalidateSelf();
+    }
+  }
+
+  /// Brings the four tiles from a sign-in's stop, as with no agent here:
+  /// what you picked is let go, and what a sign-in's refusal or an add's
+  /// failure said before stands no more (L559).
+  void another() {
+    _another = true;
+    _picked = null;
+    _refused = null;
+    _addRefused = null;
+    if (ref.read(machineProvider).value?.adding case final adding?
+        when adding.failed != null) {
+      _retried = adding;
+    }
+    ref.invalidateSelf();
   }
 
   /// Tries again what failed: WSL's start, Ruddr's server's set-up, hc's
@@ -586,7 +612,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
         ref.read(startupProvider.notifier).startCore();
       case AgentPick(:final failed?, :final tiles):
         final tile = tiles.where((each) => each.agent.kind == failed.agent);
-        if (tile.firstOrNull case final tile?) unawaited(_add(tile.what));
+        if (tile.firstOrNull?.what case final what?) unawaited(_add(what));
       case _:
     }
   }
@@ -629,7 +655,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       final link = await ref.read(backendProvider).signInAgent(kind, way: way);
       if (!ref.mounted || !identical(_asking, asking)) return;
       // From the server's answer, what it says waits is this one.
-      _cancelledReads = false;
+      _cancelledReads = null;
       _sawWaiting = ref.read(machineProvider).value?.signingIn == kind;
       if (link == null) return;
       await open(Uri.parse(link), mode: LaunchMode.externalApplication);
@@ -646,7 +672,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   Future<void> cancelSignIn() async {
     _asking = null;
     _cancelled = true;
-    _cancelledReads = true;
+    _cancelledReads = _signingInOn;
     ref.invalidateSelf();
     final backend = ref.read(backendProvider);
     final cancelling = _cancelling = () async {
@@ -910,7 +936,7 @@ class _StepView extends ConsumerWidget {
               ways: ways,
               onPick: (way) => unawaited(first.signIn(way: way.id)),
             ),
-            if (_tryDemo(tryDemo) case final button?) _Buttons([button]),
+            _Buttons([_another(first), ?_tryDemo(tryDemo)]),
           ],
         ),
         AgentSignIn() => _Buttons([
@@ -919,6 +945,7 @@ class _StepView extends ConsumerWidget {
             look: ButtonLook.primary,
             onPressed: () => unawaited(first.signIn()),
           ),
+          _another(first),
           ?_tryDemo(tryDemo),
         ]),
         WslGoingIn() || RuddrSettingUp() || AgentPick() => switch (_tryDemo(
@@ -929,6 +956,14 @@ class _StepView extends ConsumerWidget {
         },
       },
     ],
+  );
+
+  /// Another agent, a ghost beside Sign in, or in the row under the tiles
+  /// of an account's kinds, before Try a demo (page 104, L559).
+  static Widget _another(FirstMinutesState first) => Button(
+    label: 'Another agent',
+    look: ButtonLook.ghost,
+    onPressed: first.another,
   );
 
   /// Try a demo, a ghost beside what a stop offers (page 104's `.fs-b`);

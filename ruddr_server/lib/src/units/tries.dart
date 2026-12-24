@@ -86,6 +86,13 @@ final class Tries {
   static const _filesAMachine = 20;
   static const _machinesMore = 4;
 
+  /// How many machines the tries of a project have whatever its lands hold
+  /// (S692), when GitHub runs as many for it.
+  static const leastRoom = 12;
+
+  /// How long a try stands first in line before nothing goes by it (S692).
+  static const passedFor = Duration(minutes: 5);
+
   /// How long a folder's reports stay, as long as GitHub keeps them.
   static const _reportsStay = Duration(days: 3);
 
@@ -126,8 +133,12 @@ final class Tries {
       ..addAll({for (final row in rows) row.id!: row});
   }
 
-  /// Takes up the tries a stop left where they stood.
-  void follow() => _look();
+  /// Takes up the tries a stop left where they stood, and takes the
+  /// machines the lands let go as they do.
+  void follow() {
+    units.landJobsFell = _start;
+    _look();
+  }
 
   /// Stops looking, once the steps under way ended.
   Future<void> close() async {
@@ -215,8 +226,12 @@ final class Tries {
     if (row.commit == null || _moves.containsKey(row.id)) {
       return 'on its way to GitHub';
     }
-    return 'waits for room, the tries before it holding '
-        '${_heldIn(row.project)} machines';
+    final before = _line(row.project).indexWhere((each) => each.id == row.id);
+    return switch (before) {
+      0 => 'waits for room, next in line',
+      1 => 'waits for room, 1 try before it',
+      _ => 'waits for room, $before tries before it',
+    };
   }
 
   /// The first of [names], and how many more.
@@ -361,6 +376,7 @@ final class Tries {
               most: change.machines,
               machines: change.machines,
               askedAt: _now().toUtc(),
+              review: units.reviews(caller),
             ),
             transaction: transaction,
           );
@@ -382,17 +398,7 @@ final class Tries {
     final id = row.id!;
     try {
       final commit = await _saying(() async {
-        final commit = await _landing.committedOn(
-          row.folder,
-          row.tree,
-          row.base,
-          [
-            'try: ${row.branch.substring('try/'.length)}',
-            '',
-            'machines ${row.most}',
-            ...row.paths,
-          ].join('\n'),
-        );
+        final commit = await _committed(row, row.folder);
         final refused = await _landing.pushRefused(
           row.folder,
           row.onto,
@@ -415,6 +421,23 @@ final class Tries {
       rethrow;
     }
   }
+
+  /// The commit that asks for [row], made in [cwd], a worktree of its
+  /// repository: its tree over its base, its message what to run and the
+  /// machines it may take.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> _committed(UnitTry row, String cwd) => _landing.committedOn(
+    cwd,
+    row.tree,
+    row.base,
+    [
+      'try: ${row.branch.substring('try/'.length)}',
+      '',
+      'machines ${row.most}',
+      ...row.paths,
+    ].join('\n'),
+  );
 
   /// [work], what git says of its failure as the caller's.
   static Future<T> _saying<T>(Future<T> Function() work) async {
@@ -449,28 +472,104 @@ final class Tries {
     });
   }
 
-  /// Pushes the tries that wait, the first asked first in each project,
-  /// while their machines fit beside those its tries hold: one that doesn't
-  /// holds those after it. One GitHub couldn't be reached for is pushed
-  /// [again] at the next minute's look alone.
+  /// Pushes the tries that wait, in each project's line ([_line]), while
+  /// their machines fit beside those its tries hold, in the room its lands
+  /// leave ([_roomIn]). One that doesn't fit lets those after it by, till it
+  /// stood first for [passedFor]: nothing goes before it from then on, so
+  /// it never waits for good. One larger than the room goes once no other
+  /// runs, on the machines there are. One GitHub couldn't be reached for is
+  /// pushed [again] at the next minute's look alone.
   void _start({bool again = false}) {
     if (_closed) return;
-    final full = <String>{};
-    for (final row in [..._open.values]) {
-      if (row.commit == null || row.pushedAt != null || row.endedAt != null) {
-        continue;
+    for (final project in {for (final row in _open.values) row.project}) {
+      final room = _roomIn(project);
+      var first = true;
+      for (final row in _line(project)) {
+        if (!again && _trouble.containsKey(row.id)) continue;
+        final held = _heldIn(project);
+        if (held > 0 && held + row.machines > room) {
+          if (first) _stoodFirst(row);
+          first = false;
+          if (_holdsLine(row)) break;
+          continue;
+        }
+        if (room > 0 && row.machines > room) {
+          _open[row.id!] = row.copyWith(machines: room);
+        }
+        _move(row.id!);
       }
-      if (_moves.containsKey(row.id) || full.contains(row.project)) continue;
-      if (!again && _trouble.containsKey(row.id)) continue;
-      final held = _heldIn(row.project);
-      final most = units.settings.current.projects[row.project]?.tries;
-      // One alone goes whatever its settings say since.
-      if (held > 0 && held + row.machines > (most?.machines ?? 0)) {
-        full.add(row.project);
-        continue;
-      }
-      _move(row.id!);
     }
+  }
+
+  /// [project]'s tries that wait for room, in the order they go (S692):
+  /// one nothing goes by any more, then those a review asked for, as its
+  /// answer is all that stands between a unit and its land, then the
+  /// members', each in the order they were asked.
+  List<UnitTry> _line(String project) {
+    int rank(UnitTry row) => _holdsLine(row)
+        ? 0
+        : row.review
+        ? 1
+        : 2;
+    return [
+      for (final row in _open.values)
+        if (row.project == project &&
+            row.commit != null &&
+            row.pushedAt == null &&
+            row.endedAt == null &&
+            !_moves.containsKey(row.id))
+          row,
+    ]..sort(
+      (a, b) => switch (rank(a).compareTo(rank(b))) {
+        0 => a.id!.compareTo(b.id!),
+        final order => order,
+      },
+    );
+  }
+
+  /// Whether nothing goes before [row] till it has its machines (S692), as
+  /// it first stood first in line [passedFor] ago.
+  bool _holdsLine(UnitTry row) => switch (row.firstAt) {
+    final at? => _now().difference(at) >= passedFor,
+    null => false,
+  };
+
+  /// Keeps when [row] first stood first in its line, through a restart too,
+  /// and through one a review asked for since that went ahead of it, so
+  /// those never have it wait for good.
+  void _stoodFirst(UnitTry row) {
+    if (row.firstAt != null) return;
+    final stood = _open[row.id!] = row.copyWith(firstAt: _now().toUtc());
+    unawaited(
+      _writes
+          .run(
+            () => withSession(
+              (session) => UnitTry.db.updateRow(
+                session,
+                stood,
+                columns: (t) => [t.firstAt],
+              ),
+            ),
+          )
+          .then<void>(
+            (_) {},
+            onError: (Object error) => _log(
+              'try ${row.id}: when it stood first wasn\'t written: $error',
+            ),
+          ),
+    );
+  }
+
+  /// How many machines [project]'s tries may hold between them now (S692):
+  /// those GitHub runs at once for it, as its settings say, less the ones
+  /// its lands' jobs hold or wait for ([Units.landJobsOf]), and [leastRoom]
+  /// at least.
+  int _roomIn(String project) {
+    final all = units.settings.current.projects[project]?.tries?.machines ?? 0;
+    return max(
+      min(leastRoom, all),
+      all - units.landJobsOf(project, unknown: all),
+    );
   }
 
   /// How many of GitHub's machines [project]'s tries hold: those pushed, or
@@ -533,6 +632,14 @@ final class Tries {
   ///
   /// Throws [LandException] for one GitHub couldn't be reached with.
   Future<UnitTry?> _pushed(UnitTry row) async {
+    // On fewer machines than it asked for ([_start]), which its message says.
+    if (row.machines < row.most) {
+      final fewer = row.copyWith(most: row.machines);
+      row = await _save(
+        fewer.copyWith(commit: await _committed(fewer, row.repository)),
+        (t) => [t.commit, t.most, t.machines],
+      );
+    }
     final words = await _landing.push(row.repository, row.onto, [
       row.branch,
     ], row.commit!);

@@ -40,7 +40,7 @@ void main() {
   /// The answer of a phone's claim with keys on [server]'s Wi-Fi listener
   /// with [qr]'s code, pinning its key, naming an EndpointId of its own.
   Future<PairingToken> claimedOnWifi(StartedServer server, PairingQr qr) async {
-    final phone = wifiClient(server.wifiPort!, qr.key!);
+    final phone = await wifiClient(server.wifiPort!, qr.key!);
     addTearDown(phone.close);
     return phone.pairing.claimWithKeys(
       DevicePlatform.android,

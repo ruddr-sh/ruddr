@@ -113,8 +113,9 @@ const prsAtOnceUnlessNamed = 2;
 /// How a project's members run tests on GitHub's machines before a unit is
 /// handed in, by `ruddr unit try` (S679; team/p33 A): the [workflow] a push
 /// of a `try/` branch starts, its file's name in `.github/workflows/`, and
-/// how many [machines] the tries hold between them at the most, so a land's
-/// checks find the rest free, [tryMachines] unless named.
+/// how many [machines] GitHub runs at once for the project (S692), as its
+/// plan says, [tryMachines] unless named: the tries take what the lands'
+/// jobs leave of them ([Tries]).
 ///
 /// The workflow reads what to run from its branch's last commit's message:
 /// after its title and a blank line, `machines <n>`, the most it may take,
@@ -122,9 +123,8 @@ const prsAtOnceUnlessNamed = 2;
 /// [tryArtifact], as `.github/workflows/try.yml` does here.
 typedef LandTries = ({String workflow, int machines});
 
-/// How many machines a project's tries hold between them at the most, when
-/// it names no other number (S679): of the 60 GitHub runs at once for this
-/// repository, a land's checks find 40 free.
+/// How many machines GitHub runs at once for a project that names no other
+/// number (S692): its free plan's 20, where its Team plan runs 60.
 const tryMachines = 20;
 
 /// A project's nightly (S473; lands-speed/p5 C): every test its lands

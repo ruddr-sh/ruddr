@@ -22,6 +22,7 @@ abstract class UnitPullRequest
     required this.head,
     required this.round,
     required this.pushedAt,
+    this.jobs,
   });
 
   factory UnitPullRequest({
@@ -29,6 +30,7 @@ abstract class UnitPullRequest
     required String head,
     required int round,
     required DateTime pushedAt,
+    int? jobs,
   }) = _UnitPullRequestImpl;
 
   factory UnitPullRequest.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -39,6 +41,7 @@ abstract class UnitPullRequest
       pushedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['pushedAt'],
       ),
+      jobs: jsonSerialization['jobs'] as int?,
     );
   }
 
@@ -58,6 +61,10 @@ abstract class UnitPullRequest
   /// counts its 10 minutes, a land that keeps it included.
   DateTime pushedAt;
 
+  /// How many jobs its last run on GitHub was dealt (S692), as
+  /// [LandPullRequest.jobs]; null before any was.
+  int? jobs;
+
   /// Returns a shallow copy of this [UnitPullRequest]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -66,6 +73,7 @@ abstract class UnitPullRequest
     String? head,
     int? round,
     DateTime? pushedAt,
+    int? jobs,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -75,6 +83,7 @@ abstract class UnitPullRequest
       'head': head,
       'round': round,
       'pushedAt': pushedAt.toJson(),
+      if (jobs != null) 'jobs': jobs,
     };
   }
 
@@ -89,17 +98,21 @@ abstract class UnitPullRequest
   }
 }
 
+class _Undefined {}
+
 class _UnitPullRequestImpl extends UnitPullRequest {
   _UnitPullRequestImpl({
     required int number,
     required String head,
     required int round,
     required DateTime pushedAt,
+    int? jobs,
   }) : super._(
          number: number,
          head: head,
          round: round,
          pushedAt: pushedAt,
+         jobs: jobs,
        );
 
   /// Returns a shallow copy of this [UnitPullRequest]
@@ -111,12 +124,14 @@ class _UnitPullRequestImpl extends UnitPullRequest {
     String? head,
     int? round,
     DateTime? pushedAt,
+    Object? jobs = _Undefined,
   }) {
     return UnitPullRequest(
       number: number ?? this.number,
       head: head ?? this.head,
       round: round ?? this.round,
       pushedAt: pushedAt ?? this.pushedAt,
+      jobs: jobs is int? ? jobs : this.jobs,
     );
   }
 }

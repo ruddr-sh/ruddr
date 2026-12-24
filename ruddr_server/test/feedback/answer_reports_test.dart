@@ -444,7 +444,7 @@ void main() {
         desk = await server.appToken;
         final qr = await appOn(server, desk).pairing.code();
         key = qr.key!;
-        final claiming = wifiClient(server.wifiPort!, key);
+        final claiming = await wifiClient(server.wifiPort!, key);
         addTearDown(claiming.close);
         phone = await claiming.pairing.claim(DevicePlatform.android, qr.code);
       });
@@ -464,7 +464,11 @@ void main() {
           asked;
 
           setUpAll(() async {
-            final onPhone = wifiClient(server.wifiPort!, key, token: phone);
+            final onPhone = await wifiClient(
+              server.wifiPort!,
+              key,
+              token: phone,
+            );
             addTearDown(onPhone.close);
             outcomes = [
               await outcomeOf(

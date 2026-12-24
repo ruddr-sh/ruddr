@@ -715,10 +715,11 @@ const commandHelps = [
       public while it runs where the repository is. A private word in it is
       refused before anything is pushed. Your unit needn't be done, and
       your folder is yours again at once. Prints `try 12 · on GitHub ·
-      wakes you once it ends · <its page>`, or that it waits for room, or
-      for GitHub, which it tries again by itself. End your turn or go on:
-      what it came to is typed into your chat, each failing test with its
-      own lines, and its report, the captures too, is in your folder's
+      wakes you once it ends · <its page>`, or that it waits for room, and
+      how many go before it, or for GitHub, which it tries again by
+      itself. A reviewer's go first. End your turn or go on: what it came
+      to is typed into your chat, each failing test with its own lines,
+      and its report, the captures too, is in your folder's
       .ruddr/scratch/tries/12.''',
   ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''

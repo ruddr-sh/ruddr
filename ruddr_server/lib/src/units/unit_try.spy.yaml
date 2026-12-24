@@ -30,11 +30,18 @@ fields:
   ### The test files and folders it runs, from the repository's root.
   paths: List<String>
   ### How many of GitHub's machines it may take at the most, as [commit]'s
-  ### message says, and how many it holds once pushed: [most], then those its
-  ### run's jobs hold still.
+  ### message says, fewer when it went alone on those there were (S692), and
+  ### how many it holds once pushed: [most], then those its run's jobs hold
+  ### still.
   most: int
   machines: int
   askedAt: DateTime
+  ### Whether a unit's review asked for it, as its asker held one in hand
+  ### (S692): it goes ahead of the members'.
+  review: bool, default=false
+  ### When it stood first in its project's line, with too few machines free
+  ### for it (S692): 5 minutes on, nothing goes before it. Null till then.
+  firstAt: DateTime?
   ### When its push went through; null while it waits for room, or for
   ### GitHub.
   pushedAt: DateTime?
