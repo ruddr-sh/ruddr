@@ -117,6 +117,29 @@ void main() {
           );
 
           test(
+            'when its agent sets the first\'s again to start fresh, all else as it was, '
+            'then it is told it starts fresh now.',
+            () async {
+              await world.routines.set(
+                chat.token,
+                'The week\'s posts',
+                '0 10 * * 0',
+                'Write the week\'s posts.',
+                startsFresh: true,
+              );
+              await until(() => told.length > 1, what: 'the change told');
+
+              expect(
+                [
+                  told.first.routines!.single.startsFresh ?? false,
+                  told[1].routine?.startsFresh,
+                ],
+                [false, true],
+              );
+            },
+          );
+
+          test(
             'when Sunday comes to 10:00, '
             'then it is told its next run, the Sunday after.',
             () async {

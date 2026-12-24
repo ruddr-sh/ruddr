@@ -47,14 +47,23 @@ class RoutinesEndpoint extends Endpoint {
         () => RuddrServices.routines.undelete(id),
       );
 
-  /// `ruddr routine set <name> --cron "<cron>"` ([Routines.set]).
+  /// `ruddr routine set <name> --cron "<cron>"` ([Routines.set]), each run
+  /// starting its chat fresh first with [startsFresh], its `--fresh`
+  /// (S705); null, as a CLI before it sends none, for one that goes on.
   Future<String> set(
     Session session,
     String token,
     String name,
     String cron,
-    String instructions,
-  ) => RuddrServices.routines.set(token, name, cron, instructions);
+    String instructions, {
+    bool? startsFresh,
+  }) => RuddrServices.routines.set(
+    token,
+    name,
+    cron,
+    instructions,
+    startsFresh: startsFresh ?? false,
+  );
 
   /// `ruddr routine ls` ([Routines.list]).
   Future<String> list(Session session, String token) =>

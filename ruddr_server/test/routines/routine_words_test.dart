@@ -3,8 +3,9 @@ import 'package:ruddr_server/src/routines/routine_words.dart';
 import 'package:test/test.dart';
 
 /// When a routine runs, in Ruddr's words (S682; routines.md, *Setting
-/// one*): its days and its times, as the owner reads them; and its next
-/// run, as its agent's calls say it.
+/// one*): its days and its times, as the owner reads them; its next run, as
+/// its agent's calls say it; and why a run that starts its chat fresh goes
+/// on in the conversation, as its agent reads it (S705).
 void main() {
   /// The words of the cron [text].
   String? wordsOf(String text) => wordsOfCron(Cron.parse(text)!);
@@ -180,4 +181,49 @@ void main() {
       },
     );
   });
+
+  test(
+    'Given an agent that left `npm run dev` and `tail -f app.log` running, '
+    'when why its run doesn\'t start fresh is said, '
+    'then it names both, and what lets the next one.',
+    () {
+      expect(
+        notFreshWords(['npm run dev', 'tail -f app.log']),
+        'You set this routine to start fresh, which would end the 2 commands '
+        'you left running, `npm run dev` and `tail -f app.log`, so this run '
+        'goes on in the conversation. Stop what you no longer need, and the '
+        'next run starts fresh.',
+      );
+    },
+  );
+
+  test(
+    'Given an agent that left a command running that nothing names, '
+    'when why its run doesn\'t start fresh is said, '
+    'then it says a command was left running.',
+    () {
+      expect(
+        notFreshWords([]),
+        startsWith(
+          'You set this routine to start fresh, which would end the command '
+          'you left running, so this run goes on in the conversation.',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given an agent that left `npm run dev` running and set a wake, '
+    'when why its run doesn\'t start fresh is said, '
+    'then it names both.',
+    () {
+      expect(
+        notFreshWords(['npm run dev'], wakes: true),
+        contains(
+          'would end the wake you set and the command you left running, '
+          '`npm run dev`, so',
+        ),
+      );
+    },
+  );
 }

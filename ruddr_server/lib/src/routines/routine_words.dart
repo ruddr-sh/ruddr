@@ -1,3 +1,4 @@
+import '../agents/restart_words.dart' show commandsWords;
 import '../cron.dart';
 
 /// When a routine runs, in words, as its list, its thread's lines and its
@@ -67,6 +68,28 @@ String nextWords(
     if (far) ' ${next.year}',
     if (words == null || !words.endsWith(' at $clock')) ' at $clock',
   ].join();
+}
+
+/// Why a run that starts its chat fresh goes on in the conversation
+/// instead, as its agent reads it (S705; routines.md, *A run*): a fresh
+/// start would end the wake it set, where it [wakes], or the [commands] it
+/// left running, one nothing names empty; and what lets the next run start
+/// fresh. "You set this routine to start fresh, which would end the command
+/// you left running, `npm run dev`, so this run goes on in the
+/// conversation. Stop what you no longer need, and the next run starts
+/// fresh."
+String notFreshWords(List<String> commands, {bool wakes = false}) {
+  final ends = [
+    if (wakes) 'the wake you set',
+    if (commands.isNotEmpty || !wakes)
+      commandsWords(
+        commands.isEmpty ? const [''] : commands,
+        running: 'you left running',
+      ),
+  ].join(' and ');
+  return 'You set this routine to start fresh, which would end $ends, so this '
+      'run goes on in the conversation. Stop what you no longer need, and the '
+      'next run starts fresh.';
 }
 
 String _listOf(List<String> words) => words.length == 1

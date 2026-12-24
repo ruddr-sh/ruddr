@@ -4981,6 +4981,39 @@ void main() {
               "name": "The week's posts",
               "cron": "0 10 * * 0",
               "instructions": "Write the week's posts.",
+              "startsFresh": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given instructions piped in, when routine set --fresh succeeds, then its request carries that it starts fresh, and its printed result matches the golden (S705).",
+    () async {
+      final result = await cli.run(
+        ["routine", "set", "The numbers", "--cron", "0 8 * * *", "--fresh"],
+        replies: [
+          "The numbers · Every day at 08:00, next on 25 December · starts fresh",
+        ],
+        input: "Read the numbers.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "The numbers · Every day at 08:00, next on 25 December · starts fresh\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/routines/set",
+            "body": {
+              "token": "test-token",
+              "name": "The numbers",
+              "cron": "0 8 * * *",
+              "instructions": "Read the numbers.",
+              "startsFresh": true,
             },
           },
         ],

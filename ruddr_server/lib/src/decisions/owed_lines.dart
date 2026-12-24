@@ -23,3 +23,13 @@ abstract interface class OwedLines {
   /// Keeps that the lines [ids] went into their chats' agents.
   Future<void> given(Iterable<int> ids);
 }
+
+/// The runs chats' agents are owed (S682; Routines), each a message whole,
+/// typed in by itself.
+abstract interface class OwedRuns implements OwedLines {
+  /// Run [id] as it goes into its chat's agent now, as [owedTo] has it, or
+  /// in other words where its routine starts its chat fresh and it can't
+  /// (S705). Null when it doesn't go in now, as where its chat starts fresh
+  /// first, whose new session takes it once it's ready.
+  Future<String?> textOf(int id);
+}

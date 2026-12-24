@@ -242,7 +242,7 @@ final class DecisionService {
   /// The runs of the routines an agent set (S682; Routines), owed as a
   /// wake's line is, each a message of its own, once nothing else is owed;
   /// none without it.
-  final OwedLines? runs;
+  final OwedRuns? runs;
 
   /// The sources of lines owed beside your notes: [asks], [units],
   /// [freshes], [handovers], [wakes], [skills], [saves] and [notSeen].
@@ -1978,6 +1978,8 @@ final class DecisionService {
   ///
   /// A routine's run goes by itself, a message whole, once nothing else is
   /// owed (S682): one at each of its agent's rests, as each opens a turn.
+  /// One whose routine starts its chat fresh does so first, and goes in
+  /// once the new session is ready (S705; [OwedRuns.textOf]).
   Future<void> _typeOwed(int chatId) async {
     final agents = this.agents;
     if (agents == null ||
@@ -2013,7 +2015,7 @@ final class DecisionService {
           _readyMeanwhile.remove(chatId);
           return run ??
               (
-                text: typedNote(owed.lines),
+                text: () async => typedNote(owed.lines),
                 given: () => _given(owed.upTo, owed.pagesUpTo),
                 linesGiven: () async {
                   for (final MapEntry(key: source, value: ids)
@@ -2027,7 +2029,9 @@ final class DecisionService {
       if (going == null) return;
       var taken = false;
       try {
-        taken = await agents.typeFor(chatId, going.text);
+        if (await going.text() case final text?) {
+          taken = await agents.typeFor(chatId, text);
+        }
       } on Object catch (error) {
         _log('chat $chatId\'s agent didn\'t take its notes: $error');
       }
@@ -2055,13 +2059,13 @@ final class DecisionService {
     }
   }
 
-  /// The run chat [chatId]'s agent is owed next ([runs]), the message it's
-  /// typed as and what keeps that it went in; none for none owed.
+  /// The run chat [chatId]'s agent is owed next ([runs]); none for none
+  /// owed.
   _Going? _runFor(int chatId) {
     final next = runs?.owedTo(chatId).firstOrNull;
     if (next == null) return null;
     return (
-      text: next.line,
+      text: () => runs!.textOf(next.id),
       given: () async {},
       linesGiven: () => runs!.given([next.id]),
     );
@@ -4976,12 +4980,13 @@ typedef ServerAnswer = ({int id, List<String> options});
 /// your note that reopened it (A383).
 enum _Closing { settle, withdraw, reopen }
 
-/// What goes into a chat's agent ([DecisionService._typeOwed]): its [text];
-/// once hc took it, what the decisions' and the pages' rows keep of it,
-/// [given], in one of their writes; and what the sources of its other
-/// lines keep, [linesGiven], under locks of their own, beside the writes.
+/// What goes into a chat's agent ([DecisionService._typeOwed]): its [text]
+/// as it goes in, null where it doesn't yet (S705); once hc took it, what
+/// the decisions' and the pages' rows keep of it, [given], in one of their
+/// writes; and what the sources of its other lines keep, [linesGiven],
+/// under locks of their own, beside the writes.
 typedef _Going = ({
-  String text,
+  Future<String?> Function() text,
   Future<void> Function() given,
   Future<void> Function() linesGiven,
 });
