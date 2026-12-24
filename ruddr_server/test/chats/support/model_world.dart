@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_server/src/chats/chat_goals.dart';
@@ -22,6 +23,7 @@ import '../../hc/support/waits.dart' as waits;
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
 import '../../transcripts/support/fixtures.dart' show scratchFolder;
+import '../../transcripts/support/large_transcripts.dart' show writeTurns;
 import 'chat_world.dart';
 
 /// The chats' models as `run` wires them (S154), on a decision world whose
@@ -323,6 +325,32 @@ final class ModelWorld {
     );
     return chat;
   }
+}
+
+/// [world]'s chats, one for each of [count] made-up transcripts, the
+/// first made the least recently active: each labelled with its
+/// transcript, its row read through it, in order.
+Future<List<int>> chatsOf(ModelWorld world, int count) async {
+  final folder = await Directory.systemTemp.createTemp('build-order.');
+  addTearDown(() => folder.delete(recursive: true));
+  final ids = <int>[];
+  for (var n = 0; n < count; n++) {
+    final path = '${folder.path}/chat-$n.jsonl';
+    await writeTurns(
+      path,
+      turns: 1,
+      endedAgo: Duration(minutes: count - n),
+    );
+    final agent = await world.chats.launch();
+    await world.chats.labelSession(
+      agent.id,
+      sessionId: 'order-$n',
+      path: path,
+    );
+    await world.chats.readThrough(agent.chatId, path);
+    ids.add(agent.chatId);
+  }
+  return ids;
 }
 
 /// What one device's stream of the models told, in order.

@@ -53,17 +53,37 @@ bool saysHowItHolds(String item) => _holds
 /// line's prose labels nothing: a note's lines are read where they're
 /// labelled, never guessed from what it says.
 List<String> labelledIn(String text, String label) {
-  final labelled = RegExp(
-    r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*)?' +
-        RegExp.escape(label) +
-        r'(?:\*\*)?:(?:\*\*)?(.*)$',
-    caseSensitive: false,
-  );
+  final labelled = _labelled(label);
   return [
     for (final line in text.split('\n'))
       if (labelled.firstMatch(line) case final match?) match[1]!.trim(),
   ];
 }
+
+/// [text] with the words after [label] on each of the lines it labels
+/// ([labelledIn]) as [change] gives them (S721), all else as it was.
+String withLabelled(
+  String text,
+  String label,
+  String Function(String words) change,
+) {
+  final labelled = _labelled(label);
+  return [
+    for (final line in text.split('\n'))
+      if (labelled.firstMatch(line)?[1] case final words?)
+        '${line.substring(0, line.length - words.length)}${change(words)}'
+      else
+        line,
+  ].join('\n');
+}
+
+/// A line that [label] labels ([labelledIn]), its words after it.
+RegExp _labelled(String label) => RegExp(
+  r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*)?' +
+      RegExp.escape(label) +
+      r'(?:\*\*)?:(?:\*\*)?(.*)$',
+  caseSensitive: false,
+);
 
 /// Whether [words], a labelled line's ([labelledIn]), say there's nothing:
 /// `none` or `nothing` alone, as `Leaves: none` and `Changes: none` do

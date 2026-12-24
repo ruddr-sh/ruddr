@@ -1127,12 +1127,19 @@ class EndpointChat extends _isc.EndpointRef {
   /// as `chats.watchModels` has it (S527); an app from before names none,
   /// and takes each whole. With [holdsNone], as an app since S567 asks, a
   /// review no chat holds is among its pages, its [Page.chatId] 0; an app
-  /// before it is sent none. `notFound` for a chat the server doesn't
+  /// before it is sent none. With [messagesFirst], as an app since S728 asks
+  /// of a chat its stream lists and hasn't brought yet, it answers once the
+  /// chat's messages are read: its [ChatModel.follows] names every other
+  /// part, which the stream's own copy brings, and its [ChatModel.answerKey]
+  /// when that copy has caught up with it. Read whole all the same for a
+  /// chat no stream of the app that calls holds; a server from before
+  /// ignores it, and reads it whole. `notFound` for a chat the server doesn't
   /// have.
   _ida.Future<_iiityp90.ChatModel> model(
     int chatId, {
     bool? cards,
     bool? holdsNone,
+    bool? messagesFirst,
   }) => caller.callServerEndpoint<_iiityp90.ChatModel>(
     'chat',
     'model',
@@ -1140,6 +1147,7 @@ class EndpointChat extends _isc.EndpointRef {
       'chatId': chatId,
       'cards': cards,
       'holdsNone': holdsNone,
+      'messagesFirst': messagesFirst,
     },
   );
 
@@ -6849,16 +6857,22 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit drop <unit>` ([Units.drop]).
+  /// `ruddr unit drop <unit>` ([Units.drop]); with [to], `--to`, the unit
+  /// that takes over what others leave to it, or [unbuilt], `--unbuilt`, as
+  /// that won't be built (S721). A CLI from before gives neither.
   _ida.Future<String> drop(
     String token,
-    String unit,
-  ) => caller.callServerEndpoint<String>(
+    String unit, {
+    String? to,
+    bool? unbuilt,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'drop',
     {
       'token': token,
       'unit': unit,
+      'to': to,
+      'unbuilt': unbuilt,
     },
   );
 
