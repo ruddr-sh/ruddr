@@ -29,15 +29,27 @@ class ViewShare {
     final whole = child.height < view.height ? child.height : view.height;
     return shown >= whole / 2;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ViewShare && other.child == child && other.view == view;
+
+  @override
+  int get hashCode => Object.hash(child, view);
 }
 
 /// [child], read where it stands in the view of the list that scrolls it
 /// (S224; A235), and told to [onRead] while it [reads]: once each frame
-/// that built or scrolled it is laid out, never before, as a scroll moves
-/// it before that frame lays it out, and never as the list builds it past
-/// what shows. With [everyView], its view is where every list that scrolls
-/// it up and down shows at once, as a thread's card's own scroll inside
-/// the review's code's; else the view of the list nearest it.
+/// that built, scrolled or otherwise moved it is laid out, never before, as
+/// a scroll moves it before that frame lays it out, and never as the list
+/// builds it past what shows. A list can move it with no word to anyone, by
+/// correcting its place as it lays out, as one that follows its foot does,
+/// or by its own room growing, so while it reads it looks where it stands
+/// after each frame that's drawn, asks for none, and tells what changed
+/// (L572): [reads] is for as long as something in it is left to see. With
+/// [everyView], its view is where every list that scrolls it up and down
+/// shows at once, as a thread's card's own scroll inside the review's
+/// code's; else the view of the list nearest it.
 class InView extends StatefulWidget {
   const InView({
     super.key,
@@ -61,8 +73,15 @@ class _InViewState extends State<InView> {
   List<ScrollableState> _scrolls = const [];
   List<ScrollPosition> _positions = const [];
 
-  /// Whether it reads once the frame on its way is laid out.
-  var _reading = false;
+  /// Whether it looks where it stands once the next frame is laid out.
+  var _looking = false;
+
+  /// Whether the next look is told, moved or not, as that frame built or
+  /// scrolled it.
+  var _asked = false;
+
+  /// Where it stood as it was last told.
+  ViewShare? _told;
 
   @override
   void didChangeDependencies() {
@@ -111,19 +130,30 @@ class _InViewState extends State<InView> {
   /// Reads once the frame on its way has laid it out where it now stands:
   /// a scroll moves it before that frame lays it out.
   void _readOnceLaidOut() {
-    if (_reading || !widget.reads) return;
-    _reading = true;
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        _reading = false;
-        _read();
-      })
-      ..ensureVisualUpdate();
+    if (_asked || !widget.reads) return;
+    _asked = true;
+    _look();
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// Tells where it stands, once laid out, while it reads.
-  void _read() {
-    if (!mounted || !widget.reads) return;
+  /// Looks where it stands after each frame from the next on, while it
+  /// reads. It asks for no frame: what moves it draws one.
+  void _look() {
+    if (_looking) return;
+    _looking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looking = false;
+      final asked = _asked;
+      _asked = false;
+      if (!mounted || !widget.reads) return;
+      _read(asked: asked);
+      _look();
+    });
+  }
+
+  /// Tells where it stands, once laid out, if it's [asked] or moved since
+  /// it last told.
+  void _read({required bool asked}) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return;
     Rect? view;
@@ -133,7 +163,10 @@ class _InViewState extends State<InView> {
       final shown = _rectOf(list);
       view = view == null ? shown : view.intersect(shown);
     }
-    widget.onRead(ViewShare(child: _rectOf(box), view: view));
+    final stands = ViewShare(child: _rectOf(box), view: view);
+    if (!asked && stands == _told) return;
+    _told = stands;
+    widget.onRead(stands);
   }
 
   static Rect _rectOf(RenderBox box) => MatrixUtils.transformRect(

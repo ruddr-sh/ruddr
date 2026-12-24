@@ -25,7 +25,13 @@ import 'package:flutter/widgets.dart';
 /// as before, the end [gap] after the heading. It tells [onBesideFits]
 /// whenever that changes, after the frame, for what stands beside it to
 /// stand elsewhere, as Code's switch on a row of its own under the head
-/// (L482), the head given none in its place meanwhile.
+/// (L482), the head given none in its place meanwhile. A head that knows
+/// how wide its parts stand asks first ([fits]), and so stands right from
+/// its first frame, as a card's does (L551).
+///
+/// A [heading] with no end takes what the other two leave, so that what
+/// stands beside it stands next to what's at its end, as a card's Note and
+/// Comment before its Resolve.
 class GivingHead extends MultiChildRenderObjectWidget {
   const GivingHead({
     super.key,
@@ -33,6 +39,7 @@ class GivingHead extends MultiChildRenderObjectWidget {
     required this.heading,
     required this.beside,
     this.onBesideFits,
+    this.spacing = gap,
     required super.children,
   });
 
@@ -51,13 +58,30 @@ class GivingHead extends MultiChildRenderObjectWidget {
   final ValueChanged<bool>? onBesideFits;
 
   /// The room between the heading and what stands beside it, or what
-  /// stands at its end where nothing does.
+  /// stands at its end where nothing does: [gap] in a view's head.
+  final double spacing;
   static const gap = 18.0;
 
+  /// Whether what stands beside a heading fits in [room] between it and
+  /// what stands at its end, each at its least: [name], [beside] and
+  /// [end].
+  static bool fits(
+    double room, {
+    required double name,
+    required double beside,
+    required double end,
+    double spacing = gap,
+  }) =>
+      !room.isFinite ||
+      name + spacing + beside + end <= room + precisionErrorTolerance;
+
   @override
-  RenderGivingHead createRenderObject(BuildContext context) =>
-      RenderGivingHead(name: name, heading: heading, beside: beside)
-        ..onBesideFits = onBesideFits;
+  RenderGivingHead createRenderObject(BuildContext context) => RenderGivingHead(
+    name: name,
+    heading: heading,
+    beside: beside,
+    spacing: spacing,
+  )..onBesideFits = onBesideFits;
 
   @override
   void updateRenderObject(
@@ -67,6 +91,7 @@ class GivingHead extends MultiChildRenderObjectWidget {
     ..name = name
     ..heading = heading
     ..beside = beside
+    ..spacing = spacing
     ..onBesideFits = onBesideFits;
 }
 
@@ -81,6 +106,7 @@ class RenderGivingHead extends RenderBox
     required this._name,
     required this._heading,
     required this._beside,
+    required this._spacing,
   });
 
   ValueChanged<bool>? onBesideFits;
@@ -106,6 +132,13 @@ class RenderGivingHead extends RenderBox
     markNeedsLayout();
   }
 
+  double _spacing;
+  set spacing(double value) {
+    if (value == _spacing) return;
+    _spacing = value;
+    markNeedsLayout();
+  }
+
   /// Whether what stands beside the heading fitted as it last laid out,
   /// and as it last told [onBesideFits].
   var _besideFits = true;
@@ -126,7 +159,7 @@ class RenderGivingHead extends RenderBox
     ({double most, double least}) end, {
     required bool fits,
   }) {
-    const gap = GivingHead.gap;
+    final gap = _spacing;
     final (:whole, :least) = fits ? _beside : (whole: 0.0, least: 0.0);
     final name = math.min(_name.whole, _heading);
     bool holds(double width) => width <= room + precisionErrorTolerance;
@@ -166,10 +199,13 @@ class RenderGivingHead extends RenderBox
 
   /// Whether what stands beside the heading fits in [room] beside the
   /// other two, each at its least, [end] at [endLeast].
-  bool _fitsIn(double room, double endLeast) =>
-      !room.isFinite ||
-      _name.least + GivingHead.gap + _beside.least + endLeast <=
-          room + precisionErrorTolerance;
+  bool _fitsIn(double room, double endLeast) => GivingHead.fits(
+    room,
+    name: _name.least,
+    beside: _beside.least,
+    end: endLeast,
+    spacing: _spacing,
+  );
 
   @override
   void performLayout() {
@@ -197,7 +233,7 @@ class RenderGivingHead extends RenderBox
         room.isFinite
             ? room
             : heading.size.width +
-                  GivingHead.gap +
+                  _spacing +
                   beside.size.width +
                   end.size.width,
         shown.fold(0.0, (tallest, part) => math.max(tallest, part.size.height)),
@@ -209,7 +245,7 @@ class RenderGivingHead extends RenderBox
           (size.height - child.size.height) / 2,
         );
     place(heading, 0);
-    place(beside, heading.size.width + GivingHead.gap);
+    place(beside, heading.size.width + _spacing);
     place(end, size.width - end.size.width);
     if (fits != _told) {
       _told = fits;

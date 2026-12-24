@@ -339,7 +339,7 @@ class GitHubThreadFold extends ConsumerWidget {
                     else if (ref.watch(
                       pageThreadLateProvider((page, github.id)),
                     ))
-                      Text('On its way', style: small)
+                      Text(_lateLabel, style: small)
                     else
                       ?ThreadReplies.of(
                         stands,
@@ -497,64 +497,85 @@ class GitHubThreadCard extends HookConsumerWidget {
   }
 }
 
+/// What a GitHub thread says of your Resolve here past its wait, folded or
+/// open (A425's answer 2).
+const _lateLabel = 'On its way';
+
 /// GitHub's thread's head in its card (round 4's `.th-h`): GitHub's mark,
 /// its lines and GitHub's tag, with Resolve while it's open, which resolves
 /// it here and leaves GitHub's thread as it is ([Backend.resolveHere]),
 /// taking its own click, shown only rested on, clicked or tapped, as a
-/// note's Resolve ([ResolveButton]).
+/// note's Resolve ([ResolveButton]). Short of room beside its actions, as
+/// in the side panel, GitHub's tag gives way first, its mark saying it
+/// already, then On its way, which its mark's tip says instead; its lines
+/// stay whole, and where they can't beside Note and Comment, those take a
+/// row of their own ([ChoiceHead]; L551).
 class _GitHubHead extends ConsumerWidget {
   const _GitHubHead({super.key, required this.page, required this.thread});
 
   final PageId page;
   final ReviewThread thread;
 
+  /// Its mark's size, and the room between its words.
+  static const _mark = 14.0;
+  static const _gap = 8.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    return CardHead(
-      lead: Glyph(Glyphs.pullRequest, size: 14, color: palette.ink3),
-      title: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          Flexible(
-            child: Text(
-              gitHubLinesLabel(thread),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-            ),
-          ),
-          const GitHubTag(),
-          // Your Resolve here past its wait (A425's answer 2).
-          if (ref.watch(pageThreadLateProvider((page, thread.github!.id))))
-            Text(
-              'On its way',
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-            ),
-        ],
+    final late = ref.watch(pageThreadLateProvider((page, thread.github!.id)));
+    final mark = Glyph(Glyphs.pullRequest, size: _mark, color: palette.ink3);
+    final label = gitHubLinesLabel(thread);
+    final labelled = TextStyle(
+      fontSize: FontSizes.s,
+      fontWeight: FontWeight.w600,
+      color: palette.ink,
+    );
+    final lines = Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: labelled,
+    );
+    final onItsWay = Text(
+      _lateLabel,
+      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+    );
+    Widget row(List<Widget> children) =>
+        Row(mainAxisSize: MainAxisSize.min, spacing: _gap, children: children);
+    final least = row([
+      if (late) Tip(tip: _lateLabel, onPhoneTap: true, child: mark) else mark,
+      Flexible(child: lines),
+    ]);
+    return CardHead.choosing(
+      titleWhole: _mark + _gap + lineWidthOf(context, label, style: labelled),
+      title: WholeOrElse(
+        between: false,
+        whole: row([mark, lines, const GitHubTag(), if (late) onItsWay]),
+        instead: late
+            ? WholeOrElse(
+                between: false,
+                whole: row([mark, lines, onItsWay]),
+                instead: least,
+              )
+            : least,
       ),
       // Its box's Preview, and Note and Comment, which say where its words
       // go (gh-reply/p1 A; review-r6/p3 A).
-      actions: [
-        PreviewToggle(box: threadBoxOf(page, thread)),
-        BoxSwitch(page: page),
-        if (reviewThreadOpen(thread))
-          ResolveButton(
-            onResolve: () => unawaited(
-              _resolveHereIn(
-                ProviderScope.containerOf(context, listen: false),
-                page,
-                thread,
+      actions: [PreviewToggle(box: threadBoxOf(page, thread))],
+      choice: BoxSwitch.choiceIn(context, page),
+      last: reviewThreadOpen(thread)
+          ? ResolveButton(
+              onResolve: () => unawaited(
+                _resolveHereIn(
+                  ProviderScope.containerOf(context, listen: false),
+                  page,
+                  thread,
+                ),
               ),
-            ),
-          ),
-      ],
+            )
+          : null,
     );
   }
 }
@@ -1104,26 +1125,52 @@ class BoxSwitch extends ConsumerWidget {
   /// How tall each is (page 93's `.rh .tabs > span`).
   static const _height = 22.0;
 
+  /// It on [page], as a card's head lays it out ([ChoiceHead]), as wide as
+  /// its tabs stand in [context]'s type.
+  static HeadChoice choiceIn(BuildContext context, PageId page) {
+    final tabs = _tabs(context, ReviewBox.note, onChosen: (_) {});
+    return (
+      tabs: BoxSwitch(page: page),
+      whole: tabs.wholeWidthIn(context),
+      least: tabs.leastWidthIn(context),
+    );
+  }
+
+  /// Its tabs, [chosen] raised, a click on one [onChosen], Note's tip
+  /// naming [agent].
+  static Tabs<ReviewBox> _tabs(
+    BuildContext context,
+    ReviewBox chosen, {
+    String? agent,
+    required ValueChanged<ReviewBox> onChosen,
+  }) {
+    final palette = Palette.of(context);
+    return Tabs<ReviewBox>(
+      values: ReviewBox.values,
+      chosen: chosen,
+      height: _height,
+      labelOf: (box) => switch (box) {
+        ReviewBox.note => noteLabel,
+        ReviewBox.comment => commentLabel,
+      },
+      // Each in its kind's colour (review-r6/p3 A).
+      dotOf: (box) => kindColourOf(box, palette),
+      tipOf: (box) => switch (box) {
+        ReviewBox.note => 'A note for ${agent ?? 'its agent'}, here only',
+        ReviewBox.comment => 'Your reply on GitHub',
+      },
+      onChosen: onChosen,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
-    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     return OwnClick(
-      child: Tabs<ReviewBox>(
-        values: ReviewBox.values,
-        chosen: ref.watch(reviewBoxProvider(page)),
-        height: _height,
-        labelOf: (box) => switch (box) {
-          ReviewBox.note => noteLabel,
-          ReviewBox.comment => commentLabel,
-        },
-        // Each in its kind's colour (review-r6/p3 A).
-        dotOf: (box) => kindColourOf(box, palette),
-        tipOf: (box) => switch (box) {
-          ReviewBox.note => 'A note for ${agent ?? 'its agent'}, here only',
-          ReviewBox.comment => 'Your reply on GitHub',
-        },
+      child: _tabs(
+        context,
+        ref.watch(reviewBoxProvider(page)),
+        agent: chat == null ? null : ref.watch(agentNameProvider(chat)),
         onChosen: (box) =>
             unawaited(ref.read(reviewBoxProvider(page).notifier).choose(box)),
       ),

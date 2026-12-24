@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 
+import '../support/app.dart' show FakeFrame;
 import '../support/captures.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
@@ -11,6 +13,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_github_threads_test.dart' show gitHubCard, writeInCard;
+import 'review_notes_test.dart' show dragGutter, line42, line43;
 
 // Captures of a PR's thread on GitHub inline (A197), for the coordinator to
 // hold to round 4's `.th-card` and `.th-draft`, and to round 2's `.acts
@@ -21,7 +24,9 @@ import 'review_github_threads_test.dart' show gitHubCard, writeInCard;
 // A); and tvaldez's thread outdated, open in the picker's pile, quoting its
 // lines as they were (A223); and for page 88 (A339; gh-reply/p1 A), the
 // thread's box on Comment with your reply written in it, and your reply in
-// your review standing Pending under tvaldez's comment. The phone's are in
+// your review standing Pending under tvaldez's comment; and for its head
+// short of room (L551), the thread docked in the side panel at its least
+// and as wide as it's drawn, and a new note's at its least. The phone's are in
 // test/phone/review_github_threads_captures_test.dart.
 
 /// Your question in tvaldez's thread, and its agent's answer.
@@ -289,6 +294,146 @@ void main() {
       await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-pending.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel at its least, tvaldez's thread on GitHub standing open, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(
+        tester,
+        PullReview.backend(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+      await openReviewDockedOnFile(tester, 'picker.dart');
+
+      final size = await captureWindow(
+        tester,
+        'review-github-head-least.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel at its least, tvaldez's thread on GitHub standing open, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(
+        tester,
+        PullReview.backend(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+      await openReviewDockedOnFile(tester, 'picker.dart');
+
+      final size = await captureWindow(tester, 'review-github-head-least.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel as wide as it's drawn, tvaldez's thread on GitHub standing open, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(
+        tester,
+        PullReview.backend(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.drawnPanel),
+        ),
+      );
+      await openReviewDockedOnFile(tester, 'picker.dart');
+
+      final size = await captureWindow(
+        tester,
+        'review-github-head-drawn.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel as wide as it's drawn, tvaldez's thread on GitHub standing open, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(
+        tester,
+        PullReview.backend(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.drawnPanel),
+        ),
+      );
+      await openReviewDockedOnFile(tester, 'picker.dart');
+
+      final size = await captureWindow(tester, 'review-github-head-drawn.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel at its least, a new note begun on the picker's lines 42 to 43, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(
+        tester,
+        PullReview.backend(github: PullReview.githubOf(threads: const [])),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+      await openReviewDockedOnFile(tester, 'picker.dart');
+      await dragGutter(tester, line42, line43);
+
+      final size = await captureWindow(
+        tester,
+        'review-new-note-head-least.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel at its least, a new note begun on the picker's lines 42 to 43, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(
+        tester,
+        PullReview.backend(github: PullReview.githubOf(threads: const [])),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+      await openReviewDockedOnFile(tester, 'picker.dart');
+      await dragGutter(tester, line42, line43);
+
+      final size = await captureWindow(
+        tester,
+        'review-new-note-head-least.dark',
+      );
 
       expect(size, desktopDrawing);
     },

@@ -833,21 +833,31 @@ class IssueTalk extends StatelessWidget {
 /// [child], telling [onSeen] once half of it, or as much as the view holds,
 /// has shown while it's seen, on show with you in front ([OnShow.seenOf];
 /// A450): what comes while you're away is told as you come back to it, by
-/// where it stands then (L562). Only this builds again as that turns, never
-/// [child].
-class _SeenInView extends StatelessWidget {
+/// where it stands then (L562). Once told, it looks no more (L572). Only
+/// this builds again as either turns, never [child].
+class _SeenInView extends StatefulWidget {
   const _SeenInView({required this.onSeen, required this.child});
 
   final VoidCallback onSeen;
   final Widget child;
 
   @override
+  State<_SeenInView> createState() => _SeenInViewState();
+}
+
+class _SeenInViewState extends State<_SeenInView> {
+  /// Whether it told [_SeenInView.onSeen].
+  var _seen = false;
+
+  @override
   Widget build(BuildContext context) => InView(
-    reads: OnShow.seenOf(context),
+    reads: !_seen && OnShow.seenOf(context),
     onRead: (share) {
-      if (share.half) onSeen();
+      if (!share.half) return;
+      setState(() => _seen = true);
+      widget.onSeen();
     },
-    child: child,
+    child: widget.child,
   );
 }
 
