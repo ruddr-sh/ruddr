@@ -21,10 +21,10 @@ const runsTillEndedItsFirstRun = "// fake: runs till it's ended its first run";
 
 /// A repository like this one for the app's tests as tool/ci/app.sh runs
 /// them (S538; mechanics only): this checkout's app.sh, fetch.sh and
-/// runner.sh in its tool/ci; its ruddr_client; and its app, ruddr_flutter, holding [tests],
-/// each a path from the app's folder to its text, one of [passes],
-/// [failsItsFirstRunOnce] and [runsTillEndedItsFirstRun], and every other
-/// folder app.sh lists, empty. A test's file may hold more lines after its
+/// page.sh in its tool/ci; its ruddr_client; and its app, ruddr_flutter,
+/// holding [tests], each a path from the app's folder to its text, one of
+/// [passes], [failsItsFirstRunOnce] and [runsTillEndedItsFirstRun], and
+/// every other folder app.sh lists, empty. A test's file may hold more lines after its
 /// first, such as an import. On [AppSuite.environment]'s PATH, in
 /// [AppSuite.bin], a dart whose every call passes and a flutter that stands
 /// in for Flutter's, each call but a test noted in [AppSuite.fetches]:
@@ -41,7 +41,7 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
   for (final script in [
     'tool/ci/app.sh',
     'tool/ci/fetch.sh',
-    'tool/ci/runner.sh',
+    'tool/ci/page.sh',
   ]) {
     copyExecutable('$checkout/$script', '$repository/$script');
   }

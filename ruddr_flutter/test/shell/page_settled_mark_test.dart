@@ -40,8 +40,6 @@ void main() {
         () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
       );
 
-      tearDownAll(() => chromium.close());
-
       setUp(() async {
         page = await chromium.show(threeRules);
         await page.evaluate('__ruddr.noting(true)');

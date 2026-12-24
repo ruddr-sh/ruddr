@@ -46,8 +46,6 @@ void main() {
     chromium = await Chromium.start(pixelRatio: 1);
   });
 
-  tearDownAll(() => chromium.close());
-
   test(
     'Given a Markdown page whose blocks name lines 1-1, 3-4, 6-7, 6-6 and 7-7, and its next version with the same words, a line added at its top, its blocks naming 2-2, 4-5, 7-8, 7-7 and 8-8, '
     'when the two versions are compared, '

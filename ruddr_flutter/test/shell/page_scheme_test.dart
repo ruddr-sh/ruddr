@@ -29,8 +29,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   group(
     'Given a page whose ground follows its scheme, shown under a light system,',
     () {

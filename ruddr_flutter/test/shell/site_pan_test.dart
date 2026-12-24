@@ -54,8 +54,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   group('Given a site whose box under the fingers scrolls,', () {
     late ChromiumPage page;
 

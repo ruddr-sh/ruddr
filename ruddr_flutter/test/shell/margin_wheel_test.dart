@@ -22,8 +22,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   test('Given a page 5,000 pixels tall at its top, '
       'when the margin sends five notches of 166 pixels, 40 ms apart, '
       'then the page goes 830 pixels down once it stands.', () async {

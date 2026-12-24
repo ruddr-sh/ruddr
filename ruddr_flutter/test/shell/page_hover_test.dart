@@ -231,8 +231,6 @@ void main() {
         () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
       );
 
-      tearDownAll(() => chromium.close());
-
       setUp(() async {
         page = await chromium.show(threeRules, holdTimers: true);
         await page.evaluate('__ruddr.noting(true)');
@@ -387,8 +385,6 @@ void main() {
         () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
       );
 
-      tearDownAll(() => chromium.close());
-
       setUp(() async {
         page = await chromium.show(
           threeRules,
@@ -448,8 +444,6 @@ void main() {
         () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
       );
 
-      tearDownAll(() => chromium.close());
-
       setUp(() async {
         page = await chromium.show(twoRulesApart, holdTimers: true);
         await page.evaluate('__ruddr.noting(true)');
@@ -495,8 +489,6 @@ void main() {
     setUpAll(
       () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
     );
-
-    tearDownAll(() => chromium.close());
 
     setUp(() async {
       page = await chromium.show(threeRules, holdTimers: true);
@@ -548,8 +540,6 @@ void main() {
       setUpAll(
         () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
       );
-
-      tearDownAll(() => chromium.close());
 
       setUp(() async {
         page = await chromium.show(threeRules, holdTimers: true);
@@ -646,8 +636,6 @@ void main() {
 
     setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-    tearDownAll(() => chromium.close());
-
     setUp(() async {
       page = await chromium.show(threeRules, holdTimers: true);
       await page.evaluate('__ruddr.noting(false)');
@@ -681,8 +669,6 @@ void main() {
     late Rect first;
 
     setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
-
-    tearDownAll(() => chromium.close());
 
     setUp(() async {
       page = await chromium.show(threeRules, holdTimers: true);

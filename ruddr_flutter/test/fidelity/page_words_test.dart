@@ -51,8 +51,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: Shell.zoom));
 
-  tearDownAll(() => chromium.close());
-
   test(
     'Given a Markdown page\'s rules in the light theme at the app\'s zoom, "$words" selected in the first, '
     'when the rules are captured, '

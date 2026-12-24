@@ -101,8 +101,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   group(
     "Given a site's page with a link, its links heard as the app hears them,",
     () {

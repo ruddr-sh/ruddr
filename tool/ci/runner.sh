@@ -20,10 +20,10 @@
 #             ours don't, for the app's page tests and the server's
 #             pictures (S412);
 #   page      that chromium showing a page, headless, or the job ends
-#             there with its own words, rather than each test that starts
-#             it waiting 30 s for it: a start that takes some 12 s, so the
-#             app's jobs check it only when their files start Chromium
-#             (L543; tool/ci/app.sh).
+#             there with its own words (tool/ci/page.sh), for the server's
+#             pictures. The app's jobs need none: app.sh checks it beside
+#             the compile, wherever it runs a file that starts Chromium
+#             (L547).
 #
 #   tool/ci/runner.sh hc grok shells
 #   tool/ci/runner.sh chromium page
@@ -110,16 +110,7 @@ give_chromium() {
 }
 
 give_page() {
-  page=$(chromium --headless=new --disable-gpu --no-first-run \
-    --user-data-dir="$RUNNER_TEMP/chromium-profile" \
-    --dump-dom 'data:text/html,<p id="shown">')
-  case $page in
-    *'id="shown"'*) echo "chromium shows a page" ;;
-    *)
-      echo "runner.sh: chromium showed no page" >&2
-      exit 1
-      ;;
-  esac
+  "$(dirname "$0")/page.sh"
 }
 
 for need in "$@"; do

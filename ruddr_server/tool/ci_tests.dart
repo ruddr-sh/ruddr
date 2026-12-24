@@ -32,12 +32,6 @@ import 'ci_touched.dart' show ciPartsIn;
 /// What the steps' lines are marked with, as a land's are with its key.
 const _key = 'ci';
 
-/// The folder the job's flakes go in, which its workflow keeps.
-const _flakesVariable = 'FLAKES_DIR';
-
-/// Where GitHub reads a step's summary.
-const _summaryVariable = 'GITHUB_STEP_SUMMARY';
-
 Future<void> main(List<String> args) async {
   if (args.length != 3 && args.length != 5) {
     stderr.writeln('usage: ci_tests.dart <part> <shard> <total> [<from> <to>]');
@@ -63,14 +57,7 @@ Future<void> main(List<String> args) async {
       landStepsScript(_key, [step]),
     ],
     includeParentEnvironment: false,
-    environment: {
-      // The job's own places stay the job's, whatever its tests run.
-      for (final MapEntry(:key, :value) in Platform.environment.entries)
-        if (key != _flakesVariable && key != _summaryVariable) key: value,
-      // The steps read the failing tests as a run writes them here, never
-      // as GitHub's reporter does.
-      'GITHUB_ACTIONS': 'false',
-    },
+    environment: jobStepsEnvironment(Platform.environment),
   );
   final output = BytesBuilder(copy: false);
   final (_, _, exitCode) = await (
@@ -144,12 +131,12 @@ Future<void> _keepFlakes(
         lines: rerun.failureOf(test),
       ),
   ];
-  if (Platform.environment[_flakesVariable] case final folder?) {
+  if (Platform.environment[jobFlakesVariable] case final folder?) {
     await Directory(folder).create(recursive: true);
     await File('$folder/$jobFlakesFile').writeAsString(jobFlakesText(flakes));
     await File('$folder/$jobFirstRunFile').writeAsString(rerun.first);
   }
-  if (Platform.environment[_summaryVariable] case final summary?) {
+  if (Platform.environment[jobSummaryVariable] case final summary?) {
     await File(summary).writeAsString(
       [
         '### Failed, then passed as it ran once more: $job',

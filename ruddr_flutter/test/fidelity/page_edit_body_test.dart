@@ -149,8 +149,6 @@ void main() {
     chromium = await Chromium.start(pixelRatio: 1);
   });
 
-  tearDownAll(() => chromium.close());
-
   test("Given Design pages' Markdown page in Edit in the light theme, "
       "when its list's first item is opened as its Markdown with your words and captured, "
       'then its words stand where the item stood.', () async {

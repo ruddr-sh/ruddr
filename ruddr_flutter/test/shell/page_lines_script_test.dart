@@ -132,8 +132,6 @@ void main() {
     chromium = await Chromium.start(pixelRatio: 1);
   });
 
-  tearDownAll(() => chromium.close());
-
   /// [html] shown, its bridge ready, its notes on lines as Files has them;
   /// its timers held until a test lets them run, where it [holdTimers].
   Future<ChromiumPage> showOnLines(

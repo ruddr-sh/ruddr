@@ -31,8 +31,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   group(
     "Given the app's script on an agent's page, the app's bridge ready at the document's start, before its head is in, as WebView2 readies it,",
     () {
