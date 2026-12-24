@@ -268,6 +268,8 @@ class ChatList extends HookConsumerWidget {
     final placed = useRef(<ProjectId?, PlacedRows>{});
     final drawn = useRef(project);
     final placedWith = useRef(shows);
+    // The key and the id the selected row went by as the list last drew it.
+    final stood = useRef<(Key, ChatId)?>(null);
     if (placedWith.value != shows) {
       placed.value.removeWhere(
         (list, _) => list != project || drawn.value != project,
@@ -280,9 +282,16 @@ class ChatList extends HookConsumerWidget {
     // The row of the chat the window opened with has no place you saw until
     // the window heard what orders the rows: it takes its own then (A490).
     final heard = ref.watch(waitsHeardProvider);
+    // A new chat's row, which its chat's carries on in, known by the same
+    // key, keeps the place it had (L602).
     final last = switch (placed.value[project]) {
       final drawn? when !drawn.heard && shows == ref.read(startChatProvider) =>
         null,
+      final drawn? when keeping != null => switch (stood.value) {
+        (final key, final id) when key == keyOf(keeping) && id != keeping.id =>
+          placedAs(drawn, id, keeping),
+        _ => drawn,
+      },
       final drawn => drawn,
     };
     final List<List<Chat>> rows;
@@ -314,6 +323,7 @@ class ChatList extends HookConsumerWidget {
       runs: rows,
     );
     drawn.value = project;
+    stood.value = selected == null ? null : (keyOf(selected), selected.id);
     final kept = switch (this.keeping) {
       final chats? => {
         for (final chat in chats)
@@ -607,6 +617,26 @@ typedef PlacedRows = ({
   bool heard,
   List<List<Chat>> runs,
 });
+
+/// [last] with [chat]'s row where its new chat's stood, by the id [was]
+/// that went by (L602): among the chats, for one you had left with words
+/// and opened again, else on top of them, where you made it, in Focus
+/// first in Working and new, which lists what's new.
+PlacedRows placedAs(PlacedRows last, ChatId was, Chat chat) {
+  final top = last.focus ? FocusPart.workingAndNew.index : 0;
+  return (
+    grouped: last.grouped,
+    focus: last.focus,
+    heard: last.heard,
+    runs: [
+      for (final (index, run) in last.runs.indexed)
+        [
+          if (was == NewChat.id && index == top) chat,
+          for (final each in run) each.id == was ? chat : each,
+        ],
+    ],
+  );
+}
 
 /// Where a row stands in the list's runs: the groups of the runs above
 /// its own ([chatGroupOf]), how many of their names and rows stand above

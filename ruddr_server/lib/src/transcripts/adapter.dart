@@ -665,7 +665,7 @@ Joined? joinedIn(String text, {bool withImages = false}) {
         .firstOrNull;
     if (open == null) break;
     final end = _closeOf(text, open);
-    if (end != null && _isTypedWhole(text.substring(open.start, end))) {
+    if (end != null && isTypedWhole(text.substring(open.start, end))) {
       wordsTo(open.start);
       notes.add(text.substring(open.start, end));
       before = from = end;
@@ -709,7 +709,7 @@ int? _closeOf(String text, Match open) {
 
 /// Whether [text] is one whole note that hc or the server types into an
 /// agent, another agent's message among them.
-bool _isTypedWhole(String text) =>
+bool isTypedWhole(String text) =>
     hcMessageIn(text) != null ||
     hcNoticeIn(text) != null ||
     isTypedNote(text) ||

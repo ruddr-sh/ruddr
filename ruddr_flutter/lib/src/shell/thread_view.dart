@@ -1921,7 +1921,7 @@ Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
 /// page, team), or, for one the server keeps until an agent is up, [line].
 /// One on its way from this window is dimmed as a queued one is, with
 /// nothing under it until [line] says it wasn't sent (chat.md, *Your message
-/// shows as you send it*). Its mentions are chips, in yours and the agent's
+/// shows as you send it*), or, for a new chat's first, that it's queued. Its mentions are chips, in yours and the agent's
 /// (MessageText), and the images yours carried are under its words, or
 /// alone.
 ///
@@ -2000,8 +2000,9 @@ class BubbleView extends StatefulWidget {
   final VoidCallback? onEditQueued;
 
   /// What a message says under it in place of Queued and Interrupt and
-  /// send: one the server keeps, as [HeldLine] does, or one on its way that
-  /// wasn't sent, as [NotSentLine] does.
+  /// send: one the server keeps, as [HeldLine] does, a new chat's first on
+  /// its way there ([WaitLine]), or one on its way that wasn't
+  /// sent, as [NotSentLine] does.
   final Widget? line;
 
   @override
@@ -2144,8 +2145,7 @@ class _BubbleViewState extends State<BubbleView> {
           ),
           Fold(
             child: switch (sending) {
-              Sending(notSent: true) => widget.line,
-              Sending() => null,
+              Sending() => widget.line,
               null when queued =>
                 widget.line ?? _queuedLine(palette, stampStyle(context)),
               null => null,
@@ -2234,8 +2234,7 @@ class _BubbleViewState extends State<BubbleView> {
         ),
         Fold(
           child: switch (sending) {
-            Sending(notSent: true) => widget.line,
-            Sending() => null,
+            Sending() => widget.line,
             null when bubble.queued =>
               widget.line ?? _queuedLine(palette, stampStyle(context)),
             null => null,
