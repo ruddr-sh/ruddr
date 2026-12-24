@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Tries the WebKit that build.sh left in <folder>, as an app would carry it:
+# Gathers what an app would carry of the WebKit that build.sh left in <folder>,
+# and tries it:
 #
 #   ruddr_flutter/linux/webkit/try.sh <folder>
+#
+# By itself, through the Look workflow (.github/workflows/look.yml), it goes on
+# from the folder of build.sh's run, or of an earlier one of its own, given
+# that run's number as `from`, so that WebKit isn't built again.
 #
 # It builds the example of flutter_inappwebview_linux, the app's web view,
 # against that WebKit, puts the WebKit in the example's own folder, and opens
@@ -15,11 +20,13 @@
 # nothing. It never does so elsewhere: it installs packages, and changes what
 # AppArmor allows.
 #
-# <folder>/report.md gets a line for each system, and <folder>/systems what
-# each said and a picture of what it drew. It exits 1 unless each of the six
-# drew the page, with its sandbox, and opened the site.
+# <folder> gets webkit-<version>.tar.xz, what the app would carry; report.md, its
+# size and a line for each system; and systems/, what each said and a picture of
+# what it drew. It exits 1 unless each of the six drew the page, with its
+# sandbox, and opened the site.
 #
-# It works in a new temporary folder, which it names and leaves there.
+# It works in a new temporary folder, which it names and leaves there. What an
+# earlier try left in <folder> goes there first, all but the build's part.
 set -euo pipefail
 
 plugin=0.1.0-beta.1
@@ -35,7 +42,15 @@ flutter=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
 version=$(basename "$folder"/webkit-*-dev.tar.xz -dev.tar.xz)
 work=$(mktemp -d)
 echo "Working in $work"
-mkdir -p "$folder/systems" "$work/plugin" "$work/app"
+mkdir "$work/plugin" "$work/app" "$work/carried" "$work/earlier"
+
+# So that nothing an earlier try said, or drew, reads as this one's. The
+# build's lines of the report end with its time.
+for left in report.md systems "$version.tar.xz"; do
+  [ ! -e "$folder/$left" ] || mv "$folder/$left" "$work/earlier/"
+done
+sed '/^- \*\*Time:/q' "$work/earlier/report.md" > "$folder/report.md"
+mkdir "$folder/systems"
 
 tar -xJf "$folder/$version-dev.tar.xz" -C "$work"
 curl -fsSL --retry 5 -o "$work/plugin.tar.gz" \
@@ -54,9 +69,24 @@ image() {
   return 1
 }
 
+# In the system that WebKit was built on, whose libraries go with it.
+image -t ruddr-webkit-build -f "$here/Containerfile" "$here"
+{
+  echo
+  echo "## What an app carries"
+  echo
+  podman run --rm --cgroups=disabled --network none \
+    -v "$work/ruddr-webkit:/usr/lib/ruddr-webkit:ro" -v "$here:/webkit:ro" \
+    -v "$work/carried:/carried" ruddr-webkit-build \
+    bash /webkit/gather.sh /usr/lib/ruddr-webkit/lib \
+    /usr/lib/ruddr-webkit/lib/wpe-webkit-2.0 \
+    /usr/lib/x86_64-linux-gnu/gio/modules/libgiognutls.so /carried/webkit
+  tar -C "$work/carried" -cJf "$folder/$version.tar.xz" webkit
+  echo "- **In the download:** $(stat -c %s "$folder/$version.tar.xz" | awk '{printf "%.1f", $1 / 1e6}') MB, as \`$version.tar.xz\`."
+} | tee -a "$folder/report.md"
+
 # Flutter's folder is read through a layer of the container's own, so that
 # nothing it writes there stays.
-image -t ruddr-webkit-build -f "$here/Containerfile" "$here"
 podman run --rm --cgroups=disabled \
   -v "$flutter:/flutter:O" -v "$work/ruddr-webkit:/usr/lib/ruddr-webkit:ro" \
   -v "$work/plugin:/plugin" -v "$here/trial:/trial:ro" -v "$work/app:/app" \

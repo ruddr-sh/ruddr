@@ -41,11 +41,12 @@ while [ "$(carried | wc -l)" -ne "$before" ]; do
     done
 done
 
+# As a RUNPATH, which only the file that has it reads. An RPATH also sends the
+# system's libraries that the app loads to this folder, for ones that they may
+# need newer than ours: Fedora's libsecret found our GnuTLS so.
 chmod -R u+w "$to"
-find "$to" -maxdepth 1 -type f \
-  -exec patchelf --force-rpath --set-rpath '$ORIGIN' {} \;
-find "$to/gio" -type f \
-  -exec patchelf --force-rpath --set-rpath '$ORIGIN/..' {} \;
+find "$to" -maxdepth 1 -type f -exec patchelf --set-rpath '$ORIGIN' {} \;
+find "$to/gio" -type f -exec patchelf --set-rpath '$ORIGIN/..' {} \;
 
 highest() {
   carried | xargs objdump -T | grep -oE "$1_[0-9.]+" | sort -Vu | tail -n 1

@@ -9,12 +9,12 @@
 #
 # <folder>, new or empty, gets:
 #
-#   webkit-<version>.tar.xz       what the app carries: WebKit, its helper
-#                                 programs, and the libraries that a desktop
-#                                 with GTK 3 may lack, without the page its
-#                                 inspector opens
-#   webkit-<version>-dev.tar.xz   its headers and library, which the app is
-#                                 built against
+#   webkit-<version>-dev.tar.xz   the build: its headers and library, which
+#                                 the app is built against, and its programs
+#   webkit-<version>.tar.xz       what the app carries (try.sh): WebKit, its
+#                                 helper programs, and the libraries that a
+#                                 desktop with GTK 3 may lack, without the
+#                                 page its inspector opens
 #   report.md                     its size, its time, and where it ran
 #   build.log                     what the build said
 #   systems/                      what each system said, and a picture of the
