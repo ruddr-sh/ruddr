@@ -285,6 +285,10 @@ enum ButtonLook {
   /// As [plain], in the negative's ink: what can't be undone.
   danger,
 
+  /// As [ghost], in the negative's ink: what takes something away with an
+  /// Undo, as a routine's Delete (design page 117's `.rto`; A477).
+  ghostDanger,
+
   /// On the negative, as [primary] is on the accent: a sheet's last word
   /// on what can't be undone, as Delete's (design page 17's `.neg-btn`).
   negative,
@@ -466,6 +470,11 @@ class Button extends StatelessWidget {
       ButtonLook.danger => (
         palette.hoverRaised,
         palette.accentSoft,
+        palette.negative,
+      ),
+      ButtonLook.ghostDanger => (
+        palette.hoverRaised.withValues(alpha: 0),
+        palette.hoverRaised,
         palette.negative,
       ),
       ButtonLook.negative => (

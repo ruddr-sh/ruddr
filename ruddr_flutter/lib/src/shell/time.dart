@@ -158,6 +158,46 @@ String aheadDayLabel(DateTime at, DateTime now) {
       : '$date, ${day.year}';
 }
 
+/// The date [at] is on, whole, as a routine's times say it (design page
+/// 117): "3 January", with its year only once it's a year or more from
+/// [now], either way.
+String wholeDateLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final date = '${day.day} ${_wholeMonths[day.month - 1]}';
+  return daysUntil(at, now).abs() < 365 ? date : '$date ${day.year}';
+}
+
+/// The day a routine's next run, [at], is on at [now], as its row says it
+/// (design page 117): "today at 14:00", "tomorrow", and the date after that,
+/// "on 3 January".
+String nextRunLabel(DateTime at, DateTime now) => switch (daysUntil(at, now)) {
+  <= 0 => 'today at ${hourLabel(at)}',
+  1 => 'tomorrow',
+  _ => 'on ${wholeDateLabel(at, now)}',
+};
+
+/// A routine's next run, [at], at [now], as the routine opened says it
+/// (design page 117): "Today, 14:00", "Tomorrow, 08:00", and the date after
+/// that, "3 January, 10:00".
+String nextRunTimeLabel(DateTime at, DateTime now) {
+  final day = switch (daysUntil(at, now)) {
+    <= 0 => 'Today',
+    1 => 'Tomorrow',
+    _ => wholeDateLabel(at, now),
+  };
+  return '$day, ${hourLabel(at)}';
+}
+
+/// When a routine ran, [at], as its line in the thread opens with it at
+/// [now] (design page 117): its day of the week within a week, "Sunday
+/// 10:00", and its date before that, "3 January 10:00".
+String ranAtLabel(DateTime at, DateTime now) {
+  final day = daysUntil(at, now) > -7
+      ? _wholeWeekdays[at.toLocal().weekday - 1]
+      : wholeDateLabel(at, now);
+  return '$day ${hourLabel(at)}';
+}
+
 /// The day [at] was, as the label beside a thread's thumb names it on the
 /// phone as you drag it (scroll.md): Today, Yesterday, and the date before
 /// that, as [dayLabel] gives it.
@@ -397,6 +437,31 @@ DateTime? tryLabelChanges(DateTime at, DateTime now) =>
     daysUntil(at, now) > 0 ? nextMidnight(now) : null;
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const _wholeWeekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+const _wholeMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 /// What a chat's thread ends with from 15 days before its agent, [agent] by
 /// its name, starts deleting its history at [at] (SPEC §9.1; A147), as
