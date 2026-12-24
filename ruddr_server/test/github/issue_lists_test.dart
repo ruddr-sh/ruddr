@@ -1423,6 +1423,70 @@ void main() {
     );
 
     group(
+      'Given harbor\'s open issues #5 "The CLI forgets `--berth` on restart" and #6 "Paint the hull", both by mira, a MEMBER, '
+      'and both read into the copy,',
+      () {
+        late HarborPulls harbor;
+
+        setUpAll(() async {
+          harbor = await harborPulls(sessionBuilder);
+          harbor
+            ..putRepoIssue(
+              issue(
+                5,
+                title: 'The CLI forgets `--berth` on restart',
+                author: 'mira',
+                association: 'MEMBER',
+                at: december(1),
+              ),
+            )
+            ..putRepoIssue(
+              issue(
+                6,
+                title: 'Paint the hull',
+                author: 'mira',
+                association: 'MEMBER',
+                at: december(3),
+              ),
+            );
+          await harbor.watchIssues();
+        });
+
+        /// Find's answer to [words] in Collaborators, each match as its
+        /// number and where it matched (mechanics only).
+        Future<List<(int, IssueFoundIn)>> find(String words) async => [
+          for (final each in await harbor.world.reviews.findIssues(
+            harbor.projectId,
+            IssueTab.collaborators,
+            words,
+          ))
+            (each.number, each.where),
+        ];
+
+        test(
+          'when you find "forgets --berth on", words across its code, then it answers #5, by its title.',
+          () async {
+            expect(await find('forgets --berth on'), [(5, IssueFoundIn.title)]);
+          },
+        );
+
+        test(
+          'when you find "--ber", words inside its code, then it answers #5, by its title.',
+          () async {
+            expect(await find('--ber'), [(5, IssueFoundIn.title)]);
+          },
+        );
+
+        test(
+          'when you find "forgets `--berth", its backtick typed, then it answers #5, by its title.',
+          () async {
+            expect(await find('forgets `--berth'), [(5, IssueFoundIn.title)]);
+          },
+        );
+      },
+    );
+
+    group(
       'Given harbor\'s open issue #5 "Dredge the channel" by mira, a MEMBER, '
       'and its open PR #11 by tove whose description reads "Closes #5.",',
       () {

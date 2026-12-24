@@ -39,7 +39,8 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
-import 'package:ruddr_client/message_words.dart' show startedNameOf;
+import 'package:ruddr_client/message_words.dart'
+    show startedNameOf, titleTextsOf;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -9241,7 +9242,9 @@ class FakeBackend implements Backend {
     if ('${row.number}' == number) {
       return IssueFound(row.number, IssueFoundIn.number);
     }
-    if (holds(row.title)) return IssueFound(row.number, IssueFoundIn.title);
+    if (titleTextsOf(row.title).any(holds)) {
+      return IssueFound(row.number, IssueFoundIn.title);
+    }
     if (holds(row.author)) return IssueFound(row.number, IssueFoundIn.author);
     if (row.labels.any(holds)) {
       return IssueFound(row.number, IssueFoundIn.label);
