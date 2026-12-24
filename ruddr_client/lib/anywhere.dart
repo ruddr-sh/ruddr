@@ -41,6 +41,22 @@ bool closedAsNotAdmitted(String closed) =>
     'closed by peer: ${anywhereNotAdmitted.reason} '
         '(code ${anywhereNotAdmitted.errorCode})';
 
+/// How long after a relay's denial each end dials its relays again by
+/// itself (S608, A441): after the first, the second and the third in a row,
+/// and the third's after each one more. A denial alone proves nothing, as a
+/// relay whose question to ruddr.sh fails denies everyone; and each dial is
+/// a call to ruddr.sh.
+const relayTries = [
+  Duration(minutes: 1),
+  Duration(minutes: 5),
+  Duration(minutes: 15),
+];
+
+/// The wait before the next dial of the relays after [denials] in a row,
+/// one or more ([relayTries]).
+Duration relayTryAfter(int denials) =>
+    relayTries[(denials < relayTries.length ? denials : relayTries.length) - 1];
+
 /// The QUIC error code a stream whose other side broke is ended with.
 const _broken = 2;
 
