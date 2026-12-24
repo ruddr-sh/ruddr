@@ -4,7 +4,8 @@ import 'dart:io';
 /// A reverse proxy in front of a server on this machine, for the server's
 /// reach (S446; SPEC §15): it takes calls and streams on 127.0.0.1, as a
 /// proxy's reach the server from there, and adds to each the headers it
-/// was started with, as a proxy says what it forwards.
+/// was started with, as a proxy says what it forwards. A stream's upgrade
+/// goes through as the server answers it, compressed or not (S622).
 final class ProxyStandIn {
   ProxyStandIn._(this._server, this._client, this._adds);
 
@@ -57,16 +58,6 @@ final class ProxyStandIn {
 
   Future<void> _forward(HttpRequest request, int target) async {
     final added = _adds(request);
-    if (WebSocketTransformer.isUpgradeRequest(request)) {
-      final inner = await WebSocket.connect(
-        'ws://127.0.0.1:$target${request.uri}',
-        headers: added,
-      );
-      final outer = await WebSocketTransformer.upgrade(request);
-      inner.listen(outer.add, onDone: () => unawaited(outer.close()));
-      outer.listen(inner.add, onDone: () => unawaited(inner.close()));
-      return;
-    }
     final out = await _client.openUrl(
       request.method,
       Uri.parse('http://127.0.0.1:$target${request.uri}'),
@@ -82,12 +73,37 @@ final class ProxyStandIn {
     final answer = await out.close();
     request.response.statusCode = answer.statusCode;
     answer.headers.forEach((name, values) {
-      if (name == HttpHeaders.transferEncodingHeader) return;
+      if (name == HttpHeaders.transferEncodingHeader ||
+          name == HttpHeaders.contentLengthHeader) {
+        return;
+      }
       for (final value in values) {
         request.response.headers.add(name, value);
       }
     });
+    if (answer.statusCode == HttpStatus.switchingProtocols) {
+      // An upgrade's handshake goes on as the server answered it, its
+      // extensions among them, then its bytes both ways, unread: as Go's
+      // ReverseProxy, `tailscale serve`'s, carries a WebSocket (S622;
+      // docs/probes/s526-stream-compression.md, §3).
+      request.response.headers.contentLength = 0;
+      final server = await answer.detachSocket();
+      final caller = await request.response.detachSocket();
+      unawaited(_pipe(server, caller));
+      unawaited(_pipe(caller, server));
+      return;
+    }
     await request.response.addStream(answer);
     await request.response.close();
+  }
+
+  /// What [from] sends, to [to], until [from] ends, then [to] ended too.
+  static Future<void> _pipe(Socket from, Socket to) async {
+    try {
+      await to.addStream(from);
+    } on Object {
+      // One end gone: the other goes with it.
+    }
+    to.destroy();
   }
 }
