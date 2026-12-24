@@ -1,0 +1,23 @@
+### An issue a pull request closes, as its glance shows it (github-prs/p4
+### A; github.md, *Pull requests, Collaborators*; design page 98's
+### `.glance`): its head, its opening post and its comments as a thread,
+### oldest first, and your reply waiting for Post, read as the lanes are
+### (github.md, *Reads and refresh*).
+class: IssueGlance
+fields:
+  number: int
+  title: String
+  ### Whether it's still open, else closed.
+  open: bool
+  ### Its labels' names, in GitHub's order.
+  labels: List<String>
+  ### Its address on GitHub, which the glance's door opens.
+  url: String
+  ### Its opening post, its author's and when it was opened.
+  post: IssueComment
+  ### Its comments, oldest first.
+  comments: List<IssueComment>
+  ### Your reply waiting for Post; null while there's none.
+  reply: IssueReply?
+  ### Your login on GitHub, the gh login's, whose face your reply draws.
+  login: String

@@ -2,14 +2,19 @@ import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
+import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitFace;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart'
+    show DraftChip;
+import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadNote;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -103,6 +108,87 @@ abstract final class HarborPulls {
       openedAt: daysAgo(700),
     ),
   };
+
+  /// The issues its pull requests close as their glances read them, by
+  /// number (github-prs/p4 A): #3410's opening post, with a heading, words
+  /// in code and a block of it, and its three comments; #4007's post and
+  /// its one. Your login on GitHub is harbor-owner.
+  static final glances = {
+    3410: IssueGlance(
+      number: 3410,
+      title: 'Configure a database schema for each harbor',
+      labels: const ['enhancement', 'area: models', 'area: database'],
+      url: 'https://github.com/harbor-dev/harbor/issues/3410',
+      post: IssueComment(
+        id: 3410,
+        login: 'quayside',
+        association: 'MEMBER',
+        at: daysAgo(400),
+        body: issuePost,
+      ),
+      comments: [
+        IssueComment(
+          id: 77001,
+          login: 'ferrylane',
+          at: daysAgo(80),
+          body: 'any progress on this?',
+        ),
+        IssueComment(
+          id: 77002,
+          login: 'quayside',
+          association: 'MEMBER',
+          at: daysAgo(77),
+          body: 'Hey @ferrylane, no progress to report on this yet.',
+        ),
+        IssueComment(
+          id: 77003,
+          login: 'driftnet',
+          association: 'CONTRIBUTOR',
+          at: daysAgo(20),
+          body: "Postgres's `search_path` solves this, for now.",
+        ),
+      ],
+      login: 'harbor-owner',
+    ),
+    4007: IssueGlance(
+      number: 4007,
+      title: 'Tide tables read differently in the CLI and the server',
+      url: 'https://github.com/harbor-dev/harbor/issues/4007',
+      post: IssueComment(
+        id: 4007,
+        login: 'pierhand',
+        at: daysAgo(140),
+        body: 'The CLI rounds a tide to the minute; the server keeps seconds.',
+      ),
+      comments: [
+        IssueComment(
+          id: 77101,
+          login: 'tolsen',
+          association: 'COLLABORATOR',
+          at: daysAgo(139),
+          body: 'Confirmed on 2.4.',
+        ),
+      ],
+      login: 'harbor-owner',
+    ),
+  };
+
+  /// #3410's opening post, Markdown with a heading, words in code and a
+  /// block of it.
+  static const issuePost =
+      '### Problem to solve\n'
+      '\n'
+      "harbor puts every table in the database's default schema, which "
+      'keeps a large harbor from grouping its tables.\n'
+      '\n'
+      '### Proposal\n'
+      '\n'
+      'Name a default schema in `generator.yaml`, under `database`:\n'
+      '\n'
+      '```yaml\n'
+      'database:\n'
+      '  default_schema: berths\n'
+      '```';
 
   /// Pinned, and Review requested again of you.
   static final berthFixtures = PullRequest(
@@ -483,27 +569,35 @@ abstract final class HarborPulls {
   static FakeBackend backend(
     List<PullRequest> rows, {
     List<Collaborator> collaborators = const [],
+    List<IssueGlance> issues = const [],
   }) => FakeBackend(
     chats: MadeUp.chats,
     projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
     pullRequests: {MadeUp.harbor.id: rows},
     collaborators: {MadeUp.harbor.id: collaborators},
+    issues: {
+      for (final issue in issues) (MadeUp.harbor.id, issue.number): issue,
+    },
   );
 }
 
 /// Starts the app on [backend] at the desktop drawing's size and
-/// [HarborPulls.drawnAt], in Projects on harbor, showing its [page].
+/// [HarborPulls.drawnAt], or [at] when given, in Projects on harbor,
+/// showing its [page], with [overrides] over the app's.
 Future<void> startOnHarbor(
   WidgetTester tester,
   FakeBackend backend, {
   ProjectPage page = ProjectPage.pullRequests,
+  List<Override> overrides = const [],
+  DateTime? at,
 }) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     frame: FakeFrame(),
-    clock: drawingClock(HarborPulls.drawnAt),
+    clock: drawingClock(at ?? HarborPulls.drawnAt),
+    overrides: overrides,
   );
   await showProject(tester, MadeUp.harbor.id, page: page);
   await waitOutMotion(tester);
@@ -713,6 +807,40 @@ Future<void> restOnBadge(WidgetTester tester, int number) async {
 
 /// The issue's card that resting on its badge shows.
 Finder get issueCard => find.byType(IssueCard);
+
+/// Clicks issue [number]'s badge, and lets its glance grow in whole.
+Future<void> clickBadge(WidgetTester tester, int number) async {
+  await tester.tap(issueBadge(number));
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// The issue's glance over the lane, its box and its side, while it shows.
+Finder get issueGlance => find.byWidgetPredicate(
+  (widget) =>
+      widget is Semantics && widget.properties.label == IssueGlanceOver.label,
+);
+
+/// What [finder] finds in the issue's glance.
+Finder inGlance(Finder finder) =>
+    find.descendant(of: issueGlance, matching: finder);
+
+/// The glance's messages, its post's and its comments', and your reply
+/// waiting for Post, in order: who wrote each, as its line names them, and
+/// the tag after the name, their standing or Pending, none for none.
+List<(String?, String?)> glanceThreadRead(WidgetTester tester) => [
+  for (final note in tester.widgetList<ThreadNote>(
+    inGlance(find.byType(ThreadNote)),
+  ))
+    (
+      note.name,
+      switch (note.mark) {
+        IssueLabel(:final words) => words,
+        DraftChip() => 'Pending',
+        _ => null,
+      },
+    ),
+];
 
 /// What the issue's card reads, each run of its words in reading order.
 List<String> issueCardRead(WidgetTester tester) => [

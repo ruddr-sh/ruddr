@@ -1,0 +1,14 @@
+### Post's sheet for your reply to an issue (github.md, *Post shows what
+### leaves*: "Its sheet lists what it sends, in order, who it's sent as
+### and who GitHub notifies"), read again as it opens: the comment it
+### sends, as whom, to which repository, and whom GitHub notifies.
+class: IssuePostSheet
+fields:
+  ### The gh login's, which it posts as.
+  login: String
+  ### The repository, as `owner/name`.
+  repository: String
+  ### The logins GitHub notifies of it.
+  notifies: List<String>
+  ### Your reply's words, as it sends them.
+  words: String

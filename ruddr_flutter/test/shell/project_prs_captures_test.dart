@@ -8,9 +8,10 @@ import '../support/pull_requests.dart';
 import '../support/system.dart';
 
 // A project's PRs view captured (A381; design page 98, its lane in
-// today's window), harbor's Collaborators in page 98's shapes, and its
-// Collaborators list's sheet (A385), at the page's 1280 × 800, light and
-// dark, for the coordinator to draw its As built from; and its head in
+// today's window), harbor's Collaborators in page 98's shapes, its
+// Collaborators list's sheet (A385) and an issue at a glance (A397), at
+// the page's 1280 × 800, light and dark, for the coordinator to draw its
+// As built from; and its head in
 // two narrow windows (A385): at 860, the Collaborators list its glyph
 // alone, and at 720, the lanes' switch in its band over the lane.
 
@@ -90,6 +91,48 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given harbor's PRs in page 98's shapes, #3410 read with its post and comments, and the light theme, "
+    "when #5690's badge of #3410 is clicked and the window is captured, "
+    'then the capture is the size of a desktop drawing (github-prs/p4 A).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarbor(
+        tester,
+        HarborPulls.backend(
+          HarborPulls.all,
+          issues: [HarborPulls.glances[3410]!],
+        ),
+      );
+      await clickBadge(tester, 3410);
+
+      final size = await captureWindow(tester, 'project-prs-issue-glance');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs in page 98's shapes, #3410 read with its post and comments, and the dark theme, "
+    "when #5690's badge of #3410 is clicked and the window is captured, "
+    'then the capture is the size of a desktop drawing (github-prs/p4 A).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarbor(
+        tester,
+        HarborPulls.backend(
+          HarborPulls.all,
+          issues: [HarborPulls.glances[3410]!],
+        ),
+      );
+      await clickBadge(tester, 3410);
+
+      final size = await captureWindow(tester, 'project-prs-issue-glance.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets(
     "Given harbor's PRs in page 98's shapes, its Collaborators list and the light theme, "

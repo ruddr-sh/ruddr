@@ -306,3 +306,183 @@ class Collaborator {
   @override
   int get hashCode => Object.hash(login, avatarUrl, you, place);
 }
+
+/// An issue's opening post or one of its comments, as its glance draws it
+/// in a thread of the app's (github-prs/p4 A; design page 98's `.gl-msg`):
+/// GitHub's id for it, who wrote it, their face, how they stand in the
+/// repository, when, and its words.
+@immutable
+class IssueComment {
+  const IssueComment({
+    required this.id,
+    required this.login,
+    this.avatarUrl = '',
+    this.association = 'NONE',
+    required this.at,
+    required this.body,
+  });
+
+  final int id;
+  final String login;
+  final String avatarUrl;
+
+  /// Their `author_association`, as GitHub gives it, as `MEMBER`.
+  final String association;
+
+  final DateTime at;
+
+  /// Its words, GitHub's Markdown.
+  final String body;
+
+  /// Its author's standing as the glance tags it after the login, GitHub's
+  /// word in lower case: member, owner or collaborator; none for anyone
+  /// else (A397's answer).
+  String? get tag => switch (association) {
+    'MEMBER' || 'OWNER' || 'COLLABORATOR' => association.toLowerCase(),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is IssueComment &&
+      other.id == id &&
+      other.login == login &&
+      other.avatarUrl == avatarUrl &&
+      other.association == association &&
+      other.at == at &&
+      other.body == body;
+
+  @override
+  int get hashCode => Object.hash(id, login, avatarUrl, association, at, body);
+}
+
+/// Your reply to an issue, written in its glance's box and kept as its one
+/// draft until Post sends it (github-prs/p4 A): its words, and when you
+/// last wrote them.
+@immutable
+class IssueReply {
+  const IssueReply({required this.words, required this.at});
+
+  final String words;
+  final DateTime at;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IssueReply && other.words == words && other.at == at;
+
+  @override
+  int get hashCode => Object.hash(words, at);
+}
+
+/// An issue a pull request closes, as its glance shows it (github-prs/p4 A;
+/// design page 98's `.glance`): its number, its title, whether it's open,
+/// its labels, its address on GitHub, its opening post and its comments,
+/// oldest first, your reply waiting for Post, and your login on GitHub,
+/// whose face that reply draws.
+@immutable
+class IssueGlance {
+  const IssueGlance({
+    required this.number,
+    required this.title,
+    this.open = true,
+    this.labels = const [],
+    required this.url,
+    required this.post,
+    this.comments = const [],
+    this.reply,
+    required this.login,
+  });
+
+  final int number;
+  final String title;
+  final bool open;
+  final List<String> labels;
+  final String url;
+  final IssueComment post;
+  final List<IssueComment> comments;
+  final IssueReply? reply;
+  final String login;
+
+  /// It as it stands with [reply] as your reply waiting for Post, or none.
+  IssueGlance replied(IssueReply? reply) => IssueGlance(
+    number: number,
+    title: title,
+    open: open,
+    labels: labels,
+    url: url,
+    post: post,
+    comments: comments,
+    reply: reply,
+    login: login,
+  );
+
+  /// It as it stands once [comment] came, after its comments, and your
+  /// reply went, as Post leaves it.
+  IssueGlance commented(IssueComment comment) => IssueGlance(
+    number: number,
+    title: title,
+    open: open,
+    labels: labels,
+    url: url,
+    post: post,
+    comments: [...comments, comment],
+    login: login,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is IssueGlance &&
+      other.number == number &&
+      other.title == title &&
+      other.open == open &&
+      listEquals(other.labels, labels) &&
+      other.url == url &&
+      other.post == post &&
+      listEquals(other.comments, comments) &&
+      other.reply == reply &&
+      other.login == login;
+
+  @override
+  int get hashCode => Object.hash(
+    number,
+    title,
+    open,
+    Object.hashAll(labels),
+    url,
+    post,
+    Object.hashAll(comments),
+    reply,
+    login,
+  );
+}
+
+/// Post's sheet for your reply to an issue (github.md, *Post shows what
+/// leaves*), as the server reads it again as the sheet opens: who it's
+/// sent as, to which repository, whom GitHub notifies, and the words it
+/// sends.
+@immutable
+class IssuePostSheet {
+  const IssuePostSheet({
+    required this.login,
+    required this.repository,
+    this.notifies = const [],
+    required this.words,
+  });
+
+  final String login;
+  final String repository;
+  final List<String> notifies;
+  final String words;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IssuePostSheet &&
+      other.login == login &&
+      other.repository == repository &&
+      listEquals(other.notifies, notifies) &&
+      other.words == words;
+
+  @override
+  int get hashCode =>
+      Object.hash(login, repository, Object.hashAll(notifies), words);
+}

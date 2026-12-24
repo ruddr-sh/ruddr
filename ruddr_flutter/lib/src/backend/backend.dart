@@ -975,6 +975,42 @@ abstract interface class Backend {
   /// n10).
   Future<void> removeCollaborator(ProjectId project, String login);
 
+  // ---- An issue a PR closes, at a glance (A397; github-prs/p4 A; github.md,
+  // *Pull requests, Collaborators*): its read, and your reply, kept as a
+  // draft until Post sends it, as every write to GitHub waits for Post.
+
+  /// Project [project]'s issue [number], one of its pull requests closes,
+  /// as its glance shows it: its head, its opening post and its comments,
+  /// and your reply waiting for Post; read as it opens, then again as it
+  /// changes, as the PRs' lanes are (github.md, *Reads and refresh*).
+  Stream<IssueGlance> watchIssue(ProjectId project, int number);
+
+  /// Keeps [words] as your reply to project [project]'s issue [number], its
+  /// one draft, in place of one that stands, for every device: nothing
+  /// reaches GitHub until Post. Blank words are [Refused].
+  Future<void> replyToIssue(ProjectId project, int number, String words);
+
+  /// Discards your reply to project [project]'s issue [number]: it never
+  /// reaches GitHub.
+  Future<void> discardIssueReply(ProjectId project, int number);
+
+  /// Post's sheet for your reply to project [project]'s issue [number],
+  /// read again as it opens (github.md, *Post shows what leaves*): who it's
+  /// sent as, to which repository, whom GitHub notifies, and its words.
+  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number);
+
+  /// Post, on your click on its sheet: your reply to project [project]'s
+  /// issue [number] goes to GitHub as your comment on it, once, while it
+  /// reads [words], the sheet's; the issue's glance then reads it among
+  /// its comments, and no draft stands. One GitHub refuses, or one whose
+  /// words moved since the sheet read them, stays your draft, and the call
+  /// is [Refused] in GitHub's words or the server's.
+  Future<void> postIssueReply(
+    ProjectId project,
+    int number, {
+    required String words,
+  });
+
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.
   Future<void> markReview(PageId page, List<String> changes, bool marked);

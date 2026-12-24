@@ -244,69 +244,223 @@ class PostReviewSheet extends HookConsumerWidget {
     final summary = ref.watch(
       composerDraftsProvider.select((all) => all[summaryKey] ?? ''),
     );
-    // Each read of the sheet, the first as it opens, another after a Post
-    // that failed or a click on its line's again, renews what it lists:
-    // what leaves, where it lands and what waits behind it. The first that
-    // comes seeds your summary as drafted; no read after it, whatever the
-    // Post before it met, touches your summary or your verdict.
-    final reads = useState(0);
+    // The first read that comes seeds your summary as drafted; no read
+    // after it, whatever the Post before it met, touches your summary or
+    // your verdict.
     final seeded = useRef(false);
-    final read = useMemoized(
-      () => backend.reviewPostSheet(page).then((sheet) {
-        if (context.mounted && !seeded.value) {
-          seeded.value = true;
-          ref
-              .read(composerDraftsProvider.notifier)
-              .write(summaryKey, sheet.review.summary ?? '');
-        }
-        return sheet;
-      }),
-      [reads.value],
-    );
-    // A sheet read again stands as it was until the new one comes.
-    final snapshot = useFuture(read);
-    final sheet = snapshot.data;
-    final reading = snapshot.connectionState != ConnectionState.done;
     final review = ref.watch(reviewProvider(page)).value;
-    final refusal = useState<String?>(null);
-    final posting = useState(false);
     // A PR of yours posts as a comment: GitHub takes no other verdict of
     // its author.
     final author = review?.github?.talk
         .where((item) => item.kind == ReviewTalkKind.description)
         .firstOrNull
         ?.who;
-    final yours =
-        sheet != null &&
-        author != null &&
-        author.toLowerCase() == sheet.login.toLowerCase();
-    final chosen = yours ? ReviewVerdict.comment : verdict.value;
-    // What it sends, as the server reads it: nothing while no draft, no
-    // summary, no review begun on GitHub and no reply goes, and Comment says
-    // nothing.
-    final sends =
-        sheet != null &&
-        !sheet.moved &&
-        (sheet.review.pendingId != null ||
-            sheet.review.comments.isNotEmpty ||
-            sheet.replies.isNotEmpty ||
-            summary.trim().isNotEmpty ||
-            chosen != ReviewVerdict.comment);
+    bool yoursIn(ReviewPostSheet sheet) =>
+        author != null && author.toLowerCase() == sheet.login.toLowerCase();
+    ReviewVerdict chosenIn(ReviewPostSheet sheet) =>
+        yoursIn(sheet) ? ReviewVerdict.comment : verdict.value;
+    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    return PostSheet<ReviewPostSheet>(
+      width: width,
+      glyph: Glyphs.review,
+      titleOf: (sheet) => switch (sheet?.number ?? pullNumberOf(review?.url)) {
+        null => 'Post your review',
+        final number => 'Post your review of #$number',
+      },
+      postLabel: title,
+      read: () => backend.reviewPostSheet(page),
+      onRead: (sheet) {
+        if (seeded.value) return;
+        seeded.value = true;
+        ref
+            .read(composerDraftsProvider.notifier)
+            .write(summaryKey, sheet.review.summary ?? '');
+      },
+      // What it sends, as the server reads it: nothing while no draft, no
+      // summary, no review begun on GitHub and no reply goes, and Comment
+      // says nothing.
+      sends: (sheet) =>
+          !sheet.moved &&
+          (sheet.review.pendingId != null ||
+              sheet.review.comments.isNotEmpty ||
+              sheet.replies.isNotEmpty ||
+              summary.trim().isNotEmpty ||
+              chosenIn(sheet) != ReviewVerdict.comment),
+      countOf: (sheet) => sheet.count > 0 ? sheet.count : null,
+      post: (sheet) => backend.postReview(
+        page,
+        verdict: chosenIn(sheet),
+        summary: summary.trim(),
+        stamp: sheet.stamp,
+      ),
+      onPosted: () =>
+          ref.read(composerDraftsProvider.notifier).write(summaryKey, ''),
+      close: close,
+      body: (sheet) {
+        final yours = yoursIn(sheet);
+        return [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              Text(
+                postedAsLabel(sheet.login, sheet.repository, sheet.notifies),
+                style: small,
+              ),
+              Text(landsLabel(sheet.review), style: small),
+              if (sheet.waiting > 0)
+                Text(
+                  'Your review begun on GitHub goes first; '
+                  '${countLabel(sheet.waiting, 'draft')} here '
+                  '${sheet.waiting == 1 ? 'waits' : 'wait'} for '
+                  'your next Post review.',
+                  style: small,
+                ),
+            ],
+          ),
+          if (sheet.review.comments.isNotEmpty || sheet.replies.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final comment in sheet.review.comments)
+                  _PostLine(
+                    where: postLinesLabel(
+                      comment.path,
+                      comment.line,
+                      comment.startLine,
+                    ),
+                    body: comment.body,
+                    touched: comment.touched,
+                    moved: comment.moved,
+                  ),
+                for (final reply in sheet.replies)
+                  _PostLine(
+                    lead: 'Reply',
+                    where: postLinesLabel(reply.path, reply.line, null),
+                    body: reply.body,
+                  ),
+              ],
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Tabs<ReviewVerdict>(
+              values: yours
+                  ? const [ReviewVerdict.comment]
+                  : ReviewVerdict.values,
+              chosen: chosenIn(sheet),
+              labelOf: (verdict) => verdict.label,
+              height: phone ? 36 : 24,
+              onChosen: (picked) => verdict.value = picked,
+            ),
+          ),
+          if (yours) Text('A PR of yours posts as a comment', style: small),
+          // The one message box (A70), with no Send of its own: Post review
+          // sends it.
+          Semantics(
+            label: 'Your summary',
+            child: MessageBox(
+              draft: summaryKey,
+              hint: 'A word for the whole review…',
+              look: BoxLook.quickNote.upTo(phone ? 4 : 6),
+              takesImages: false,
+              clip: false,
+              chips: false,
+              send: BoxSend.none,
+              enterSends: false,
+              ground: palette.page,
+            ),
+          ),
+        ];
+      },
+    );
+  }
+}
 
-    Future<void> post() async {
+/// Who Post sends as and where, and whom GitHub notifies (github.md, *Post
+/// shows what leaves*), as each of Post's sheets says it first: "As
+/// [login], on [repository]." and, when it notifies anyone, "GitHub
+/// notifies" them.
+String postedAsLabel(String login, String repository, List<String> notifies) =>
+    [
+      'As $login, on $repository.',
+      if (notifies.isNotEmpty) 'GitHub notifies ${namesLabel(notifies)}.',
+    ].join(' ');
+
+/// Post's sheet over the window, as a review's Post review and an issue's
+/// Post reply open it (github.md, *Post shows what leaves*; A397): read as
+/// it opens, [read], its wait's face while that's on its way a while, or
+/// why it couldn't be read, under its glyph and its title, [titleOf], the
+/// sheet read or not yet; then what [body] lists of it, which scrolls
+/// between its head and its buttons; then Cancel and [postLabel], with
+/// [countOf]'s count, taking a click while the sheet read [sends].
+///
+/// Each read is told [onRead] as it comes. [postLabel] sends it once,
+/// [post], and closes it once GitHub has it, [onPosted] told first. One
+/// refused, or lost on its way, stays open, the line under what it lists
+/// saying why, in GitHub's words or the server's, and reads the sheet
+/// again, which renews what it lists; it stands as it was until the new
+/// read comes.
+class PostSheet<T extends Object> extends HookWidget {
+  const PostSheet({
+    super.key,
+    required this.width,
+    required this.glyph,
+    required this.titleOf,
+    required this.postLabel,
+    required this.read,
+    this.onRead,
+    required this.sends,
+    required this.countOf,
+    required this.post,
+    this.onPosted,
+    required this.close,
+    required this.body,
+  });
+
+  final double width;
+  final GlyphData glyph;
+  final String Function(T? sheet) titleOf;
+  final String postLabel;
+  final Future<T> Function() read;
+  final void Function(T sheet)? onRead;
+  final bool Function(T sheet) sends;
+  final int? Function(T sheet) countOf;
+  final Future<void> Function(T sheet) post;
+  final VoidCallback? onPosted;
+  final VoidCallback close;
+  final List<Widget> Function(T sheet) body;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = Popover.inSheet(context);
+    // Each read of the sheet, the first as it opens, another after a Post
+    // that failed or a click on its line's again.
+    final reads = useState(0);
+    final asked = useMemoized(
+      () => read().then((sheet) {
+        if (context.mounted) onRead?.call(sheet);
+        return sheet;
+      }),
+      [reads.value],
+    );
+    // A sheet read again stands as it was until the new one comes.
+    final snapshot = useFuture(asked);
+    final sheet = snapshot.data;
+    final reading = snapshot.connectionState != ConnectionState.done;
+    final refusal = useState<String?>(null);
+    final posting = useState(false);
+    final sending = sheet != null && sends(sheet);
+
+    Future<void> send() async {
       final read = sheet;
-      if (read == null || posting.value || reading || !sends) return;
+      if (read == null || posting.value || reading || !sends(read)) return;
       posting.value = true;
       refusal.value = null;
       try {
-        await backend.postReview(
-          page,
-          verdict: chosen,
-          summary: summary.trim(),
-          stamp: read.stamp,
-        );
+        await post(read);
       } on Object catch (error) {
-        // Refused, or lost on its way: why, under the summary, and the
+        // Refused, or lost on its way: why, under what it lists, and the
         // sheet read again, what went no longer in it.
         if (!context.mounted) return;
         posting.value = false;
@@ -318,13 +472,11 @@ class PostReviewSheet extends HookConsumerWidget {
         return;
       }
       if (!context.mounted) return;
-      ref.read(composerDraftsProvider.notifier).write(summaryKey, '');
+      onPosted?.call();
       close();
     }
 
-    final number = sheet?.number ?? pullNumberOf(review?.url);
-    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
-    // Until the sheet is read, the agent's face once it's been on its way a
+    // Until the sheet is read, the wait's face once it's been on its way a
     // while, or why it couldn't be read; kept while it's read again.
     final wait = sheet == null
         ? waitOf(
@@ -346,12 +498,7 @@ class PostReviewSheet extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          SheetHead(
-            glyph: Glyphs.review,
-            title: number == null
-                ? 'Post your review'
-                : 'Post your review of #$number',
-          ),
+          SheetHead(glyph: glyph, title: titleOf(sheet)),
           if (sheet == null)
             WaitsFor(
               wait: wait,
@@ -368,87 +515,7 @@ class PostReviewSheet extends HookConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 4,
-                      children: [
-                        Text(
-                          [
-                            'As ${sheet.login}, on ${sheet.repository}.',
-                            if (sheet.notifies.isNotEmpty)
-                              'GitHub notifies ${namesLabel(sheet.notifies)}.',
-                          ].join(' '),
-                          style: small,
-                        ),
-                        Text(landsLabel(sheet.review), style: small),
-                        if (sheet.waiting > 0)
-                          Text(
-                            'Your review begun on GitHub goes first; '
-                            '${countLabel(sheet.waiting, 'draft')} here '
-                            '${sheet.waiting == 1 ? 'waits' : 'wait'} for '
-                            'your next Post review.',
-                            style: small,
-                          ),
-                      ],
-                    ),
-                    if (sheet.review.comments.isNotEmpty ||
-                        sheet.replies.isNotEmpty)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final comment in sheet.review.comments)
-                            _PostLine(
-                              where: postLinesLabel(
-                                comment.path,
-                                comment.line,
-                                comment.startLine,
-                              ),
-                              body: comment.body,
-                              touched: comment.touched,
-                              moved: comment.moved,
-                            ),
-                          for (final reply in sheet.replies)
-                            _PostLine(
-                              lead: 'Reply',
-                              where: postLinesLabel(
-                                reply.path,
-                                reply.line,
-                                null,
-                              ),
-                              body: reply.body,
-                            ),
-                        ],
-                      ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Tabs<ReviewVerdict>(
-                        values: yours
-                            ? const [ReviewVerdict.comment]
-                            : ReviewVerdict.values,
-                        chosen: chosen,
-                        labelOf: (verdict) => verdict.label,
-                        height: phone ? 36 : 24,
-                        onChosen: (picked) => verdict.value = picked,
-                      ),
-                    ),
-                    if (yours)
-                      Text('A PR of yours posts as a comment', style: small),
-                    // The one message box (A70), with no Send of its own:
-                    // Post review sends it.
-                    Semantics(
-                      label: 'Your summary',
-                      child: MessageBox(
-                        draft: summaryKey,
-                        hint: 'A word for the whole review…',
-                        look: BoxLook.quickNote.upTo(phone ? 4 : 6),
-                        takesImages: false,
-                        clip: false,
-                        chips: false,
-                        send: BoxSend.none,
-                        enterSends: false,
-                        ground: palette.page,
-                      ),
-                    ),
+                    ...body(sheet),
                     // Why it stays, under it, opening in and folding away.
                     Fold(
                       fades: true,
@@ -478,15 +545,12 @@ class PostReviewSheet extends HookConsumerWidget {
                 onPressed: close,
               ),
               Button(
-                label: title,
+                label: postLabel,
                 look: ButtonLook.ink,
                 tall: phone,
-                count: switch (sheet?.count) {
-                  final count? when count > 0 => count,
-                  _ => null,
-                },
-                onPressed: sends && !posting.value && !reading
-                    ? () => unawaited(post())
+                count: sheet == null ? null : countOf(sheet),
+                onPressed: sending && !posting.value && !reading
+                    ? () => unawaited(send())
                     : null,
               ),
             ],

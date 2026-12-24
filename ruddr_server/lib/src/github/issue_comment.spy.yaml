@@ -1,0 +1,19 @@
+### An issue's opening post or one of its comments, as the issue's glance
+### draws it in a thread of the app's (github-prs/p4 A; design page 98's
+### `.gl-msg`): who wrote it, their face, how they stand in the repository
+### and when, and its words.
+class: IssueComment
+fields:
+  ### GitHub's id: the issue's own for its opening post, else the
+  ### comment's.
+  id: int
+  login: String
+  ### The address of their avatar on GitHub.
+  avatarUrl: String
+  ### Their `author_association`, as GitHub gives it: MEMBER, OWNER,
+  ### COLLABORATOR, CONTRIBUTOR or NONE, among others. The glance tags
+  ### the first three, in lower case, after the login.
+  association: String
+  at: DateTime
+  ### Its words, GitHub's Markdown.
+  body: String

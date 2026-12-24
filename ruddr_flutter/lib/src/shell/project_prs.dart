@@ -25,6 +25,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
+import 'issue_glance.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart';
@@ -285,9 +286,19 @@ class ProjectPullRequests extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lane = ref.watch(pullRequestLaneProvider(project.id));
-    final lanes = ViewSwap(
-      rise: lane == PullRequestLane.community ? viewRise : -viewRise,
-      child: _Lane(key: ValueKey(lane), project: project, lane: lane),
+    // An issue a row closes opens at a glance over the lane (A397).
+    final lanes = IssueGlanceScope(
+      project: project.id,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ViewSwap(
+            rise: lane == PullRequestLane.community ? viewRise : -viewRise,
+            child: _Lane(key: ValueKey(lane), project: project, lane: lane),
+          ),
+          IssueGlanceOver(project: project.id),
+        ],
+      ),
     );
     if (!switchOver) return lanes;
     return Column(
@@ -876,7 +887,7 @@ class PullRequestByline extends StatelessWidget {
           index == 0 ? dot() : const SizedBox(width: _badgesGap),
           separator: true,
         ),
-        (IssueBadge(issue: issue, now: now), separator: false),
+        (IssueBadge(issue: issue, pull: row, now: now), separator: false),
       ],
       if (row.reviewPending) ...[
         (dot(), separator: true),
@@ -1190,26 +1201,80 @@ class PinnedMark extends StatelessWidget {
 /// (github-prs/p2 B; the GitHub page's `.isb`): a chip of the work's, in
 /// the line ([WorkChip.inLine]), the issue's glyph, green while it's open,
 /// and its number. Resting on it shows its card ([IssueCard]), floating,
-/// so that nothing below the row moves.
-class IssueBadge extends StatelessWidget {
-  const IssueBadge({super.key, required this.issue, required this.now});
+/// so that nothing below the row moves. A click on it, or on its card,
+/// opens the issue at a glance over its lane, grown from where it was
+/// clicked (github-prs/p4 A; [IssueGlanceOver]), its card closing.
+class IssueBadge extends ConsumerStatefulWidget {
+  const IssueBadge({
+    super.key,
+    required this.issue,
+    required this.pull,
+    required this.now,
+  });
 
   final PullRequestIssue issue;
+
+  /// The pull request that closes it, which its glance names.
+  final PullRequest pull;
+
   final DateTime now;
+
+  @override
+  ConsumerState<IssueBadge> createState() => _IssueBadgeState();
+}
+
+class _IssueBadgeState extends ConsumerState<IssueBadge> {
+  /// What closes its card while it shows.
+  VoidCallback? _closeCard;
+
+  /// Opens its issue at a glance from [at], in the lane it stands in; none
+  /// outside a lane.
+  void Function(Offset at)? get _opens {
+    final project = IssueGlanceScope.of(context);
+    if (project == null) return null;
+    return (at) {
+      _closeCard?.call();
+      ref
+          .read(issueGlanceProvider(project).notifier)
+          .open(widget.issue.number, widget.pull, at: at);
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final issue = widget.issue;
+    final opens = _opens;
+    Widget clicks(Widget child) => opens == null
+        ? child
+        : MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (tap) => opens(tap.globalPosition),
+              child: child,
+            ),
+          );
     return Popover(
       hover: true,
-      anchor: (context, _) => WorkChip(
-        label: '#${issue.number}',
-        glyph: Glyphs.issue,
-        glyphInk: issue.open ? palette.positive : palette.ink3,
-        outlined: true,
-        inLine: true,
+      onOpen: (open) {
+        if (!open) _closeCard = null;
+      },
+      anchor: (context, _) => clicks(
+        WorkChip(
+          label: '#${issue.number}',
+          glyph: Glyphs.issue,
+          glyphInk: issue.open ? palette.positive : palette.ink3,
+          outlined: true,
+          inLine: true,
+        ),
       ),
-      panel: (context, _) => IssueCard(issue: issue, now: now),
+      panel: (context, close) {
+        _closeCard = close;
+        return clicks(
+          IssueCard(issue: issue, now: widget.now, opens: opens != null),
+        );
+      },
     );
   }
 }
@@ -1223,12 +1288,22 @@ String issueAgeLabel(PullRequestIssue issue, DateTime now) {
 
 /// An issue's card, as resting on its badge shows it (github-prs/p2 B;
 /// design page 98's `.icard`): its glyph and title, then its number,
-/// whether it's open or closed, its comments and its age, then its labels.
+/// whether it's open or closed, its comments and its age, then its labels,
+/// and that a click [opens] it at a glance, where one does.
 class IssueCard extends StatelessWidget {
-  const IssueCard({super.key, required this.issue, required this.now});
+  const IssueCard({
+    super.key,
+    required this.issue,
+    required this.now,
+    this.opens = false,
+  });
 
   final PullRequestIssue issue;
   final DateTime now;
+  final bool opens;
+
+  /// What its foot says where a click opens it (page 98's `.ic-f`).
+  static const opensLabel = 'A click opens it at a glance';
 
   /// Its width, as the page draws it.
   static const width = 340.0;
@@ -1288,11 +1363,7 @@ class IssueCard extends StatelessWidget {
                       text: [
                         '',
                         issue.open ? 'open' : 'closed',
-                        switch (comments) {
-                          0 => 'no comments',
-                          1 => '1 comment',
-                          _ => '$comments comments',
-                        },
+                        commentsLabel(comments),
                         issueAgeLabel(issue, now),
                       ].join(' · '),
                     ),
@@ -1308,28 +1379,16 @@ class IssueCard extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    for (final label in issue.labels)
-                      Container(
-                        height: 16,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: ControlDecoration(
-                          border: Border.all(color: palette.line2),
-                        ),
-                        // As wide as its words.
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              height: 1,
-                              color: palette.ink3,
-                            ),
-                          ),
-                        ),
-                      ),
+                    for (final label in issue.labels) IssueLabel(label),
                   ],
+                ),
+              ),
+            if (opens)
+              Padding(
+                padding: const EdgeInsets.only(left: _under),
+                child: Text(
+                  opensLabel,
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
                 ),
               ),
           ],
