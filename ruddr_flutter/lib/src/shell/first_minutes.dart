@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -30,21 +31,23 @@ import 'open_chat.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'startup.dart';
+import 'wsl_set_up.dart';
 
 // The first minutes (startup.md, *The first minutes*; release/p2 B; design
 // page 104, *The first minutes*): one thing at a time, in the chat's place,
 // over a line of what's done and what's next: WSL on Windows, Ruddr, An
-// agent and Your first chat. Ruddr's server and hc go in by themselves,
-// named only when one fails; an agent goes in from one of four tiles, then
-// signs in in your browser; then a new chat on it opens by itself, or your
-// running agents, as a first start shows them. What's there already is
-// passed by itself. On a Mac, opened from anywhere but Applications, Ruddr
-// offers to install itself there before any of it (A408; page 107, *A Mac's
-// first open*).
+// agent and Your first chat. A PC with no WSL has it put in behind one
+// permission of Windows' ([WslSetUp]; A465). Ruddr's server and hc go in by
+// themselves, named only when one fails; an agent goes in from one of four
+// tiles, then signs in in your browser; then a new chat on it opens by
+// itself, or your running agents, as a first start shows them. What's there
+// already is passed by itself. On a Mac, opened from anywhere but
+// Applications, Ruddr offers to install itself there before any of it (A408;
+// page 107, *A Mac's first open*).
 
 /// A stop on the line, in its words.
 enum FirstStop {
-  /// WSL, on Windows alone: done, until its own unit installs it.
+  /// WSL, on Windows alone: done where it's here already.
   wsl('WSL'),
 
   /// Ruddr's server, and hc with its core.
@@ -82,6 +85,19 @@ final class InstallRuddr extends FirstStep {
 
   @override
   int get hashCode => Object.hash(installing, failed);
+}
+
+/// WSL goes in, at [at], whose own words it shows.
+final class WslGoingIn extends FirstStep {
+  const WslGoingIn(this.at);
+
+  final WslStopped at;
+
+  @override
+  bool operator ==(Object other) => other is WslGoingIn && other.at == at;
+
+  @override
+  int get hashCode => at.hashCode;
 }
 
 /// Ruddr's server is set up, then hc goes in and its core starts, with
@@ -214,9 +230,11 @@ final class FirstMinutes {
 /// - **Before anything else,** a Mac's Ruddr opened from anywhere but
 ///   Applications offers to install itself there ([installOfferProvider]),
 ///   whatever its server says: it goes on from Applications.
+/// - **While WSL has yet to go in,** it shows on every start, since nothing
+///   else can come before it, and one closed there comes back to it (A465).
 /// - **Before the server answers,** it shows only where no build of Ruddr
-///   ran before ([KnownChanges.firstHere]), so a later start with a slow
-///   server never flashes it.
+///   ran before ([KnownChanges.firstHere]), or goes on from WSL's stop, so a
+///   later start with a slow server never flashes it.
 /// - **Once it answers,** it shows while the server holds no chat and a
 ///   stop isn't done: hc missing, or no agent signed in. Someone who closed
 ///   Ruddr halfway comes back to the stop they left. A server whose
@@ -292,6 +310,15 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     final chats = ref.watch(chatsProvider).value;
     final startup = ref.watch(startupProvider);
     final agents = ref.watch(agentsProvider).value;
+    if (startup case StartupWslSetUp(:final at)) {
+      _showed = true;
+      return FirstMinutes(
+        stops: _stops,
+        at: FirstStop.wsl,
+        step: WslGoingIn(at),
+        underWay: at.stop.begun,
+      );
+    }
     if (_over) return null;
     // A failed add asked again stands no more once the server tells
     // another add: one under way, done, or another attempt's failure, in
@@ -365,7 +392,10 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       );
     }
 
-    if (machine == null) return firstHere || _showed ? ruddr() : null;
+    if (machine == null) {
+      final stands = ref.read(startupProvider.notifier).firstMinutes;
+      return firstHere || _showed || stands ? ruddr() : null;
+    }
     final signedOut = machine.signedOut;
     if (signedOut == null) return null;
     if (chats == null || agents == null) return _showed ? ruddr() : null;
@@ -527,6 +557,9 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       ref.invalidateSelf();
     }
   }
+
+  /// Goes on with putting WSL in, as its stop's button asks.
+  void goOnWithWsl() => ref.read(startupProvider.notifier).goOnWithWsl();
 
   /// Picks [kind] from the tiles, which adds it with its maker's
   /// installer.
@@ -709,6 +742,12 @@ class FirstMinutesView extends HookConsumerWidget {
   /// and the agent a sign-in names.
   static Object _keyOf(FirstStep step) => switch (step) {
     InstallRuddr() => #install,
+    // The one that waits on Windows is the one before it, its button gone.
+    WslGoingIn(:final at) => switch (at.stop) {
+      WslStop.asking => WslStop.asked,
+      WslStop.restarting => WslStop.restart,
+      final stop => stop,
+    },
     RuddrSettingUp() || RuddrFailed() => FirstStop.ruddr,
     AgentPick() => FirstStop.agent,
     AgentSignIn(:final agent) => (FirstStop.agent, agent.kind),
@@ -716,9 +755,11 @@ class FirstMinutesView extends HookConsumerWidget {
 
   /// Where a step's view, by [_keyOf], comes in a first start's order.
   static int _orderOf(Object step) => switch (step) {
-    FirstStop.ruddr => 0,
-    FirstStop.agent => 1,
-    _ => 2,
+    WslStop.asked || WslStop.notAllowed => 0,
+    WslStop() => 1,
+    FirstStop.ruddr => 2,
+    FirstStop.agent => 3,
+    _ => 4,
   };
 }
 
@@ -740,6 +781,7 @@ class _StepView extends ConsumerWidget {
             ? 'It goes into Applications and opens again from there.'
             : "Ruddr couldn't be installed: $failed",
       ),
+      WslGoingIn(:final at) => (at.stop.heading, at.sentence),
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
       final RuddrFailed failed => ('Setting up Ruddr', failed.sentence),
       AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
@@ -799,7 +841,14 @@ class _StepView extends ConsumerWidget {
       ),
       _Heading(heading),
       const SizedBox(height: 8),
-      _Sentence(sentence),
+      _Sentence(
+        sentence,
+        link: switch (step) {
+          WslGoingIn(:final at) => at.stop.link,
+          _ => null,
+        },
+        opens: virtualizationPage,
+      ),
       if (step case AgentPick(:final tiles, :final installing))
         Padding(
           padding: const EdgeInsets.only(top: 24),
@@ -820,6 +869,18 @@ class _StepView extends ConsumerWidget {
             look: ButtonLook.primary,
             onPressed: () => unawaited(first.install()),
           ),
+          ?_tryDemo(tryDemo),
+        ]),
+        WslGoingIn(at: WslStopped(stop: WslStop(:final press?))) => _Buttons([
+          Button(
+            label: press,
+            look: ButtonLook.primary,
+            onPressed: first.goOnWithWsl,
+          ),
+          ?_tryDemo(tryDemo),
+        ]),
+        WslGoingIn(at: WslStopped(stop: WslStop(:final waits?))) => _Buttons([
+          _Waits(underWay(waits)),
           ?_tryDemo(tryDemo),
         ]),
         RuddrFailed() || AgentPick(failed: _?) => _Buttons([
@@ -858,7 +919,9 @@ class _StepView extends ConsumerWidget {
           ),
           ?_tryDemo(tryDemo),
         ]),
-        RuddrSettingUp() || AgentPick() => switch (_tryDemo(tryDemo)) {
+        WslGoingIn() || RuddrSettingUp() || AgentPick() => switch (_tryDemo(
+          tryDemo,
+        )) {
           final button? => _Buttons([button]),
           null => const SizedBox.shrink(),
         },
@@ -907,24 +970,57 @@ class _Heading extends StatelessWidget {
   );
 }
 
-class _Sentence extends StatelessWidget {
-  const _Sentence(this.words);
+/// A stop's sentence, whose [link], where it has one, opens a page in your
+/// browser, at [opens].
+class _Sentence extends HookConsumerWidget {
+  const _Sentence(this.words, {this.link, required this.opens});
 
   final String words;
+  final String? link;
+  final Uri opens;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 400),
-    child: Text(
-      words,
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        fontSize: FontSizes.m,
-        height: 1.5,
-        color: Palette.of(context).ink3,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final tap = useMemoized(TapGestureRecognizer.new);
+    useEffect(() => tap.dispose, [tap]);
+    tap.onTap = () => unawaited(
+      ref.read(launchLinkProvider)(opens, mode: LaunchMode.externalApplication),
+    );
+    final link = this.link;
+    final at = link == null ? -1 : words.indexOf(link);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 400),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            if (link == null || at < 0)
+              TextSpan(text: words)
+            else ...[
+              TextSpan(text: words.substring(0, at)),
+              TextSpan(
+                text: link,
+                style: TextStyle(
+                  color: palette.ink,
+                  decoration: TextDecoration.underline,
+                  decorationColor: palette.ink,
+                ),
+                recognizer: tap,
+                mouseCursor: SystemMouseCursors.click,
+              ),
+              TextSpan(text: words.substring(at + link.length)),
+            ],
+          ],
+        ),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: FontSizes.m,
+          height: 1.5,
+          color: palette.ink3,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// What a stop offers to press, in a row under its words.

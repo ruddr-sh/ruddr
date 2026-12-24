@@ -13,7 +13,8 @@
 // default; on a PC with no WSL it runs nothing. It leaves what it did in
 // `sign-in-start.log`, beside the app's other files. It opens no window and
 // starts no engine, and returns true once done; for any other arguments it
-// returns false at once.
+// returns false at once, and so it does where the packaged app asked for a
+// restart and to be opened after it, so that its window opens.
 bool RunSignInStart(const std::vector<std::string>& arguments);
 
 #endif  // RUNNER_SIGN_IN_START_H_

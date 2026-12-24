@@ -43,6 +43,8 @@ import '../support/motion.dart' show eachFrame, motionLimit, stepsEachFrameTo;
 import '../support/registry.dart';
 import '../support/side_lines.dart' show dragMouse, railLineOf;
 import '../support/system.dart' show setReducedMotion, setSystemBrightness;
+import '../support/server_setup.dart' show FakeServerSetup;
+import '../support/wsl_pc.dart';
 import 'feedback_test.dart' show answerSheet, sendIt;
 import 'first_minutes_test.dart'
     show
@@ -193,6 +195,98 @@ void answerWindowAt(WidgetTester tester) {
 }
 
 void main() {
+  group("Given Ruddr's first start on a PC with no WSL,", () {
+    late WslPc pc;
+
+    setUp(() => pc = WslPc(withWsl: false, defaultName: null));
+
+    testWidgets('when the window opens, '
+        "then WSL's stop offers Install WSL, then Try a demo (A465).", (
+      tester,
+    ) async {
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: windowsOn(pc, FakeServerSetup()),
+      );
+      await letItMove(tester);
+
+      expect(firstSays(tester).skip(2), ['Install WSL', tryDemoWords]);
+    }, variant: windows);
+
+    testWidgets('when Install WSL is clicked, '
+        'then Try a demo stands beside Windows is asking you… (A465).', (
+      tester,
+    ) async {
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: windowsOn(pc, FakeServerSetup()),
+      );
+      await letItMove(tester);
+
+      await press(tester, 'Install WSL');
+
+      expect(firstSays(tester).skip(2), [
+        'Windows is asking you…',
+        tryDemoWords,
+      ]);
+    }, variant: windows);
+
+    testWidgets('when you say Yes to Windows, '
+        'then Installing WSL offers Try a demo alone (A465).', (tester) async {
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: windowsOn(pc, FakeServerSetup()),
+      );
+      await letItMove(tester);
+      await press(tester, 'Install WSL');
+
+      pc.youSayYes();
+      await letItMove(tester);
+
+      expect(
+        [firstSays(tester).first, firstSays(tester).skip(2)],
+        [
+          'Installing WSL',
+          [tryDemoWords],
+        ],
+      );
+    }, variant: windows);
+  });
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with WSL and no distro in it, "
+    'when Try a demo is clicked as Ubuntu downloads, Ubuntu is in, and Leave is clicked, '
+    "then WSL's stop has moved on to Ruddr's, its server set up in Ubuntu (A465).",
+    (tester) async {
+      final setup = FakeServerSetup();
+      final pc = WslPc(defaultName: null);
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: windowsOn(pc, setup),
+      );
+      await letItMove(tester);
+      await tryTheDemo(tester);
+
+      pc.ubuntuIsIn();
+      await letTheRootsMove(tester);
+      await letTheRootsMove(tester);
+      await leaveTheDemo(tester);
+
+      expect(
+        [firstSays(tester), setup.installs.length],
+        [
+          [...ruddrOnWindows, tryDemoWords],
+          1,
+        ],
+      );
+    },
+    variant: windows,
+  );
+
   group(
     "Given Windows' first start, no build of Ruddr run here before, its server not answering yet,",
     () {
