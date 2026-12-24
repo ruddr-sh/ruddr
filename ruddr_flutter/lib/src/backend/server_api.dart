@@ -1022,6 +1022,17 @@ abstract interface class ServerApi {
   /// sells it; none while the server couldn't read it.
   Future<wire.RuddrPrice?> price();
 
+  /// `star.watch()` (S642): whether the server asks you for a star now,
+  /// then at each change; null, then its end, from a server before S642,
+  /// which has no such call.
+  Stream<wire.StarAsk?> watchStarAsk();
+
+  /// `star.give()` (S642): stars Ruddr, and what came of it.
+  Future<wire.StarOutcome> star();
+
+  /// `star.close()` (S642): the ask goes for good.
+  Future<void> closeStar();
+
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
 
@@ -2935,6 +2946,16 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.RuddrPrice?> price() => client.account.price();
+
+  @override
+  Stream<wire.StarAsk?> watchStarAsk() =>
+      _watched<wire.StarAsk>(() => streams.star.watch()).transform(_orNone());
+
+  @override
+  Future<wire.StarOutcome> star() => client.star.give();
+
+  @override
+  Future<void> closeStar() => client.star.close();
 
   @override
   Stream<wire.MachineEvent> watchMachine() =>

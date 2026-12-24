@@ -3134,6 +3134,38 @@ class FakeApi implements ServerApi {
     return priceGiven;
   }
 
+  /// Each opening of the star's stream, in order.
+  final starAsks = <StreamController<wire.StarAsk?>>[];
+
+  @override
+  Stream<wire.StarAsk?> watchStarAsk() {
+    final stream = StreamController<wire.StarAsk?>();
+    starAsks.add(stream);
+    return stream.stream;
+  }
+
+  /// Sends [ask] on the star's stream opened last, and lets it arrive: null
+  /// as the client gives a server from before S642.
+  Future<void> tellStarAsk(wire.StarAsk? ask) async {
+    starAsks.last.add(ask);
+    await pumpEventQueue();
+  }
+
+  /// What `star.give()` answers, and what it throws, while it's set.
+  var starOutcome = wire.StarOutcome.starred;
+
+  Object? starFailure;
+
+  @override
+  Future<wire.StarOutcome> star() async {
+    calls.add(['star']);
+    if (starFailure case final failure?) throw failure;
+    return starOutcome;
+  }
+
+  @override
+  Future<void> closeStar() async => calls.add(['closeStar']);
+
   /// Each opening of the machine's stream, in order.
   final machines = <StreamController<wire.MachineEvent>>[];
 

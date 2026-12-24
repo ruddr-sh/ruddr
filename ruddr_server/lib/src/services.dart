@@ -36,6 +36,7 @@ import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'projects/rail_numbers.dart';
 import 'roles/roles.dart';
+import 'star/star_asks.dart';
 import 'state/state_service.dart';
 import 'team/housekeeping.dart';
 import 'team/member_answers.dart';
@@ -94,6 +95,15 @@ abstract final class RuddrServices {
 
   static set reportedAnswers(ReportedAnswers? reportedAnswers) =>
       _reportedAnswers = reportedAnswers;
+
+  static StarAsks? _star;
+
+  /// Whether Ruddr asks you for a star on GitHub, and the star (S642).
+  /// Throws [StateError] before `run` set it up.
+  static StarAsks get star =>
+      _star ?? (throw StateError('the star\'s ask is not set up'));
+
+  static set star(StarAsks? star) => _star = star;
 
   static AgentService? _agents;
 

@@ -32,6 +32,7 @@ import '../model/review.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
+import '../model/star.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
@@ -1912,6 +1913,19 @@ Account accountOf(wire.RuddrAccount account) => switch (account) {
     },
   ),
   _ => const AccountUnknown(),
+};
+
+/// [ask], whether the server asks you for a star (S642), as the card and
+/// the R read it.
+StarAsk starAskOf(wire.StarAsk ask) =>
+    StarAsk(login: ask.login, asks: ask.asks, starred: ask.starred);
+
+/// [outcome], what came of a star you gave (S642). A word the app doesn't
+/// know reads as refused, which opens Ruddr's page on GitHub.
+StarOutcome starOutcomeOf(wire.StarOutcome outcome) => switch (outcome) {
+  wire.StarOutcome.starred => StarOutcome.starred,
+  wire.StarOutcome.noLogin => StarOutcome.noLogin,
+  wire.StarOutcome.refused || wire.StarOutcome.unknown => StarOutcome.refused,
 };
 
 /// [plan], the plan an account holds as Ruddr's cloud gives it (S419), as

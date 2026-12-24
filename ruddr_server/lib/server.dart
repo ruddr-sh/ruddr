@@ -112,6 +112,7 @@ import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
 import 'src/rows/rule_rows.dart';
 import 'src/services.dart';
+import 'src/star/star_asks.dart';
 import 'src/state/state_service.dart';
 import 'src/team/fresh_lines.dart';
 import 'src/team/housekeeping.dart';
@@ -1293,6 +1294,22 @@ Future<Serverpod> run(
     folder: '${thisMachine.dataFolder}/feedback',
     log: (message) => stderr.writeln('feedback: $message'),
   );
+  // Whether Ruddr asks you for a star on GitHub (S642; stars.md), and the
+  // star, which goes as your gh login; your answer stays in the data folder.
+  final star = RuddrServices.star = StarAsks(
+    github: github,
+    path: '${thisMachine.dataFolder}/${StarAsks.fileName}',
+    withSession: withSession,
+    log: (message) => stderr.writeln('star: $message'),
+  );
+  await star.start(
+    yours: StarAsks.yoursOf(
+      agents: agents,
+      decisions: decisions,
+      approvals: approvals,
+    ),
+  );
+  pod.experimental.shutdownTasks.addTask('Star', star.stop);
   // What needs you, told once per item where you are (§24): pushed through
   // Anywhere's relay alone while this machine is signed in, sealed to the
   // phone's key (S449), and told gone to the phones it reached once it no

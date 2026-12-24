@@ -1,0 +1,13 @@
+### What came of a star you gave Ruddr (S642; stars.md, The app asks once).
+### `unknown` is a word this app doesn't know, which it reads as refused.
+enum: StarOutcome
+serialized: byName
+default: unknown
+values:
+  ### GitHub took it, as the login this machine's `gh` has.
+  - starred
+  ### This machine's `gh` has no login, or there's no `gh`: none went.
+  - noLogin
+  ### GitHub answered no.
+  - refused
+  - unknown
