@@ -31,7 +31,7 @@ Terminal managers keep your hands on every agent, and autonomous bots run withou
 
 It will be free on your own machines, with no account, your phone on your own Wi-Fi or Tailscale included. [Anywhere](https://ruddr.sh/#pricing), the plan we sell, will reach them from your phone wherever you are, with a push when something waits on you.
 
-**You can build it today.** It takes Flutter, at [the version our checks run](.github/actions/setup/action.yml), and cargo and npm for two of the server's parts. Start with [the server's README](ruddr_server/README.md), on the machine your agents run on, then [the app's](ruddr_flutter/README.md).
+**You can build it today.** It takes Flutter, at [the version our checks run](.github/actions/setup/action.yml), and cargo for one of the server's parts. Start with [the server's README](ruddr_server/README.md), on the machine your agents run on, then [the app's](ruddr_flutter/README.md).
 
 ## What's here
 
