@@ -8,10 +8,13 @@ import 'package:ruddr_flutter/src/backend/wire.dart'
     show pageEntryOf, reviewPageViewOf;
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart' show IssueGlance;
+import 'package:ruddr_flutter/src/model/state.dart' show StateView;
 import 'package:ruddr_flutter/src/model/work.dart' show WorkWaits;
 import 'package:ruddr_flutter/src/shell/calls.dart' show presenceRead;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
+import 'package:ruddr_flutter/src/shell/state_panel.dart' show StatePanel;
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 import 'package:ruddr_flutter/src/widgets/primary_key.dart'
     show primaryIsCommand;
@@ -26,12 +29,17 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/project_terminals.dart' show waitOutMotion;
+import '../support/pull_requests.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/state_page_fixtures.dart';
+import '../support/state_strip.dart';
 import '../support/system.dart' show moveAppTo;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'decision_history_test.dart' show p8AtV2, p8V3;
+import 'issue_view_test.dart' show withComments;
 import 'mac_calls_test.dart' show OnMac, onAMac, startOnMac;
 import 'review_agent_notes_test.dart' show onLines42To43;
 import 'warm_chat_test.dart' show previewOf, searchOverDesignPages;
@@ -136,6 +144,58 @@ Future<void> contextReplies(WidgetTester tester, FakeBackend backend) async {
   await deliver(tester);
   await settle(tester);
 }
+
+/// Harbor's #3410 with [count] comments, your place at the [seen]th.
+IssueGlance issueSeenTo(int seen, {required int count}) {
+  final issue = withComments(count);
+  return issue.seenTo(issue.comments[seen - 1]);
+}
+
+/// Tells the window [issue], harbor's, as GitHub now has it, and lets what
+/// comes in stand.
+Future<void> issueComes(
+  WidgetTester tester,
+  FakeBackend backend,
+  IssueGlance issue,
+) async {
+  backend.tellIssue(MadeUp.harbor.id, issue);
+  await deliver(tester);
+  await waitOutMotion(tester);
+}
+
+/// Sync v2's state with no Batch uploads in it yet, as [StatePage.coming]
+/// has it, new to you.
+final beforeBatchUploads = StatePage.coming.copyWith(
+  blocks: [
+    for (final block in StatePage.coming.blocks)
+      if (block.id != StatePage.batches.id) block,
+  ],
+);
+
+/// Tells the window [state], Sync v2's, and lets what comes in stand.
+Future<void> syncV2Comes(
+  WidgetTester tester,
+  FakeBackend backend,
+  StateView state,
+) async {
+  backend.tellState(StatePage.syncV2.id, state);
+  await deliver(tester);
+  await letMotionEnd(tester);
+}
+
+/// Rests the mouse on the row of the state's item titled [title].
+Future<void> restOn(WidgetTester tester, String title) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(blockRow(title)));
+  await letMotionEnd(tester);
+}
+
+/// The items of a state the server heard you read, in order.
+List<String> itemsRead(FakeBackend backend) => [
+  for (final (_, item, _) in backend.statesRead) item,
+];
 
 /// The window's key for the platform's primary key, Ctrl or ⌘ on a Mac.
 LogicalKeyboardKey get primaryKey => primaryIsCommand
@@ -783,6 +843,208 @@ void main() {
           await letPageSettle(tester);
 
           expect(backend.reviewsSeen, [ReviewPage.id]);
+        },
+        variant: onEachDesktop,
+      );
+    },
+  );
+
+  group(
+    "Given harbor's #3410 open in the PRs' place, its three comments seen, Ruddr's window focused,",
+    () {
+      late FakeBackend backend;
+      late FakeFrame frame;
+      late FakePresence presence;
+
+      setUp(() {
+        backend = backendWith([issueSeenTo(3, count: 3)]);
+        frame = FakeFrame();
+        presence = FakePresence();
+      });
+
+      Future<void> showIssue(WidgetTester tester) async {
+        await startOnHarbor(
+          tester,
+          backend,
+          frame: frame,
+          overrides: atThePc(presence),
+        );
+        await clickBadge(tester, 3410);
+        await clickInPlace(tester);
+      }
+
+      testWidgets('and another app in front, '
+          'when a fourth comment lands, and then a fifth, '
+          'then the server hears nothing of them seen, so they stay new.', (
+        tester,
+      ) async {
+        await showIssue(tester);
+        frame.focused.value = false;
+        await deliver(tester);
+
+        await issueComes(tester, backend, issueSeenTo(3, count: 4));
+        await issueComes(tester, backend, issueSeenTo(3, count: 5));
+
+        expect(backend.issuePlacesSent, isEmpty);
+      }, variant: onEachDesktop);
+
+      testWidgets('and the PC locked, '
+          'when a fourth comment lands, and then a fifth, '
+          'then the server hears nothing of them seen, so they stay new.', (
+        tester,
+      ) async {
+        await showIssue(tester);
+        presence.locked = true;
+        await readPresence(tester);
+
+        await issueComes(tester, backend, issueSeenTo(3, count: 4));
+        await issueComes(tester, backend, issueSeenTo(3, count: 5));
+
+        expect(backend.issuePlacesSent, isEmpty);
+      }, variant: onEachDesktop);
+
+      testWidgets('and a fourth comment landed while another app was in front, '
+          "when Ruddr's window takes the focus, "
+          'then the server hears the fourth seen.', (tester) async {
+        await showIssue(tester);
+        frame.focused.value = false;
+        await deliver(tester);
+        await issueComes(tester, backend, issueSeenTo(3, count: 4));
+
+        frame.focused.value = true;
+        await deliver(tester);
+        await waitOutMotion(tester);
+
+        expect(backend.issuePlacesSent, [
+          (MadeUp.harbor.id, 3410, withComments(4).comments.last.id),
+        ]);
+      }, variant: onEachDesktop);
+
+      testWidgets('and a fourth comment landed while the PC was locked, '
+          'when you unlock it, '
+          "then by the PC's next read the server hears the fourth seen.", (
+        tester,
+      ) async {
+        await showIssue(tester);
+        presence.locked = true;
+        await readPresence(tester);
+        await issueComes(tester, backend, issueSeenTo(3, count: 4));
+
+        presence.locked = false;
+        await readPresence(tester);
+
+        expect(backend.issuePlacesSent, [
+          (MadeUp.harbor.id, 3410, withComments(4).comments.last.id),
+        ]);
+      }, variant: onEachDesktop);
+    },
+  );
+
+  group(
+    "Given Sync v2's state open, the mouse at rest on Crash on an empty table, Ruddr's window focused,",
+    () {
+      late FakeBackend backend;
+      late FakeFrame frame;
+      late FakePresence presence;
+
+      setUp(() {
+        backend = StatePage.backend(
+          chats: StatePage.alone,
+          state: beforeBatchUploads,
+        );
+        frame = FakeFrame();
+        presence = FakePresence();
+      });
+
+      Future<void> restInState(WidgetTester tester) async {
+        await showStatePage(
+          tester,
+          backend,
+          StatePage.syncV2.id,
+          frame: frame,
+          overrides: atThePc(presence),
+        );
+        await openState(tester);
+        await restOn(tester, 'Crash on an empty table');
+      }
+
+      testWidgets('and another app in front, '
+          'when Batch uploads comes in under the mouse and stands there a second, '
+          'then the server hears nothing of it read.', (tester) async {
+        await restInState(tester);
+        frame.focused.value = false;
+        await deliver(tester);
+
+        await syncV2Comes(tester, backend, StatePage.coming);
+        await tester.pump(StatePanel.restFor);
+
+        expect(itemsRead(backend), isEmpty);
+      }, variant: onEachDesktop);
+
+      testWidgets('and the PC locked, '
+          'when Batch uploads comes in under the mouse and stands there a second, '
+          'then the server hears nothing of it read.', (tester) async {
+        await restInState(tester);
+        presence.locked = true;
+        await readPresence(tester);
+
+        await syncV2Comes(tester, backend, StatePage.coming);
+        await tester.pump(StatePanel.restFor);
+
+        expect(itemsRead(backend), isEmpty);
+      }, variant: onEachDesktop);
+
+      testWidgets('and Batch uploads just come in under the mouse, '
+          'when another app comes in front before a second is out, '
+          'then the server hears nothing of it read.', (tester) async {
+        await restInState(tester);
+        await syncV2Comes(tester, backend, StatePage.coming);
+
+        frame.focused.value = false;
+        await deliver(tester);
+        await tester.pump(StatePanel.restFor);
+
+        expect(itemsRead(backend), isEmpty);
+      }, variant: onEachDesktop);
+
+      testWidgets(
+        'and Batch uploads come in under the mouse while another app was in front, '
+        "when Ruddr's window takes the focus, the mouse at rest there a second more, "
+        'then the server hears it read.',
+        (tester) async {
+          await restInState(tester);
+          frame.focused.value = false;
+          await deliver(tester);
+          await syncV2Comes(tester, backend, StatePage.coming);
+          await tester.pump(StatePanel.restFor);
+          backend.statesRead.clear();
+
+          frame.focused.value = true;
+          await deliver(tester);
+          await tester.pump(StatePanel.restFor);
+
+          expect(itemsRead(backend), [StatePage.batches.id]);
+        },
+        variant: onEachDesktop,
+      );
+
+      testWidgets(
+        'and Batch uploads come in under the mouse while the PC was locked, '
+        'when you unlock it, the mouse at rest there a second more, '
+        "then by the PC's next read the server hears it read.",
+        (tester) async {
+          await restInState(tester);
+          presence.locked = true;
+          await readPresence(tester);
+          await syncV2Comes(tester, backend, StatePage.coming);
+          await tester.pump(StatePanel.restFor);
+          backend.statesRead.clear();
+
+          presence.locked = false;
+          await readPresence(tester);
+          await tester.pump(StatePanel.restFor);
+
+          expect(itemsRead(backend), [StatePage.batches.id]);
         },
         variant: onEachDesktop,
       );

@@ -606,7 +606,7 @@ const tallWindow = Size(1280, 1600);
 /// Starts the app on [backend] at the desktop drawing's size, or
 /// [window] when given, and [HarborPulls.drawnAt], or [at] when given, in
 /// Projects on harbor, showing its [page], with [overrides] over the
-/// app's.
+/// app's, its window [frame] when given.
 Future<void> startOnHarbor(
   WidgetTester tester,
   FakeBackend backend, {
@@ -614,6 +614,7 @@ Future<void> startOnHarbor(
   List<Override> overrides = const [],
   DateTime? at,
   Size? window,
+  FakeFrame? frame,
 }) async {
   switch (window) {
     case final window?:
@@ -624,7 +625,7 @@ Future<void> startOnHarbor(
   await pumpApp(
     tester,
     backend: backend,
-    frame: FakeFrame(),
+    frame: frame ?? FakeFrame(),
     clock: drawingClock(at ?? HarborPulls.drawnAt),
     overrides: overrides,
   );

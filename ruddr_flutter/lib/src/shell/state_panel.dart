@@ -33,6 +33,7 @@ import '../model/thread.dart' show YourMessage;
 import 'decision_card.dart' show openDecisionFromChat;
 import 'message_text.dart';
 import 'news.dart' show ThreadCover;
+import 'on_show.dart' show OnShow, useSeen;
 import 'open_chat.dart';
 import 'queue_link.dart';
 import 'state_strip.dart';
@@ -756,9 +757,9 @@ class ItemHistory extends ConsumerWidget {
 /// feature under way over two lines, the members on it, moving while they
 /// work, its time, and while it's new to you the accent's dot at its left
 /// and ✓ at its right, which reads it. A rest of [StatePanel.restFor] on it
-/// reads it too, and a click opens its history; a pointer passing over
-/// reads nothing. On the phone each row takes two lines: its marker, title,
-/// time and ✓, then its line, with no avatars.
+/// with you in front reads it too (L562), and a click opens its history; a
+/// pointer passing over reads nothing. On the phone each row takes two
+/// lines: its marker, title, time and ✓, then its line, with no avatars.
 class StateRow extends HookConsumerWidget {
   const StateRow({
     super.key,
@@ -804,10 +805,25 @@ class StateRow extends HookConsumerWidget {
       if (!unread) rest.value?.cancel();
       return null;
     }, [unread]);
+    // A rest reads it only while it's seen, with you in front (A450).
+    void rests() {
+      rest.value?.cancel();
+      if (!unread) return;
+      rest.value = Timer(StatePanel.restFor, () {
+        if (OnShow.seenNow(context)) onRead();
+      });
+    }
+
+    // The pointer that rested on it while you were away rests on it anew as
+    // you come back, on what it says by then.
+    final seen = useSeen(listens: hovered.value && unread);
+    useEffect(() {
+      if (seen && hovered.value) rests();
+      return null;
+    }, [seen]);
     void enter() {
       hovered.value = true;
-      rest.value?.cancel();
-      if (unread) rest.value = Timer(StatePanel.restFor, onRead);
+      rests();
     }
 
     void exit() {

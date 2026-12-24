@@ -30,6 +30,7 @@ import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_follow.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart';
+import 'on_show.dart' show OnShow;
 import 'page_pane.dart'
     show BoxPreview, CardFoot, NewNoteCard, PreviewToggle, boxPreviewsProvider;
 import 'rail_state.dart' show ProjectPage;
@@ -729,7 +730,8 @@ class IssueTalk extends StatelessWidget {
   final double? width;
 
   /// Told each of what the issue says once half of it, or as much as the
-  /// view holds, has shown ([InView]); none for null.
+  /// view holds, has shown ([InView]) with you in front ([_SeenInView]);
+  /// none for null.
   final ValueChanged<IssueComment>? shown;
 
   /// The post or comment whose card's top stands at the view's top as it
@@ -761,12 +763,7 @@ class IssueTalk extends StatelessWidget {
           );
     Widget seen(IssueComment comment, Widget child) => shown == null
         ? child
-        : InView(
-            onRead: (share) {
-              if (share.half) shown(comment);
-            },
-            child: child,
-          );
+        : _SeenInView(onSeen: () => shown(comment), child: child);
     Widget card(int at, IssueComment comment) => KeyedSubtree(
       // Its post and its comments are each GitHub's own, numbered apart.
       key: ValueKey(issueSaidKeyOf(issue, comment)),
@@ -831,6 +828,27 @@ class IssueTalk extends StatelessWidget {
       ],
     );
   }
+}
+
+/// [child], telling [onSeen] once half of it, or as much as the view holds,
+/// has shown while it's seen, on show with you in front ([OnShow.seenOf];
+/// A450): what comes while you're away is told as you come back to it, by
+/// where it stands then (L562). Only this builds again as that turns, never
+/// [child].
+class _SeenInView extends StatelessWidget {
+  const _SeenInView({required this.onSeen, required this.child});
+
+  final VoidCallback onSeen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => InView(
+    reads: OnShow.seenOf(context),
+    onRead: (share) {
+      if (share.half) onSeen();
+    },
+    child: child,
+  );
 }
 
 /// What [comment], [issue]'s post or one of its comments, is known by among
