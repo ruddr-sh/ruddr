@@ -299,11 +299,15 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// goes; one that failed says why, and reads again on a click (loading.md).
 /// A project's folder in no repository says, under the still face, that Work
 /// has no changes to show (S212), once the reading ended with no chat of it
-/// having opened another repository's branch (S283). Narrowed to [chat], it is
-/// that chat's work in its Code door (A156): its rows alone, under its own
-/// Find, as every list has (navigation.md, *Doors, menus and keys*, rule 4;
-/// doors/p2 A), without the switch, which the door has, a row opening its
-/// review in the door.
+/// having opened another repository's branch (S283). Any other that ended
+/// with no row says so over Ruddr's face at rest, and where they come from,
+/// Find standing over it where it stands over the rows (github.md, *A view
+/// that holds nothing says so with its face at rest*; L550), until the first
+/// comes; Find finding nothing among rows keeps its own words. Narrowed to
+/// [chat], it is that chat's work in its Code door (A156): its rows alone,
+/// under its own Find, as every list has (navigation.md, *Doors, menus and
+/// keys*, rule 4; doors/p2 A), without the switch, which the door has, a row
+/// opening its review in the door.
 class ProjectWork extends HookConsumerWidget {
   const ProjectWork({super.key, required this.project, this.chat});
 
@@ -345,7 +349,12 @@ class ProjectWork extends HookConsumerWidget {
         'so Work has no changes to show',
       );
     } else {
-      wait = null;
+      wait = ViewNone(
+        'No changes yet',
+        where: chat == null
+            ? "A chat's changes show here as its agent makes them"
+            : 'They show here as its agent makes them',
+      );
     }
     final find = ref.watch(workFindProvider((project.id, chat)));
     final finding = find.trim().isNotEmpty;
@@ -380,11 +389,53 @@ class ProjectWork extends HookConsumerWidget {
         child: CodeSwitch(project: project.id),
       ),
     );
+    // Where the list stands in [room]: its sides, its top and its foot.
+    ({double side, double top, double right, double foot}) edges(
+      BoxConstraints room,
+    ) {
+      // In a chat's Code door, its rows stand on the edge its switch
+      // and Files' Find stand on.
+      final (side, top, foot) = phone
+          ? (chat == null ? 8.0 : codeColumnSide, 6.0, 16.0)
+          : (chat == null ? 24.0 : codeColumnSide, 14.0, 24.0);
+      return (
+        side: side,
+        top: top,
+        right: math.max(side, room.maxWidth - side - reading),
+        foot: foot,
+      );
+    }
+
+    // What stands over the rows: on the phone, Code's switch, then Find.
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (phone && chat == null) codeSwitch,
+        WorkFind(project: project.id, chat: chat),
+      ],
+    );
     return WaitsFor(
       wait: wait,
-      // On the phone, Code's switch stands over the face, where it stands
-      // over the rows.
-      frame: phone
+      // With no row, what stands over the rows stands over the face, in
+      // its place; on the phone, while it reads, Code's switch alone, where
+      // it stands over the rows.
+      frame: wait is ViewNone
+          ? (face) => LayoutBuilder(
+              builder: (context, room) {
+                final (:side, :top, :right, foot: _) = edges(room);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(side, top, right, 0),
+                      child: head,
+                    ),
+                    Expanded(child: face),
+                  ],
+                );
+              },
+            )
+          : phone
           ? (face) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -404,18 +455,9 @@ class ProjectWork extends HookConsumerWidget {
         // show, however many it holds (L236).
         child: LayoutBuilder(
           builder: (context, room) {
-            // In a chat's Code door, its rows stand on the edge its switch
-            // and Files' Find stand on.
-            final (side, top, foot) = phone
-                ? (chat == null ? 8.0 : codeColumnSide, 6.0, 16.0)
-                : (chat == null ? 24.0 : codeColumnSide, 14.0, 24.0);
+            final (:side, :top, :right, :foot) = edges(room);
             return GlideScrollView.slivers(
-              padding: EdgeInsets.fromLTRB(
-                side,
-                top,
-                math.max(side, room.maxWidth - side - reading),
-                foot,
-              ),
+              padding: EdgeInsets.fromLTRB(side, top, right, foot),
               // A chat's work in its Code door stands where you left it,
               // what Find finds from its top (A344).
               spot: chat == null || finding
@@ -426,15 +468,7 @@ class ProjectWork extends HookConsumerWidget {
                 // shows aren't, so that Ctrl+F always finds it (navigation.md,
                 // *Keys for what's used most*), and brings it back into sight
                 // as the cursor goes into it.
-                SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (phone && chat == null) codeSwitch,
-                      WorkFind(project: project.id, chat: chat),
-                    ],
-                  ),
-                ),
+                SliverToBoxAdapter(child: head),
                 GlideList(
                   children: [
                     for (final group in ReviewGroup.values)

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show Chat;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/live_terminal.dart';
@@ -78,8 +79,10 @@ abstract final class HarborViews {
   );
 
   /// The made-up projects' server, harbor with these [decisions], [pages],
-  /// [artifacts], [notes] and [terminals], and nothing else in its views.
+  /// [artifacts], [notes] and [terminals], and nothing else in its views,
+  /// among [chats].
   static FakeBackend backend({
+    List<Chat>? chats,
     List<Decision> decisions = const [],
     List<AgentPage> pages = const [],
     List<ArtifactLink> artifacts = const [],
@@ -87,7 +90,7 @@ abstract final class HarborViews {
     List<ChatTerminal> terminals = const [],
   }) {
     final backend = FakeBackend(
-      chats: MadeUp.chats,
+      chats: chats ?? MadeUp.chats,
       projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
       decisions: decisions,
       pages: pages,
