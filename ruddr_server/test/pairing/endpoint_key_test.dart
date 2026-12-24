@@ -290,7 +290,7 @@ void main() {
           late String? kept;
 
           setUpAll(() async {
-            final phone = wifiClient(offer.port!, offer.key!);
+            final phone = await wifiClient(offer.port!, offer.key!);
             addTearDown(phone.close);
             answer = await phone.pairing.claimWithKeys(
               DevicePlatform.android,
@@ -324,7 +324,7 @@ void main() {
       test(
         'when a client with no token makes the open claim with keys on the listener, then it is refused as never taken there, as the open claim is.',
         () async {
-          final phone = wifiClient(offer.port!, offer.key!);
+          final phone = await wifiClient(offer.port!, offer.key!);
           addTearDown(phone.close);
 
           final failure = await phone.pairing

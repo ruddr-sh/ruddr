@@ -28,7 +28,6 @@ void main() {
       server = await startWithWifi();
       desktop = await server.appToken;
       key = await keyServedOn(server.wifiPort!);
-      pinStreams(server.wifiPort!, key);
     });
 
     // Each test's own phones alone.
@@ -288,7 +287,6 @@ void main() {
           ..authKeyProvider = PairedKey(await server.appToken);
         addTearDown(desktop.close);
         final key = await keyServedOn(server.wifiPort!);
-        pinStreams(server.wifiPort!, key);
         pixel = await WatchingPhone.pair(server, key, model: 'Pixel 9');
         list = await HeldStream.open(
           desktop.pairing.phones(),
@@ -339,7 +337,6 @@ void main() {
         server = await startWithWifi(kernel: linuxKernel);
         await server.appToken;
         final key = await keyServedOn(server.wifiPort!);
-        pinStreams(server.wifiPort!, key);
         phone = await WatchingPhone.pair(
           server,
           key,
@@ -378,7 +375,6 @@ void main() {
         server = await startWithWifi();
         await server.appToken;
         final key = await keyServedOn(server.wifiPort!);
-        pinStreams(server.wifiPort!, key);
         await WatchingPhone.pair(server, key, model: 'Pixel 9');
         connected = DateTime.now().toUtc();
       });

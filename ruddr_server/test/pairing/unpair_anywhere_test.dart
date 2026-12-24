@@ -41,8 +41,6 @@ void main() {
         at = await anywhereAt(server);
         desktop = await server.appToken;
         key = await keyServedOn(server.wifiPort!);
-        // Before the first stream, whose client every later one takes.
-        pinStreams(server.wifiPort!, key);
       });
 
       setUp(() async {
@@ -56,7 +54,6 @@ void main() {
           endpointId: pixel.endpointId,
         );
         connection = await pixel.dial(at);
-        pinStreams(connection.port, key);
         await pairAway(server, key, model: 'iPhone');
         iPhone = (await phonesOn(server, desktop)).last.id;
       });
@@ -67,7 +64,7 @@ void main() {
         PhoneConnection through,
         Future<Object?> Function(Client client) call,
       ) => failureOf(() async {
-        final client = wifiClient(through.port, key, token: token);
+        final client = await wifiClient(through.port, key, token: token);
         try {
           return await call(client);
         } finally {

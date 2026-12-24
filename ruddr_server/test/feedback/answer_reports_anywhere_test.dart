@@ -59,7 +59,7 @@ void main() {
         final qr = await app.pairing.code();
         key = qr.key!;
         phone = await AnywherePhone.make();
-        final wifi = wifiClient(server.wifiPort!, key);
+        final wifi = await wifiClient(server.wifiPort!, key);
         addTearDown(wifi.close);
         token = (await wifi.pairing.claimWithKeys(
           DevicePlatform.android,
@@ -83,7 +83,7 @@ void main() {
 
           setUpAll(() async {
             final connection = await phone.dial(await anywhereAt(server));
-            final client = wifiClient(connection.port, key, token: token);
+            final client = await wifiClient(connection.port, key, token: token);
             try {
               outcome = await client.feedback.answer(
                 AnsweredWrong(

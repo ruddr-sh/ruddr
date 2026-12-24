@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/io_client.dart';
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
+import 'package:ruddr_client/socket_pass.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show MachineOs;
 import 'package:test/test.dart';
 
@@ -74,7 +75,7 @@ Future<T> onWifi<T>(
   String at = '127.0.0.1',
   String? from,
 }) async {
-  final client = wifiClient(
+  final client = await wifiClient(
     server.wifiPort!,
     key,
     token: token,
@@ -146,61 +147,77 @@ Future<String> keyServedOn(int port) async {
 }
 
 /// A client of the Wi-Fi listener on [port] of the machine's address [at],
-/// whose calls take only the certificate whose key is [key], as a phone
-/// pins the key its pairing QR carries, and come from the machine's address
-/// [from], when it's named; with [token], a paired app's, else none. Its
-/// streams take the key [pinStreams] gave for [port], and their handshake
-/// waits as long as a test waits for what it expects ([hangAfter]), not
-/// Serverpod's 5 s, which a loaded machine outlasts through Anywhere
-/// (L466).
-Client wifiClient(
+/// whose calls and streams take only the certificate whose key is [key], as
+/// a phone pins the key its pairing QR carries, and come from the machine's
+/// address [from], when it's named; with [token], a paired app's, else none.
+/// Its calls connect there themselves ([_pinned]), and its streams through a
+/// way of its own ([pinnedWay]), whose port the listener reads as the
+/// address they all name. Its streams' handshake waits as long as a test
+/// waits for what it expects ([hangAfter]), not Serverpod's 5 s, which a
+/// loaded machine outlasts through Anywhere (L466).
+Future<Client> wifiClient(
   int port,
   String key, {
   String? token,
   String at = '127.0.0.1',
   String? from,
-}) {
-  bool pins(X509Certificate certificate) => keyOf(certificate) == key;
+}) async {
   final http = HttpClient()
-    ..badCertificateCallback = (certificate, _, _) => pins(certificate);
-  if (from != null) {
-    http.connectionFactory = (uri, _, _) async {
-      final socket = Socket.connect(uri.host, uri.port, sourceAddress: from);
+    ..connectionFactory = (_, _, _) async {
+      final connecting = _pinned(port, key, at: at, from: from);
       return ConnectionTask.fromSocket(
-        socket.then(
-          (socket) => SecureSocket.secure(socket, onBadCertificate: pins),
-        ),
-        () => socket.then((socket) => socket.destroy()).ignore(),
+        connecting,
+        () => connecting.then((socket) => socket.destroy()).ignore(),
       );
     };
-  }
+  final way = await pinnedWay(port, key, at: at, from: from);
   return Client(
-    'https://$at:$port/',
+    'http://127.0.0.1:$way/',
     streamingConnectionTimeout: hangAfter,
     httpClientOverride: IOClient(http),
   )..authKeyProvider = PairedKey(token);
 }
 
-/// Each listener's key, by its port, that streams take ([pinStreams]).
-final _streamKeys = <int, String>{};
-
-/// Makes every stream of this test's isolate to the listener on [port]
-/// take only the certificate whose key is [key]: a stream's websocket
-/// connects through the one client `dart:io` makes for them, which pins
-/// each listener by its port.
-void pinStreams(int port, String key) {
-  _streamKeys[port] = key;
-  if (_streamsPinned) return;
-  HttpOverrides.global = _StreamPins();
-  _streamsPinned = true;
+/// A port of 127.0.0.1 that passes each connection on, unread, to the
+/// listener on [port] of the machine's address [at], as [_pinned] connects
+/// there with [key] and [from]; one it can't connect for, it ends. It closes
+/// as the test ends.
+///
+/// The pin is the way's own, as a stream's can't be its client's: `dart:io`
+/// makes one client for every websocket of an isolate, at the first one
+/// opened, by whichever test file of a batch opens it (L569).
+Future<int> pinnedWay(
+  int port,
+  String key, {
+  String at = '127.0.0.1',
+  String? from,
+}) async {
+  final way = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(way.close);
+  way.listen((caller) async {
+    final SecureSocket listener;
+    try {
+      listener = await _pinned(port, key, at: at, from: from);
+    } on IOException catch (error) {
+      printOnFailure('The way to the listener on $at:$port: $error');
+      caller.destroy();
+      return;
+    }
+    await passBothWays(caller, listener);
+  });
+  return way.port;
 }
 
-var _streamsPinned = false;
-
-final class _StreamPins extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(context)
-        ..badCertificateCallback = (certificate, _, port) =>
-            _streamKeys[port] == keyOf(certificate);
-}
+/// A connection over https to the listener on [port] of the machine's
+/// address [at], from the machine's address [from], when it's named; it
+/// fails on any certificate but the one whose key is [key].
+Future<SecureSocket> _pinned(
+  int port,
+  String key, {
+  required String at,
+  required String? from,
+}) async => SecureSocket.secure(
+  await Socket.connect(at, port, sourceAddress: from),
+  context: SecurityContext(withTrustedRoots: false),
+  onBadCertificate: (certificate) => keyOf(certificate) == key,
+);

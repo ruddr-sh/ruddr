@@ -40,7 +40,7 @@ void main() {
     String? token,
     Future<T> Function(Client client) call,
   ) async {
-    final client = wifiClient(connection.port, key, token: token);
+    final client = await wifiClient(connection.port, key, token: token);
     try {
       return await call(client);
     } finally {
@@ -76,7 +76,7 @@ void main() {
         final qr = await apiOf(server, await server.appToken).pairing.code();
         key = qr.key!;
         phone = await AnywherePhone.make();
-        final wifi = wifiClient(server.wifiPort!, key);
+        final wifi = await wifiClient(server.wifiPort!, key);
         addTearDown(wifi.close);
         token = (await wifi.pairing.claimWithKeys(
           DevicePlatform.android,
@@ -182,8 +182,7 @@ void main() {
 
           setUpAll(() async {
             final connection = await phone.dial(at);
-            pinStreams(connection.port, key);
-            final client = wifiClient(connection.port, key, token: token);
+            final client = await wifiClient(connection.port, key, token: token);
             addTearDown(client.close);
             events = [];
             ended = false;
@@ -438,7 +437,7 @@ void main() {
         appToken = await server.appToken;
         final qr = await apiOf(server, appToken).pairing.code();
         final phone = await AnywherePhone.make();
-        final wifi = wifiClient(server.wifiPort!, qr.key!);
+        final wifi = await wifiClient(server.wifiPort!, qr.key!);
         addTearDown(wifi.close);
         final token = (await wifi.pairing.claimWithKeys(
           DevicePlatform.android,
@@ -514,7 +513,7 @@ void main() {
         final qr = await apiOf(server, await server.appToken).pairing.code();
         key = qr.key!;
         phone = await AnywherePhone.make();
-        final wifi = wifiClient(server.wifiPort!, key);
+        final wifi = await wifiClient(server.wifiPort!, key);
         addTearDown(wifi.close);
         token = (await wifi.pairing.claimWithKeys(
           DevicePlatform.android,
@@ -544,7 +543,7 @@ void main() {
                 (client) => client.changes.list(),
               ),
             );
-            final wifi = wifiClient(server.wifiPort!, key, token: token);
+            final wifi = await wifiClient(server.wifiPort!, key, token: token);
             addTearDown(wifi.close);
             onWifi = await outcomeOf(() => wifi.changes.list());
           });

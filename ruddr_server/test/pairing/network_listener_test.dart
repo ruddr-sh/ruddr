@@ -20,18 +20,12 @@ void main() {
   const opened = 'wifi: your network reaches this server on port';
   const closed = 'wifi: your network reaches this server no more';
 
-  /// The compiled server, started as on [os], whose kernel is [kernel] on
-  /// Linux, the test's streams taking its listener's key alone.
-  Future<StartedServer> startOn(MachineOs os, {String? kernel}) async {
-    final server = await startWithWifi(os: os, kernel: kernel);
-    final port = server.wifiPort!;
-    pinStreams(port, await keyServedOn(port));
-    return server;
-  }
+  /// The compiled server, started as on a Mac, which has no kernel to read.
+  Future<StartedServer> startOnMac() =>
+      startWithWifi(os: MachineOs.macOS, kernel: null);
 
-  Future<StartedServer> startOnMac() => startOn(MachineOs.macOS);
-  Future<StartedServer> startOnLinux() =>
-      startOn(MachineOs.linux, kernel: linuxKernel);
+  /// The compiled server, started as on a Linux PC.
+  Future<StartedServer> startOnLinux() => startWithWifi(kernel: linuxKernel);
 
   /// This machine's own IPv4 address on its network.
   Future<String> networkAddress() async => (await nonLoopbackAddresses())
@@ -131,7 +125,7 @@ void main() {
     // At 127.0.0.1, as through Anywhere: your network isn't let in yet.
     final phone = await claimAt(server, '127.0.0.1', qr);
     await server.untilSaid(opened);
-    final client = wifiClient(
+    final client = await wifiClient(
       server.wifiPort!,
       qr.key!,
       token: phone,
@@ -323,7 +317,6 @@ void main() {
           final restarted = await server.restarted();
           addTearDown(restarted.stop);
           await restarted.untilSaid(opened);
-          pinStreams(restarted.wifiPort!, qr.key!);
           first = await onWifi(
             restarted,
             qr.key!,
@@ -714,7 +707,6 @@ void main() {
             addTearDown(restarted.stop);
             await restarted.untilSaid(opened);
             listening['restarted'] = await wifiAddresses(restarted);
-            pinStreams(restarted.wifiPort!, qr.key!);
             heard = await onWifi(
               restarted,
               qr.key!,
