@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-18
+<!-- at 4c42c93a -->
+
+- feat: Names a call's chat, kind and title in its iPhone notification before Ruddr opens, as Android's does, with the words sealed in its push so Ruddr's relay reads none of them. <!-- 20261221170228-S557.md -->
+- fix: Cuts a call's long title between whole characters, so an emoji where its notification cuts it never shows broken. <!-- 20261221170228-S557.md -->
+- fix: Your phone no longer asks for Anywhere again and again once it's been refused. <!-- 20261223133221-A441.md -->
+- feat: Codex runs on more than one ChatGPT login, added from Providers. <!-- 20261223182421-A449.md -->
+
 ## 1.1.0-17
 <!-- at 1de95e4d -->
 
