@@ -5,6 +5,13 @@ import 'command.dart';
 /// caller's team or `chat:<n>`; none, the caller's own.
 const _chatOrOwn = ArgumentShape(rest: 'chat', validate: _oneChat);
 
+/// The same for a call that takes a text, `--file` before or after it.
+const _chatOrOwnWithText = ArgumentShape(
+  rest: 'chat',
+  text: true,
+  validate: _oneChat,
+);
+
 /// One chat at most.
 void _oneChat(List<String> raw, CliArguments args) =>
     requireArguments(args.tail(0).length <= 1);
@@ -23,11 +30,11 @@ final class ChatCommand extends RuddrFamily {
     );
     action(
       'rename',
-      _chatOrOwn,
+      _chatOrOwnWithText,
       (client, token, args) async => client.chats.renameByAgent(
         token,
         _chatOf(args),
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
     action(

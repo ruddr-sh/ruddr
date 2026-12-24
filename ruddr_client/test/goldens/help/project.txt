@@ -4,11 +4,11 @@ name, as the rail shows it, or its folder, absolute or under ~.
 Usage:
   ruddr project new <folder> [<<'MD']
       Makes the project of the folder, absolute or under ~, as the app's New
-      project does, named as you pipe in, else as its folder. A folder that
+      project does, named as you give, else as its folder. A folder that
       isn't there is refused: the owner makes one in the app. Prints
       `project 3 · made`, or `project 3 · there already`.
   ruddr project rename <project> <<'MD'
-      Renames the project and its folder to the name you pipe in, as the
+      Renames the project and its folder to the name you give, as the
       app's Rename does: its agents pause while it moves, yours too at your
       turn's end, and resume there. Prints `project 3 · renaming` once it's
       under way, or `project 3 · unchanged` when it has that name.
@@ -19,5 +19,5 @@ Usage:
       when it has that colour.
   ruddr project note <project> <<'MD'
       Writes a new note of the owner's on the project: the first line you
-      pipe in is its title, the rest its text. Prints
+      give is its title, the rest its text. Prints
       `project 3 · note written`.

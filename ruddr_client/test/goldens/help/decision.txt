@@ -11,7 +11,7 @@ Usage:
   ruddr decision open --topic <topic> --waits [--several] <<'MD'
   ruddr decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
       Opens a decision in your project's topic, lowercase letters, digits
-      and -, from the Markdown you pipe in: the question as its `#` line,
+      and -, from the Markdown you give: the question as its `#` line,
       block q; the context, ctx, up to the first `##`; then the options,
       `## A. <title>` and on, or with --several, any of which can be
       chosen, `## 1. <title>` and on. `{rec}` ends the heading of the one
@@ -69,8 +69,8 @@ Usage:
       or in the thread's notes, answers and replies; a code, as p8, gives
       every topic's.
   ruddr decision patch <id> <block> <<'MD'
-      Replaces one block of the decision whole with the Markdown you pipe
-      in, in a new version, and never calls the owner: q, its `# ` line;
+      Replaces one block of the decision whole with the Markdown you
+      give, in a new version, and never calls the owner: q, its `# ` line;
       ctx, its context; or an option, its heading `## A. <title>` and its
       text. The next letter or number appends an option. Prints
       `<id> · v<n> · block <block>`.
@@ -94,8 +94,8 @@ Usage:
       rest; from then on it takes only notes, replies and links.
   ruddr decision withdraw <id> <<'MD'
       Takes back your chat's decision or check <id>, opened by mistake, such
-      as one that asks again what another asks, with the reason you pipe
-      in: it leaves Needs you and Not blocking, and reads Withdrawn, with
+      as one that asks again what another asks, with the reason you
+      give: it leaves Needs you and Not blocking, and reads Withdrawn, with
       the reason, never as the owner's answer. Refused once the owner
       answered it: settle it on their answer instead. Prints
       `<id> · withdrawn`.
@@ -104,5 +104,5 @@ Usage:
       they land; it is built once one of them is on main.
   ruddr decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
-      with the Markdown you pipe in. On a decision that waits, it calls the
+      with the Markdown you give. On a decision that waits, it calls the
       owner once. Prints the reply's id.

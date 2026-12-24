@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'package:ruddr_client/text_way.dart';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
@@ -224,6 +225,14 @@ abstract base class AgentProgram {
   /// typed them again when they change, and a role may start it fresh then
   /// (StartsFresh.onSkillsChange). Claude's plugins teach it.
   bool get takesSkillsAsText => false;
+
+  /// How it gives one of Ruddr's calls its text (S609): piped in, unless its
+  /// rule runs a call unasked by the call's own words alone, as Codex's
+  /// (docs/probes/s107-probe.txt), which a here-document keeps off it. The
+  /// skills it's taught as text, what a call prints and its launch's variable
+  /// ([TextWay.variable]), which the CLI's help and refusals read, all name
+  /// this way alone.
+  TextWay get textWay => TextWay.piped;
 
   /// The name its Skill tool loads the skill in [folder] by, a skill of
   /// one of Ruddr's plugins, as the plugin's files tell (S289;

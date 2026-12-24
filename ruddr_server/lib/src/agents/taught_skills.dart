@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:ruddr_client/text_way.dart';
 
 /// The skills an agent with no plugins the app launches is taught, as
 /// Codex (S45, S180; SPEC §20; quiet.md, Every chat's own agent runs
@@ -71,9 +72,11 @@ final class TaughtSkills {
   }
 
   /// The skills' text for a chat's agent: the `ruddr` skill's section, then
-  /// the quiet skill's for a chat's own agent ([quiet]), never a member's.
-  String textFor({required bool quiet}) =>
-      [ruddr, if (quiet) this.quiet].join('\n\n');
+  /// the quiet skill's for a chat's own agent ([quiet]), never a member's;
+  /// each call's text given as the agent gives one, its [way] (S609;
+  /// AgentProgram.textWay).
+  String textFor({required bool quiet, required TextWay way}) =>
+      way.read([ruddr, if (quiet) this.quiet].join('\n\n'));
 
   /// The hash a chat keeps of the skills' [text] its session holds.
   static String hashOf(String text) =>

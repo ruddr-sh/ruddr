@@ -13,6 +13,7 @@ final class ArgumentShape {
     this.rest,
     this.minimumRest = 0,
     this.intermixed = false,
+    this.text = false,
     this.validate,
   });
 
@@ -21,10 +22,22 @@ final class ArgumentShape {
   final String? rest;
   final int minimumRest;
   final bool intermixed;
+
+  /// Whether it takes a text, piped in or from the file `--file` names
+  /// (CliContext.textOf), so its help and its refusals name each agent's own
+  /// way (S609; TextWay). Every call that takes one but `agent start`,
+  /// `state set` and `state item`, which take theirs piped in alone: their
+  /// chat's line draws the words from the call itself (team_calls.dart and
+  /// state_calls.dart of the server).
+  final bool text;
   final void Function(List<String> raw, CliArguments args)? validate;
 
+  /// Its options, `--file` among them for one that takes a text.
+  Map<String, CliOption> get _taken =>
+      text ? {...options, 'file': CliOption.value} : options;
+
   void register(ArgParser parser) {
-    for (final MapEntry(:key, :value) in options.entries) {
+    for (final MapEntry(:key, :value) in _taken.entries) {
       switch (value) {
         case CliOption.flag:
           parser.addFlag(key, negatable: false);
@@ -50,14 +63,23 @@ final class ArgumentShape {
       values.addAll(raw.take(positional.length));
       i = positional.length;
       if (rest != null) {
-        values.addAll(raw.skip(i));
+        final tail = raw.skip(i).toList();
         i = raw.length;
+        // Its values are as given, one that reads as an option too, as a
+        // member named --scribe: --file alone is taken out of them (S609).
+        final file = text ? tail.indexOf('--file') : -1;
+        if (file >= 0) {
+          requireArguments(file + 1 < tail.length);
+          normalized.addAll(tail.sublist(file, file + 2));
+          tail.removeRange(file, file + 2);
+        }
+        values.addAll(tail);
       }
     }
     while (i < raw.length) {
       final token = raw[i++];
       final key = token.startsWith('--') ? token.substring(2) : '';
-      final option = options[key];
+      final option = _taken[key];
       if (option == null) {
         requireArguments(intermixed && !token.startsWith('--'));
         values.add(token);

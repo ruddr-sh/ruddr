@@ -356,7 +356,7 @@ final class Housekeeping {
         .split('\n')
         .map((line) => line.trim())
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
-    if (title.isEmpty) throw _invalid('a note needs its words, piped in');
+    if (title.isEmpty) throw _invalid('a note needs its words');
     final lines = markdown.split('\n');
     final text = lines
         .sublist(lines.indexWhere((line) => line.trim() == title) + 1)

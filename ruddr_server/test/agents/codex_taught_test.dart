@@ -1,3 +1,4 @@
+import 'package:ruddr_client/text_way.dart';
 import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -83,7 +84,7 @@ void main() {
           'then its launch gives it the ruddr skill, then the quiet skill, in its developer instructions.',
           () {
             expect(developerIn(runOf(world.core, agent.chatId)['argv']), [
-              'developer_instructions=${tomlString(skills.textFor(quiet: true))}',
+              'developer_instructions=${tomlString(skills.textFor(quiet: true, way: TextWay.file))}',
             ]);
           },
         );
@@ -161,7 +162,9 @@ void main() {
           test('then its chat keeps their hash, on disk.', () {
             expect(
               stored.skillsHash,
-              TaughtSkills.hashOf(skills.textFor(quiet: true)),
+              TaughtSkills.hashOf(
+                skills.textFor(quiet: true, way: TextWay.file),
+              ),
             );
           });
         });

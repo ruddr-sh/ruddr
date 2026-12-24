@@ -27,10 +27,13 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   test keeps equal; a change to it bumps the launch too.
 - Codex has no plugins: the server reads both skills' text from here and
   gives it a new Codex session in its developer instructions, after its
-  role's body, the quiet skill to a chat's own agent only. A session that
-  holds none, or older ones, is typed them once its agent is ready, in a
-  `<ruddr-skills>` message, as Codex's resume keeps a session's first
-  instructions; its chat keeps their hash.
+  role's body, the quiet skill to a chat's own agent only. Its rule runs a
+  call unasked by the call's own words alone, so its text says to give each
+  text in a file, where Claude's pipes one in (S609; `TextWay`), and its
+  launch says so to the CLI's help and refusals, in `RUDDR_TEXT_WAY`. A
+  session that holds none, or older ones, is typed them once its agent is
+  ready, in a `<ruddr-skills>` message, as Codex's resume keeps a session's
+  first instructions; its chat keeps their hash.
 - `on-session-start.sh` tells the server of the session through hc, its
   input as it came as the label `ruddr.s.<session id>`, the session's id
   alone read in the hook (S268), and `ruddr.started` with that id, the

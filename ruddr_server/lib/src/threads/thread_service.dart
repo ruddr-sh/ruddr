@@ -792,7 +792,7 @@ final class ThreadService implements ThreadIndex {
     if (title.isEmpty) throw _invalid('a thread needs its --topic');
     final text = DecisionService.trimmedMarkdown(markdown);
     if (text.isEmpty) {
-      throw _invalid('open needs its first message, piped in');
+      throw _invalid('open needs its first message');
     }
     return _write(() async {
       final now = _now().toUtc();
@@ -829,7 +829,7 @@ final class ThreadService implements ThreadIndex {
     final caller = await team.callerOf(token);
     await _read.future;
     final text = DecisionService.trimmedMarkdown(markdown);
-    if (text.isEmpty) throw _invalid('reply needs its message, piped in');
+    if (text.isEmpty) throw _invalid('reply needs its message');
     final threadId = _named(caller.id!, thread);
     return _write(() async {
       final now = _now().toUtc();

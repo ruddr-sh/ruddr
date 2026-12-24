@@ -12,8 +12,8 @@ Set<String> callsIn(String text) => {
 };
 
 /// The skill Claude's plugin gives every agent the app launches (SPEC §20),
-/// `hooks/plugin/skills/ruddr/SKILL.md`, and Codex's skills text with it,
-/// is a core (S122): what the CLI's help can't say, and each unit's calls
+/// `hooks/plugin/skills/ruddr/SKILL.md`, and the other agents' skills text
+/// with it, is a core (S122): what the CLI's help can't say, and each unit's calls
 /// in full, a member's and a reviewer's. The rest is in
 /// `ruddr_client/bin/ruddr.dart`'s help, by group and command.
 void main() {
@@ -213,13 +213,19 @@ void main() {
       );
 
       test(
-        'then Codex gives each unit\'s text and a message with --file.',
+        'then it teaches the here-document alone, naming no other agent and no `--file` (S609).',
         () {
           expect(
             skill,
             allOf(
-              contains('--patch <file> --file <note>'),
-              contains('`ruddr agent send <name> --file <message>`'),
+              contains(
+                "Pipe Markdown in with a quoted here-document, `<<'MD'`, so "
+                r'`$` and backticks stay as written.',
+              ),
+              isNot(contains('--file')),
+              isNot(contains('Codex')),
+              isNot(contains('Grok')),
+              isNot(contains('Antigravity')),
             ),
           );
         },

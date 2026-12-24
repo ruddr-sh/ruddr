@@ -1,14 +1,17 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/taught_skills.dart';
+import 'package:ruddr_client/text_way.dart';
+import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 /// A Codex agent the app launches is taught Claude's plugins' skills in its
 /// developer instructions (S45), since Codex has no plugins: each skill's
 /// body under `## <name>: <description>`, after its role's body, the quiet
-/// skill for a chat's own agent only.
+/// skill for a chat's own agent only, each call's text given Codex's own way
+/// (S609).
 void main() {
   /// The ruddr skill's Pages section (L227; pages.md, *Ruddr pages first*),
   /// HTML from the kit by `ruddr page new` (S208), a page's file in
@@ -22,6 +25,20 @@ void main() {
       'look; HTML from the kit for anything drawn (`ruddr page new`). Make another kind, a claude.ai\n'
       'artifact or doc, or a file, only when the owner asks for it by name: what a page holds stays on\n'
       'this machine.\n';
+
+  /// The calls [text] teaches, as `ruddr <group> <command>`, in its order.
+  List<String> callsTaught(String text) => [
+    for (final call in RegExp(r'`ruddr ([a-z]+ [a-z]+)').allMatches(text))
+      call[1]!,
+  ];
+
+  /// The calls [text] teaches that take a text, whole, in its order.
+  List<String> textsTaught(String text) => [
+    for (final call in RegExp(
+      r"`ruddr [^`]*(?:<<'MD'|--file <file>)`",
+    ).allMatches(text))
+      call[0]!,
+  ];
 
   test(
     'Given a skill file named quiet, its description and its body, '
@@ -153,8 +170,82 @@ void main() {
         'then a chat\'s own agent gets both sections and a member gets ruddr alone.',
         () {
           expect(
-            [skills.textFor(quiet: true), skills.textFor(quiet: false)],
+            [
+              skills.textFor(quiet: true, way: TextWay.piped),
+              skills.textFor(quiet: false, way: TextWay.piped),
+            ],
             ['${skills.ruddr}\n\n${skills.quiet}', skills.ruddr],
+          );
+        },
+      );
+    });
+
+    group('when Codex and Claude are each taught them,', () {
+      late String codex;
+      late String claude;
+
+      setUpAll(() async {
+        final skills = await TaughtSkills.read(
+          '${Directory.current.path}/hooks',
+        );
+        codex = skills.textFor(
+          quiet: true,
+          way: programOf(AgentKind.codex)!.textWay,
+        );
+        claude = '$ruddrFile\n$quietFile';
+      });
+
+      test(
+        'then Codex\'s text holds no here-document: a line says to write each text in a file first, as its rule runs no other unasked (S609).',
+        () {
+          expect(
+            codex,
+            allOf(
+              contains(
+                'Where a call says `--file <file>`, write its text in a file in your folder first: your rule runs\n'
+                'no call unasked with its text piped in or redirected.',
+              ),
+              isNot(contains('<<')),
+              isNot(contains('here-document')),
+            ),
+          );
+        },
+      );
+
+      test('then the two teach the same calls, in the same order.', () {
+        expect(callsTaught(codex), callsTaught(claude));
+      });
+
+      test(
+        'then each call that takes a text names it Codex\'s way for Codex, and Claude\'s for Claude, as many times.',
+        () {
+          expect(
+            [
+              codex,
+              claude,
+            ].map(textsTaught).toList(),
+            [
+              [
+                '`ruddr agent send coordinator --file <file>`',
+                '`ruddr agent send chat:<n> --file <file>`',
+                '`ruddr thread reply t4 --file <file>`',
+                '`ruddr unit done <unit> --patch <file> --file <file>`',
+                '`ruddr unit ask <unit> [--block] --file <file>`',
+                '`ruddr unit findings <unit> [--repeats] --file <file>`',
+                '`ruddr unit pass <unit> --file <file>`',
+                '`ruddr unit ask <unit> --file <file>`',
+              ],
+              [
+                "`ruddr agent send coordinator <<'MD'`",
+                "`ruddr agent send chat:<n> <<'MD'`",
+                "`ruddr thread reply t4 <<'MD'`",
+                "`ruddr unit done <unit> --patch <file> <<'MD'`",
+                "`ruddr unit ask <unit> [--block] <<'MD'`",
+                "`ruddr unit findings <unit> [--repeats] <<'MD'`",
+                "`ruddr unit pass <unit> <<'MD'`",
+                "`ruddr unit ask <unit> <<'MD'`",
+              ],
+            ],
           );
         },
       );

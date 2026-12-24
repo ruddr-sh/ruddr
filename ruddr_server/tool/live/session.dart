@@ -239,7 +239,9 @@ Future<void> recordSession(
       // With Ruddr's skills, for an agent that takes them as text too, as
       // a chat's own agent's (S259).
       final skills = program.takesSkillsAsText
-          ? (await TaughtSkills.read(repoHooks)).textFor(quiet: true)
+          ? (await TaughtSkills.read(
+              repoHooks,
+            )).textFor(quiet: true, way: program.textWay)
           : null;
       await probe.send(terminal, roleNote(role, skills: skills));
       await probe.rested(terminal, since: turn);
@@ -755,7 +757,9 @@ Future<String?> sessionRules(
 ) async {
   final program = programOf(agent.kind)!;
   if (program.rulesFiles('') == null) return null;
-  final skills = (await TaughtSkills.read(repoHooks)).textFor(quiet: true);
+  final skills = (await TaughtSkills.read(
+    repoHooks,
+  )).textFor(quiet: true, way: program.textWay);
   await writeWhole(
     folder,
     program.rulesFiles(rulesOf(body: role, skills: skills))!,

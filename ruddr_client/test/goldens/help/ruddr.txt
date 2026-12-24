@@ -4,8 +4,8 @@ Usage: ruddr <group> <command> …, a line each below.
   agent start       Starts a member in a role with your task, or brings one in.
   agent found       Lists the sessions your project's Bring in shows.
   agent bring       Brings a session in as a chat of its own.
-  agent send        Sends a member, or another chat, the message you pipe in.
-  agent deny        Denies your member's Allow? with the reason you pipe in.
+  agent send        Sends a member, or another chat, the message you give.
+  agent deny        Denies your member's Allow? with the reason you give.
   agent forward     Puts your member's Allow? or stop in the owner's Needs you.
   agent ls          Lists your team, one line each.
   agent peek        A member's last lines, as its terminal shows them.
@@ -14,7 +14,7 @@ Usage: ruddr <group> <command> …, a line each below.
   agent fresh       Starts a member of yours fresh, in a new session.
   agent role        Gives a member of yours another role.
   agent pick        Has a member of yours run on another model or subscription.
-  agent compact     Compacts a member of yours, keeping the focus you pipe in.
+  agent compact     Compacts a member of yours, keeping the focus you give.
   worktree add      Makes a branch's worktree beside the repository.
   team check        Run it after you edit team.yaml or a role: each member's lane.
   team report       Gives each unit's rounds, findings and tokens.
@@ -26,7 +26,7 @@ Usage: ruddr <group> <command> …, a line each below.
   project rename    Renames a project, on the owner's ask.
   project colour    Recolours a project, on the owner's ask.
   project note      Writes a note on a project, on the owner's ask.
-  unit add          Adds a unit for your member from the brief you pipe in.
+  unit add          Adds a unit for your member from the brief you give.
   unit move         Moves a unit not started yet, or a land that waits, in its queue, a review to another reviewer, or a unit onto another base.
   unit drop         Drops a unit from its member's queue.
   unit hold         Holds units where they are.
@@ -41,7 +41,7 @@ Usage: ruddr <group> <command> …, a line each below.
   unit ask          Asks your coordinator about your unit.
   unit findings     Gives a unit's findings to its member.
   unit pass         Passes a unit you review: it's ready to land.
-  rows add          Writes a doc's rules as rows, from the table you pipe in.
+  rows add          Writes a doc's rules as rows, from the table you give.
   rows mark         Marks a row built, a gap or changed, with its evidence.
   rows ls           Lists a doc's rows, or each doc's count.
   wake land         Wakes you once a unit's land ends.

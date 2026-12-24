@@ -8,11 +8,11 @@ thread is a decision as any other, and comes in the chat.
 Usage:
   ruddr thread open --topic <topic> <<'MD'
       Starts a thread in your chat on <topic>, for a side topic that would
-      bury the chat, its first message the Markdown you pipe in: the chat
+      bury the chat, its first message the Markdown you give: the chat
       shows its line, the owner its message. Prints `t4 · <topic>`.
   ruddr thread reply <thread> <<'MD'
       Answers in your chat's thread <thread>, as t4, with the Markdown you
-      pipe in, outside the turn the owner's message there started: that
+      give, outside the turn the owner's message there started: that
       turn answers there itself. A tagged message that comes while you work
       on something else is the thread's: finish that work, then reply. A
       resolved thread opens again. Prints `t4 · replied`.

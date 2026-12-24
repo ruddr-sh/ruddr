@@ -138,7 +138,7 @@ void main() {
               failure,
               agentError(
                 AgentErrorKind.invalid,
-                'pipe in the message: agent send implementer <<\'MD\' … MD',
+                "give the message: agent send implementer <<'MD'",
               ),
             );
             expect(sends(world.core).length, before);

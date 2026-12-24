@@ -226,6 +226,7 @@ void main() {
             expect(recipe.env, {
               'RUDDR_AGENT': '1',
               'RUDDR_HOOKS': '/srv/ruddr/hooks',
+              'RUDDR_TEXT_WAY': 'file',
             });
           },
         );
@@ -346,9 +347,9 @@ void main() {
   );
 
   test(
-    'Given launch 41 (S572), '
+    'Given launch 42 (S609), '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 41\'s, so a change to them bumps the version.',
+    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 42\'s, so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
         kind: kind,
@@ -371,6 +372,7 @@ void main() {
         [
           LaunchRecipe.version,
           claude.env.keys.toList(),
+          codex.env.keys.toList(),
           [
             for (final arg in claude.argv.skip(3))
               if (arg.startsWith('-')) arg,
@@ -387,8 +389,9 @@ void main() {
           hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          41,
+          42,
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN'],
+          ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN', 'RUDDR_TEXT_WAY'],
           [
             '--settings',
             '--plugin-dir',
@@ -412,7 +415,7 @@ void main() {
           ],
           '10e2919248d927acaf978e75c3e2e6a58efb738e2c5c06221f6cf3679ea48f03',
           'e4346694bfd641dd3482bb50994d72bc6cc05acecef3c4374655813897c6c1d7',
-          '70d0eb9d1df58740f7d83636baa0815514c327743d99efaf01be5fb45f73cb0d',
+          '267d453f4f6a02b312f7c04bf466758c7834b995462457e14fbc48b689564137',
           'd4e074bd37cd0a2f9a6fcdb00d3accb33722fe02150bf93ed97d4c02cebc0ba5',
           'c2104d706b8dc698da8a830024c7d8faacbd8e74f1050d888e84bf646b577c2a',
         ],

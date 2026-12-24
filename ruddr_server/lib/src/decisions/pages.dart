@@ -1438,7 +1438,7 @@ final class PageService {
     final caller = await _decisions._callerOf(token);
     final text = DecisionService.trimmedMarkdown(markdown);
     if (text.isEmpty) {
-      throw DecisionService._invalid('a note needs its Markdown, piped in');
+      throw DecisionService._invalid('a note needs its Markdown');
     }
     final itself = on.trim() == reviewItselfPath;
     if (itself && at != null) {
@@ -1510,7 +1510,7 @@ final class PageService {
     final caller = await _decisions._callerOf(token);
     final text = DecisionService.trimmedMarkdown(markdown);
     if (text.isEmpty) {
-      throw DecisionService._invalid('$kind needs its Markdown, piped in');
+      throw DecisionService._invalid('$kind needs its Markdown');
     }
     final (topic, id) = _fullIdOf(note);
     return _decisions._write(() async {

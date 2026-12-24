@@ -6,6 +6,7 @@ import 'dart:math' show Random, max, min;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:ruddr_client/review_moves.dart';
+import 'package:ruddr_client/text_way.dart';
 import 'package:serverpod/serverpod.dart'
     show
         Column,
@@ -24,6 +25,7 @@ import 'package:serverpod_database/src/adapters/sqlite/value_encoder.dart'
     show SqliteValueEncoder;
 
 import '../agents/agent_machine.dart' as m;
+import '../agents/agent_programs.dart' show programOf;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_place.dart';
 import '../chats/compactions.dart';
@@ -2223,7 +2225,7 @@ final class Units implements OwedLines, TeamUnits {
   Future<String> answer(String token, String unit, String text) async {
     final caller = await _coordinator(token);
     if (text.trim().isEmpty) {
-      throw _invalid("pipe the answer in: unit answer $unit <<'MD'");
+      throw _invalid("give the answer: unit answer $unit <<'MD'");
     }
     return _locked(() async {
       final answered = _unitIn(caller.id!, unit);
@@ -2393,7 +2395,7 @@ final class Units implements OwedLines, TeamUnits {
     final TeamUnit waiting;
     switch (_aheadOf(teamId, name)) {
       case _InHand(:final unit):
-        return _nextOf(unit);
+        return _nextOf(unit, caller);
       case _NothingAhead():
         return _nothingFor(teamId, name);
       case _Waiting(:final unit):
@@ -2411,7 +2413,7 @@ final class Units implements OwedLines, TeamUnits {
     final handed =
         await _hand(caller.id!, waiting, line: false) ??
         _inHandOf(teamId, name);
-    if (handed != null) return _nextOf(handed);
+    if (handed != null) return _nextOf(handed, caller);
     return _units[waiting.id]?.status == UnitStatus.fixing
         ? 'nothing for you: ${waiting.name}\'s patch went back to '
               '${waiting.member}'
@@ -2626,7 +2628,7 @@ final class Units implements OwedLines, TeamUnits {
     final caller = await _member(token);
     if (text.trim().isEmpty) {
       throw _invalid(
-        "pipe the question in, its default first: unit ask "
+        "give the question, its default first: unit ask "
         "$unit <<'MD'",
       );
     }
@@ -2696,7 +2698,7 @@ final class Units implements OwedLines, TeamUnits {
   }) async {
     final caller = await team.callerOf(token);
     if (text.trim().isEmpty) {
-      throw _invalid("pipe the findings in: unit findings $unit <<'MD'");
+      throw _invalid("give the findings: unit findings $unit <<'MD'");
     }
     return _locked(() async {
       final passed = _passedOf(caller, unit);
@@ -3302,7 +3304,7 @@ final class Units implements OwedLines, TeamUnits {
     final teamId = caller.id!;
     if (message.trim().isEmpty) {
       throw _invalid(
-        "pipe the commit's message in: unit land ${names.join(' ')} <<'MD'",
+        "give the commit's message: unit land ${names.join(' ')} <<'MD'",
       );
     }
     // By pull request with [pr], or its place's `prs: true` (S425), a unit
@@ -3339,7 +3341,7 @@ final class Units implements OwedLines, TeamUnits {
     ];
     if (named.length > 1 && lines.length != named.length) {
       throw _invalid(
-        'pipe one message for each unit, a line each, in the order named: '
+        'give one message for each unit, a line each, in the order named: '
         "unit land ${names.join(' ')} <<'MD'",
       );
     }
@@ -3497,7 +3499,7 @@ final class Units implements OwedLines, TeamUnits {
     final caller = await _coordinator(token);
     final teamId = caller.id!;
     if (message.trim().isEmpty) {
-      throw _invalid("pipe the commit's message in: unit commit <<'MD'");
+      throw _invalid("give the commit's message: unit commit <<'MD'");
     }
     final place = await _placeOf(caller);
     final land = _landOf(place);
@@ -9309,7 +9311,7 @@ final class Units implements OwedLines, TeamUnits {
           '${_leavesWords(current.name, left)} now, so nothing was '
           '$what: add the unit that takes it, then give '
           '${current.name} back for a done that names it: ruddr unit '
-          "findings ${current.name} <<'MD'",
+          'findings ${current.name}',
         );
       }
     }
@@ -12560,8 +12562,10 @@ final class Units implements OwedLines, TeamUnits {
 
   // What's printed.
 
-  /// What `ruddr unit next` prints of [unit] for the member it's handed to.
-  Future<String> _nextOf(TeamUnit unit) async {
+  /// What `ruddr unit next` prints of [unit] for [caller], the member it's
+  /// handed to.
+  Future<String> _nextOf(TeamUnit unit, Chat caller) async {
+    final way = programOf(caller.agentKind)?.textWay ?? TextWay.piped;
     final teamId = unit.coordinatorChatId;
     final brief = await files.readBrief(teamId, unit.name);
     final steps = await withSession(
@@ -12631,12 +12635,15 @@ final class Units implements OwedLines, TeamUnits {
       '',
       brief?.trimRight() ?? '(its brief is gone)',
       '',
-      if (review)
-        "then: ruddr unit findings ${unit.name} <<'MD', or ruddr unit pass "
-            "${unit.name} <<'MD', its nits and flags if any"
-      else
-        "then: ruddr unit done ${unit.name} --patch <file> <<'MD', its note "
-            "and flags; a question: ruddr unit ask ${unit.name} <<'MD'",
+      // Its texts given as the agent it's handed to gives one (S609).
+      way.read(
+        review
+            ? "then: ruddr unit findings ${unit.name} <<'MD', or ruddr unit "
+                  "pass ${unit.name} <<'MD', its nits and flags if any"
+            : "then: ruddr unit done ${unit.name} --patch <file> <<'MD', its "
+                  'note and flags; a question: ruddr unit ask ${unit.name} '
+                  "<<'MD'",
+      ),
     ].join('\n');
   }
 

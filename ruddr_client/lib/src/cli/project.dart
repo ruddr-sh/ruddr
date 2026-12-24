@@ -7,20 +7,20 @@ final class ProjectCommand extends RuddrFamily {
   ProjectCommand(super.context) {
     action(
       'new',
-      const ArgumentShape(positional: ['folder']),
+      const ArgumentShape(positional: ['folder'], text: true),
       (client, token, args) async => client.projects.makeByAgent(
         token,
         args[0],
-        await context.pipedIfAny(),
+        await context.textIfAnyOf(args),
       ),
     );
     action(
       'rename',
-      const ArgumentShape(positional: ['project']),
+      const ArgumentShape(positional: ['project'], text: true),
       (client, token, args) async => client.projects.renameByAgent(
         token,
         args[0],
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
     action(
@@ -31,11 +31,11 @@ final class ProjectCommand extends RuddrFamily {
     );
     action(
       'note',
-      const ArgumentShape(positional: ['project']),
+      const ArgumentShape(positional: ['project'], text: true),
       (client, token, args) async => client.projects.noteByAgent(
         token,
         args[0],
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
   }

@@ -750,7 +750,7 @@ void main() {
                 refusal,
                 agentError(
                   AgentErrorKind.invalid,
-                  'reply needs its Markdown, piped in',
+                  'reply needs its Markdown',
                 ),
               );
             },

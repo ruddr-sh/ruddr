@@ -10,12 +10,12 @@ each question comes once, as `<id> question q1 · “…”`, a line of a
 chat.
 Usage:
   ruddr state set now <<'MD'
-      Sets your chat's headline, the first line you pipe in, as where
+      Sets your chat's headline, the first line you give, as where
       things stand changes, never each turn.
   ruddr state set <id> [--title <title>] <<'MD'
       For an agent working alone, with no team: adds a line to your chat's
-      block <id>, lowercase letters, digits and -: the first line you pipe
-      in is its new line, the rest its detail. A block's first write names
+      block <id>, lowercase letters, digits and -: the first line you give
+      is its new line, the rest its detail. A block's first write names
       its title, and a later --title renames it. Prints `<id> · v<n>`. Its
       blocks show as fixes: keep your work with `state item`, `next` and
       `done` instead.
@@ -25,7 +25,7 @@ Usage:
       until it goes. Prints `<id> · dropped`.
   ruddr state item <id> [--feature '<title>' | --fix '<title>'] [--waits <decision>] <<'MD'
       For an agent working alone, with no team: adds a line to your item
-      <id>, in progress, the first line you pipe in, the rest its detail. A
+      <id>, in progress, the first line you give, the rest its detail. A
       new item names its kind and title; a later line leaves them out.
       --waits names the decision it waits on, as sync/p3. Prints
       `<id> · v<n>`.
@@ -46,6 +46,6 @@ Usage:
       detail.
   ruddr state reply <id> <question> <<'MD'
       Answers the owner's question <question>, as q1, on block <id> with
-      the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
+      the Markdown you give, under the block. Prints `<id> · q<n>`. Each
       question is typed into your chat once, as `<id> question q1 · “…”`,
       a line of a `<ruddr-watch>` message.
