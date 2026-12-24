@@ -721,6 +721,11 @@ String startedNameOf(String title) => titleWordsOf(title);
 String titleWordsOf(String title) =>
     titleRunsOf(title).map((run) => run.words).join();
 
+/// What a Find looks in for an issue's or a pull request's [title]: its
+/// words as they're drawn ([titleWordsOf]), so that words typed across its
+/// code find it, and as it was typed, so that a backtick does too.
+List<String> titleTextsOf(String title) => [titleWordsOf(title), title];
+
 /// The runs of [text]'s line, or of its lines, as a message's line draws
 /// them (A69): their bold, italic, struck and code words so marked, a link
 /// as its words and an image as its own, and never a mark as written.

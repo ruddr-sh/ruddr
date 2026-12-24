@@ -39,7 +39,8 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
-import 'package:ruddr_client/message_words.dart' show startedNameOf;
+import 'package:ruddr_client/message_words.dart'
+    show startedNameOf, titleTextsOf;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -81,6 +82,7 @@ import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/unposted.dart';
 import '../model/work.dart';
 import 'backend.dart';
 import 'reach.dart';
@@ -135,6 +137,7 @@ class FakeBackend implements Backend {
     Map<ProjectId, List<ProjectIssue>> projectIssues = const {},
     Map<String, List<ProjectIssue>> repositoryIssues = const {},
     Map<ProjectId, IssueLooks> issueLooks = const {},
+    Map<ProjectId, List<Unposted>> unposted = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
@@ -224,6 +227,10 @@ class FakeBackend implements Backend {
            key: List.unmodifiable(value),
        },
        _issueLooks = {...issueLooks},
+       _unposted = {
+         for (final MapEntry(:key, :value) in unposted.entries)
+           key: {for (final row in value) row.key: row},
+       },
        _reviewFiles = {...reviewFiles},
        _reviewTokens = {...reviewTokens},
        _reviewDefinitions = {...reviewDefinitions},
@@ -6955,6 +6962,7 @@ class FakeBackend implements Backend {
   void tellPage(PageId id, AgentPageView view) {
     _pageViews[id] = view;
     _pageViewChanges.add((id, view));
+    _reviewWaits(id);
   }
 
   /// Publishes [view], page [id]'s next version, as the server does: its
@@ -9241,7 +9249,9 @@ class FakeBackend implements Backend {
     if ('${row.number}' == number) {
       return IssueFound(row.number, IssueFoundIn.number);
     }
-    if (holds(row.title)) return IssueFound(row.number, IssueFoundIn.title);
+    if (titleTextsOf(row.title).any(holds)) {
+      return IssueFound(row.number, IssueFoundIn.title);
+    }
     if (holds(row.author)) return IssueFound(row.number, IssueFoundIn.author);
     if (row.labels.any(holds)) {
       return IssueFound(row.number, IssueFoundIn.label);
@@ -9564,6 +9574,7 @@ class FakeBackend implements Backend {
     _issues[key] = issue;
     _issuesHeld.remove(key);
     _issueChanges.add(key);
+    _replyWaits(project, issue);
   }
 
   /// What the next replies kept wait for before the server answers, one
@@ -9604,6 +9615,217 @@ class FakeBackend implements Backend {
       number,
     ).replied(IssueReply(words: words, at: _clock.now(), byChat: by)),
   );
+
+  /// What waits for Post in each project (S709), by its row's key: what
+  /// [unposted] and [tellUnposted] gave, then as each reply and each
+  /// review's draft moves here, on any device.
+  final Map<ProjectId, Map<String, Unposted>> _unposted;
+  final _unpostedChanges = StreamController<ProjectId>.broadcast();
+
+  /// Each row deleted, by its key, and what brings each back, by what its
+  /// drop returned.
+  final unpostedDropped = <String>[];
+  final _unpostedBack = <String, void Function()>{};
+
+  /// What the next Delete, or its Undo, of what isn't posted is refused
+  /// with, while it's set.
+  String? unpostedRefusal;
+
+  @override
+  Stream<List<Unposted>> watchUnposted(ProjectId project) =>
+      Stream.multi((listener) {
+        List<Unposted> now() =>
+            List.unmodifiable(_unposted[project]?.values ?? const []);
+        listener.add(now());
+        final changes = _unpostedChanges.stream
+            .where((changed) => changed == project)
+            .listen((_) => listener.add(now()));
+        listener.onCancel = changes.cancel;
+      });
+
+  /// Tells each watch of what waits in [project] its [rows] as they are
+  /// now, as the server tells each written, posted or dropped, here or on
+  /// another device.
+  void tellUnposted(ProjectId project, List<Unposted> rows) {
+    _unposted[project] = {for (final row in rows) row.key: row};
+    _unpostedChanges.add(project);
+  }
+
+  /// [row] waits in [project] now, or, gone, [key] no longer does.
+  void _waits(ProjectId project, String key, Unposted? row) {
+    final rows = _unposted.putIfAbsent(project, () => {});
+    if (row == null) {
+      if (rows.remove(key) == null) return;
+    } else {
+      rows[key] = row;
+    }
+    _unpostedChanges.add(project);
+  }
+
+  /// When the words each issue's box holds were typed there.
+  final _issueTypedAt = <(ProjectId, int), DateTime>{};
+
+  /// [issue]'s reply waits in [project] while it stands, on its card or on
+  /// its box's Reply side, whichever was written last (S709).
+  void _replyWaits(ProjectId project, IssueGlance issue) {
+    final key = 'reply/${project.value}/${issue.number}';
+    final reply = issue.reply;
+    final typed = (issue.draftNote ?? false) ? '' : issue.draft?.text.trim();
+    final at = _issueTypedAt[(project, issue.number)] ?? _clock.now();
+    final inBox =
+        (typed ?? '').isNotEmpty && (reply == null || at.isAfter(reply.at));
+    _waits(
+      project,
+      key,
+      reply == null && !inBox
+          ? null
+          : Unposted(
+              key: key,
+              kind: UnpostedKind.reply,
+              repository: _gitHubOf(project) ?? '',
+              number: issue.number,
+              title: issue.title,
+              author: issue.post.login,
+              avatarUrl: issue.post.avatarUrl,
+              byYou: issue.post.login == issue.login,
+              state: issue.open ? UnpostedState.open : UnpostedState.closed,
+              words: inBox ? typed! : reply!.words,
+              writtenAt: inBox ? at : reply!.at,
+              byChat: (typed ?? '').isEmpty ? reply!.byChat : null,
+              inBox: inBox,
+            ),
+    );
+  }
+
+  /// PR review [page]'s drafts wait in its project while any stands
+  /// (S709), what its row says of its pull request kept.
+  void _reviewWaits(PageId page) {
+    final opened = _pullOpens.entries
+        .where((each) => each.value.id == page)
+        .firstOrNull;
+    if (opened == null) return;
+    final (project, number) = opened.key;
+    final thread = _pageViews[page]?.thread ?? const <PageEntry>[];
+    final drafts = reviewDraftsOf(thread).values.toList();
+    final rows = _unposted[project]?.values ?? const <Unposted>[];
+    final was = rows
+        .where(
+          (row) =>
+              row.kind == UnpostedKind.review &&
+              (row.page == page || row.number == number),
+        )
+        .firstOrNull;
+    final key = was?.key ?? 'review/${project.value}/$number';
+    if (drafts.isEmpty) {
+      if (was?.page == null) return;
+      return _waits(project, key, was!.begun ? was.begunAlone : null);
+    }
+    final kinds = {
+      for (final entry in thread) ?entry.id: reviewDraftKindOf(entry),
+    };
+    int of(ReviewDraftKind kind) =>
+        drafts.where((draft) => kinds[draft.note] == kind).length;
+    final newest = drafts.reduce((a, b) => b.at.isBefore(a.at) ? a : b);
+    final pull = _pullRequests[project]
+        ?.where((row) => row.number == number)
+        .firstOrNull;
+    _waits(
+      project,
+      key,
+      Unposted(
+        key: key,
+        kind: UnpostedKind.review,
+        repository: was?.repository ?? _gitHubOf(project) ?? '',
+        number: number,
+        title: pull?.title ?? was?.title ?? '',
+        author: pull?.author ?? was?.author ?? '',
+        avatarUrl: pull?.avatarUrl ?? was?.avatarUrl ?? '',
+        byYou: pull?.byYou ?? was?.byYou ?? false,
+        state: was?.state ?? UnpostedState.open,
+        posts: was?.posts ?? true,
+        page: page,
+        comments: of(ReviewDraftKind.line),
+        replies: of(ReviewDraftKind.reply),
+        summary: of(ReviewDraftKind.summary) > 0,
+        begun: was?.begun ?? false,
+        begunComments: was?.begunComments,
+        words: newest.words ?? '',
+        writtenAt: newest.at,
+        byChat: drafts.any((draft) => draft.byYou)
+            ? null
+            : drafts.map((draft) => draft.byChat).toSet().singleOrNull,
+      ),
+    );
+  }
+
+  /// Takes away what's kept here under [key] as the server does (S709): a
+  /// reply, or each draft of a review, one begun on GitHub staying.
+  @override
+  Future<String> dropUnposted(String key) async {
+    if (unpostedRefusal case final refusal?) throw Refused(refusal);
+    final (project, row) =
+        [
+          for (final MapEntry(key: project, value: rows) in _unposted.entries)
+            if (rows[key] case final row?) (project, row),
+        ].firstOrNull ??
+        (throw const Refused('nothing waits there'));
+    unpostedDropped.add(key);
+    final dropped = 'dropped ${unpostedDropped.length}';
+    if (row.page case final page? when _pageViews.containsKey(page)) {
+      final view = _pageViews[page]!;
+      var after = view;
+      for (final note in reviewDraftsOf(view.thread).keys) {
+        after = after.gained(
+          PageEntry(kind: PageEntryKind.discard, at: _clock.now(), note: note),
+        );
+      }
+      _unpostedBack[dropped] = () {
+        tellPage(page, view);
+        _waits(project, key, row);
+      };
+      tellPage(page, after);
+    } else if (_issues[(project, row.number)] case final issue?
+        when row.kind == UnpostedKind.reply &&
+            (issue.reply != null || row.inBox)) {
+      final box = (issue.draftNote ?? false) ? null : issue.draft;
+      _unpostedBack[dropped] = () {
+        tellIssue(project, _issueOf(project, row.number).replied(issue.reply));
+        if (box != null) _draftIssue(project, row.number, box.text);
+      };
+      tellIssue(project, issue.replied(null));
+      if (box != null) _draftIssue(project, row.number, '');
+    } else {
+      _unpostedBack[dropped] = () => _waits(project, key, row);
+    }
+    _waits(project, key, row.begun ? row.begunAlone : null);
+    return dropped;
+  }
+
+  @override
+  Future<void> restoreUnposted(String dropped) async {
+    if (unpostedRefusal case final refusal?) throw Refused(refusal);
+    _unpostedBack.remove(dropped)?.call();
+  }
+
+  /// Each issue's box kept as its reply, in order: its project and its
+  /// number.
+  final issueBoxesKept = <(ProjectId, int)>[];
+
+  /// Keeps the words on the box's Reply side as the issue's reply, and
+  /// empties the box; with none there, a reply that waits stays, and it's
+  /// refused with neither, as the server does (S709).
+  @override
+  Future<void> keepIssueBox(ProjectId project, int number) async {
+    issueBoxesKept.add((project, number));
+    final issue = _issueOf(project, number);
+    final typed = (issue.draftNote ?? false) ? '' : issue.draft?.text ?? '';
+    if (typed.trim().isEmpty) {
+      if (issue.reply != null) return;
+      throw const Refused('nothing waits in its box');
+    }
+    await replyToIssue(project, number, typed);
+    _draftIssue(project, number, '');
+  }
 
   /// Each place sent for an issue, in order: its project, its number and
   /// the id of the post or comment seen last.
@@ -9830,6 +10052,7 @@ class FakeBackend implements Backend {
       text: text,
       version: (issue.draft?.version ?? 0) + 1,
     );
+    _issueTypedAt[(project, number)] = _clock.now();
     tellIssue(project, issue.drafted(draft, note: note));
     return draft;
   }
@@ -11083,6 +11306,13 @@ class FakeBackend implements Backend {
     if (reviewPostRefusals[page] case [final failure, ...] && final failures) {
       failures.removeAt(0);
       throw failure is String ? Refused(failure) : failure;
+    }
+    for (final MapEntry(key: project, value: rows) in _unposted.entries) {
+      if (rows.values.where((row) => row.page == page).firstOrNull
+          case final row?) {
+        // What went no longer waits (S709).
+        _waits(project, row.key, null);
+      }
     }
     return ReviewPosted(
       url: sheet == null

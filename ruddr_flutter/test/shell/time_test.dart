@@ -593,4 +593,28 @@ void main() {
 
     expect(label, '18 October 10:00');
   });
+
+  test('Given a reply written at 23:50, '
+      'when its row says when at 23:55 that night, '
+      'then it says today.', () {
+    expect(
+      writtenLabel(
+        DateTime(2026, 12, 20, 23, 50),
+        DateTime(2026, 12, 20, 23, 55),
+      ),
+      'today',
+    );
+  });
+
+  test('Given a reply written at 23:50, '
+      'when its row says when ten minutes past the midnight after, '
+      'then it says 1 d.', () {
+    expect(
+      writtenLabel(
+        DateTime(2026, 12, 20, 23, 50),
+        DateTime(2026, 12, 21, 0, 10),
+      ),
+      '1 d',
+    );
+  });
 }

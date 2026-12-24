@@ -42,6 +42,7 @@ import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/unposted.dart';
 import '../model/work.dart';
 
 import 'acts.dart';
@@ -1301,6 +1302,30 @@ abstract interface class Backend {
     String text, {
     bool note = false,
   });
+
+  // ---- What you haven't posted on GitHub (A398; S709; github.md, *Drafts
+  // has a list*; design page 122): one row for each pull request and each
+  // issue of a project that holds something waiting for Post.
+
+  /// What waits for Post in project [project], of whichever repository it
+  /// was written for, in no order: a review's drafts and a reply kept here,
+  /// and a review begun on GitHub, as the PRs' lanes know it; then again as
+  /// one is written, posted, dropped or brought back, on any device.
+  Stream<List<Unposted>> watchUnposted(ProjectId project);
+
+  /// Delete: takes away all that's kept here under [key], a row's of
+  /// [watchUnposted], a review begun on GitHub staying as it is. Returns
+  /// what [restoreUnposted] brings back.
+  Future<String> dropUnposted(String key);
+
+  /// Undo of [dropUnposted], which returned [dropped]: each thing it took
+  /// is back as it stood, but where something newer was written since.
+  Future<void> restoreUnposted(String dropped);
+
+  /// Keeps what project [project]'s issue [number]'s box holds as your
+  /// reply, in place of one that stands, and empties the box, as the box's
+  /// own Post reply does (S709), for Post's sheet to send it.
+  Future<void> keepIssueBox(ProjectId project, int number);
 
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.

@@ -38,6 +38,7 @@ import '../model/shortcuts.dart';
 import '../model/star.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/unposted.dart';
 import '../model/work.dart';
 
 import 'backend.dart' show Refused;
@@ -1990,6 +1991,52 @@ ReviewBox _reviewBoxOf(wire.ReviewBox? box) => switch (box) {
   wire.ReviewBox.comment => ReviewBox.comment,
   _ => ReviewBox.note,
 };
+
+/// What you haven't posted on one PR or one issue, as its project's Unposted
+/// lists it (S709); null for a kind the app doesn't know. One whose state
+/// nothing has read since stands as an open one does, with nothing said of it.
+Unposted? unpostedOf(wire.UnpostedRow row) {
+  final kind = switch (row.kind) {
+    wire.UnpostedKind.review => UnpostedKind.review,
+    wire.UnpostedKind.reply => UnpostedKind.reply,
+    wire.UnpostedKind.unknown => null,
+  };
+  if (kind == null) return null;
+  return Unposted(
+    key: row.key,
+    kind: kind,
+    repository: row.repository,
+    number: row.number,
+    title: row.title,
+    author: row.author,
+    avatarUrl: row.avatarUrl,
+    byYou: row.byYou,
+    state: switch (row.state) {
+      wire.UnpostedState.merged => UnpostedState.merged,
+      wire.UnpostedState.closed => UnpostedState.closed,
+      wire.UnpostedState.open ||
+      wire.UnpostedState.unknown => UnpostedState.open,
+    },
+    posts: row.posts,
+    page: switch (row.pageId) {
+      final page? => PageId(page),
+      null => null,
+    },
+    comments: row.comments,
+    replies: row.replies,
+    summary: row.summary,
+    begun: row.begun,
+    begunComments: row.begunComments,
+    words: row.words,
+    writtenAt: row.writtenAt,
+    byChat: switch (row.byChatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
+    by: row.by,
+    inBox: row.inBox,
+  );
+}
 
 /// [row] of a project's work as its Code lists it (S130): null for a kind
 /// the app doesn't know yet; one of a group it doesn't know stands to
