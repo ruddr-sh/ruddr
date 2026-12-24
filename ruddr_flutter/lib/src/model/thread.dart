@@ -1347,6 +1347,12 @@ class HistoryExpiry {
 
   /// That day, or null when Claude deletes none of it, as for a Codex chat.
   final DateTime? at;
+
+  @override
+  bool operator ==(Object other) => other is HistoryExpiry && other.at == at;
+
+  @override
+  int get hashCode => at.hashCode;
 }
 
 /// A page of a chat's thread (SPEC §9.2).

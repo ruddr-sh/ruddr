@@ -56,7 +56,16 @@ abstract interface class Backend {
   /// connection. A chat's views draw from its model, and opening it reads
   /// nothing. [view], this device's largest view of a chat, is what each
   /// model's history above its turn fills (A170).
-  Stream<ChatModelChange> watchModels({LargestChatView? view});
+  ///
+  /// [holds] is asked, each time the stream opens, for the marks of the
+  /// chats the window holds, each as it was last told ([ChatMarked]), none
+  /// as it first opens: the server compares each, and tells what stands as
+  /// held in place of telling it again ([ChatModelHeld]; A460). With none
+  /// given, no chat is marked, and each comes whole.
+  Stream<ChatModelChange> watchModels({
+    LargestChatView? view,
+    Map<ChatId, String> Function()? holds,
+  });
 
   /// [chat]'s model whole as it stands (S154, `chat.model`), in the
   /// stream's shapes: read only as an archived chat opens, which the

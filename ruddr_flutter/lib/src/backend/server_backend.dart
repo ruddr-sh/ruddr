@@ -589,15 +589,21 @@ final class ServerBackend implements Backend {
       pageOf(await _api.page(chat.value, before: before));
 
   /// After a drop, the stream opens again with the list and every model
-  /// whole, which take the place of those held (S154). A kind the server
+  /// whole, which take the place of those held (S154), but what the server
+  /// says stands as held, by the marks [holds] gives (A460); a server from
+  /// before S643 takes none, and tells every model whole. A kind the server
   /// adds later changes nothing. As it lists again, the server is told
   /// again the chat that shows ([seeChat]; S520), which a restarted server
   /// reads first.
   @override
-  Stream<ChatModelChange> watchModels({LargestChatView? view}) {
+  Stream<ChatModelChange> watchModels({
+    LargestChatView? view,
+    Map<ChatId, String> Function()? holds,
+  }) {
     // Each chat's state as it last stood, which its changes fold into, and
     // what each chat's results answered their calls with, which a team
-    // line the stream brings after them reads.
+    // line the stream brings after them reads: kept through a drop, for a
+    // chat the server says stands (A460).
     final states = <int, StateView>{};
     final answers = <int, Map<String, CliAnswer>>{};
     var opened = 0;
@@ -607,12 +613,36 @@ final class ServerBackend implements Backend {
           // It takes each record as its card reads it, and what moves of it
           // (S527; chat-open/p2 A): a record's own read brings the rest as
           // it opens.
-          .watchModels(view == null ? null : wireChatViewOf(view), cards: true)
+          .watchModels(
+            view == null ? null : wireChatViewOf(view),
+            cards: true,
+            holds: switch (holds?.call()) {
+              final marks? => [
+                for (final MapEntry(key: chat, value: mark) in marks.entries)
+                  wire.HeldChat(chatId: chat.value, mark: mark),
+              ],
+              null => null,
+            },
+          )
           .expand((event) {
             if (again && event.kind == wire.ChatModelEventKind.listed) {
               _tellShows();
             }
-            return _modelChangesOf(event, states: states, answers: answers);
+            final changes = _modelChangesOf(
+              event,
+              states: states,
+              answers: answers,
+            );
+            return switch ((event.chatId, event.mark)) {
+              (final chat?, final mark?) => [
+                ChatMarked(
+                  ChatId(chat),
+                  mark.isEmpty ? null : mark,
+                  changes: changes,
+                ),
+              ],
+              _ => changes,
+            };
           });
     }, dropped: () => const ChatModelsDropped());
   }
@@ -643,31 +673,59 @@ final class ServerBackend implements Backend {
     final chat = event.chatId;
     switch (event.kind) {
       case wire.ChatModelEventKind.listed:
-        states.clear();
-        answers.clear();
+        final listed = event.chatIds ?? const <int>[];
+        states.removeWhere((chat, _) => !listed.contains(chat));
+        answers.removeWhere((chat, _) => !listed.contains(chat));
         return [
-          ChatsListed(
-            List.unmodifiable([
-              for (final id in event.chatIds ?? const <int>[]) ChatId(id),
-            ]),
-          ),
+          ChatsListed(List.unmodifiable([for (final id in listed) ChatId(id)])),
         ];
       case wire.ChatModelEventKind.model:
         final model = event.model;
         if (model == null) return const <ChatModelChange>[];
         final mapped = chatModelOf(model);
+        final asHeld = modelPartsOf(event.asHeld);
         // Its screen, unless it's on its way (S511): the one held stands
         // until its own change comes.
         if (!mapped.follows.contains(ModelPart.screen)) {
           _screen(model.chatId, model.screenText);
         }
-        if (mapped.state case final state?) states[model.chatId] = state;
+        // Its state, unless it's the one held or on its way: the one held is
+        // what later changes fold into, until a snapshot takes its place.
+        if (mapped.state case final state?
+            when !asHeld.contains(ModelPart.state) &&
+                !mapped.follows.contains(ModelPart.state)) {
+          states[model.chatId] = state;
+        }
         answers[model.chatId] = {...mapped.turn.answers};
         return [
-          ChatModelWhole(mapped),
+          ChatModelWhole(mapped, asHeld: asHeld),
           // What its turn holds of its threads (S94), which the chat leaves
           // out, goes to them.
           ?_threadsInTurn(model.chatId, model.turn, answers),
+        ];
+      // One that stands as the window holds it (A460), in its model's
+      // place: what always comes of it, as it stands now.
+      case wire.ChatModelEventKind.held when chat != null:
+        final follows = modelPartsOf(event.follows);
+        if (!follows.contains(ModelPart.screen)) {
+          _screen(chat, event.screenText);
+        }
+        return [
+          ChatModelHeld(
+            ChatId(chat),
+            draft: switch (event.draft) {
+              final draft? => draftOf(draft),
+              null => null,
+            },
+            answered: answeredThreadsOf(event.answeredThreads),
+            goal: chatGoalOf(event.goal),
+            loop: chatLoopOf(event.loop),
+            expiry: follows.contains(ModelPart.historyExpiry)
+                ? null
+                : HistoryExpiry(event.historyExpiresAt),
+            caughtUp: event.caughtUp ?? true,
+            follows: follows,
+          ),
         ];
       case wire.ChatModelEventKind.gone when chat != null:
         states.remove(chat);

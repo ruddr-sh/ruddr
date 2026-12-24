@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_model.dart';
 import '../model/decision.dart';
 import '../model/pairing.dart';
 import '../shell.dart' show Shell;
@@ -230,17 +231,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// The model of each kept chat as its screen left it, by what the chat is
   /// known by.
-  final _models = <Object?, (ChatId, Object?)>{};
+  final _models = <Object?, (ChatId, ChatModel?)>{};
 
-  /// Whether the chat known by [known] has a model other than the one its
-  /// screen left.
-  bool _moved(Object? known) => switch (_models[known]) {
-    (final chat, final model) => !identical(
-      model,
-      ref.read(chatModelsProvider)[chat],
-    ),
-    null => true,
-  };
+  /// Whether the chat known by [known] has a model that draws other than
+  /// the one its screen left ([ChatModel.drawsAs]).
+  bool _moved(Object? known) {
+    final left = _models[known];
+    if (left == null) return true;
+    final (chat, was) = left;
+    final now = ref.read(chatModelsProvider)[chat];
+    return was == null || now == null
+        ? !identical(was, now)
+        : !now.drawsAs(was);
+  }
 
   /// How many times each chat's screen was drawn anew, which its page's key
   /// carries, so that one drawn anew is a page of its own.

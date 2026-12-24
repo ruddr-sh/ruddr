@@ -89,11 +89,13 @@ class ModelsCutShort extends Unwritten {
   ModelsCutShort({super.chats, super.threads});
 
   @override
-  Stream<ChatModelChange> watchModels({LargestChatView? view}) =>
-      Stream.fromIterable([
-        ChatsListed([ChatState.search.id]),
-        const ChatModelsDropped(),
-      ]);
+  Stream<ChatModelChange> watchModels({
+    LargestChatView? view,
+    Map<ChatId, String> Function()? holds,
+  }) => Stream.fromIterable([
+    ChatsListed([ChatState.search.id]),
+    const ChatModelsDropped(),
+  ]);
 }
 
 /// An answer lost on its way back, as to a server's restart: no refusal,

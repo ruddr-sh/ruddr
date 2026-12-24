@@ -72,6 +72,34 @@ class ChatGoal {
 
   /// What its strip offers, in order, as its agent takes them now.
   final List<GoalAction> actions;
+
+  /// Told again as it stands, as when a chat comes back held (A460), it
+  /// draws nothing again.
+  @override
+  bool operator ==(Object other) =>
+      other is ChatGoal &&
+      other.objective == objective &&
+      other.state == state &&
+      other.since == since &&
+      other.checks == checks &&
+      other.reason == reason &&
+      other.pausedBy == pausedBy &&
+      other.workedMs == workedMs &&
+      other.tokens == tokens &&
+      listEquals(other.actions, actions);
+
+  @override
+  int get hashCode => Object.hash(
+    objective,
+    state,
+    since,
+    checks,
+    reason,
+    pausedBy,
+    workedMs,
+    tokens,
+    Object.hashAll(actions),
+  );
 }
 
 /// A chat's loop as it stands (S531; goals.md, *It stands on the box's
@@ -106,6 +134,21 @@ class ChatLoop {
 
   /// Its agent's id of it, where it has one.
   final String? taskId;
+
+  /// As [ChatGoal]'s.
+  @override
+  bool operator ==(Object other) =>
+      other is ChatLoop &&
+      other.prompt == prompt &&
+      other.since == since &&
+      other.everySeconds == everySeconds &&
+      other.schedule == schedule &&
+      other.nextAt == nextAt &&
+      other.taskId == taskId;
+
+  @override
+  int get hashCode =>
+      Object.hash(prompt, since, everySeconds, schedule, nextAt, taskId);
 }
 
 /// What step of a goal's or a loop's a line of the thread tells (S531;

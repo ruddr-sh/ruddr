@@ -32,7 +32,13 @@ import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart'
-    show SynchronousFuture, ValueNotifier, immutable, listEquals, protected;
+    show
+        SynchronousFuture,
+        ValueNotifier,
+        immutable,
+        listEquals,
+        protected,
+        setEquals;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -1259,17 +1265,76 @@ class FakeBackend implements Backend {
   void tellModels(ChatModelChange change) => _toldModels.add(change);
 
   /// Drops every stream of the chats' models, which opens again at once
-  /// with the list and every model whole, as after a lost connection.
+  /// with the list and every model whole, as after a lost connection, but
+  /// the chats that stand as the window holds them (A460; [forgetMarks]).
   Future<void> dropModels() async {
     for (final drop in [..._modelStreams]) {
       drop();
     }
   }
 
+  /// What each mark the models' streams gave says the window holds of its
+  /// chat (A460): its model as it was told, for the next opening to compare,
+  /// as the server compares its digest of it.
+  final _marked = <String, ChatModel>{};
+  var _marksGiven = 0;
+
+  /// Forgets every mark given, as a server started anew knows none: the
+  /// next opening tells every model whole.
+  void forgetMarks() => _marked.clear();
+
+  /// Whether [now]'s turn, its decisions and its pages are [was]'s, as the
+  /// server's mark says of the three together.
+  static bool _sameTurn(ChatModel was, ChatModel now) =>
+      listEquals(was.turn.items, now.turn.items) &&
+      was.turn.before == now.turn.before &&
+      was.fillKey == now.fillKey &&
+      setEquals({...was.decisions.keys}, {...now.decisions.keys}) &&
+      setEquals({...was.pages.keys}, {...now.pages.keys}) &&
+      now.decisions.entries.every(
+        (held) =>
+            FakeCards.decisionMoved(was.decisions[held.key]!, held.value) ==
+            (card: null, move: null),
+      ) &&
+      now.pages.entries.every(
+        (held) =>
+            FakeCards.pageMoved(was.pages[held.key]!, held.value) ==
+            (card: null, move: null),
+      );
+
+  /// The parts of [now] beside its turn that stand as [was] had them.
+  static Set<ModelPart> _sameParts(ChatModel was, ChatModel now) => {
+    if (was.map == now.map) ModelPart.map,
+    if (was.state == now.state) ModelPart.state,
+    if (listEquals(was.threads, now.threads)) ModelPart.threads,
+  };
+
+  /// The chat [change] changes what a mark covers of; null for none, as for
+  /// what always comes, whatever the window holds (S643).
+  static ChatId? _unmarkedBy(ChatModelChange change) => switch (change) {
+    ChatThreadChanged(:final chat, :final change) =>
+      change.items.isNotEmpty ||
+              change.gone.isNotEmpty ||
+              change.threaded.isNotEmpty ||
+              change.map != null
+          ? chat
+          : null,
+    ChatModelWhole(:final model) => model.chat,
+    ChatTurnMoved(:final chat) ||
+    ChatDecisionChanged(:final chat) ||
+    ChatDecisionMoved(:final chat) ||
+    ChatPageChanged(:final chat) ||
+    ChatPageMoved(:final chat) ||
+    ChatStateChanged(:final chat) ||
+    ChatThreadsChanged(:final chat) => chat,
+    _ => null,
+  };
+
   @override
-  Stream<ChatModelChange> watchModels({LargestChatView? view}) => Stream.multi((
-    listener,
-  ) {
+  Stream<ChatModelChange> watchModels({
+    LargestChatView? view,
+    Map<ChatId, String> Function()? holds,
+  }) => Stream.multi((listener) {
     modelWatches++;
     viewsTold.add(view);
     _followAnswered();
@@ -1277,6 +1342,86 @@ class FakeBackend implements Backend {
     // The decisions and pages each chat's model was told as they stood.
     final told =
         <ChatId, (Map<DecisionId, ChatDecision>, Map<PageId, ChatPageState>)>{};
+    // Each chat's mark as this stream last gave it, and those the window
+    // named as it opened, each until its chat is answered for (A460).
+    final marks = <ChatId, String>{};
+    final named = <ChatId, String>{};
+
+    // Tells [change], and, once it changes what the window holds of its
+    // chat as it was marked, that it's marked no more.
+    void tell(ChatModelChange change) {
+      listener.add(change);
+      if (_unmarkedBy(change) case final chat?
+          when marks.remove(chat) != null) {
+        listener.add(ChatMarked(chat, null));
+      }
+    }
+
+    // Tells [chat]'s model whole, or what isn't as the window holds it, by
+    // the mark it named; then marks it, once nothing of it follows.
+    void tellModel(ChatId chat) {
+      final held = _marked[named.remove(chat)];
+      final model = _toldOf(modelOf(chat));
+      told[chat] = (model.decisions, model.pages);
+      final same = held == null || model.follows.isNotEmpty
+          ? const <ModelPart>{}
+          : _sameParts(held, model);
+      if (held != null && model.follows.isEmpty && _sameTurn(held, model)) {
+        tell(
+          ChatModelHeld(
+            chat,
+            draft: model.draft,
+            answered: model.answered,
+            goal: model.goal,
+            loop: model.loop,
+            expiry: model.expiry,
+            caughtUp: model.caughtUp,
+            follows: const {
+              ModelPart.map,
+              ModelPart.state,
+              ModelPart.threads,
+            }.difference(same),
+          ),
+        );
+        if (!same.contains(ModelPart.map)) {
+          tell(
+            ChatThreadChanged(
+              chat,
+              ThreadChange(
+                map: ChatMapChange(first: 0, map: model.map ?? const ChatMap()),
+              ),
+            ),
+          );
+        }
+        if (!same.contains(ModelPart.state)) {
+          tell(ChatStateChanged(chat, model.state ?? const StateView()));
+        }
+        if (!same.contains(ModelPart.threads)) {
+          tell(ChatThreadsChanged(chat, model.threads));
+        }
+        tell(ChatFollows(chat, const {}));
+      } else {
+        tell(
+          ChatModelWhole(
+            _carded(model).copyWith(
+              map: same.contains(ModelPart.map) && model.map != null
+                  ? const ChatMap()
+                  : null,
+              state: same.contains(ModelPart.state) && model.state != null
+                  ? const StateView()
+                  : null,
+              threads: same.contains(ModelPart.threads) ? const [] : null,
+            ),
+            asHeld: same,
+          ),
+        );
+      }
+      if (holds == null || model.follows.isNotEmpty) return;
+      final mark = marks[chat] = 'mark ${++_marksGiven}';
+      _marked[mark] = model;
+      tell(ChatMarked(chat, mark));
+    }
+
     // Each listed chat's own stream, whose changes its model takes.
     final tails = <ChatId, StreamSubscription<ThreadChange>>{};
     late void Function(ChatId chat) tellHeld;
@@ -1309,7 +1454,7 @@ class FakeBackend implements Backend {
               );
               items.insert(after < 0 ? items.length : after, line);
             }
-            listener.add(
+            tell(
               ChatModelWhole(
                 _carded(model).copyWith(
                   turn: ThreadPage(
@@ -1330,20 +1475,20 @@ class FakeBackend implements Backend {
             // What it brought or took away comes first, as the server's tail
             // tells it, then the turn whole.
             if (change.items.isNotEmpty || change.gone.isNotEmpty) {
-              listener.add(
+              tell(
                 ChatThreadChanged(
                   chat,
                   ThreadChange(items: change.items, gone: change.gone),
                 ),
               );
             }
-            listener.add(
+            tell(
               ChatTurnMoved(chat, _modelTurnOf(chat), fillKey: fillKeyOf(chat)),
             );
             return;
           }
           tellHeld(chat);
-          listener.add(ChatThreadChanged(chat, change));
+          tell(ChatThreadChanged(chat, change));
         },
         // A chat's stream that ends tells its model nothing more.
         onError: (Object _) {},
@@ -1352,13 +1497,15 @@ class FakeBackend implements Backend {
 
     void list() {
       listed = _listed;
-      listener.add(ChatsListed(List.unmodifiable(listed)));
+      named
+        ..clear()
+        ..addAll(holds?.call() ?? const {});
+      tell(ChatsListed(List.unmodifiable(listed)));
       told.clear();
+      marks.clear();
       for (final chat in listed) {
         if (modelsHeldBack.contains(chat)) continue;
-        final model = _toldOf(modelOf(chat));
-        told[chat] = (model.decisions, model.pages);
-        listener.add(ChatModelWhole(_carded(model)));
+        tellModel(chat);
       }
       for (final chat in [...tails.keys]) {
         if (!listed.contains(chat) || modelsHeldBack.contains(chat)) {
@@ -1380,9 +1527,7 @@ class FakeBackend implements Backend {
     // A chat held back from the listing comes as its tail follows.
     void tailFollowing(ChatId chat) {
       if (!listed.contains(chat)) return;
-      final model = _toldOf(modelOf(chat));
-      told[chat] = (model.decisions, model.pages);
-      listener.add(ChatModelWhole(_carded(model)));
+      tellModel(chat);
       follow(chat);
     }
 
@@ -1399,28 +1544,28 @@ class FakeBackend implements Backend {
       for (final MapEntry(key: id, value: held) in now.$1.entries) {
         final was = decisions[id];
         if (was == null) {
-          listener.add(ChatDecisionChanged(chat, FakeCards.decision(held)));
+          tell(ChatDecisionChanged(chat, FakeCards.decision(held)));
           continue;
         }
         switch (FakeCards.decisionMoved(was, held)) {
           case (card: final card?, move: _):
-            listener.add(ChatDecisionChanged(chat, card));
+            tell(ChatDecisionChanged(chat, card));
           case (card: _, move: final move?):
-            listener.add(ChatDecisionMoved(chat, move));
+            tell(ChatDecisionMoved(chat, move));
           default:
         }
       }
       for (final MapEntry(key: id, value: held) in now.$2.entries) {
         final was = pages[id];
         if (was == null) {
-          listener.add(ChatPageChanged(chat, FakeCards.page(held)));
+          tell(ChatPageChanged(chat, FakeCards.page(held)));
           continue;
         }
         switch (FakeCards.pageMoved(was, held)) {
           case (card: final card?, move: _):
-            listener.add(ChatPageChanged(chat, card));
+            tell(ChatPageChanged(chat, card));
           case (card: _, move: final move?):
-            listener.add(ChatPageMoved(chat, move));
+            tell(ChatPageMoved(chat, move));
           default:
         }
       }
@@ -1431,9 +1576,7 @@ class FakeBackend implements Backend {
         if (was.page.chat != chat || was.page.dropped) continue;
         if (_pages.where((each) => each.id == id).firstOrNull
             case final page?) {
-          listener.add(
-            ChatPageChanged(chat, FakeCards.page(_pageStateOf(page))),
-          );
+          tell(ChatPageChanged(chat, FakeCards.page(_pageStateOf(page))));
         }
       }
       told[chat] = now;
@@ -1450,7 +1593,7 @@ class FakeBackend implements Backend {
       if (parts.contains(ModelPart.records)) tellHeld(chat);
       if (parts.contains(ModelPart.map)) {
         if (chatMaps[chat] case final map?) {
-          listener.add(
+          tell(
             ChatThreadChanged(
               chat,
               ThreadChange(map: ChatMapChange(first: 0, map: map)),
@@ -1459,20 +1602,20 @@ class FakeBackend implements Backend {
         }
       }
       if (parts.contains(ModelPart.state)) {
-        listener.add(ChatStateChanged(chat, stateOf(chat)));
+        tell(ChatStateChanged(chat, stateOf(chat)));
       }
       if (parts.contains(ModelPart.threads)) {
-        listener.add(ChatThreadsChanged(chat, threadsOf(chat)));
+        tell(ChatThreadsChanged(chat, threadsOf(chat)));
       }
       if (parts.contains(ModelPart.historyExpiry)) {
-        listener.add(
+        tell(
           ChatThreadChanged(
             chat,
             ThreadChange(expiry: HistoryExpiry(_expiries[chat])),
           ),
         );
       }
-      listener.add(ChatFollows(chat, Set.unmodifiable(follows)));
+      tell(ChatFollows(chat, Set.unmodifiable(follows)));
     }
 
     void tellEveryHeld() {
@@ -1483,19 +1626,19 @@ class FakeBackend implements Backend {
 
     list();
     final subscriptions = [
-      _toldModels.stream.listen(listener.add),
+      _toldModels.stream.listen(tell),
       _changes.stream.listen((_) {
         final now = _listed;
         for (final chat in listed) {
           if (now.contains(chat)) continue;
           tails.remove(chat)?.cancel();
-          listener.add(ChatModelGone(chat));
+          marks.remove(chat);
+          named.remove(chat);
+          tell(ChatModelGone(chat));
         }
         for (final chat in now) {
           if (listed.contains(chat) || modelsHeldBack.contains(chat)) continue;
-          final model = _toldOf(modelOf(chat));
-          told[chat] = (model.decisions, model.pages);
-          listener.add(ChatModelWhole(_carded(model)));
+          tellModel(chat);
           follow(chat);
         }
         listed = now;
@@ -1507,24 +1650,24 @@ class FakeBackend implements Backend {
       _reviewChanges.stream.listen((_) => tellEveryHeld()),
       _stateChanges.stream.listen((change) {
         if (tells(change.$1)) {
-          listener.add(ChatStateChanged(change.$1, change.$2));
+          tell(ChatStateChanged(change.$1, change.$2));
         }
       }),
       _threadsChanged.stream.listen((chat) {
         if (tells(chat)) {
-          listener.add(ChatThreadsChanged(chat, threadsOf(chat)));
+          tell(ChatThreadsChanged(chat, threadsOf(chat)));
         }
       }),
       // Where its agent answered you (S356), whole.
       _answeredChanged.stream.listen((chat) {
         if (tells(chat)) {
-          listener.add(ChatAnsweredChanged(chat, answeredIn(chat)));
+          tell(ChatAnsweredChanged(chat, answeredIn(chat)));
         }
       }),
       // Its goal and its loop, as each stands (S531).
       _goalChanged.stream.listen((chat) {
         if (tells(chat)) {
-          listener.add(
+          tell(
             ChatGoalChanged(
               chat,
               goal: _goals[chat]?.goal,
@@ -1535,7 +1678,7 @@ class FakeBackend implements Backend {
       }),
     ];
     void drop() {
-      listener.add(const ChatModelsDropped());
+      tell(const ChatModelsDropped());
       list();
     }
 
