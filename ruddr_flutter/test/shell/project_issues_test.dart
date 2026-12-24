@@ -5,8 +5,10 @@ import 'package:flutter/widgets.dart' show EditableText, Text, TextSpan;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/issues.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart' show PullRequestLane;
+import 'package:ruddr_flutter/src/model/role.dart' show Role;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListSection;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart'
     show StartIssueSheet, issueAskOf;
@@ -1225,6 +1227,23 @@ void main() {
             ),
             (started: (MadeUp.harbor.id, 6021), task: true),
           );
+        },
+      );
+
+      testWidgets(
+        'when its Start and New coordinator are clicked, its role naming neither model nor effort and Claude on Opus · high by itself, then Sonnet in its card and Start coordinator, '
+        'then the coordinator starts on Sonnet · high, as its card shows it.',
+        (tester) async {
+          backend.roleFiles = const [
+            Role(name: Role.coordinator, agent: AgentKind.claude),
+          ];
+          await openStartOn6021(tester);
+          await clickInStart(tester, 'New coordinator');
+          await clickInStart(tester, 'Sonnet');
+
+          await clickInStart(tester, 'Start coordinator');
+
+          expect(backend.launchedOn, [('Sonnet', 'high')]);
         },
       );
 

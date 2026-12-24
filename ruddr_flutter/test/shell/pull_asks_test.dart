@@ -595,6 +595,21 @@ void main() {
     );
 
     testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked, sol is clicked in its card, on Codex · terra · high by itself, and Start reviewer is clicked, "
+      'then the reviewer starts on sol · high, as its card shows it.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'sol');
+
+        await clickInSheet(tester, 'Start reviewer');
+
+        expect(backend.launchedOn, [('sol', 'high')]);
+      },
+    );
+
+    testWidgets(
       "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Start reviewer is clicked, "
       "then the new chat, named after PR #5602, tops your list (A392).",
       (tester) async {

@@ -14,10 +14,11 @@ typedef OwnDefault = ({String? model, String? effort});
 /// own default (S98; picker.md, A new chat, p2), each of the two apart:
 /// what the agent's own [settings] name, read again whenever they change,
 /// as its program reads them (AgentProgram.settingsIn): Claude's `model`
-/// and `effortLevel` in its settings, Codex's top-level `model` and
-/// `model_reasoning_effort` in its config;
+/// in its settings and the effort they save for that model (S716), Codex's
+/// top-level `model` and `model_reasoning_effort` in its config;
 /// else what the latest session started with it unnamed ran on, as the
-/// session's own words told the server ([told]), kept on disk; else none.
+/// session's own words told the server ([told]), kept on disk, its effort
+/// for the model it ran on alone (S716); else none.
 final class OwnDefaults {
   OwnDefaults({
     required this.settings,
@@ -54,25 +55,43 @@ final class OwnDefaults {
   /// Waits for what was told to be on disk.
   Future<void> close() => _writing;
 
-  /// [agent]'s own default now.
-  OwnDefault of(AgentKind agent) {
+  /// [agent]'s own default now: its model, then the effort its settings
+  /// give that model by its id, which [idOf] finds in the agent's lists, as
+  /// `claude-opus-5-6` for `opus`, else the effort a session told on that
+  /// very model: one told on another says nothing of this one (S716).
+  OwnDefault of(
+    AgentKind agent, {
+    required String Function(String model) idOf,
+  }) {
     final told = _told[agent];
-    final OwnDefault named =
-        settings[agent]?.named ?? (model: null, effort: null);
+    final settings = this.settings[agent];
+    final model = settings?.model ?? told?.model;
+    final id = model == null ? null : idOf(model);
+    final toldOn = switch (told?.model) {
+      final model? => idOf(model),
+      null => null,
+    };
     return (
-      model: named.model ?? told?.model,
-      effort: named.effort ?? told?.effort,
+      model: model,
+      effort:
+          settings?.effortOf(id) ??
+          (id != null && id == toldOn ? told?.effort : null),
     );
   }
 
   /// Keeps what a session of [agent]'s told it runs on, as it first named
-  /// it: [model] when its launch named none, [effort] likewise, each null
-  /// otherwise. In memory at once, then on disk, a failed write logged.
-  void told(AgentKind agent, {String? model, String? effort}) {
+  /// it, on the model [agent] starts on by itself: [model], and [effort]
+  /// when its launch named none, null otherwise, which leaves the one told
+  /// on that model before. In memory at once, then on disk, a failed write
+  /// logged.
+  void told(AgentKind agent, {required String model, String? effort}) {
     if (programOf(agent) == null) return;
     final was = _told[agent];
-    final now = (model: model ?? was?.model, effort: effort ?? was?.effort);
-    if (now == was || (now.model == null && now.effort == null)) return;
+    final now = (
+      model: model,
+      effort: effort ?? (was?.model == model ? was?.effort : null),
+    );
+    if (now == was) return;
     _told[agent] = now;
     _writing = _writing.then((_) => _write(agent, now));
   }

@@ -66,9 +66,14 @@ final class SettingsFile<T> {
 /// of its own default, and the context window they give a model, as its
 /// program reads its file (AgentProgram.settingsIn).
 abstract interface class AgentSettings {
-  /// The model its settings name, by its id as the agent names it, and its
-  /// effort; each null when they name none.
-  ({String? model, String? effort}) get named;
+  /// The model its settings name, by its id as the agent names it; null
+  /// when they name none.
+  String? get model;
+
+  /// The effort its settings give [model], by its id, as Claude's save one
+  /// for each (S716), and Codex's one for every model; null when they give
+  /// none.
+  String? effortOf(String? model);
 
   /// The context window its settings give [model], in tokens; null when
   /// they give none.

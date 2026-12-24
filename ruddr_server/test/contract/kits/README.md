@@ -66,7 +66,10 @@ named after its agent, `claude/`, `codex/`, `antigravity/` and `grok/`:
   on a live Claude and saw take: Claude at its prompt after Allow's, ended
   untrusted after Deny's (S226, S246); `tool/contract_live.dart claude
   --only trust` records them alone, and
-  `test/approvals/claude_dialog_test.dart` reads them.
+  `test/approvals/claude_dialog_test.dart` reads them. Its
+  `screens/2.1.332/` are the last version's before it wrote its dialogs'
+  keys in lower case, its tool prompt, its switch and its trust, so that
+  what Ruddr reads in a dialog holds in both (S716).
 - `hooks/`: a hook's input, as the agent gave it: `permission.json` and
   `deny.json` for the commands Allow? allowed and denied, through
   `tool/sanitize_recording.dart hook`.
@@ -291,8 +294,8 @@ call, which comes before you. Its recordings, each by its live run
   made-up key, or of no login, ended once it waits for one;
 - a lost connection, where its kit supports the check: its HTTPS through a
   proxy of the run's that dies after a first turn, then a second turn,
-  until the agent stops it, Claude after the 10 tries the run allows it
-  (`LiveAgent.stopsSooner`, S710).
+  until the agent stops it, Claude after the 10 tries its launch allows it
+  (`ClaudeRetries`, S716).
 
 Each goes through the sanitizers into its kit's path, then holds to its
 kit's shape (`tool/live/shape.dart`): each line's kind and the fields it
@@ -469,8 +472,8 @@ With no number of tries named, 2.1.358 stops a turn that lost its connection
 only after 22, 61 minutes after it went, in the same words, where 2.1.332
 stopped after 10, in 3 minutes: its screen alone says so meanwhile, "retrying
 in 4m 55s · attempt 22/22". With `CLAUDE_CODE_MAX_RETRIES=10`, which the run
-exports for that step since, it stops in 3 minutes again:
-`transcripts/connection.jsonl` is of that.
+exported for that step, and every launch of Ruddr's names since S716, it
+stops in 3 minutes again: `transcripts/connection.jsonl` is of that.
 
 Its `login/` recordings are new: `claude auth status --json`, logged in and
 out, whether it's logged in and a made-up time it runs out alone, which
@@ -479,9 +482,9 @@ out, whether it's logged in and a made-up time it runs out alone, which
 Its dialogs name their keys in lower case, "enter to confirm · esc to
 cancel", where 2.1.332's said "Enter to confirm · Esc to cancel", and its
 trust dialog asks "Trust this folder?". Ruddr's reader of a tool prompt
-finds its Esc by the older words alone (`claude_dialog.dart`), so a Deny
-there presses nothing: `screens/permission.json` stays 2.1.332's until that
-reader takes both (S716).
+found its Esc by the older words alone (`claude_dialog.dart`), so a Deny
+there pressed nothing. Since S716 it takes both: `screens/permission.json`
+is this run's, and 2.1.332's screens are in `screens/2.1.332/`.
 
 ## The folders under the home (S441)
 
