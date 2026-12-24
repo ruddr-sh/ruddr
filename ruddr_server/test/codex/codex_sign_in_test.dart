@@ -382,5 +382,76 @@ esac
         });
       },
     );
+
+    group(
+      'Given a profile that exports CODEX_HOME="\$HOME/.codex", Main\'s login there reading "main, made up", a stand-in Codex whose login writes auth.json where CODEX_HOME names, Codex\'s account read reading a new login in as second@example.org, '
+      'and Codex here, as its maker\'s installer adds it, its own login reading out (S580),',
+      () {
+        late ProfiledMachine machine;
+        late SignInWorld world;
+
+        setUp(() async {
+          machine = await ProfiledMachine.make(
+            profile: 'export CODEX_HOME="\$HOME/.codex"',
+            mainLogin: 'main, made up',
+            codex: standIn,
+          );
+          world = await SignInWorld.make();
+          await world.serverStarts(
+            await keptSubscriptions(builder, logins: world.folders),
+            readsAs: 'second@example.org',
+            paths: LaunchPaths(shell: machine.shell),
+            homes: {AgentKind.codex: machine.mainHome},
+            here: {AgentKind.codex},
+          );
+          await world.signIns.readOwn();
+        });
+
+        group(
+          'when Codex signs second@example.org in as a subscription of its own, and then its own sign-in starts and its login runs,',
+          () {
+            late String second;
+
+            setUp(() async {
+              final (:view, :address) = await world.opens(
+                through: (view) => world.signIns.signIn(AgentKind.codex, view),
+              );
+              final run = world.runOf(address);
+              second = (run['env']! as Map)['CODEX_HOME'] as String;
+              await machine.runs(run);
+              world.programEnds(address);
+              await view.ended;
+              final answer = world.signIns.signInOwn(AgentKind.codex);
+              await until(() => world.ran.length == 2, what: 'its own login');
+              final own = world.ran.last;
+              await machine.runs(world.runOf(own));
+              await world.loginOpens(
+                own,
+                'https://auth.openai.com/oauth/authorize?made=up',
+                door: 'BROWSER',
+              );
+              await answer;
+            });
+
+            test(
+              'then the subscription\'s login ran in a home of its own, and Codex\'s own login in Main\'s.',
+              () {
+                expect(machine.notes, [
+                  'login $second',
+                  'login ${machine.mainHome}',
+                ]);
+              },
+            );
+
+            test(
+              'then Main\'s login is the one Codex\'s own sign-in wrote.',
+              () {
+                expect(machine.mainLogin, '{"made":"up"}');
+              },
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

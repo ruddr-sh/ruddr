@@ -3779,6 +3779,60 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
                   .startCore(session),
         ),
+        'add': _is.MethodConnector(
+          name: 'add',
+          params: {
+            'what': _is.ParameterDescription(
+              name: 'what',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['machine'] as _ir192hjv.MachineEndpoint).add(
+                    session,
+                    params['what'],
+                  ),
+        ),
+        'signInAgent': _is.MethodConnector(
+          name: 'signInAgent',
+          params: {
+            'agent': _is.ParameterDescription(
+              name: 'agent',
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
+              nullable: false,
+            ),
+            'way': _is.ParameterDescription(
+              name: 'way',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .signInAgent(
+                    session,
+                    params['agent'],
+                    way: params['way'],
+                  ),
+        ),
+        'cancelAgentSignIn': _is.MethodConnector(
+          name: 'cancelAgentSignIn',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .cancelAgentSignIn(session),
+        ),
         'rename': _is.MethodConnector(
           name: 'rename',
           params: {

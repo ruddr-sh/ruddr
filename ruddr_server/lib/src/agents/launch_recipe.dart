@@ -155,22 +155,23 @@ final class LaunchRecipe {
         (:final file, subscription: _) when login.isEmpty => [
           ...paths.shell.credential(
             agent.credentialVariable!,
-            reached: paths.reached,
+            reached: paths.reachedOf(kind),
           ),
           file,
           ...program,
         ],
         _ when login.isNotEmpty => [
-          ...paths.shell.keeping(login.keys, reached: paths.reached),
+          ...paths.shell.keeping(login.keys, reached: paths.reachedOf(kind)),
           ...program,
         ],
-        _ => [...paths.shell.reaching(paths.reached), ...program],
+        _ => [...paths.shell.reaching(paths.reachedOf(kind)), ...program],
       },
       env: {
         'RUDDR_AGENT': '1',
         'RUDDR_HOOKS': hooksDirectory,
         'RUDDR_TOKEN': ?token,
         ...paths.env,
+        ...paths.programEnv(kind),
         ...agent.launchEnv(leftOut),
         ...LoginShell.keptEnvironment(login),
       },
@@ -439,6 +440,8 @@ final class LaunchPaths {
     this.server,
     this.cli,
     this.hc,
+    this.hcAdded,
+    this.agents,
   });
 
   /// The login shell, in its form.
@@ -450,8 +453,50 @@ final class LaunchPaths {
   /// The agents' CLI's full path (ThisMachine.cli); null for none found.
   final String? cli;
 
-  /// hc's full path; null for none found.
+  /// hc's full path, as the server's start found it; null for none found.
   final String? hc;
+
+  /// Where Ruddr added hc since the server started without it (S580;
+  /// MachineAdds), which a launch is given in [hc]'s place; null while it
+  /// hasn't.
+  final String? Function()? hcAdded;
+
+  /// hc's full path now: [hc], else [hcAdded]'s.
+  String? get _hcNow => hc ?? hcAdded?.call();
+
+  /// Each agent's own program's full path, as the machine finds it now
+  /// (S580; MachineAdds.commandOf), by its kind; null for one not found,
+  /// and for none known. A launch of it, a sign-in's and a login read's,
+  /// reaches it by its folder where your login shell's PATH holds none of
+  /// its name, as an installer may put it in a usual place your profile
+  /// doesn't name ([reachedOf]).
+  final String? Function(AgentKind kind)? agents;
+
+  /// The variable that names the full path of the agent's own program a
+  /// launch runs ([agents]).
+  static const programVariable = 'RUDDR_AGENT_PROGRAM';
+
+  /// What a run of [kind]'s own program is given of its full path
+  /// ([agents]): [programVariable], for [reachedOf]; none while it isn't
+  /// known. It stays out of [mark], which tells what the server's start
+  /// gave every launch.
+  Map<String, String> programEnv(AgentKind kind) => {
+    programVariable: ?agents?.call(kind),
+  };
+
+  /// [kind]'s own program by its name, by [programVariable] ([programEnv]),
+  /// once its full path is known; none before.
+  Map<String, String> programReached(AgentKind kind) => {
+    if (programOf(kind)?.command case final command?
+        when agents?.call(kind) != null)
+      command: programVariable,
+  };
+
+  /// [reached], with [kind]'s own program ([programReached]).
+  Map<String, String> reachedOf(AgentKind kind) => {
+    ...reached,
+    ...programReached(kind),
+  };
 
   /// The variable that names the server's address, as the CLI reads it
   /// (localServerAddress).
@@ -467,14 +512,14 @@ final class LaunchPaths {
   Map<String, String> get env => {
     serverVariable: ?server,
     cliVariable: ?cli,
-    hcVariable: ?hc,
+    hcVariable: ?_hcNow,
   };
 
   /// The CLI and hc, by their names, each by the variable that names its
   /// path, those known (LoginShell.reaching).
   Map<String, String> get reached => {
     if (cli != null) 'ruddr': cliVariable,
-    if (hc != null) 'hc': hcVariable,
+    if (_hcNow != null) 'hc': hcVariable,
   };
 
   /// The variables of [env], each left out of a land's environment, whose
@@ -483,6 +528,7 @@ final class LaunchPaths {
     serverVariable,
     cliVariable,
     hcVariable,
+    programVariable,
   ];
 
   /// What a launch was given of them, as its terminal's [pathsLabel] keeps

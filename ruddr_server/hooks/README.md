@@ -167,6 +167,14 @@ answers, so hc gives the core a unit of its own. The server runs it from
 here at its start and on the foot's "start it", and the install from the
 bundle's copy; it ships and swaps with this folder.
 
+`sign-in-page.sh` is no agent's hook either: it's the browser of an
+agent's own sign-in from Ruddr (S580; `docs/features/startup.md`, The first
+minutes). The agent's login runs it as `BROWSER`, and as `xdg-open` and
+`open`, which a folder of the sign-in's own puts first on its PATH, with
+the address of its maker's page. It opens nothing: it keeps that address in
+the file `RUDDR_SIGN_IN_PAGE` names, for the server to answer the app with,
+which opens it in your browser.
+
 Neither jq nor GNU's `date` is on every machine, macOS's among them
 (S268; platform.md, *What every machine needs*): Claude's and Codex's
 hooks hand what they read to the server as it came, which parses it and

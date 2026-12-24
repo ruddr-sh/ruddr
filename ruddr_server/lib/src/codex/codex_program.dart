@@ -351,6 +351,16 @@ final class CodexProgram extends AgentProgram {
       'Run `$homeVariable=${shellWord(File(file).parent.path)} codex login` '
       'in a terminal';
 
+  /// `codex login` (S580's probe, 0.179.0): it opens its page through
+  /// `BROWSER`, and its page comes back to it on 127.0.0.1:1455.
+  @override
+  List<String> get ownLoginFlags => const ['login'];
+
+  /// Its library opens the page itself on macOS, whatever `BROWSER` says
+  /// (S580).
+  @override
+  bool get opensOwnPageOnMac => true;
+
   // 10. Its sessions' titles.
 
   /// Its session index, `session_index.jsonl` beside its sessions (S197).

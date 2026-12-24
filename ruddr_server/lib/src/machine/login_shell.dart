@@ -49,6 +49,32 @@ final class LoginShell {
   /// fish read alike.
   List<String> after(String first) => [path, _flags, '$first; $_exec'];
 
+  /// [exec], with the folder [variable] names first on PATH once the
+  /// profile has run (S580): its programs shadow yours of their names, as a
+  /// sign-in's browser does `xdg-open` and `open` (SignIns.signInOwn).
+  /// Each variable of [setting] then takes the value of the one it maps
+  /// to, over what the profile set, as `BROWSER` the sign-in's where a
+  /// profile exports its own; and each program of [reached] is found as
+  /// [reaching] finds it.
+  List<String> withFirst(
+    String variable, {
+    Map<String, String> setting = const {},
+    Map<String, String> reached = const {},
+  }) => [
+    path,
+    _flags,
+    [
+      if (fish)
+        'set -gx PATH \$$variable \$PATH'
+      else
+        'PATH="\$$variable:\$PATH"; export PATH',
+      for (final MapEntry(key: name, value: from) in setting.entries)
+        if (fish) 'set -gx $name \$$from' else '$name="\$$from"; export $name',
+      ..._reach(reached),
+      _exec,
+    ].join('; '),
+  ];
+
   /// [exec], with each program of [reached] found by its name, by the
   /// variable it maps to, which names its full path: after the profile has
   /// run, the program's folder goes at PATH's end when PATH holds no

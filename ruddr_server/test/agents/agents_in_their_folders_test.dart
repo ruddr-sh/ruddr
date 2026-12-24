@@ -62,7 +62,7 @@ void main() {
         'lib/src/machine/provider_accounts.dart: List<String>? claudeCheck,',
         'lib/src/machine/provider_accounts.dart: List<String>? codex,',
         'lib/src/machine/provider_accounts.dart: checkToken(AgentKind.claude, token);',
-        'lib/src/machine/provider_accounts.dart: checks = {...checks, AgentKind.claude: ?claudeCheck},',
+        'lib/src/machine/provider_accounts.dart: checks = _withOld(checks, {AgentKind.claude: ?claudeCheck}),',
       ]);
     },
   );

@@ -9,8 +9,9 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_program.dart';
 import 'package:ruddr_server/src/machine/login_folders.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
-    show LoginStatus;
+    show AccountException, LoginStatus;
 import 'package:ruddr_server/src/machine/sign_ins.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
@@ -26,7 +27,8 @@ import '../../hc/support/waits.dart';
 /// what a server before left; its server starts with [serverStarts].
 final class SignInWorld {
   SignInWorld._(this.folder, this.core, this.terminals, this.gateway)
-    : folders = LoginFolders('$folder/logins');
+    : folders = LoginFolders('$folder/logins'),
+      own = LoginFolders('$folder/sign-ins');
 
   /// A world whose server hasn't started: hc holds no terminal, and its
   /// gateway isn't connected. Its folders go after the test or group
@@ -59,6 +61,20 @@ final class SignInWorld {
   /// Where its sign-ins make their folders: `logins` in [folder].
   final LoginFolders folders;
 
+  /// Where its agents' own sign-ins make theirs (S580): `sign-ins` in
+  /// [folder].
+  final LoginFolders own;
+
+  /// Whether each agent's own login reads in, by its kind, as its program
+  /// would read it now (S580); one not named reads out. A test changes it
+  /// as a login signs in.
+  final ownIn = <AgentKind, bool>{};
+
+  /// The agents whose own login's read fails now, as a read that timed
+  /// out (S580): [ownIn] isn't read for them. A test changes it as the
+  /// read works again.
+  final ownFails = <AgentKind>{};
+
   /// Its sign-ins, from [serverStarts].
   late final SignIns signIns;
 
@@ -80,6 +96,12 @@ final class SignInWorld {
   /// gateway connects, and this waits for hc to have told it its
   /// terminals. Its sign-ins close after the test or group that started
   /// it.
+  ///
+  /// Its agents' own sign-ins (S580) sign in each agent [here], found as
+  /// [paths] finds it, its own login read as [ownIn] and [ownFails] say,
+  /// once [ownAfter] is done when given, those not read in read again
+  /// [outEvery] after, its browser the hooks' `sign-in-page.sh`, and on a
+  /// Mac when [onMac] says.
   Future<void> serverStarts(
     Subscriptions subscriptions, {
     required String? readsAs,
@@ -88,6 +110,10 @@ final class SignInWorld {
     Map<String, String> filesReadAs = const {},
     LaunchPaths paths = const LaunchPaths(),
     Map<AgentKind, String> homes = const {},
+    Set<AgentKind> here = const {},
+    Future<void>? ownAfter,
+    Duration outEvery = const Duration(seconds: 15),
+    bool onMac = false,
   }) async {
     this.subscriptions = subscriptions;
     signIns = SignIns(
@@ -107,6 +133,20 @@ final class SignInWorld {
       stopWait: const Duration(milliseconds: 200),
       paths: paths,
       homes: homes,
+      own: own,
+      opener: '${Directory.current.path}/hooks/sign-in-page.sh',
+      signedIn: (kind) async {
+        if (ownAfter != null) await ownAfter;
+        if (ownFails.contains(kind)) {
+          throw const AccountException('its read timed out');
+        }
+        return ownIn[kind] ?? false;
+      },
+      isHere: here.contains,
+      onMac: onMac,
+      outEvery: outEvery,
+      signingEvery: const Duration(milliseconds: 20),
+      screenEvery: const Duration(milliseconds: 10),
     );
     addTearDown(signIns.close);
     await signIns.sweep();
@@ -215,6 +255,35 @@ final class SignInWorld {
       'created_ms': createdMs,
     };
     core.terminals = terminals.records.values.toList();
+  }
+
+  /// Has [address]'s own login open its page [page] through [door], as an
+  /// agent's login does, `BROWSER` or `xdg-open`, with its run's
+  /// environment (S580's probe): the browser it was given runs.
+  Future<void> loginOpens(
+    String address,
+    String page, {
+    required String door,
+  }) async {
+    final env = (runOf(address)['env']! as Map).cast<String, String>();
+    final browser = door == 'BROWSER'
+        ? env['BROWSER']!
+        : '${env[SignIns.binVariable]}/$door';
+    final opened = await Process.run(browser, [page], environment: env);
+    if (opened.exitCode != 0) {
+      throw StateError('$door didn\'t take $page: ${opened.stderr}');
+    }
+  }
+
+  /// The files under the agents' own sign-ins' folder, each by its path
+  /// there: none once each sign-in ended.
+  List<String> get ownFiles {
+    final root = Directory(own.root);
+    if (!root.existsSync()) return const [];
+    return [
+      for (final entry in root.listSync(recursive: true, followLinks: false))
+        if (entry is! Directory) entry.path.substring(root.path.length + 1),
+    ]..sort();
   }
 
   /// The hc calls the server made of [address], by their method, in order.

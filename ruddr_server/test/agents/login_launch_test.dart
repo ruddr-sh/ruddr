@@ -576,4 +576,38 @@ void main() {
     },
     skip: fish == null ? 'fish isn\'t installed here' : false,
   );
+
+  test(
+    'Given bash as your login shell, its profile leaving the folder claude was installed in off PATH, as an installer may, '
+    'when Claude\'s launch, given claude\'s full path as the machine found it, runs through it, '
+    'then claude runs from there, with its arguments as the launch gave them, its folder at PATH\'s end.',
+    () async {
+      final home = await LoginHome.create(
+        bash!,
+        onPath: const [],
+        agentOnPath: false,
+      );
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 7,
+        hooksDirectory: '${home.root}/hooks',
+        model: 'opus',
+        paths: LaunchPaths(
+          shell: LoginShell.of(home.shell),
+          agents: (kind) => kind == AgentKind.claude ? home.agent : null,
+        ),
+      );
+
+      final launched = await home.run(recipe.argv, recipe.env);
+
+      expect(
+        [launched.args, launched.path.split(':').last],
+        [
+          recipe.argv.sublist(recipe.argv.indexOf('claude') + 1),
+          File(home.agent).parent.path,
+        ],
+      );
+    },
+    skip: bash == null ? 'bash isn\'t installed here' : false,
+  );
 }

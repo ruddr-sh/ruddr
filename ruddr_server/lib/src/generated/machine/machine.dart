@@ -12,6 +12,9 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agent_kind.dart' as _i36msw6e;
+import '../machine/agent_sign_in_way.dart' as _i5758cut;
+import '../machine/machine_adding.dart' as _ifa2uqkt;
 import '../machine/machine_gap.dart' as _itqw3mvr;
 import '../machine/machine_holder.dart' as _ifhearcp;
 import '../machine/provider_reading.dart' as _i2o193py;
@@ -40,6 +43,10 @@ abstract class Machine
     this.remaining,
     this.providers,
     this.missing,
+    this.adding,
+    this.signedOut,
+    this.signingIn,
+    this.signInWays,
     this.host,
     this.name,
     this.os,
@@ -67,6 +74,10 @@ abstract class Machine
     List<_iig8yivk.UsageWindow>? remaining,
     List<_i2o193py.ProviderReading>? providers,
     List<_itqw3mvr.MachineGap>? missing,
+    _ifa2uqkt.MachineAdding? adding,
+    List<_i36msw6e.AgentKind>? signedOut,
+    _i36msw6e.AgentKind? signingIn,
+    List<_i5758cut.AgentSignInWay>? signInWays,
     String? host,
     String? name,
     String? os,
@@ -108,6 +119,26 @@ abstract class Machine
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_itqw3mvr.MachineGap>>(
               jsonSerialization['missing'],
+            ),
+      adding: jsonSerialization['adding'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ifa2uqkt.MachineAdding>(
+              jsonSerialization['adding'],
+            ),
+      signedOut: jsonSerialization['signedOut'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i36msw6e.AgentKind>>(
+              jsonSerialization['signedOut'],
+            ),
+      signingIn: jsonSerialization['signingIn'] == null
+          ? null
+          : _i36msw6e.AgentKind.fromJson(
+              (jsonSerialization['signingIn'] as String),
+            ),
+      signInWays: jsonSerialization['signInWays'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i5758cut.AgentSignInWay>>(
+              jsonSerialization['signInWays'],
             ),
       host: jsonSerialization['host'] as String?,
       name: jsonSerialization['name'] as String?,
@@ -182,7 +213,32 @@ abstract class Machine
   /// What this machine lacks (S137), each with what that turns off, in
   /// words: what the server couldn't find at its start, and Cursor's SDK
   /// while it isn't here (S575); empty when it has all.
+  /// What Ruddr adds while it runs leaves it at once (S580; startup.md,
+  /// The first minutes), with no restart.
   List<_itqw3mvr.MachineGap>? missing;
+
+  /// What Ruddr is adding now with its maker's own installer, hc or an
+  /// agent, or couldn't add (S580; startup.md, The first minutes): null
+  /// while it adds nothing, and from a server before S580.
+  _ifa2uqkt.MachineAdding? adding;
+
+  /// The agents found here with no login of their own, as each reads its
+  /// login (S580; startup.md, The first minutes): an agent leaves it once
+  /// its login reads in. Null before the first read, and from a server
+  /// before S580.
+  List<_i36msw6e.AgentKind>? signedOut;
+
+  /// The agent whose sign-in waits in your browser (S580;
+  /// `machine.signInAgent`): null while none does, and from a server
+  /// before S580.
+  _i36msw6e.AgentKind? signingIn;
+
+  /// The kinds of account each agent in [signedOut] signs in with, for an
+  /// agent that takes more than one, in its own login's order (S580;
+  /// `machine.signInAgent`'s `way`): Grok Build's Cursor account and Grok
+  /// account. An agent with one way isn't in it. Null from a server
+  /// before S580.
+  List<_i5758cut.AgentSignInWay>? signInWays;
 
   /// The machine's name, as the network knows it (S143; machine.md, Its
   /// head).
@@ -261,6 +317,12 @@ abstract class Machine
         const _is.$UndefinedList<_i2o193py.ProviderReading>(),
     List<_itqw3mvr.MachineGap>? missing =
         const _is.$UndefinedList<_itqw3mvr.MachineGap>(),
+    _ifa2uqkt.MachineAdding? adding = const _UndefinedMachine$adding(),
+    List<_i36msw6e.AgentKind>? signedOut =
+        const _is.$UndefinedList<_i36msw6e.AgentKind>(),
+    _i36msw6e.AgentKind? signingIn,
+    List<_i5758cut.AgentSignInWay>? signInWays =
+        const _is.$UndefinedList<_i5758cut.AgentSignInWay>(),
     String? host,
     String? name,
     String? os,
@@ -294,6 +356,12 @@ abstract class Machine
         'providers': providers?.toJson(valueToJson: (v) => v.toJson()),
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJson()),
+      if (adding != null) 'adding': adding?.toJson(),
+      if (signedOut != null)
+        'signedOut': signedOut?.toJson(valueToJson: (v) => v.toJson()),
+      if (signingIn != null) 'signingIn': signingIn?.toJson(),
+      if (signInWays != null)
+        'signInWays': signInWays?.toJson(valueToJson: (v) => v.toJson()),
       if (host != null) 'host': host,
       if (name != null) 'name': name,
       if (os != null) 'os': os,
@@ -333,6 +401,14 @@ abstract class Machine
         ),
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (adding != null) 'adding': adding?.toJsonForProtocol(),
+      if (signedOut != null)
+        'signedOut': signedOut?.toJson(valueToJson: (v) => v.toJson()),
+      if (signingIn != null) 'signingIn': signingIn?.toJson(),
+      if (signInWays != null)
+        'signInWays': signInWays?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (host != null) 'host': host,
       if (name != null) 'name': name,
       if (os != null) 'os': os,
@@ -354,6 +430,11 @@ abstract class Machine
 
 class _Undefined {}
 
+class _UndefinedMachine$adding extends _is.UndefinedSentinel
+    implements _ifa2uqkt.MachineAdding {
+  const _UndefinedMachine$adding();
+}
+
 class _MachineImpl extends Machine {
   _MachineImpl({
     DateTime? at,
@@ -371,6 +452,10 @@ class _MachineImpl extends Machine {
     List<_iig8yivk.UsageWindow>? remaining,
     List<_i2o193py.ProviderReading>? providers,
     List<_itqw3mvr.MachineGap>? missing,
+    _ifa2uqkt.MachineAdding? adding,
+    List<_i36msw6e.AgentKind>? signedOut,
+    _i36msw6e.AgentKind? signingIn,
+    List<_i5758cut.AgentSignInWay>? signInWays,
     String? host,
     String? name,
     String? os,
@@ -396,6 +481,10 @@ class _MachineImpl extends Machine {
          remaining: remaining,
          providers: providers,
          missing: missing,
+         adding: adding,
+         signedOut: signedOut,
+         signingIn: signingIn,
+         signInWays: signInWays,
          host: host,
          name: name,
          os: os,
@@ -430,6 +519,12 @@ class _MachineImpl extends Machine {
         const _is.$UndefinedList<_i2o193py.ProviderReading>(),
     List<_itqw3mvr.MachineGap>? missing =
         const _is.$UndefinedList<_itqw3mvr.MachineGap>(),
+    _ifa2uqkt.MachineAdding? adding = const _UndefinedMachine$adding(),
+    List<_i36msw6e.AgentKind>? signedOut =
+        const _is.$UndefinedList<_i36msw6e.AgentKind>(),
+    Object? signingIn = _Undefined,
+    List<_i5758cut.AgentSignInWay>? signInWays =
+        const _is.$UndefinedList<_i5758cut.AgentSignInWay>(),
     Object? host = _Undefined,
     Object? name = _Undefined,
     Object? os = _Undefined,
@@ -465,6 +560,16 @@ class _MachineImpl extends Machine {
       missing: missing is _is.UndefinedSentinel
           ? this.missing?.map((e0) => e0.copyWith()).toList()
           : missing,
+      adding: adding is _is.UndefinedSentinel
+          ? this.adding?.copyWith()
+          : adding,
+      signedOut: signedOut is _is.UndefinedSentinel
+          ? this.signedOut?.map((e0) => e0).toList()
+          : signedOut,
+      signingIn: signingIn is _i36msw6e.AgentKind? ? signingIn : this.signingIn,
+      signInWays: signInWays is _is.UndefinedSentinel
+          ? this.signInWays?.map((e0) => e0.copyWith()).toList()
+          : signInWays,
       host: host is String? ? host : this.host,
       name: name is String? ? name : this.name,
       os: os is String? ? os : this.os,

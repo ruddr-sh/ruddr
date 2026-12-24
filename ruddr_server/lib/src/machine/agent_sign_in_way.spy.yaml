@@ -1,0 +1,10 @@
+### A kind of account an agent's own login signs in with, for an agent that
+### takes more than one (S580; Machine.signInWays), as Grok Build's Cursor
+### account and Grok account.
+class: AgentSignInWay
+fields:
+  agent: AgentKind
+  ### What `machine.signInAgent` takes as its `way`, as `cursor` and `grok`.
+  id: String
+  ### Its name as the app shows it, "Cursor account", "Grok account".
+  name: String

@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agent_kind.dart' as _i36msw6e;
 
 /// Something this machine lacks (S137; platform.md, What every machine
 /// needs), with what that turns off: what the server couldn't find at its
@@ -21,17 +22,24 @@ abstract class MachineGap
   MachineGap._({
     required this.what,
     required this.words,
+    this.agent,
   });
 
   factory MachineGap({
     required String what,
     required String words,
+    _i36msw6e.AgentKind? agent,
   }) = _MachineGapImpl;
 
   factory MachineGap.fromJson(Map<String, dynamic> jsonSerialization) {
     return MachineGap(
       what: jsonSerialization['what'] as String,
       words: jsonSerialization['words'] as String,
+      agent: jsonSerialization['agent'] == null
+          ? null
+          : _i36msw6e.AgentKind.fromJson(
+              (jsonSerialization['agent'] as String),
+            ),
     );
   }
 
@@ -45,12 +53,19 @@ abstract class MachineGap
   /// or in the usual places. Install it, or name it in settings.yaml."
   String words;
 
+  /// The agent whose own program [what] is (S580), as `agy` is
+  /// Antigravity's; null for the server's own tools, the shell, the
+  /// settings, the CLI and a language's server, and from a server before
+  /// S580.
+  _i36msw6e.AgentKind? agent;
+
   /// Returns a shallow copy of this [MachineGap]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   MachineGap copyWith({
     String? what,
     String? words,
+    _i36msw6e.AgentKind? agent,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -58,6 +73,7 @@ abstract class MachineGap
       '__className__': 'MachineGap',
       'what': what,
       'words': words,
+      if (agent != null) 'agent': agent?.toJson(),
     };
   }
 
@@ -67,6 +83,7 @@ abstract class MachineGap
       '__className__': 'MachineGap',
       'what': what,
       'words': words,
+      if (agent != null) 'agent': agent?.toJson(),
     };
   }
 
@@ -76,13 +93,17 @@ abstract class MachineGap
   }
 }
 
+class _Undefined {}
+
 class _MachineGapImpl extends MachineGap {
   _MachineGapImpl({
     required String what,
     required String words,
+    _i36msw6e.AgentKind? agent,
   }) : super._(
          what: what,
          words: words,
+         agent: agent,
        );
 
   /// Returns a shallow copy of this [MachineGap]
@@ -92,10 +113,12 @@ class _MachineGapImpl extends MachineGap {
   MachineGap copyWith({
     String? what,
     String? words,
+    Object? agent = _Undefined,
   }) {
     return MachineGap(
       what: what ?? this.what,
       words: words ?? this.words,
+      agent: agent is _i36msw6e.AgentKind? ? agent : this.agent,
     );
   }
 }

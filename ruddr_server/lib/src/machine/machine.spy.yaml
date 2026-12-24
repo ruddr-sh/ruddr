@@ -46,7 +46,28 @@ fields:
   ### What this machine lacks (S137), each with what that turns off, in
   ### words: what the server couldn't find at its start, and Cursor's SDK
   ### while it isn't here (S575); empty when it has all.
+  ### What Ruddr adds while it runs leaves it at once (S580; startup.md,
+  ### The first minutes), with no restart.
   missing: List<MachineGap>?
+  ### What Ruddr is adding now with its maker's own installer, hc or an
+  ### agent, or couldn't add (S580; startup.md, The first minutes): null
+  ### while it adds nothing, and from a server before S580.
+  adding: MachineAdding?
+  ### The agents found here with no login of their own, as each reads its
+  ### login (S580; startup.md, The first minutes): an agent leaves it once
+  ### its login reads in. Null before the first read, and from a server
+  ### before S580.
+  signedOut: List<AgentKind>?
+  ### The agent whose sign-in waits in your browser (S580;
+  ### `machine.signInAgent`): null while none does, and from a server
+  ### before S580.
+  signingIn: AgentKind?
+  ### The kinds of account each agent in [signedOut] signs in with, for an
+  ### agent that takes more than one, in its own login's order (S580;
+  ### `machine.signInAgent`'s `way`): Grok Build's Cursor account and Grok
+  ### account. An agent with one way isn't in it. Null from a server
+  ### before S580.
+  signInWays: List<AgentSignInWay>?
   ### The machine's name, as the network knows it (S143; machine.md, Its
   ### head).
   host: String?

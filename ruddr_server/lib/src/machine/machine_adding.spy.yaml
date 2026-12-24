@@ -1,0 +1,16 @@
+### What Ruddr adds to this machine now, or couldn't add (S580; startup.md,
+### The first minutes): hc, or an agent's own program, with its maker's own
+### installer, one at a time (`machine.add`).
+class: MachineAdding
+fields:
+  ### What it adds, as Machine's `missing` names it: `hc`, or an agent's
+  ### own program, such as `claude` or `agy`.
+  what: String
+  ### Why it didn't go in, in its installer's own last words, or why no
+  ### installer ran; null while it's under way. `machine.add` of [what]
+  ### tries again.
+  failed: String?
+  ### Which try of [what] it is, in the server's run, from 1, under way
+  ### and failed alike, so a failure in the same words as the one tried
+  ### again is new to the app; null from a server before it.
+  attempt: int?

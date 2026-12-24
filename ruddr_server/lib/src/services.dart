@@ -24,6 +24,7 @@ import 'machine/app_restart.dart';
 import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
 import 'machine/late_start.dart';
+import 'machine/machine_adds.dart';
 import 'machine/machine_service.dart';
 import 'machine/plan_questions.dart';
 import 'machine/status_lines.dart';
@@ -389,10 +390,20 @@ abstract final class RuddrServices {
   static set subscriptions(Subscriptions? subscriptions) =>
       _subscriptions = subscriptions;
 
+  static MachineAdds? _adds;
+
+  /// What Ruddr adds to this machine while it runs, hc and the agents
+  /// (S580). Throws [StateError] before `run` set it up.
+  static MachineAdds get adds =>
+      _adds ?? (throw StateError('the machine\'s adds are not set up'));
+
+  static set adds(MachineAdds? adds) => _adds = adds;
+
   static SignIns? _signIns;
 
-  /// The sign-ins of new subscriptions from Ruddr (S351). Throws
-  /// [StateError] before `run` set them up.
+  /// The sign-ins of new subscriptions from Ruddr (S351), and of each
+  /// agent's own login (S580). Throws [StateError] before `run` set them
+  /// up.
   static SignIns get signIns =>
       _signIns ?? (throw StateError('the sign-ins are not set up'));
 

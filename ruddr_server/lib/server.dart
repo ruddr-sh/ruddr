@@ -86,6 +86,8 @@ import 'src/stream_compression.dart';
 import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
+import 'src/machine/installers.dart';
+import 'src/machine/machine_adds.dart';
 import 'src/machine/cursor_hooks_left.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/late_start.dart';
@@ -296,6 +298,19 @@ Future<Serverpod> run(
   // where hc's start puts it, in the folders your profile names, if any
   // (S277).
   final startCore = '${pod.serverDirectory.path}/hooks/start-core.sh';
+  // What Ruddr adds to this machine while it runs (S580; startup.md, The
+  // first minutes): hc by itself, as it starts without it, and the agent
+  // you pick, each with its maker's own installer, as the list beside the
+  // server names it, the one install.sh offers from; and each tool added,
+  // found where its installer put it, for every part below that runs it,
+  // with no restart.
+  final adds = RuddrServices.adds = MachineAdds(
+    machine: thisMachine,
+    installers: Installers('${pod.serverDirectory.path}/config/installers'),
+    environment: environment,
+    log: (message) => stderr.writeln('adds: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Adds', adds.close);
   final hcEnvironment = await CoreStart.environmentFor(
     script: startCore,
     shell: thisMachine.shell,
@@ -325,6 +340,7 @@ Future<Serverpod> run(
   final core = RuddrServices.core = CoreStart(
     script: startCore,
     hc: thisMachine[Tool.hc],
+    hcAdded: () => adds[Tool.hc],
     shell: thisMachine.shell,
     environment: environment,
     asHcHasIt: hcEnvironment,
@@ -435,12 +451,11 @@ Future<Serverpod> run(
   // CLI, as the machine runs it, at the start and as its version moves
   // (L274), the last list kept for a start with it unreachable.
   final modelReads = ModelReads(
-    programs: {
-      for (final program in agentPrograms)
-        if (program.models != null)
-          if (thisMachine.commandOf(program) case final command?)
-            program.kind: [...thisMachine.loginShell.exec, command],
-    },
+    programs: adds.byAgent(
+      (program, command) => program.models == null
+          ? null
+          : [...thisMachine.loginShell.exec, command],
+    ),
     homes: thisMachine.homes,
     keptAt: '${pod.serverDirectory.path}/models.json',
     log: (message) => stderr.writeln('models: $message'),
@@ -471,6 +486,11 @@ Future<Serverpod> run(
     server: 'http://localhost:${pod.config.apiServer.port}/',
     cli: thisMachine.cli,
     hc: thisMachine[Tool.hc],
+    hcAdded: () => adds[Tool.hc],
+    agents: (kind) => switch (programOf(kind)) {
+      final program? => adds.commandOf(program),
+      null => null,
+    },
   );
   // The versions of Claude Code and Codex installed, read as a launch
   // runs them, as the server starts and every 30 minutes (S147).
@@ -757,52 +777,41 @@ Future<Serverpod> run(
   // your login shell, as the agents launch. Who holds the memory and the
   // CPU, from this system's processes and Windows' (S143), under the
   // machine's own name.
-  List<String>? accountOf(AgentProgram program, List<String>? flags) =>
-      switch ((thisMachine.commandOf(program), flags)) {
-        (final command?, final flags?) => [
-          ...loginShell.exec,
-          command,
-          ...flags,
-        ],
-        _ => null,
-      };
+  // Each read by the agent's own command as the machine has it now, so
+  // one Ruddr added is read too, with no restart (S580).
+  Map<AgentKind, List<String>> accountOf(
+    List<String>? Function(AgentProgram program) flags,
+  ) => adds.byAgent(
+    (program, command) => switch (flags(program)) {
+      final flags? => [...loginShell.exec, command, ...flags],
+      null => null,
+    },
+  );
   final accounts = ProviderAccounts(
-    reads: {
-      for (final program in agentPrograms)
-        program.kind: ?accountOf(program, program.account?.flags),
-    },
-    checks: {
-      for (final program in agentPrograms)
-        program.kind: ?accountOf(program, program.account?.checkFlags),
-    },
-    logins: {
-      for (final program in agentPrograms)
-        program.kind: ?accountOf(program, program.account?.loginFlags),
-    },
+    reads: accountOf((program) => program.account?.flags),
+    checks: accountOf((program) => program.account?.checkFlags),
+    logins: accountOf((program) => program.account?.loginFlags),
+    // Whether each agent's own login is in (S580; Machine.signedOut), as
+    // cheaply as it allows.
+    signedIns: accountOf((program) => program.account?.signedInFlags),
     // A login file's sign-out as its subscription is removed (S411), as
     // Grok's `logout`.
-    logouts: {
-      for (final program in agentPrograms)
-        program.kind: ?accountOf(program, program.signOutFlags),
-    },
+    logouts: accountOf((program) => program.signOutFlags),
     // A subscription's token's, read as its launch runs (S371): the
     // token's file read into its variable once your profile ran.
-    tokenLogins: {
-      for (final program in agentPrograms)
-        if ((
-              thisMachine.commandOf(program),
-              program.account?.loginFlags,
-              program.credentialVariable,
-            )
-            case (final command?, final flags?, final variable?)
-            when !program.credentialIsFile)
-          program.kind: (file) => [
-            ...loginShell.credential(variable),
-            file,
-            command,
-            ...flags,
-          ],
-    },
+    tokenLogins: adds.byAgent(
+      (program, command) =>
+          switch ((program.account?.loginFlags, program.credentialVariable)) {
+            (final flags?, final variable?) when !program.credentialIsFile =>
+              (String file) => [
+                ...loginShell.credential(variable),
+                file,
+                command,
+                ...flags,
+              ],
+            _ => null,
+          },
+    ),
     credentials: CredentialFiles('${thisMachine.dataFolder}/credentials'),
     // A read on a login file shares its Main's home, and sets its login's
     // variables again once your profile ran (S572).
@@ -825,6 +834,10 @@ Future<Serverpod> run(
   // A new subscription signed in from Ruddr (S351): its login in a
   // terminal the app shows you, launched as the chats' are (S267), kept
   // once its program reads it logged in, named by its account (S411).
+  // And each agent's own login (S580; startup.md, The first minutes): its
+  // program's own login in a terminal no view shows, its browser Ruddr's,
+  // which keeps the address for the app to open; and which agents found
+  // here are signed out, each read as cheaply as it allows.
   final signIns = RuddrServices.signIns = SignIns(
     gateway: gateway,
     subscriptions: subscriptions,
@@ -835,6 +848,14 @@ Future<Serverpod> run(
     sizes: agents.terminalSizes,
     paths: launchPaths,
     homes: thisMachine.homes,
+    own: LoginFolders('${thisMachine.dataFolder}/sign-ins'),
+    opener: '${pod.serverDirectory.path}/hooks/sign-in-page.sh',
+    signedIn: accounts.signedIn,
+    isHere: (kind) => switch (programOf(kind)) {
+      final program? => adds.commandOf(program) != null,
+      null => false,
+    },
+    onMac: thisMachine.os == MachineOs.macOS,
     log: (message) => stderr.writeln('sign-ins: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Sign-ins', signIns.close);
@@ -916,6 +937,30 @@ Future<Serverpod> run(
     wslDistro: wslDistro,
     log: (message) => stderr.writeln('machine: $message'),
   );
+  // What's added and who's signed in, in every reading, told at once as
+  // either changes (S580).
+  machine
+    ..adds = adds
+    ..signIns = signIns;
+  adds.onChange = () => unawaited(machine.tellNow());
+  signIns.onChange = () => unawaited(machine.tellNow());
+  // Once a tool is in: hc's core started, as the server's start would
+  // have (S232), or the agent's version and own login read, so its models
+  // are read, and its tile says whether it's signed in.
+  adds.onAdded = (tool, path) async {
+    if (tool == Tool.hc) {
+      try {
+        await core.start();
+        machine.coreAsked(true);
+      } on CoreStartException catch (error) {
+        stderr.writeln('hc: no core started: $error');
+        machine.coreAsked(core.socket == null ? null : false);
+      }
+      return;
+    }
+    await versions.read();
+    if (tool.agent case final kind?) await signIns.readOwn(only: [kind]);
+  };
   // The phones calls are pushed to (§24).
   final devices = RuddrServices.devices = Devices(withSession: withSession);
   final compactions = CompactionLog(withSession: withSession);
@@ -1034,12 +1079,10 @@ Future<Serverpod> run(
   // CLI, as the machine runs it, and kept (S230); the talks under way end
   // as the server stops.
   final shortcutLists = agents.shortcutLists = ShortcutLists(
-    programs: {
-      for (final program in agentPrograms)
-        if (program.shortcuts != null)
-          if (thisMachine.commandOf(program) case final command?)
-            program.kind: [...loginShell.exec, command],
-    },
+    programs: adds.byAgent(
+      (program, command) =>
+          program.shortcuts == null ? null : [...loginShell.exec, command],
+    ),
     versionOf: versions.installed,
     features: features,
     log: (message) => stderr.writeln('lists: $message'),
@@ -1568,6 +1611,8 @@ Future<Serverpod> run(
   // A sign-in a stop left unfinished leaves no file behind (S351): once
   // the subscriptions are read, before the gateway starts.
   await signIns.sweep();
+  // Which agents found here are signed out (S580), read in the background.
+  unawaited(signIns.readOwn());
   // A new chat starts on its agent's subscription with room (S203, S319;
   // p1 A).
   agents.startsOn = machine.startsOn;
@@ -1639,6 +1684,14 @@ Future<Serverpod> run(
   // the agents' resume and the relaunches (S278).
   await lateStart.reachHc(
     startCore: () async {
+      // With no hc, Ruddr adds it first (S580; startup.md, The first
+      // minutes), where its core is the server's to start: the add starts
+      // the core once hc is in.
+      if (core.hc == null && adds[Tool.hc] == null && core.socket != null) {
+        machine.coreAsked(false);
+        unawaited(adds.addHc());
+        return;
+      }
       try {
         await core.start();
         machine.coreAsked(true);

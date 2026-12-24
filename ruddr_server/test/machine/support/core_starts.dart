@@ -20,7 +20,8 @@ Future<String> startWithoutUnit(String path) async {
 }
 
 /// The development server ([StartedServer]) for [session] (S232), with
-/// [start] as its hooks' `start-core.sh` and [environment] besides, in a
+/// [start] as its hooks' `start-core.sh`, [files] in its folder, each a
+/// text by its path there, and [environment] besides, in a
 /// test's environment (`serverEnvironment`) with the session's home,
 /// runtime and XDG folders, and its HC_SESSION, sh as its login shell, hc
 /// named by RUDDR_HC, and none of this test's variables, nor HC_SOCKET: it
@@ -30,10 +31,12 @@ Future<StartedServer> serverFor(
   ScratchSession session, {
   required String start,
   Map<String, String> environment = const {},
+  Map<String, String> files = const {},
 }) => StartedServer.start(
   carrying: const {},
   hcSession: session.environment,
   hooks: {'start-core.sh': start},
+  files: files,
   environment: {
     'RUDDR_SHELL': '/bin/sh',
     'RUDDR_HC': ScratchSession.hc!,

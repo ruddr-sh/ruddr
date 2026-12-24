@@ -789,6 +789,18 @@ final class Pairing {
     }
   }
 
+  /// Whether [session]'s call comes from a paired phone's app (S580), as
+  /// its pairing names its platform ([onPhone]): false for a desktop's,
+  /// and for a call that carries no paired app's token.
+  Future<bool> fromPhone(Session session) async {
+    final app = appOf(session);
+    if (app == null) return false;
+    final paired = await withSession(
+      (session) => PairedDevice.db.findById(session, app),
+    );
+    return paired != null && onPhone(paired.platform);
+  }
+
   /// Whether an app on [platform] is a phone's.
   static bool onPhone(DevicePlatform platform) => switch (platform) {
     DevicePlatform.android || DevicePlatform.iOS => true,

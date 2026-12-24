@@ -12,3 +12,8 @@ fields:
   ### requests can't read GitHub: there's no gh on your login shell's PATH
   ### or in the usual places. Install it, or name it in settings.yaml."
   words: String
+  ### The agent whose own program [what] is (S580), as `agy` is
+  ### Antigravity's; null for the server's own tools, the shell, the
+  ### settings, the CLI and a language's server, and from a server before
+  ### S580.
+  agent: AgentKind?

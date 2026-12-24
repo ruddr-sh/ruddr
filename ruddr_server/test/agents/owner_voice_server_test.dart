@@ -21,8 +21,9 @@ import '../support/kernel_programs.dart';
 /// (S150), a phone's push target and a code that pairs another device
 /// (S269), a restart from the Mac app's build (S309), this machine's
 /// account's watch, sign-in, its cancel and sign-out (S418), its plan's
-/// read and a link to the site (S419), and an agent's answer you report to
-/// Ruddr's makers (S581). Then a launch with no task and a
+/// read and a link to the site (S419), an agent's answer you report to
+/// Ruddr's makers (S581), and an add to this machine, an agent's own
+/// sign-in and its cancel (S580). Then a launch with no task and a
 /// read of the server's changes (S90), which speak for no one. One line
 /// each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -148,6 +149,15 @@ Future<void> main(List<String> args) async {
     );
     await call('pairing.code', () => client.pairing.code());
     await call('machine.restart', () => client.machine.restart());
+    await call('machine.add', () => client.machine.add('s71-none'));
+    await call(
+      'machine.signInAgent',
+      () => client.machine.signInAgent(AgentKind.unknown),
+    );
+    await call(
+      'machine.cancelAgentSignIn',
+      () => client.machine.cancelAgentSignIn(),
+    );
     await call('account.watch', () => client.account.watch().first);
     await call('account.signIn', () => client.account.signIn());
     await call('account.cancelSignIn', () => client.account.cancelSignIn());
@@ -211,6 +221,9 @@ const spoken = [
   'devices.register',
   'pairing.code',
   'machine.restart',
+  'machine.add',
+  'machine.signInAgent',
+  'machine.cancelAgentSignIn',
   'account.watch',
   'account.signIn',
   'account.cancelSignIn',
@@ -257,6 +270,9 @@ const gated = {
   'notes.postIssue',
   'machine.restart',
   'feedback.answer',
+  'machine.add',
+  'machine.signInAgent',
+  'machine.cancelAgentSignIn',
 };
 
 /// What the script prints of Serverpod's bare 401.
@@ -491,6 +507,17 @@ void main() {
           expect(
             answers['machine.resetUsage'],
             'invalid: Codex\'s account has no resets left',
+          );
+        },
+      );
+
+      test(
+        'then its add to this machine goes on, refused only as what it names is neither hc nor an agent\'s own program (S580).',
+        () {
+          expect(
+            answers['machine.add'],
+            'invalid: Ruddr adds hc and the agents\' own programs alone, and '
+            's71-none is neither',
           );
         },
       );

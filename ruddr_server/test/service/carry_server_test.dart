@@ -273,6 +273,7 @@ Future<String> _checkout(
       'tool/restore.sh': '',
       'config/production.yaml': '',
       'config/models.yaml': '',
+      'config/installers': '',
       'grok/reader.mjs': '// reads\n',
       'grok/package.json': '{}\n',
       'grok/package-lock.json': '{"lockfileVersion": 3}\n',

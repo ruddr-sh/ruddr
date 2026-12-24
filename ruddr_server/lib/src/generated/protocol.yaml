@@ -143,6 +143,9 @@ pullRequests:
 machine:
   - watch:
   - startCore:
+  - add:
+  - signInAgent:
+  - cancelAgentSignIn:
   - rename:
   - restart:
   - watchDisk:

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
+import '../hc/support/waits.dart';
 import '../contract/support/player.dart';
 import 'support/fake_accounts.dart';
 
@@ -74,6 +76,67 @@ void main() {
       });
     });
   });
+
+  group(
+    'Given a read of whether Codex\'s own login is in, begun in a zone of its own, as the server\'s start reads it, its program not answering,',
+    () {
+      group(
+        'when the reads close from another zone, as the server\'s shutdown closes them,',
+        () {
+          final uncaught = <Object>[];
+          late String read;
+
+          setUpAll(() async {
+            final under = await Directory.systemTemp.createTemp(
+              'accounts-under.',
+            );
+            addTearDown(() => under.delete(recursive: true));
+            final started = '${under.path}/started';
+            final reads = ProviderAccounts(
+              signedIns: {
+                AgentKind.codex: [
+                  '/bin/sh',
+                  '-c',
+                  'touch "\$0"; exec sleep 30',
+                  started,
+                ],
+              },
+              under: under,
+            );
+            late Future<String> reading;
+            runZonedGuarded(
+              () {
+                reading = reads
+                    .signedIn(AgentKind.codex)
+                    .then(
+                      (_) => 'answered',
+                      onError: (Object error) => '$error',
+                    );
+              },
+              (error, _) => uncaught.add(error),
+            );
+            await until(
+              () => File(started).existsSync(),
+              what: 'Codex\'s read to start',
+            );
+            await reads.close();
+            read = await reading;
+          });
+
+          test(
+            'then no error goes unhandled in the zone its read began in.',
+            () {
+              expect(uncaught, isEmpty);
+            },
+          );
+
+          test('then its read failed, saying the reads closed.', () {
+            expect(read, 'the reads closed');
+          });
+        },
+      );
+    },
+  );
 
   group(
     'Given Claude\'s and Codex\'s recorded accounts, logged in,',
