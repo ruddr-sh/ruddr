@@ -57,6 +57,11 @@ in_wsl() {
 
 # The WSL and the server's build there go on beside the first package's.
 (
+  # WSL opens a window of its own, its welcome, over the app's as its first
+  # distribution goes in, unless this mark of its says you've seen it.
+  MSYS_NO_PATHCONV=1 reg.exe add \
+    'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss' \
+    /v OOBEComplete /t REG_DWORD /d 1 /f
   MSYS_NO_PATHCONV=1 wsl.exe --install "$distro" --no-launch --web-download
   in_wsl root bash package/look_wsl.sh prepare
   # The next start has its systemd.

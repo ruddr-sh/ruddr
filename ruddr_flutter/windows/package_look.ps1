@@ -17,7 +17,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') {
 }
 $env:WSL_UTF8 = '1'
 . (Join-Path $PSScriptRoot 'look.ps1')
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Security
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 Add-Type -TypeDefinition @'
 using System;
@@ -56,8 +56,8 @@ public static class Hand {
     mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
   }
 
-  // Win and N, which open the notification centre.
-  public static void OpenCentre() {
+  // Win and N, which open the notification centre, and shut an open one.
+  public static void TurnCentre() {
     keybd_event(0x5B, 0, 0, UIntPtr.Zero);
     keybd_event(0x4E, 0, 0, UIntPtr.Zero);
     keybd_event(0x4E, 0, 2, UIntPtr.Zero);
@@ -132,6 +132,23 @@ function Get-OtherWindows {
     Where-Object { $ids -notcontains $_.Current.ProcessId }
 }
 
+# The window that stands at $x and $y of the screen; none where nothing
+# reads there. Windows leaves its notifications, and the centre that holds
+# them, out of the desktop's own windows: they're found by their place.
+function Get-WindowAt([int] $x, [int] $y) {
+  try {
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $desktop = [System.Windows.Automation.AutomationElement]::RootElement
+    $found = [System.Windows.Automation.AutomationElement]::FromPoint(
+      (New-Object System.Windows.Point $x, $y))
+    while ($true) {
+      $over = $walker.GetParent($found)
+      if ($null -eq $over -or $over -eq $desktop) { return $found }
+      $found = $over
+    }
+  } catch { return $null }
+}
+
 # What stands in $windows and has a place on the screen, each with its name.
 function Get-Shown($windows) {
   foreach ($window in $windows) {
@@ -177,27 +194,20 @@ function Test-Server {
   } catch { $false }
 }
 
-# Waits $seconds at most until the server in WSL answers, and clicks Start
-# the WSL wherever the app's foot offers it, as you do: WSL stops by itself
-# once nothing runs in it, as while the packages were built.
+# Waits $seconds at most until the server in WSL answers. The app starts a
+# WSL that stopped by itself, as while the packages were built (A459).
 function Wait-Server([int] $seconds) {
-  Wait-Until $seconds {
-    if (Test-Server) { return $true }
-    $button = Find-Shown (Get-AppWindow) 'Start the WSL'
-    if ($button) {
-      Write-Host 'Start the WSL was clicked'
-      Invoke-Click $button
-      Start-Sleep -Seconds 5
-    }
-    return $false
-  }
+  Wait-Until $seconds { Test-Server }
 }
 
-# Brings the app's window in front, and whether it is.
+# Brings the app's window in front by a click on its title, in the empty part
+# before its buttons, as you do, and whether it is: Windows gives a program
+# that asks for the front only its button's flash in the taskbar.
 function Set-Front {
   $app = Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
   if (-not $app) { return $false }
-  (New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null
+  $box = (Get-AppWindow).Current.BoundingRectangle
+  [Hand]::Click([int] ($box.X + $box.Width * 0.7), [int] ($box.Y + 14))
   return Wait-Until 5 { [Hand]::GetForegroundWindow() -eq $app.MainWindowHandle }
 }
 
@@ -397,10 +407,19 @@ function Test-Public([string] $version) {
   } catch { Write-Host "What Windows made wasn't taken out: $_" }
 }
 
-# The pairing's token, as the package keeps it: each file's hash.
-function Get-Tokens {
-  Get-ChildItem -Path "$data\LocalCache\Roaming" -Recurse -Filter '*.secure' -ErrorAction SilentlyContinue |
-    ForEach-Object { (Get-FileHash $_.FullName).Hash }
+# The pairing's token, as the package keeps it among what its storage locks
+# to this user of Windows', in one file: a digest of it alone, as the file
+# is another each time anything in it is kept again; '' with none.
+function Get-Token {
+  $file = Get-ChildItem -Path "$data\LocalCache\Roaming" -Recurse -Filter 'flutter_secure_storage.dat' -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  if (-not $file) { return '' }
+  $plain = [System.Security.Cryptography.ProtectedData]::Unprotect(
+    [System.IO.File]::ReadAllBytes($file.FullName), $null, 'CurrentUser')
+  $token = ([System.Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json).'ruddr.pairing.token'
+  if (-not $token) { return '' }
+  $digest = [System.Security.Cryptography.SHA256]::Create()
+  [System.BitConverter]::ToString($digest.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($token)))
 }
 
 # The call's notification that Windows holds now, or none: what a click on
@@ -416,24 +435,74 @@ function Get-Toast {
   }
 }
 
+# Where Windows shows a notification: over the taskbar's right end; and
+# where its notification centre stands, once opened, at the screen's right:
+# known by its head, "Notifications", which stands there with Do not disturb
+# on or off, and with nothing in it.
+$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Get-Banner { Get-WindowAt ($bounds.Width - 190) ($bounds.Height - 110) }
+function Get-CentrePlace { Get-WindowAt ($bounds.Width - 170) ([int] ($bounds.Height / 2)) }
+function Get-Centre {
+  $window = Get-CentrePlace
+  if (Find-Shown $window 'Notifications') { $window }
+}
+
+# Opens the notification centre, or shuts it, where it isn't so already, and
+# whether it's so then. One that opened and can't be known is drawn, said in
+# shown.txt and shut by the same keys, never left over the app's window.
+function Set-Centre([bool] $open) {
+  if ([bool] (Get-Centre) -eq $open) { return $true }
+  [Hand]::TurnCentre()
+  $so = Wait-Until 10 { [bool] (Get-Centre) -eq $open }
+  if (-not $so -and $open) {
+    Save-Screen 'centre-not-known'
+    Save-Shown "The notification centre's place, with no centre known there" (Get-CentrePlace)
+    [Hand]::TurnCentre()
+  }
+  Start-Sleep -Seconds 1
+  return $so
+}
+
+# Turns off Do not disturb, which the runner starts with, and which keeps a
+# notification from the screen: whether a PC of yours has it on is yours.
+function Stop-DoNotDisturb {
+  try {
+    if (-not (Set-Centre $true)) { throw "the notification centre couldn't be opened" }
+    $switch = $null
+    foreach ($each in Get-Shown (Get-Centre) | Where-Object { $_.Name -like '*Do not disturb*' }) {
+      if ($each.Element.TryGetCurrentPattern(
+          [System.Windows.Automation.TogglePattern]::Pattern, [ref] $switch)) { break }
+    }
+    if (-not $switch) {
+      Save-Shown 'The notification centre, with no switch for Do not disturb' (Get-Centre)
+      throw 'its switch was not found'
+    }
+    if ($switch.Current.ToggleState -eq 'On') { $switch.Toggle() }
+    Start-Sleep -Seconds 1
+    Save-Screen 'do-not-disturb'
+    Note 'note' "Do not disturb is $($switch.Current.ToggleState.ToString().ToLower())."
+  } catch {
+    Note 'note' "Do not disturb couldn't be turned off: $_."
+  }
+  if (-not (Set-Centre $false)) { Note 'note' "The notification centre couldn't be shut." }
+}
+
 # Clicks the call's notification, on the screen, or else in the notification
-# centre, where it waits while Do not disturb is on, as on the runner. Where
-# it was, or '' where neither shows it.
+# centre, where it goes after a few seconds. Where it was, or '' where
+# neither shows it.
 function Invoke-Toast {
   $heading = (Get-Toast).Heading
-  $found = Find-Shown (Get-OtherWindows) $heading
+  $found = Find-Shown (Get-Banner) $heading
   $where = 'on the screen'
   if (-not $found) {
     $where = 'in the notification centre'
-    [Hand]::OpenCentre()
-    Wait-Until 10 { Find-Shown (Get-OtherWindows) $heading } | Out-Null
-    Start-Sleep -Seconds 1
-    $found = Find-Shown (Get-OtherWindows) $heading
+    if (Set-Centre $true) { $found = Find-Shown (Get-Centre) $heading }
   }
   $script:clicks++
   Save-Screen "click-$($script:clicks)"
   if (-not $found) {
-    Save-Shown "No notification to click that says '$heading'" (Get-OtherWindows)
+    Save-Shown "No notification to click that says '$heading'" @(Get-Banner; Get-Centre)
+    Set-Centre $false | Out-Null
     return ''
   }
   Invoke-Click $found
@@ -507,7 +576,7 @@ if ($Distro) {
     (& wsl.exe -d $Distro --exec sh -c 'ls -d /tmp/tmp.*/ruddr* 2>/dev/null | wc -l').Trim() -eq '0'
   }
   Test-Held "The pairing's token is kept in the package's folder." -As 'token' -Needs 'server' {
-    Wait-Until 60 { @(Get-Tokens).Count -gt 0 }
+    Wait-Until 60 { Get-Token }
   }
   Test-Held 'The distro its server runs in is kept there, for its start at sign-in.' -Needs 'server' {
     Wait-Until 60 { (Test-Path "$kept\wsl.json") -and (Get-Content "$kept\wsl.json" -Raw).Contains($Distro) }
@@ -578,7 +647,9 @@ Note 'not shown' "Windows running the startup task at a real sign-in: restart_lo
 # Your choice, which each update keeps: the light theme.
 New-Item -ItemType Directory -Force $kept | Out-Null
 [System.IO.File]::WriteAllText("$kept\theme.json", '{"theme":"light"}')
-$tokens = (Get-Tokens) -join ' '
+$token = if ($Distro) { Get-Token }
+
+Stop-DoNotDisturb
 
 # A call, over an update to 1.0.1: taken down as you open its chat yourself.
 Add-AppxPackage -Path $Call
@@ -637,7 +708,7 @@ Test-Held 'It keeps your choice, the light theme.' {
 if ($Distro) {
   Test-Held 'Its server answers it again.' -As 'again' -Needs 'token' { Wait-Server 240 }
   Start-Sleep -Seconds 15
-  Test-Held 'And it keeps its pairing.' -Needs 'again' { $tokens -and ((Get-Tokens) -join ' ') -eq $tokens }
+  Test-Held 'And it keeps its pairing.' -Needs 'again' { $token -and (Get-Token) -eq $token }
 }
 Save-Screen '7-updated'
 Save-Shown 'The window after the update' (Get-AppWindow)
