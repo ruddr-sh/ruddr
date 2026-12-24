@@ -12,6 +12,7 @@ import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/transcript_mirror.dart';
 import '../transcripts/turn_failures.dart';
+import 'feature_part.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
 import 'trust_questions.dart';
@@ -198,6 +199,11 @@ abstract base class AgentProgram {
   /// keys, those it has a switch for, each through it; a key it has none
   /// for leaves out nothing, and its descriptor says it can't ([can]).
   LeftOut leftOutOf(AgentRole role);
+
+  /// How it's asked which of the features a role turns off it has (S631;
+  /// FeatureReads), for one that refuses to start on a name it doesn't
+  /// know, as Codex does; null for an agent that starts on any.
+  FeaturePart? get features => null;
 
   /// The settings file its launch passes merged with what its role leaves
   /// out (leftOutChangesSettings), under the hooks' folder [hooksDirectory]

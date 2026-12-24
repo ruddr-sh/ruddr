@@ -4,6 +4,7 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart';
 import 'agent_programs.dart';
+import 'feature_reads.dart';
 import 'left_out.dart';
 import 'shortcut_part.dart';
 
@@ -34,10 +35,12 @@ typedef _Kept = ({
 final class ShortcutLists {
   /// Asks each agent through [programs], the command line of its CLI, as
   /// the machine runs it, before its part's flags; [versionOf] gives its
-  /// installed version, for the commands its piece names by version.
+  /// installed version, for the commands its piece names by version, and
+  /// [features] which of what a role turns off it has (S631).
   ShortcutLists({
     this.programs = const {},
     String? Function(AgentKind kind)? versionOf,
+    this.features,
     this.wait = const Duration(seconds: 30),
     DateTime Function()? now,
     void Function(String message)? log,
@@ -47,6 +50,10 @@ final class ShortcutLists {
 
   /// Each agent's CLI's command line, by its kind; none asks none.
   final Map<AgentKind, List<String>> programs;
+
+  /// Which features each agent's program has, as its launch goes by; none
+  /// has a talk turn off all its role names.
+  final FeatureReads? features;
 
   /// How long an agent may take to answer.
   final Duration wait;
@@ -198,7 +205,8 @@ final class ShortcutLists {
     }
     final answered = Completer<AgentLists>();
     final version = _versionOf(program.kind);
-    final environment = part.environmentFor(leftOut);
+    final known = await features?.known(program.kind, leftOut) ?? leftOut;
+    final environment = part.environmentFor(known);
     Future<T> again<T>(
       List<String> flags,
       Future<T> Function(AccountTalk talk) body,
@@ -213,7 +221,7 @@ final class ShortcutLists {
     );
     Future<void> talk() async {
       try {
-        await again(part.flagsFor(leftOut), (talk) async {
+        await again(part.flagsFor(known), (talk) async {
           final lists = await part.read(talk, version: version, again: again);
           if (!answered.isCompleted) answered.complete(lists);
         });

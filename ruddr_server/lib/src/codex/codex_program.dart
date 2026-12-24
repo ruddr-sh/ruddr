@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../agents/agent_program.dart';
+import '../agents/feature_part.dart';
 import '../agents/launch_recipe.dart' show tomlString;
 import '../agents/left_out.dart';
 import '../agents/no_effort.dart';
@@ -172,7 +173,14 @@ final class CodexProgram extends AgentProgram {
       for (final feature in role.featuresOff ?? const <String>[])
         if (CodexLeftOut.featureName.hasMatch(feature)) feature,
     ],
+    unknown: [
+      for (final feature in role.featuresOff ?? const <String>[])
+        if (!CodexLeftOut.featureName.hasMatch(feature)) feature,
+    ],
   );
+
+  @override
+  FeaturePart get features => const CodexFeatures();
 
   // 3. Its transcript, read live.
 

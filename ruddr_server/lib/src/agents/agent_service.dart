@@ -55,6 +55,7 @@ import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'credential_files.dart';
 import 'enter_pressed.dart';
+import 'feature_reads.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
@@ -457,6 +458,12 @@ final class AgentService {
   /// a newer Claude Code or Codex that came back, or were kept failed.
   final _versionLines = <int, List<VersionMove>>{};
 
+  /// Each chat's lines of the features its role turns off that its agent's
+  /// program doesn't have (S631), by the launch attempt that went without
+  /// them: in memory alone, as the next start says it again if it's still
+  /// so.
+  final _unknownFeatures = <int, Map<int, ChatItem>>{};
+
   /// Each chat's version line writes, one after another, so its new
   /// terminal's own version reaches the line its move kept (S147).
   final _versionWrites = <int, Future<void>>{};
@@ -465,6 +472,10 @@ final class AgentService {
   /// AgentVersions.installed): each launch labels its terminal with it
   /// (LaunchRecipe.cliLabel). None without it.
   String? Function(AgentKind kind)? installedVersion;
+
+  /// Which of the features a role turns off each agent's program has
+  /// (S631; [_leavingOut]); without it, each launch turns off all of them.
+  FeatureReads? features;
 
   /// What asks each agent for its skills and commands and keeps them, for
   /// a box's lists (S230; [watchShortcuts]); none lists none.
@@ -5488,6 +5499,7 @@ final class AgentService {
       }
       rethrow;
     }
+    _tellUnknownFeatures(chatId, 1, leaving.leftOut);
     final recipe = LaunchRecipe.forAgent(
       kind: request.kind,
       chatId: chatId,
@@ -6210,6 +6222,7 @@ final class AgentService {
       coordinatorChatId: chat.coordinatorChatId,
     );
     final credential = await _credentialOf(kept);
+    _tellUnknownFeatures(chatId, attempt, leaving.leftOut);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
@@ -7882,6 +7895,39 @@ final class AgentService {
     return line;
   }
 
+  /// Tells [chatId]'s watchers which features its role turns off that its
+  /// agent's program doesn't have, which its launch [attempt] now
+  /// [leavingOut] goes without (S631; [LeftOut.unknown]): one line a start,
+  /// a launch of the same attempt again telling it in its place.
+  void _tellUnknownFeatures(int chatId, int attempt, LeftOut leavingOut) {
+    if (leavingOut.unknown.isEmpty) return;
+    final kind = _chats[chatId]?.agentKind;
+    final line = ChatItem(
+      id: 'features:$chatId:$attempt',
+      kind: ChatItemKind.notice,
+      text: unknownFeaturesLine(
+        [
+          programNameOf(kind),
+          if (kind != null) ?installedVersion?.call(kind),
+        ].join(' '),
+        leavingOut.unknown,
+      ),
+      truncated: false,
+      running: false,
+      queued: false,
+      at: _now().toUtc(),
+    );
+    (_unknownFeatures[chatId] ??= {})[attempt] = line;
+    if (!_liveLines.isClosed) _liveLines.add((chatId: chatId, line: line));
+  }
+
+  /// The lines of the features chat [chatId]'s role turns off that its
+  /// agent's program doesn't have, one for each start since the server's
+  /// own that went without them (S631).
+  List<ChatItem> unknownFeatureLinesOf(int chatId) => [
+    ...?_unknownFeatures[chatId]?.values,
+  ];
+
   /// Presses the agent's stop key (S535; AgentProgram.stopKey), its chat's
   /// run of tries ended first (S244; [_stopEndsRun]).
   Future<void> interrupt(String agentId) async {
@@ -8252,13 +8298,16 @@ final class AgentService {
   /// logged unless [quiet], that launch leaves out its connectors alone,
   /// and that is what it gives, so its chat's hash says what the launch
   /// did and a launch once the file reads again takes the rest
-  /// (leftOutChanged).
+  /// (leftOutChanged). The features its installed program doesn't have are
+  /// known in it ([LeftOut.unknown]; S631), but for a [quiet] one, which
+  /// launches nothing: they change no hash.
   Future<_Leaving> _leavingOut(
     AgentKind kind,
     AgentRole? role, {
     bool quiet = false,
   }) async {
-    final leftOut = LeftOut.of(role, kind);
+    final named = LeftOut.of(role, kind);
+    final leftOut = quiet ? named : await features?.known(kind, named) ?? named;
     final program = programOf(kind);
     final file = program?.leftOutSettingsIn(hooksDirectory, homes[kind]);
     if (file == null || !program!.leftOutChangesSettings(leftOut)) {
@@ -8487,6 +8536,7 @@ final class AgentService {
       _turnsInRun.remove(chatId);
       unawaited(_lostConnectionWrites.remove(chatId));
       _versionLines.remove(chatId);
+      _unknownFeatures.remove(chatId);
       unawaited(_versionWrites.remove(chatId));
       _freshes.remove(chatId);
       _held.remove(chatId);
@@ -10697,6 +10747,7 @@ final class AgentService {
       await _launchNotRun(chatId, launch, chat, error, byHc: false);
       return;
     }
+    _tellUnknownFeatures(chatId, attempt, leaving.leftOut);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,

@@ -1,13 +1,16 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/feature_reads.dart';
 import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/agents/shortcut_lists.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../codex/support/stand_in_codex.dart';
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
+import '../support/scratch_files.dart' show newScratch;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 
 /// A box's lists (S230; shortcuts.md, Each agent lists its own): each
@@ -19,13 +22,15 @@ void main() {
   /// The lists that ask [kind]'s agent as its kit recorded it, each run
   /// adding a line to [runs], its flags kept in [flagsTo], with each
   /// answer's time one second after the last's. With [gate], each run
-  /// first adds a line to [begun], then answers once [gate] exists.
+  /// first adds a line to [begun], then answers once [gate] exists. With
+  /// [features], each asks which of what a role turns off its agent has.
   ShortcutLists listsOf(
     AgentKind kind, {
     String runs = '/dev/null',
     String flagsTo = '/dev/null',
     String? gate,
     String begun = '/dev/null',
+    FeatureReads? features,
   }) {
     var seconds = 0;
     final played = Player(
@@ -46,6 +51,7 @@ void main() {
         ],
       },
       versionOf: (_) => kind == AgentKind.codex ? '0.169.0' : null,
+      features: features,
       now: () => DateTime.utc(2026, 11, 28, 12, 0, seconds++),
     );
     addTearDown(lists.close);
@@ -213,6 +219,41 @@ void main() {
           },
         );
       });
+    },
+  );
+
+  test(
+    'Given Codex\'s recorded lists, asked with probe-kiwi off, and a Codex without the feature telepathy, '
+    'when a box asks for them in a role that turns off both, '
+    'then Codex is asked with nothing of telepathy, which it would refuse to start on, and lists its skills.',
+    () async {
+      final flagsTo = '${(await scratchFolder()).path}/flags';
+      final codex = StandInCodex(await newScratch('codex'))
+        ..having(['plugins']);
+      final lists = listsOf(
+        AgentKind.codex,
+        flagsTo: flagsTo,
+        features: FeatureReads(
+          programs: {AgentKind.codex: codex.path},
+          shell: const ['/usr/bin/env'],
+        ),
+      );
+
+      final listed = await untilDone(
+        lists
+            .watch(
+              AgentKind.codex,
+              (await scratchFolder()).path,
+              const LeftOut(skills: ['probe-kiwi'], features: ['telepathy']),
+            )
+            .last,
+        'the box\'s lists',
+      );
+
+      expect(
+        [File(flagsTo).readAsStringSync(), names(listed.skills)],
+        [isNot(contains('telepathy')), contains('probe-pineapple')],
+      );
     },
   );
 
