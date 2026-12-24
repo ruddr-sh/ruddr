@@ -11,7 +11,7 @@ import '../support/motion.dart';
 import '../support/semantics.dart';
 import '../support/short_menu_fixtures.dart';
 import '../support/templates.dart' show buttonSaying;
-import 'pause_test.dart' show pauseButton, pauseIn;
+import 'pause_test.dart' show pauseButton;
 
 // Pause asks first (small-r4/p2 A; shell.md, *One chat's Pause asks
 // first*; design page 118's `#menu-pause` and `#phone-pause`): from a
@@ -99,16 +99,32 @@ void main() {
 
       testWidgets(
         "when its head's Pause is clicked, "
-        "then nothing is paused yet, and its head's Pause stands on while it asks (small-r4/p2 A).",
+        "then nothing is paused yet, and its head's Pause is a toggle pressed while it asks, on the raised ground, its icon in ink (small-r4/p2 A).",
         (tester) async {
           await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
 
           await clickHeadsPause(tester);
 
           expect(backend.pauses, isEmpty);
-          expect(pauseIn(tester).on, isTrue);
+          expect(
+            toggleFaceOf(tester, pauseButton),
+            pressedFace(paletteOf(tester, pauseButton)),
+          );
         },
       );
+
+      testWidgets("when its head's Pause and then Cancel are clicked, "
+          "then its head's Pause stands as it did before it asked.", (
+        tester,
+      ) async {
+        await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
+        final before = toggleFaceOf(tester, pauseButton);
+
+        await clickHeadsPause(tester);
+        await answer(tester, 'Cancel');
+
+        expect(toggleFaceOf(tester, pauseButton), before);
+      });
 
       testWidgets("when its head's Pause is clicked, "
           "then the question's Pause stands on the ink (small-r4/p2 A).", (
