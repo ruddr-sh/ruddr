@@ -1485,6 +1485,12 @@ class FakeApi implements ServerApi {
   String? postRefusal;
 
   @override
+  Future<String> gitHubWords(int projectId, String words) async {
+    calls.add(['gitHubWords', projectId, words]);
+    return words;
+  }
+
+  @override
   Future<wire.PostedIssue> postIssue(
     String noteId,
     String title,

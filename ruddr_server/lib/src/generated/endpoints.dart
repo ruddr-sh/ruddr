@@ -6658,6 +6658,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['projectId'],
                   ),
         ),
+        'gitHubWords': _is.MethodConnector(
+          name: 'gitHubWords',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .gitHubWords(
+                    session,
+                    params['projectId'],
+                    params['words'],
+                  ),
+        ),
         'make': _is.MethodConnector(
           name: 'make',
           params: {

@@ -8890,6 +8890,41 @@ class _ProjectsEndpoint {
     return _localTestStreamManager.outputStreamController.stream;
   }
 
+  _ida.Future<String> gitHubWords(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'projects',
+            method: 'gitHubWords',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'projects',
+          methodName: 'gitHubWords',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_i0rrdthp.ProjectNumbersEvent> watchNumbers(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,

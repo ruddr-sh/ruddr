@@ -370,6 +370,9 @@ abstract interface class ServerApi {
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
 
+  /// `projects.gitHubWords(projectId, words)` (L645).
+  Future<String> gitHubWords(int projectId, String words);
+
   /// `notes.postIssue(noteId, title, body)`.
   Future<wire.PostedIssue> postIssue(String noteId, String title, String body);
 
@@ -2343,6 +2346,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.NoteView> moveNote(String noteId, int projectId) =>
       client.notes.move(noteId, projectId);
+
+  @override
+  Future<String> gitHubWords(int projectId, String words) =>
+      client.projects.gitHubWords(projectId, words);
 
   @override
   Future<wire.PostedIssue> postIssue(
