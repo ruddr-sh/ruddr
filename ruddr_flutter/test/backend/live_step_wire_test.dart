@@ -128,4 +128,56 @@ void main() {
       expect(chat.step, isNull);
     },
   );
+
+  test('Given a row at work on each kind of step, each since 14:30:55, '
+      'when the app maps them, '
+      'then each chat is on its step since then (S699).', () {
+    final since = DateTime.utc(2026, 11, 6, 14, 30, 55);
+    final call = wire.ChatItem(
+      id: 'call-dart-test',
+      at: DateTime.utc(2026, 11, 6, 14, 30, 50),
+      kind: wire.ChatItemKind.toolCall,
+      toolName: 'exec_command',
+      toolSummary: 'dart test',
+      toolCallId: 'call-dart-test',
+      running: true,
+      truncated: false,
+      queued: false,
+    );
+
+    final steps = [
+      for (final step in [
+        wire.ChatStep(
+          kind: wire.ChatStepKind.words,
+          text: 'Renaming the files',
+          since: since,
+        ),
+        wire.ChatStep(
+          kind: wire.ChatStepKind.call,
+          text: 'dart test',
+          item: call,
+          since: since,
+        ),
+        wire.ChatStep(
+          kind: wire.ChatStepKind.waits,
+          text: 'sleep 10; echo waited',
+          since: since,
+        ),
+        wire.ChatStep(kind: wire.ChatStepKind.thinking, since: since),
+        wire.ChatStep(kind: wire.ChatStepKind.working, since: since),
+      ])
+        chatOf(atWorkWith(step)).step,
+    ];
+
+    expect(
+      [for (final step in steps) (step.runtimeType, step?.since)],
+      [
+        (StepWords, since),
+        (StepCall, since),
+        (StepWaits, since),
+        (StepThinking, since),
+        (StepWorking, since),
+      ],
+    );
+  });
 }

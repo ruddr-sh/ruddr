@@ -77,12 +77,16 @@ String? pauseDetail(Pause pause) => switch (pause.why) {
 };
 
 /// What a message waiting for [agent]'s chat says before Cancel (the shell
-/// page, pauseone, note 3): that the agent resumes for it while it is
-/// pausing or paused, which it is until a terminal joins as it resumes;
+/// page, pauseone, note 3): that it goes in once the agent resumes, while
+/// Pause all holds it and nothing brings it back yet; that the agent resumes
+/// for it while it is otherwise pausing or paused, which it is until a
+/// terminal joins as it resumes;
 /// Queued while it starts, with no terminal or no word from hc yet, as a
 /// new chat's first message waits; and that it waits to go in once the
 /// agent is up, behind others.
 String heldLabel(Chat? agent) => switch (agent) {
+  Chat(inPauseAll: true, resuming: false) =>
+    'Goes in once ${teamNameOf(agent)} resumes',
   Chat(paused: true) || Chat(pausing: true) =>
     "Resuming ${teamNameOf(agent)}; this goes in once it's up",
   null || Chat(agentId: null) || Chat(word: null) => 'Queued',

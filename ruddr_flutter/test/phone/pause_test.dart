@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 
 import 'package:ruddr_flutter/src/shell/pause.dart';
 
+import '../shell/pause_held_test.dart' show heldLineSaying;
 import '../shell/pause_test.dart' show teamPausedAt, withChats;
 import '../support/app.dart';
 import '../support/chat_menu.dart';
@@ -132,6 +133,46 @@ void main() {
       await deliver(tester);
 
       expect(backend.cancelled, [(chat.id, 'held:1')]);
+    },
+  );
+
+  testWidgets(
+    'Given a new chat on the phone that Pause all stopped as it started, its first message waiting in its thread, and the clock at 15:12, '
+    'when it is open, '
+    'then under your message, it says it goes in once New chat resumes.',
+    (tester) async {
+      final now = DateTime(2026, 11, 6, 15, 12);
+      final chat = PauseOneState.search.copyWith(
+        name: 'New chat',
+        agentId: null,
+        pausedAt: DateTime(2026, 11, 6, 15, 11),
+        inPauseAll: true,
+      );
+      await openOnPhone(
+        tester,
+        FakeBackend(
+          chats: withChats(PauseOneState.atRest, [chat]),
+          threads: {
+            chat.id: [
+              YourMessage(
+                id: 'held:1',
+                at: DateTime(2026, 11, 6, 15, 11),
+                text: 'Paint the pier.',
+                queued: true,
+                held: true,
+              ),
+            ],
+          },
+          clock: drawingClock(now),
+        ),
+        now: now,
+        row: 'New chat · Larch',
+      );
+
+      expect(
+        heldLineSaying('Goes in once New chat resumes · '),
+        findsOneWidget,
+      );
     },
   );
 
