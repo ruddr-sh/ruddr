@@ -680,8 +680,9 @@ projects:
             'units': 6,
             'app': 39,
           });
+          // With the programs job, still building as these start (S735).
           expect(
-            jobs.values.fold(0, (sum, each) => sum + each),
+            jobs.values.fold(1, (sum, each) => sum + each),
             lessThanOrEqualTo(60),
           );
         },
