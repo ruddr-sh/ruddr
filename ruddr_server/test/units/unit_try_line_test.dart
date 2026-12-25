@@ -13,7 +13,7 @@ import 'support/unit_world.dart' show briefOf;
 
 /// The line of the members' tries for GitHub's machines (S692): each goes
 /// once it fits in what the lands leave, a review's ahead of the members',
-/// and one that doesn't fit lets those after it by, for 5 minutes. A
+/// and one that doesn't fit lets those after it by, for 10 minutes (S742). A
 /// coordinator lists its team's, and moves one ahead of the members' (S722).
 /// A restart keeps the line, and what each land's jobs were read to hold.
 void main() {
@@ -37,10 +37,10 @@ void main() {
           });
 
           test(
-            'when two of one test each are asked for at 10:04, '
+            'when two of one test each are asked for at 10:09, '
             'then both go, and the one of four still waits.',
             () async {
-              clock = DateTime.utc(2026, 12, 24, 10, 4);
+              clock = DateTime.utc(2026, 12, 24, 10, 9);
               final small = [
                 _branchOf(await _ask(team, 'lands-3', tests: 1)),
                 _branchOf(await _ask(team, 'lands-4', tests: 1)),
@@ -55,10 +55,10 @@ void main() {
           );
 
           test(
-            'when one of one test is asked for at 10:05, and the first ends, '
-            'then the one of four goes, and then the one of one test.',
+            'when one of one test is asked for at 10:10, and the first ends, '
+            'then it\'s told nothing goes by the one of four, which goes, and then the one of one test (S742).',
             () async {
-              clock = DateTime.utc(2026, 12, 24, 10, 5);
+              clock = DateTime.utc(2026, 12, 24, 10, 10);
               final printed = await _ask(team, 'lands-3', tests: 1);
               final waited = team.pushesOf(_branchOf(printed));
               await _ends(team, running, run: '91');
@@ -66,7 +66,9 @@ void main() {
 
               expect(
                 printed,
-                contains(' · waits for room, 1 try before it · '),
+                contains(
+                  ' · waits for room, 1 try before it · nothing goes by try ${large.split('-').last} any more · takes 2 machines · ',
+                ),
               );
               expect(waited, isEmpty);
               expect(
@@ -77,13 +79,13 @@ void main() {
           );
 
           test(
-            'when the server starts again at 10:03, and one of one test is asked for at 10:05, '
+            'when the server starts again at 10:03, and one of one test is asked for at 10:10, '
             'then it waits behind the one of four.',
             () async {
               clock = DateTime.utc(2026, 12, 24, 10, 3);
               await team.world.restart();
               await team.world.tries.idle;
-              clock = DateTime.utc(2026, 12, 24, 10, 5);
+              clock = DateTime.utc(2026, 12, 24, 10, 10);
               final printed = await _ask(team, 'lands-3', tests: 1);
 
               expect(
@@ -191,7 +193,7 @@ void main() {
 
               expect(
                 moved,
-                'try $last · moved · waits for room, next in line · takes 1 machine',
+                'try $last · moved · waits for room, next in line · goes once 1 machine is free, none now · takes 1 machine',
               );
               expect(first, contains(' · waits for room, 1 try before it · '));
             },
@@ -335,7 +337,7 @@ void main() {
 
       group(
         'Given a project for which GitHub runs 7 machines at once, a try of two tests on GitHub, which may take 3, '
-        'and one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:06, with one of one test, which may take 2, asked for then,',
+        'and one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:11, with one of one test, which may take 2, asked for then,',
         () {
           late TryTeam team;
           late DateTime clock;
@@ -348,7 +350,7 @@ void main() {
             team = await _team(sessionBuilder, machines: 7, now: () => clock);
             running = _branchOf(await _ask(team, 'lands', tests: 2));
             large = _branchOf(await _ask(team, 'lands-2', tests: 4));
-            clock = DateTime.utc(2026, 12, 24, 10, 6);
+            clock = DateTime.utc(2026, 12, 24, 10, 11);
             small = await _ask(team, 'lands-3', tests: 1);
           });
 
@@ -394,7 +396,7 @@ void main() {
 
       group(
         'Given a project for which GitHub runs 7 machines at once, a try of two tests on GitHub, which may take 3, '
-        'and one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:06, another of four asked for then, and S80 in its reviewer\'s hands,',
+        'and one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:11, another of four asked for then, and S80 in its reviewer\'s hands,',
         () {
           late TryTeam team;
           late DateTime clock;
@@ -407,7 +409,7 @@ void main() {
             team = await _team(sessionBuilder, machines: 7, now: () => clock);
             await _ask(team, 'lands', tests: 2);
             large = numberIn(await _ask(team, 'lands-2', tests: 4));
-            clock = DateTime.utc(2026, 12, 24, 10, 6);
+            clock = DateTime.utc(2026, 12, 24, 10, 11);
             later = numberIn(await _ask(team, 'lands-3', tests: 4));
             review = await team.inReview('S80', {'test/1_test.dart': 'S80\n'});
           });
@@ -417,17 +419,17 @@ void main() {
             'then the later one is next, and the other has it before it.',
             () async {
               await _moves(team, later);
-              clock = DateTime.utc(2026, 12, 24, 10, 7);
+              clock = DateTime.utc(2026, 12, 24, 10, 12);
               final moved = await _moves(team, large);
 
               expect(
                 moved,
-                'try $large · moved · waits for room, 1 try before it · takes 5 machines',
+                'try $large · moved · waits for room, 1 try before it · goes once 5 machines are free, 4 now · takes 5 machines',
               );
               expect(
                 await team.world.tries.list(team.coordinator.token),
                 contains(
-                  'try $later · server-implementer · 5 machines · waits for room, next in line · since 10:06\n',
+                  'try $later · server-implementer · 5 machines · waits for room, next in line · goes once 5 machines are free, 4 now · since 10:11\n',
                 ),
               );
             },
@@ -505,7 +507,7 @@ void main() {
 
           test(
             'when you list your team\'s tries, '
-            'then each is there in its order, with who asked, its unit, its machines, where it stands and since when.',
+            'then each is there in its order, with who asked, its unit, its machines, where it stands and why, and since when.',
             () async {
               final listed = await team.world.tries.list(
                 team.coordinator.token,
@@ -514,8 +516,8 @@ void main() {
               expect(
                 listed,
                 'try $running · server-implementer · S81 · 3 machines · on GitHub · since 10:00\n'
-                'try $reviewers · server-reviewer · S80 · 2 machines · waits for room, next in line · since 10:04\n'
-                'try $waiting · server-implementer · S81 · 2 machines · waits for room, 1 try before it · since 10:02',
+                'try $reviewers · server-reviewer · S80 · 2 machines · waits for room, next in line · goes once 2 machines are free, none now · since 10:04\n'
+                'try $waiting · server-implementer · S81 · 2 machines · waits for room, 1 try before it · goes once 2 machines are free, none now · since 10:02',
               );
             },
           );
@@ -831,6 +833,42 @@ void main() {
               test('then it goes at once, on the 12 machines there are.', () {
                 expect(message, 'machines 12\nmany');
               });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a project for which GitHub runs 12 machines at once, and a try of two tests on GitHub, which may take 3,',
+        () {
+          late TryTeam team;
+
+          setUp(() async {
+            team = await _team(sessionBuilder, machines: 12, many: 161);
+            await _ask(team, 'lands', tests: 2);
+          });
+
+          test(
+            'when a try of 161 files, which would take 12 machines, is asked for, '
+            'then it goes at once, its commit having the workflow deal it over the 9 free (S742).',
+            () async {
+              final branch = _branchOf(
+                await team.world.tries.ask(
+                  team.implementer.token,
+                  await team.folder('lands-2'),
+                  ['many'],
+                ),
+              );
+
+              expect(
+                await team.world.git(team.lands.remote, [
+                  'log',
+                  '-1',
+                  '--format=%b',
+                  branch,
+                ]),
+                'machines 9\nmany',
+              );
             },
           );
         },

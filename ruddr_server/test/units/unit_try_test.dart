@@ -63,11 +63,11 @@ void main() {
             });
 
             test(
-              'then it\'s told its number, its runs\' page and that it\'s woken at its end, with the file left out.',
+              'then it\'s told its number, how many machines it takes, its runs\' page and that it\'s woken at its end, with the file left out.',
               () {
                 expect(
                   printed,
-                  'try ${numberIn(printed)} · on GitHub · wakes you once it '
+                  'try ${numberIn(printed)} · on GitHub · takes 4 machines · wakes you once it '
                   'ends · https://github.com/owner/app/actions?query='
                   'branch%3Atry%2Fserver-implementer-${numberIn(printed)}\n'
                   'left out, as git doesn\'t track them: notes/draft.txt · '

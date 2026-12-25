@@ -35,7 +35,8 @@ import 'word_list.dart';
 /// machine, and pushes it as `try/<name>-<number>`, whose push starts the
 /// workflow. The tries of a project hold no more of GitHub's machines
 /// between them than its settings say, so a land's checks find the rest
-/// free: one that finds too few free waits, the first asked first. Once a
+/// free: one that finds too few free waits, the first asked first, and a
+/// large one goes on part of its own ([_start]; S742). Once a
 /// run ended, its report is fetched into its folder's
 /// `.ruddr/scratch/tries/<number>/`, its asker is woken with what it came
 /// to ([Wakes.askTests]; [tryWords]), and its branch goes, whether or not
@@ -125,8 +126,17 @@ final class Tries {
   /// (S692), when GitHub runs as many for it.
   static const leastRoom = 12;
 
-  /// How long a try stands first in line before nothing goes by it (S692).
-  static const passedFor = Duration(minutes: 5);
+  /// How long a try stands first in line before nothing goes by it (S692):
+  /// ten minutes, as at five the small ones behind a large one waited longer
+  /// than it gained (S742, a day's tries replayed).
+  static const passedFor = Duration(minutes: 10);
+
+  /// The least of its machines a try goes on ([_leastFor]; S742): all of them
+  /// up to [_wholeUpTo], more than the parts most tries' files are of, each
+  /// with a machine of its own, and past that one in [_shareAtLeast], so its
+  /// machines run at most about that many times as long.
+  static const _wholeUpTo = 6;
+  static const _shareAtLeast = 3;
 
   /// How long a folder's reports stay, as long as GitHub keeps them.
   static const _reportsStay = Duration(days: 3);
@@ -205,8 +215,9 @@ final class Tries {
 
   /// Runs the tests at [paths], files or folders named from [folder], which
   /// the caller's agent runs in, on GitHub's machines, as `ruddr unit try`
-  /// does. Returns the CLI's line, `try 12 · on GitHub · wakes you once it
-  /// ends · …` and its runs' page, or that it waits for room, or for GitHub;
+  /// does. Returns the CLI's line, `try 12 · on GitHub · takes 3 machines ·
+  /// wakes you once it ends · …` and its runs' page, or that it waits for
+  /// room and why ([_waitsFor]), or for GitHub;
   /// a line under it names the files git doesn't track there, which it
   /// leaves out. One asked again while it runs is that one, whoever asked
   /// for it, and wakes each who did (S721), and one whose
@@ -244,11 +255,17 @@ final class Tries {
     final url =
         'https://github.com/${change.onGitHub}/actions?query='
         '${Uri.encodeQueryComponent('branch:${made.branch}')}';
+    final row = _open[id] ?? made;
     return [
       [
         'try $id',
         if (again) 'asked for already',
-        _standing(_open[id] ?? made, taken),
+        _standing(row, taken),
+        [
+          'takes ${_machinesOf(row)}',
+          if (row.pushedAt != null && row.most < made.most)
+            'in place of ${made.most}',
+        ].join(' '),
         'wakes you once it ends',
         url,
       ].join(' · '),
@@ -314,7 +331,8 @@ final class Tries {
   }
 
   /// Where [row] stands, as its call says it, and the tries whose place it
-  /// took, [taken].
+  /// took, [taken]; for one that waits, its place in line and why it does
+  /// ([_waitsFor]).
   String _standing(UnitTry row, List<int> taken) {
     final takes = switch (taken) {
       [] => null,
@@ -332,15 +350,32 @@ final class Tries {
       null => null,
     };
     if (going != null) return [?takes, going].join(' · ');
-    final before = _line(row.project).indexWhere((each) => each.id == row.id);
-    return switch (before) {
-      // Its line has it not while it's being taken back.
-      -1 => takes ?? 'waits for room',
-      0 => '${takes ?? 'waits for room'}, next in line',
-      _ when takes != null => '$takes, $before before it',
-      1 => 'waits for room, 1 try before it',
-      _ => 'waits for room, $before tries before it',
-    };
+    final line = _line(row.project);
+    final before = line.indexWhere((each) => each.id == row.id);
+    // Its line has it not while it's being taken back.
+    if (before < 0) return takes ?? 'waits for room';
+    return [
+      switch (before) {
+        0 => '${takes ?? 'waits for room'}, next in line',
+        _ when takes != null => '$takes, $before before it',
+        1 => 'waits for room, 1 try before it',
+        _ => 'waits for room, $before tries before it',
+      },
+      _waitsFor(row, line.take(before)),
+    ].join(' · ');
+  }
+
+  /// Why [row] waits, those [before] it in its line (S742): one of them that
+  /// nothing goes by any more, or too few machines free.
+  String _waitsFor(UnitTry row, Iterable<UnitTry> before) {
+    if (before.where(_holdsLine).firstOrNull case final first?) {
+      return 'nothing goes by try ${first.id} any more';
+    }
+    final room = _roomIn(row.project);
+    final least = _leastFor(row, room);
+    final free = max(0, room - _heldIn(row.project));
+    return 'goes once $least ${least == 1 ? 'machine is' : 'machines are'} '
+        'free, ${free == 0 ? 'none' : free} now';
   }
 
   /// Takes back try [number] of the caller's own, as `ruddr unit try --drop`
@@ -462,14 +497,23 @@ final class Tries {
   /// Since when [row] stands where it does: on GitHub, or in its line.
   static DateTime _sinceOf(UnitTry row) => row.pushedAt ?? row.askedAt;
 
-  static String _machinesOf(UnitTry row) =>
-      '${row.machines} ${row.machines == 1 ? 'machine' : 'machines'}';
+  /// How many machines [row] takes, for one that waits at the most, as it may
+  /// go on fewer ([_leastFor]).
+  String _machinesOf(UnitTry row) => [
+    if (row.pushedAt == null &&
+        !_moves.containsKey(row.id) &&
+        row.machines > _wholeUpTo)
+      'up to',
+    '${row.machines}',
+    row.machines == 1 ? 'machine' : 'machines',
+  ].join(' ');
 
   /// Moves try [number], one the caller's team waits for that waits itself,
   /// to the front of its project's line, as `ruddr unit try --first` does
   /// (S722; [_line]); one moved before keeps its place. Returns the CLI's
-  /// line, `try 12 · moved · waits for room, 1 try before it · takes 7
-  /// machines`, or that it went as it was moved.
+  /// line, `try 12 · moved · waits for room, 1 try before it · goes once 5
+  /// machines are free, 2 now · takes 5 machines`, or that it went as it was
+  /// moved.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live chat;
   /// `notFound` for no try of the caller's team so numbered; `invalid` for a
@@ -1034,13 +1078,13 @@ final class Tries {
     });
   }
 
-  /// Pushes the tries that wait, in each project's line ([_line]), while
-  /// their machines fit beside those its tries hold, in the room its lands
-  /// leave ([_roomIn]). One that doesn't fit lets those after it by, till it
-  /// stood first for [passedFor]: nothing goes before it from then on, so
-  /// it never waits for good. One larger than the room goes once no other
-  /// runs, on the machines there are. One GitHub couldn't be reached for is
-  /// pushed [again] at the next minute's look alone.
+  /// Pushes the tries that wait, in each project's line ([_line]), each on the
+  /// machines free beside those its tries hold, in the room its lands leave
+  /// ([_roomIn]), once they're as many as it goes on ([_leastFor]; S742). One
+  /// that finds fewer lets those after it by, till it stood first for
+  /// [passedFor]: nothing goes before it from then on, so it never waits for
+  /// good. One GitHub couldn't be reached for is pushed [again] at the next
+  /// minute's look alone.
   void _start({bool again = false}) {
     if (_closed) return;
     for (final project in {for (final row in _open.values) row.project}) {
@@ -1048,20 +1092,30 @@ final class Tries {
       var first = true;
       for (final row in _line(project)) {
         if (!again && _trouble.containsKey(row.id)) continue;
-        final held = _heldIn(project);
-        if (held > 0 && held + row.machines > room) {
+        final free = room - _heldIn(project);
+        if (free < _leastFor(row, room)) {
           if (first) _stoodFirst(row);
           first = false;
           if (_holdsLine(row)) break;
           continue;
         }
-        if (room > 0 && row.machines > room) {
-          _open[row.id!] = row.copyWith(machines: room);
+        if (free > 0 && free < row.machines) {
+          _open[row.id!] = row.copyWith(machines: free);
         }
         _move(row.id!);
       }
     }
   }
+
+  /// How many machines free [row] goes on, of the [room] its project's tries
+  /// have (S742): as many as its files take, or, for one of more than
+  /// [_wholeUpTo], one in [_shareAtLeast] of them, its files dealt again over
+  /// those it finds ([_onFewer]). One that takes more than the room goes once
+  /// the others left it.
+  static int _leastFor(UnitTry row, int room) => min(
+    room,
+    max(min(row.machines, _wholeUpTo), (row.machines / _shareAtLeast).ceil()),
+  );
 
   /// [project]'s tries that wait for room, in the order they go (S692):
   /// one nothing goes by any more, then those a review asked for, as its
