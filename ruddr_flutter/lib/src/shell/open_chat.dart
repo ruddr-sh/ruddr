@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/pairing.dart';
 import 'bring_in.dart';
 import 'first_minutes.dart' show firstMinutesKnownProvider;
 import 'issue_linked.dart' show issueLinkedProvider;
 import 'new_chat.dart';
+import 'pairing_state.dart' show appPairingProvider;
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'window_frame.dart';
@@ -169,6 +171,10 @@ enum NoneOpen {
   /// Nothing yet: what it opens with may still come in by itself.
   comes,
 
+  /// Nothing before you open your keyring, which asks for its password
+  /// (A542).
+  locked,
+
   /// To choose a chat of the list's, a new one you left with words among
   /// them ([draftRowsProvider]), or start a new one.
   choose,
@@ -185,6 +191,9 @@ enum NoneOpen {
 /// place.
 final noneOpenProvider = Provider<NoneOpen>((ref) {
   final chats = ref.watch(chatsProvider).value;
+  if (chats == null && ref.watch(appPairingProvider) == AppPairing.locked) {
+    return NoneOpen.locked;
+  }
   if (chats == null || ref.watch(comingChatProvider) != null) {
     return NoneOpen.comes;
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:dbus/dbus.dart' show DBusMethodResponseException;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -370,7 +371,15 @@ String pastedImageName(DateTime at, Uint8List bytes) {
 
 /// What the clip says of [error], for which it attached nothing, with the
 /// error's own first line as why.
+///
+/// Linux's file dialog is another program's, asked for over D-Bus: what
+/// comes back from there when it doesn't open, as "Unable to open
+/// /proc/1421/root", is for the log alone, and the clip says what helps, as
+/// a paste needs no dialog.
 String notAttached(Object error) {
+  if (error is DBusMethodResponseException) {
+    return "The file dialog didn't open. Paste the picture instead.";
+  }
   final why = firstLineOf(switch (error) {
     PlatformException(:final message?) => message,
     FileSystemException(:final osError, :final message) =>
@@ -400,6 +409,7 @@ class AttachButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RefusalUnder(
     words: refused,
+    pressesPass: true,
     child: IconButtonGhost(
       glyph: Glyphs.clip,
       label: label,

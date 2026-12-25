@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/pairing.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../shell/chat_draws.dart' show placedChats;
@@ -16,6 +17,7 @@ import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
 import '../shell/find_field.dart';
 import '../shell/on_its_way.dart';
+import '../shell/pairing_state.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart' show draftRowsProvider;
@@ -65,6 +67,9 @@ class Home extends HookConsumerWidget {
     // Until it's in, Ruddr's face once it has been on its way a while
     // (loading.md).
     final listed = ref.watch(chatsProvider.select(readingOf));
+    final blank =
+        !listed.hasValue && !listed.hasError && ref.watch(readsNothingProvider);
+    final locked = ref.watch(appPairingProvider) == AppPairing.locked;
     final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
     final projects =
         ref.watch(railProvider.select((rail) => rail.view)) ==
@@ -114,22 +119,28 @@ class Home extends HookConsumerWidget {
         toFocus: toFocus,
         toProjects: toProjects,
         child: WaitsFor(
-          wait: waitOf(
-            listed,
-            reading: 'Reading your chats',
-            failed: "Couldn't read your chats",
-            again: () => ref.invalidate(chatsProvider),
-          ),
-          builder: (context) => _HomeList(
-            // The new chats you left with words in their boxes keep their
-            // rows among the chats, as on the desktop (A206).
-            drafts: ref.watch(draftRowsProvider),
-            projects: projects,
-            project: project,
-            choices: ref.watch(railChoicesProvider),
-            find: projects ? '' : ref.watch(homeChatsFindProvider),
-            toFocus: toFocus,
-          ),
+          wait: blank && locked
+              ? const ViewNone(lockedWords, where: lockedDetail)
+              : blank
+              ? null
+              : waitOf(
+                  listed,
+                  reading: 'Reading your chats',
+                  failed: "Couldn't read your chats",
+                  again: () => ref.invalidate(chatsProvider),
+                ),
+          builder: (context) => blank
+              ? const SizedBox.shrink()
+              : _HomeList(
+                  // The new chats you left with words in their boxes keep their
+                  // rows among the chats, as on the desktop (A206).
+                  drafts: ref.watch(draftRowsProvider),
+                  projects: projects,
+                  project: project,
+                  choices: ref.watch(railChoicesProvider),
+                  find: projects ? '' : ref.watch(homeChatsFindProvider),
+                  toFocus: toFocus,
+                ),
         ),
       ),
     );

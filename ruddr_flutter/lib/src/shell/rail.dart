@@ -29,6 +29,7 @@ import 'empty_states.dart';
 import 'on_its_way.dart';
 import 'new_chat.dart';
 import 'new_project.dart';
+import 'pairing_state.dart';
 import 'project_view.dart' show ViewPlus;
 import 'project_numbers.dart' show openNumbersProvider;
 import 'projects_rail.dart';
@@ -424,7 +425,9 @@ class RailViewLink extends HookWidget {
 /// once they've been on their way a while, and they fade in as it goes
 /// (loading.md). Before a first start's server answers there's nothing to
 /// read ([beforeFirstServerProvider]), so it's the list with no chats, which
-/// the first ones open into (startup.md, *The first minutes*; L561).
+/// the first ones open into (startup.md, *The first minutes*; L561). While
+/// another app holds this one's pairing, nothing is read either, and what's
+/// there isn't known: it stands blank until this app is paired (A537).
 class _Views extends ConsumerWidget {
   const _Views();
 
@@ -437,9 +440,10 @@ class _Views extends ConsumerWidget {
       again: () => ref.invalidate(chatsProvider),
     );
     final none = ref.watch(beforeFirstServerProvider);
+    final blank = wait is ViewReading && ref.watch(readsNothingProvider);
     return WaitsFor(
-      wait: none && wait is ViewReading ? null : wait,
-      builder: (context) => const _ViewsOf(),
+      wait: blank || none && wait is ViewReading ? null : wait,
+      builder: (context) => blank ? const SizedBox.shrink() : const _ViewsOf(),
     );
   }
 }

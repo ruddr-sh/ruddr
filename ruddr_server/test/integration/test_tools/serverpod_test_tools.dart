@@ -8039,6 +8039,7 @@ class _PairingEndpoint {
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8056,6 +8057,42 @@ class _PairingEndpoint {
             'code': code,
             'endpointId': endpointId,
             'model': model,
+            'secret': secret,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i4e4o6kx.PairingToken>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i4e4o6kx.PairingToken> claimInstead(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i1330vsi.DevicePlatform platform, {
+    String? secret,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'claimInstead',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'claimInstead',
+          parameters: _ist.testObjectToJson({
+            'platform': platform,
+            'secret': secret,
           }),
           serializationManager: _serializationManager,
         );

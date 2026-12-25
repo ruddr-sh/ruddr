@@ -5,6 +5,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'on_its_way.dart' show OnItsWayFace, ViewNone;
 import 'open_chat.dart' show NoneOpen;
+import 'pairing_state.dart' show lockedDetail, lockedWords;
 
 /// What each part of the window shows with nothing to show, kept here so one
 /// file changes when they do.
@@ -34,9 +35,13 @@ abstract final class EmptyStates {
   /// No chat open: Ruddr's face at rest over one line, what [none] leaves
   /// you to do (L620; github.md, *A view that holds nothing says so with
   /// its face at rest*); and the bare page ground while a chat may still
-  /// come in by itself.
+  /// come in by itself. While the keyring's question stands, what the window
+  /// waits for (A542).
   static Widget chat(BuildContext context, NoneOpen none) => switch (none) {
     NoneOpen.comes => const SizedBox.expand(),
+    NoneOpen.locked => const OnItsWayFace(
+      wait: ViewNone(lockedWords, where: lockedDetail),
+    ),
     NoneOpen.choose => const OnItsWayFace(
       wait: ViewNone('Choose a chat, or start a new one.'),
     ),

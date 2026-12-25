@@ -6050,6 +6050,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'secret': _is.ParameterDescription(
+              name: 'secret',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6062,6 +6067,32 @@ class Endpoints extends _is.EndpointDispatch {
                     params['code'],
                     endpointId: params['endpointId'],
                     model: params['model'],
+                    secret: params['secret'],
+                  ),
+        ),
+        'claimInstead': _is.MethodConnector(
+          name: 'claimInstead',
+          params: {
+            'platform': _is.ParameterDescription(
+              name: 'platform',
+              type: _is.getType<_i1330vsi.DevicePlatform>(),
+              nullable: false,
+            ),
+            'secret': _is.ParameterDescription(
+              name: 'secret',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .claimInstead(
+                    session,
+                    params['platform'],
+                    secret: params['secret'],
                   ),
         ),
         'code': _is.MethodConnector(

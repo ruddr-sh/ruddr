@@ -222,6 +222,7 @@ pages:
 pairing:
   - claim:
   - claimWithKeys:
+  - claimInstead:
   - code:
   - pairPhone:
   - reset:

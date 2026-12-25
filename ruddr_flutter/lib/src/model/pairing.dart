@@ -9,6 +9,10 @@ enum AppPairing {
   /// Paired: what you send carries its token.
   paired,
 
+  /// A desktop that waits for you to open its keyring, which asks for its
+  /// password, before it knows whether it's paired (A542).
+  locked,
+
   /// A phone waiting for the code its server pushes to it, which pairs it
   /// by itself.
   waiting,
@@ -17,6 +21,11 @@ enum AppPairing {
   /// desktop, its push target for a phone: `ruddr pairing reset`, in your
   /// own terminal, clears it, and it pairs again.
   held,
+
+  /// Another app holds the pairing of this desktop's own computer, its
+  /// server's, as after Ruddr is put in again there: Pair this app pairs
+  /// this one in its place, by one click (A537).
+  heldHere,
 
   /// A phone that holds no token and keeps no PC, as a new one: it opens
   /// on Pair with your PC, which pairs it with its PC on the Wi-Fi
