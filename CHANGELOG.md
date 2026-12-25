@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-49
+<!-- at 1d56f916 -->
+
+- feat: Pause all shows every agent as it stops, how many are left and what each is still doing. <!-- 20261224143415-A492.md -->
+- fix: A message waiting in a chat Pause all holds says it goes in once the chat resumes. <!-- 20261224143415-A492.md -->
+- feat: On the phone, a chat, a decision or a page says when Ruddr can't reach your PC. <!-- on phone --> <!-- 20261224214111-L610.md -->
+- fix: Ruddr's button in the taskbar brings its window back after a notification too. <!-- on windows --> <!-- 20261225101727-A549.md -->
+- fix: An agent that needs you shows in your chats even with its project hidden, and the filter's button says that it's on. <!-- 20261225110112-L644.md -->
+
 ## 1.1.0-48
 <!-- at 9dc83d1d -->
 
