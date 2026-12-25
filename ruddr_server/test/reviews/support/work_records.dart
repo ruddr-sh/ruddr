@@ -13,6 +13,13 @@ String claudeWrite(String path, {required String cwd, required DateTime at}) =>
       cwd,
     );
 
+/// The line of Claude's Read of the file at [path], made in [cwd] at [at].
+String claudeRead(String path, {required String cwd, required DateTime at}) =>
+    _inFolder(
+      claudeToolUse('toolu_r${path.hashCode}', 'Read', {'file_path': path}, at),
+      cwd,
+    );
+
 /// The line of Claude's Bash call running [command] in [cwd] at [at].
 String claudeCommand(
   String command, {

@@ -78,6 +78,7 @@ final class FilesWorld {
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
       environment: scratchGit,
+      home: home,
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));

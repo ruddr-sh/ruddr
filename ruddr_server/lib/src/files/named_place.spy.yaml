@@ -1,0 +1,10 @@
+### Where a file that words name is (S741; files.named), as files.file
+### takes it.
+class: NamedPlace
+fields:
+  ### Its project: its chat's, or another of yours, whose folder a link or
+  ### a full path leads into.
+  projectId: int
+  ### Its worktree, by its full path, and its path from that one's top.
+  worktree: String
+  path: String

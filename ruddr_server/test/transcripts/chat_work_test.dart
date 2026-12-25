@@ -91,6 +91,32 @@ void main() {
             expect(work.worked, {'/work/app': at(3), '/work/app-sled': at(4)});
           },
         );
+
+        test(
+          'then its calls had named README.md, which it only read, once they read it (S741).',
+          () {
+            expect(
+              [
+                work.touchedBy(at(2), 'README.md'),
+                work.touchedBy(at(3), 'README.md'),
+              ],
+              [
+                isEmpty,
+                ['/work/app/README.md'],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then it was in /work/app at its read and in /work/app-sled after its command (S741).',
+          () {
+            expect(
+              [work.folderAt(at(3)), work.folderAt(at(5))],
+              ['/work/app', '/work/app-sled'],
+            );
+          },
+        );
       });
     },
   );
@@ -148,6 +174,22 @@ void main() {
               '/work/app/lib/old.dart': at(1),
               '/work/app/lib/new.dart': at(1),
             });
+          },
+        );
+
+        test(
+          'then its calls had named lib/new.dart, where the file it moved stands since, and not lib/old.dart (S741).',
+          () {
+            expect(
+              [
+                work.touchedBy(at(1), 'new.dart'),
+                work.touchedBy(at(1), 'old.dart'),
+              ],
+              [
+                ['/work/app/lib/new.dart'],
+                isEmpty,
+              ],
+            );
           },
         );
 
@@ -309,11 +351,23 @@ void main() {
         path = Kit.named('grok').path('transcripts/image.jsonl');
       });
 
-      test('when its work is read, '
-          'then it wrote nothing.', () async {
-        final work = await ChatWorkReader().read(6, AgentKind.grok, [path]);
+      group('when its work is read,', () {
+        late ChatWork work;
 
-        expect(work.wrote, isEmpty);
+        setUpAll(() async {
+          work = await ChatWorkReader().read(6, AgentKind.grok, [path]);
+        });
+
+        test('then it wrote nothing.', () {
+          expect(work.wrote, isEmpty);
+        });
+
+        test('then its calls had named one file, the image (S741).', () {
+          expect(
+            [for (final stay in work.touches) stay.path.split('.').last],
+            ['png'],
+          );
+        });
       });
     },
   );
@@ -393,14 +447,150 @@ void main() {
         path = Kit.named('antigravity').path('transcripts/image.jsonl');
       });
 
-      test('when its work is read, '
-          'then it wrote nothing.', () async {
-        final work = await ChatWorkReader().read(8, AgentKind.antigravity, [
-          path,
-        ]);
+      group('when its work is read,', () {
+        late ChatWork work;
 
-        expect(work.wrote, isEmpty);
+        setUpAll(() async {
+          work = await ChatWorkReader().read(8, AgentKind.antigravity, [path]);
+        });
+
+        test('then it wrote nothing.', () {
+          expect(work.wrote, isEmpty);
+        });
+
+        test('then its calls had named one file, the image (S741).', () {
+          expect(
+            [for (final stay in work.touches) stay.path.split('.').last],
+            ['png'],
+          );
+        });
       });
+    },
+  );
+
+  group(
+    'Given a Claude record whose agent edited lib/harbor.dart at 09:01 and at 09:05, and packages/tide/lib/harbor.dart at 09:03, read by a reader that keeps its readings in a folder,',
+    () {
+      late String folder;
+      late String path;
+
+      setUpAll(() async {
+        final scratch = (await scratchFolder()).path;
+        folder = '$scratch/work';
+        path = '$scratch/claude.jsonl';
+        await writeLines(path, [
+          _edit('/work/app/lib/harbor.dart', at(1)),
+          _edit('/work/app/packages/tide/lib/harbor.dart', at(3)),
+          _edit('/work/app/lib/harbor.dart', at(5)),
+        ]);
+        await ChatWorkReader(
+          directory: folder,
+        ).read(17, AgentKind.claude, [path]);
+      });
+
+      group(
+        'when the lines it read are blanked, and a reader started again on that folder reads it,',
+        () {
+          late ChatWork work;
+
+          setUpAll(() async {
+            final read = await File(path).readAsString();
+            await File(path).writeAsString('${' ' * (read.length - 1)}\n');
+            work = await ChatWorkReader(
+              directory: folder,
+            ).read(17, AgentKind.claude, [path]);
+          });
+
+          test(
+            'then the harbor.dart its calls had named by 09:02 is lib\'s (S741).',
+            () {
+              expect(work.touchedBy(at(2), 'harbor.dart'), [
+                '/work/app/lib/harbor.dart',
+              ]);
+            },
+          );
+
+          test(
+            'then those by 09:04 are packages/tide\'s, the last, then lib\'s (S741).',
+            () {
+              expect(work.touchedBy(at(4), 'harbor.dart'), [
+                '/work/app/packages/tide/lib/harbor.dart',
+                '/work/app/lib/harbor.dart',
+              ]);
+            },
+          );
+
+          test(
+            'then those by 09:06 are lib\'s, the last again, then packages/tide\'s (S741).',
+            () {
+              expect(work.touchedBy(at(6), 'harbor.dart'), [
+                '/work/app/lib/harbor.dart',
+                '/work/app/packages/tide/lib/harbor.dart',
+              ]);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude record whose reading a server before S741 kept in a folder, read to its end, with lib/harbor.dart written last at 09:01 and packages/tide/lib/harbor.dart at 09:03, its lines blank since,',
+    () {
+      late String folder;
+      late String path;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        path = '$folder/claude.jsonl';
+        await writeLines(path, [' ' * 200]);
+        await File('$folder/18.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              path: {
+                'rule': 2,
+                'readTo': await File(path).length(),
+                'wrote': {
+                  '/work/app/packages/tide/lib/harbor.dart': at(
+                    3,
+                  ).toIso8601String(),
+                  '/work/app/lib/harbor.dart': at(1).toIso8601String(),
+                },
+                'worked': {'/work/app': at(3).toIso8601String()},
+              },
+            },
+          }),
+        );
+      });
+
+      test(
+        'when it edits lib/harbor.dart again at 09:05, and a reader on that folder reads its work, '
+        'then those its calls had named by 09:04 are packages/tide\'s, then lib\'s, by the times that were kept, and by 09:06 lib\'s is the last (S741).',
+        () async {
+          await appendLines(path, [_edit('/work/app/lib/harbor.dart', at(5))]);
+
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(18, AgentKind.claude, [path]);
+
+          expect(
+            [
+              work.touchedBy(at(4), 'harbor.dart'),
+              work.touchedBy(at(6), 'harbor.dart'),
+            ],
+            [
+              [
+                '/work/app/packages/tide/lib/harbor.dart',
+                '/work/app/lib/harbor.dart',
+              ],
+              [
+                '/work/app/lib/harbor.dart',
+                '/work/app/packages/tide/lib/harbor.dart',
+              ],
+            ],
+          );
+        },
+      );
     },
   );
 
@@ -788,6 +978,14 @@ void main() {
     },
   );
 }
+
+/// Claude's Edit of the file at [path], at [at].
+String _edit(String path, DateTime at) => claudeToolUse(
+  'toolu_${at.minute}',
+  'Edit',
+  {'file_path': path, 'old_string': 'a', 'new_string': 'b'},
+  at,
+);
 
 /// [line], a Claude record's line, written in [cwd], as each of its lines
 /// names its folder.

@@ -10,13 +10,16 @@ import 'transcript_readings.dart';
 // chat's review reads its folders from.
 
 /// What a line of an agent's transcript tells of its work (S130): the
-/// files its own tools wrote, each by its full path, and the folders it
-/// worked in, each in full; whether it worked in its session's own folder,
+/// files its own tools wrote, each by its full path; those its calls name,
+/// read or written, as their lines lead with them (ChatItem.toolFiles;
+/// S741), each by its full path; and the folders it worked in, each in full;
+/// whether it worked in its session's own folder,
 /// its chat's, which the line names none of ([ownFolder]; S507), as a
 /// Grok shell call that names no folder runs; with when the line was
 /// written.
 typedef LineWork = ({
   List<String> wrote,
+  List<String> touched,
   List<String> worked,
   bool ownFolder,
   DateTime at,
@@ -49,16 +52,149 @@ bool isFullPath(String? path) => path != null && path.startsWith('/');
 DateTime lineTimeOf(String line) =>
     entryTime(_timestamp.firstMatch(line)?.group(1));
 
+/// A time a chat's work stayed at one file, or in one folder, by its full
+/// path (S741): from its first line there to its last, with none between
+/// them at another file of the same name, or in another folder.
+typedef WorkStay = ({String path, DateTime from, DateTime to});
+
 /// A chat's work, as all its transcripts tell it (S130): each file its own
 /// tools wrote, and each folder it worked in, each by its full path, with
-/// the last time it did.
+/// the last time it did; and, for what it was at as it wrote a message
+/// (S741), its stays at each file its calls named, and in each folder.
 final class ChatWork {
-  ChatWork({required this.wrote, required this.worked});
+  ChatWork({
+    required this.wrote,
+    required this.worked,
+    this.touches = const [],
+    this.folders = const [],
+  });
 
-  ChatWork.none() : wrote = const {}, worked = const {};
+  ChatWork.none()
+    : wrote = const {},
+      worked = const {},
+      touches = const [],
+      folders = const [];
 
   final Map<String, DateTime> wrote;
   final Map<String, DateTime> worked;
+
+  /// Its stays at the files its calls named, in no order.
+  final List<WorkStay> touches;
+
+  /// Its stays in the folders it worked in, in no order.
+  final List<WorkStay> folders;
+
+  /// The files its calls had named by [at] whose paths end in [name], whole
+  /// names of theirs, each once, the last named first.
+  List<String> touchedBy(DateTime at, String name) => {
+    for (final stay in _by(at, [
+      for (final stay in touches)
+        if (stay.path.endsWith('/$name')) stay,
+    ]))
+      stay.path,
+  }.toList();
+
+  /// The folder it worked in at [at]; null where none of its lines by then
+  /// says.
+  String? folderAt(DateTime at) => _by(at, folders).firstOrNull?.path;
+
+  /// Those of [stays] begun by [at], the last there first.
+  static List<WorkStay> _by(DateTime at, List<WorkStay> stays) {
+    DateTime lastOf(WorkStay stay) => stay.to.isAfter(at) ? at : stay.to;
+    return [
+      for (final stay in stays)
+        if (!stay.from.isAfter(at)) stay,
+    ]..sort((a, b) {
+      final last = lastOf(b).compareTo(lastOf(a));
+      // Two there at once: the one begun last.
+      return last != 0 ? last : b.from.compareTo(a.from);
+    });
+  }
+}
+
+/// The stays of a chat's work as a reading keeps them (S741): in its
+/// folders, one after another; at its files, those of each name apart
+/// ([byName]), so that a file worked on and on is one stay, however many of
+/// other names were between.
+final class _Stays {
+  _Stays({required this.byName});
+
+  /// What [json], stays as [toJson] wrote them, holds; null for anything
+  /// else, as a reading kept before S741, which has none.
+  static _Stays? fromJson(Object? json, {required bool byName}) {
+    if (json case {
+      'paths': final List<Object?> paths,
+      'stays': final List<Object?> stays,
+    }) {
+      final kept = _Stays(byName: byName);
+      for (final stay in stays) {
+        if (stay case [
+          final int path,
+          final int from,
+          final int to,
+        ] when path >= 0 && path < paths.length) {
+          if (paths[path] case final String path) {
+            kept._listOf(path).add((
+              path: path,
+              from: DateTime.fromMillisecondsSinceEpoch(from, isUtc: true),
+              to: DateTime.fromMillisecondsSinceEpoch(to, isUtc: true),
+            ));
+          }
+        }
+      }
+      return kept;
+    }
+    return null;
+  }
+
+  /// Those a reading kept before S741 can tell: one at each of [last], at
+  /// the last time it was there, the only one it kept.
+  factory _Stays.ofLast(Map<String, DateTime> last, {required bool byName}) {
+    final stays = _Stays(byName: byName);
+    for (final MapEntry(:key, :value)
+        in last.entries.toList()..sort((a, b) => a.value.compareTo(b.value))) {
+      stays.take(key, value);
+    }
+    return stays;
+  }
+
+  final bool byName;
+
+  /// The stays one after another, by the name of their files, or all of
+  /// them.
+  final _lists = <String, List<WorkStay>>{};
+
+  Iterable<WorkStay> get all => _lists.values.expand((stays) => stays);
+
+  List<WorkStay> _listOf(String path) =>
+      _lists[byName ? path.substring(path.lastIndexOf('/') + 1) : ''] ??= [];
+
+  /// Its work was at [path] at [at].
+  void take(String path, DateTime at) {
+    final stays = _listOf(path);
+    if (stays.lastOrNull case final stay? when stay.path == path) {
+      stays.last = (
+        path: path,
+        from: at.isBefore(stay.from) ? at : stay.from,
+        to: at.isAfter(stay.to) ? at : stay.to,
+      );
+    } else {
+      stays.add((path: path, from: at, to: at));
+    }
+  }
+
+  Map<String, Object?> toJson() {
+    final paths = <String, int>{};
+    final stays = [
+      for (final (:path, :from, :to) in all)
+        [
+          paths[path] ??= paths.length,
+          from.millisecondsSinceEpoch,
+          to.millisecondsSinceEpoch,
+        ],
+    ];
+    return {'paths': paths.keys.toList(), 'stays': stays};
+  }
 }
 
 /// What one transcript told of its work, read up to [readTo], by the rule
@@ -86,6 +222,13 @@ final class _Told implements TranscriptReading {
 
   final wrote = <String, DateTime>{};
   final worked = <String, DateTime>{};
+
+  /// Its stays at the files its calls named, and in the folders it worked
+  /// in, its session's own by no path ([ownFolder]; S741). One kept before
+  /// S741 reads on with the last times it kept in their place, its record
+  /// not read again for them: the owner's held 32 GB.
+  var touches = _Stays(byName: true);
+  var folders = _Stays(byName: false);
 
   /// The last time it worked in its session's own folder, which its lines
   /// name none of (LineWork.ownFolder; S507): its chat's, as its reader
@@ -126,7 +269,16 @@ final class _Told implements TranscriptReading {
           }
         }
       }
-      return told;
+      return told
+        ..touches =
+            _Stays.fromJson(json['touches'], byName: true) ??
+            _Stays.ofLast(told.wrote, byName: true)
+        ..folders =
+            _Stays.fromJson(json['folders'], byName: false) ??
+            _Stays.ofLast({
+              ...told.worked,
+              '': ?told.ownFolder,
+            }, byName: false);
     }
     return null;
   }
@@ -144,17 +296,24 @@ final class _Told implements TranscriptReading {
         key: value.toIso8601String(),
     },
     'ownFolder': ?ownFolder?.toIso8601String(),
+    'touches': touches.toJson(),
+    'folders': folders.toJson(),
   };
 
   void take(LineWork work) {
     for (final path in work.wrote) {
       _later(wrote, path, work.at);
     }
+    for (final path in work.touched) {
+      touches.take(path, work.at);
+    }
     for (final folder in work.worked) {
       _later(worked, folder, work.at);
+      folders.take(folder, work.at);
     }
-    if (work.ownFolder && !(ownFolder?.isAfter(work.at) ?? false)) {
-      ownFolder = work.at;
+    if (work.ownFolder) {
+      if (!(ownFolder?.isAfter(work.at) ?? false)) ownFolder = work.at;
+      folders.take('', work.at);
     }
   }
 
@@ -213,7 +372,19 @@ final class ChatWorkReader {
         _Told._later(worked, folder!, at);
       }
     }
-    return ChatWork(wrote: wrote, worked: worked);
+    return ChatWork(
+      wrote: wrote,
+      worked: worked,
+      touches: [for (final told in readings) ...told.touches.all],
+      folders: [
+        for (final told in readings)
+          for (final stay in told.folders.all)
+            if (stay.path.isNotEmpty)
+              stay
+            else if (isFullPath(folder))
+              (path: folder!, from: stay.from, to: stay.to),
+      ],
+    );
   });
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;

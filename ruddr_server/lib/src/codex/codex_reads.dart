@@ -20,9 +20,9 @@ final _workdir = RegExp(
 );
 
 /// What Codex's [line] tells of its work (S130; workOf): each file a
-/// patch of its own wrote, removed or moved, the folder each turn runs
-/// in, and the `workdir` its `exec` gives a command, or a command's
-/// `cwd`.
+/// patch of its own wrote, removed or moved, and where it stands since
+/// (S741), as its line names it, the folder each turn runs in, and the
+/// `workdir` its `exec` gives a command, or a command's `cwd`.
 LineWork? codexWork(String line) {
   final hints =
       line.contains('"FileChange"') ||
@@ -34,6 +34,7 @@ LineWork? codexWork(String line) {
   final payload = json?['payload'];
   if (json == null || payload is! Map) return null;
   final wrote = <String>[];
+  final touched = <String>[];
   final worked = <String>[];
   switch ((json['type'], payload['type'])) {
     case ('turn_context', _):
@@ -47,6 +48,9 @@ LineWork? codexWork(String line) {
         for (final (:path, :movedTo) in CodexAdapter.fileChangesOf(item)) {
           if (isFullPath(path)) wrote.add(path);
           if (movedTo != null && isFullPath(movedTo)) wrote.add(movedTo);
+          if (movedTo ?? path case final file when isFullPath(file)) {
+            touched.add(file);
+          }
         }
       }
       if (item['type'] == 'CommandExecution') {
@@ -69,6 +73,7 @@ LineWork? codexWork(String line) {
   if (worked.isEmpty && wrote.isEmpty) return null;
   return (
     wrote: wrote,
+    touched: touched,
     worked: worked,
     ownFolder: false,
     at: entryTime(json['timestamp']),

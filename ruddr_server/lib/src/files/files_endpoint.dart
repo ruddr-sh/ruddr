@@ -172,6 +172,20 @@ class FilesEndpoint extends Endpoint {
     start,
   );
 
+  /// The files that words of [texts] name, the texts of chat [chatId] the
+  /// app draws (S741): a message's, a thread's, a page's notes, a decision's.
+  /// Each names its words that may be a file's, its code marks' and its
+  /// links' addresses, as its Markdown has them, and when it was written.
+  /// Answered as the files stand now, for those that name one alone, each
+  /// with its project, its worktree and its path, as [file] takes them, and
+  /// the lines its words give. At most 40 texts, and 200 words of each: more
+  /// is refused.
+  Future<List<NamedFile>> named(
+    Session session,
+    int chatId,
+    List<NamedText> texts,
+  ) => RuddrServices.files.named(chatId, texts);
+
   /// Find: the files of [worktree] whose names hold [words].
   Future<FilesNames> findByName(
     Session session,
