@@ -87,7 +87,16 @@ else
   paths=$(dart run tool/test_batches.dart \
     --batches "${RUDDR_TEST_BATCHES:-40}" $tests "${given[@]}")
 fi
+# A switch beside a fault of Dart's own (S754). Once a function ran often, Dart
+# compiles it again by the values it saw, and where it asks `x is int?`,
+# `double?` or `num?` it then counts a null it hadn't seen as none
+# (SpecializeTestCidsForNumericTypes in its runtime/vm/compiler/
+# call_specializer.cc, 3.11 to 3.14). A row's copyWith asks just that, so one
+# that cleared a chat's subscription kept it, in a batch whose files had copied
+# enough rows before. Comparing a value with one class at most, Dart never
+# goes that way. The programs `dart build` makes don't have it.
+# test/chats/copied_rows_test.dart says when the switch can go.
 # shellcheck disable=SC2086 # each path a word
-dart test -j "${RUDDR_TEST_JOBS:-2}" -x here -x hc \
+dart --max-polymorphic-checks=1 test -j "${RUDDR_TEST_JOBS:-2}" -x here -x hc \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \
   "${report[@]}" $paths

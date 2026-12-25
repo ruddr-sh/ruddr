@@ -47,6 +47,40 @@ void main() {
         },
       );
 
+      test(
+        'when ⌃^, the key left of 1 on a German keyboard, is pressed in it, '
+        "then the app hears the agent's terminal's key, and the page none.",
+        () async {
+          await page.pressKey(
+            '^',
+            code: 'IntlBackslash',
+            keyCode: 192,
+            ctrl: true,
+          );
+
+          expect(await heard(page), {
+            'app': ['terminal'],
+            'page': 0,
+          });
+        },
+      );
+
+      test('when ⇧⌘7, which types / on a German keyboard, is pressed in it, '
+          "then the app hears Keys' key, and the page none.", () async {
+        await page.pressKey(
+          '/',
+          code: 'Digit7',
+          keyCode: 55,
+          command: true,
+          shift: true,
+        );
+
+        expect(await heard(page), {
+          'app': ['/'],
+          'page': 0,
+        });
+      });
+
       test('when ⇧⌘N is pressed in it, '
           "then the app hears the note's key, and the page none.", () async {
         await page.pressKey(

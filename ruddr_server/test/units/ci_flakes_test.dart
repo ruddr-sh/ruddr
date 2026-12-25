@@ -496,6 +496,9 @@ case "\$*" in
   pub* | *ci_hooks.dart*) exit 0 ;;
 esac
 echo "\${PWD##*/}: \$*" >> "$checkout/calls"
+# Tests started with no switch (S754; tool/ci/server.sh) fail.
+[[ "\$1" != test ]] || { echo "dart test, with no switch" >&2; exit 2; }
+[[ "\$1" != --max-polymorphic-checks=1 ]] || shift
 [ "\$1" = test ] || exit 0
 cd "$checkout"
 $tests
@@ -736,7 +739,7 @@ exec /usr/bin/head "$@"
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
         'ruddr_server: run tool/test_batches.dart --batches 45 $serverFolders',
-        'ruddr_server: test -j 2 -x here -x hc --total-shards 9 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: --max-polymorphic-checks=1 test -j 2 -x here -x hc --total-shards 9 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
       ]);
     },
   );
@@ -757,7 +760,7 @@ exec /usr/bin/head "$@"
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
         'ruddr_server: run tool/test_batches.dart --batches 40 $serverFolders -- test/chats/a_test.dart',
-        'ruddr_server: test -j 2 -x here -x hc --total-shards 1 --shard-index 0 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: --max-polymorphic-checks=1 test -j 2 -x here -x hc --total-shards 1 --shard-index 0 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
       ]);
     },
   );
@@ -776,7 +779,7 @@ exec /usr/bin/head "$@"
       ]);
 
       expect(File('$checkout/calls').readAsLinesSync(), [
-        'ruddr_server: test -j 1 -x here --file-reporter json:$checkout/server-1/1.json test/chats/a_test.dart',
+        'ruddr_server: --max-polymorphic-checks=1 test -j 1 -x here --file-reporter json:$checkout/server-1/1.json test/chats/a_test.dart',
       ]);
     },
   );

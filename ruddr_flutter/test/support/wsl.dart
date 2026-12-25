@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/out_of_reach.dart'
 import 'package:ruddr_flutter/src/shell/startup.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
+import 'package:ruddr_flutter/src/widgets/leaving.dart';
 
 import 'registry.dart';
 
@@ -200,10 +201,10 @@ class KeptWsl extends WslFile {
 }
 
 /// What the status bar's start says now, its words in their order; null
-/// while it says nothing, as always.
+/// while it says nothing, as always, its last line folding away or gone.
 String? footSays(WidgetTester tester) {
   final line = find.byType(FootLineView);
-  if (line.evaluate().isEmpty) return null;
+  if (line.evaluate().isEmpty || Leaving.of(tester.element(line))) return null;
   return [
     for (final text in tester.widgetList<Text>(
       find.descendant(of: line, matching: find.byType(Text)),
