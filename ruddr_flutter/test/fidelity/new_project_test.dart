@@ -232,6 +232,34 @@ void main() {
     expect(size, desktopDrawing);
   });
 
+  testWidgets(
+    'Given ~/Codes/sketches/ typed in Another folder…, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPath(tester, '~/Codes/sketches/');
+
+      final size = await captureWindow(tester, 'project-path-whole.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given ~/Codes/sketches/ typed in Another folder…, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPath(tester, '~/Codes/sketches/');
+
+      final size = await captureWindow(tester, 'project-path-whole.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets('Given the colour drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

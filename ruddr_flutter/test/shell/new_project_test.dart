@@ -126,15 +126,73 @@ Future<void> moveMouseOnto(
   );
 }
 
-/// Chooses Another folder… in the folder's list, and types [path] in it.
-Future<void> typePath(WidgetTester tester, String path) async {
+/// Chooses Another folder… in the folder's list.
+Future<void> chooseAnotherFolder(WidgetTester tester) async {
   await tester.tap(inNewProject('weather_app'));
   await settle(tester);
   await tester.tap(itemSaying('Another folder…'));
   await settle(tester);
+}
+
+/// Chooses Another folder… in the folder's list, and types [path] in it.
+Future<void> typePath(WidgetTester tester, String path) async {
+  await chooseAnotherFolder(tester);
   await tester.enterText(pathField, path);
   await settle(tester);
 }
+
+/// Types [text] with no click first, in whichever field has the keys.
+Future<void> typeWhereTheKeysAre(WidgetTester tester, String text) async {
+  tester.testTextInput.enterText(text);
+  await settle(tester);
+}
+
+/// Presses [key], and lets what it starts end.
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await settle(tester);
+}
+
+/// What the path Another folder… holds reads.
+String pathIn(WidgetTester tester) =>
+    tester.widget<TextField>(pathField).controller!.text;
+
+/// Starts the app on [backend] with the rail in Projects beside an open
+/// chat, and writes [draft] in its composer, which then has the keys.
+Future<void> draftBesideProjects(
+  WidgetTester tester,
+  FakeBackend backend,
+  String draft,
+) async {
+  await showAgentsPage(tester, backend);
+  await showView(tester, 'Projects');
+  await showChat(tester, ChatState.designPages.id);
+  await writeInComposer(tester, draft);
+  await settle(tester);
+}
+
+/// The draft the open chat's composer holds.
+String draftIn(WidgetTester tester) =>
+    tester.widget<EditableText>(composerField).controller.text;
+
+/// The colour of the line around the path Another folder… holds.
+Color pathLine(WidgetTester tester) {
+  final box = tester.widget<DecoratedBox>(
+    find.ancestor(of: pathField, matching: find.byType(DecoratedBox)).first,
+  );
+  return ((box.decoration as BoxDecoration).border! as Border).top.color;
+}
+
+/// The path of the folder that ends in Tab.
+String tabbedPath(WidgetTester tester) => tester
+    .widgetList<Text>(
+      find.descendant(
+        of: find.ancestor(of: inNewProject('Tab'), matching: find.byType(Row)),
+        matching: find.byType(Text),
+      ),
+    )
+    .map((text) => text.data!)
+    .firstWhere((words) => words != 'Tab');
 
 /// The paths that complete the one typed, in order, one after another,
 /// and the one highlighted.
@@ -678,6 +736,188 @@ void main() {
       },
     );
 
+    testWidgets(
+      'when you type ~/Codes/sketches in Another folder… and press Enter, '
+      'then its folder is sketches, at ~/Codes/sketches, and so is its name.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sketches');
+
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(
+          (inNewProject('~/Codes/sketches').evaluate().length, nameIn(tester)),
+          (1, 'sketches'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/sketches/ in Another folder…, a slash at its end, and press Enter, '
+      'then its folder is sketches, at ~/Codes/sketches, and so is its name (L615).',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sketches/');
+
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(
+          (inNewProject('~/Codes/sketches').evaluate().length, nameIn(tester)),
+          (1, 'sketches'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/sk in Another folder…, press Tab and press Enter, '
+      'then its folder is sketches, at ~/Codes/sketches, and so is its name (L615).',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sk');
+
+        await press(tester, LogicalKeyboardKey.tab);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(
+          (inNewProject('~/Codes/sketches').evaluate().length, nameIn(tester)),
+          (1, 'sketches'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/sk in Another folder…, press Tab twice and press Enter, '
+      'then its folder is inks, at ~/Codes/sketches/inks, and so is its name.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sk');
+
+        await press(tester, LogicalKeyboardKey.tab);
+        await press(tester, LogicalKeyboardKey.tab);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(
+          (
+            inNewProject('~/Codes/sketches/inks').evaluate().length,
+            nameIn(tester),
+          ),
+          (1, 'inks'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/sketches/ in Another folder…, press ↓ and press Enter, '
+      'then its folder is inks, at ~/Codes/sketches/inks, and so is its name.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sketches/');
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(
+          (
+            inNewProject('~/Codes/sketches/inks').evaluate().length,
+            nameIn(tester),
+          ),
+          (1, 'inks'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/ in Another folder…, '
+      'then its folders complete it, the first ending in Tab and none highlighted, and its name suggests Codes (L615).',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+
+        await typePath(tester, '~/Codes/');
+
+        expect(
+          (
+            completionsIn(tester),
+            tabbedPath(tester),
+            tester.widget<TextField>(nameField).decoration!.hintText,
+          ),
+          (
+            (
+              paths: '~/Codes/sketches, ~/Codes/skills-demo, ~/Codes/skyline',
+              highlighted: null,
+            ),
+            '~/Codes/sketches',
+            'Codes',
+          ),
+        );
+      },
+    );
+
+    testWidgets('when you type ~/Codes/ in Another folder… and press ↓, '
+        'then ~/Codes/sketches, the first, is highlighted.', (tester) async {
+      await showAgentsPage(tester, backend);
+      await openNewProject(tester);
+      await typePath(tester, '~/Codes/');
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+
+      expect(completionsIn(tester).highlighted, '~/Codes/sketches');
+    });
+
+    testWidgets('when you type ~/Codes/ in Another folder… and press ↑, '
+        'then ~/Codes/skyline, the last, is highlighted.', (tester) async {
+      await showAgentsPage(tester, backend);
+      await openNewProject(tester);
+      await typePath(tester, '~/Codes/');
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+
+      expect(completionsIn(tester).highlighted, '~/Codes/skyline');
+    });
+
+    testWidgets(
+      'when you type ~/Codes/sk in Another folder…, ~/Codes/s after it, and press ↓ before its folders come, '
+      'then ~/Codes/skills-demo stays highlighted as they come.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sk');
+
+        backend.completionsWait = true;
+        await tester.enterText(pathField, '~/Codes/s');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        backend.complete();
+        await settle(tester);
+
+        expect(completionsIn(tester).highlighted, '~/Codes/skills-demo');
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/sketches/ in Another folder… and create the project, '
+      "then the project open at the rail's foot is at ~/Codes/sketches (L615).",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sketches/');
+
+        await tester.tap(buttonSaying('Create the project'));
+        await settle(tester);
+
+        final open = tester
+            .widgetList<ProjectRow>(find.byType(ProjectRow))
+            .where((row) => row.open)
+            .single;
+        expect(open.project.folder, '/home/you/Codes/sketches');
+      },
+    );
+
     testWidgets('when you type ~/Codes/sk in Another folder… and press Escape, '
         'then its folder is weather_app again.', (tester) async {
       await showAgentsPage(tester, backend);
@@ -1137,6 +1377,156 @@ void main() {
     expect(
       tester.widget<TextField>(pathField).decoration!.hintText,
       "A folder's path, ~ for your home",
+    );
+  });
+
+  testWidgets(
+    'Given ~/Codes/quay and ~/Codes/quay-lib, and ~/Codes/quay-l typed in New project\'s Another folder…, '
+    'when you take its last two characters back and press Enter, '
+    'then its folder is quay, typed whole, never quay-lib.',
+    (tester) async {
+      await showAgentsPage(
+        tester,
+        FakeBackend(
+          chats: ProjectOfYourOwn.chats,
+          projects: Projects.all,
+          newProjectFolders: ProjectOfYourOwn.folders,
+          folders: const {'/home/you/Codes/quay', '/home/you/Codes/quay-lib'},
+        ),
+      );
+      await openNewProject(tester);
+      await typePath(tester, '~/Codes/quay-l');
+
+      await tester.enterText(pathField, '~/Codes/quay');
+      await settle(tester);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(
+        (inNewProject('~/Codes/quay').evaluate().length, nameIn(tester)),
+        (1, 'quay'),
+      );
+    },
+  );
+
+  group(
+    "Given the rail in Projects, and a draft in the open chat's composer, which has the keys,",
+    () {
+      testWidgets(
+        'when you choose Another folder… in New project and type ~/Codes/sk with no click first, '
+        'then the path takes it, and the composer keeps its draft (L615).',
+        (tester) async {
+          await draftBesideProjects(
+            tester,
+            ProjectOfYourOwn.backend(),
+            'A draft.',
+          );
+          await openNewProject(tester);
+
+          await chooseAnotherFolder(tester);
+          await typeWhereTheKeysAre(tester, '~/Codes/sk');
+
+          expect((pathIn(tester), draftIn(tester)), ('~/Codes/sk', 'A draft.'));
+        },
+      );
+
+      testWidgets(
+        'when you open New project with no folder to offer and type ~/Codes/sk with no click first, '
+        'then the path takes it, and the composer keeps its draft (L615).',
+        (tester) async {
+          await draftBesideProjects(
+            tester,
+            ProjectOfYourOwn.backend(folders: const []),
+            'A draft.',
+          );
+
+          await openNewProject(tester);
+          await typeWhereTheKeysAre(tester, '~/Codes/sk');
+
+          expect((pathIn(tester), draftIn(tester)), ('~/Codes/sk', 'A draft.'));
+        },
+      );
+
+      testWidgets(
+        'when you type a path in Another folder…, press Escape, choose Another folder… again and type ~/Codes/sky with no click first, '
+        'then the path reads ~/Codes/sky, and the composer keeps its draft (L615).',
+        (tester) async {
+          await draftBesideProjects(
+            tester,
+            ProjectOfYourOwn.backend(),
+            'A draft.',
+          );
+          await openNewProject(tester);
+
+          await typePath(tester, '~/Codes/sk');
+          await press(tester, LogicalKeyboardKey.escape);
+          await chooseAnotherFolder(tester);
+          await typeWhereTheKeysAre(tester, '~/Codes/sky');
+
+          expect(
+            (pathIn(tester), draftIn(tester)),
+            ('~/Codes/sky', 'A draft.'),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets("Given a project's Overview, with no field in it, "
+      'when you choose Another folder… in New project and type ~/Codes/sk with no click first, '
+      'then the path takes it (L615).', (tester) async {
+    await showAgentsPage(tester, ProjectOfYourOwn.backend());
+    await showProject(tester, Projects.kestrel.id);
+    await openNewProject(tester);
+
+    await chooseAnotherFolder(tester);
+    await typeWhereTheKeysAre(tester, '~/Codes/sk');
+
+    expect(pathIn(tester), '~/Codes/sk');
+  });
+
+  group("Given a path typed in New project's Another folder…,", () {
+    testWidgets(
+      'when a press in Name takes the keys from it and half a short motion passes, '
+      'then its ring is fading out to the line of a field.',
+      (tester) async {
+        await showAgentsPage(tester, ProjectOfYourOwn.backend());
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sk');
+
+        final ringed = pathLine(tester);
+        await tester.tap(nameField);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = pathLine(tester);
+        await settle(tester);
+
+        final palette = paletteOf(tester, nameField);
+        expect(
+          (
+            ringed == palette.accent,
+            midway != palette.accent && midway != palette.line2,
+            pathLine(tester) == palette.line2,
+          ),
+          (true, true, true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when a press in Name takes the keys from it and a press in it takes them back, '
+      'then it has its ring, in the accent.',
+      (tester) async {
+        await showAgentsPage(tester, ProjectOfYourOwn.backend());
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/sk');
+
+        await tester.tap(nameField);
+        await settle(tester);
+        await tester.tap(pathField);
+        await settle(tester);
+
+        expect(pathLine(tester), paletteOf(tester, pathField).accent);
+      },
     );
   });
 
