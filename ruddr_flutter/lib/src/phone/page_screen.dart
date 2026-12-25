@@ -18,7 +18,6 @@ import '../shell/phone_decision.dart';
 import '../shell/project_decisions.dart';
 import '../shell/web_page_pane.dart' show NewPageAsked, NewPageButton;
 import '../theme/motion.dart';
-import '../theme/palette.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/glyph.dart' show Glyphs;
 import '../widgets/over_keyboard.dart';
@@ -152,7 +151,6 @@ class ListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
     final words = PhoneBarTitle(
       title: this.title,
       detail: detail,
@@ -186,7 +184,7 @@ class ListScreen extends StatelessWidget {
             },
             actions: actions,
           ),
-          Container(height: 1, color: palette.line),
+          const ScreenHeadRule(),
           Expanded(child: child),
         ],
       ),

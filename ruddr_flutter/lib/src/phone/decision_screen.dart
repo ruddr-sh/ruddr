@@ -75,7 +75,7 @@ class DecisionScreen extends HookConsumerWidget {
           PhoneAppBar(
             onBack: () => Navigator.of(context).pop(),
             title: decision == null
-                ? const SizedBox.shrink()
+                ? const ScreenHeadLines.unnamed()
                 : _Title(
                     decision: decision,
                     chat: chat == null ? null : listedChatOf(chat, chats).name,
@@ -293,65 +293,61 @@ class _Title extends ConsumerWidget {
         color: palette.ink,
       ),
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Its topic is cut first, as in the panel's head (L95); then, with the
-        // phone's text larger, what built it, so that its code stands whole.
-        LayoutBuilder(
-          builder: (context, room) => Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            spacing: DecisionHeadMarks.gap,
-            children: [
-              Flexible(
-                child: switch (head.onAsked) {
-                  // A control of touch as its version is, whose touch would
-                  // reach over its end otherwise.
-                  final asked? => TouchTarget(
-                    child: HeadLink(
-                      label: 'Where it was asked',
-                      onPressed: asked,
-                      child: named,
-                    ),
+    return ScreenHeadLines(
+      // Its topic is cut first, as in the panel's head (L95); then, with the
+      // phone's text larger, what built it, so that its code stands whole.
+      title: LayoutBuilder(
+        builder: (context, room) => Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          spacing: DecisionHeadMarks.gap,
+          children: [
+            Flexible(
+              child: switch (head.onAsked) {
+                // A control of touch as its version is, whose touch would
+                // reach over its end otherwise.
+                final asked? => TouchTarget(
+                  child: HeadLink(
+                    label: 'Where it was asked',
+                    onPressed: asked,
+                    child: named,
                   ),
-                  null => named,
-                },
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: room.maxWidth * _marksShare,
                 ),
-                child: DecisionHeadMarks(head),
+                null => named,
+              },
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: room.maxWidth * _marksShare,
               ),
-            ],
-          ),
+              child: DecisionHeadMarks(head),
+            ),
+          ],
         ),
-        AnimatedSwitcher(
-          duration: motion.short,
-          switchInCurve: Motion.curve,
-          switchOutCurve: Motion.reverseCurve,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: AlignmentDirectional.centerStart,
-            children: [...previous, ?current],
-          ),
-          child: WholeLine(
-            key: ValueKey(under),
-            child: Text(
-              under,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                height: 1.25,
-                color: palette.ink3,
-              ),
+      ),
+      under: AnimatedSwitcher(
+        duration: motion.short,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.reverseCurve,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previous, ?current],
+        ),
+        child: WholeLine(
+          key: ValueKey(under),
+          child: Text(
+            under,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              height: 1.25,
+              color: palette.ink3,
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
