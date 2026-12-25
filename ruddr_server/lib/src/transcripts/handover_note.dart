@@ -31,8 +31,9 @@ const _back = 'You have this chat back from ';
 /// taking the chat over from [from], or, [back], getting it back from
 /// [from], the last agent that had it, which ran on [runsOn], its model
 /// and effort as its card names them, null where unknown, since [since],
-/// in the server's local time, and which of its commands [ended] with its
-/// terminal ([movedEndingLine]; S707), null for none; then [said], what was
+/// in the server's local time, and which commands [ended] with a terminal
+/// ([movedEndingLine]), its own as it left, going back (S717), then
+/// [from]'s (S707), null for none; then [said], what was
 /// said, when Ruddr wrote it, read from its end, or going back from its
 /// [NotedSaid.line]; then each agent's own transcript in [transcripts], one
 /// line each, oldest first; and its last line. With no [said], it names the

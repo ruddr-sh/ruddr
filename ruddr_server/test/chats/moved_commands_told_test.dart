@@ -29,7 +29,9 @@ import 'support/relaunch_fixtures.dart';
 /// moves to another agent*; design page 112, `#gets-a`): the note that opens
 /// its first turn names them, three and how many more, and when they ended,
 /// as the chat moved or before it, as you paused it. Nothing where nothing
-/// ran. Going back tells the first agent the same of the other's. A move
+/// ran. Going back tells the first agent of its own that ended as it left,
+/// once, on the session that left them running (S717), then the same of the
+/// other's. A move
 /// that fails tells its own agent, by S683's line. Claude's commands hold a
 /// move until they end (L445), so one ends them where a limit stopped it,
 /// or a pause ended its terminal. The note's other words are
@@ -192,6 +194,72 @@ void main() {
           );
 
           test(
+            'when you pause the chat at 14:10, your message moves it to Claude at 14:31, and another moves it back to Codex at 14:52, '
+            'then Codex\'s note says that its own terminal ended at 14:10, and `npm run dev` with it.',
+            () async {
+              clock.moveTo(DateTime(2026, 12, 24, 14, 10));
+              await world.pauses.pause(codex.chatId);
+              clock.moveTo(DateTime(2026, 12, 24, 14, 31));
+              final claude = await moveTo(
+                world,
+                codex.chatId,
+                left: codex,
+                kind: AgentKind.claude,
+                message: 'Look again.',
+                session: 's707-a5',
+                path: await newTranscript('s707-a5'),
+              );
+              clock.moveTo(DateTime(2026, 12, 24, 14, 52));
+              final back = await moveTo(
+                world,
+                codex.chatId,
+                left: claude,
+                kind: AgentKind.codex,
+                message: 'Back to you.',
+                session: 's707-a',
+                path: codexFile,
+              );
+
+              expect(
+                firstParagraph(world, back),
+                endsWith(
+                  '$same Your terminal ended at 14:10, and with it the '
+                  'command you had running, `npm run dev`.',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when your message moves the chat to Claude at 14:31, and another moves it back at 14:52 to a Codex that comes in on a new session, '
+            'then Codex\'s note says nothing of `npm run dev`, which that session never knew.',
+            () async {
+              clock.moveTo(DateTime(2026, 12, 24, 14, 31));
+              final claude = await moveTo(
+                world,
+                codex.chatId,
+                left: codex,
+                kind: AgentKind.claude,
+                message: 'Look again.',
+                session: 's707-a6',
+                path: await newTranscript('s707-a6'),
+              );
+              clock.moveTo(DateTime(2026, 12, 24, 14, 52));
+              final back = await moveTo(
+                world,
+                codex.chatId,
+                left: claude,
+                kind: AgentKind.codex,
+                message: 'Back to you.',
+                session: 's707-a7',
+                path: await newTranscript('s707-a7'),
+              );
+
+              expect(firstParagraph(world, back), endsWith(same));
+            },
+          );
+
+          test(
             'when your message would move the chat to Claude at 14:31, whose run hc refuses, and Codex is back on its thread, idle, '
             'then Codex is typed only that its own terminal ended at 14:31, and `npm run dev` with it.',
             () async {
@@ -345,7 +413,7 @@ void main() {
 
           test(
             'when it moves back to Claude at 14:52, which leaves `sleep 300` running, you pause it at 15:00, and your message moves it to Codex again at 15:10, '
-            'then Codex\'s note says that Claude\'s terminal ended at 15:00, and `sleep 300` with it, and nothing of its own `make watch`.',
+            'then Codex\'s note says first that its own `make watch` ended as the chat moved, at 14:52, then that Claude\'s terminal ended at 15:00, and `sleep 300` with it (S717).',
             () async {
               final backAt = DateTime(2026, 12, 24, 14, 52);
               clock.moveTo(backAt);
@@ -379,10 +447,42 @@ void main() {
               expect(
                 firstParagraph(world, again),
                 endsWith(
-                  '$same Claude\'s terminal ended at 15:00, and with it the '
+                  '$same As the chat moved at 14:52, your `make watch` ended. '
+                  'Claude\'s terminal ended at 15:00, and with it the '
                   'command it had running, `sleep 300`.',
                 ),
               );
+            },
+          );
+
+          test(
+            'when it moves back to Claude at 14:52, to Codex again at 15:10, to Claude at 15:20 and to Codex at 15:30, with nothing more left running, '
+            'then Codex\'s note at 15:30 says nothing of `make watch`, told at 15:10.',
+            () async {
+              var last = codex;
+              for (final (at, kind) in [
+                (DateTime(2026, 12, 24, 14, 52), AgentKind.claude),
+                (DateTime(2026, 12, 24, 15, 10), AgentKind.codex),
+                (DateTime(2026, 12, 24, 15, 20), AgentKind.claude),
+                (DateTime(2026, 12, 24, 15, 30), AgentKind.codex),
+              ]) {
+                clock.moveTo(at);
+                // Each move makes a terminal of its own, after what an
+                // earlier one left running.
+                world.terminals.createdAt = at;
+                final claude = kind == AgentKind.claude;
+                last = await moveTo(
+                  world,
+                  codex.chatId,
+                  left: last,
+                  kind: kind,
+                  message: 'Go on.',
+                  session: claude ? 's707-c1' : 's707-c2',
+                  path: claude ? claudeFile : codexFile,
+                );
+              }
+
+              expect(firstParagraph(world, last), endsWith(same));
             },
           );
         },

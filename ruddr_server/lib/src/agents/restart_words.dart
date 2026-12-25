@@ -77,15 +77,19 @@ String restartLine({
 /// [commands] the one it came [from] had left running, which ended with its
 /// terminal (S707; other-agents.md, *A chat moves to another agent*), named
 /// as [restartLine] names them: as the chat moved, at [at], or, [before]
-/// it, as that terminal ended by itself or by your pause. It asks nothing:
-/// the message the note goes with does.
+/// it, as that terminal ended by itself or by your pause. With no [from],
+/// they're the told agent's own, which ended as it left the chat it gets
+/// back (S717). It asks nothing: the message the note goes with does.
 ///
 /// - "As the chat moved at 14:31, `npm run dev` ended."
 /// - "As the chat moved at 14:31, `a`, `b`, `c` and 2 more ended."
 /// - "Claude's terminal ended at 01:10, and with it the command it had
 ///   running, `sleep 300`."
+/// - "As the chat moved at 14:31, your `make watch` ended."
+/// - "Your terminal ended at 14:10, and with it the command you had
+///   running, `make watch`."
 String movedEndingLine({
-  required String from,
+  required String? from,
   required DateTime at,
   required DateTime now,
   required List<String> commands,
@@ -93,10 +97,16 @@ String movedEndingLine({
 }) {
   final clock = _clockOf(at, now: now);
   if (before) {
-    return '$from\'s terminal ended at $clock, and with it '
-        '${commandsWords(commands, running: 'it had running')}.';
+    return from == null
+        ? 'Your terminal ended at $clock, and with it '
+              '${commandsWords(commands)}.'
+        : '$from\'s terminal ended at $clock, and with it '
+              '${commandsWords(commands, running: 'it had running')}.';
   }
-  final names = _namesOf(commands) ?? _countOf(commands, '$from had running');
+  final names = switch (_namesOf(commands)) {
+    final names? => from == null ? 'your $names' : names,
+    null => _countOf(commands, '${from ?? 'you'} had running'),
+  };
   return 'As the chat moved at $clock, $names ended.';
 }
 
