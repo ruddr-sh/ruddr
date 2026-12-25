@@ -123,11 +123,17 @@ Future<String> sessionsAt(String phase, String id) async {
 /// to its log until it ends; a store another connection holds, as Ruddr's
 /// reader rebuilding the log's index, waited on as Grok's own connection
 /// waits, rusqlite's default 5 s (L430).
+///
+/// It's read as it opens, as Grok reads its own, so its log's index is in
+/// shared memory from then on, and no reader rebuilds it, which holds the
+/// store's write lock: a reader a test pauses in a rebuild would keep that
+/// lock from Grok's write (L625).
 final class RunningGrok {
   RunningGrok(this.sessions, this.id)
     : _store = sqlite3.open('$sessions/$id/session.sqlite') {
     _store.execute('PRAGMA busy_timeout = 5000');
     _store.execute('PRAGMA journal_mode = WAL');
+    _store.select('SELECT count(*) FROM ItemTable');
   }
 
   /// The folder of its session's folder.
@@ -186,12 +192,10 @@ final class RunningGrok {
 
   /// Holds its store for itself until [letsGo], as Grok's connection
   /// does as it ends its session, its log checkpointed into the store: no
-  /// other connection reads it meanwhile; its own writes go on. The store
-  /// is read first, so its log's index is in shared memory, as a store
-  /// Grok reads keeps it: a store first read once held keeps that index
-  /// in its connection's own memory, and its hold till it closes.
+  /// other connection reads it meanwhile; its own writes go on. Read as it
+  /// opened, it lets go again: a store first read once held keeps its log's
+  /// index in its connection's own memory, and its hold till it closes.
   void holds() {
-    _store.select('SELECT count(*) FROM ItemTable');
     _store.execute('PRAGMA locking_mode = EXCLUSIVE');
     _store.execute('BEGIN IMMEDIATE');
     _store.execute('COMMIT');
