@@ -307,7 +307,10 @@ beside the app's own settings and outside WSL's disk, or the data folder's
 none is taken: backups never go on WSL's disk, and each one looks again. The
 folder keeps two, the newest and the one before: the oldest goes only once a
 new one is there, whole. A failure keeps the last good one and is said in
-the journal, as `backups: …`. A development run backs up nothing.
+the journal, as `backups: …`. The server's stop cuts one under way at once,
+whichever step it's at, and leaves nothing of it in that folder: the next
+start takes it, and clears what it left in `backup.new/`. A development run
+backs up nothing.
 
 To put one back, run the `restore.sh` in the data folder with it: it
 restores into the folder it's in. It unpacks and checks it first, stops the
