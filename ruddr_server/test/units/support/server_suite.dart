@@ -12,12 +12,22 @@ import '../../support/kernel_programs.dart';
 /// package's, test_batches.dart compiled once for its jobs ([kernelTools];
 /// L548), Cursor's SDK never fetched, and its test runs the files it's
 /// given with this package's Dart and dart_test.yaml, noting what ran.
-Future<ServerSuite> serverSuite(Map<String, String> tests) async {
+///
+/// Its run hands over [programs], the names of the builds it says it does
+/// (S735; tool/ci/programs.sh), none unless given.
+Future<ServerSuite> serverSuite(
+  Map<String, String> tests, {
+  String programs = '',
+}) async {
   final checkout = await scratchFolder('checkout');
   final repository = Directory.current.parent.path;
   for (final script in ['server.sh', 'hc.sh', 'fetch.sh']) {
     copyExecutable('$repository/tool/ci/$script', '$checkout/tool/ci/$script');
   }
+  writeExecutable(
+    '$checkout/tool/ci/programs.sh',
+    '#!/bin/sh\necho "$programs"\n',
+  );
   final server = '$checkout/ruddr_server';
   await Directory('$checkout/ruddr_client').create();
   await Directory('$checkout/reports').create();
@@ -77,11 +87,13 @@ final class ServerSuite {
   /// Where its tools are, compiled.
   final String _tools;
 
-  /// Runs [script] of tool/ci as its job [shard] of [total].
+  /// Runs [script] of tool/ci as its job [shard] of [total], with [given] in
+  /// its environment.
   Future<ProcessResult> job(
     String script, {
     required int shard,
     required int total,
+    Map<String, String> given = const {},
   }) => Process.run(
     '$_checkout/tool/ci/$script',
     ['$shard', '$total'],
@@ -93,6 +105,7 @@ final class ServerSuite {
       'TOOLS': _tools,
       'SERVER': Directory.current.path,
       'REPORTS': '$_checkout/reports',
+      ...given,
     },
   );
 

@@ -65,6 +65,7 @@ import 'review_checks.dart';
 import 'review_conversation.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
+import 'review_left.dart';
 import 'review_list.dart';
 import 'side_panel.dart' show PanelWidths, SideLine, sideWidthsProvider;
 import 'side_widths.dart';
@@ -220,6 +221,180 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _laidFor = null;
     _cursor.clear();
   }
+
+  /// Where you left the review's code, whichever pane showed it.
+  late final ReviewLeft _left = ref.read(reviewLeftProvider(widget.page));
+
+  /// Where the code stands again as you come back to it ([_standBack]),
+  /// until its file's lines and its text are here, or the view goes
+  /// elsewhere; and what holds it there meanwhile.
+  ReviewSpot? _back;
+  CodeRowHold? _backHeld;
+  Completer<void>? _backStands;
+
+  /// The review opens in this pane where you left it, if you did and
+  /// nothing picked where it goes since, before its code is laid out: its
+  /// file whole, or with the folds you had opened, as it stood.
+  void _comeBack(Review? review, ReviewShows? shows, int goes) {
+    if (review == null || _wentFor >= 0 || _back != null) return;
+    final spot = _left.at(shows, goes);
+    if (spot == null) return;
+    _back = spot;
+    final file = _fileHolding(spot.line, review);
+    if (spot.whole && file != null) _whole.add(file.path);
+    _foldsOpen.addAll(spot.folds);
+    _unfolded.addAll(spot.diffs);
+  }
+
+  /// [code], which shows [review] as [shows] says, standing where you left it
+  /// as it comes on screen, and leaving where it stands as it goes.
+  Widget _stands(
+    Widget code, {
+    required Review? review,
+    required ReviewShows? shows,
+  }) {
+    final layout = _layout;
+    final goes = ref.read(reviewPlaceProvider(widget.page)).goes;
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    return _CodeStands(
+      onComes: () => _codeComes(shows, goes),
+      onLeaves: () => _codeLeaves(layout, review, shows, places, goes),
+      child: code,
+    );
+  }
+
+  /// The code comes on screen: in a pane that opens, where [_comeBack] says,
+  /// or as the list that stood in its place folds, where it stood.
+  void _codeComes(ReviewShows? shows, int goes) {
+    _back ??= _left.at(shows, goes);
+    _standBack();
+  }
+
+  /// The code goes off screen with the pane, or as the list takes its place:
+  /// where it stands is where you left it. Unpicked, what it shows stays
+  /// what the review shows, wherever its first file stands since.
+  void _codeLeaves(
+    CodeLayout layout,
+    Review? review,
+    ReviewShows? shows,
+    ReviewPlaceNotifier places,
+    int goes,
+  ) {
+    if (review == null || shows == null || !identical(layout, _layout)) return;
+    // Not where it stood again yet: where it was left stands.
+    if (_back != null && (_backHeld?.held ?? true)) return;
+    _dropBack();
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final read = codeLineRead(
+      layout,
+      position.pixels,
+      tall: position.viewportDimension,
+      under: layout.metrics.top + _cursor.keptOver,
+    );
+    if (read == null) return;
+    final (:line, :at) = read;
+    final file = _fileHolding(line, review);
+    if (file == null) return;
+    _left.spot = ReviewSpot(
+      shows: shows,
+      goes: goes,
+      line: line,
+      at: at,
+      blob: file.blobAt(line.side),
+      text: review.linesAt(file, line.side),
+      whole: _whole.contains(file.path) && _wholeLeaving != file.path,
+      folds: {
+        for (final MapEntry(:key, :value) in _foldsOpen.entries)
+          if (value.path == file.path) key: value,
+      },
+      diffs: {
+        if (!file.folded)
+          for (final change in file.changes)
+            if (_unfolded.contains(change.id)) change.id,
+      },
+    );
+    // Once the pane is gone, as nothing changes while the tree does.
+    scheduleMicrotask(() {
+      if (!mounted) places.stayAt(shows);
+    });
+  }
+
+  /// Stands the code where you left it ([_back]), the line you read as far
+  /// down the view as it stood, wherever a commit since moved it, from the
+  /// first frame it's laid out in (motion.md: what comes back moves
+  /// nothing); again as its file's lines and its text come, unless the view
+  /// went elsewhere meanwhile, by your scroll or a pick. With a new note's
+  /// box open, the box is in sight ([_showBox]).
+  void _standBack() {
+    final spot = _back;
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    if (spot == null || review == null) return;
+    final wentElsewhere = !(_backHeld?.held ?? true) || spot.shows != _shown;
+    if (wentElsewhere) return _dropBack();
+    final file = _fileHolding(spot.line, review);
+    if (file == null) return _dropBack();
+    if (file.linesComing) return;
+    final text = review.linesAt(file, spot.line.side);
+    final index = codeRowShowing(_rows, spot.lineIn(file, text));
+    if (index == null) return _dropBack();
+    final key = codeRowKeyOf(_rows, index);
+    void hold() {
+      _held?.release();
+      _held = _backHeld = holdCodeRow(
+        _layout,
+        _scroll,
+        key,
+        at: spot.at,
+        until: (_backStands ??= Completer()).future,
+      );
+    }
+
+    hold();
+    final whole = file.blobAt(spot.line.side) == null || text != null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_back, spot)) return;
+      if (!(_backHeld?.held ?? false)) return _dropBack();
+      // Its first frame laid out, a scroll of yours lets it go from here on.
+      if (_scroll.hasClients) hold();
+      if (whole) _dropBack();
+      _showBox();
+    });
+  }
+
+  /// The code stands where you left it, or went elsewhere.
+  void _dropBack() {
+    _back = _backHeld = null;
+    _backStands?.complete();
+    _backStands = null;
+  }
+
+  /// Brings the new note's box open into sight, whole where the view holds
+  /// it, where it doesn't stand so: the code moves to it as to a card placed
+  /// anew ([_followCard]), a frame or two measuring it as it comes in view.
+  void _showBox({int frames = 3}) {
+    if (!mounted || _phone || !_stillOpen(null) || !_scroll.hasClients) return;
+    final at = _layout.indexOf(('thread', null));
+    if (at == null) return _followCard(null, null);
+    final position = _scroll.position;
+    final view = position.viewportDimension;
+    final under = _layout.metrics.top + _cursor.keptOver;
+    final top = _layout.inView(at, position.pixels);
+    final height = _layout.heightAt(at);
+    if (top >= under && top + height <= view) return;
+    final to = cardLandsAt(height, tall: view, under: under);
+    if ((top - to).abs() < 1) return;
+    _followCard(null, to);
+    if (frames == 0) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _showBox(frames: frames - 1))
+      ..ensureVisualUpdate();
+  }
+
+  /// The file [lines] are in, in [review]; null once it left it.
+  ReviewFile? _fileHolding(CodeLines lines, Review review) => review.files
+      .where((each) => pathAt(each, lines.side) == lines.file)
+      .firstOrNull;
 
   /// The note whose folded line the pointer rests on, its lines ringed.
   final _rested = ValueNotifier<String?>(null);
@@ -412,9 +587,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// a click opens 20 more toward the change, or all of them), by its key
   /// ([CodeFold.key]), at the head of its file it was opened at; the files
   /// shown whole, by their paths (Whole file), each fold of theirs open,
-  /// as long as the review stands open in the pane, as its folds are.
-  final _foldsOpen =
-      <String, ({CodeFoldOpened open, String head, String path})>{};
+  /// as long as the review stands open in the pane, as its folds are; those
+  /// of the file you left it on, as you come back too ([_comeBack]).
+  final ReviewFolds _foldsOpen = {};
   final _whole = <String>{};
 
   /// The folds whose lines are being read from the server, as the review
@@ -1241,10 +1416,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The file of the new note's lines in [review]; null once it left it.
   ReviewFile? _newFileIn(Review review) => switch (_new) {
-    final lines? =>
-      review.files
-          .where((each) => pathAt(each, lines.side) == lines.file)
-          .firstOrNull,
+    final lines? => _fileHolding(lines, review),
     null => null,
   };
 
@@ -4445,6 +4617,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _tellShown();
     final shows = place.shows;
     _scrollFor(shows);
+    _comeBack(review, shows, place.goes);
     if (review != null) _askLenses(review, shows);
     final lensWait = review == null ? null : _lensWaitOf(review, shows);
     final lensPlace = _lensPlaceOf(shows, lensWait);
@@ -4530,6 +4703,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     };
     if (peekHeld != null && peek == null) dropPeek();
     _layOut(sections, shows, marked, peek, review, _sameIn(review));
+    _standBack();
     final rows = _rows;
     final standing = standingIn(counted, marked, place.at);
     // To the change left [by] after the one in front of you, or before it,
@@ -4556,6 +4730,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     };
     final byPlace = ready && place.goes != _wentFor;
     final byPage = ready && noteHere && widget.goes != _pageWentFor;
+    // Back where you left it, it lands nowhere else.
+    final standsBack = _wentFor < 0 && _back != null;
     if (byPlace || byPage) {
       // The code opening on the change in front of you goes to none: the
       // review's own open, and a file's, a commit's or a lens's, which
@@ -4577,7 +4753,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           _onceShown = null;
           if (file && read.lands) return again();
         }
-        if (byPlace) {
+        if (byPlace && !standsBack) {
           final front = standing.at;
           // Its first row, or the divider of the folded file it's of, by
           // its file and its id (team/p23 A).
@@ -5068,7 +5244,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                   (chat) => WaitsFor(
                                     wait: lensWait,
                                     chat: chat,
-                                    builder: (_) => code,
+                                    builder: (_) => _stands(
+                                      code,
+                                      review: review,
+                                      shows: shows,
+                                    ),
                                   ),
                                 ),
                               },
@@ -5544,52 +5724,56 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   (chat) => WaitsFor(
                     wait: lensWait,
                     chat: chat,
-                    builder: (_) => ReviewPhoneCode(
-                      ground: palette.codeInks.ground,
-                      comingOf: (path) => (
-                        shown: _shownOf(path),
-                        failed: _comingFailedOf(review, path),
+                    builder: (_) => _stands(
+                      ReviewPhoneCode(
+                        ground: palette.codeInks.ground,
+                        comingOf: (path) => (
+                          shown: _shownOf(path),
+                          failed: _comingFailedOf(review, path),
+                        ),
+                        onFold: (fold, how) => unawaited(_openFold(fold, how)),
+                        riseOf: _riseOf,
+                        textOf: _textOf,
+                        layout: _layout,
+                        pulse: _pulsed,
+                        wraps: ref.watch(codeWrapsProvider),
+                        across: _phoneAcross,
+                        scroll: _scroll,
+                        lightOf: _lightOf,
+                        diffOf: _diffOf,
+                        language: _language,
+                        // The server reads a file's code as it's shown (S161).
+                        onShown: _shownFile,
+                        marked: marked,
+                        bright: review == null || shows == null
+                            ? null
+                            : brightOf(review, shows),
+                        written: _writtenOf(review),
+                        notes: noted,
+                        taken: _composing ? _new : null,
+                        sheetTop: _sheetTop,
+                        replyOn: switch (widget.shows) {
+                          PageNoteShows(:final note)
+                              when _listOpen && review != null =>
+                            switch (_threadNamed(note)) {
+                              final thread? => reviewThreadLinesOf(
+                                thread,
+                                review,
+                              ),
+                              null => null,
+                            },
+                          _ => null,
+                        },
+                        takenKind: _kindOf(review),
+                        onMark: (change, marked) =>
+                            unawaited(_mark([change.id], marked)),
+                        onDiff: _showDiff,
+                        onNote: _startNote,
+                        onThread: _openThread,
+                        onOpen: (fold) => unawaited(_open(fold)),
                       ),
-                      onFold: (fold, how) => unawaited(_openFold(fold, how)),
-                      riseOf: _riseOf,
-                      textOf: _textOf,
-                      layout: _layout,
-                      pulse: _pulsed,
-                      wraps: ref.watch(codeWrapsProvider),
-                      across: _phoneAcross,
-                      scroll: _scroll,
-                      lightOf: _lightOf,
-                      diffOf: _diffOf,
-                      language: _language,
-                      // The server reads a file's code as it's shown (S161).
-                      onShown: _shownFile,
-                      marked: marked,
-                      bright: review == null || shows == null
-                          ? null
-                          : brightOf(review, shows),
-                      written: _writtenOf(review),
-                      notes: noted,
-                      taken: _composing ? _new : null,
-                      sheetTop: _sheetTop,
-                      replyOn: switch (widget.shows) {
-                        PageNoteShows(:final note)
-                            when _listOpen && review != null =>
-                          switch (_threadNamed(note)) {
-                            final thread? => reviewThreadLinesOf(
-                              thread,
-                              review,
-                            ),
-                            null => null,
-                          },
-                        _ => null,
-                      },
-                      takenKind: _kindOf(review),
-                      onMark: (change, marked) =>
-                          unawaited(_mark([change.id], marked)),
-                      onDiff: _showDiff,
-                      onNote: _startNote,
-                      onThread: _openThread,
-                      onOpen: (fold) => unawaited(_open(fold)),
+                      review: review,
+                      shows: shows,
                     ),
                   ),
                 ),
@@ -7190,3 +7374,37 @@ Widget _ledByMark(ReviewShows? shows, Widget words) => switch (shows) {
 /// Draft comment, asking it for your comment on GitHub; Start a review or
 /// Add review comment, into your review; Add single comment, on GitHub now.
 enum _NewVia { note, draft, comment, single }
+
+/// The review's code, saying as it comes on screen and as it goes, its view
+/// still laid out.
+class _CodeStands extends StatefulWidget {
+  const _CodeStands({
+    required this.onComes,
+    required this.onLeaves,
+    required this.child,
+  });
+
+  final VoidCallback onComes;
+  final VoidCallback onLeaves;
+  final Widget child;
+
+  @override
+  State<_CodeStands> createState() => _CodeStandsState();
+}
+
+class _CodeStandsState extends State<_CodeStands> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onComes();
+  }
+
+  @override
+  void deactivate() {
+    widget.onLeaves();
+    super.deactivate();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
