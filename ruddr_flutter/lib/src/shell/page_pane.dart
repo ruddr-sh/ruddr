@@ -54,7 +54,6 @@ import '../widgets/count_pill.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
-import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/in_view.dart';

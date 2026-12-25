@@ -5901,20 +5901,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ),
         boxed: false,
       ),
-      // GitHub's thread on a PR's lines (A197).
+      // GitHub's thread on a PR's lines (A197), or your note, in a GitHub
+      // thread the review hasn't read too, by its number.
       PageNoteShows(:final note) => switch (_threadNamed(note)) {
-        final thread? when thread.github != null => SheetGitHubThread(
-          key: ValueKey(widget.shows),
-          page: widget.page,
-          thread: thread,
-          onBack: _toThreads,
-        ),
-        // Your note, in a GitHub thread the review hasn't read too, by its
-        // number.
         final thread => SheetThread(
           key: ValueKey(widget.shows),
           page: widget.page,
           note: thread?.note?.id ?? note,
+          github: thread?.github == null ? null : thread,
           onShowVersion: () {},
           onBack: _toThreads,
         ),

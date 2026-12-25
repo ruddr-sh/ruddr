@@ -24,7 +24,7 @@ import 'files_state.dart';
 import 'mentions.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
-    show NewNoteCard, SheetNav, SheetThreadList, ThreadEnd, onLineOf, sheetGap;
+    show NewNoteCard, SheetThreadList, ThreadEnd, ThreadOnSheet, onLineOf;
 import 'review_code.dart' show CodeLines;
 import 'thread_row.dart';
 import 'thread_state.dart';
@@ -251,10 +251,8 @@ class _FileThreadRow extends ConsumerWidget {
   );
 }
 
-/// [thread] whole on the phone's sheet, one of the file's [threads], as a
-/// page's note stands there: ‹ Threads, which it is of the open ones in the
-/// file's lines' order, with ‹ and › to those around it, or Resolved; then
-/// its card with no box of its own. [onShow] shows another, or the list for
+/// [thread] whole on the phone's sheet ([ThreadOnSheet]), one of the file's
+/// [threads], in its lines' order. [onShow] shows another, or the list for
 /// none.
 class FileThreadInSheet extends StatelessWidget {
   const FileThreadInSheet({
@@ -274,36 +272,26 @@ class FileThreadInSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final open = [
-      for (final each in threads)
-        if (each.open) each,
-    ];
-    final at = open.indexWhere((each) => each.id == thread.id);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SheetNav(
-          onBack: () => onShow(null),
-          at: at < 0 ? null : (at, open.length),
-          resolved: thread.open ? null : 'Resolved',
-          onStep: (by) => onShow(open[(at + by) % open.length]),
-        ),
-        const SizedBox(height: sheetGap),
-        Flexible(
-          child: FileThreadCard(
-            worktree: worktree,
-            path: path,
-            thread: thread,
-            look: ThreadCardLook.whole,
-            focused: true,
-            boxed: false,
-            onFocus: () {},
-            onUnfocus: () {},
-            onResolve: () => onShow(null),
-          ),
-        ),
+    return ThreadOnSheet<ChatThreadId>(
+      open: [
+        for (final each in threads)
+          if (each.open) each.id,
       ],
+      thread: thread.id,
+      resolved: thread.open ? null : 'Resolved',
+      onThread: (id) => onShow(threads.firstWhere((each) => each.id == id)),
+      onBack: () => onShow(null),
+      card: FileThreadCard(
+        worktree: worktree,
+        path: path,
+        thread: thread,
+        look: ThreadCardLook.whole,
+        focused: true,
+        boxed: false,
+        onFocus: () {},
+        onUnfocus: () {},
+        onResolve: () => onShow(null),
+      ),
     );
   }
 }

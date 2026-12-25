@@ -1022,11 +1022,16 @@ class NoteCard extends HookConsumerWidget {
     this.raised = false,
     this.answers = true,
     this.readsWhenSeen = false,
+    this.boxed = true,
     this.on,
   });
 
   final PageId page;
   final PageNote note;
+
+  /// Whether it stands in a card's box, or whole on the phone's sheet
+  /// itself ([SheetThread]).
+  final bool boxed;
 
   /// Folded to its line, open, its entries between its first and its last
   /// folded under N more, or whole.
@@ -1090,6 +1095,7 @@ class NoteCard extends HookConsumerWidget {
         look: look,
         focused: focused,
         raised: raised,
+        boxed: boxed,
         onOpen: onFocus,
         onFold: onFold,
         line: Padding(
@@ -1113,6 +1119,9 @@ class NoteCard extends HookConsumerWidget {
           onMore: onMore,
           onSeen: readsWhenSeen ? onSeen : null,
           onShowVersion: onShowVersion,
+          padding: boxed
+              ? ThreadCardBody.notePadding
+              : ThreadCardBody.sheetPadding,
         ),
       ),
     );
@@ -1136,6 +1145,7 @@ class _NoteBody extends HookConsumerWidget {
     required this.answers,
     required this.onHead,
     required this.onShowVersion,
+    required this.padding,
     this.whole = true,
     this.onMore,
     this.onSeen,
@@ -1147,6 +1157,7 @@ class _NoteBody extends HookConsumerWidget {
   final bool answers;
   final VoidCallback? onHead;
   final VoidCallback onShowVersion;
+  final EdgeInsets padding;
 
   /// Whether it shows every entry, or, open, its first, then its newest
   /// reply and what came after it, those between folded under N more,
@@ -1167,7 +1178,7 @@ class _NoteBody extends HookConsumerWidget {
     // A chip of a chat's answers brings its newest reply into sight (A236).
     final ask = footAskOf(ref, noteThread(page, note.id));
     return ThreadCardBody(
-      padding: ThreadCardBody.notePadding,
+      padding: padding,
       toFoot: ask.toFoot,
       onToFoot: ask.onToFoot,
       head: _NoteHead(
@@ -1416,7 +1427,6 @@ class NoteFold extends ConsumerWidget {
 /// actions are icons*; L117).
 class _NoteHead extends HookConsumerWidget {
   const _NoteHead({
-    super.key,
     required this.page,
     required this.note,
     this.previews = false,
@@ -1473,79 +1483,20 @@ class _NoteHead extends HookConsumerWidget {
   }
 }
 
-/// A note's thread on the phone's sheet (design page 9, *A thread*): its
-/// head, what it's on at which state, and when, with Resolve while it is
-/// open ([_NoteHead]), then its entries ([_usePageEntries]), a dot before
-/// each reply [unread] names. What comes in opens in at its end, as in the
-/// chat's thread (motion.md, *The thread*; L69).
-class _CardThread extends HookConsumerWidget {
-  const _CardThread({
-    required this.page,
-    required this.note,
-    required this.unread,
-    required this.onShowVersion,
-    this.drafts = false,
-  });
-
-  final PageId page;
-  final PageNote note;
-
-  /// The replies a dot marks, as ones you hadn't read as it came whole.
-  final Set<String> unread;
-
-  final VoidCallback onShowVersion;
-
-  /// Whether its thread holds a draft for GitHub (A197), which stands at
-  /// its foot ([ThreadDraft]), as on its card in the margin ([_NoteBody]).
-  final bool drafts;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final draft = drafts ? _draftIn(note) : null;
-    // A closed review's drafts stand, and it drafts no more (S291).
-    final drafting = drafts && !_closedReview(ref, page);
-    return GlideColumn(
-      gap: 8,
-      children: [
-        _NoteHead(
-          key: const ValueKey('on'),
-          page: page,
-          note: note,
-          previews: !note.finding,
-        ),
-        ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
-        ..._usePageEntries(
-          context,
-          ref,
-          page,
-          note,
-          unread: unread,
-          onShowVersion: onShowVersion,
-          drafts: drafting,
-        ),
-        if (draft != null)
-          _drawnDraftOf(page, note, draft, key: const ValueKey('draft')),
-      ],
-    );
-  }
-}
-
 /// [note]'s draft for GitHub, [draft], as its thread draws it: your
 /// comment on its lines, which Start a review drafted into your pending
 /// review, Pending, as a reply Comment drafted in GitHub's thread is
 /// (S516; [PendingReply]); a draft its agent was asked for, as the draft
 /// it is ([ThreadDraft]).
-Widget _drawnDraftOf(PageId page, PageNote note, PageEntry draft, {Key? key}) =>
+Widget _drawnDraftOf(PageId page, PageNote note, PageEntry draft) =>
     ReviewThread.ofNote(note).kind == ReviewBox.comment
     ? PendingReply(
-        key: key,
         page: page,
         note: note,
         draft: draft,
         box: noteBoxOf(page, note),
       )
     : ThreadDraft(
-        key: key,
         page: page,
         note: note,
         draft: draft,

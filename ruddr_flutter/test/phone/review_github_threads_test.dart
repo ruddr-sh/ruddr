@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show CodeSide, ReviewGitHub, ReviewGitHubThread;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show DraftCommentChip, SheetGitHubThread, ThreadDraft;
+    show DraftCommentChip, SheetThread, ThreadDraft;
 
 import '../shell/review_notes_test.dart' show line42;
 import '../shell/review_outdated_test.dart' show quotedIn;
@@ -21,7 +21,11 @@ import '../support/semantics.dart';
 // page's sheet, an outdated one quoting its lines as they were (A223).
 
 /// The GitHub thread the sheet shows, and what [finder] finds in it.
-Finder get sheetGitHubThread => inReviewSheet(find.byType(SheetGitHubThread));
+Finder get sheetGitHubThread => inReviewSheet(
+  find.byWidgetPredicate(
+    (widget) => widget is SheetThread && widget.github != null,
+  ),
+);
 Finder inSheetThread(Finder finder) =>
     find.descendant(of: sheetGitHubThread, matching: finder);
 

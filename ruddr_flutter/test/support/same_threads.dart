@@ -20,6 +20,7 @@ import 'files_fixtures.dart';
 import 'keys.dart' show findTip;
 import 'page_fixtures.dart';
 import 'pages.dart';
+import 'review_fixtures.dart';
 import 'work_fixtures.dart';
 
 // The same threads of yours on a page and on a file's lines (A498), and what
@@ -57,6 +58,53 @@ typedef Same = ({String words, Stands stands});
 const _unsent = 'And on the phone?';
 const _answer = 'It does now.';
 
+/// When what a thread holds at [minute] was written.
+DateTime _at(int minute) => DateTime(2026, 11, 6, 14, minute);
+
+/// How many of [threads]' words their agent has taken, as their notes'
+/// numbers and its answers' go, and how many went, those queued after them.
+({int taken, int sent}) _upTo(List<Same> threads) =>
+    (taken: 2 * threads.length, sent: 3 * threads.length);
+
+/// What a page's view holds of [threads], each on what [on] gives for its
+/// place among them: each note's own number, then its answer's; after them
+/// all, yours that went and wait for its agent, then yours that didn't go.
+List<PageEntry> _entriesOf(
+  List<Same> threads,
+  PageEntry Function(int index, String id, DateTime at, String words) on,
+) {
+  final (:taken, :sent) = _upTo(threads);
+  return [
+    for (final (index, same) in threads.indexed) ...[
+      on(index, 'n${2 * index + 1}', _at(index), same.words),
+      if (same.stands case Stands.waiting || Stands.resolved)
+        PageEntry(
+          kind: PageEntryKind.reply,
+          at: _at(20 + index),
+          id: 'n${2 * index + 2}',
+          note: 'n${2 * index + 1}',
+          words: _answer,
+        ),
+      if (same.stands case Stands.notSent || Stands.queued)
+        PageEntry(
+          kind: PageEntryKind.write,
+          at: _at(40 + index),
+          id: 'n${(same.stands == Stands.queued ? taken : sent) + index + 1}',
+          note: 'n${2 * index + 1}',
+          words: _unsent,
+        ),
+      if (same.stands == Stands.resolved)
+        PageEntry(
+          kind: PageEntryKind.resolve,
+          at: _at(50 + index),
+          note: 'n${2 * index + 1}',
+          upTo: 2 * index + 1,
+          byYou: true,
+        ),
+    ],
+  ];
+}
+
 /// [threads] on the decisions page, each its element in turn down the page,
 /// its notes going together, so that words wait for Send notes there, and
 /// its [questions], P9 and P10 as they stand.
@@ -64,12 +112,7 @@ FakeBackend pageWith(
   List<Same> threads, {
   List<Decision> questions = const [],
 }) {
-  DateTime at(int minute) => DateTime(2026, 11, 6, 14, minute);
-  // Each note's own number, then its answer's; after them all, yours that
-  // went and wait for its agent, then yours that didn't go.
-  final numbers = [for (final index in threads.indexed) 2 * index.$1 + 1];
-  final taken = 2 * threads.length;
-  final sent = taken + threads.length;
+  final (:taken, :sent) = _upTo(threads);
   final row = PagesPage.page.copyWith(
     notes: PageNotes.together,
     sentUpTo: sent,
@@ -83,44 +126,19 @@ FakeBackend pageWith(
       page: PagesPage.id,
       version: 1,
       file: PagesPage.file,
-      thread: [
-        for (final (index, same) in threads.indexed) ...[
-          PageEntry(
-            kind: PageEntryKind.note,
-            at: at(index),
-            id: 'n${numbers[index]}',
-            note: 'n${numbers[index]}',
-            words: same.words,
-            version: 1,
-            path: '#rules > li:nth-child(${index + 1})',
-            text: 'Rule ${index + 1}',
-          ),
-          if (same.stands case Stands.waiting || Stands.resolved)
-            PageEntry(
-              kind: PageEntryKind.reply,
-              at: at(20 + index),
-              id: 'n${numbers[index] + 1}',
-              note: 'n${numbers[index]}',
-              words: _answer,
-            ),
-          if (same.stands case Stands.notSent || Stands.queued)
-            PageEntry(
-              kind: PageEntryKind.write,
-              at: at(40 + index),
-              id: 'n${(same.stands == Stands.queued ? taken : sent) + index + 1}',
-              note: 'n${numbers[index]}',
-              words: _unsent,
-            ),
-          if (same.stands == Stands.resolved)
-            PageEntry(
-              kind: PageEntryKind.resolve,
-              at: at(50 + index),
-              note: 'n${numbers[index]}',
-              upTo: numbers[index],
-              byYou: true,
-            ),
-        ],
-      ],
+      thread: _entriesOf(
+        threads,
+        (index, id, at, words) => PageEntry(
+          kind: PageEntryKind.note,
+          at: at,
+          id: id,
+          note: id,
+          words: words,
+          version: 1,
+          path: '#rules > li:nth-child(${index + 1})',
+          text: 'Rule ${index + 1}',
+        ),
+      ),
     ),
   );
   // Words that went are given to a live agent at once.
@@ -131,6 +149,27 @@ FakeBackend pageWith(
   }
   return backend;
 }
+
+/// [threads] on the picker's lines in the review, each a line of its own in
+/// turn from 42 down.
+FakeBackend reviewWith(List<Same> threads) => ReviewPage.backend(
+  row: ReviewPage.row.copyWith(sentUpTo: _upTo(threads).sent),
+  view: ReviewPage.viewOf(
+    _entriesOf(
+      threads,
+      (index, id, at, words) => PageEntry(
+        kind: PageEntryKind.note,
+        at: at,
+        id: id,
+        note: id,
+        words: words,
+        path: '${ReviewPage.picker}:${42 + index}',
+        text: ReviewPage.pickerAtHead[41 + index],
+        address: ReviewPage.second,
+      ),
+    ),
+  ),
+);
 
 /// The web side of [pageWith]'s page, whose elements stand 60 points apart,
 /// but for those gone from it.
