@@ -17,6 +17,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/first_click.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -584,11 +585,13 @@ class _Drop extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Glyph(Glyphs.x, size: 14, color: Palette.of(context).ink3),
+      child: FirstClickOnly(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Glyph(Glyphs.x, size: 14, color: Palette.of(context).ink3),
+          ),
         ),
       ),
     ),

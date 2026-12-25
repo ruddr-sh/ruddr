@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/attention.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/first_click.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -309,7 +310,9 @@ void main() {
 
   testWidgets('Given Retry fix\'s Allow? and a server that refuses its answer, '
       'when you tap Allow, '
-      'then Allow can be tapped again (A426).', (tester) async {
+      'then Allow can be tapped again half a second later (A426, L639).', (
+    tester,
+  ) async {
     final backend = RefusingAnswers(
       chats: FailedState.atRest(FailedState.asking),
       threads: {ChatState.retryFix.id: FailedState.thread},
@@ -324,6 +327,7 @@ void main() {
     await tester.pump();
     tester.takeException();
 
+    await tester.pump(Clicks.within);
     await tester.tap(threadButton('Allow'));
     await tester.pump();
     tester.takeException();

@@ -781,6 +781,7 @@ class WaitsCard extends StatelessWidget {
                   IconButtonGhost(
                     glyph: Glyphs.trash,
                     label: deleteLabel,
+                    firstClickOnly: true,
                     small: true,
                     onPressed: onDelete,
                   ),

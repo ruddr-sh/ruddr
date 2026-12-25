@@ -187,6 +187,7 @@ class PostIssueSheet extends HookConsumerWidget {
                 ),
                 Button(
                   label: 'Post',
+                  firstClickOnly: true,
                   glyph: Glyphs.issue,
                   look: ButtonLook.ink,
                   tall: phone,

@@ -973,6 +973,7 @@ class AskCtrlC extends StatelessWidget {
     );
     final send = Button(
       label: 'Send',
+      firstClickOnly: true,
       look: ButtonLook.ink,
       small: true,
       onPressed: () => onAnswer(true),

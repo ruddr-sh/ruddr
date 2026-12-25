@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/first_click.dart';
 
 import '../support/keys.dart' show pressKey;
 import '../support/long_lists.dart' show positionIn, takeListToFoot;
@@ -920,6 +921,7 @@ void main() {
 
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
+          await tester.pump(Clicks.within);
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
 
@@ -946,6 +948,7 @@ void main() {
           await tester.pump();
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
+          await tester.pump(Clicks.within);
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
 
@@ -972,6 +975,7 @@ void main() {
 
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
+          await tester.pump(Clicks.within);
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
 
@@ -1008,6 +1012,7 @@ void main() {
       await tester.pump();
       await tester.tap(postOnSheet);
       await letPageSettle(tester);
+      await tester.pump(Clicks.within);
       await tester.tap(postOnSheet);
       await letPageSettle(tester);
 
@@ -1061,6 +1066,7 @@ void main() {
           await tester.pump();
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
+          await tester.pump(Clicks.within);
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
 
@@ -1140,6 +1146,7 @@ void main() {
           await tester.pump();
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
+          await tester.pump(Clicks.within);
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
 

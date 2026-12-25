@@ -2302,6 +2302,7 @@ class NoteCard extends HookConsumerWidget {
         IconButtonGhost(
           glyph: Glyphs.trash,
           label: 'Delete',
+          firstClickOnly: true,
           small: true,
           onPressed: () => notifier.delete(note.id),
         ),

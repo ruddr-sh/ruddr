@@ -261,6 +261,7 @@ class LiveLine extends HookConsumerWidget {
             IconButtonGhost(
               glyph: Glyphs.stop,
               label: 'Stop',
+              firstClickOnly: true,
               color: palette.ink3,
               onPressed: stop,
             ),

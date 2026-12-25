@@ -466,6 +466,7 @@ class _AnswersWide extends StatelessWidget {
             Expanded(
               child: Button(
                 label: label,
+                firstClickOnly: true,
                 look: ButtonLook.primary,
                 wide: true,
                 onPressed: onPressed,
@@ -526,6 +527,7 @@ class _AnswersAtEnd extends StatelessWidget {
                   final answer? => Button(
                     key: ValueKey(answer.key),
                     label: answer.label,
+                    firstClickOnly: true,
                     look: ButtonLook.primary,
                     cuts: true,
                     onPressed: onPressed,

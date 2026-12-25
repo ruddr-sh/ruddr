@@ -563,6 +563,7 @@ class WaitingToSend extends HookConsumerWidget {
         : IconButtonGhost(
             glyph: Glyphs.trash,
             label: 'Delete',
+            firstClickOnly: true,
             onPressed: onDelete,
           );
     final edit = this.edit;

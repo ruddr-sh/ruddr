@@ -478,6 +478,7 @@ class UnpostedTile extends HookWidget {
                             IconButtonGhost(
                               glyph: Glyphs.trash,
                               label: deleteLabel,
+                              firstClickOnly: true,
                               onPressed: onDelete,
                             ),
                         ],

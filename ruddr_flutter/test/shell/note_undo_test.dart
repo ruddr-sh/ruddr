@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/first_click.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
 
 import '../support/app.dart';
@@ -353,6 +354,9 @@ void main() {
       await openOnPhone(tester);
 
       await deleteNote(tester, emulator);
+      // Undo comes where you pressed Delete: a tap at once would be its
+      // double's (L639).
+      await tester.pump(Clicks.within);
       await tester.tap(undo);
       await settle(tester);
 

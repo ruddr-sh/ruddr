@@ -2363,6 +2363,7 @@ class _BubbleViewState extends State<BubbleView> {
                 baseline: TextBaseline.alphabetic,
                 child: QueueLink(
                   label: 'Interrupt and send',
+                  firstClickOnly: true,
                   style: who,
                   onTap: widget.onInterrupt,
                 ),

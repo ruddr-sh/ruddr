@@ -80,7 +80,12 @@ class ToastBody extends StatelessWidget {
           ),
         ),
         if (onOpen case final onOpen?)
-          Button(label: action, small: true, onPressed: onOpen),
+          Button(
+            label: action,
+            small: true,
+            firstClickOnly: true,
+            onPressed: onOpen,
+          ),
       ],
     ),
   );

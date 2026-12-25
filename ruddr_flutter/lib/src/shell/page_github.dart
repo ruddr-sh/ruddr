@@ -906,6 +906,7 @@ class ThreadDraft extends ConsumerWidget {
                     child: IconButtonGhost(
                       glyph: Glyphs.trash,
                       label: 'Discard',
+                      firstClickOnly: true,
                       onPressed: () {
                         // Its box no longer edits it.
                         ref.read(threadBoxesProvider.notifier).doneEditing(box);
@@ -1100,6 +1101,7 @@ class PendingReplyNote extends StatelessWidget {
             child: IconButtonGhost(
               glyph: Glyphs.trash,
               label: 'Delete',
+              firstClickOnly: true,
               onPressed: onDelete,
             ),
           ),

@@ -425,6 +425,7 @@ class CollaboratorRow extends HookWidget {
                     child: IconButtonGhost(
                       glyph: Glyphs.x,
                       label: removeTip(login.login),
+                      firstClickOnly: true,
                       color: palette.ink3,
                       shown: hovered.value,
                       onPressed: onRemove,
