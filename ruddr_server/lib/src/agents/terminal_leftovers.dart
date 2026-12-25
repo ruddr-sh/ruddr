@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
 
 /// What a terminal's programs leave running as they end (S628, S637):
@@ -35,14 +36,19 @@ import '../machine/system_reader.dart';
 final class TerminalLeftovers {
   TerminalLeftovers(
     this.system, {
+    required this.processes,
     required this.socket,
     int? server,
     void Function(String message)? log,
   }) : server = server ?? pid,
        _log = log ?? ((_) {});
 
-  /// The system's processes, as the server's one reader reads them.
+  /// The system, asked of one process by its pid.
   final SystemReader system;
+
+  /// The system's processes, all of them read off the server's loop, once
+  /// for all the terminals that end meanwhile (S726).
+  final ProcessReads processes;
 
   /// The socket of the core whose terminals these are, as the server
   /// reaches it.
@@ -70,83 +76,34 @@ final class TerminalLeftovers {
   final _ending = <String, Future<void>>{};
 
   /// The processes [terminal] left running now, and those that run under
-  /// them, as [TerminalLeftovers] tells; none where the system can't be
-  /// read.
-  Future<Set<int>> leftBy(String terminal) async =>
+  /// them, as [TerminalLeftovers] tells, each with when it started; none
+  /// where the system can't be read.
+  Future<Map<int, int>> leftBy(String terminal) async =>
       (await _leftByEach({terminal}))[terminal] ?? {};
 
   /// What each of [terminals] left running now, by its address, read of
   /// one look at the system; those that left nothing left out.
-  Future<Map<String, Set<int>>> _leftByEach(Set<String> terminals) async {
-    final processes = (await system.read())?.processes;
-    if (processes == null) return {};
-    final parents = {
-      for (final process in processes.values)
-        if (!process.zombie) process.pid: process.parent,
-    };
-    final children = <int, List<int>>{};
-    for (final MapEntry(key: pid, value: parent) in parents.entries) {
-      (children[parent] ??= []).add(pid);
-    }
-    Set<int> under(Iterable<int> roots, {Set<int> past = const {}}) {
-      final found = <int>{};
-      final waiting = [...roots];
-      while (waiting.isNotEmpty) {
-        final pid = waiting.removeLast();
-        if (past.contains(pid) || !found.add(pid)) continue;
-        waiting.addAll(children[pid] ?? const []);
-      }
-      return found;
-    }
+  Future<Map<String, Map<int, int>>> _leftByEach(Set<String> terminals) async =>
+      await processes.read(
+        _LeftAsk(terminals, socket: socket, server: server),
+      ) ??
+      {};
 
-    // The server, what runs under it, and what it runs under.
-    final kept = under([server]);
-    for (
-      int? at = parents[server];
-      at != null && at > 0 && kept.add(at);
-      at = parents[at]
-    ) {}
-    final ours = _canonical(socket);
-    final sockets = <String, bool>{};
-    final hc = <int>{};
-    final carriers = <String, List<int>>{};
-    for (final pid in parents.keys) {
-      if (kept.contains(pid)) continue;
-      if (system.variableOf(pid, runtimeName) == '1') {
-        hc.add(pid);
-        continue;
-      }
-      final terminal = system.variableOf(pid, terminalName);
-      if (terminal == null || !terminals.contains(terminal)) continue;
-      final socket = system.variableOf(pid, socketName);
-      if (socket == null) continue;
-      if (sockets[socket] ??= _canonical(socket) == ours) {
-        (carriers[terminal] ??= []).add(pid);
-      }
-    }
-    return {
-      for (final MapEntry(key: terminal, value: roots) in carriers.entries)
-        terminal: under(roots, past: {...kept, ...hc}),
-    };
-  }
-
-  /// [path] with its links resolved, as a Mac's `/var` names
-  /// `/private/var`; as it's named, for one that's gone.
-  static String _canonical(String path) {
-    try {
-      return File(path).resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return path;
-    }
-  }
+  /// Those of [left] that run still: one whose pid another took since, which
+  /// started at another time, has ended.
+  Map<int, int> _still(Map<int, int> left) => {
+    for (final MapEntry(key: pid, value: start) in left.entries)
+      if (system.startedAt(pid) == start) pid: start,
+  };
 
   /// Ends what [terminal] left running ([leftBy]): TERM to each, then
   /// [grace] for them to end; then KILL to each still there, one started
   /// meanwhile too, and as long again for them to go. As it waits, it
-  /// looks only at those it signalled, by their parents, so that a program
+  /// looks only at those it signalled, each by its pid, so that a program
   /// that ignores TERM costs the server two looks at the system, not one
-  /// each time. Says in its log what it ended, and what it couldn't. One
-  /// end at a time for a terminal: while one is under way, it's the one
+  /// each time. It signals none whose pid another process took since the
+  /// look ([_still]). Says in its log what it ended, and what it couldn't.
+  /// One end at a time for a terminal: while one is under way, it's the one
   /// this waits for.
   Future<void> end(String terminal, {required Duration grace}) =>
       _ending[terminal] ??= _end(terminal, grace).whenComplete(() {
@@ -159,24 +116,23 @@ final class TerminalLeftovers {
     final ended = <int>{};
     for (final signal in [ProcessSignal.sigterm, ProcessSignal.sigkill]) {
       if (signal == ProcessSignal.sigkill) left = await leftBy(terminal);
+      left = _still(left);
       if (left.isEmpty) break;
-      ended.addAll(left);
-      for (final pid in left) {
+      ended.addAll(left.keys);
+      for (final pid in left.keys) {
         Process.killPid(pid, signal);
       }
       final waited = Stopwatch()..start();
       while (left.isNotEmpty && waited.elapsed < grace) {
         await Future<void>.delayed(_look);
-        left = {
-          for (final pid in left)
-            if (system.parentOf(pid) != null) pid,
-        };
+        left = _still(left);
       }
     }
-    final gone = ended.difference(left).length;
+    if (ended.isEmpty) return;
+    final gone = ended.where((pid) => !left.containsKey(pid)).length;
     _log(
       'ended ${gone == 1 ? 'a process' : '$gone processes'} $terminal left '
-      'running${left.isEmpty ? '' : '; ${left.join(', ')} still run'}',
+      'running${left.isEmpty ? '' : '; ${left.keys.join(', ')} still run'}',
     );
   }
 
@@ -239,4 +195,81 @@ final class TerminalLeftovers {
 
   /// Once each end under way, and what [follow] set going, has ended.
   Future<void> get settled => Future.wait([..._ending.values, ..._following]);
+}
+
+/// What each of [terminals], of the core at [socket], left running
+/// ([TerminalLeftovers]), found where the processes are read.
+final class _LeftAsk implements ProcessAsk<Map<String, Map<int, int>>> {
+  const _LeftAsk(this.terminals, {required this.socket, required this.server});
+
+  final Set<String> terminals;
+  final String socket;
+  final int server;
+
+  @override
+  Map<String, Map<int, int>> answer(ProcessLook look) {
+    final processes = look.reading?.processes;
+    if (processes == null) return {};
+    final parents = {
+      for (final process in processes.values)
+        if (!process.zombie) process.pid: process.parent,
+    };
+    final children = <int, List<int>>{};
+    for (final MapEntry(key: pid, value: parent) in parents.entries) {
+      (children[parent] ??= []).add(pid);
+    }
+    Set<int> under(Iterable<int> roots, {Set<int> past = const {}}) {
+      final found = <int>{};
+      final waiting = [...roots];
+      while (waiting.isNotEmpty) {
+        final pid = waiting.removeLast();
+        if (past.contains(pid) || !found.add(pid)) continue;
+        waiting.addAll(children[pid] ?? const []);
+      }
+      return found;
+    }
+
+    // The server, what runs under it, and what it runs under.
+    final kept = under([server]);
+    for (
+      int? at = parents[server];
+      at != null && at > 0 && kept.add(at);
+      at = parents[at]
+    ) {}
+    final ours = _canonical(socket);
+    final sockets = <String, bool>{};
+    final hc = <int>{};
+    final carriers = <String, List<int>>{};
+    for (final pid in parents.keys) {
+      if (kept.contains(pid)) continue;
+      if (look.variableOf(pid, TerminalLeftovers.runtimeName) == '1') {
+        hc.add(pid);
+        continue;
+      }
+      final terminal = look.variableOf(pid, TerminalLeftovers.terminalName);
+      if (terminal == null || !terminals.contains(terminal)) continue;
+      final socket = look.variableOf(pid, TerminalLeftovers.socketName);
+      if (socket == null) continue;
+      if (sockets[socket] ??= _canonical(socket) == ours) {
+        (carriers[terminal] ??= []).add(pid);
+      }
+    }
+    return {
+      for (final MapEntry(key: terminal, value: roots) in carriers.entries)
+        terminal: {
+          for (final pid in under(roots, past: {...kept, ...hc}))
+            pid: processes[pid]!.start,
+        },
+    };
+  }
+
+  /// [path] with its links resolved, as a Mac's `/var` names
+  /// `/private/var`; as it's named, for one that's gone.
+  static String _canonical(String path) {
+    try {
+      return File(path).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return path;
+    }
+  }
 }

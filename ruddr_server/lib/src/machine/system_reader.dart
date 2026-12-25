@@ -99,7 +99,9 @@ abstract interface class SystemReader {
   static SystemReader here({String meminfo = '/proc/meminfo'}) =>
       Platform.isMacOS ? MacReader() : ProcReader(meminfo: meminfo);
 
-  /// The system now; null where it can't be read at all.
+  /// The system now, every process of it; null where it can't be read at
+  /// all. It holds what asks it until it's read, some tenths of a second, so
+  /// the server reads it off its loop (ProcessReads; S726).
   Future<SystemReading?> read();
 
   /// When process [pid] started, as the system tells it, in the words
@@ -108,6 +110,11 @@ abstract interface class SystemReader {
   /// since boot of its `stat`; on macOS, `ps -o lstart=` in C's words and
   /// UTC. Null when it's gone.
   String? startOf(int pid);
+
+  /// When process [pid] started, as its sample counts it
+  /// ([ProcessSample.start]), so that it's known from another its pid came
+  /// back for; null when it's gone.
+  int? startedAt(int pid);
 
   /// The parent of process [pid]; null when it's gone.
   int? parentOf(int pid);
@@ -178,49 +185,34 @@ String? variableIn(Uint8List bytes, String name, {int from = 0}) {
   return null;
 }
 
-/// The processes [proc], Linux's `/proc`, lists now, by pid: [ProcReader]'s
-/// listing (S143), which the lands' tests read too (S251). A process can
-/// end while the folder is listed, and the kernel then names it with no
-/// type, which fails the look the listing takes at it: the listing goes on
-/// without it, as it's gone. Null when the folder isn't there or can't be
-/// listed: the listing's error names the folder itself then, with a
-/// trailing separator or not.
-Future<List<int>?> pidsIn(String proc) async {
-  if (!await Directory(proc).exists()) return null;
-  var listed = true;
-  String bare(String path) => path.replaceFirst(RegExp(r'/+$'), '');
-  void failed(Object error) {
-    if (error is FileSystemException && bare(error.path ?? '') == bare(proc)) {
-      listed = false;
-    }
-  }
-
-  final pids = <int>[];
-  await for (final entry in Directory(
-    proc,
-  ).list(followLinks: false).handleError(failed)) {
-    final pid = int.tryParse(entry.path.substring(proc.length + 1));
-    if (pid != null) pids.add(pid);
-  }
-  return listed ? pids : null;
-}
+/// The processes [proc], Linux's `/proc`, lists now, by pid, as
+/// [_listedAtOnce] lists it: [ProcReader]'s listing (S143), which the lands'
+/// tests read too (S251). One that ends while it's listed isn't there, and
+/// takes none of the others with it. Null when the folder isn't there or
+/// can't be listed.
+List<int>? pidsIn(String proc) => switch (_listedAtOnce(proc)) {
+  final listed? => [
+    for (final entry in listed)
+      ?int.tryParse(entry.path.substring(entry.path.lastIndexOf('/') + 1)),
+  ],
+  null => null,
+};
 
 /// What [folder] of `/proc` lists now, read at once (S320): `/proc`'s
 /// processes, a process's descriptors in its `fd`. One can go while the
 /// folder is listed, a process ending or a descriptor closing, and the
 /// kernel then names it with no type, which fails the look the listing
-/// takes at it ([pidsIn]); a listing at once stops there, with that
+/// takes at it; a listing at once stops there, with that
 /// entry's error, so the folder is listed again, the entry gone from it
 /// then, up to [_listings] times in all. Null when the folder can't be
 /// listed, as a process's that ended: the error names the folder itself
 /// then, with a trailing separator or not; or when an entry went in each
 /// of the listings.
 ///
-/// Not [pidsIn]'s listing, which goes on past the entry: the server reads
-/// this one every few tenths of a second while a Codex session waits to
-/// come in, one for each process, and Dart's VM (3.12) crashes when an
-/// isolate is killed while one is pending, as `dart test` kills a test
-/// file's when it ends.
+/// At once, never as a stream, which would go on past the entry: what reads
+/// it may be ended at any moment (ProcessReads), as `dart test` ends a test
+/// file's isolate, and Dart's VM (3.12) crashes when an isolate is killed
+/// while a stream's listing is pending.
 List<FileSystemEntity>? _listedAtOnce(String folder) {
   String bare(String path) => path.replaceFirst(RegExp(r'/+$'), '');
   for (var listing = 1; ; listing++) {
@@ -270,6 +262,12 @@ final class ProcReader implements SystemReader {
     // The start is the 22nd field.
     return fields != null && fields.length > 19 ? fields[19] : null;
   }
+
+  @override
+  int? startedAt(int pid) => switch (startOf(pid)) {
+    final start? => int.tryParse(start),
+    null => null,
+  };
 
   @override
   int? parentOf(int pid) {
@@ -371,13 +369,13 @@ final class ProcReader implements SystemReader {
 
   @override
   Future<SystemReading> read() async {
-    final pids = await pidsIn(proc);
+    final pids = pidsIn(proc);
     final processes = pids == null ? null : <int, ProcessSample>{};
     for (final pid in pids ?? const <int>[]) {
       if (_sample(pid) case final sample?) processes?[pid] = sample;
     }
     final cpu = _cpu();
-    final memory = await _memory();
+    final memory = _memory();
     return SystemReading(
       processes: processes,
       busy: cpu?.busy,
@@ -472,10 +470,10 @@ final class ProcReader implements SystemReader {
         : (busy: all.busy, total: all.total, cpus: cpus);
   }
 
-  Future<({int total, int available})?> _memory() async {
+  ({int total, int available})? _memory() {
     try {
       final figures = <String, int>{};
-      for (final line in await File(meminfo).readAsLines()) {
+      for (final line in File(meminfo).readAsLinesSync()) {
         final [name, value, ...] = line.split(':') + [''];
         final kib = int.tryParse(value.trim().split(' ').first);
         if (kib != null) figures[name] = kib * 1024;

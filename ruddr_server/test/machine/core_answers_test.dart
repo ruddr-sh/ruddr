@@ -5,6 +5,8 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
+import 'package:ruddr_server/src/machine/process_reads.dart';
+import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -34,7 +36,13 @@ void main() {
         gateway.start();
         addTearDown(gateway.stop);
         await until(() => gateway.connected, what: 'the gateway connected');
-        final machine = MachineService(gateway: gateway, loop: null);
+        final processes = IsolateReads(SystemReader.here);
+        addTearDown(processes.close);
+        final machine = MachineService(
+          gateway: gateway,
+          loop: null,
+          processes: processes,
+        );
         await machine.start();
         addTearDown(machine.close);
         read = [];

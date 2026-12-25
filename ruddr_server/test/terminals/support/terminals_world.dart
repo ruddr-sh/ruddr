@@ -6,6 +6,7 @@ import 'package:hc_client/testing.dart' show FakeHcCore, ScratchCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/process_reads.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:ruddr_server/src/terminals/chat_terminals.dart';
 import 'package:test/test.dart';
@@ -14,6 +15,7 @@ import '../../agents/support/fake_terminals.dart';
 import '../../hc/support/server_gateway.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../machine/support/processes.dart' show LoopReads;
 import '../../support/agent_state.dart';
 
 /// A server's chats and their own terminals (S378), on a real hc core of
@@ -191,6 +193,11 @@ final class TerminalsWorld {
     Duration quiet = const Duration(seconds: 5),
     SystemReader? system,
   }) async {
+    final processes = _core == null
+        ? null
+        : system == null
+        ? IsolateReads(SystemReader.here, log: logged.add)
+        : LoopReads(system);
     final agents = this.agents = AgentService(
       gateway: serverGateway(_socketPath),
       hooksDirectory: '${Directory.current.path}/hooks',
@@ -200,6 +207,7 @@ final class TerminalsWorld {
       // what they left running is read of (S628); a fake one's pids are
       // none of its.
       system: _core == null ? null : system ?? SystemReader.here(),
+      processes: processes,
       log: logged.add,
     );
     final terminals = this.terminals = ChatTerminals(
@@ -211,6 +219,7 @@ final class TerminalsWorld {
     _stops.add(() async {
       await terminals.close();
       await agents.close();
+      processes?.close();
     });
     addTearDown(serverStops);
     await agents.start();

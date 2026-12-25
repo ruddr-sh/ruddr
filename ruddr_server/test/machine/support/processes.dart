@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/process_reads.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
@@ -91,6 +92,9 @@ final class ScriptedReader implements SystemReader {
   String? startOf(int pid) => throw UnimplementedError('startOf');
 
   @override
+  int? startedAt(int pid) => throw UnimplementedError('startedAt');
+
+  @override
   int? parentOf(int pid) => throw UnimplementedError('parentOf');
 
   @override
@@ -106,6 +110,31 @@ final class ScriptedReader implements SystemReader {
 
   @override
   int? get userId => throw UnimplementedError('userId');
+}
+
+/// Makes Linux's reader of a made-up [proc] and [meminfo], where the
+/// processes are read: what it's made by holds nothing else of the test's,
+/// as it's sent there.
+SystemReader Function() procReads(String proc, String meminfo) =>
+    () => ProcReader(proc: proc, meminfo: meminfo);
+
+/// What reads the processes by [system] in the test's own isolate, one
+/// reading for each ask, for a reader that lives there, as a scripted one
+/// does; the server's reads off its loop (IsolateReads).
+final class LoopReads implements ProcessReads {
+  LoopReads(SystemReader system) : _reader = ProcessReader(system);
+
+  final ProcessReader _reader;
+
+  @override
+  Future<R?> read<R extends Object>(ProcessAsk<R> ask) async {
+    final [ProcessAnswer(:value, :error)] = await _reader.read([ask]);
+    if (error != null) throw StateError(error);
+    return value as R?;
+  }
+
+  @override
+  void close() {}
 }
 
 /// One process of a scripted reading: [pid] under [parent], holding

@@ -93,7 +93,7 @@ Future<void> killGroupOf(String file) async {
 /// name no land (S281; mechanics only).
 Future<bool> checkRuns(GatedCheck check) async {
   final group = (await File('${check.gate}.pgid').readAsString()).trim();
-  for (final pid in await pidsIn('/proc') ?? const <int>[]) {
+  for (final pid in pidsIn('/proc') ?? const <int>[]) {
     try {
       final stat = File('/proc/$pid/stat').readAsStringSync();
       // After its command: its state, its parent and its group.
@@ -124,7 +124,7 @@ Future<void> killGroupIfRunning(String file) async {
 /// error (S251): `/proc`'s listing goes on without it ([pidsIn]), and one
 /// whose files went after the listing is passed by.
 Future<bool> _landRunsIn(String group) async {
-  for (final pid in await pidsIn('/proc') ?? const <int>[]) {
+  for (final pid in pidsIn('/proc') ?? const <int>[]) {
     try {
       final stat = File('/proc/$pid/stat').readAsStringSync();
       // After its command: its state, its parent and its group.
