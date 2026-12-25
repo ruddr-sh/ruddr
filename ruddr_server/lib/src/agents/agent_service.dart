@@ -3033,6 +3033,14 @@ final class AgentService {
   /// none without it, for an agent whose transcript is its own.
   Future<void> Function(String terminal)? mirrorCaughtUp;
 
+  /// Writes the transcript the server keeps of session `session` of `kind`
+  /// up to what its agent holds of it now, before a launch brings it in, and
+  /// tells where it ends (S737; TranscriptMirrors.comingIn): Grok's. The
+  /// server's, set as it starts; none without it, for an agent whose
+  /// transcript is its own.
+  Future<({String path, int offset})?> Function(AgentKind kind, String session)?
+  mirrorComingIn;
+
   /// Types `/loop <its words>` into [terminal] for chat [chatId]'s
   /// record's [ask] (S532; goals.md, A resume brings each back as it ran;
   /// m.Typing.loop): its session's loop its resume dropped, set again,
@@ -5501,6 +5509,21 @@ final class AgentService {
   /// record keeps it; null for none, or no record.
   DateTime? forYouAtOf(int chatId) => _moves.recordOf(chatId)?.forYou?.at;
 
+  /// Whether chat [chatId]'s turn that ended at [end], its line at [place],
+  /// was said outside Ruddr, and so is read (S737): before its session came
+  /// in, or back from a terminal of yours ([m.TerminalRec.endedElsewhere]);
+  /// or since its agent here ended, with none running here since. False for
+  /// what its agent here said. Told by its place and its date alone: a
+  /// launch reads nothing for it, and waits for no read.
+  bool saidElsewhere(int chatId, DateTime end, {TranscriptPlace? place}) {
+    final record = _moves.recordOf(chatId);
+    final latest = record?.latestTerminal;
+    if (latest == null) return false;
+    return latest.endedElsewhere(end, place) ||
+        record?.liveTerminal == null &&
+            (latest.closedAt?.isBefore(end) ?? false);
+  }
+
   /// Whether chat [chatId]'s agent is at work, its own turn as its record
   /// knows it ([m.AgentRecord.atWork]; S211); false with no record.
   bool atWorkOf(int chatId) => _moves.recordOf(chatId)?.atWork ?? false;
@@ -7310,11 +7333,7 @@ final class AgentService {
   ) async {
     await _moves.ask(
       chatId,
-      m.Launched(
-        attempt,
-        terminal.address,
-        resumedAt: _startsAt.remove((chatId, attempt)),
-      ),
+      _launchedOn(chatId, attempt, terminal.address),
     );
     final now = gateway.terminals[terminal.address] ?? terminal;
     if (!_views.containsKey(now.address)) _update(now);
@@ -7331,11 +7350,28 @@ final class AgentService {
   /// as hc tells of it or answers ([_joinedAs]).
   final _startsAt = <(int, int?), ({String path, int offset})>{};
 
+  /// Where each launch that brings a session in found that session's
+  /// transcript ending (S737; [m.TerminalRec.cameInAt]), kept as [_startsAt]
+  /// is: of an agent whose transcript the server writes itself too.
+  final _comesInAt = <(int, int?), ({String path, int offset})>{};
+
+  /// Chat [chatId]'s launch of [attempt] in on terminal [address], with what
+  /// it noted before it ran ([_startsAt], [_comesInAt]).
+  m.Launched _launchedOn(int? chatId, int? attempt, String address) =>
+      m.Launched(
+        attempt ?? 0,
+        address,
+        resumedAt: _startsAt.remove((chatId, attempt)),
+        cameInAt: _comesInAt.remove((chatId, attempt)),
+      );
+
   /// Keeps where [session]'s transcript of [kind] in [folder] ends, as chat
   /// [chatId]'s launch of [attempt] is about to bring it in ([_startsAt];
   /// S701): its chat has no transcript of its own to ask ([transcriptEnd])
   /// before its agent names it. None for an agent whose transcript the
-  /// server writes itself, which starts with the session's coming in.
+  /// server writes itself, which starts with the session's coming in: that
+  /// one is written up to now first, for where the session came in alone
+  /// ([_comesInAt]; [mirrorComingIn]).
   Future<void> _startsAfter(
     int chatId,
     int attempt,
@@ -7343,9 +7379,15 @@ final class AgentService {
     String folder,
     String session,
   ) async {
-    if (programOf(kind)?.mirror != null) return;
+    if (programOf(kind)?.mirror != null) {
+      final end = await mirrorComingIn?.call(kind, session);
+      if (end != null) _comesInAt[(chatId, attempt)] = end;
+      return;
+    }
     final end = await outside?.endOf(kind, folder, session);
-    if (end != null) _startsAt[(chatId, attempt)] = end;
+    if (end == null) return;
+    _startsAt[(chatId, attempt)] = end;
+    _comesInAt[(chatId, attempt)] = end;
   }
 
   /// Ruddr's line each launch onto its chat's tab's latest owes once it's
@@ -7388,6 +7430,7 @@ final class AgentService {
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
     _readPauseAll();
+    _comesInAt.removeWhere((at, _) => at.$1 == chat.id);
     _startsAt.removeWhere((at, _) => at.$1 == chat.id);
     _owedBesides.remove(chat.id);
     _sessionOwed.remove(chat.id);
@@ -8431,6 +8474,7 @@ final class AgentService {
     _log('chat $chatId\'s session didn\'t come in: $reason');
     // Noted again before the launch that brings it in, if one does.
     _startsAt.removeWhere((at, _) => at.$1 == chatId);
+    _comesInAt.removeWhere((at, _) => at.$1 == chatId);
     if (_waitsNoMore(chatId)) return;
     // Its line and the launch's failure come once the row says it ended.
     if (_startingAttempt(chatId) case final attempt?) {
@@ -13726,6 +13770,10 @@ final class AgentService {
     if (record?.launchOf(attempt) case final it?
         when session != null && record!.bringsIn(it)) {
       await _startsAfter(chatId, attempt, chat.agentKind, chat.cwd, session);
+    } else if (named != null && programOf(chat.agentKind)?.mirror != null) {
+      // Its transcript, which the server writes, has what was said elsewhere
+      // since its agent here ended first (S737).
+      await mirrorComingIn?.call(chat.agentKind, named);
     }
     // Where its session's transcript ends before its agent writes a line:
     // what it runs on is read from there on (L274), and a stop before it is
@@ -13833,6 +13881,7 @@ final class AgentService {
         _launchRows.remove((chatId, attempt));
         _ontoLatest.remove((chatId, attempt));
         _startsAt.remove((chatId, attempt));
+        _comesInAt.remove((chatId, attempt));
         await _launchNotRun(chatId, launch, chat, error, byHc: true);
         return;
       }
@@ -14713,11 +14762,7 @@ final class AgentService {
         // chat that runs nothing stays, for a bring-in to take in.
         _report(
           chatId,
-          m.Launched(
-            attempt ?? 0,
-            address,
-            resumedAt: _startsAt.remove((chatId, attempt)),
-          ),
+          _launchedOn(chatId, attempt, address),
         );
       }
       return;

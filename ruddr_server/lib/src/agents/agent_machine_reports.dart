@@ -1010,7 +1010,7 @@ abstract final class _Reports {
       return switch (move.resumedAt) {
         final resumedAt? when t.resumedAt == null => _Own(
           [t],
-          (_) => [t.copyWith(resumedAt: resumedAt)],
+          (_) => [t.copyWith(resumedAt: resumedAt, cameInAt: move.cameInAt)],
         ),
         _ => const _NotFound('its terminal already'),
       };
@@ -1025,6 +1025,8 @@ abstract final class _Reports {
             move.terminal,
             o,
             resumedAt: move.resumedAt,
+            cameInAt: _cameInAt(record, move),
+            awayFrom: record.latestTerminal?.awayFromNext,
             owesLoop: _owesLoop(record, launch),
             owesGoal: _owesGoal(record, launch),
             owesLine: _owesLine(record, launch),
@@ -1055,6 +1057,8 @@ abstract final class _Reports {
           move.terminal,
           o,
           resumedAt: move.resumedAt,
+          cameInAt: _cameInAt(record, move),
+          awayFrom: record.latestTerminal?.awayFromNext,
           owesLoop: _owesLoop(record, launch),
           owesGoal: _owesGoal(record, launch),
           owesLine: _owesLine(record, launch),
@@ -1091,6 +1095,14 @@ abstract final class _Reports {
     },
     _ => null,
   };
+
+  /// Where the session of the terminal [move] brings in ended as [record]'s
+  /// chat brought it in ([TerminalRec.cameInAt]; S737): what its launch
+  /// noted, else what the terminal before it keeps.
+  static ({String path, int offset})? _cameInAt(
+    AgentRecord record,
+    Launched move,
+  ) => move.cameInAt ?? record.latestTerminal?.cameInAt;
 
   /// Whether [launch]'s session comes in with a turn since [record]'s
   /// latest compaction, or may (S695; [TerminalRec.turnedBefore]).
@@ -1231,6 +1243,8 @@ abstract final class _Reports {
         owesGoal: _owesGoal(record, it),
         owesLine: _owesLine(record, it),
         loads: record.bringsIn(it),
+        cameInAt: record.latestTerminal?.cameInAt,
+        awayFrom: record.latestTerminal?.awayFromNext,
       ),
     );
   }
@@ -1720,6 +1734,8 @@ abstract final class _Handle {
     String address,
     _Opens opens, {
     ({String path, int offset})? resumedAt,
+    ({String path, int offset})? cameInAt,
+    DateTime? awayFrom,
     bool owesLoop = false,
     bool owesGoal = false,
     EndedWork? owesLine,
@@ -1734,6 +1750,8 @@ abstract final class _Handle {
         label: launch.attempt,
         session: launch.session,
         resumedAt: resumedAt,
+        cameInAt: cameInAt,
+        awayFrom: awayFrom,
         owesLoop: owesLoop,
         owesGoal: owesGoal,
         // Its session takes them from its settings as it starts (S596).
@@ -1798,6 +1816,8 @@ abstract final class _Handle {
     bool owesGoal = false,
     EndedWork? owesLine,
     bool loads = false,
+    ({String path, int offset})? cameInAt,
+    DateTime? awayFrom,
   }) {
     if (address != null) {
       opens.open(
@@ -1815,6 +1835,8 @@ abstract final class _Handle {
           owesGoal: owesGoal,
           owesLine: owesLine,
           loads: loads,
+          cameInAt: cameInAt,
+          awayFrom: awayFrom,
         ),
       );
     }

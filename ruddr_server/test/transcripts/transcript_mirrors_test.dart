@@ -966,6 +966,98 @@ void main() {
   );
 
   group(
+    'Given the server following hc for the transcripts it writes, and a Grok session that ran outside Ruddr alone, its store and its files as its first turn\'s end left them, with no transcript of it here,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+      });
+
+      group('when it is about to come in,', () {
+        late ({String path, int offset})? cameIn;
+
+        setUp(() async {
+          cameIn = await grok.mirrors.comingIn(AgentKind.grok, session);
+        });
+
+        test('then its transcript here ends with that turn\'s end.', () {
+          expect(kinds(grok.linesOf(session)), [
+            'title',
+            'runsOn',
+            'userText',
+            'thinking',
+            'assistantText',
+            'toolCall',
+            'thinking',
+            'assistantText',
+            'grok:turn',
+            'grok:runs_on',
+          ]);
+        });
+
+        test('then what it says next stands after where it came in.', () {
+          final transcript = File(grok.mirrors.fileOf(session));
+
+          expect(cameIn, (
+            path: transcript.path,
+            offset: transcript.lengthSync(),
+          ));
+        });
+      });
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok session that no terminal of Ruddr\'s runs, its transcript here ending with its first turn\'s end,',
+    () {
+      late GrokMirrors grok;
+      late String before;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        await grok.mirrors.comingIn(AgentKind.grok, session);
+        before = await File(grok.mirrors.fileOf(session)).readAsString();
+      });
+
+      test(
+        'when a terminal of yours took it through its second turn, and it is about to come back, '
+        'then its transcript here ends with that turn\'s end, at 06:06:55.788430.',
+        () async {
+          await grok.storesAsAt(session, 'image');
+          await grok.keepsAsAt(session, grokRest(2));
+          await grok.mirrors.comingIn(AgentKind.grok, session);
+          final read = await summarize([
+            TranscriptFile(key: session, path: grok.mirrors.fileOf(session)),
+          ], const GrokAdapter());
+
+          expect(
+            read.lastTurnEndedAt,
+            DateTime.utc(2026, 12, 17, 6, 6, 55, 788, 430),
+          );
+        },
+      );
+
+      test(
+        'when it is about to come back with nothing said since, '
+        'then its transcript here stays as it was.',
+        () async {
+          await grok.mirrors.comingIn(AgentKind.grok, session);
+
+          expect(
+            await File(grok.mirrors.fileOf(session)).readAsString(),
+            before,
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given the server following hc for the transcripts it writes, and Grok\'s recorded notices session (history/notices), which no terminal runs, its transcript written before S429, each of Grok\'s seven messages there a userText line, and marked as of its mirror\'s lines\' version 1,',
     () {
       const notices = '2c217070-d26e-4b03-8120-0cc0de1d631e';
