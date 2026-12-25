@@ -81,6 +81,62 @@ void main() {
           });
         },
       );
+
+      test(
+        'Given Claude on Main, its turn stopped on Main\'s week, and its chat moved to Codex by your message, '
+        'when hc says Codex\'s process is in error before any turn of its own, '
+        'then its chat reads that error, and no limit.',
+        () async {
+          final world = await LimitWorld.start(
+            builder,
+            clock: FakeClock(at),
+            main: [weekWindow(used: 50, resetsAt: mainWeekBack)],
+            models: await listing(handoverModels),
+          );
+          final agent = await world.chatOn('Main', 's701-moved');
+          await world.limitOf(
+            agent,
+            id: 'limit',
+            at: at,
+            resetsAt: mainWeekBack,
+            rateLimitType: 'seven_day',
+          );
+          final agents = world.chats.chats.agents;
+          await agents.pickAgent(
+            agent.chatId,
+            NextAgent(agentKind: AgentKind.codex),
+          );
+          await agents.sendToChat(agent.chatId, 'Go on with Codex.');
+          await until(
+            () =>
+                world.chats.runsFor(agent.chatId).last.contains('codex') &&
+                world.chats.interruptionOf(agent.chatId) == null,
+            what: 'Codex\'s run, its chat held no more',
+          );
+          final codex = world.chats.latestTerminalOf(agent.chatId);
+          await world.chats.chats.labelSession(
+            codex,
+            sessionId: 's701-codex',
+            path: await newTranscript('s701-codex'),
+          );
+
+          await world.chats.status(codex, 'error');
+          await until(
+            () =>
+                world.chats.interruptionOf(agent.chatId) != null ||
+                world.chats.chats.list.rowOf(agent.chatId)?.stopped != null,
+            what: 'its stop, or a limit',
+          );
+
+          expect(
+            (
+              stopped: world.chats.chats.list.rowOf(agent.chatId)?.stopped,
+              limit: world.chats.interruptionOf(agent.chatId)?.cause,
+            ),
+            (stopped: AgentStop.error, limit: null),
+          );
+        },
+      );
     },
   );
 }

@@ -7,8 +7,10 @@ import 'package:test/test.dart';
 
 import '../agents/support/outside_homes.dart';
 import '../chats/support/chat_world.dart';
+import '../chats/support/compaction_world.dart' show claudeReply;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
 import 'quiet_launch_test.dart' show pluginsIn, resumeIn;
 import 'support/team_support.dart';
 
@@ -484,7 +486,7 @@ void main() {
             final kestrel = await gitRepository(name: 'kestrel');
             coordinator = await coordinatorIn(world, cwd: kestrel);
             final session = newSession();
-            await homes.claudeSession(
+            final path = await homes.claudeSession(
               session,
               cwd: kestrel,
               model: 'claude-haiku-5-5',
@@ -499,16 +501,22 @@ void main() {
               kind: AgentKind.claude,
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
-            await world.labelSession(
-              world.agents.agentOf(chatId)!.id,
-              sessionId: session,
-              path: await homes.claudeSession(
-                session,
-                cwd: kestrel,
+            // Its session goes on in its transcript, past where it came in.
+            await appendLines(path, [
+              claudeReply(
+                'went-on',
+                'Done.',
+                DateTime.utc(2026, 11, 7, 9),
+                tokens: 1000,
                 model: 'claude-opus-5-5',
                 requestedModel: 'claude-opus-5-5',
                 effort: 'xhigh',
               ),
+            ]);
+            await world.labelSession(
+              world.agents.agentOf(chatId)!.id,
+              sessionId: session,
+              path: path,
             );
             await untilKept(world, chatId, session);
             await world.team.stop(coordinator.token, 'review');

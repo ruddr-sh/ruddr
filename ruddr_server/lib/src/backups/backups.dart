@@ -38,6 +38,12 @@ import '../server_clock.dart';
 /// The first one is due [every] after the newest the folder holds, so the
 /// server's restarts make none more often, and a [settle] after the start
 /// at the soonest; each after it [every] after the one before.
+///
+/// The server's stop cuts one under way where it stands, whichever step
+/// it's at, and starts nothing more of it ([close]; L613): what takes long
+/// on a disk is another program's, which is stopped, or a call no stop can
+/// cut, which isn't waited for. So the next start takes it, as one that's
+/// due.
 final class Backups {
   Backups({
     required String dataFolder,
@@ -166,8 +172,18 @@ final class Backups {
   Timer? _timer;
   DateTime? _nextAt;
   Future<String?>? _taking;
-  Process? _tar;
-  var _closed = false;
+
+  /// The program the backup under way runs, tar or cp; null between two.
+  Process? _running;
+
+  /// Done as the backups stop ([close]).
+  final _stop = Completer<void>();
+  bool get _closed => _stop.isCompleted;
+
+  /// How long a stop waits, at most, for what it cut to be gone: tar or cp
+  /// to end, and its copy in the folder to go. A disk may hold them longer:
+  /// what they leave then, the next backup clears.
+  static const _within = Duration(seconds: 1);
 
   /// When the next backup is due, once [start] has found it.
   DateTime? get nextAt => _nextAt;
@@ -209,19 +225,37 @@ final class Backups {
   Future<String?> take() =>
       _taking ??= _take().whenComplete(() => _taking = null);
 
+  /// What [step] gives, or [_Stopped] once the backups stop: at once, with
+  /// [step] not begun, or with what it was at left to end by itself, as
+  /// nothing cuts a call SQLite or the disk is in.
+  Future<T> _untilStopped<T>(Future<T> Function() step) {
+    _goesOn();
+    return Future.any([
+      step(),
+      _stop.future.then((_) => throw const _Stopped()),
+    ]);
+  }
+
+  /// Throws [_Stopped] once the backups stop: nothing more starts then.
+  void _goesOn() {
+    if (_closed) throw const _Stopped();
+  }
+
   Future<String?> _take() async {
     final at = _now().toUtc();
     final name = nameAt(at);
     final stage = Directory('$dataFolder/$stageName');
     String? into;
     try {
-      into = await _into;
-      await _clear(stage);
+      into = await _untilStopped<String>(() => _into);
+      await _untilStopped(() => _clear(stage));
       await stage.create(recursive: true);
-      final copied = await _copyAside(database, '${stage.path}/ruddr.db');
+      final copied = await _untilStopped(
+        () => _copyAside(database, '${stage.path}/ruddr.db'),
+      );
       if (copied != null) throw _Failure(copied);
       for (final entry in entries) {
-        await _copyIn(entry, stage.path);
+        await _untilStopped(() => _copyIn(entry, stage.path));
       }
       final held = [
         for (final entry in entries)
@@ -233,7 +267,7 @@ final class Backups {
             entry,
       ];
       final archive = File('${stage.path}/$name');
-      await _runTar('archiving', [
+      await _run('archiving', 'tar', [
         '-czf',
         archive.path,
         '-C',
@@ -241,7 +275,10 @@ final class Backups {
         'ruddr.db',
         ...held,
       ]);
-      final listed = await _runTar('reading it back', ['-tzf', archive.path]);
+      final listed = await _run('reading it back', 'tar', [
+        '-tzf',
+        archive.path,
+      ]);
       final tops = {
         for (final line in listed.split('\n'))
           if (line.isNotEmpty) line.split('/').first,
@@ -253,11 +290,14 @@ final class Backups {
       if (missing.isNotEmpty) {
         throw _Failure('it read back without ${missing.join(', ')}');
       }
+      _goesOn();
       await Directory(into).create(recursive: true);
       await _clearParts(into);
       final placed = await _place(archive, into, name);
       await _dropOld(into);
       return placed;
+    } on _Stopped {
+      return null;
     } on Object catch (error) {
       if (_closed) return null;
       final good = into == null ? null : (await _backupsIn(into)).firstOrNull;
@@ -271,10 +311,15 @@ final class Backups {
       );
       return null;
     } finally {
-      try {
-        await _clear(stage);
-      } on FileSystemException catch (error) {
-        _log('clearing $stageName failed: ${error.osError?.message ?? error}');
+      // One the stop cut leaves its own for the next to clear.
+      if (!_closed) {
+        try {
+          await _clear(stage);
+        } on FileSystemException catch (error) {
+          _log(
+            'clearing $stageName failed: ${error.osError?.message ?? error}',
+          );
+        }
       }
     }
   }
@@ -290,11 +335,13 @@ final class Backups {
 
   /// Copies [entry], the data folder's, into [stage] as it is there: its
   /// folders, links and files, each file whole ([_copyFile]). One that went
-  /// meanwhile is left out, as it's no longer the folder's.
+  /// meanwhile is left out, as it's no longer the folder's. Once the
+  /// backups stop, no more of it is copied.
   Future<void> _copyIn(String entry, String stage) async {
     final from = '$dataFolder/$entry';
     final to = '$stage/$entry';
     Future<void> copy(FileSystemEntity entity, String target) async {
+      _goesOn();
       switch (entity) {
         case Directory():
           await Directory(target).create(recursive: true);
@@ -365,43 +412,54 @@ final class Backups {
     }
   }
 
-  /// Runs tar with [arguments], for [doing], and gives what it printed: at
-  /// the lowest CPU priority, as the disk's walks run (Du), so a backup
-  /// gives way to everything else. Any exit but 0 fails it: GNU tar's 1, a
-  /// file that changed or shrank as it was read, means an archive with a
-  /// file that isn't whole.
-  Future<String> _runTar(String doing, List<String> arguments) async {
+  /// Runs [program], tar or cp, with [arguments], for [doing], and gives
+  /// what it printed: at the lowest CPU priority, as the disk's walks run
+  /// (Du), so a backup gives way to everything else, and stopped as the
+  /// backups stop ([close]). Any exit but 0 fails it: GNU tar's 1, a file
+  /// that changed or shrank as it was read, means an archive with a file
+  /// that isn't whole.
+  Future<String> _run(
+    String doing,
+    String program,
+    List<String> arguments,
+  ) async {
+    _goesOn();
     final Process process;
     try {
-      process = _tar = await Process.start('nice', [
+      process = await Process.start('nice', [
         '-n',
         '19',
-        'tar',
+        program,
         ...arguments,
       ]);
     } on ProcessException catch (error) {
-      throw _Failure('$doing failed: tar didn\'t run: ${error.message}');
+      throw _Failure('$doing failed: $program didn\'t run: ${error.message}');
     }
+    _running = process;
+    // The stop came as it started.
+    if (_closed) process.kill(ProcessSignal.sigkill);
     try {
       final out = process.stdout.transform(systemEncoding.decoder).join();
       final err = process.stderr.transform(systemEncoding.decoder).join();
       final code = await process.exitCode;
+      _goesOn();
       final said = (await err).trim();
       if (code == 0) return await out;
-      final last = said.split('\n').last;
       throw _Failure(
-        '$doing failed: tar ended with $code${last.isEmpty ? '' : ', $last'}',
+        '$doing failed: $program ended with $code',
+        said: said.split('\n').last,
       );
     } finally {
-      _tar = null;
+      _running = null;
     }
   }
 
   /// Puts [archive] in [into] as [name], whole: moved there, or on another
-  /// disk copied in beside it and renamed once it's all there. Gives its
-  /// path.
+  /// disk copied in beside it and renamed once it's all there, its copy
+  /// dropped where that fails, or the stop cut it. Gives its path.
   Future<String> _place(File archive, String into, String name) async {
     final target = '$into/$name';
+    _goesOn();
     try {
       await archive.rename(target);
       return target;
@@ -410,7 +468,9 @@ final class Backups {
     }
     final part = File('$into/.$name.part');
     try {
-      await archive.copy(part.path);
+      // cp, which the stop ends as it copies: a copy of the server's own
+      // goes on until it's whole.
+      await _run('its copy', 'cp', [archive.path, part.path]);
       final size = await archive.length();
       final copied = await part.length();
       if (copied != size) {
@@ -419,17 +479,20 @@ final class Backups {
           'its $size',
         );
       }
+      _goesOn();
       await part.rename(target);
       return target;
-    } on FileSystemException catch (error) {
+    } on Object catch (error) {
       await _dropPart(part);
-      throw _Failure(
-        'writing it into $into failed: '
-        '${error.osError?.message ?? error.message}',
-      );
-    } on Object {
-      await _dropPart(part);
-      rethrow;
+      final why = switch (error) {
+        FileSystemException(:final osError, :final message) =>
+          osError?.message ?? message,
+        // What cp says ends with the system's words for it.
+        _Failure(:final said?) => said.split(': ').last,
+        _ => null,
+      };
+      if (why == null) rethrow;
+      throw _Failure('writing it into $into failed: $why');
     }
   }
 
@@ -490,13 +553,16 @@ final class Backups {
   }
 
   /// Stops the backups: the next one won't come, and one under way ends
-  /// where it is, its tar stopped, and what it made cleared.
+  /// where it stands (L613), the program it runs stopped, what it was
+  /// copying into the folder dropped, and nothing of it started after. It
+  /// never waits for the disk, but [_within] at most. The next backup clears
+  /// what it staged, and the next start takes it, as one that's due.
   Future<void> close() async {
     if (_closed) return;
-    _closed = true;
+    _stop.complete();
     _timer?.cancel();
-    _tar?.kill(ProcessSignal.sigkill);
-    await _taking;
+    _running?.kill(ProcessSignal.sigkill);
+    await _taking?.timeout(_within, onTimeout: () => null);
   }
 }
 
@@ -543,12 +609,22 @@ Future<String?> copyDatabase(String source, String target) async {
 
 /// A backup's failure, in words.
 final class _Failure implements Exception {
-  _Failure(this.message);
+  _Failure(String message, {String said = ''})
+    : message = said.isEmpty ? message : '$message, $said',
+      said = said.isEmpty ? null : said;
 
   final String message;
 
+  /// The last line the program that failed said; null for none.
+  final String? said;
+
   @override
   String toString() => message;
+}
+
+/// The stop of the backups, which cut the one under way ([Backups.close]).
+final class _Stopped implements Exception {
+  const _Stopped();
 }
 
 /// Where the backups go (S176; backup/p1 A): `ruddr/backups` in Windows'

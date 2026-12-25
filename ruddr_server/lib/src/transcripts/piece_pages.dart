@@ -21,6 +21,25 @@ typedef _PiecesRead = ({
   int reads,
 });
 
+/// Where an item a page draws stands (S727): the line that draws it, and
+/// its place among the items that line draws.
+typedef _DrawnPlace = ({_Spot spot, int index});
+
+/// Whether [a] comes before the item [skip] of the line at [spot].
+bool _drawnBefore(_DrawnPlace a, _Spot spot, int skip) =>
+    _spotBefore(a.spot, spot) || (a.spot == spot && a.index < skip);
+
+/// What a page shows of a run (S598): how many of its places lie above the
+/// cursor, its lines there of its last four, oldest first, those of them
+/// the transcripts hold, and where the turns and the run stand at a cursor
+/// that falls in it, null for a run the page holds whole.
+typedef _RunShown = ({
+  int places,
+  List<RunLine> open,
+  List<RunLine> placed,
+  ChatPageLead? atCursor,
+});
+
 /// How many pieces a page of a chat's history holds where no device told
 /// its view (S598): a tall view's.
 const piecesPerPage = 12;
@@ -49,6 +68,8 @@ extension _PiecePages on TranscriptService {
     var above = <Held>[];
     ChatPageLead? lead;
     String? next = before;
+    // One read for all of it, however many pieces the view takes (S727).
+    final pass = PagesPass.ofOnePage();
     while (next != null) {
       final read = await _piecesBefore(
         chat,
@@ -57,6 +78,7 @@ extension _PiecePages on TranscriptService {
         rows: rows,
         cursor: next,
         count: piecesPerPage,
+        pass: pass,
         leadAt: lead,
       );
       if (read == null) break;
@@ -106,6 +128,11 @@ extension _PiecePages on TranscriptService {
   /// [heldBelow], where known, is how many of that run's places the pages
   /// below the cursor hold: its last four lines are read above the cursor
   /// only as far as those don't hold them.
+  ///
+  /// Its pieces are read newest first through [pass], as the map's own cut
+  /// reads (S475): those that follow on one another as one, the places a
+  /// rest stands for left out, each line read and parsed once (S727). The
+  /// pieces above these go on through the same [pass].
   Future<_PiecesRead?> _piecesBefore(
     Chat chat,
     int chatId,
@@ -113,6 +140,7 @@ extension _PiecePages on TranscriptService {
     required List<ChatTranscript> rows,
     required String cursor,
     required int count,
+    required PagesPass pass,
     ChatPageLead? leadAt,
     int? heldBelow,
   }) async {
@@ -202,81 +230,6 @@ extension _PiecePages on TranscriptService {
     }
     final lines = await _recordedLinesOf(chatId);
     final byId = {for (final line in lines) line.id: line};
-    final ledgerOf = _ledgerOf(chat);
-    // A piece's lines are read whole, from where it starts to where the
-    // next does, as far as a page scans, each by its agent's (S648).
-    final (pager: paged, :adapterOf) = _pagerOf(chat, _adaptersOf(chat));
-    final pager = TranscriptPager(
-      adapter: paged.adapter,
-      window: paged.window,
-      maxWindow: paged.maxWindow,
-      minItems: 1 << 62,
-      maxScan: paged.maxScan,
-      lookAhead: paged.lookAhead,
-      firstWindow: paged.firstWindow,
-    );
-    var reads = 0;
-
-    // The items of the lines from [from] to [to], as a page draws them, the
-    // first [from]'s skip of its line's and those from [to]'s skip on of
-    // its line's left out, as other pieces' items; a lost connection's
-    // tries' lines left out (S244).
-    Future<List<ChatItem>> spanOf(LinePlace from, _Spot to, int toSkip) async {
-      final start = spotOf(from)!;
-      if (!_spotBefore(start, to) && toSkip == 0) return const [];
-      var stopAt = to.offset;
-      if (toSkip > 0) {
-        final text = await TranscriptService._lineAt(
-          files[to.file].path,
-          to.offset,
-          max: pager.maxWindow,
-        );
-        if (text == null) return const [];
-        stopAt = to.offset + utf8.encode(text).length + 1;
-      }
-      final drawnAt =
-          Map<ChatItem, ({int file, int offset, int index})>.identity();
-      final read = <ChatItem>[];
-      PagePosition? before = PagePosition(to.file, stopAt);
-      final untilAt = PagePosition(start.file, start.offset);
-      while (before != null &&
-          (before.index != untilAt.index || before.offset != untilAt.offset)) {
-        reads++;
-        final page = await pager.page(
-          files,
-          before: before,
-          ledgerOf: ledgerOf,
-          until: untilAt,
-          adapterOf: adapterOf,
-          drawnAt: (key, offset, items) {
-            final file = TranscriptService._fileHolding(files, key, offset);
-            if (file < 0) return;
-            for (final (index, item) in items.indexed) {
-              drawnAt[item] = (file: file, offset: offset, index: index);
-            }
-          },
-        );
-        read.insertAll(0, page.items);
-        before = page.before;
-      }
-      // Whether [item] is another piece's, drawn by the first line before
-      // the piece's or by the last from the next's on.
-      bool others(ChatItem item) => switch (drawnAt[item]) {
-        null => false,
-        final line =>
-          (line.file == start.file &&
-                  line.offset == start.offset &&
-                  line.index < from.skip) ||
-              (line.file == to.file &&
-                  line.offset == to.offset &&
-                  line.index >= toSkip),
-      };
-      return withoutTries([
-        for (final item in read)
-          if (!others(item)) item,
-      ], lines);
-    }
-
     // Where the piece after [index] starts, the cursor's place for the
     // newest piece above it.
     ({_Spot spot, int skip}) endOf(int index) {
@@ -318,48 +271,155 @@ extension _PiecePages on TranscriptService {
       return next;
     }
 
+    // What it shows of each run, and where the lines it reads of each piece
+    // start: one of Ruddr's own the transcripts end with reads none, nor
+    // does a run whose lines above the cursor are the rest's.
+    final runs = <int, _RunShown>{};
+    final starts = <int, LinePlace>{};
+    for (var index = top; index < stop; index++) {
+      final piece = pieces[index];
+      if (piece.kind == PieceKind.run) {
+        final run = await _runShown(
+          chat,
+          chatId,
+          piece,
+          files: files,
+          rows: rows,
+          at: at,
+          cursorAt: cursorAt,
+          whole: index < stop - 1 || aligned,
+          spotOf: spotOf,
+          lines: lines,
+          told: index == stop - 1 ? leadAt : null,
+          heldBelow: index == stop - 1 ? heldBelow : null,
+        );
+        if (run == null) return null;
+        runs[index] = run;
+        if (run.placed.firstOrNull?.place case final place?) {
+          starts[index] = place;
+        }
+      } else if (piece.place case final place?) {
+        starts[index] = place;
+      }
+    }
+    // Each line read whole, by its agent's adapter (S648), as far as a page
+    // scans at once.
+    final (pager: paged, :adapterOf) = _pagerOf(
+      chat,
+      _adaptersOf(chat, pass: pass),
+    );
+    final pager = TranscriptPager(
+      adapter: paged.adapter,
+      window: paged.window,
+      maxWindow: paged.maxWindow,
+      minItems: 1 << 62,
+      maxScan: paged.maxScan,
+      lookAhead: paged.lookAhead,
+      firstWindow: paged.firstWindow,
+    );
+    // The stretches of lines they read, newest first.
+    final stretches = <({_Spot from, _Spot to})>[];
+    for (var index = stop - 1; index >= top; index--) {
+      final start = starts[index];
+      if (start == null) continue;
+      final from = spotOf(start)!;
+      final (spot: to, :skip) = endOf(index);
+      if (!_drawnBefore((spot: from, index: start.skip), to, skip)) continue;
+      final newer = stretches.lastOrNull;
+      if (newer != null && !_spotBefore(to, newer.from)) {
+        stretches.last = (
+          from: _spotBefore(from, newer.from) ? from : newer.from,
+          to: newer.to,
+        );
+      } else {
+        stretches.add((
+          from: from,
+          to: skip == 0
+              ? to
+              : await _lineEndAt(files, to, max: pager.maxWindow),
+        ));
+      }
+    }
+    final ledgerOf = _ledgerOf(chat);
+    final pages = <({List<ChatItem> items, Map<String, _DrawnPlace> at})>[];
+    for (final (:from, :to) in stretches) {
+      final until = PagePosition(from.file, from.offset);
+      PagePosition? before = PagePosition(to.file, to.offset);
+      while (before != null &&
+          (before.index != until.index || before.offset != until.offset)) {
+        final drawn = <String, _DrawnPlace>{};
+        final page = await pager.page(
+          files,
+          before: before,
+          ledgerOf: ledgerOf,
+          pass: pass,
+          until: until,
+          adapterOf: adapterOf,
+          drawnAt: (key, offset, items) {
+            final file = TranscriptService._fileHolding(files, key, offset);
+            if (file < 0) return;
+            for (final (index, item) in items.indexed) {
+              drawn[item.id] = (
+                spot: (file: file, offset: offset),
+                index: index,
+              );
+            }
+          },
+        );
+        pages.add((items: page.items, at: drawn));
+        before = page.before;
+      }
+    }
+    // Once all of it is read, a compaction's context among it.
+    await pager.endPass(files, pass, adapterOf: adapterOf);
+    final read = [
+      for (final (:items, :at) in pages.reversed)
+        for (final item in items)
+          if (at[item.id] case final at?) (item: item, at: at),
+    ];
+    // The items of the piece at [index], from where its lines start to where
+    // the next piece does, a line they share cut where that one's items
+    // start; a lost connection's tries' lines left out (S244).
+    List<ChatItem> itemsOf(int index) {
+      final start = starts[index];
+      if (start == null) return const [];
+      final from = spotOf(start)!;
+      final (spot: to, :skip) = endOf(index);
+      return withoutTries([
+        for (final (:item, :at) in read)
+          if (!_drawnBefore(at, from, start.skip) && _drawnBefore(at, to, skip))
+            item,
+      ], lines);
+    }
+
     final held = <Held>[];
     for (var index = top; index < stop; index++) {
       final piece = pieces[index];
       final from = cursorBefore(lineAfter(index));
-      final span = endOf(index);
-      final items = <ChatItem>[
-        if (piece.recorded case final id?) ?byId[id],
-      ];
-      if (piece.kind != PieceKind.run) {
-        if (piece.place case final place?) {
-          final read = await spanOf(place, span.spot, span.skip);
-          items.addAll(RunStamper(piece.lead.run).stampAll(read));
-        }
-        final joined = TranscriptService._byTime([
-          for (final id in piece.joined) ?byId[id],
-        ]);
+      if (runs[index] case final run?) {
         held.addAll([
-          for (final item in TranscriptService._merged(items, joined))
+          for (final item in _runOf(
+            piece,
+            run,
+            read: itemsOf(index),
+            restAt: from,
+            byId: byId,
+          ))
             (item: item, from: from),
         ]);
         continue;
       }
-      final run = await _runOf(
-        chat,
-        chatId,
-        piece,
-        files: files,
-        rows: rows,
-        at: at,
-        cursorAt: cursorAt,
-        whole: index < stop - 1 || aligned,
-        spotOf: spotOf,
-        span: span,
-        spanOf: spanOf,
-        restAt: from,
-        byId: byId,
-        lines: lines,
-        told: index == stop - 1 ? leadAt : null,
-        heldBelow: index == stop - 1 ? heldBelow : null,
-      );
-      if (run == null) return null;
-      held.addAll([for (final item in run) (item: item, from: from)]);
+      final items = <ChatItem>[
+        if (piece.recorded case final id?) ?byId[id],
+        ...RunStamper(piece.lead.run).stampAll(itemsOf(index)),
+      ];
+      final joined = TranscriptService._byTime([
+        for (final id in piece.joined) ?byId[id],
+      ]);
+      held.addAll([
+        for (final item in TranscriptService._merged(items, joined))
+          (item: item, from: from),
+      ]);
     }
     // Ruddr's own lines the map didn't hold, by their time, and each that
     // stands for one of the transcripts' items in that item's place, with
@@ -389,7 +449,7 @@ extension _PiecePages on TranscriptService {
         pieces.sublist(top, stop),
       ),
       before: top == 0 ? null : cursorBefore(top),
-      reads: reads,
+      reads: pages.length,
     );
   }
 
@@ -415,18 +475,30 @@ extension _PiecePages on TranscriptService {
     return out;
   }
 
-  /// What a page holds of [piece], a run of chat [chatId], read where its
-  /// [files] hold it (S598): its last four lines, read from where the
-  /// first starts to where the next piece does, [span], and a rest for its
-  /// places before them, read back from [restAt]; or, not [whole], what
-  /// lies above the cursor [at] in it, which stands at [cursorAt]: its
-  /// lines there of its last four, and a rest for its places before them.
-  /// Ruddr's own lines among its lines, [byId] by their ids, come between
-  /// the places around them. Where the turns and the run stand at the
-  /// cursor is [told] where the page below it told them, else read there;
-  /// how many of its places the pages below hold, [heldBelow] where known.
-  /// Null where its place at the cursor isn't told.
-  Future<List<ChatItem>?> _runOf(
+  /// Where the line of [files] at [at] ends, just past its newline; [at]
+  /// itself where none starts there, or one longer than [max].
+  static Future<_Spot> _lineEndAt(
+    List<TranscriptFile> files,
+    _Spot at, {
+    required int max,
+  }) async {
+    final text = await TranscriptService._lineAt(
+      files[at.file].path,
+      at.offset,
+      max: max,
+    );
+    if (text == null) return at;
+    return (file: at.file, offset: at.offset + utf8.encode(text).length + 1);
+  }
+
+  /// What a page shows of [piece], a run of chat [chatId], of its [files]
+  /// (S598): all of its places and its last four lines; or, not [whole],
+  /// what lies above the cursor [at] in it, which stands at [cursorAt].
+  /// Where the turns and the run stand at the cursor is [told] where the
+  /// page below it told them, else read there; how many of its places the
+  /// pages below hold, [heldBelow] where known. Null where its place at the
+  /// cursor isn't told.
+  Future<_RunShown?> _runShown(
     Chat chat,
     int chatId,
     KeptPiece piece, {
@@ -443,15 +515,6 @@ extension _PiecePages on TranscriptService {
     required _Spot cursorAt,
     required bool whole,
     required _Spot? Function(LinePlace? place) spotOf,
-    required ({_Spot spot, int skip}) span,
-    required Future<List<ChatItem>> Function(
-      LinePlace from,
-      _Spot to,
-      int toSkip,
-    )
-    spanOf,
-    required String restAt,
-    required Map<String, ChatItem> byId,
     required List<ChatItem> lines,
     ChatPageLead? told,
     int? heldBelow,
@@ -469,42 +532,41 @@ extension _PiecePages on TranscriptService {
       places = runAt - piece.from;
       atCursor = told;
     } else if (!whole) {
-      final lead = await _leadOf(
+      final start = PagePosition(cursorAt.file, at.offset);
+      final above = [
+        for (final line in lines)
+          if (at.until == null || line.at.isBefore(at.until!)) line,
+      ];
+      final (:lead, turn: _) = await _leadOf(
         chat,
         chatId,
         rows: rows,
         files: files,
-        start: PagePosition(cursorAt.file, at.offset),
+        start: start,
         page: const [],
-        lines: [
-          for (final line in lines)
-            if (at.until == null || line.at.isBefore(at.until!)) line,
-        ],
+        lines: above,
         chatLines: lines,
         readBack: () => _leadBefore(
           chat,
           files,
-          PagePosition(cursorAt.file, at.offset),
+          start,
           const [],
           told: at.turn,
-          lines: [
-            for (final line in lines)
-              if (at.until == null || line.at.isBefore(at.until!)) line,
-          ],
+          lines: above,
           transcript: const [],
           runAfter: at.run,
         ),
       );
-      final runAt = lead.lead?.runAt;
-      if (lead.lead == null ||
+      final runAt = lead?.runAt;
+      if (lead == null ||
           runAt == null ||
-          lead.lead!.runId != piece.runId ||
+          lead.runId != piece.runId ||
           runAt < piece.from ||
           runAt > piece.from + piece.places) {
         return null;
       }
       places = runAt - piece.from;
-      atCursor = lead.lead;
+      atCursor = lead;
     }
     // Its last four lines above the cursor: those of the transcripts by
     // their places, the newest of its places; Ruddr's own by theirs. Above
@@ -529,7 +591,29 @@ extension _PiecePages on TranscriptService {
       }
       open = open.sublist(from);
     }
-    final placed = open.where((line) => line.place != null).toList();
+    return (
+      places: places,
+      open: open,
+      placed: [
+        for (final line in open)
+          if (line.place != null) line,
+      ],
+      atCursor: atCursor,
+    );
+  }
+
+  /// What a page holds of [piece], a run it shows [run] of (S598): its open
+  /// lines, whose items are [read], and a rest for its places before them,
+  /// read back from [restAt]. Ruddr's own lines among its lines, [byId] by
+  /// their ids, come between the places around them.
+  static List<ChatItem> _runOf(
+    KeptPiece piece,
+    _RunShown run, {
+    required List<ChatItem> read,
+    required String restAt,
+    required Map<String, ChatItem> byId,
+  }) {
+    final (:places, :open, :placed, :atCursor) = run;
     final before = places - placed.length;
     final openIds = {for (final line in open) ?line.recorded};
     final items = <ChatItem>[];
@@ -589,24 +673,16 @@ extension _PiecePages on TranscriptService {
           : leadAt(before, open.firstOrNull?.stand ?? hidden),
     );
     // Its open lines, each of Ruddr's own before the first place after it.
-    final read = placed.isEmpty
-        ? const <ChatItem>[]
-        : RunStamper((
-            id: piece.runId,
-            at: piece.from + before,
-          )).stampAll(
-            await spanOf(
-              placed.first.place!,
-              whole ? span.spot : cursorAt,
-              whole ? span.skip : 0,
-            ),
-          );
+    final stamped = RunStamper((
+      id: piece.runId,
+      at: piece.from + before,
+    )).stampAll(read);
     final ruddrs = [
       for (final line in piece.ruddrs)
         if (openIds.contains(line.id)) line,
     ];
     var next = 0;
-    for (final item in read) {
+    for (final item in stamped) {
       while (next < ruddrs.length &&
           item.runAt != null &&
           item.runId == piece.runId &&
