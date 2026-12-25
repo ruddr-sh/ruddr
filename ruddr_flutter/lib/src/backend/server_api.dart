@@ -370,6 +370,9 @@ abstract interface class ServerApi {
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
 
+  /// `projects.gitHubWords(projectId, words)` (L645).
+  Future<String> gitHubWords(int projectId, String words);
+
   /// `notes.postIssue(noteId, title, body)`.
   Future<wire.PostedIssue> postIssue(String noteId, String title, String body);
 
@@ -1305,12 +1308,23 @@ abstract interface class ServerApi {
   /// this app's token, this once, with [code], or with none as the open
   /// claim, and the server's EndpointId, none from a server that holds
   /// none. A phone names [endpointId], its own (anywhere.md, *How the two
-  /// meet*; A331), and its [model] (S574); a desktop names neither.
+  /// meet*; A331), and its [model] (S574); a desktop names neither. A claim
+  /// asked again names the [secret] it was first asked with, by which a
+  /// server whose answer was lost gives the app a token again (A537).
   Future<wire.PairingToken> claimPairing(
     wire.DevicePlatform platform,
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
+  });
+
+  /// `pairing.claimInstead(platform)` (A537): this desktop's token, in the
+  /// place of the app that holds its computer's pairing, with [secret] as
+  /// [claimPairing] names one.
+  Future<wire.PairingToken> claimPairingInstead(
+    wire.DevicePlatform platform, {
+    String? secret,
   });
 
   /// [claimPairing] at [address], a PC the phone pairs with on the Wi-Fi
@@ -1322,6 +1336,7 @@ abstract interface class ServerApi {
     String code, {
     String? endpointId,
     String? model,
+    String? secret,
   });
 
   /// `pairing.watch(pushTarget, model)` (S269): where this app stands with
@@ -2343,6 +2358,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.NoteView> moveNote(String noteId, int projectId) =>
       client.notes.move(noteId, projectId);
+
+  @override
+  Future<String> gitHubWords(int projectId, String words) =>
+      client.projects.gitHubWords(projectId, words);
 
   @override
   Future<wire.PostedIssue> postIssue(
@@ -3463,12 +3482,20 @@ class ClientApi implements ServerApi {
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) => streams.pairing.claimWithKeys(
     platform,
     code,
     endpointId: endpointId,
     model: model,
+    secret: secret,
   );
+
+  @override
+  Future<wire.PairingToken> claimPairingInstead(
+    wire.DevicePlatform platform, {
+    String? secret,
+  }) => streams.pairing.claimInstead(platform, secret: secret);
 
   @override
   Future<wire.PairingToken> claimPairingAt(
@@ -3477,6 +3504,7 @@ class ClientApi implements ServerApi {
     String code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) async {
     final bare = _made('$address');
     try {
@@ -3485,6 +3513,7 @@ class ClientApi implements ServerApi {
         code,
         endpointId: endpointId,
         model: model,
+        secret: secret,
       );
     } finally {
       bare.close();

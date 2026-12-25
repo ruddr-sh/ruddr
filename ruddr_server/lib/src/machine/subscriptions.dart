@@ -183,6 +183,21 @@ final class Subscriptions {
         : _keptNamed(kind, removed.name);
   }
 
+  /// What a read of [kind]'s login on subscription [id] is given, as its
+  /// launch passes it (S371; ProviderAccounts.loginStatus): the login file,
+  /// or the token, of the one that stands for it ([standingFor]); neither
+  /// for Main's null. Null for one removed that none took up, which keeps
+  /// no credential to read its login with. A token is a secret: never
+  /// logged or sent.
+  ({String? file, String? token})? loginOf(AgentKind kind, int? id) {
+    if (id == null) return (file: null, token: null);
+    final row = standingFor(kind, id);
+    final file = row?.loginFile;
+    if (file != null) return (file: file, token: null);
+    final token = row?.token ?? '';
+    return token.isEmpty ? null : (file: null, token: token);
+  }
+
   /// [kind]'s subscription [id]'s windows as kept (S315), its Main's for
   /// null (S381) with its account's resets as last read, and when they
   /// were read; null for none kept, or a subscription not kept.

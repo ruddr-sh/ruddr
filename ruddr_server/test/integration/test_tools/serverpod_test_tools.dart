@@ -70,6 +70,10 @@ import 'package:ruddr_server/src/generated/chats/chat_event.dart' as _ifz8elbn;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
+import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
+import 'package:ruddr_server/src/generated/chats/draft_place.dart' as _i7b1k3mo;
+import 'package:ruddr_server/src/generated/chats/drafts_event.dart'
+    as _if3ozpup;
 import 'package:ruddr_server/src/generated/chats/model/chat_history.dart'
     as _ihm8owap;
 import 'package:ruddr_server/src/generated/chats/model/chat_model.dart'
@@ -80,6 +84,8 @@ import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
 import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
     as _iodsdy6r;
+import 'package:ruddr_server/src/generated/chats/new_chat_draft.dart'
+    as _i6b8v68g;
 import 'package:ruddr_server/src/generated/chats/pause_all_told.dart'
     as _ieyp9ysf;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
@@ -405,6 +411,8 @@ class TestEndpoints {
 
   late final _ChatsEndpoint chats;
 
+  late final _DraftsEndpoint drafts;
+
   late final _DecisionsEndpoint decisions;
 
   late final _FeedbackEndpoint feedback;
@@ -494,6 +502,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     chats = _ChatsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    drafts = _DraftsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -2731,8 +2743,11 @@ class _ChatEndpoint {
   _ida.Future<_izce5nij.ChatDraft> setDraft(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
-    String text,
-  ) async {
+    String text, {
+    List<_iqihcwyl.DraftImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    String? extra,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2747,6 +2762,9 @@ class _ChatEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'text': text,
+            'images': images,
+            'chips': chips,
+            'extra': extra,
           }),
           serializationManager: _serializationManager,
         );
@@ -2767,6 +2785,9 @@ class _ChatEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
     String text, {
+    List<_iqihcwyl.DraftImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    String? extra,
     String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
@@ -2783,6 +2804,9 @@ class _ChatEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'text': text,
+            'images': images,
+            'chips': chips,
+            'extra': extra,
             'sendId': sendId,
           }),
           serializationManager: _serializationManager,
@@ -3322,6 +3346,156 @@ class _ChatsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _DraftsEndpoint {
+  _DraftsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_if3ozpup.DraftsEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_if3ozpup.DraftsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'drafts',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'drafts',
+              methodName: 'watch',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_izce5nij.ChatDraft> set(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i7b1k3mo.DraftPlace place,
+    String text, {
+    List<_iqihcwyl.DraftImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    String? title,
+    _i6b8v68g.NewChatDraft? newChat,
+    String? extra,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'drafts',
+            method: 'set',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'drafts',
+          methodName: 'set',
+          parameters: _ist.testObjectToJson({
+            'place': place,
+            'text': text,
+            'images': images,
+            'chips': chips,
+            'title': title,
+            'newChat': newChat,
+            'extra': extra,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_izce5nij.ChatDraft>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> putUp(
+    _ist.TestSessionBuilder sessionBuilder,
+    _iq5rt0mt.ChatImage image,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'drafts',
+            method: 'putUp',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'drafts',
+          methodName: 'putUp',
+          parameters: _ist.testObjectToJson({'image': image}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_idt.ByteData> image(
+    _ist.TestSessionBuilder sessionBuilder,
+    String id,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'drafts',
+            method: 'image',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'drafts',
+          methodName: 'image',
+          parameters: _ist.testObjectToJson({'id': id}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_idt.ByteData>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -3946,6 +4120,7 @@ class _DecisionsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     _i4vdkbz7.QuotedWords? words,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -3970,6 +4145,7 @@ class _DecisionsEndpoint {
             'images': images,
             'words': words,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -3995,6 +4171,7 @@ class _DecisionsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     bool? withNotes,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -4015,6 +4192,7 @@ class _DecisionsEndpoint {
             'images': images,
             'withNotes': withNotes,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -4073,6 +4251,7 @@ class _DecisionsEndpoint {
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -4091,6 +4270,7 @@ class _DecisionsEndpoint {
             'text': text,
             'images': images,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -5031,6 +5211,7 @@ class _FilesEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5055,6 +5236,7 @@ class _FilesEndpoint {
             'images': images,
             'chips': chips,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -5617,6 +5799,7 @@ class _IssuesEndpoint {
     int chatId,
     String ask, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5635,6 +5818,7 @@ class _IssuesEndpoint {
             'chatId': chatId,
             'ask': ask,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -5663,6 +5847,7 @@ class _IssuesEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     bool? draft,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5686,6 +5871,7 @@ class _IssuesEndpoint {
             'chips': chips,
             'draft': draft,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -5786,6 +5972,7 @@ class _IssuesEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     bool? draft,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5809,6 +5996,7 @@ class _IssuesEndpoint {
             'chips': chips,
             'draft': draft,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -5833,6 +6021,7 @@ class _IssuesEndpoint {
     String text, {
     String? repository,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5852,6 +6041,7 @@ class _IssuesEndpoint {
             'text': text,
             'repository': repository,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -5914,6 +6104,9 @@ class _IssuesEndpoint {
     String text, {
     bool? note,
     String? repository,
+    List<_iqihcwyl.DraftImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    String? extra,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5932,6 +6125,9 @@ class _IssuesEndpoint {
             'text': text,
             'note': note,
             'repository': repository,
+            'images': images,
+            'chips': chips,
+            'extra': extra,
           }),
           serializationManager: _serializationManager,
         );
@@ -7730,6 +7926,7 @@ class _PagesEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     _i4vdkbz7.QuotedWords? words,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -7753,6 +7950,7 @@ class _PagesEndpoint {
             'chips': chips,
             'words': words,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -7777,6 +7975,7 @@ class _PagesEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -7796,6 +7995,7 @@ class _PagesEndpoint {
             'images': images,
             'chips': chips,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -7921,6 +8121,7 @@ class _PagesEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -7940,6 +8141,7 @@ class _PagesEndpoint {
             'images': images,
             'chips': chips,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -8078,6 +8280,7 @@ class _PairingEndpoint {
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8095,6 +8298,42 @@ class _PairingEndpoint {
             'code': code,
             'endpointId': endpointId,
             'model': model,
+            'secret': secret,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i4e4o6kx.PairingToken>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i4e4o6kx.PairingToken> claimInstead(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i1330vsi.DevicePlatform platform, {
+    String? secret,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'claimInstead',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'claimInstead',
+          parameters: _ist.testObjectToJson({
+            'platform': platform,
+            'secret': secret,
           }),
           serializationManager: _serializationManager,
         );
@@ -8375,6 +8614,7 @@ class _NotesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     _i0g739lz.NoteView note, {
     List<_iq5rt0mt.ChatImage>? images,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8390,6 +8630,7 @@ class _NotesEndpoint {
           parameters: _ist.testObjectToJson({
             'note': note,
             'images': images,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -8684,6 +8925,41 @@ class _ProjectsEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<String> gitHubWords(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'projects',
+            method: 'gitHubWords',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'projects',
+          methodName: 'gitHubWords',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 
   _ida.Stream<_i0rrdthp.ProjectNumbersEvent> watchNumbers(
@@ -9285,6 +9561,7 @@ class _ReviewsEndpoint {
     String ask, {
     bool? keepAsk,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9303,6 +9580,7 @@ class _ReviewsEndpoint {
             'ask': ask,
             'keepAsk': keepAsk,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -9325,6 +9603,7 @@ class _ReviewsEndpoint {
     _iu2qilf2.LaunchRequest request, {
     bool? keepAsk,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9342,6 +9621,7 @@ class _ReviewsEndpoint {
             'request': request,
             'keepAsk': keepAsk,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10344,6 +10624,7 @@ class _ReviewsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10364,6 +10645,7 @@ class _ReviewsEndpoint {
             'images': images,
             'chips': chips,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10386,6 +10668,7 @@ class _ReviewsEndpoint {
     String note,
     String text, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10403,6 +10686,7 @@ class _ReviewsEndpoint {
             'note': note,
             'text': text,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10424,6 +10708,7 @@ class _ReviewsEndpoint {
     int pageId,
     String text, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10440,6 +10725,7 @@ class _ReviewsEndpoint {
             'pageId': pageId,
             'text': text,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10462,6 +10748,7 @@ class _ReviewsEndpoint {
     String note,
     String text, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10479,6 +10766,7 @@ class _ReviewsEndpoint {
             'note': note,
             'text': text,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10501,6 +10789,7 @@ class _ReviewsEndpoint {
     int thread,
     String text, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10518,6 +10807,7 @@ class _ReviewsEndpoint {
             'thread': thread,
             'text': text,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10541,6 +10831,7 @@ class _ReviewsEndpoint {
     String? address,
     String text, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10559,6 +10850,7 @@ class _ReviewsEndpoint {
             'address': address,
             'text': text,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10582,6 +10874,7 @@ class _ReviewsEndpoint {
     String? address,
     String text, {
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10600,6 +10893,7 @@ class _ReviewsEndpoint {
             'address': address,
             'text': text,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10625,6 +10919,7 @@ class _ReviewsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10645,6 +10940,7 @@ class _ReviewsEndpoint {
             'images': images,
             'chips': chips,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -10839,8 +11135,9 @@ class _ReviewsEndpoint {
     int pageId,
     _i2j9tn10.ReviewVerdict verdict,
     String summary,
-    String stamp,
-  ) async {
+    String stamp, {
+    _i7b1k3mo.DraftPlace? box,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -10857,6 +11154,7 @@ class _ReviewsEndpoint {
             'verdict': verdict,
             'summary': summary,
             'stamp': stamp,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -12108,6 +12406,7 @@ class _StateEndpoint {
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -12126,6 +12425,7 @@ class _StateEndpoint {
             'text': text,
             'images': images,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -13322,6 +13622,7 @@ class _ThreadsEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     _i4vdkbz7.QuotedWords? words,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -13343,6 +13644,7 @@ class _ThreadsEndpoint {
             'chips': chips,
             'words': words,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );
@@ -13366,6 +13668,7 @@ class _ThreadsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    _i7b1k3mo.DraftPlace? box,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -13384,6 +13687,7 @@ class _ThreadsEndpoint {
             'images': images,
             'chips': chips,
             'sendId': sendId,
+            'box': box,
           }),
           serializationManager: _serializationManager,
         );

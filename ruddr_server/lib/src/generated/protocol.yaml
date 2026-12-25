@@ -85,6 +85,11 @@ chats:
   - archiveByAgent:
   - deleteByAgent:
   - listByAgent:
+drafts:
+  - watch:
+  - set:
+  - putUp:
+  - image:
 decisions:
   - open:
   - ask:
@@ -223,6 +228,7 @@ pages:
 pairing:
   - claim:
   - claimWithKeys:
+  - claimInstead:
   - code:
   - pairPhone:
   - reset:
@@ -242,6 +248,7 @@ projects:
   - list:
   - artifacts:
   - watchArtifacts:
+  - gitHubWords:
   - watchNumbers:
   - watch:
   - make:

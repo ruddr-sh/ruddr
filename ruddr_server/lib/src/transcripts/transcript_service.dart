@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../agents/agent_machine.dart' show WaitedFor;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
@@ -12,6 +13,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../timing/model_build.dart' show BuildTiming;
+import '../approvals/pending_approvals.dart' show summaryLine, whatLength;
 import 'adapter.dart';
 import 'answered.dart' show isAgentWords;
 import 'chat_links.dart';
@@ -829,13 +831,33 @@ final class TranscriptService {
   /// call with nothing of its agent's after it
   /// (AgentProgram.transcriptTellsCallEnds): the pause's own line stands
   /// after it by then.
-  Future<List<BackgroundCommand>> callsAtEnd(int chatId) async {
+  ///
+  /// None is what you [denied] it there (S744), by its words, nor what that
+  /// turn waited on you to allow, [waited], which hadn't run: the call its
+  /// words or its tool name, else the oldest command with no subagent at
+  /// work, of those there by the time it asked; nor a command after that one,
+  /// which its agent begins once it's done. A transcript that tells no call's
+  /// end holds a call once it ran, so there it names none as one waits.
+  Future<List<BackgroundCommand>> callsAtEnd(
+    int chatId, {
+    WaitedFor? waited,
+    List<WaitedFor> denied = const [],
+  }) async {
     final chat = chatOf(chatId);
     if (chat == null) return const [];
     final items = (await page(chatId)).items;
     final Iterable<ChatItem> ran;
     if (programOf(chat.agentKind)?.transcriptTellsCallEnds ?? true) {
-      ran = items.where(RunningCalls.runs);
+      ran = _withoutWaited(
+        [
+          for (final item in items)
+            if (RunningCalls.runs(item)) item,
+        ],
+        waited,
+        denied,
+      );
+    } else if (waited != null && !waited.denied) {
+      ran = const [];
     } else {
       final recorded = {
         for (final line in await _recordedLinesOf(chatId)) line.id,
@@ -844,7 +866,10 @@ final class TranscriptService {
           .where((item) => !recorded.contains(item.id))
           .lastOrNull;
       ran = [
-        if (newest != null && newest.kind == ChatItemKind.toolCall) newest,
+        if (newest != null &&
+            newest.kind == ChatItemKind.toolCall &&
+            !denied.any((it) => _isWaited(newest, it)))
+          newest,
       ];
     }
     return [
@@ -858,6 +883,54 @@ final class TranscriptService {
           ),
     ];
   }
+
+  /// [running], oldest first, but each you [denied], the call [waited] on
+  /// you, and those behind it ([callsAtEnd]).
+  static List<ChatItem> _withoutWaited(
+    List<ChatItem> running,
+    WaitedFor? waited,
+    List<WaitedFor> denied,
+  ) {
+    final ran = [...running];
+    for (final it in denied) {
+      final call = ran.where((call) => _isWaited(call, it)).firstOrNull;
+      if (call != null) ran.remove(call);
+    }
+    if (waited == null || waited.denied) return ran;
+    final asked = [
+      for (final call in ran)
+        if (_byThen(call, waited)) call,
+    ];
+    ChatItem? first(bool Function(ChatItem call) such) =>
+        asked.where(such).firstOrNull;
+    bool runs(ChatItem call) => call.toolKind == ToolKind.run;
+    final call =
+        first((call) => _isWaited(call, waited)) ??
+        first((call) => call.toolName == waited.tool) ??
+        (asked.any((call) => call.toolKind == ToolKind.agent)
+            ? null
+            : first(runs));
+    if (call == null) return ran;
+    final behind = asked.skip(asked.indexOf(call) + 1).where(runs);
+    return [
+      for (final it in ran)
+        if (!identical(it, call) && !behind.contains(it)) it,
+    ];
+  }
+
+  /// Whether [call] is the one [waited] names, by its command or by the
+  /// description its line shows in its place, there by the time it asked.
+  static bool _isWaited(ChatItem call, WaitedFor waited) {
+    final said = summaryLine(call.toolSummary ?? '', whatLength);
+    return said.isNotEmpty &&
+        (said == waited.summary || said == waited.description) &&
+        _byThen(call, waited);
+  }
+
+  static bool _byThen(ChatItem call, WaitedFor waited) => switch (waited.at) {
+    final at? => !call.at.isAfter(at),
+    null => true,
+  };
 
   /// The skills chat [chatId]'s live agent's session holds, and the lines
   /// that told it they changed since, as its current transcript tells

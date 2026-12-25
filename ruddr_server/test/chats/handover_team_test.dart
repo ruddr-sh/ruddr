@@ -1,4 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show LoginStatus;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -19,6 +21,13 @@ void main() {
     'A team\'s chats move to another agent',
     rollbackDatabase: RollbackDatabase.disabled,
     (builder, _) {
+      /// The lines [coordinator]'s agent is owed of its members' moves, in
+      /// order (mechanics only).
+      List<String> linesTo(PauseWorld world, AgentView coordinator) => [
+        for (final each in world.agents.handoverOwedTo(coordinator.chatId))
+          each.line,
+      ];
+
       group(
         'Given a coordinator on Claude, and its member implementer on Claude, idle after its task on session "s650-m1",',
         () {
@@ -188,6 +197,185 @@ void main() {
                       each.line,
                   ],
                   ['implementer moved to Codex · terra · high'],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator on Claude, and its member implementer on Claude, idle after its task on session "s738-m1", with Codex picked for it by its coordinator, which isn\'t signed in here,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await teamRoles(),
+              models: await listing(handoverModels),
+            );
+            coordinator = await claudeIn(
+              world,
+              session: 's738-m1-lead',
+              state: 'idle',
+            );
+            member = await memberIn(
+              world,
+              coordinator,
+              role: 'implementer',
+              task: 'Fix the parser',
+              session: 's738-m1',
+            );
+            world.agents.loginStatus = (kind, {file, token}) async =>
+                LoginStatus(loggedIn: kind != AgentKind.codex);
+            await world.team.pickAgent(
+              tokenOf(world.core, coordinator.chatId),
+              'implementer',
+              'codex',
+            );
+          });
+
+          group(
+            'when its coordinator sends it "Go on.", then "And test it.", and picks Codex and sends "Now?" again,',
+            () {
+              late List<String> afterTwo;
+              late List<String> afterAnew;
+
+              setUpAll(() async {
+                for (final mail in ['Go on.', 'And test it.']) {
+                  await world.agents.sendToChat(
+                    member.chatId,
+                    mail,
+                    caller: coordinator.id,
+                  );
+                }
+                afterTwo = linesTo(world, coordinator);
+                await world.team.pickAgent(
+                  tokenOf(world.core, coordinator.chatId),
+                  'implementer',
+                  'claude',
+                );
+                await world.team.pickAgent(
+                  tokenOf(world.core, coordinator.chatId),
+                  'implementer',
+                  'codex',
+                );
+                await world.agents.sendToChat(
+                  member.chatId,
+                  'Now?',
+                  caller: coordinator.id,
+                );
+                afterAnew = linesTo(world, coordinator);
+              });
+
+              test(
+                'then it hears once for each pick that the implementer couldn\'t move to Codex, why, and that it\'s still on Claude.',
+                () {
+                  const line =
+                      'implementer couldn\'t move to Codex: Codex isn\'t '
+                      'signed in here; it\'s still on Claude';
+                  expect(
+                    [afterTwo, afterAnew],
+                    [
+                      [line],
+                      [line, line],
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then the implementer is Claude\'s, neither stopped nor kept from its mail.',
+                () {
+                  expect(
+                    [
+                      world.chatOf(member.chatId).agentKind,
+                      world.callsTo(member.id).contains('terminal.kill'),
+                      world.typedInto(member.id),
+                    ],
+                    [
+                      AgentKind.claude,
+                      false,
+                      contains(contains('Go on.')),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator on Claude, and its member implementer on Claude, idle after its task on session "s738-m2", with Codex picked for it by its coordinator, and its mail "Go on." gone, Codex up at its sign-in,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await teamRoles(),
+              models: await listing(handoverModels),
+            );
+            coordinator = await claudeIn(
+              world,
+              session: 's738-m2-lead',
+              state: 'idle',
+            );
+            member = await memberIn(
+              world,
+              coordinator,
+              role: 'implementer',
+              task: 'Fix the parser',
+              session: 's738-m2',
+            );
+            await world.team.pickAgent(
+              tokenOf(world.core, coordinator.chatId),
+              'implementer',
+              'codex',
+            );
+            await world.agents.sendToChat(
+              member.chatId,
+              'Go on.',
+              caller: coordinator.id,
+            );
+            await until(
+              () =>
+                  world.agentOf(member.chatId)?.id != member.id &&
+                  world.agentOf(member.chatId) != null,
+              what: 'Codex in the implementer\'s chat',
+            );
+          });
+
+          group('when Codex\'s process ends there,', () {
+            late List<String> before;
+
+            setUpAll(() async {
+              before = linesTo(world, coordinator);
+              world.terminals.exit(world.agentOf(member.chatId)!.id);
+              await until(
+                () => linesTo(world, coordinator).isNotEmpty,
+                what: 'its coordinator\'s line',
+              );
+            });
+
+            test(
+              'then its coordinator hears one line, that the implementer couldn\'t move to Codex, why, and that it\'s on Claude again, and never that it moved.',
+              () {
+                expect(
+                  [before, linesTo(world, coordinator)],
+                  [
+                    isEmpty,
+                    [
+                      'implementer couldn\'t move to Codex: its process '
+                          'ended; it\'s on Claude again',
+                    ],
+                  ],
                 );
               },
             );

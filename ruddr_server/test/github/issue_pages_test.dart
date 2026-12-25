@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/chats/place_drafts.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_pages.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/sends.dart' show answerLost, stoppedBeforeTyped;
+import '../decisions/support/decision_world.dart' show pngImage;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -1579,6 +1582,67 @@ void main() {
         },
       );
     });
+
+    group(
+      'Given "Look at " and gauge.png left in #5\'s box, on its Note side, two days ago,',
+      () {
+        late HarborPulls harbor;
+        late File picture;
+        late String id;
+
+        setUp(() async {
+          harbor = (await harborWithFive(
+            post: 'Silt fills the north basin.',
+          )).harbor;
+          final images = harbor.world.images;
+          id = images.putUp(pngImage('gauge.png'));
+          await harbor.world.reviews.setIssueDraft(
+            harbor.projectId,
+            5,
+            'Look at ',
+            note: true,
+            images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
+          );
+          picture = File(images.pathIn(ImageFolder.drafts, id));
+          await picture.setLastModified(
+            DateTime.now().subtract(const Duration(days: 2)),
+          );
+        });
+
+        test(
+          'when the server restarts, '
+          'then its box holds the picture in its place.',
+          () async {
+            await harbor.restart();
+
+            final after = await harbor.watchIssue(5);
+
+            final held = after.last.draft!.images!.single;
+            expect((held.id, held.at), (id, 8));
+          },
+        );
+
+        test(
+          'when the pictures no draft holds are removed, '
+          'then its own stays.',
+          () async {
+            final drafts = PlaceDrafts(
+              withSession: harbor.world.chats.withSession,
+              agents: harbor.world.chats.agents,
+              chatOfThread: (_) => null,
+              issuePictures: harbor.world.reviews.issuePictures,
+              images: harbor.world.images,
+            );
+            addTearDown(drafts.close);
+            await drafts.start();
+
+            await drafts.clean();
+
+            expect(picture.existsSync(), isTrue);
+          },
+        );
+      },
+    );
 
     group(
       'Given "Is it May?" left in #5\'s box, on its Note side, and a device showing #5,',

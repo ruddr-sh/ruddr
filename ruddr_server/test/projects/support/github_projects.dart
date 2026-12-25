@@ -13,12 +13,14 @@ import '../../reviews/support/review_repos.dart' show gitIn;
 /// config, reading and writing [gitHub] when given, the ids of its Posts
 /// kept in the database, on the clock [now]
 /// when given; each write of a project waits for [projectWrite] first,
-/// when given (mechanics only).
+/// when given, and [home] is your home folder, when given (mechanics
+/// only).
 Future<ProjectService> projectsOn(
   TestSessionBuilder builder, {
   GitHubClient? gitHub,
   DateTime Function()? now,
   Future<void> Function()? projectWrite,
+  String? home,
 }) async {
   final projects = ProjectService(
     withSession: <T>(action) async {
@@ -28,6 +30,7 @@ Future<ProjectService> projectsOn(
     environment: scratchGit,
     gitHub: gitHub,
     now: now,
+    home: home,
   );
   projects.sendOnce = SendOnce(
     withSession: <T>(action) => action(builder.build()),

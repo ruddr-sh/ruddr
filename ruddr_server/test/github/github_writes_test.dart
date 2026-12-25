@@ -30,7 +30,7 @@ void main() {
         answer = await client.post(issues, {
           'title': 'CI is flaky',
           'body': 'Seen on Monday',
-        });
+        }, words: asWritten);
       });
 
       test(
@@ -132,7 +132,10 @@ void main() {
 
       group('when a new issue is posted,', () {
         setUpAll(() async {
-          await client.post(issues, {'title': 'CI is flaky', 'body': ''});
+          await client.post(issues, {
+            'title': 'CI is flaky',
+            'body': '',
+          }, words: asWritten);
         });
 
         test(
@@ -176,7 +179,10 @@ void main() {
 
       setUpAll(() async {
         failure = await failureOf(
-          client.post(issues, {'title': 'CI is flaky', 'body': ''}),
+          client.post(issues, {
+            'title': 'CI is flaky',
+            'body': '',
+          }, words: asWritten),
         );
       });
 

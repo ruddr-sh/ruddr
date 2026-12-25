@@ -178,6 +178,84 @@ final class LaunchRec extends AgentRec {
 /// reports no longer taken.
 enum TerminalPhase { live, ended, lost, dropped }
 
+/// What an agent waits on you to allow, an Allow?'s card or its own dialog
+/// (S744), kept with its terminal ([TerminalRec.waitsFor]) for what a pause
+/// that ends it tells: the [tool] and its [summary], as the card shows them,
+/// both empty where nothing names them; the call's own [description], where
+/// its hook gives one, which its transcript's line may show in place of its
+/// command; its [id], its approval's; since when its record knows it, [at];
+/// and whether you [denied] it.
+final class WaitedFor {
+  const WaitedFor(
+    this.id, {
+    this.tool = '',
+    this.summary = '',
+    this.description = '',
+    this.denied = false,
+    this.at,
+  });
+
+  final String id;
+  final String tool;
+  final String summary;
+  final String description;
+  final bool denied;
+  final DateTime? at;
+
+  WaitedFor since(DateTime at) => WaitedFor(
+    id,
+    tool: tool,
+    summary: summary,
+    description: description,
+    denied: denied,
+    at: at,
+  );
+
+  /// This one, denied by you.
+  WaitedFor get asDenied => WaitedFor(
+    id,
+    tool: tool,
+    summary: summary,
+    description: description,
+    denied: true,
+    at: at,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    if (tool.isNotEmpty) 'tool': tool,
+    if (summary.isNotEmpty) 'summary': summary,
+    if (description.isNotEmpty) 'description': description,
+    if (denied) 'denied': true,
+    'at': ?at?.toUtc().toIso8601String(),
+  };
+
+  static WaitedFor? fromJson(Object? json) => switch (json) {
+    {'id': final String id} => WaitedFor(
+      id,
+      tool: json['tool'] as String? ?? '',
+      summary: json['summary'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      denied: json['denied'] == true,
+      at: _time(json['at']),
+    ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is WaitedFor &&
+      other.id == id &&
+      other.tool == tool &&
+      other.summary == summary &&
+      other.description == description &&
+      other.denied == denied &&
+      other.at == at;
+
+  @override
+  int get hashCode => Object.hash(id, tool, summary, description, denied, at);
+}
+
 /// What the end of an agent's terminal took of its work, which the agent is
 /// told as it comes back (S683; startup.md, The agents after a restart):
 /// [commands], those it left running past its turn, as
@@ -190,6 +268,7 @@ final class EndedWork {
     this.turn = false,
     this.crons = false,
     this.paused = false,
+    this.waited,
     this.at,
   });
 
@@ -200,6 +279,10 @@ final class EndedWork {
   /// Whether a pause ended it (S699), which its line says: yours, Pause
   /// all's or its coordinator's.
   final bool paused;
+
+  /// What its turn waited on you to allow as a pause took it (S744), which
+  /// its line names, so that it asks again.
+  final WaitedFor? waited;
   final DateTime? at;
 
   Map<String, Object?> toJson() => {
@@ -207,6 +290,7 @@ final class EndedWork {
     if (turn) 'turn': true,
     if (crons) 'crons': true,
     if (paused) 'paused': true,
+    'waited': ?waited?.toJson(),
     'at': ?at?.toUtc().toIso8601String(),
   };
 
@@ -216,6 +300,7 @@ final class EndedWork {
       turn: it['turn'] == true,
       crons: it['crons'] == true,
       paused: it['paused'] == true,
+      waited: WaitedFor.fromJson(it['waited']),
       at: _time(it['at']),
     ),
     _ => null,
@@ -315,6 +400,8 @@ final class TerminalRec extends AgentRec {
     this.blockLooked = false,
     this.inTurn = false,
     this.waitedOnYou = false,
+    this.waitsFor,
+    this.denied = const [],
     this.readTo,
     this.readToAt,
     this.resumedAt,
@@ -426,6 +513,16 @@ final class TerminalRec extends AgentRec {
   /// once a restart lost it, tells open stays yours to answer, never goes
   /// on by itself.
   final bool waitedOnYou;
+
+  /// What it waits on you to allow, as hc last told it, kept with its record
+  /// as [waitedOnYou] is (S744): a pause that takes it there has its resume
+  /// say so ([EndedWork.waited]). Null for none, and once you allowed it.
+  final WaitedFor? waitsFor;
+
+  /// What you denied it since it last rested, oldest first (S744): a call its
+  /// transcript may show running until its turn ends, as Antigravity writes no
+  /// result of one denied, though it never ran.
+  final List<WaitedFor> denied;
 
   /// Whether its transcript was read up to hc's error on it, and told no
   /// failure Ruddr resumes (S219; the coordinator's ruling a): only then is
@@ -732,6 +829,8 @@ final class TerminalRec extends AgentRec {
     bool? blockLooked,
     bool? inTurn,
     bool? waitedOnYou,
+    Object? waitsFor = _keep,
+    List<WaitedFor>? denied,
     Object? readTo = _keep,
     DateTime? readToAt,
     ({String path, int offset})? resumedAt,
@@ -754,6 +853,10 @@ final class TerminalRec extends AgentRec {
         : owesLine as EndedWork?,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
+    waitsFor: identical(waitsFor, _keep)
+        ? this.waitsFor
+        : waitsFor as WaitedFor?,
+    denied: denied ?? this.denied,
     readTo: identical(readTo, _keep) ? this.readTo : readTo as Place?,
     readToAt: identical(readTo, _keep) ? this.readToAt : readToAt,
     errorRead: errorRead ?? this.errorRead,
@@ -844,6 +947,8 @@ final class TerminalRec extends AgentRec {
     if (endAsked) 'endAsked': true,
     if (inTurn) 'inTurn': true,
     if (waitedOnYou) 'waitedOnYou': true,
+    'waitsFor': ?waitsFor?.toJson(),
+    if (denied.isNotEmpty) 'denied': [for (final it in denied) it.toJson()],
     'readTo': ?readTo?.toJson(),
     'readToAt': ?readToAt?.toUtc().toIso8601String(),
     if (resumedAt case (:final path, :final offset))
@@ -895,6 +1000,11 @@ final class TerminalRec extends AgentRec {
     blockLooked: json['blockLooked'] == true,
     inTurn: json['inTurn'] == true,
     waitedOnYou: json['waitedOnYou'] == true,
+    waitsFor: WaitedFor.fromJson(json['waitsFor']),
+    denied: [
+      for (final it in json['denied'] as List? ?? const [])
+        ?WaitedFor.fromJson(it),
+    ],
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
     closedAt: _time(json['closedAt']),
@@ -1716,7 +1826,9 @@ final class MoveRec extends AgentRec {
     this.unmarked = false,
     this.next,
     this.left,
-    this.anew = false,
+    this.leftOn,
+    this.heldBy,
+    this.awaitsFirst = false,
   });
 
   final int attempt;
@@ -1729,10 +1841,17 @@ final class MoveRec extends AgentRec {
   final NextChoice? next;
   final AgentKind? left;
 
-  /// Whether the paused agent it leaves had begun nothing (S696;
-  /// [AgentRecord.yetToBegin]), so that a failure takes the chat back to a
-  /// pause it starts anew from.
-  final bool anew;
+  /// What the agent it leaves had, for a failure to put back (S738): the
+  /// record of the terminal it ran in last, by its id, kept while
+  /// [awaitsFirst]; and the interruption that held it, as a usage limit's.
+  /// Null for none.
+  final int? leftOn;
+  final InterruptionRec? heldBy;
+
+  /// Whether a handover's next agent waits for its first message (S738;
+  /// [AgentRecord.stillMoving]): from the move's opening, its agent in or
+  /// not, until that message is typed or the move fails.
+  final bool awaitsFirst;
 
   /// Whether its stop waits for its mark, nothing ended yet: a Start fresh
   /// on a running agent, as the old path writes it before its idle moment
@@ -1767,6 +1886,7 @@ final class MoveRec extends AgentRec {
     Object? role = _keep,
     MovePhase? phase,
     int? took,
+    bool? awaitsFirst,
   }) => MoveRec(
     id,
     attempt: attempt,
@@ -1783,7 +1903,9 @@ final class MoveRec extends AgentRec {
     unmarked: unmarked,
     next: next,
     left: left,
-    anew: anew,
+    leftOn: leftOn,
+    heldBy: heldBy,
+    awaitsFirst: awaitsFirst ?? this.awaitsFirst,
   );
 
   @override
@@ -1795,7 +1917,9 @@ final class MoveRec extends AgentRec {
     'step': step.name,
     'next': ?next?.toJson(),
     'left': ?left?.name,
-    if (anew) 'anew': true,
+    'leftOn': ?leftOn,
+    'heldBy': ?heldBy?.toJson(),
+    if (kind == MoveKind.handover) 'awaitsFirst': awaitsFirst,
     if (lost) 'lost': true,
     'pick': ?pick?.toJson(),
     if (role != null) 'role': {'role': role!.role},
@@ -1825,7 +1949,18 @@ final class MoveRec extends AgentRec {
       final String left => AgentKind.values.byName(left),
       _ => null,
     },
-    anew: json['anew'] == true,
+    leftOn: json['leftOn'] as int?,
+    heldBy: switch (json['heldBy']) {
+      final Map<Object?, Object?> held => InterruptionRec.fromJson(held.cast()),
+      _ => null,
+    },
+    // One under way as a server before S738 stored it waits for it too.
+    awaitsFirst: switch (json['awaitsFirst']) {
+      final bool awaits => awaits,
+      _ =>
+        json['kind'] == MoveKind.handover.name &&
+            json['phase'] == MovePhase.open.name,
+    },
   );
 }
 

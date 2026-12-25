@@ -51,6 +51,10 @@ fields:
   ### shows no line and keeps nothing for going back: the chat is
   ### [from]'s again. Null for every other.
   failure: String?
+  ### Whether it failed before [from] stopped (S738): refused as its
+  ### message came, as for an agent that isn't signed in, for a member
+  ### alone, whose coordinator is told. Nothing of the chat changed.
+  refused: bool, default=false
   ### When its line went into a member's coordinator's agent, typed in;
   ### null while it's owed, and set as it's written for a chat of no
   ### team.

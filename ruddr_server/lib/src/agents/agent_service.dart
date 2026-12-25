@@ -14,6 +14,7 @@ import '../approvals/pending_approvals.dart';
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart' show LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
 import '../machine/process_reads.dart';
@@ -390,6 +391,13 @@ final class AgentService {
   Future<int?> Function(AgentKind kind, {String? model}) startsOn = _onMain;
 
   static Future<int?> _onMain(AgentKind kind, {String? model}) async => null;
+
+  /// The status of an agent's login now, as its program reads it with no
+  /// model call (ProviderAccounts.loginStatus), on a subscription by its
+  /// login file or its token: what a move to that agent asks before the one
+  /// it leaves stops (S738). Null asks nothing.
+  Future<LoginStatus?> Function(AgentKind kind, {String? file, String? token})?
+  loginStatus;
 
   /// The token's file each chat's latest launch on a subscription wrote,
   /// by chat, for the next launch to remove should its shell not have.
@@ -867,7 +875,20 @@ final class AgentService {
 
   /// Each chat's draft writes and clears, and its stages, bring backs and
   /// discards (S118), stored one at a time in the order they came (§6).
-  late final _drafts = BoxDrafts<int>(_now, name: 'chat boxes');
+  late final _drafts = BoxDrafts<int>(
+    _now,
+    name: 'chat boxes',
+    images: images,
+  );
+
+  /// The number the drafts of a chat launched with an id go on from, once
+  /// the box it was written in is its own (S748; PlaceDrafts); null for a
+  /// chat no draft became.
+  int? Function(String sendId)? draftBecomes;
+
+  /// The chat launched with the app's id [sendId] (S629); null for none.
+  Chat? chatSentWith(String sendId) =>
+      _chats.values.where((chat) => chat.sendId == sendId).firstOrNull;
 
   /// Each draft a change of a chat's box stored, with its chat (§6).
   final _draftChanges =
@@ -2504,7 +2525,12 @@ final class AgentService {
       _pausesKept[chatId] = pausing;
       unawaited(pausing);
     }
-    if (now is m.Ended && was is! m.Ended) unawaited(_endedNow(chatId));
+    if (now is m.Ended && was is! m.Ended) {
+      // Its move to another agent failed: what it held goes back to its box
+      // first ([_handoverFailedNow]).
+      final goesBack = before?.stillMoving != null && after.stillMoving == null;
+      unawaited(_endedNow(chatId, dropsHeld: !goesBack));
+    }
     if (now is m.Pausing && was is! m.Pausing && after.openPause!.holdsTheirs) {
       _heldWaits(chatId);
     }
@@ -2514,6 +2540,15 @@ final class AgentService {
         after.openMove == null &&
         after.liveTerminal != null) {
       _heldGoesOn(chatId);
+    }
+    // Its next agent has its first message, or an earlier move is over
+    // (S738): its coordinator hears it moved.
+    if (before?.stillMoving case final move?
+        when after.stillMoving?.id != move.id) {
+      if (_chats[chatId]?.coordinatorChatId case final coordinator?
+          when handoverOwedTo(coordinator).isNotEmpty) {
+        _handoverOwed.add(coordinator);
+      }
     }
     // Its coordinator's compaction compacted: what its `/compact` didn't
     // take goes in first, as a note (S165).
@@ -2660,12 +2695,13 @@ final class AgentService {
 
   /// Chat [chatId]'s agent ended (§12.3): what it held never goes in, its
   /// queue went with it, and what waited for it to be ready waits no more.
-  Future<void> _endedNow(int chatId) async {
+  Future<void> _endedNow(int chatId, {bool dropsHeld = true}) async {
     // One a lost launch kept may still get its terminal, and keeps them. One
     // whose agent ended before the session it brings in was in keeps them
     // too, for the resume that brings it (S693).
     final record = _moves.recordOf(chatId);
-    if ((record?.hadTerminal ?? false) &&
+    if (dropsHeld &&
+        (record?.hadTerminal ?? false) &&
         !(record!.latestTerminal?.endedLoading ?? false)) {
       _dropHeld(chatId);
     }
@@ -2800,7 +2836,15 @@ final class AgentService {
         // Delete forgets it ([forget]).
         break;
       case final m.HandoverFailed failed:
-        await _handoverFailedNow(chatId, failed);
+        final back = _handoverFailedNow(chatId, failed);
+        _puttingBack[chatId] = back;
+        try {
+          await back;
+        } finally {
+          if (identical(_puttingBack[chatId], back)) {
+            _puttingBack.remove(chatId)?.ignore();
+          }
+        }
       case m.SendTyped(:final send, :final line):
         // Its store wrote it with the record (S307; [_storeMove]).
         sendOnce.typed(chatId, send, line);
@@ -2910,7 +2954,11 @@ final class AgentService {
   /// its subagents' runs, as its record names each, which its resume names
   /// (S699): none of one stopped at its step's end, which a transcript that
   /// tells no call's end can't say.
-  Future<Set<String>> _callsCut(int chatId, m.PauseRec? pause) async {
+  Future<Set<String>> _callsCut(
+    int chatId,
+    m.PauseRec? pause, {
+    m.TerminalRec? ended,
+  }) async {
     final kind = _chats[chatId]?.agentKind;
     if (pause == null ||
         (pause.stepOver &&
@@ -2920,7 +2968,13 @@ final class AgentService {
     }
     try {
       return {
-        for (final call in await callsAtEnd?.call(chatId) ?? const [])
+        for (final call
+            in await callsAtEnd?.call(
+                  chatId,
+                  waited: ended?.waitsFor,
+                  denied: ended?.denied ?? const [],
+                ) ??
+                const [])
           taskOf(call),
       };
     } on Object catch (error) {
@@ -2963,6 +3017,14 @@ final class AgentService {
       turn: turn,
       commands: _oldestFirst(owes?.commands),
       crons: crons,
+      waited: switch (owes?.waited) {
+        final it? => waitedWords(
+          tool: it.tool,
+          summary: it.summary,
+          kind: programOf(record!.kind)?.askedKind(it.tool) ?? ToolKind.other,
+        ),
+        null => null,
+      },
     );
   }
 
@@ -3813,9 +3875,15 @@ final class AgentService {
   leftRunning;
 
   /// The commands and the runs of its subagents that the turn open at the
-  /// end of chat `chatId`'s transcript still ran there (S699;
+  /// end of chat `chatId`'s transcript still ran there, but what it `waited`
+  /// on you to allow, and what you `denied` it (S699, S744;
   /// TranscriptService's): the list's, set once it's made. None without it.
-  Future<List<BackgroundCommand>> Function(int chatId)? callsAtEnd;
+  Future<List<BackgroundCommand>> Function(
+    int chatId, {
+    m.WaitedFor? waited,
+    List<m.WaitedFor> denied,
+  })?
+  callsAtEnd;
 
   /// Each chat's newest read of its background commands begun: its
   /// number, and what it returns.
@@ -3997,7 +4065,11 @@ final class AgentService {
     // (S699).
     final cut = record?.pauses.where((it) => it.cuts).lastOrNull;
     final calls = atRest == false && waits
-        ? await _callsCut(chatId, cut)
+        ? await _callsCut(
+            chatId,
+            cut,
+            ended: record?.latestTerminal,
+          )
         : const <String>{};
     await _told(
       chatId,
@@ -5680,6 +5752,9 @@ final class AgentService {
       at: BoxDrafts.toMillis(chat.draftAt ?? chat.createdAt),
       version: chat.draftVersion,
       staged: [...?chat.staged],
+      images: [...?chat.draftImages],
+      chips: [...?chat.draftChips],
+      extra: chat.draftExtra,
     );
   }
 
@@ -5689,7 +5764,10 @@ final class AgentService {
       _draftChanges.stream;
 
   /// Replaces chat [chatId]'s draft with [text], what you typed on a device
-  /// (SPEC §6): the last write wins, from any device. A chat's writes are
+  /// (SPEC §6), its [images] in their places, its [chips] and what the app
+  /// keeps beside them, [extra] (S748; an app from before gives none of the
+  /// three, and what it held of them stays, [BoxHeld.over]): the last write
+  /// wins, from any device. A chat's writes are
   /// stored one at a time, in the order they came, each numbered one more
   /// than the last and dated by the server's clock, its text and number on
   /// disk together; empty text clears it, numbered as any write is. Its
@@ -5698,13 +5776,31 @@ final class AgentService {
   /// changes nothing, and fails.
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
-  /// server's.
-  Future<ChatDraft> setDraft(int chatId, String text) async {
+  /// server's, or a picture it keeps no more.
+  Future<ChatDraft> setDraft(
+    int chatId,
+    String text, {
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
+  }) async {
     await _hasChat(chatId);
-    return _writeDraft(chatId, text);
+    this.images?.checkHeld([...?images?.map((image) => image.id)]);
+    return _changeBox(
+      chatId,
+      (held, _, _) => BoxHeld.over(
+        held,
+        text,
+        images: images,
+        chips: chips,
+        extra: extra,
+        staged: held.staged,
+      ),
+    );
   }
 
-  /// Stages [text], the words chat [chatId]'s box holds, on top of its
+  /// Stages [text], the words chat [chatId]'s box holds, with its [images],
+  /// [chips] and [extra] as [setDraft] takes them (S748), on top of its
   /// staged messages (S118; chat.md, Stage a message, send another, bring
   /// it back), and clears its draft as a send of yours does: one change of
   /// the chat's box, numbered, stored and told as a draft's write is (§6),
@@ -5717,41 +5813,84 @@ final class AgentService {
   /// whatever the box holds by then, so its number is that message's id.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
-  /// server's; `invalid` for [text] with no words.
-  Future<ChatDraft> stage(int chatId, String text, {String? sendId}) =>
-      sendOnce.call(
-        sendId,
-        (taken) => _stage(chatId, text, taken),
-        again: (answer) => ChatDraft.fromJson(
-          jsonDecode(answer!) as Map<String, Object?>,
-        ),
-      );
+  /// server's, or a picture it keeps no more; `invalid` for a box with no
+  /// words and no picture.
+  Future<ChatDraft> stage(
+    int chatId,
+    String text, {
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
+    String? sendId,
+  }) => sendOnce.call(
+    sendId,
+    (taken) => _stage(
+      chatId,
+      text,
+      taken,
+      images: images,
+      chips: chips,
+      extra: extra,
+    ),
+    again: (answer) => ChatDraft.fromJson(
+      jsonDecode(answer!) as Map<String, Object?>,
+    ),
+  );
 
   /// [stage], its id kept by [taken] in the write that stages it.
-  Future<ChatDraft> _stage(int chatId, String text, KeepsCall taken) async {
+  Future<ChatDraft> _stage(
+    int chatId,
+    String text,
+    KeepsCall taken, {
+    required List<DraftImage>? images,
+    required List<MessageChip>? chips,
+    required String? extra,
+  }) async {
     await _hasChat(chatId);
-    if (text.trim().isEmpty) {
+    if (text.trim().isEmpty && (images?.isEmpty ?? true)) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: 'nothing to stage: the box holds no words',
       );
     }
+    this.images?.checkHeld([...?images?.map((image) => image.id)]);
     return _changeBox(
       chatId,
-      (chat, at, version) => (
-        text: '',
+      (held, at, version) => BoxHeld.nothing(
         staged: [
-          StagedMessage(id: version, text: text, at: at),
-          ...?chat.staged,
+          _stagedOf(
+            BoxHeld.over(
+              held,
+              text,
+              images: images,
+              chips: chips,
+              extra: extra,
+            ),
+            version,
+            at,
+          ),
+          ...?held.staged,
         ],
       ),
       taken: taken,
     );
   }
 
+  /// What a box [holds], staged as message [id] at [at] (S118).
+  static StagedMessage _stagedOf(BoxHeld holds, int id, DateTime at) =>
+      StagedMessage(
+        id: id,
+        text: holds.text,
+        at: at,
+        images: holds.images.isEmpty ? null : holds.images,
+        chips: holds.chips.isEmpty ? null : holds.chips,
+        extra: holds.extra,
+      );
+
   /// Brings chat [chatId]'s staged message [stagedId] back (S118): it
-  /// leaves the staged list, and its words become the draft. A draft that
-  /// holds words is staged in its place, on top, in the same change, so
+  /// leaves the staged list, and its words become the draft, its pictures
+  /// and chips with them (S748). A draft that holds any is staged in its
+  /// place, on top, in the same change, so
   /// nothing is lost between devices. One change of the chat's box, as
   /// [stage] says; returns the draft stored.
   ///
@@ -5760,14 +5899,16 @@ final class AgentService {
   /// or discarded already, from any device, when nothing changes.
   Future<ChatDraft> bringBack(int chatId, int stagedId) async {
     await _hasChat(chatId);
-    return _changeBox(chatId, (chat, at, version) {
-      final (taken, left) = _unstaged(chat, stagedId);
-      final draft = chat.draft ?? '';
-      return (
-        text: taken.text,
+    return _changeBox(chatId, (held, at, version) {
+      final (taken, left) = _unstaged(chatId, held, stagedId);
+      final had = _heldIn(held);
+      return BoxHeld(
+        taken.text,
+        images: taken.images ?? const [],
+        chips: taken.chips ?? const [],
+        extra: taken.extra,
         staged: [
-          if (draft.trim().isNotEmpty)
-            StagedMessage(id: version, text: draft, at: at),
+          if (!had.isBlank) _stagedOf(had, version, at),
           ...left,
         ],
       );
@@ -5783,10 +5924,20 @@ final class AgentService {
     await _hasChat(chatId);
     return _changeBox(
       chatId,
-      (chat, at, version) =>
-          (text: chat.draft ?? '', staged: _unstaged(chat, stagedId).$2),
+      (held, _, _) =>
+          _heldIn(held, staged: _unstaged(chatId, held, stagedId).$2),
     );
   }
+
+  /// What [draft] holds, with [staged] beside it.
+  static BoxHeld _heldIn(ChatDraft draft, {List<StagedMessage>? staged}) =>
+      BoxHeld(
+        draft.text,
+        images: draft.images ?? const [],
+        chips: draft.chips ?? const [],
+        extra: draft.extra,
+        staged: staged,
+      );
 
   /// Waits for the chats to be read, then refuses [chatId] when it isn't
   /// this server's.
@@ -5802,11 +5953,16 @@ final class AgentService {
     }
   }
 
-  /// [chat]'s staged message [stagedId], and the others, in their order.
+  /// Staged message [stagedId] of chat [chatId], whose box [held] is, and
+  /// the others, in their order.
   ///
-  /// Throws [AgentException] `notFound` for one [chat] doesn't stage.
-  (StagedMessage, List<StagedMessage>) _unstaged(Chat chat, int stagedId) {
-    final staged = chat.staged ?? const <StagedMessage>[];
+  /// Throws [AgentException] `notFound` for one it doesn't stage.
+  (StagedMessage, List<StagedMessage>) _unstaged(
+    int chatId,
+    ChatDraft held,
+    int stagedId,
+  ) {
+    final staged = held.staged ?? const <StagedMessage>[];
     for (final message in staged) {
       if (message.id == stagedId) {
         return (message, [...staged.where((other) => other.id != stagedId)]);
@@ -5815,19 +5971,14 @@ final class AgentService {
     throw AgentException(
       kind: AgentErrorKind.notFound,
       message:
-          'chat ${chat.id} stages no message $stagedId: '
+          'chat $chatId stages no message $stagedId: '
           'brought back or discarded already',
     );
   }
 
-  /// Stores [text] as [chatId]'s draft once the chat's writes before it
-  /// are done, as [setDraft] says.
-  Future<ChatDraft> _writeDraft(int chatId, String text) =>
-      _changeBox(chatId, (chat, _, _) => (text: text, staged: chat.staged));
-
   /// Changes chat [chatId]'s box, its draft and its staged messages (§6;
   /// S118), once the chat's changes before it are stored: [change] gives
-  /// both from the chat as it stands, the change's time by the server's
+  /// both from the box as it stands, the change's time by the server's
   /// clock and its number, one more than the last. Both are stored in one
   /// row write, with the time and number, then told to [draftChanges]; with
   /// [taken], the id of the call that asked is kept in that write too, with
@@ -5835,18 +5986,13 @@ final class AgentService {
   /// does, changes nothing, and fails.
   Future<ChatDraft> _changeBox(
     int chatId,
-    ({String text, List<StagedMessage>? staged}) Function(
-      Chat chat,
-      DateTime at,
-      int version,
-    )
-    change, {
+    BoxHeld Function(ChatDraft held, DateTime at, int version) change, {
     KeepsCall? taken,
   }) {
     late Chat chat;
     return _drafts.write(
       chatId,
-      last: () {
+      held: () {
         final held = _chats[chatId];
         if (held == null) {
           throw AgentException(
@@ -5855,9 +6001,9 @@ final class AgentService {
           );
         }
         chat = held;
-        return held.draftVersion;
+        return draftOf(chatId)!;
       },
-      change: (at, version) => change(chat, at, version),
+      change: change,
       store: (draft) async {
         Chat boxed(Chat chat) => chat.copyWith(
           draft: draft.text.isEmpty ? null : draft.text,
@@ -5867,11 +6013,28 @@ final class AgentService {
             final staged? when staged.isNotEmpty => staged,
             _ => null,
           },
+          draftImages: switch (draft.images) {
+            final images? when images.isNotEmpty => images,
+            _ => null,
+          },
+          draftChips: switch (draft.chips) {
+            final chips? when chips.isNotEmpty => chips,
+            _ => null,
+          },
+          draftExtra: draft.extra,
         );
         Future<Chat> keep(Session db, [Transaction? tx]) => Chat.db.updateRow(
           db,
           boxed(chat),
-          columns: (t) => [t.draft, t.draftAt, t.draftVersion, t.staged],
+          columns: (t) => [
+            t.draft,
+            t.draftAt,
+            t.draftVersion,
+            t.staged,
+            t.draftImages,
+            t.draftChips,
+            t.draftExtra,
+          ],
           transaction: tx,
         );
         await withSession(
@@ -5925,7 +6088,10 @@ final class AgentService {
   void _clearDraftFor(int chatId) {
     if (!_chats.containsKey(chatId)) return;
     unawaited(
-      _writeDraft(chatId, '').then<void>(
+      _changeBox(
+        chatId,
+        (held, _, _) => BoxHeld.nothing(staged: held.staged),
+      ).then<void>(
         (_) {},
         onError: (Object error) =>
             _log('could not clear chat $chatId\'s draft: $error'),
@@ -6101,9 +6267,7 @@ final class AgentService {
     }
     return sendOnce.once(sendId, () async {
       await _readBoth();
-      final before = _chats.values
-          .where((chat) => chat.sendId == sendId)
-          .firstOrNull;
+      final before = chatSentWith(sendId);
       return before == null
           ? (await _launch(request, sendId: sendId)).agent
           : _launchedBefore(before.id!, request);
@@ -6478,13 +6642,7 @@ final class AgentService {
     // The first message's images, refused before any chat is made (S72).
     final firstImages = request.images ?? const <ChatImage>[];
     if (firstImages.isNotEmpty && session == null) {
-      if (images == null) {
-        throw AgentException(
-          kind: AgentErrorKind.invalid,
-          message: 'this server keeps no images',
-        );
-      }
-      ChatImages.check(firstImages);
+      ChatImages.checkIn(images, firstImages);
     }
     // Its chips in its agent's own form, and yours starting with a command
     // its agent's terminal keeps refused, before any chat is made (S230).
@@ -7011,6 +7169,8 @@ final class AgentService {
     leftOutHash: leaving.leftOut.hash,
     subscriptionId: subscription,
     sendId: sendId,
+    // Its draft's numbers go on from its new chat's box's (S748).
+    draftVersion: sendId == null ? 0 : draftBecomes?.call(sendId) ?? 0,
   );
 
   /// [chat]'s first launch, once its session can come in: its first task
@@ -10356,6 +10516,7 @@ final class AgentService {
         message: 'chat $chatId: $reason',
       );
     }
+    _pickedAnew.add(chatId);
     _log(
       choice == null
           ? 'chat $chatId stays with ${chat.agentKind.name}: the agent '
@@ -10368,6 +10529,10 @@ final class AgentService {
     // message that moves the chat only tops it up with what came since.
     if (choice != null) unawaited(_saidNow(chatId));
   }
+
+  /// The chats whose next agent was picked since a move to it was last
+  /// refused ([_refusedNow]).
+  final _pickedAnew = <int>{};
 
   /// Records that chat [chatId]'s transcript of [session], which a move
   /// back to its agent launches again, goes on from where its whole lines
@@ -10620,11 +10785,29 @@ final class AgentService {
     int chatId,
   ) async {
     final record = _moves.recordOf(chatId);
-    if (record?.choices.next == null) return (moves: false, refused: null);
+    final next = record?.choices.next;
+    if (next == null) return (moves: false, refused: null);
     if (record!.handsOver) return (moves: true, refused: null);
-    AgentException? refused;
+    final asked = (chatId, next);
+    final refused = await (_checkingMove[asked] ??= _refusalOf(chatId)
+        .whenComplete(() {
+          _checkingMove.remove(asked)?.ignore();
+        }));
+    return (moves: refused == null, refused: refused);
+  }
+
+  /// Each chat's check of the agent picked for it under way: what comes
+  /// meanwhile shares its answer, and so keeps its place behind what asked
+  /// it first (S738), as reading a login takes a second or so.
+  final _checkingMove = <(int, m.NextChoice), Future<AgentException?>>{};
+
+  /// Why the agent picked for chat [chatId] can't take it now, as
+  /// [_checkHandover] says; null when it can.
+  Future<AgentException?> _refusalOf(int chatId) async {
+    AgentException refused;
     try {
       await _checkHandover(chatId);
+      return null;
     } on AgentException catch (error) {
       refused = error;
     } on Object catch (error) {
@@ -10633,9 +10816,48 @@ final class AgentService {
         message: 'the agent picked couldn\'t be asked: $error',
       );
     }
-    if (refused == null) return (moves: true, refused: null);
     _log('chat $chatId stays with its agent: ${refused.message}');
-    return (moves: false, refused: refused);
+    await _refusedNow(chatId, refused.message);
+    return refused;
+  }
+
+  /// Chat [chatId]'s move to the agent picked for it was refused, saying
+  /// [why], before the one it would leave stopped (S738): its coordinator,
+  /// for a member, is owed a line of it, once for each pick and reason,
+  /// though each message that comes while the pick stands asks again.
+  Future<void> _refusedNow(int chatId, String why) async {
+    final chat = _chats[chatId];
+    final next = _moves.recordOf(chatId)?.choices.next;
+    final coordinator = chat?.coordinatorChatId;
+    if (chat == null || next == null || coordinator == null) return;
+    final anew = _pickedAnew.remove(chatId);
+    final told = switch (_handovers[chatId]?.lastOrNull) {
+      ChatHandover(refused: true, :final to, :final failure) =>
+        to == next.kind && failure == why,
+      _ => false,
+    };
+    if (told && !anew) return;
+    try {
+      final kept = await withSession(
+        (db) => ChatHandover.db.insertRow(
+          db,
+          ChatHandover(
+            chatId: chatId,
+            at: _now().toUtc(),
+            from: chat.agentKind,
+            to: next.kind,
+            model: '',
+            effort: '',
+            failure: why,
+            refused: true,
+          ),
+        ),
+      );
+      (_handovers[chatId] ??= []).add(kept);
+      _handoverOwed.add(coordinator);
+    } on Object catch (error) {
+      _log('could not record that chat $chatId\'s move was refused: $error');
+    }
   }
 
   /// Refuses chat [chatId]'s message, or note, that would move it to the
@@ -10643,9 +10865,9 @@ final class AgentService {
   /// the agent it would leave untouched: that agent isn't installed now,
   /// as its version read says, or its lists no longer have the model and
   /// effort picked, the role it was picked in is neither its project's nor
-  /// yours now, or the subscription you picked has no week left. One that
-  /// only hc's launch could tell fails as it moves ([_handoverFailedNow]).
-  /// Nothing for none picked.
+  /// yours now, the subscription it would run on has no week left, or it
+  /// isn't signed in there (S738). One that only hc's launch could tell
+  /// fails as it moves ([_handoverFailedNow]). Nothing for none picked.
   Future<void> _checkHandover(int chatId) async {
     final next = _moves.recordOf(chatId)?.choices.next;
     final chat = _chats[chatId];
@@ -10661,34 +10883,113 @@ final class AgentService {
       await checkRunsOn(next.kind, model: next.model, effort: next.effort);
     }
     if (next.role case final role?) await _roleFileOf(role, chat.projectId);
-    if (!next.chosen && LaunchRecipe.takesCredential(next.kind)) {
-      await _refuseNoWeek(next.kind, next.subscription);
-    }
+    // On the subscription you picked, of several, by its name; on the
+    // server's choice, or for an agent that has one login, by the agent's.
+    // One with only its five hours out moves, and waits for them there as a
+    // new chat does.
+    final several =
+        LaunchRecipe.takesCredential(next.kind) &&
+        (subscriptions?.of(next.kind).isNotEmpty ?? false);
+    await _refuseNoWeek(
+      next.kind,
+      next.subscription,
+      any: next.chosen || !several,
+    );
+    await _refuseSignedOut(next.kind, await _subscriptionFor(next));
   }
 
-  /// Refuses subscription [id] of [kind]'s, Main's for null, when its
-  /// room as its agent's windows read it, read first where none are known
-  /// yet, says no week is left (S221): refused naming the window that ran
-  /// out, as its card names it, its week, else the one of no kind of its
-  /// own its account names, as Grok's month (S414, S421;
-  /// Room.weekOutWindow), and when it comes back.
-  Future<void> _refuseNoWeek(AgentKind kind, int? id) async {
-    final week = switch (_roomOf(kind)) {
-      final room? =>
-        (await room.rooms()).where((each) => each.id == id).firstOrNull,
-      null => null,
-    };
-    if (week case Room(weekOutWindow: final out?)) {
-      final name = _subscriptionName(kind, id);
-      final window = out.name;
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: switch (week.weekBack) {
-          final back? => '$name has no $window left until ${_weekBackOf(back)}',
-          null => '$name has no $window left',
-        },
-      );
+  /// The subscription a move to [next] runs on now: the one picked, or the
+  /// server's choice, chosen again as it moves; null for Main, and for an
+  /// agent that takes none.
+  Future<int?> _subscriptionFor(m.NextChoice next) async =>
+      !LaunchRecipe.takesCredential(next.kind)
+      ? null
+      : next.chosen
+      ? await startsOn(
+          next.kind,
+          model: _ownWeekOf(next.kind, next.model),
+        )
+      : next.subscription;
+
+  /// How long a move waits for the read of its next agent's login, which
+  /// takes its program a second or so: with no answer by then, it moves,
+  /// and one that isn't signed in fails as it ends ([_handoverFailedNow]).
+  static const _loginWithin = Duration(seconds: 10);
+
+  /// Refuses a move to [kind] on its subscription [id], Main's for null,
+  /// when its program reads that login as out (S738; [loginStatus]). One it
+  /// can't read refuses nothing, logged.
+  Future<void> _refuseSignedOut(AgentKind kind, int? id) async {
+    final read = loginStatus;
+    if (read == null || programOf(kind)?.account?.loginFlags == null) return;
+    final login = id == null
+        ? (file: null, token: null)
+        : subscriptions?.loginOf(kind, id);
+    if (login == null) return;
+    final LoginStatus? status;
+    try {
+      status = await read(
+        kind,
+        file: login.file,
+        token: login.token,
+      ).timeout(_loginWithin);
+    } on Object catch (error) {
+      _log('${programNameOf(kind)}\'s login couldn\'t be read: $error');
+      return;
     }
+    if (status?.loggedIn ?? true) return;
+    throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message:
+          '${programNameOf(kind)} isn\'t signed in '
+          '${id == null ? 'here' : 'on ${_subscriptionName(kind, id)}'}',
+    );
+  }
+
+  /// Refuses subscription [id] of [kind]'s, Main's for null, or, for
+  /// [any], every one it has, when its room as its agent's windows read it,
+  /// read first where none are known yet, says no week is left (S221):
+  /// refused naming the window that ran out, as its card names it, its week,
+  /// else the one of no kind of its own its account names, as Grok's month
+  /// (S414, S421; Room.weekOutWindow), and when it comes back, for [any] the
+  /// first of them, by the agent's name (S738).
+  Future<void> _refuseNoWeek(
+    AgentKind kind,
+    int? id, {
+    bool any = false,
+  }) async {
+    final room = _roomOf(kind);
+    if (room == null) return;
+    final on = room.keptOf(id);
+    final rooms = [
+      for (final each in await room.rooms())
+        if (any || each.id == on) each,
+    ];
+    if (rooms.isEmpty || rooms.any((each) => each.weekOutWindow == null)) {
+      return;
+    }
+    final first = rooms.reduce(
+      (a, b) =>
+          switch ((a.weekBack, b.weekBack)) {
+            (final a?, final b?) => b.isBefore(a),
+            (null, _?) => true,
+            _ => false,
+          }
+          ? b
+          : a,
+    );
+    final name = any
+        ? programOf(kind)?.name ?? kind.name
+        : _subscriptionName(kind, id);
+    final until = switch (first.weekBack) {
+      final back? =>
+        ' until ${clockWords(back.toLocal(), now: _now().toLocal())}',
+      null => '',
+    };
+    throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message: '$name has no ${first.weekOutWindow!.name} left$until',
+    );
   }
 
   /// Chat [chatId]'s row on the agent [launch] moves it to (S650), as that
@@ -10711,14 +11012,7 @@ final class AgentService {
     if (chat == null) return false;
     if (chat.agentKind == next.kind) return true;
     final kept = _keptOf(chatId, next.kind);
-    final subscription = !LaunchRecipe.takesCredential(next.kind)
-        ? null
-        : next.chosen
-        ? await startsOn(
-            next.kind,
-            model: _ownWeekOf(next.kind, next.model),
-          )
-        : next.subscription;
+    final subscription = await _subscriptionFor(next);
     final saidTo = (await _saidNow(chatId))?.lines;
     final ended = await _endedAsItMoves(chatId);
     final at = _now().toUtc();
@@ -10867,9 +11161,10 @@ final class AgentService {
   /// Who a coordinator's pick for its member was by, as a line names it.
   static const _coordinatorBy = 'coordinator';
 
-  /// Chat [chatId]'s move [move] is in, its next agent on its terminal
-  /// [at] (S650): its line shows, and its coordinator, for a member, is
-  /// owed a line of it.
+  /// Chat [chatId]'s move [move] has its next agent on its terminal [at]
+  /// (S650): its line shows. A member's coordinator is owed its own once
+  /// that agent has its first message, or the move failed ([handoverOwedTo];
+  /// S738).
   Future<void> _handedOverNow(
     int chatId,
     m.MoveRec move, {
@@ -10904,7 +11199,9 @@ final class AgentService {
     if (!_liveLines.isClosed) {
       _liveLines.add((chatId: chatId, line: _handoverLine(done)));
     }
-    if (chat?.coordinatorChatId case final coordinator? when member) {
+    // Its first message was in before this was kept.
+    if (chat?.coordinatorChatId case final coordinator?
+        when _hasMoved(chatId, done.to)) {
       _handoverOwed.add(coordinator);
     }
   }
@@ -10912,19 +11209,26 @@ final class AgentService {
   /// Chat [chatId]'s move to another agent failed after its first agent
   /// stopped, as [failed] says (S650; the coordinator's answer on item
   /// 8): its row is that agent's again, as its move's record kept it,
-  /// which keeps why and shows no line; your message goes back to its box,
-  /// refused with why, and another agent's waits for the agent it left,
-  /// which resumes, and so does one of yours that can't come back, sent
-  /// with no id or pulled back by Up; a member's coordinator is told why.
+  /// which keeps why and shows no line, one that showed as its next agent's
+  /// terminal opened taken back (S738), with that terminal; your message
+  /// goes back to its box, refused with why, and another agent's waits for
+  /// the agent it left, which resumes, and so does one of yours that can't
+  /// come back, sent with no id or pulled back by Up, unless that agent had
+  /// ended; a member's coordinator is told why.
   Future<void> _handoverFailedNow(int chatId, m.HandoverFailed failed) async {
+    // Its line, as its next agent's terminal opened, is kept first.
+    await _backing[chatId];
     final handovers = _handovers[chatId];
-    final index =
-        handovers?.lastIndexWhere(
-          (each) => each.inAt == null && each.failure == null,
-        ) ??
-        -1;
     final chat = _chats[chatId];
     if (chat == null) return;
+    // The move that made the row its next agent's, whether that one's
+    // terminal opened or not: the machine's word says who has the chat.
+    final index = chat.agentKind != failed.to
+        ? -1
+        : handovers?.lastIndexWhere(
+                (each) => each.failure == null && each.to == failed.to,
+              ) ??
+              -1;
     final why =
         'it couldn\'t move to ${programNameOf(failed.to)}: ${failed.why}';
     if (handovers != null && index >= 0) {
@@ -10932,6 +11236,7 @@ final class AgentService {
       final member = chat.coordinatorChatId != null;
       final kept = record.copyWith(
         failure: failed.why,
+        inAt: null,
         toldAt: member ? null : _now().toUtc(),
       );
       // Each column its move wrote over, as the agent it left had it.
@@ -10980,7 +11285,7 @@ final class AgentService {
             await ChatHandover.db.updateRow(
               db,
               kept,
-              columns: (t) => [t.failure, t.toldAt],
+              columns: (t) => [t.failure, t.inAt, t.toldAt],
               transaction: transaction,
             );
           }),
@@ -10990,11 +11295,16 @@ final class AgentService {
       }
       handovers[index] = kept;
       _chats[chatId] = back;
+      if (record.inAt != null) {
+        tellLineGone(chatId, _handoverLine(record).id);
+      }
       if (back.coordinatorChatId case final coordinator? when member) {
         _handoverOwed.add(coordinator);
       }
       _announce(back);
     }
+    _dropEndedOf(chatId);
+    await _removeEnded(failed.terminal);
     _log('chat $chatId: $why');
     for (final message in _waitingHeld(chatId).toList()) {
       if (message.caller == null &&
@@ -11003,6 +11313,8 @@ final class AgentService {
         await _unhold(message, refused: why);
       }
     }
+    // Its first agent had ended: what's left goes in nowhere.
+    if (_moves.recordOf(chatId)?.stand is m.Ended) await _endedNow(chatId);
     _heldWent(chatId, again: true);
     // A no that came late: what waited wakes the agent it left where it
     // would have with none picked (the coordinator's ruling, point 5).
@@ -11016,6 +11328,10 @@ final class AgentService {
       if (!_handedBack.isClosed) _handedBack.add(chatId);
     }
   }
+
+  /// Each chat's row on its way back to the agent a failed move left
+  /// ([_handoverFailedNow]), which its next launch waits for.
+  final _puttingBack = <int, Future<void>>{};
 
   /// [handover]'s line (S650): "Switched from Claude to `Codex` · sol,
   /// high", in its own chat alone.
@@ -11054,28 +11370,45 @@ final class AgentService {
   /// The watch's lines coordinator [chatId] is owed of its members' moves
   /// to another agent (S650; S650's item 7, and the coordinator's answer
   /// on item 8), oldest first: `reviewer moved to Codex · sol, high`, or
-  /// `reviewer couldn't move to Codex: <why>; it's on Claude again`.
+  /// `reviewer couldn't move to Codex: <why>; it's on Claude again`, or
+  /// `…; it's still on Claude` for one refused before that one stopped. One
+  /// move, one line, and true (S738): that it moved waits for its next
+  /// agent's first message, and a move another took over before then says
+  /// nothing.
   List<({int id, DateTime at, String line})> handoverOwedTo(int chatId) => [
     for (final MapEntry(key: moved, value: handovers) in _handovers.entries)
       if (_chats[moved] case final member?
           when member.coordinatorChatId == chatId)
-        for (final each in handovers)
+        for (final (index, each) in handovers.indexed)
           if (each.toldAt == null &&
-              (each.inAt != null || each.failure != null))
+              (each.failure != null ||
+                  (each.inAt != null &&
+                      (index == handovers.length - 1
+                          ? _hasMoved(moved, each.to)
+                          : each.notedAt != null))))
             (
               id: each.id!,
               at: each.inAt ?? each.at,
               line: switch (each.failure) {
                 final why? =>
                   '${member.memberName} couldn\'t move to '
-                      '${programNameOf(each.to)}: $why; it\'s on '
-                      '${programNameOf(each.from)} again',
+                      '${programNameOf(each.to)}: $why; it\'s '
+                      '${each.refused ? 'still ' : ''}on '
+                      '${programOf(each.from)?.name ?? each.from.name}'
+                      '${each.refused ? '' : ' again'}',
                 null =>
                   '${member.memberName} moved to ${programNameOf(each.to)}'
                       '${each.model.isEmpty ? '' : ' · ${runsOnWords(each.model, each.effort)}'}',
               },
             ),
   ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// Whether chat [chatId] is [to]'s, as its machine has it, that agent's
+  /// first message in (S738).
+  bool _hasMoved(int chatId, AgentKind to) {
+    final record = _moves.recordOf(chatId);
+    return record != null && record.kind == to && record.stillMoving == null;
+  }
 
   /// Keeps that the watch's lines of the moves [ids] went into their
   /// coordinators' agents (S650).
@@ -12350,9 +12683,6 @@ final class AgentService {
     if (!_subscriptionPicks.isClosed) _subscriptionPicks.add(chatId);
   }
 
-  /// When a week back at [at] resets, as a refusal says it: its UTC time.
-  static String _weekBackOf(DateTime at) => at.toUtc().toIso8601String();
-
   /// Pins chat [chatId] to the subscription its process runs on, or, with
   /// [pinned] false, unpins it (S221; subscriptions.md, Pin a
   /// subscription): the pin holds it there through every limit, each
@@ -13484,6 +13814,13 @@ final class AgentService {
   /// is its record's move. Its terminal is labelled with its attempt.
   Future<void> _runLaunch(int chatId, m.Launch launch) async {
     final attempt = launch.attempt;
+    // The agent a failed move left resumes as its row has it, put back
+    // first (S738): its wake is asked with that.
+    try {
+      await _puttingBack[chatId];
+    } on Object {
+      // Logged where it ran ([_runLogged]).
+    }
     // On the choices its session ran with, as a read under way keeps them
     // (S216): a pause of a terminal hc lost reads them as it begins.
     await _choiceReads.idleOf(chatId);
@@ -14519,9 +14856,64 @@ final class AgentService {
   /// on what no Allow? answers ([blockedOnItsOwn]), and what it's blocked
   /// on, hc's block's kind, so a block that turns from its own question to
   /// its sign-in is told, which its chat's list reads as its login's stop
-  /// (S384). Only a change is told, but each idle or done hc reports, a
-  /// ready of its own (A5).
-  final _words = <String, (AgentState, bool, bool, bool, String?)>{};
+  /// (S384), and what it waits on you to allow ([_waitsFor]). Only a change
+  /// is told, but each idle or done hc reports, a ready of its own (A5).
+  final _words =
+      <String, (AgentState, bool, bool, bool, String?, m.WaitedFor?)>{};
+
+  /// What [terminal]'s agent waits on you to allow (S744): its oldest
+  /// pending approval's, [asked], or, once your answer to that one is told,
+  /// the one its record last had, while hc keeps that answer: denied as you
+  /// denied it, and none as you allowed it. Else a permission it's blocked on
+  /// with no card, by its words where they name it. Null for none.
+  m.WaitedFor? _waitsFor(HcTerminal terminal, List<ApprovalRequest> asked) {
+    final labels = terminal.labels;
+    if (!terminal.live) return null;
+    if (asked.firstOrNull case final it?) {
+      final id = it.askId ?? it.id;
+      final waited = m.WaitedFor(
+        id,
+        tool: it.tool == '?' ? '' : it.tool,
+        summary: summaryLine(it.summary, whatLength),
+        description: summaryLine(
+          askDescription(labels['$askPrefix$id']) ?? '',
+          whatLength,
+        ),
+      );
+      return switch ((dialogOf(id), answerIn(labels, id))) {
+        (_, 'deny') => waited.asDenied,
+        // Its key goes in right after the answer's label.
+        (_?, 'allow') => null,
+        _ => waited,
+      };
+    }
+    final chatId = chatIdOf(terminal);
+    final before = chatId == null
+        ? null
+        : _moves.recordOf(chatId)?.terminalAt(terminal.address)?.waitsFor;
+    if (before != null &&
+        (labels['$ackPrefix${before.id}'] ??
+                (dialogOf(before.id) == null
+                    ? null
+                    : answerIn(labels, before.id))) ==
+            'deny') {
+      return before.asDenied;
+    }
+    final answered =
+        labels.containsKey('$dialogPrefix${terminal.turn}') ||
+        labels.entries.any(
+          (it) => it.key.startsWith(ackPrefix) && it.value != 'expired',
+        );
+    if (_blockOf(terminal) != 'permission' || answered) return null;
+    final named = programLabelled(
+      labels,
+    )?.dialogAskIn(terminal.status?.msg ?? '');
+    return m.WaitedFor(
+      dialogId(terminal.address, terminal.turn),
+      tool: named?.tool ?? '',
+      summary: summaryLine(named?.summary ?? '', whatLength),
+    );
+  }
 
   /// What hc says [terminal] is blocked on, its block's kind, as `auth`;
   /// null while it isn't blocked.
@@ -14658,6 +15050,7 @@ final class AgentService {
       shellsRunning(terminal.status?.msg),
       blockedOnItsOwn(terminal),
       _blockOf(terminal),
+      _waitsFor(terminal, view.pendingApprovals),
     );
     if (_words[address] == word && !(status && turnEnded(word.$1))) return;
     _words[address] = word;
@@ -14670,6 +15063,7 @@ final class AgentService {
         shells: word.$3,
         ownBlock: word.$4,
         since: statusSince(terminal),
+        waitsFor: word.$6,
       ),
     );
   }
@@ -14695,6 +15089,7 @@ final class AgentService {
           ? AgentState.fromJson(terminal.word?.state ?? 'unknown')
           : AgentState.unknown,
       asks: view?.pendingApprovals.isNotEmpty ?? false,
+      waitsFor: _waitsFor(terminal, view?.pendingApprovals ?? const []),
       shells: terminal.live && shellsRunning(terminal.status?.msg),
       named: terminal.labels['ruddr.session'] != null,
     );
@@ -14805,6 +15200,7 @@ final class AgentService {
           final live? => _blockOf(live),
           null => null,
         },
+        terminal.waitsFor,
       );
     }
     // What it holds that its record counts in no open batch, as a server

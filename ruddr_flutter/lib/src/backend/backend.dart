@@ -676,6 +676,15 @@ abstract interface class Backend {
   /// in its chat's state.
   Future<List<Note>> notes(ProjectId project);
 
+  /// [words] as GitHub gets them in a post for [project] (L645): each file
+  /// picked in them with `#`, which its whole path writes out, as code by
+  /// its path from its project's top, another project's after that
+  /// project's name, and one in no project by its own name alone; each chat
+  /// mentioned in them by its name alone, with no @ and no number; anything
+  /// else as it is. Every post names them so itself: this says what it will
+  /// say.
+  Future<String> gitHubWords(ProjectId project, String words);
+
   /// Post as an issue (flags.md; github.md, *What Post sends*): a new issue
   /// of [title] and [body] in [note]'s project's repository on GitHub, as
   /// you. The note goes, a flag from its chat's state too. Returns the
@@ -2158,6 +2167,14 @@ abstract interface class Backend {
   /// Pairs this app with [code], the one its server pushed to the phone
   /// (S269). A code the server refuses is [Refused].
   Future<void> pairWith(String code);
+
+  /// Pairs this desktop's app in the place of the one that holds its
+  /// computer's pairing ([AppPairing.heldHere]; A537), as your click on Pair
+  /// this app asks: that one's pairing ends, and your phones stay paired.
+  /// Done once [pairing] says that it's paired, an answer lost on its way
+  /// asked for again by itself, or that another still holds it. What the
+  /// server refuses is [Refused].
+  Future<void> pairThisApp();
 
   /// Pairs the phone with the PC [qr] names, on the Wi-Fi (phone.md, *On
   /// your own Wi-Fi*; A309): with its code, at the first of its ways in

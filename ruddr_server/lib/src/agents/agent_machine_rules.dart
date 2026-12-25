@@ -18,6 +18,7 @@ abstract final class _Rules {
       _up(s);
       _interruptions(s);
       _launches(s);
+      _firstMessage(s);
       _moves(s);
       _asks(s);
       _compactions(s);
@@ -624,16 +625,28 @@ abstract final class _Rules {
   /// Ended back there, your move's process that ended to Ended
   /// (`pause_row_stop_test.dart:138`), and everything else to Paused, its
   /// line saying why (Q2, S147 r3), a start that waited for Resume all and
-  /// that hc refused among it (S696).
+  /// that hc refused among it (S696). Whatever moves it before its next
+  /// agent has its first message fails its move to that agent (S738).
   static void moveFailed(_Step s, MoveRec move, {required bool refused}) {
     s.moveRec(move.copyWith(phase: MovePhase.failed));
     s.moveFailed = true;
-    if (move.kind == MoveKind.handover) {
-      _handoverFailed(s, move);
+    if (s.record.stillMoving case final handover?) {
+      _handoverFailed(s, handover);
       return;
     }
     s.giveBack(move);
-    if (move.kind == MoveKind.tryAgain) return;
+    if (move.kind == MoveKind.tryAgain) {
+      // One tried from its pause that named no session: with none to go on
+      // from, it's ended.
+      if (s.record.donePause != null &&
+          !s.record.hasSession &&
+          !s.record.yetToBegin) {
+        s
+          ..closeInterruption()
+          ..dropPauses();
+      }
+      return;
+    }
     s.closeInterruption();
     final yetToStart = refused && move.from is Paused && s.record.yetToBegin;
     if (move.from is Ended ||
@@ -661,51 +674,165 @@ abstract final class _Rules {
     }
   }
 
-  /// A handover's next agent didn't come in (S650; the coordinator's
-  /// answer on item 8): the chat is the agent's it left again, and the
-  /// pick goes. One it stopped resumes at once, on its session, once its
-  /// pause is stored; one that was paused or ended stays so, for what
+  /// A move to another agent is over once that one has its first message
+  /// (S738; other-agents.md, *A move that fails*): typed, or typed another
+  /// way, as by hand in its terminal. Its process ending before then, as at
+  /// a sign-in no one did, fails the move, its agent in or not, and so does
+  /// one that ends as that message is typed, hc's answer never in. A pause's
+  /// end of it, or a restart it resumes after, brings that agent back, and
+  /// the message still waits for it; but a pause that found no session of it
+  /// to come back on fails the move too, and holds the agent it left.
+  static void _firstMessage(_Step s) {
+    final record = s.record;
+    final move = record.stillMoving;
+    final t = record.latestTerminal;
+    if (move == null || t == null || t.id <= (move.leftOn ?? 0)) return;
+    final went =
+        record.asks.any(
+          (it) =>
+              it.isTurn &&
+              it.terminal == t.address &&
+              it.phase != AskPhase.asked &&
+              it.phase != AskPhase.refused &&
+              it.phase != AskPhase.lost,
+        ) ||
+        record.turns.any(
+          (it) =>
+              it.typed &&
+              it.terminal == t.address &&
+              it.phase != TurnPhase.lost,
+        );
+    if (went) {
+      s.moveRec(move.copyWith(awaitsFirst: false));
+      return;
+    }
+    final comesBack =
+        record.openMove != null ||
+        record.openPause != null ||
+        record.donePause != null ||
+        (t.phase == TerminalPhase.lost && t.session && t.firstStatus);
+    if (t.live || comesBack) return;
+    s.moveFailed = true;
+    _handoverFailed(
+      s,
+      move,
+      // The pause it ended under, whether that one stopped it or its process
+      // ended first; else Stop, yours.
+      stopped: switch (record.pauses.lastOrNull) {
+        final PauseRec it
+            when it.id > t.id &&
+                it.goal != PauseGoal.resume &&
+                (it.phase == PausePhase.ended || it.took == t.id) =>
+          it.thenAll ? PauseCause.pauseAll : it.cause,
+        _ => t.endAsked ? PauseCause.you : null,
+      },
+    );
+  }
+
+  /// A handover's next agent didn't come in, or ended before its first
+  /// message went in (S650; the coordinator's answer on item 8; S738): the
+  /// chat is the agent's it left again, as that one's record was, its
+  /// terminal's work and its interruption with it, and the pick goes, with
+  /// what was picked for the next agent since. One it stopped resumes at
+  /// once, on its session, or anew where it had begun nothing, once its
+  /// pause is stored. One that was paused or ended stays so, for what
   /// waited to wake where it would with none picked (the coordinator's
-  /// ruling, point 5); your message goes back to its box, and another
-  /// agent's waits for the agent it left ([HandoverFailed]). One whose next agent's terminal came up and
-  /// went before it joined has no session its record knows, as a fresh
-  /// start's in its place has none: it ends, as that one does, its row on
-  /// the agent it left, whose session a message wakes (S650 round 2).
-  static void _handoverFailed(_Step s, MoveRec move) {
+  /// ruling, point 5), and one whose next agent was [stopped], by Stop or a
+  /// pause, is paused for the same, as Pause all's, waking for nothing that
+  /// waited. One an interruption held, as a usage limit,
+  /// is paused with it, as after a restart (S233): its try at the reset
+  /// resumes it, unless it named no session to go on from: that one ended.
+  /// Your message goes back to its box, and another agent's
+  /// waits for the agent it left ([HandoverFailed]).
+  static void _handoverFailed(_Step s, MoveRec move, {PauseCause? stopped}) {
     // What stopped its next agent goes with it, as with any move that fails
     // (S685): the agent it left had its own closed as the move opened.
     s.closeInterruption();
     final left = move.left ?? s.record.kind;
+    final leftOn = move.leftOn ?? 0;
+    final gone = {
+      for (final it in s.record.terminals)
+        if (it.id > leftOn) it.address,
+    };
+    s.moveRec(move.copyWith(phase: MovePhase.failed, awaitsFirst: false));
     s.record = s.record.copyWith(
       kind: left,
-      choices: s.record.choices.copyWith(next: null, handover: false),
+      terminals: [
+        for (final it in s.record.terminals)
+          if (it.id <= leftOn) it,
+      ],
+      turns: [
+        for (final it in s.record.turns)
+          if (!gone.contains(it.terminal)) it,
+      ],
+      asks: [
+        for (final it in s.record.asks)
+          if (!gone.contains(it.terminal)) it,
+      ],
+      choices: s.record.choices.copyWith(
+        pick: null,
+        pickWaitsOn: null,
+        pickCompacted: false,
+        role: null,
+        relaunch: null,
+        relaunchWhy: null,
+        fresh: false,
+        next: null,
+        handover: false,
+      ),
     );
+    final from = move.from;
     s.effect(
       HandoverFailed(
         move.attempt,
         left,
         move.next?.kind ?? left,
         s.move.cause.why,
-        asleep: move.from is Paused || move.from is Ended,
+        terminal: gone.lastOrNull,
+        asleep:
+            stopped == null &&
+            (from is Paused || from is Ended || move.heldBy != null),
       ),
     );
-    if (move.from is Ended) return;
-    if (move.from is Paused) {
-      if (!s.record.hasSession && !move.anew) s.dropPauses();
+    // One that had ended, or that named no session to go on from, is ended,
+    // whatever paused its next agent since.
+    if (from is Ended || (!s.record.hasSession && !s.record.yetToBegin)) {
+      s.dropPauses();
       return;
     }
-    // Under Pause all's hold it stays down, for its Resume all (S696).
-    if (s.record.hasSession && s.record.openPause == null) {
+    if (s.record.openPause == null && s.record.donePause == null) {
       s.pause(
         PauseRec(
           s.id(),
           attempt: s.record.attempt,
-          cause: PauseCause.server,
+          cause: switch (from) {
+            _ when stopped != null => stopped,
+            Paused(:final cause) => cause,
+            _ => PauseCause.server,
+          },
           goal: PauseGoal.paused,
           phase: PausePhase.done,
         ),
       );
-      s.effect(const Wake(ResumeCause.handback));
+      if (from is! Paused && stopped == null && move.heldBy == null) {
+        s.effect(const Wake(ResumeCause.handback));
+      }
+    }
+    // Put back anew, as its terminal's end, which came before, isn't its
+    // ([_terminalClosed]). A pause of yours, or an archive, takes it, as it
+    // takes any.
+    if (move.heldBy case final held?
+        when !s.record.archived &&
+            (s.record.heldByAll ||
+                s.record.donePause?.cause == PauseCause.server)) {
+      s.interruption(
+        InterruptionRec(
+          s.id(),
+          interruption: held.interruption,
+          phase: held.phase,
+          ended: held.ended,
+        ),
+      );
     }
   }
 
@@ -1391,15 +1518,27 @@ abstract final class _Rules {
           t.copyWith(inTurn: true, tasks: {...t.tasks, ...pause.cutCalls}),
         );
       }
+      if (s.record.latestTerminal case final t? when _tookWait(t, pause)) {
+        s.terminal(t.copyWith(inTurn: true));
+      }
       _Commands.resumeAfterPause(s, Paused(pause.cause));
       return;
     }
-    final t = s.record.latestTerminal;
-    if (t == null || t.waitedOnYou) return;
+    var t = s.record.latestTerminal;
+    if (t == null) return;
+    // Its turn waited on you, as on your Allow?: it goes on from there as
+    // it's back, and asks again (S744).
+    if (_tookWait(t, pause)) s.terminal(t = t.copyWith(inTurn: true));
     if (t.tasks.isNotEmpty || t.phase == TerminalPhase.lost || pause.cuts) {
       s.terminal(t.copyWith(lossUnread: true));
     }
   }
+
+  /// Whether [pause] took [t]'s turn as it waited on you (S744): its mark
+  /// cut it, or a restart lost it meanwhile.
+  static bool _tookWait(TerminalRec t, PauseRec pause) =>
+      (t.waitedOnYou || t.waitsFor != null) &&
+      (pause.cuts || t.phase == TerminalPhase.lost);
 
   /// What its closed terminal ended of its agent's work goes with its
   /// archive (S683, as S233 has a restart's): Reopen brings it back at rest,
@@ -1412,6 +1551,8 @@ abstract final class _Rules {
         tasks: const {},
         inTurn: false,
         lossUnread: false,
+        waitsFor: null,
+        denied: const [],
         owesLine: null,
       ),
     );
@@ -1464,7 +1605,12 @@ abstract final class _Rules {
       return;
     }
     if (t.phase != TerminalPhase.lost || !record.hasSession || !t.firstStatus) {
-      s.closeInterruption();
+      // One put back since on the agent a failed move left, paused, isn't
+      // this end's ([_handoverFailed]).
+      final putBack =
+          record.donePause != null &&
+          (record.openInterruption?.id ?? 0) > (t.closedSeq ?? 0);
+      if (!putBack) s.closeInterruption();
       return;
     }
     // Lost after its first report, as after WSL restarts: it pauses on its

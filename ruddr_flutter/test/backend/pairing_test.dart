@@ -249,6 +249,348 @@ void main() {
     },
   );
 
+  group(
+    'Given the desktop app that asked for the free open claim, its answer lost on the way (A537),',
+    () {
+      late MemoryTokens keep;
+
+      setUp(() async {
+        keep = MemoryTokens();
+        api.claimAnswers.add(TimeoutException('no answer in 20 s'));
+        await startOnWindows(keep);
+        await serverSays(wire.PairingStand.open);
+      });
+
+      group(
+        'when its server says the pairing is held, and answers the claim with "token-1",',
+        () {
+          late String? kept;
+
+          setUp(() async {
+            api.claimAnswers.add('token-1');
+            await serverSays(wire.PairingStand.held);
+            kept = await keep.read();
+          });
+
+          test('then it asked again with the secret it asked with first.', () {
+            final [first, again] = api.claimedSecrets;
+
+            expect([first, again], [isNotNull, first]);
+          });
+
+          test('then its calls carry "token-1", which it keeps.', () {
+            expect((api.pairedToken, kept), ('token-1', 'token-1'));
+          });
+        },
+      );
+
+      group(
+        'when its server says the pairing is held, and refuses the claim, another app having it,',
+        () {
+          setUp(() async {
+            api.claimAnswers.add(
+              wire.AgentException(
+                kind: wire.AgentErrorKind.unauthorized,
+                message: 'another app holds this server\'s first pairing',
+              ),
+            );
+            await serverSays(wire.PairingStand.held);
+            await serverSays(wire.PairingStand.held);
+          });
+
+          test('then it stands held.', () {
+            expect(backend.pairing.value, AppPairing.held);
+          });
+
+          test('then it asks for it no more.', () {
+            expect(api.claimedSecrets, hasLength(2));
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the desktop app started with a keychain that refuses whatever it is asked, as one that is locked (A537),',
+    () {
+      late SlowKeychain keep;
+
+      setUp(() async {
+        keep = SlowKeychain()..refuses = true;
+        await startOnWindows(keep);
+      });
+
+      group(
+        'when the server offers the open claim and gives it "token-1",',
+        () {
+          setUp(() async {
+            api.claimAnswers.add('token-1');
+            await serverSays(wire.PairingStand.open);
+            await serverSays(wire.PairingStand.paired);
+          });
+
+          test('then its calls carry "token-1".', () {
+            expect(api.pairedToken, 'token-1');
+          });
+
+          test('then it stands paired.', () {
+            expect(backend.pairing.value, AppPairing.paired);
+          });
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the desktop app started with a keychain that never answers (A537), '
+    'when the server offers the open claim and gives it "token-1", '
+    'then its calls carry "token-1".',
+    (tester) async {
+      final keep = SlowKeychain()
+        ..holdingReads = true
+        ..holdingWrites = true;
+      unawaited(
+        backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.windows,
+          phone: false,
+        ),
+      );
+      await tester.pump(const Duration(minutes: 1));
+
+      api.claimAnswers.add('token-1');
+      api.pairingWatches.last.states.add(standing(wire.PairingStand.open));
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(api.pairedToken, 'token-1');
+    },
+  );
+
+  testWidgets(
+    'Given the desktop app with the token "old" in a keychain that asks you something first, its pairing gone on without it (A537), '
+    'when you answer it, '
+    'then its calls carry "old", and its watch opens again with it.',
+    (tester) async {
+      final keep = SlowKeychain('old')..holdingReads = true;
+      unawaited(
+        backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.windows,
+          phone: false,
+        ),
+      );
+      await tester.pump(const Duration(minutes: 1));
+
+      keep.heldReads.first.complete();
+      // The watch before it ends on the real event loop.
+      await tester.pump();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+
+      expect(
+        [api.pairedToken, for (final watch in api.pairingWatches) watch.token],
+        ['old', null, 'old'],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the desktop app started with a keychain that keeps nothing and asks you something first, its pairing gone on without it and given "token-1" (A537), '
+    'when you answer it, '
+    'then it keeps "token-1", for the next start.',
+    (tester) async {
+      final keep = SlowKeychain()
+        ..holdingReads = true
+        ..holdingWrites = true;
+      unawaited(
+        backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.macOS,
+          phone: false,
+        ),
+      );
+      await tester.pump(const Duration(minutes: 1));
+      api.claimAnswers.add('token-1');
+      api.pairingWatches.last.states.add(standing(wire.PairingStand.open));
+      await tester.pump();
+
+      keep
+        ..holdingReads = false
+        ..heldReads.first.complete()
+        ..heldWrites.first.complete();
+      await tester.pump();
+      final kept = await keep.read();
+
+      expect(kept, 'token-1');
+    },
+  );
+
+  group(
+    'Given the desktop app with no token kept, on the computer of its server, whose pairing another app holds (A537),',
+    () {
+      setUp(() async {
+        await startOnWindows(MemoryTokens());
+        api.pairingWatches.last.states.add(
+          wire.PairingState(stand: wire.PairingStand.held, pairsHere: true),
+        );
+        await pumpEventQueue();
+      });
+
+      test(
+        'when nothing is pressed, then it stands held there, and claims nothing.',
+        () {
+          expect(
+            [backend.pairing.value, api.claimedSecrets],
+            [AppPairing.heldHere, isEmpty],
+          );
+        },
+      );
+
+      group('when it is paired in its place, the server giving "token-1",', () {
+        late Future<void> pressed;
+        var ended = false;
+
+        setUp(() async {
+          ended = false;
+          api.claimAnswers.add('token-1');
+          pressed = backend.pairThisApp();
+          unawaited(pressed.then((_) => ended = true));
+          await pumpEventQueue();
+        });
+
+        test('then it asked to be, on Windows.', () {
+          expect(
+            [
+              for (final call in api.calls)
+                if ('${call.first}'.startsWith('claimPairing')) call,
+            ],
+            [
+              ['claimPairingInstead', wire.DevicePlatform.windows],
+            ],
+          );
+        });
+
+        test('then its calls carry "token-1".', () {
+          expect(api.pairedToken, 'token-1');
+        });
+
+        test('then its watch opens again, with "token-1".', () {
+          expect(api.pairingWatches.map((watch) => watch.token), [
+            null,
+            'token-1',
+          ]);
+        });
+
+        test('then its press goes on until the watch says it is paired.', () {
+          expect(ended, isFalse);
+        });
+      });
+
+      test(
+        'when it is paired in its place, and its watch says so, then its press has ended with it paired.',
+        () async {
+          api.claimAnswers.add('token-1');
+          final pressed = backend.pairThisApp();
+          await pumpEventQueue();
+          await serverSays(wire.PairingStand.paired);
+          await pressed.timeout(const Duration(minutes: 1));
+
+          expect(backend.pairing.value, AppPairing.paired);
+        },
+      );
+
+      test(
+        'when it is paired in its place, and the server refuses its watch, then its press has ended.',
+        () async {
+          api.claimAnswers.add('token-1');
+          final pressed = backend.pairThisApp();
+          await pumpEventQueue();
+          api.pairingWatches.last.states.addError(
+            wire.AgentException(
+              kind: wire.AgentErrorKind.invalid,
+              message: 'no such watch',
+            ),
+          );
+
+          await expectLater(
+            pressed.timeout(const Duration(minutes: 1)),
+            completes,
+          );
+        },
+      );
+
+      test(
+        'when it is paired in its place, the answer lost on its way, and another app is found to hold the pairing still, then its press ends with it held.',
+        () async {
+          api.claimAnswers
+            ..add(TimeoutException('no answer in 20 s'))
+            ..add(
+              wire.AgentException(
+                kind: wire.AgentErrorKind.unauthorized,
+                message: 'another app holds this server\'s first pairing',
+              ),
+            );
+          final pressed = backend.pairThisApp();
+          await pumpEventQueue();
+          await serverSays(wire.PairingStand.held);
+          await serverSays(wire.PairingStand.held);
+          await pressed.timeout(const Duration(minutes: 1));
+
+          expect(backend.pairing.value, AppPairing.held);
+        },
+      );
+
+      test(
+        'when it is to be paired in its place, and the server refuses it, then it is refused in the server\'s words.',
+        () async {
+          api.claimAnswers.add(
+            wire.AgentException(
+              kind: wire.AgentErrorKind.unauthorized,
+              message: 'an app is paired on its server\'s own computer alone',
+            ),
+          );
+
+          final failure = await backend.pairThisApp().then<Object?>(
+            (_) => null,
+            onError: (Object error) => error,
+          );
+
+          expect(
+            failure,
+            isA<Refused>().having(
+              (refused) => refused.reason,
+              'reason',
+              'an app is paired on its server\'s own computer alone',
+            ),
+          );
+        },
+      );
+
+      group(
+        'when it is paired in its place, the answer lost on its way, and its server says the pairing is held and answers a claim with "token-1",',
+        () {
+          setUp(() async {
+            api.claimAnswers.add(TimeoutException('no answer in 20 s'));
+            unawaited(backend.pairThisApp());
+            await pumpEventQueue();
+            api.claimAnswers.add('token-1');
+            await serverSays(wire.PairingStand.held);
+          });
+
+          test('then its claim carried the secret it was paired with.', () {
+            final [first, again] = api.claimedSecrets;
+
+            expect([first, again], [isNotNull, first]);
+          });
+
+          test('then its calls carry "token-1".', () {
+            expect(api.pairedToken, 'token-1');
+          });
+        },
+      );
+    },
+  );
+
   test(
     'Given the phone, its push target "fcm-1", when it starts, then its watch names its push target.',
     () async {
@@ -258,108 +600,128 @@ void main() {
     },
   );
 
-  group(
-    'Given the phone started, its push target "fcm-1", with no token kept,',
-    () {
-      late MemoryTokens keep;
+  group('Given the phone started, its push target "fcm-1", with no token kept,', () {
+    late MemoryTokens keep;
+
+    setUp(() async {
+      keep = MemoryTokens();
+      await startOnPhone(keep, target: 'fcm-1');
+    });
+
+    group('when its server says the open claim is free,', () {
+      setUp(() async {
+        await serverSays(wire.PairingStand.open);
+      });
+
+      test('then it waits for its code.', () {
+        expect(backend.pairing.value, AppPairing.waiting);
+      });
+
+      test('then it never takes the open claim.', () {
+        expect([
+          for (final call in api.calls) call.first,
+        ], isNot(contains('claimPairing')));
+      });
+    });
+
+    group('when it pairs with the code "C1" its server pushed it,', () {
+      late String? kept;
+      late bool untold;
+      late String? ownId;
 
       setUp(() async {
-        keep = MemoryTokens();
-        await startOnPhone(keep, target: 'fcm-1');
+        api.claimAnswers.add('token-1');
+        await backend.pairWith('C1');
+        await pumpEventQueue();
+        kept = await keep.read();
+        untold = await backend.pairedUntold();
+        ownId = keep.key?.endpointId;
       });
 
-      group('when its server says the open claim is free,', () {
-        setUp(() async {
-          await serverSays(wire.PairingStand.open);
-        });
+      test(
+        'then it claims on Android with "C1" and its key\'s EndpointId.',
+        () {
+          expect(ownId, isNotNull);
+          expect(api.calls.last, [
+            'claimPairing',
+            wire.DevicePlatform.android,
+            'C1',
+            ownId,
+          ]);
+        },
+      );
 
-        test('then it waits for its code.', () {
-          expect(backend.pairing.value, AppPairing.waiting);
-        });
-
-        test('then it never takes the open claim.', () {
-          expect([
-            for (final call in api.calls) call.first,
-          ], isNot(contains('claimPairing')));
-        });
+      test('then it keeps the token, and its calls carry it.', () {
+        expect((kept, api.pairedToken), ('token-1', 'token-1'));
       });
 
-      group('when it pairs with the code "C1" its server pushed it,', () {
-        late String? kept;
-        late bool untold;
-        late String? ownId;
+      test('then it has its pairing to tell you of.', () {
+        expect(untold, isTrue);
+      });
+    });
 
+    group(
+      'when it pairs with the code "C1", its answer lost on the way, and its server answers it again with "token-1" (A537),',
+      () {
         setUp(() async {
-          api.claimAnswers.add('token-1');
+          api.claimAnswers
+            ..add(TimeoutException('no answer in 20 s'))
+            ..add('token-1');
           await backend.pairWith('C1');
           await pumpEventQueue();
-          kept = await keep.read();
-          untold = await backend.pairedUntold();
-          ownId = keep.key?.endpointId;
         });
 
-        test(
-          'then it claims on Android with "C1" and its key\'s EndpointId.',
-          () {
-            expect(ownId, isNotNull);
-            expect(api.calls.last, [
-              'claimPairing',
-              wire.DevicePlatform.android,
-              'C1',
-              ownId,
-            ]);
-          },
+        test('then both claims carried one secret.', () {
+          final [first, again] = api.claimedSecrets;
+
+          expect([first, again], [isNotNull, first]);
+        });
+
+        test('then its calls carry "token-1".', () {
+          expect(api.pairedToken, 'token-1');
+        });
+      },
+    );
+
+    test(
+      'when its server refuses the code "C1", then it is refused in the server\'s words.',
+      () async {
+        api.claimAnswers.add(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.unauthorized,
+            message: 'that code pairs nothing',
+          ),
         );
 
-        test('then it keeps the token, and its calls carry it.', () {
-          expect((kept, api.pairedToken), ('token-1', 'token-1'));
-        });
+        final failure = await backend
+            .pairWith('C1')
+            .then<Object?>((_) => null, onError: (Object error) => error);
 
-        test('then it has its pairing to tell you of.', () {
-          expect(untold, isTrue);
-        });
-      });
+        expect(
+          failure,
+          isA<Refused>().having(
+            (r) => r.reason,
+            'reason',
+            'that code pairs nothing',
+          ),
+        );
+      },
+    );
 
-      test(
-        'when its server refuses the code "C1", then it is refused in the server\'s words.',
-        () async {
-          api.claimAnswers.add(
-            wire.AgentException(
-              kind: wire.AgentErrorKind.unauthorized,
-              message: 'that code pairs nothing',
-            ),
-          );
+    test(
+      'when its pushed code pairs it behind the app, keeping "token-1", and its server says its target is held, then it takes up "token-1" and watches again.',
+      () async {
+        await keep.write('token-1');
 
-          final failure = await backend
-              .pairWith('C1')
-              .then<Object?>((_) => null, onError: (Object error) => error);
+        await serverSays(wire.PairingStand.held);
 
-          expect(
-            failure,
-            isA<Refused>().having(
-              (r) => r.reason,
-              'reason',
-              'that code pairs nothing',
-            ),
-          );
-        },
-      );
-
-      test(
-        'when its pushed code pairs it behind the app, keeping "token-1", and its server says its target is held, then it takes up "token-1" and watches again.',
-        () async {
-          await keep.write('token-1');
-
-          await serverSays(wire.PairingStand.held);
-
-          expect(
-            (await keep.read(), api.pairedToken, api.pairingWatches.length),
-            ('token-1', 'token-1', 2),
-          );
-        },
-      );
-    },
-  );
+        expect(
+          (await keep.read(), api.pairedToken, api.pairingWatches.length),
+          ('token-1', 'token-1', 2),
+        );
+      },
+    );
+  });
 
   group(
     'Given the phone started, its push target "fcm-1", its keychain empty, and its server saying its target is held,',

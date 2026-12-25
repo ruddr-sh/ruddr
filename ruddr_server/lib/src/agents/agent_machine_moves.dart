@@ -178,10 +178,14 @@ final class Reported extends TerminalMove {
     this.shells = false,
     this.ownBlock = false,
     this.since,
+    this.waitsFor,
   });
 
   final AgentState status;
   final bool asks;
+
+  /// What it waits on you to allow (S744; [TerminalRec.waitsFor]).
+  final WaitedFor? waitsFor;
   final bool shells;
 
   /// When its status began, as hc's word dates it (its `status_ms`): what
@@ -1402,6 +1406,7 @@ final class HcTerminal {
     this.killed = false,
     this.ownBlock = false,
     this.since,
+    this.waitsFor,
   });
 
   final String address;
@@ -1432,6 +1437,9 @@ final class HcTerminal {
   final DateTime createdAt;
   final AgentState status;
   final bool asks;
+
+  /// What it waits on you to allow ([Reported.waitsFor]).
+  final WaitedFor? waitsFor;
 
   /// Whether hc says its turn's background shells still run ([Reported]).
   final bool shells;
@@ -2273,6 +2281,7 @@ final class HandoverFailed extends AgentEffect {
     this.left,
     this.to,
     this.why, {
+    this.terminal,
     this.asleep = false,
   });
 
@@ -2283,9 +2292,14 @@ final class HandoverFailed extends AgentEffect {
   final AgentKind to;
   final String why;
 
-  /// Whether the agent it left was paused or ended as it moved, and stays
-  /// so: what waited for the move wakes it where it would with none
-  /// picked. One the move stopped resumes by itself ([Wake]).
+  /// The terminal that one had come up in and ended (S738), its chat's no
+  /// longer; null for one that never came up.
+  final String? terminal;
+
+  /// Whether the agent it left was paused, ended or interrupted as it
+  /// moved, and stays so: what waited for the move wakes it where it would
+  /// with none picked. One the move stopped resumes by itself ([Wake]), and
+  /// one whose next agent a pause has ended since stays paused for it.
   final bool asleep;
 
   @override
@@ -2295,14 +2309,16 @@ final class HandoverFailed extends AgentEffect {
       other.left == left &&
       other.to == to &&
       other.why == why &&
+      other.terminal == terminal &&
       other.asleep == asleep;
 
   @override
-  int get hashCode => Object.hash(attempt, left, to, why, asleep);
+  int get hashCode => Object.hash(attempt, left, to, why, terminal, asleep);
 
   @override
   String toString() =>
       'HandoverFailed($attempt, ${left.name}, ${to.name}, $why'
+      '${terminal == null ? '' : ', on $terminal'}'
       '${asleep ? ', asleep' : ''})';
 }
 

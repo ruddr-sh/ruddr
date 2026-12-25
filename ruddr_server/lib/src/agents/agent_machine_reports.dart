@@ -239,6 +239,7 @@ abstract final class _Reports {
         :final shells,
         :final ownBlock,
         :final since,
+        :final waitsFor,
       ) =>
         _reported(
           record,
@@ -248,6 +249,7 @@ abstract final class _Reports {
           shells: shells,
           ownBlock: ownBlock,
           since: since,
+          waitsFor: waitsFor,
         ),
       Typed(ask: null, :final at) => _Own(
         const [],
@@ -420,6 +422,7 @@ abstract final class _Reports {
     bool shells = false,
     bool ownBlock = false,
     DateTime? since,
+    WaitedFor? waitsFor,
   }) {
     final belongs =
         record.liveTurns.any((it) => it.typed) ||
@@ -439,7 +442,12 @@ abstract final class _Reports {
       [t, ...stuck, ...over],
       (o) => [
         _Handle.reported(
-          readTo == null ? t : t.copyWith(readTo: null),
+          _Handle.waits(
+            readTo == null ? t : t.copyWith(readTo: null),
+            waitsFor,
+            status,
+            o.now,
+          ),
           status,
           asks: asks,
           shells: shells,
@@ -1111,8 +1119,9 @@ abstract final class _Reports {
   /// for that turn's end, or had one a pause's mark cut (S685, S699;
   /// [PauseRec.cuts]), or cut short before it by what its pause took
   /// ([PauseRec.tookTry]), or owed such a line still, both told in one. One
-  /// that waited on you, as on your Allow?, comes back as it did, with
-  /// nothing told.
+  /// a pause took as it waited on you is told that too, and what it waited
+  /// for, but one you denied (S744); one a restart alone did comes back as
+  /// it did, with nothing told.
   static EndedWork? _owesLine(AgentRecord record, LaunchRec launch) {
     final before = record.latestTerminal;
     if (before == null || launch.kind != LaunchKind.resume || !launch.session) {
@@ -1125,7 +1134,7 @@ abstract final class _Reports {
         (pause.tookTry ||
             (before.inTurn &&
                 (before.phase == TerminalPhase.lost || pause.cuts)));
-    if ((before.waitedOnYou && !(pause?.tookTry ?? false)) ||
+    if ((before.waitedOnYou && pause == null) ||
         (before.tasks.isEmpty && !turn)) {
       return kept;
     }
@@ -1134,6 +1143,10 @@ abstract final class _Reports {
       turn: turn || (kept?.turn ?? false),
       crons: before.crons.isNotEmpty,
       paused: pause != null && before.phase == TerminalPhase.ended,
+      waited: switch (before.waitsFor) {
+        final it? when turn && !it.denied => it,
+        _ => turn ? null : kept?.waited,
+      },
       at: before.closedAt ?? record.pausedAt,
     );
   }
@@ -1404,6 +1417,33 @@ final class _Opens {
 /// opens goes through [_Opens]. None is given the record.
 abstract final class _Handle {
   // A terminal's.
+
+  /// [t] with what it waits on you to allow, [waited], as hc's word at [now]
+  /// has it, since it was first told of it, and what you denied it (S744),
+  /// until it rests, its [status] idle or done: its turn is over there.
+  static TerminalRec waits(
+    TerminalRec t,
+    WaitedFor? waited,
+    AgentState status,
+    DateTime now,
+  ) {
+    final waits = waited?.since(
+      t.waitsFor?.id == waited.id ? t.waitsFor?.at ?? now : now,
+    );
+    final rests = status == AgentState.idle || status == AgentState.done;
+    return t.copyWith(
+      waitsFor: waits,
+      denied: rests
+          ? const []
+          : [
+              ...t.denied,
+              if (waits != null &&
+                  waits.denied &&
+                  !t.denied.any((it) => it.id == waits.id))
+                waits,
+            ],
+    );
+  }
 
   /// hc's word on [t]: its status counted in order, its ready count, its
   /// error dated while it lasts. hc going to work begins a turn, unless its

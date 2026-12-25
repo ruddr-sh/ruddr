@@ -528,6 +528,11 @@ abstract base class AgentProgram {
   /// Antigravity's.
   bool get dialogTakesWords => false;
 
+  /// What kind of call an Allow?'s card names as [tool] (S744), by the names
+  /// its hook and its own dialog give: what a pause's line says of one it
+  /// took waiting for it (waitedWords).
+  ToolKind askedKind(String tool) => ToolKind.other;
+
   /// What its own dialog asks, for its card, as [words], those it reports
   /// to hc while it's blocked on it, name it: the tool, and what it asks
   /// to run or change; null for words that name no tool, whose card shows

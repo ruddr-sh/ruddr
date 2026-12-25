@@ -25,6 +25,12 @@ fields:
   ### or, while it's here now, as it opened. Null for one paired before this
   ### that hasn't been here since.
   lastHereAt: DateTime?
+  ### The SHA-256 of the secret its claim named (A537), in hex, never the
+  ### secret, while no call came with its token yet: the claim asked again
+  ### with that secret, its answer lost on the way, is given a token of its
+  ### own again. Null from the first call that carries its token on, and for
+  ### a claim that named none.
+  claimHash: String?
 indexes:
   paired_device_token_idx:
     fields: tokenHash

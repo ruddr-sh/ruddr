@@ -33,31 +33,7 @@ void main() {
           roles: await teamRoles(),
           models: await listing(handoverModels),
         );
-        final first = switch (kind) {
-          AgentKind.claude => await claudeIn(
-            world,
-            session: session,
-            state: 'idle',
-          ),
-          AgentKind.codex => await codexIn(
-            world,
-            session: session,
-            state: 'idle',
-          ),
-          AgentKind.grok => await grokIn(
-            world,
-            session: session,
-            model: 'grok-4.7',
-            state: 'idle',
-          ),
-          _ => await antigravityIn(
-            world,
-            session: session,
-            model: 'gemini-4-flash',
-            effort: 'high',
-            state: 'idle',
-          ),
-        };
+        final first = await idleIn(world, kind, session: session);
         final file = transcriptOf(world, first);
         await world.agents.pickAgent(first.chatId, NextAgent(agentKind: next));
         return (world, first, file);
