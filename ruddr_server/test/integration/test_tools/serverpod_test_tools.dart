@@ -106,6 +106,8 @@ import 'package:ruddr_server/src/generated/files/files_tree_event.dart'
     as _i8oll2mf;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
     as _ibbbyx05;
+import 'package:ruddr_server/src/generated/files/named_file.dart' as _if52gtsk;
+import 'package:ruddr_server/src/generated/files/named_text.dart' as _i48h6zuz;
 import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
 import 'package:ruddr_server/src/generated/future_calls_generated_models/routine_calls_time_came_model.dart'
     as _i1l742z0;
@@ -4789,6 +4791,41 @@ class _FilesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_ii08vbso.ReviewPlace>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_if52gtsk.NamedFile>> named(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    List<_i48h6zuz.NamedText> texts,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'named',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'named',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'texts': texts,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_if52gtsk.NamedFile>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

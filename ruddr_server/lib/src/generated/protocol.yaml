@@ -127,6 +127,7 @@ files:
   - definition:
   - usages:
   - implementations:
+  - named:
   - findByName:
   - findWords:
   - findByNameInReview:

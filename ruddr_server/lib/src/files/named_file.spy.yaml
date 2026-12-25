@@ -1,0 +1,16 @@
+### Words of a text that name a file, as they were read (S741;
+### files.named). Words that name none are in no answer.
+class: NamedFile
+fields:
+  ### Which of the texts asked of, by its place among them, from 0.
+  text: int
+  ### The words, as they were asked.
+  words: String
+  ### The file they name: one; or, of a name several files have, none of
+  ### which the chat's calls had touched by then, up to five of those, the
+  ### shortest path first.
+  files: List<NamedPlace>
+  ### The line they give after the path, from 1, as `:42` or `#L42`, and
+  ### the last of a range, as `:42-50`; null for none.
+  firstLine: int?
+  lastLine: int?
