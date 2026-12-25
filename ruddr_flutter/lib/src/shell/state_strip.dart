@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_model.dart' show ChatModelHeld, ChatModelWhole;
 import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -33,14 +35,62 @@ final stateViewProvider = Provider.autoDispose.family<StateView?, ChatId>(
 );
 
 /// [ChatId]'s state's block [String] whole, its lines and its thread, which
-/// its model leaves out (S154): read as its history opens, and again as the
-/// model's block changes.
+/// its model leaves out (S154): read as its history opens, and again each
+/// time the server tells of it, whatever its model's block then says, as a
+/// question on it or an answer changes nothing the model holds (A502); and
+/// as its chat comes again after a drop, for one that came meanwhile, since
+/// the server then says that the state stands as held (S643).
 final stateBlockProvider = FutureProvider.autoDispose
     .family<StateBlock, (ChatId, String)>((ref, of) {
       final (chat, id) = of;
-      ref.watch(stateViewProvider(chat).select((state) => state?.blockOf(id)));
+      ref.watch(
+        chatModelsProvider.select(
+          (models) => _Told(models[chat]?.state?.blockOf(id)),
+        ),
+      );
+      final comes = ref
+          .read(chatModelsProvider.notifier)
+          .changesOf(chat)
+          .where(
+            (change) => change is ChatModelWhole || change is ChatModelHeld,
+          )
+          .listen((_) => ref.invalidateSelf());
+      ref.onDispose(comes.cancel);
       return ref.read(backendProvider).stateBlock(chat, id);
     }, retry: (_, _) => null);
+
+/// A block as the server last told of it: the same only while it's that
+/// one, told once, never another whose words read the same.
+@immutable
+class _Told {
+  const _Told(this.block);
+
+  final StateBlock? block;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Told && identical(other.block, block);
+
+  @override
+  int get hashCode => identityHashCode(block);
+}
+
+/// The entry your question sent with [sendId] on [chat]'s block [block]
+/// made, as the block's thread holds it ([stateBlockProvider]), which takes
+/// the place of your words on their way there (A502): the one carrying
+/// [sendId], or, once the server answered it [made], the one with its id,
+/// as a server from before S497 carries no send's id; null until the
+/// thread holds it.
+ProviderListenable<StateEntry?> stateEntrySent(
+  ChatId chat,
+  String block,
+  String sendId, {
+  StateEntry? made,
+}) => stateBlockProvider((chat, block)).select(
+  (whole) => whole.value?.thread
+      .where((entry) => entry.sendId == sendId || entry.id == made?.id)
+      .firstOrNull,
+);
 
 /// The chat whose state shows open over its thread, if any: one at a time,
 /// closed as its chat's view is left (quiet.md, *The state under the

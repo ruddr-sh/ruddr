@@ -62,10 +62,11 @@ import 'review_pull_test.dart'
 // the app's build or later, which takes it once (S491), and shows once the
 // server takes it, as one note; only the server's refusal says it wasn't
 // sent, its words back in their box, and to an older server, a lost answer
-// as before. So do a question on a state's block, the edit of a note that
-// waits, the edit of a draft for GitHub and Comment in GitHub's thread
-// (A347), each under its id (S497): no thread draws them on their way, so
-// their box stays empty meanwhile, or open and empty for an edit.
+// as before. So does a question on a state's block (A347), under its id
+// (S497), drawn in the block's thread meanwhile (A502). So do the edit of a
+// note that waits, the edit of a draft for GitHub and Comment in GitHub's
+// thread, which no thread draws on their way: their box stays empty
+// meanwhile, or open and empty for an edit.
 
 /// The app's build numbered [app], as its install names it, and
 /// [backend]'s server saying it runs one numbered [server] (S282): to a

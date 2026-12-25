@@ -27,11 +27,11 @@ import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'card_comes.dart';
-import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'chat_models.dart' show partComingProvider;
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
-import '../model/thread.dart' show YourMessage;
+import '../model/thread.dart'
+    show AgentMessage, Bubble, ThreadItem, YourMessage;
 import 'decision_card.dart' show openDecisionFromChat;
 import 'message_text.dart';
 import 'news.dart' show ThreadCover;
@@ -41,11 +41,11 @@ import 'queue_link.dart';
 import 'state_strip.dart';
 import 'state_today.dart';
 import 'team.dart';
-import 'thread_view.dart' show MessageWords;
+import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
-import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
+import 'sent_once.dart' show goingFrom, goingProvider;
 
 /// [child], a chat's thread, with the chat's state over its top while it's
 /// open (quiet.md, *The state under the header*; the quiet page's
@@ -699,7 +699,7 @@ class _Item extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     StateHistory(lines: whole?.lines ?? block.lines, now: now),
-                    if (thread.isNotEmpty) _Thread(chat: chat, thread: thread),
+                    _Thread(chat: chat, block: block.id, thread: thread),
                     if (block.droppedAt == null && block.kind.isWork)
                       _Ask(chat: chat.id, block: block),
                   ],
@@ -1421,107 +1421,103 @@ class _Step extends StatelessWidget {
   }
 }
 
-/// A block's thread (quiet.md, *Questions on a block*; the page's `.bnote`):
-/// your questions on your own ground, and its agent's answers led by its
-/// avatar, under the block's lines, each opening in as it comes.
-class _Thread extends StatelessWidget {
-  const _Thread({required this.chat, required this.thread});
+/// A block's thread (quiet.md, *Questions on a block*), under the block's
+/// lines: your questions and its agent's answers, each drawn as a thread's
+/// message is ([ThreadNote]; A502), with its Copy, then your questions on
+/// their way from the block's box, dimmed until the entry each made takes
+/// its place, whole. What comes opens in at its foot, the first of them
+/// too, and a question the server refuses folds away, its words back in
+/// the box ([_Ask]).
+class _Thread extends HookConsumerWidget {
+  const _Thread({
+    required this.chat,
+    required this.block,
+    required this.thread,
+  });
 
   final Chat chat;
+
+  /// The block, by its id.
+  final String block;
   final List<StateEntry> thread;
 
+  /// The room between two of its messages, as between a page's note's.
+  static const _gap = 8.0;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
-    return Padding(
-      // At the history's words, which it follows.
-      padding: EdgeInsets.fromLTRB(StateHistory.wordsAt, 0, phone ? 12 : 10, 8),
-      child: GlideColumn(
-        gap: 6,
-        children: [
-          for (final entry in thread)
-            _Entry(key: ValueKey(entry.id), chat: chat, entry: entry),
-        ],
-      ),
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelsChange([for (final entry in thread) entry.at], now),
     );
-  }
-}
-
-/// One entry of a block's thread (the page's `.nt`).
-class _Entry extends StatelessWidget {
-  const _Entry({super.key, required this.chat, required this.entry});
-
-  final Chat chat;
-  final StateEntry entry;
-
-  /// The answer's avatar's size, and the room yours leaves for it.
-  static const _face = 18.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final yours = entry.kind == StateEntryKind.question;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        if (yours)
-          const SizedBox(width: _face)
-        else
-          Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: ChatAvatar(
-              chat: chat,
-              size: _face,
-              dot: false,
-              ring: palette.page,
+    final taken = {for (final entry in thread) ?entry.sendId};
+    // Yours by the id they were sent with, the one they were drawn by on
+    // their way, so that each takes its place there (chat.md, *Your message
+    // shows once*).
+    Widget message(Object key, ThreadItem words) => ThreadNote(
+      key: ValueKey(key),
+      chat: chat.id,
+      bubble: Bubble([words]),
+      face: chat,
+      now: now,
+    );
+    final messages = [
+      for (final entry in thread)
+        message(
+          switch (entry.sendId) {
+            final sendId? => ('sent', sendId),
+            null => entry.id,
+          },
+          switch (entry.kind) {
+            StateEntryKind.question => YourMessage(
+              id: entry.id,
+              at: entry.at,
+              text: entry.text,
+              images: entry.images,
             ),
-          ),
-        Flexible(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: yours ? palette.me : palette.surface,
-              borderRadius: BorderRadius.circular(Radii.card),
+            StateEntryKind.answer => AgentMessage(
+              id: entry.id,
+              at: entry.at,
+              text: entry.text,
             ),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                color: yours ? palette.ink : palette.ink2,
-              ),
-              // As wide as its words are, as your messages' are, your
-              // images under your words, as your bubble draws them
-              // (S192; AGENTS.md, Code: one core).
-              child: IntrinsicWidth(
-                child: yours
-                    ? MessageWords(
-                        chat: chat.id,
-                        blocks: [
-                          YourMessage(
-                            id: entry.id,
-                            at: entry.at,
-                            text: entry.text,
-                            images: entry.images,
-                          ),
-                        ],
-                        onPage: false,
-                      )
-                    : MessageText(entry.text),
-              ),
-            ),
-          ),
+          },
         ),
-      ],
+      for (final going in goingFrom(ref, _askBoxOf(chat.id, block)))
+        if (!taken.contains(going.sendId))
+          message(('sent', going.sendId), going.message(going.words)),
+    ];
+    return Fold(
+      // A tap's mark on the phone stands out past its message.
+      cutsOpen: false,
+      child: messages.isEmpty
+          ? null
+          : Padding(
+              // At the history's words, which it follows.
+              padding: EdgeInsets.fromLTRB(
+                StateHistory.wordsAt,
+                0,
+                phone ? 12 : 10,
+                8,
+              ),
+              child: GlideColumn(gap: _gap, children: messages),
+            ),
     );
   }
 }
+
+/// What the box to ask about [chat]'s block [block] is known by: what you
+/// wrote in it is kept by it, and what you sent from it is on its way under
+/// it.
+Object _askBoxOf(ChatId chat, String block) => ('ask', chat, block);
 
 /// The field to ask about an open block (quiet.md, *Questions on a block*):
 /// the one message box (A70), in a thread's look, as the block holds its
 /// thread, naming the block by its title, as its row does. Enter sends your
-/// question on the desktop, and Send's arrow
-/// anywhere: it leaves the box at once, and the block's thread gains it as
-/// the server takes it. One whose answer is lost on the way stays on its
+/// question on the desktop, and Send's arrow anywhere, as every message of
+/// yours goes ([goingProvider]): it leaves the box at once for the block's
+/// thread, on its way there until the server's entry takes its place
+/// ([_Thread]; A502). One whose answer is lost on the way stays on its
 /// way, sent again under its id until the server answers, to a server that
 /// takes each id once (A347); one the server refuses, or whose answer is
 /// lost where it can't go again, comes back to the box, with why under it.
@@ -1539,7 +1535,7 @@ class _Ask extends ConsumerWidget {
       // At the history's words, which it follows.
       padding: EdgeInsets.fromLTRB(StateHistory.wordsAt, 0, phone ? 12 : 10, 8),
       child: MessageBox(
-        draft: ('ask', chat, block.id),
+        draft: _askBoxOf(chat, block.id),
         look: BoxLook.card.at(FontSizes.s),
         send: BoxSend.whileWritten,
         growsUp: false,
@@ -1550,20 +1546,22 @@ class _Ask extends ConsumerWidget {
           // kept (A343).
           final kept = trimmedWithChips(words, const []).text;
           final backend = ref.read(backendProvider);
-          // Its rule read from the providers above, as each answer is
-          // lost: you may have left the block by then.
-          final providers = ProviderScope.containerOf(context, listen: false);
-          await sendUnderId(
-            backend.reach,
-            (sendId) => backend.askState(
-              chat,
-              block.id,
-              kept,
-              images: images,
-              sendId: sendId,
-            ),
-            again: () => providers.read(sendsAgainProvider),
-          );
+          await ref
+              .read(goingProvider.notifier)
+              .send<StateEntry>(
+                _askBoxOf(chat, block.id),
+                (sendId) => backend.askState(
+                  chat,
+                  block.id,
+                  kept,
+                  images: images,
+                  sendId: sendId,
+                ),
+                landed: (sendId, {made}) =>
+                    stateEntrySent(chat, block.id, sendId, made: made),
+                words: kept,
+                images: images,
+              );
         },
       ),
     );

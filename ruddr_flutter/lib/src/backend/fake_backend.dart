@@ -1183,6 +1183,57 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// [change] with each block of a chat's state as the server tells it to
+  /// the chat's model (S154): its newest line alone, but a release's lines,
+  /// with no thread. [stateBlock] alone reads a block whole, so a question
+  /// or its answer comes as the block told again, its words as they were
+  /// (A502).
+  static ChatModelChange _statesHeld(ChatModelChange change) =>
+      switch (change) {
+        ChatModelWhole(:final model, :final asHeld) => ChatModelWhole(
+          model.copyWith(state: _heldOrNone(model.state)),
+          asHeld: asHeld,
+        ),
+        ChatStateChanged(:final chat, :final state) => ChatStateChanged(
+          chat,
+          _stateHeld(state),
+        ),
+        _ => change,
+      };
+
+  static StateView? _heldOrNone(StateView? state) =>
+      state == null ? null : _stateHeld(state);
+
+  static StateView _stateHeld(StateView state) => state.copyWith(
+    blocks: [
+      for (final block in state.blocks)
+        _heldBlocks[block] ??= _blockHeld(block),
+    ],
+  );
+
+  /// Each block told, as a model holds it: the same one told again while
+  /// nothing of the block changed, as the server tells no other then.
+  static final _heldBlocks = Expando<StateBlock>();
+
+  static StateBlock _blockHeld(StateBlock block) {
+    final released =
+        block.kind == StateKind.fact &&
+        (block.title?.startsWith('Released') ?? false);
+    return StateBlock(
+      id: block.id,
+      title: block.title,
+      members: block.members,
+      lines: released ? block.lines : [?block.latest],
+      changedAt: block.changedAt,
+      droppedAt: block.droppedAt,
+      kind: block.kind,
+      upNext: block.upNext,
+      waits: block.waits,
+      version: block.version,
+      news: block.news,
+    );
+  }
+
   /// [model] as a stream that names cards tells it (S527; [FakeCards]):
   /// each of its decisions and pages as its card reads it.
   ChatModel _carded(ChatModel model) => model.copyWith(
@@ -1349,7 +1400,9 @@ class FakeBackend implements Backend {
   /// The parts of [now] beside its turn that stand as [was] had them.
   static Set<ModelPart> _sameParts(ChatModel was, ChatModel now) => {
     if (was.map == now.map) ModelPart.map,
-    if (was.state == now.state) ModelPart.state,
+    // As each is told, its blocks with no thread: a question or an answer
+    // meanwhile leaves the state as held, as the server's mark says (S643).
+    if (_heldOrNone(was.state) == _heldOrNone(now.state)) ModelPart.state,
     if (listEquals(was.threads, now.threads)) ModelPart.threads,
   };
 
@@ -1394,7 +1447,7 @@ class FakeBackend implements Backend {
     // Tells [change], and, once it changes what the window holds of its
     // chat as it was marked, that it's marked no more.
     void tell(ChatModelChange change) {
-      listener.add(change);
+      listener.add(_statesHeld(change));
       if (_unmarkedBy(change) case final chat?
           when marks.remove(chat) != null) {
         listener.add(ChatMarked(chat, null));
@@ -12081,9 +12134,13 @@ class FakeBackend implements Backend {
   /// block written, dropped or gone, a question or an answer on one, or the
   /// mark moved.
   void tellState(ChatId chat, StateView state) {
-    _states[chat] = state;
+    writeState(chat, state);
     _stateChanges.add((chat, state));
   }
+
+  /// Has [chat]'s state be [state] with no watch told, as what's written
+  /// while the connection is dropped, before it comes back ([dropModels]).
+  void writeState(ChatId chat, StateView state) => _states[chat] = state;
 
   /// Each mark the window gave a chat's state, in order: the chat, when the
   /// newest version it showed was written, and whether it came as the
@@ -12204,7 +12261,10 @@ class FakeBackend implements Backend {
   }) async {
     await questionsAfter;
     if (questionFailures[chat] case final failure?) throw failure;
-    return _once(sendId, () => _takeQuestion(chat, block, text, images));
+    return _once(
+      sendId,
+      () => _takeQuestion(chat, block, text, images, sendId: _carried(sendId)),
+    );
   }
 
   /// Takes your question [text] on [chat]'s block [block] ([askState]).
@@ -12212,8 +12272,9 @@ class FakeBackend implements Backend {
     ChatId chat,
     String block,
     String text,
-    List<YourImage> images,
-  ) async {
+    List<YourImage> images, {
+    required String? sendId,
+  }) async {
     if (questionRefusals[chat] case final reason?) throw Refused(reason);
     final state = stateOf(chat);
     final asked = state.blockOf(block);
@@ -12225,6 +12286,7 @@ class FakeBackend implements Backend {
       text: trimmedWithChips(text, const []).text,
       images: _keepImages(chat, images),
       at: _clock.now(),
+      sendId: sendId,
     );
     questions.add((chat, block, entry));
     tellState(

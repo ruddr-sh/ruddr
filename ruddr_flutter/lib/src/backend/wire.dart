@@ -2250,6 +2250,7 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
     text: entry.text,
     images: List.unmodifiable(entry.images ?? const <String>[]),
     at: entry.at,
+    sendId: entry.sendId,
   );
 }
 
@@ -2353,6 +2354,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   wslHolds: machine.wslHolds,
   diskTotal: machine.diskTotal,
   diskFree: machine.diskFree,
+  diskName: machine.diskName,
   wslDiskHolds: machine.wslDiskHolds,
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])

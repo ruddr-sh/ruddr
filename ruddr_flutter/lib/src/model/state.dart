@@ -681,6 +681,7 @@ class StateEntry {
     required this.text,
     this.images = const [],
     required this.at,
+    this.sendId,
   });
 
   /// Its id in its block's thread, `q1`, `q2`…, questions and answers
@@ -703,6 +704,11 @@ class StateEntry {
   /// When the server took it.
   final DateTime at;
 
+  /// The id your question was sent with (S497), which takes the place of
+  /// your words on their way as it comes; null for an answer, and from a
+  /// server that keeps none.
+  final String? sendId;
+
   @override
   bool operator ==(Object other) =>
       other is StateEntry &&
@@ -711,9 +717,10 @@ class StateEntry {
       other.question == question &&
       other.text == text &&
       listEquals(other.images, images) &&
-      other.at == at;
+      other.at == at &&
+      other.sendId == sendId;
 
   @override
   int get hashCode =>
-      Object.hash(id, kind, question, text, Object.hashAll(images), at);
+      Object.hash(id, kind, question, text, Object.hashAll(images), at, sendId);
 }
