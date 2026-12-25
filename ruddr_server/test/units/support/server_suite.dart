@@ -48,6 +48,9 @@ tags:
   }
   writeExecutable('$checkout/bin/dart', r'''#!/usr/bin/env bash
 set -euo pipefail
+# Tests started with no switch (S754; tool/ci/server.sh) fail.
+[[ $1 != test ]] || { echo "dart test, with no switch" >&2; exit 2; }
+[[ $1 != --max-polymorphic-checks=1 ]] || shift
 case $1 in
   pub) exit 0 ;;
   run)

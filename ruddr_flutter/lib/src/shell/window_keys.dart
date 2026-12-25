@@ -9,6 +9,7 @@ import '../model/page.dart' show AgentPage, PageId;
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/primary_key.dart';
+import '../widgets/sign_key.dart';
 import '../widgets/tip.dart' show keyName;
 import '../backend/backend.dart' show chatsProvider;
 import 'chat_doors.dart';
@@ -114,7 +115,7 @@ abstract final class Keys {
 
   /// Every key of the review's, from its code, as Go to lists them with ?
   /// first (A155): the character, whatever keys type it.
-  static const everyKey = CharacterActivator('?');
+  static const everyKey = TypedKey('?');
 
   /// The code's Wrap, in the review and in Files, from the code, as VS
   /// Code's word wrap is (review-speed/p4 n3).
@@ -123,11 +124,9 @@ abstract final class Keys {
   /// The agent's live terminal, from the chat (A124), as Terminal in its
   /// menu opens it, and back to the chat from it, its keys given back
   /// first while the terminal holds them (L366): Ctrl+` on every desktop,
-  /// ⌘` being macOS's own for the app's next window.
-  static const terminal = SingleActivator(
-    LogicalKeyboardKey.backquote,
-    control: true,
-  );
+  /// ⌘` being macOS's own for the app's next window, and the key left of 1
+  /// on every keyboard (L636).
+  static const terminal = BackquoteKey(control: true);
 
   /// Back through the chats opened in the window, the one you had open
   /// before, and held, each Tab one further back, the order still until Ctrl
@@ -154,15 +153,12 @@ abstract final class Keys {
   /// opened to it with the keys in it (A257; terminal.md, *A chat's own
   /// terminals*), as New terminal in its menu: Ctrl+Shift+` on every
   /// desktop, as VS Code's.
-  static const newTerminal = SingleActivator(
-    LogicalKeyboardKey.backquote,
-    control: true,
-    shift: true,
-  );
+  static const newTerminal = BackquoteKey(control: true, shift: true);
 
   /// Keys, the sheet of every key here, wherever the focus is in the window
   /// (navigation.md, *Ctrl+/ opens Keys*), on the desktop alone.
-  static SingleActivator get showKeys => primaryKey(LogicalKeyboardKey.slash);
+  static SingleActivator get showKeys =>
+      SlashKey(control: !primaryIsCommand, meta: primaryIsCommand);
 
   /// Every key above, each once, on its line of Keys' sheet: what it does,
   /// in its tip's words, and where it works, in the sheet's order. A key

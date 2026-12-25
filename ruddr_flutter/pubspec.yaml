@@ -175,7 +175,7 @@ flutter:
     - assets/fonts/geist/OFL.txt
     - assets/fonts/geist_mono/OFL.txt
     - assets/fonts/literata/OFL.txt
-    - assets/fonts/juliamono/OFL.txt
+    - assets/fonts/ruddr_signs/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
     - assets/fonts/seti/ThirdPartyNotices.txt
     - assets/marks/serverpod/
@@ -222,9 +222,9 @@ flutter:
     - family: JetBrains Mono
       fonts:
         - asset: assets/fonts/jetbrains_mono/JetBrainsMono-Regular.ttf
-    - family: JuliaMono
+    - family: Ruddr Signs
       fonts:
-        - asset: assets/fonts/juliamono/JuliaMono-Regular.ttf
+        - asset: assets/fonts/ruddr_signs/RuddrSigns-Regular.ttf
     - family: Seti
       fonts:
         - asset: assets/fonts/seti/seti.ttf

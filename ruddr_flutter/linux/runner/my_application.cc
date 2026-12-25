@@ -71,7 +71,10 @@ static void my_application_activate(GApplication* application) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
     gtk_header_bar_set_title(header_bar, "Ruddr");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
+    // With none of GTK's own buttons, as the app hides this bar and draws its
+    // own (window_bar.dart): GTK would load a picture for each as it measures
+    // the bar, and end the app where the system can't load one (L632).
+    gtk_header_bar_set_show_close_button(header_bar, FALSE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
     gtk_window_set_title(window, "Ruddr");

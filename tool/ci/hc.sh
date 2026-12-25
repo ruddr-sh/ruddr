@@ -45,6 +45,8 @@ fi
 # Not -P hc: test_core 0.6.21 drops -t and -x once a preset is chosen, so it
 # would run these files' other tests too. And with --run-skipped, one that
 # would skip for want of an hc fails.
-dart test -j "${RUDDR_TEST_JOBS:-$(nproc)}" --run-skipped -t hc -x suite \
+# Told as server.sh tells its own, whose words say why (S754).
+dart --max-polymorphic-checks=1 test -j "${RUDDR_TEST_JOBS:-$(nproc)}" \
+  --run-skipped -t hc -x suite \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \
   "${report[@]}" "${files[@]}"
