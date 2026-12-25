@@ -24,6 +24,7 @@ import 'phone_decision.dart';
 import 'rail_state.dart';
 import 'review_left.dart' show ReviewSpot;
 import 'review_state.dart';
+import 'trail.dart';
 import 'view_keeper.dart';
 import 'whats_new.dart';
 import 'window_frame.dart';
@@ -208,6 +209,7 @@ List<String> reopenArgs({
   Map<PageId, ReviewPlace> places = const {},
   Map<PageId, ReviewSpot> spots = const {},
   Map<ChatId, String> terminals = const {},
+  Map<OpenDecision, Opened> trail = const {},
 }) => [
   if (chat != null) ...[
     '--chat=${chat.value}',
@@ -222,11 +224,13 @@ List<String> reopenArgs({
   ],
   ..._panelArgs(
     panel,
+    holder: chat,
     places: places,
     spots: spots,
     doors: doors,
     doorSpots: doorSpots,
     terminals: terminals,
+    trail: trail,
   ),
   if (project != null) ...[
     '--project=${project.value}',
@@ -246,12 +250,14 @@ List<String> reopenArgs({
     if (of is! ChatId || of != chat)
       ..._panelArgs(
         panel,
+        holder: of,
         of: of,
         places: places,
         spots: spots,
         doors: doors,
         doorSpots: doorSpots,
         terminals: terminals,
+        trail: trail,
       ),
 ];
 
@@ -350,21 +356,32 @@ Object? _ownerNamed(String key) {
   };
 }
 
-/// [panel]'s flags, as Reopen hands it over, each named for [of], what it
-/// belongs to, when it is another's than the open chat's, where you stand
-/// in the review it holds as [places] and [spots] have it, where its Code
-/// door's Files stand as [doors] and [doorSpots] have it (A278), and the tab its terminals show as
-/// [terminals] has it: none for one that holds nothing.
+/// [panel]'s flags, as Reopen hands it over, each named for [of], its
+/// [holder], when it is another's than the open chat's, where the decision
+/// it holds was opened from as [trail] has it, where you stand in the review
+/// it holds as [places] and [spots] have it, where its Code door's Files
+/// stand as [doors] and [doorSpots] have it (A278), and the tab its terminals
+/// show as [terminals] has it: none for one that holds nothing.
 List<String> _panelArgs(
   SidePanel panel, {
+  required Object? holder,
   Object? of,
   required Map<PageId, ReviewPlace> places,
   required Map<PageId, ReviewSpot> spots,
   required Map<ChatId, FilesPlace> doors,
   required Map<ChatId, FilesSpot> doorSpots,
   required Map<ChatId, String> terminals,
+  required Map<OpenDecision, Opened> trail,
 }) {
   if (!panel.open) return const [];
+  // The list Decisions shows, or the one its decision was picked from.
+  final decisionsOf = switch (panel.decision) {
+    null => panel.decisionsOf,
+    final id => switch (trail[(holder: holder, id: id)]?.from) {
+      DecisionsPlace(:final chat) => chat,
+      _ => null,
+    },
+  };
   final at = of == null ? '' : '@${_ownerKey(of)}';
   String flag(String name, [Object? value]) =>
       value == null ? '--$name$at' : '--$name$at=$value';
@@ -396,7 +413,7 @@ List<String> _panelArgs(
       ],
     ],
     if (panel.pagesOf case final chat?) flag('pages-of', chat.value),
-    if (panel.decisionsOf case final chat?) flag('decisions-of', chat.value),
+    if (decisionsOf case final chat?) flag('decisions-of', chat.value),
     if (panel.threadsOf case final chat?) ...[
       flag('threads-of', chat.value),
       if (panel.threadShows case ThreadFocus(:final thread, :final panel)) ...[
@@ -508,9 +525,10 @@ ReviewShows? _shownIn(String? named) {
 /// and the project's view's; and where you stand in each review they hold,
 /// by its page (A251), and where its code stands (L630); the tab each chat's terminals they hold show, by its
 /// chat (A257); where each Files that shows stands, Code's by its project
-/// and a Code door's by its chat (A278), and the file open there (L630); and
-/// the decision on its own
-/// screen, with what shows of its history over it (A255). What [args] don't
+/// and a Code door's by its chat (A278), and the file open there (L630); the
+/// decision on its own screen, with what shows of its history over it
+/// (A255); and where each decision they hold was opened from (A520). What
+/// [args] don't
 /// name, or name as this build can't read, it opens without.
 ({
   ChatId? chat,
@@ -525,6 +543,7 @@ ReviewShows? _shownIn(String? named) {
   Map<PageId, ReviewSpot> spots,
   FilesSpots fileSpots,
   Map<ChatId, String> terminals,
+  Map<OpenDecision, Opened> trail,
 })
 startViewOf(List<String> args) {
   final named = <String, String>{};
@@ -630,6 +649,14 @@ startViewOf(List<String> args) {
         ) when address.isNotEmpty)
           chat: address,
     },
+    trail: {
+      for (final (:owner, :flags, :panel) in handed)
+        if ((panel?.decision, int.tryParse(flags['decisions-of'] ?? '')) case (
+          final id?,
+          final chat?,
+        ))
+          (holder: owner, id: id): Opened(DecisionsPlace(ChatId(chat))),
+    },
   );
 }
 
@@ -722,7 +749,9 @@ SidePanel? _panelOf(
             listOpen: named.containsKey('page-list'),
           )
         : null,
-    decisionsOf: decisionsOf == null ? null : ChatId(decisionsOf),
+    decisionsOf: decision != null || decisionsOf == null
+        ? null
+        : ChatId(decisionsOf),
     threadsOf: threadsOf == null ? null : ChatId(threadsOf),
     threadShows: threadsOf != null && thread != null
         ? ThreadFocus(
