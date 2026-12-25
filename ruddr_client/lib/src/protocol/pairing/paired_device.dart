@@ -29,6 +29,7 @@ abstract class PairedDevice
     this.endpointId,
     this.model,
     this.lastHereAt,
+    this.claimHash,
   });
 
   factory PairedDevice({
@@ -40,6 +41,7 @@ abstract class PairedDevice
     String? endpointId,
     String? model,
     DateTime? lastHereAt,
+    String? claimHash,
   }) = _PairedDeviceImpl;
 
   factory PairedDevice.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -60,6 +62,7 @@ abstract class PairedDevice
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['lastHereAt'],
             ),
+      claimHash: jsonSerialization['claimHash'] as String?,
     );
   }
 
@@ -95,6 +98,13 @@ abstract class PairedDevice
   /// that hasn't been here since.
   DateTime? lastHereAt;
 
+  /// The SHA-256 of the secret its claim named (A537), in hex, never the
+  /// secret, while no call came with its token yet: the claim asked again
+  /// with that secret, its answer lost on the way, is given a token of its
+  /// own again. Null from the first call that carries its token on, and for
+  /// a claim that named none.
+  String? claimHash;
+
   /// Returns a shallow copy of this [PairedDevice]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -107,6 +117,7 @@ abstract class PairedDevice
     String? endpointId,
     String? model,
     DateTime? lastHereAt = const _isc.$UndefinedDateTime(),
+    String? claimHash,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -120,6 +131,7 @@ abstract class PairedDevice
       if (endpointId != null) 'endpointId': endpointId,
       if (model != null) 'model': model,
       if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
+      if (claimHash != null) 'claimHash': claimHash,
     };
   }
 
@@ -135,6 +147,7 @@ abstract class PairedDevice
       if (endpointId != null) 'endpointId': endpointId,
       if (model != null) 'model': model,
       if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
+      if (claimHash != null) 'claimHash': claimHash,
     };
   }
 
@@ -156,6 +169,7 @@ class _PairedDeviceImpl extends PairedDevice {
     String? endpointId,
     String? model,
     DateTime? lastHereAt,
+    String? claimHash,
   }) : super._(
          id: id,
          tokenHash: tokenHash,
@@ -165,6 +179,7 @@ class _PairedDeviceImpl extends PairedDevice {
          endpointId: endpointId,
          model: model,
          lastHereAt: lastHereAt,
+         claimHash: claimHash,
        );
 
   /// Returns a shallow copy of this [PairedDevice]
@@ -180,6 +195,7 @@ class _PairedDeviceImpl extends PairedDevice {
     Object? endpointId = _Undefined,
     Object? model = _Undefined,
     DateTime? lastHereAt = const _isc.$UndefinedDateTime(),
+    Object? claimHash = _Undefined,
   }) {
     return PairedDevice(
       id: id is int? ? id : this.id,
@@ -192,6 +208,7 @@ class _PairedDeviceImpl extends PairedDevice {
       lastHereAt: lastHereAt is _isc.UndefinedSentinel
           ? this.lastHereAt
           : lastHereAt,
+      claimHash: claimHash is String? ? claimHash : this.claimHash,
     );
   }
 }

@@ -263,7 +263,12 @@ final class _Gated extends EndpointDispatch {
       // list of your phones and the end of one, your desktop's alone (S574).
       case (
             'pairing',
-            'claim' || 'claimWithKeys' || 'reset' || 'phones' || 'unpair',
+            'claim' ||
+                'claimWithKeys' ||
+                'claimInstead' ||
+                'reset' ||
+                'phones' ||
+                'unpair',
           ) ||
           ('ruddr', 'savings'):
         throw NotAuthorizedException(
