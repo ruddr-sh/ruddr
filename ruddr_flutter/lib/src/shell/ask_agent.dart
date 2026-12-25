@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart'
 import 'package:ruddr_client/message_words.dart' show startedNameOf;
 
 import '../backend/backend.dart';
+import '../model/agents.dart' show agentOn;
 import '../model/chat.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -25,6 +26,7 @@ import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'chat_avatar.dart' show ChatAvatar;
+import 'box_lists.dart';
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart' show draftSyncProvider, newSendId;
@@ -399,6 +401,32 @@ class AskSheet extends HookConsumerWidget {
     final asking = useState(false);
     final focus = useFocusNode();
     final draft = ref.watch(draftOf);
+    final agents = ref.watch(agentsProvider).value;
+    // For the agent that gets the ask: its New chat's while its card is
+    // open, as a new chat's box lists them, else the one chat's it offers;
+    // `$` waits for one of the chats under the box where any can take it.
+    final lists = switch ((newOpen.value, draft)) {
+      (true, final draft?) => BoxLists(
+        agent: switch (agentOn(draft.kind, agents)) {
+          final kind? => NewChatListsFor(
+            kind,
+            draft.folder,
+            role: draft.role,
+            project: draft.project?.id,
+          ),
+          null => null,
+        },
+        files: switch (draft.project?.id) {
+          final project? => (
+            project: project,
+            chat: null,
+            folder: draft.folder,
+          ),
+          null => null,
+        },
+      ),
+      _ => listsForChat(ref, only, project: project, answersBelow: true),
+    };
     final inset = SendNoteSheet.insetIn(context);
     final sheet = Popover.inSheet(context);
     // You write in it as it opens, wherever the keys were, as in the note
@@ -551,6 +579,7 @@ class AskSheet extends HookConsumerWidget {
                 onEnter: newOpen.value && !asking.value ? start : null,
                 ground: palette.page,
                 focus: focus,
+                lists: lists,
                 footAtRest: true,
                 foot: switch (line) {
                   final line? => (_) => Padding(

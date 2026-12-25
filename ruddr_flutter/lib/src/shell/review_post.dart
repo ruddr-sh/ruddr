@@ -16,6 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
+import 'box_lists.dart' show BoxLists;
 import 'composer.dart';
 import 'decision_text.dart';
 import 'info_run.dart' show FileName;
@@ -425,6 +426,9 @@ class PostReviewSheet extends HookConsumerWidget {
               takesImages: false,
               clip: false,
               chips: false,
+              // Its words go to GitHub, where no agent reads a skill, and a
+              // file would go as its whole path on your machine.
+              lists: BoxLists.none,
               send: BoxSend.none,
               enterSends: false,
               ground: palette.page,

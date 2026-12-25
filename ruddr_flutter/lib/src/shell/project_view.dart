@@ -42,6 +42,7 @@ import 'chat_find.dart' show namesOf;
 import 'chat_menu.dart';
 import 'chat_pages.dart';
 import 'collaborators_list.dart' show CollaboratorsButton;
+import 'box_lists.dart' show listsForChat;
 import 'composer.dart';
 import 'composer_images.dart';
 import 'copy_button.dart';
@@ -2428,6 +2429,13 @@ class NoteCard extends HookConsumerWidget {
                             ground: palette.page.withValues(alpha: 0),
                             growsUp: false,
                             focus: textFocus,
+                            // Its project's files, whichever chat is open,
+                            // `$` waiting for the chat you send it to.
+                            lists: listsForChat(
+                              ref,
+                              null,
+                              project: note.project,
+                            ),
                             cursor: open
                                 ? SystemMouseCursors.text
                                 : SystemMouseCursors.click,

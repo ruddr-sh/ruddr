@@ -172,7 +172,8 @@ final mentionTargetsProvider = Provider.family<MentionTargets, ChatId?>((
   );
 });
 
-/// The chat whose agent the words under it are for, whose team a mention
+/// The chat whose agent the words under it are for, whose lists a box there
+/// opens (box_lists.dart's [listsHere]; L640) and whose team a mention
 /// names first, in a box's list and in the words drawn (A85, round 1): a
 /// chat's own view, and its threads, and a decision's or a page's chat,
 /// wherever it shows, beside another chat or over it. What it holds shows
@@ -184,14 +185,20 @@ class MentionsFor extends InheritedTheme {
     super.key,
     required this.chat,
     this.note = false,
+    this.project,
     required super.child,
   });
 
   @override
   Widget wrap(BuildContext context, Widget child) =>
-      MentionsFor(chat: chat, note: note, child: child);
+      MentionsFor(chat: chat, note: note, project: project, child: child);
 
   final ChatId? chat;
+
+  /// The project whose files a box under it lists while no [chat] answers
+  /// it yet, as a review's no chat holds (box_lists.dart's [listsHere]);
+  /// none where a chat always does.
+  final ProjectId? project;
 
   /// Whether the words under it are a page's or a decision's, its notes,
   /// their threads and its answer, rather than [chat]'s own box, so that
@@ -211,9 +218,16 @@ class MentionsFor extends InheritedTheme {
   static bool noteAt(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MentionsFor>()?.note ?? false;
 
+  /// The project of what the words at [context] are on ([project]), the
+  /// nearest [MentionsFor]'s.
+  static ProjectId? projectAt(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MentionsFor>()?.project;
+
   @override
   bool updateShouldNotify(MentionsFor oldWidget) =>
-      oldWidget.chat != chat || oldWidget.note != note;
+      oldWidget.chat != chat ||
+      oldWidget.note != note ||
+      oldWidget.project != project;
 }
 
 /// Where each chip stands in a box's words (A85, A175), as an image's mark

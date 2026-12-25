@@ -1540,7 +1540,6 @@ class _Ask extends ConsumerWidget {
         send: BoxSend.whileWritten,
         growsUp: false,
         hint: 'Ask about ${block.title ?? block.name}…',
-        // A question on a block lists @ alone (A175: no lists here).
         onSend: (words, images, _) async {
           // Trimmed as every message of yours is, a picture's space
           // kept (A343).

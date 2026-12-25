@@ -34,6 +34,7 @@ import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_follow.dart';
+import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
@@ -664,12 +665,18 @@ class IssueGlanceView extends HookConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-          child: IssueBox(
+          // For the chat that works on it, as where it's opened.
+          child: MentionsFor(
+            chat: issue?.chat,
+            note: true,
             project: project,
-            number: number,
-            issue: issue,
-            edits: edits,
-            onFirstNote: onFirstNote,
+            child: IssueBox(
+              project: project,
+              number: number,
+              issue: issue,
+              edits: edits,
+              onFirstNote: onFirstNote,
+            ),
           ),
         ),
       ],

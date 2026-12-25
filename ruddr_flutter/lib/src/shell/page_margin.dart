@@ -1729,8 +1729,6 @@ List<Widget> _usePageEntries(
                         );
                   },
                   shows: (box) => box,
-                  // As its note's box lists, for the page's chat.
-                  lists: listsForChat(ref, row?.chat),
                 ),
                 null => null,
               },
@@ -2042,7 +2040,8 @@ class NewNoteCard extends StatelessWidget {
   /// Who answers it, at its foot; none for a page's, whose chat does.
   final Widget? answers;
 
-  /// Whose files its box lists ([listsForChat]); the [chat]'s for none.
+  /// Whose files its box lists ([listsForChat]), as a file's note's; as its
+  /// place's lists have them for none.
   final FilesFor? files;
 
   /// Whether its place takes images ([MessageBox.takesImages]): an issue's
@@ -2095,8 +2094,7 @@ class NewNoteCard extends StatelessWidget {
   /// note's unless given.
   final Object? draft;
 
-  /// The chat whose lists its box lists, with no [page]: as the page's
-  /// chat's are with one.
+  /// The chat that answers it, with no [page]: the page's with one.
   final ChatId? chat;
 
   /// What its note's words on their way are known by, its own
@@ -2202,7 +2200,16 @@ class NewNoteCard extends StatelessWidget {
                 };
                 if (going != null) return Focus(focusNode: focus, child: going);
                 return MessageBox(
-                  lists: listsForChat(ref, chat, files: files),
+                  // By where it is, but in a file's note, which picks who
+                  // answers it, and lists its own worktree's files.
+                  lists: files == null
+                      ? null
+                      : listsForChat(
+                          ref,
+                          chat,
+                          files: files,
+                          answersBelow: answers != null,
+                        ),
                   draft: draft ?? newNoteDraft(page!),
                   look: foot == null ? BoxLook.card : BoxLook.noteCard,
                   send: foot == null ? BoxSend.whileWritten : BoxSend.none,

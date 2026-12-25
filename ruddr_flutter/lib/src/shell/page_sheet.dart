@@ -1398,8 +1398,6 @@ class _NoteField extends ConsumerWidget {
         _ when open => 'Reply…',
         _ => 'Write here and the note opens again',
       },
-      // For the page's chat's agent (shortcuts.md, *Whose lists*).
-      lists: listsForChat(ref, chat),
       onSend: send,
       preview: composes && previewing ? BoxPreview(box: key) : null,
       foot: !composes

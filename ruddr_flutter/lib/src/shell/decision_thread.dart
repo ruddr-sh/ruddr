@@ -20,7 +20,6 @@ import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
-import 'box_lists.dart' show BoxLists;
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
@@ -188,7 +187,6 @@ class DecisionThread extends HookConsumerWidget {
                     );
               },
               shows: (box) => entryOf(entry, box: box),
-              lists: null,
             ),
             child: drawn,
           ),
@@ -494,7 +492,6 @@ typedef NoteEdit = ({
   )
   keep,
   Widget Function(Widget box) shows,
-  BoxLists? lists,
 });
 
 /// Your words in a thread, a page's note or write or a note on a decision,
@@ -685,7 +682,6 @@ class WaitingToSend extends HookConsumerWidget {
                         NoteEditBox(
                           draft: edit.draft,
                           takesImages: edit.images != null,
-                          lists: edit.lists,
                           onKeep: (words, images, chips) async {
                             await edit.keep(going!, words, images, chips);
                             if (context.mounted) taken.value = true;
@@ -780,7 +776,6 @@ class NoteEditBox extends HookWidget {
     required this.onKeep,
     required this.onLeave,
     this.takesImages = false,
-    this.lists,
   });
 
   final Object draft;
@@ -794,10 +789,6 @@ class NoteEditBox extends HookWidget {
 
   /// Whether it takes images, as the box the words were written in does.
   final bool takesImages;
-
-  /// What its `$`, `/` and `#` list, as the box the words were written in
-  /// does.
-  final BoxLists? lists;
 
   @override
   Widget build(BuildContext context) {
@@ -835,7 +826,6 @@ class NoteEditBox extends HookWidget {
             focus: focus,
             hint: 'Your note',
             notSentLabel: 'Not kept',
-            lists: lists,
             onSend: (words, images, chips) async {
               keeping.value = true;
               final kept = trimmedWithChips(words, chips);

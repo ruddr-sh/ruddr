@@ -1377,8 +1377,11 @@ class MessageBox extends HookConsumerWidget {
   final MouseCursor? cursor;
 
   /// What its `$`, `/` and `#` list, and for whom (A175; shortcuts.md,
-  /// *Whose lists*): none where only @ opens its list, as in a decision's
-  /// box. While its words start with a command the agent's terminal keeps,
+  /// *Whose lists*): by where it is when null ([listsHere]; L640), so that
+  /// a box has them with nothing said. A place says so where another reads
+  /// its words, as a sheet that asks whom to send them to, or
+  /// [BoxLists.none], with why, where no agent does. While its words start
+  /// with a command the agent's terminal keeps,
   /// typed whole, Enter and Send send nothing, Send faded; /model and
   /// /effort open the agent's card instead, and the box empties.
   final BoxLists? lists;
@@ -1416,7 +1419,8 @@ class MessageBox extends HookConsumerWidget {
     // wherever its words go from it: to its place, the agent, the
     // clipboard and Search (A85, A175).
     final mentions = ref.read(mentionMarksProvider);
-    final lists = this.lists;
+    final said = this.lists ?? listsHere(context, ref);
+    final lists = identical(said, BoxLists.none) ? null : said;
     final listsFor = lists?.agent;
     final shortcuts = listsFor == null
         ? null
