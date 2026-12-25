@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-50
+<!-- at 63a727d9 -->
+
+- feat: Back always takes you where you came from, and an answer on to what waits next there. <!-- on phone --> <!-- 20261225074015-A521.md -->
+- fix: Opens a link you tap in a decision over it, in place of under it. <!-- on phone --> <!-- 20261225074015-A521.md -->
+- fix: Goes back from a file of a review to its list, in place of leaving the review. <!-- on phone --> <!-- 20261225074015-A521.md -->
+- fix: After your PC restarts, Pause all's sheet counts every agent it brought back. <!-- 20261225100957-S761.md -->
+
 ## 1.1.0-49
 <!-- at 1d56f916 -->
 
