@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/key_layout.dart';
 import '../widgets/popover.dart';
 import '../widgets/tip.dart' show keyName;
 import '../widgets/wheel_glide.dart';
@@ -53,8 +54,9 @@ class KeysDoor extends HookConsumerWidget {
 /// and its keys, under its place's head, Anywhere and In a chat on the
 /// left, In a page and In a review on the right. Taller than the window
 /// leaves it, it scrolls. It holds [keys], which its door has take the
-/// keys as it opens ([KeysDoor]).
-class KeysSheet extends StatelessWidget {
+/// keys as it opens ([KeysDoor]), and names each by the keyboard you type on
+/// ([KeyLayout.now]).
+class KeysSheet extends HookWidget {
   const KeysSheet({super.key, required this.keys, required this.onClose});
 
   /// Its width on the desktop, its line around it, as Changes'.
@@ -65,6 +67,7 @@ class KeysSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    useValueListenable(KeyLayout.now);
     final lines = Keys.lines;
     Widget column(List<KeysPlace> places) => Expanded(
       child: Column(

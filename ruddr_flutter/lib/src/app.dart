@@ -10,6 +10,7 @@ import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/issue_linked.dart' show issueLinkedProvider;
+import 'shell/key_layout_reader.dart' show KeyLayoutWatch;
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
 import 'shell/sends_go_on.dart';
@@ -209,8 +210,11 @@ class AppRoot extends HookConsumerWidget {
                             ? Shell.zoom
                             : 1,
                         // The window's one tip, over every screen (A336); Escape,
-                        // one step at a time, over every screen (A79).
-                        child: TipLayer(child: EscapeKeys(child: child)),
+                        // one step at a time, over every screen (A79); and the
+                        // keyboard's layout, which names the keys (L637).
+                        child: KeyLayoutWatch(
+                          child: TipLayer(child: EscapeKeys(child: child)),
+                        ),
                       ),
                     ),
                   ),
