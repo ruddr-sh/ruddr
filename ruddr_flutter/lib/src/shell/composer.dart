@@ -921,6 +921,7 @@ typedef BoxSendVia =
 class BoxTools {
   const BoxTools({
     required this.pick,
+    required this.refused,
     required this.insert,
     required this.send,
     required this.written,
@@ -928,6 +929,10 @@ class BoxTools {
 
   /// Picks image files into it, as its own clip does.
   final VoidCallback pick;
+
+  /// Why its last [pick] attached nothing, for its clip to say
+  /// ([AttachButton]).
+  final String? refused;
 
   /// Puts a block in at its caret, on lines of its own, the caret then
   /// `caretAt` into it, else at its end.
@@ -1188,6 +1193,7 @@ class MessageBox extends HookConsumerWidget {
     this.takesImages = true,
     this.clip = true,
     this.pick,
+    this.onRefused,
     this.chips = true,
     this.send = BoxSend.always,
     this.lead,
@@ -1278,6 +1284,10 @@ class MessageBox extends HookConsumerWidget {
   /// its place puts elsewhere ([clip]): each new one opens the picker, the
   /// one it's built with none.
   final Object? pick;
+
+  /// Why its last [pick] attached nothing, for that clip to say
+  /// ([AttachButton]), and null as you write.
+  final ValueChanged<String?>? onRefused;
 
   /// Whether the images waiting show as chips over its words; a note at
   /// rest shows them under them, as a message does (L114).
@@ -1446,10 +1456,19 @@ class MessageBox extends HookConsumerWidget {
       if (had && !held.value) whys.sent(draft);
     }
 
+    // Why the clip's last press attached nothing, by the box it was in,
+    // until you press it again or write.
+    final refused = useState<({Object? box, String why})?>(null);
+    void refuse(String? why) {
+      refused.value = why == null ? null : (box: draft, why: why);
+      onRefused?.call(why);
+    }
+
     // Your edits come here, and only yours: the field's own, and the box's
     // own Cut, Paste, picks and images, which the field doesn't see.
     void edited() {
       clears();
+      refuse(null);
       onEdited?.call();
     }
 
@@ -1774,32 +1793,40 @@ class MessageBox extends HookConsumerWidget {
       return true;
     }
 
-    // Ctrl+V's image is named by the time it came; with none, or one the
-    // clipboard can't give, the field pastes the clipboard's text, with
-    // the images' tokens it copied from here as their markers again.
+    // Ctrl+V's pictures; with none, or one the clipboard can't give, the
+    // field pastes the clipboard's text, with the images' tokens it copied
+    // from here as their markers again.
     Future<bool> pasteImage() async {
       final to = draft;
-      final Uint8List? bytes;
+      final List<YourImage> pasted;
       try {
-        bytes = await ref.read(imageSourcesProvider).pasted();
+        pasted = await ref
+            .read(imageSourcesProvider)
+            .pasted(ref.read(clockProvider).now());
       } catch (error, stack) {
         reportImageError(error, stack, 'while pasting an image');
         return false;
       }
-      if (bytes == null) return pasteTokens();
-      final at = ref.read(clockProvider).now();
-      place(to, [YourImage(name: pastedImageName(at, bytes), bytes: bytes)]);
+      if (pasted.isEmpty) return pasteTokens();
+      place(to, pasted);
       return true;
     }
 
-    // The clip's files, by their own names.
+    // The clip's files, by their own names; what keeps them from coming is
+    // said by the clip.
     Future<void> pickImages() async {
       final to = draft;
       try {
         place(to, await ref.read(imageSourcesProvider).picked());
       } catch (error, stack) {
         reportImageError(error, stack, 'while picking images');
+        if (context.mounted && to == draft) refuse(notAttached(error));
       }
+    }
+
+    void attach() {
+      refuse(null);
+      unawaited(pickImages());
     }
 
     // Its place's clip asks it to pick: each new ask once, never the one it
@@ -2144,11 +2171,8 @@ class MessageBox extends HookConsumerWidget {
     );
     // The clip, which picks image files (the shell page's
     // `.btn.sm.icon.ghost`).
-    final clipButton = IconButtonGhost(
-      glyph: Glyphs.clip,
-      label: 'Attach an image',
-      onPressed: () => unawaited(pickImages()),
-    );
+    final whyRefused = refused.value?.box == draft ? refused.value?.why : null;
+    final clipButton = AttachButton(onPressed: attach, refused: whyRefused);
     final chips = waiting.isEmpty || !this.chips
         ? null
         : ImageChips(images: waiting, onDrop: drop);
@@ -2191,7 +2215,8 @@ class MessageBox extends HookConsumerWidget {
                     child: TextFieldTapRegion(
                       child: foot(
                         BoxTools(
-                          pick: () => unawaited(pickImages()),
+                          pick: attach,
+                          refused: whyRefused,
                           insert: insert,
                           send: (via, {blank = false}) =>
                               // A press, as Send's: on the phone the

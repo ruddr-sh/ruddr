@@ -218,6 +218,14 @@ class FloatBeside extends FloatPlace {
   int get hashCode => gap.hashCode;
 }
 
+/// Where the room for what floats in [context]'s window ends: the
+/// keyboard's top, or the system's bar at the screen's foot
+/// ([FloatBelow.foot]).
+double floatingFootOf(BuildContext context) =>
+    MediaQuery.sizeOf(context).height -
+    MediaQuery.viewInsetsOf(context).bottom -
+    MediaQuery.paddingOf(context).bottom;
+
 /// Stands what floats [gap] under its anchor, its left edge [outdent] left
 /// of the anchor's, or with [toEnd] its right edge [outdent] right of the
 /// anchor's, no taller than the room down to [gap] over [foot] (the
