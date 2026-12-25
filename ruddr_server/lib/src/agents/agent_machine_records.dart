@@ -389,11 +389,12 @@ final class TerminalRec extends AgentRec {
   /// didn't go in is owed by the next resume.
   final bool owesGoal;
 
-  /// Where its launch found the session's transcript ending as it resumed
-  /// it, before its agent wrote a line there (L274; TranscriptService
-  /// .endOf): what a chat runs on is read from there on, its earlier lines
-  /// naming what it ran on before this launch. Null for a launch that
-  /// resumed no session, whose transcript names it from its start.
+  /// Where its launch found its session's transcript ending, before its
+  /// agent wrote a line there (L274; TranscriptService.endOf): what a chat
+  /// runs on is read from there on, its earlier lines naming what it ran on
+  /// before this launch, and a stop before it is an earlier process's (S701;
+  /// ChatList.ofEarlierRun). Null for a launch that began a session of its
+  /// own ([AgentRecord.beganItsSession]), whose transcript is all its own.
   final ({String path, int offset})? resumedAt;
 
   /// A turn's end its transcript, read at a start, marked after an open
