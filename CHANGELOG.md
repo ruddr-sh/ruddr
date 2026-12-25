@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0-48
+<!-- at 9dc83d1d -->
+
+- feat: A click on Pause all asks first, and can compact large contexts before they stop. <!-- 20261224202237-A494.md -->
+- fix: On Linux, Attach an image says what to do when your system doesn't open its file dialog. <!-- on linux --> <!-- 20261225085251-L634.md -->
+- fix: A double click on To the latest no longer stops the agent. <!-- 20261225094453-L639.md -->
+- fix: In a decision's box, # and $ offer their files and skills too. <!-- 20261225095124-L640.md -->
+- fix: On Windows, with screens at different scales, Ruddr's window opens where you left it. <!-- on windows --> <!-- 20261225095209-A548.md -->
+- fix: Find in your chats shows an archived one it found, and finds by a project's name and a chat's number. <!-- on phone --> <!-- 20261225104946-L642.md -->
+
 ## 1.1.0-47
 <!-- at ff861f2c -->
 
