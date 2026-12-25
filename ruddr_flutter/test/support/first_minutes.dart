@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -79,24 +82,68 @@ FakeBackend notAnsweringYet({List<Chat> chats = const []}) =>
 /// The app's look for its server as the window started, which found none.
 final noServerFound = serverFoundAtStartProvider.overrideWithValue(false);
 
+/// What a computer new to Ruddr keeps of the builds that run on it, in
+/// memory, from one start of Ruddr's to the next: whether a server answered
+/// there among it.
+class NewComputer extends BuildsFile {
+  NewComputer() : super(File('builds.json'));
+
+  var kept = const KeptBuilds();
+
+  @override
+  Future<KeptBuilds> read() async => kept;
+
+  @override
+  Future<void> write(KeptBuilds kept) async => this.kept = kept;
+
+  /// What the release 1.0.0 knows as it starts here.
+  Future<KnownChanges> starts() => KnownChanges.load(
+    build: 'b7',
+    asset: () async => jsonEncode([
+      {
+        'file': '1.0.0',
+        'unit': '',
+        'type': 'feat',
+        'text': 'Your agents, in one place.',
+        'commit': null,
+        'at': null,
+        'only': null,
+        'version': '1.0.0',
+        'release': 'line',
+      },
+    ]),
+    kept: this,
+    now: DateTime(2026, 12, 24),
+    platform: defaultTargetPlatform,
+  );
+}
+
 /// Starts the window on [backend] at a desktop drawing's size, or
-/// [window]'s: where no build of Ruddr ran before, unless [later], with any
-/// other [overrides].
+/// [window]'s: where no server of Ruddr's has answered yet, unless [later],
+/// or as [computer] keeps, which this start writes to as well, with any other
+/// [overrides].
 Future<void> startFirst(
   WidgetTester tester,
   FakeBackend backend, {
   bool later = false,
+  NewComputer? computer,
   Size? window,
   List<Override> overrides = const [],
-}) => showDesktop(
-  tester,
-  backend,
-  window: window,
-  overrides: [
-    changesAtStartProvider.overrideWithValue(KnownChanges(firstHere: !later)),
-    ...overrides,
-  ],
-);
+}) async {
+  final known = computer == null
+      ? KnownChanges(awaitsServer: !later)
+      : await computer.starts();
+  await showDesktop(
+    tester,
+    backend,
+    window: window,
+    overrides: [
+      changesAtStartProvider.overrideWithValue(known),
+      if (computer != null) buildsFileProvider.overrideWithValue(computer),
+      ...overrides,
+    ],
+  );
+}
 
 /// The server answers: it lists its chats and reads its machine as
 /// [machine], for the frames after to take both.

@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/startup.dart' show FootLineView;
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show deliver, mouseIn;
 import '../support/captures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
+import '../support/motion.dart' show settle;
 import '../support/phone.dart' show phoneDrawing;
 import '../support/system.dart';
 import '../support/wsl.dart';
+import 'foot_failure_room_test.dart' show reason400;
 
 // Captures of the window's foot on the way back (A179; design page 41, 3),
 // for the coordinator to hold to the page's bars: WSL off, each step, WSL's
@@ -120,6 +123,54 @@ void main() {
 
       await startTheWsl(tester);
       final size = await captureWindow(tester, 'startup-failed.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given WSL off, the server lost, and a start that fails for a reason of 400 characters, in the light theme, '
+    'when Start the WSL is clicked and the window captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showWslOff(tester, FakeWsl()..failure = WslFailed(reason400));
+
+      await startTheWsl(tester);
+      final size = await captureWindow(tester, 'startup-failed-long.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given WSL off, the server lost, and a start that fails for a reason of 400 characters, in the dark theme, '
+    'when Start the WSL is clicked and the window captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showWslOff(tester, FakeWsl()..failure = WslFailed(reason400));
+
+      await startTheWsl(tester);
+      final size = await captureWindow(tester, 'startup-failed-long.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given WSL whose start failed for a reason of 400 characters, in the light theme, '
+    'when the pointer rests on it and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showWslOff(tester, FakeWsl()..failure = WslFailed(reason400));
+      await startTheWsl(tester);
+      final mouse = await mouseIn(tester);
+
+      await mouse.moveTo(tester.getCenter(find.byType(FootLineView)));
+      await settle(tester);
+      final size = await captureWindow(tester, 'startup-failed-long.tip');
 
       expect(size, desktopDrawing);
     },

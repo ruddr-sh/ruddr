@@ -4,6 +4,16 @@ import 'dart:convert';
 import '../serial.dart';
 import 'agent_machine.dart';
 
+/// What the store of a move takes ([AgentMoves.store]): chat [chatId]'s
+/// record as it was last stored, [before], what the machine gave, [moved],
+/// and the [move] itself.
+typedef MoveToStore = ({
+  int chatId,
+  AgentRecord? before,
+  Moved moved,
+  AgentMove move,
+});
+
 /// A move an agent's record took ([AgentMoves.moved]): the record before
 /// it, and what the machine gave.
 typedef AgentMovedEvent = ({
@@ -30,6 +40,7 @@ final class AgentMoves {
     required this._now,
     required this._world,
     required this.store,
+    required this.storeTogether,
     required this.run,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
@@ -50,19 +61,16 @@ final class AgentMoves {
   final AgentWorld Function(int chatId, DateTime now) _world;
   final void Function(String message) _log;
 
-  /// Stores [moved]'s record and its log's rows for chat `chatId`, in one
-  /// transaction, with what its row takes beside its record as it moves
-  /// from `before`, the record as it was last stored. Throws when it
-  /// couldn't and the move is then not taken; returns false when it
-  /// couldn't and the move is taken all the same, in memory alone, as a
-  /// report is: its record unsaved ([_unsaved]).
-  final Future<bool> Function(
-    int chatId,
-    AgentRecord? before,
-    Moved moved, {
-    required AgentMove? move,
-  })
-  store;
+  /// Stores a move's record and its log's rows, in one transaction, with
+  /// what its row takes beside its record as it moves from the record as it
+  /// was last stored. Throws when it couldn't and the move is then not
+  /// taken; returns false when it couldn't and the move is taken all the
+  /// same, in memory alone, as a report is: its record unsaved ([_unsaved]).
+  final Future<bool> Function(MoveToStore move) store;
+
+  /// Stores several chats' moves, each as [store] does, all of them in one
+  /// transaction or none (S713; [askTogether]): returns whether it did.
+  final Future<bool> Function(List<MoveToStore> moves) storeTogether;
 
   /// Runs [effect] for chat `chatId`, once its move is stored: its outcome
   /// comes back through [ask].
@@ -109,39 +117,106 @@ final class AgentMoves {
   Future<Asked> ask(int chatId, AgentMove move) => _inTurn(chatId, () async {
     final before = _records[chatId];
     if (before == null) return const Refused('no record');
-    final now = _clock();
-    final asked = AgentMachine.ask(before, move, _world(chatId, now));
-    switch (asked) {
-      case final Refused refused:
-        if (refused.kind != Refusal.stale || !move.turn) {
-          _log('chat $chatId: ${move.name} refused: $refused');
-        }
-        return refused;
-      case final Moved moved:
-        final owed = _unsaved[chatId];
-        if (owed != null || _stores(before, move, moved)) {
-          final stored = owed == null ? before : owed.stored;
-          final logs = [...?owed?.logs, ...moved.logs];
-          final whole = owed == null
-              ? moved
-              : Moved(
-                  moved.record,
-                  logs: logs,
-                  effects: moved.effects,
-                  stores: true,
-                  reported: moved.reported,
-                );
-          if (await store(chatId, stored, whole, move: move)) {
-            _unsaved.remove(chatId);
-          } else {
-            _unsaved[chatId] = (stored: stored, logs: logs);
-          }
-        }
-        _records[chatId] = moved.record;
-        _told(chatId, move, before, moved);
-        return moved;
+    final asked = _asked(chatId, before, move);
+    if (asked case final Moved moved) {
+      if (_toStore(chatId, before, move, moved) case final it?) {
+        await _stored(it);
+      }
+      _take(chatId, before, move, moved);
     }
+    return asked;
   });
+
+  /// Asks each of [moves], one a chat's, as [ask] does, at once: stored
+  /// together ([storeTogether]; S713), in one transaction that each chat's
+  /// next move waits for as for its own, then each told and its effects run,
+  /// in their order. When they can't be stored together, each is stored by
+  /// itself, so one that can't be holds up no other. What the server's start
+  /// recovers of its agents goes so, and nothing else. Each must be a report
+  /// ([AgentMachine.reports]), which is taken whether or not it's stored.
+  /// Completes once each is stored or refused.
+  Future<void> askTogether(Map<int, AgentMove> moves) async {
+    assert(moves.values.every(AgentMachine.reports), 'none a command');
+    if (moves.isEmpty) return;
+    await _turns.runAll(moves.keys, () async {
+      final taken = [
+        for (final MapEntry(key: chatId, value: move) in moves.entries)
+          if (_records[chatId] case final before?)
+            if (_asked(chatId, before, move) case final Moved moved)
+              (chatId: chatId, before: before, move: move, moved: moved),
+      ];
+      final stores = [
+        for (final (:chatId, :before, :move, :moved) in taken)
+          ?_toStore(chatId, before, move, moved),
+      ];
+      final together = stores.length > 1 && await storeTogether(stores);
+      for (final it in stores) {
+        if (together) {
+          _unsaved.remove(it.chatId);
+        } else {
+          await _stored(it);
+        }
+      }
+      for (final (:chatId, :before, :move, :moved) in taken) {
+        _take(chatId, before, move, moved);
+      }
+    });
+  }
+
+  /// What the machine answers [move] of chat [chatId]'s record, [before], a
+  /// refusal logged, but a stale one of its agent's own turn.
+  Asked _asked(int chatId, AgentRecord before, AgentMove move) {
+    final asked = AgentMachine.ask(before, move, _world(chatId, _clock()));
+    if (asked case final Refused refused
+        when refused.kind != Refusal.stale || !move.turn) {
+      _log('chat $chatId: ${move.name} refused: $refused');
+    }
+    return asked;
+  }
+
+  /// What storing [moved], what the machine gave for [move] of chat
+  /// [chatId]'s record, [before], takes, with what a failed store before it
+  /// owes ([_unsaved]); null for one kept in memory alone ([_stores]).
+  MoveToStore? _toStore(
+    int chatId,
+    AgentRecord before,
+    AgentMove move,
+    Moved moved,
+  ) {
+    final owed = _unsaved[chatId];
+    if (owed == null) {
+      if (!_stores(before, move, moved)) return null;
+      return (chatId: chatId, before: before, moved: moved, move: move);
+    }
+    return (
+      chatId: chatId,
+      before: owed.stored,
+      moved: Moved(
+        moved.record,
+        logs: [...owed.logs, ...moved.logs],
+        effects: moved.effects,
+        stores: true,
+        reported: moved.reported,
+      ),
+      move: move,
+    );
+  }
+
+  /// Stores [it] by itself; one that couldn't be is owed ([_unsaved]).
+  Future<void> _stored(MoveToStore it) async {
+    if (await store(it)) {
+      _unsaved.remove(it.chatId);
+    } else {
+      _unsaved[it.chatId] = (stored: it.before, logs: it.moved.logs);
+    }
+  }
+
+  /// Holds chat [chatId]'s record as [move] of it, [before], left it,
+  /// [moved], tells it, and runs its effects.
+  void _take(int chatId, AgentRecord before, AgentMove move, Moved moved) {
+    _records[chatId] = moved.record;
+    _told(chatId, move, before, moved);
+  }
 
   /// A record's first move, its chat's row inserted with it by [insert],
   /// which returns the chat's id: refused there and then, as while a

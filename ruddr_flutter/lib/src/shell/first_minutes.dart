@@ -235,9 +235,10 @@ final class FirstMinutes {
 ///   whatever its server says: it goes on from Applications.
 /// - **While WSL has yet to go in,** it shows on every start, since nothing
 ///   else can come before it, and one closed there comes back to it (A465).
-/// - **Before the server answers,** it shows only where no build of Ruddr
-///   ran before ([KnownChanges.firstHere]), or goes on from WSL's stop, so a
-///   later start with a slow server never flashes it.
+/// - **Before the server answers,** it shows only where none has answered here
+///   yet ([KnownChanges.awaitsServer]; A523), or goes on from WSL's stop: a
+///   start whose set-up failed comes back to it, and a later one with a slow
+///   server never flashes it.
 /// - **Once it answers,** it shows while the server holds no chat and a
 ///   stop isn't done: hc missing, or no agent signed in. Someone who closed
 ///   Ruddr halfway comes back to the stop they left. A server whose
@@ -349,7 +350,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       _adding = null;
     }
     final shown = _shown(
-      firstHere: known.firstHere,
+      awaitsServer: known.awaitsServer,
       machine: machine,
       chats: chats,
       startup: startup,
@@ -382,7 +383,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   ];
 
   FirstMinutes? _shown({
-    required bool firstHere,
+    required bool awaitsServer,
     required Machine? machine,
     required List<Chat>? chats,
     required Startup startup,
@@ -401,7 +402,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
 
     if (machine == null) {
       final stands = ref.read(startupProvider.notifier).firstMinutes;
-      return firstHere || _showed || stands ? ruddr() : null;
+      return awaitsServer || _showed || stands ? ruddr() : null;
     }
     final signedOut = machine.signedOut;
     if (signedOut == null) return null;
