@@ -33,7 +33,7 @@ import gi
 
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
-from PIL import Image, ImageOps  # noqa: E402
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 # It changes the settings of whoever runs it, so it runs only from where
 # day_look_walk.sh puts it, on a machine made for the look.
@@ -471,6 +471,18 @@ class Shown:
         return found
 
 
+def undimmed(gray):
+    """A light window as it's drawn, though GNOME dims it, more at its edges,
+    as it asks over it; any other as it is."""
+    levels = sorted(gray.resize((40, 40)).tobytes())
+    if levels[800] < 50 or levels[1568] > 160:
+        return gray
+    ground = gray.resize((gray.width // 4, gray.height // 4), Image.BOX)
+    ground = ground.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.GaussianBlur(6))
+    ground = ground.resize(gray.size, Image.BICUBIC)
+    return ImageOps.invert(ImageChops.subtract(ground, gray, 0.35))
+
+
 def lines_of(table, scale, left, top):
     """tesseract's own table, as lines of words where they stand."""
     lines = {}
@@ -521,9 +533,7 @@ class Ruddr:
         if not seen or not all(seen[0].size):
             return []
         picture, by, left, top = seen
-        # GNOME dims it as it asks over it: its own light and dark are told
-        # apart once the most of both stand at their ends again.
-        gray = ImageOps.autocontrast(picture.convert("L"), cutoff=2)
+        gray = undimmed(picture.convert("L"))
         # Dark words on a light ground are what's read best.
         if sorted(gray.resize((40, 40)).tobytes())[800] < 110:
             gray = ImageOps.invert(gray)
