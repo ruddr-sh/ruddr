@@ -53,8 +53,10 @@ abstract interface class Install {
   /// Starts the app installed there to the view [args] name. True once it
   /// starts in a window of its own, for this one to close; false when this
   /// one stays, for Reopen to ask again, as when it's the platform that ends
-  /// the app to put the new one in, and it didn't.
-  Future<bool> start(List<String> args);
+  /// the app to put the new one in, and it didn't. One that takes the place
+  /// of a [closed] window comes back so (A546), and asks you nothing: false
+  /// where it would have to.
+  Future<bool> start(List<String> args, {bool closed = false});
 }
 
 /// The install the app runs from, which `main` sets on a desktop. A phone
@@ -86,10 +88,16 @@ class InstalledApp implements Install {
   /// The file beside the executable that names the build installed.
   static const buildFile = 'ruddr.build';
 
-  /// What Linux's runner takes the running app's place by (my_application.cc,
-  /// kReplaces), as its first argument, and keeps from the app: started
-  /// without it, the new one brings the running one forward and ends.
+  /// What the runner takes the running app's place by, on Linux and on Windows
+  /// (my_application.cc and one_ruddr.cpp, kReplaces), as its first argument,
+  /// and keeps from the app: started without it, the new one brings the
+  /// running one forward and ends.
   static const replaces = '--replaces-running';
+
+  /// What starts the app with its window closed, in the place of one that
+  /// was, before its view. Linux's runner, which shows the window once it's
+  /// drawn, reads it too (`my_application.cc`, kClosed).
+  static const startsClosed = '--closed';
 
   @override
   Stream<String?> get build {
@@ -168,9 +176,10 @@ class InstalledApp implements Install {
   Future<String?> version() async => null;
 
   @override
-  Future<bool> start(List<String> args) async {
+  Future<bool> start(List<String> args, {bool closed = false}) async {
     await Process.start(executable, [
-      if (Platform.isLinux) replaces,
+      replaces,
+      if (closed) startsClosed,
       ...args,
     ], mode: ProcessStartMode.detached);
     return true;
@@ -800,7 +809,8 @@ SidePanel? _panelOf(
 /// Reopen: it starts the installed app with the view as it stands
 /// ([reopenArgs]), then closes this window, so that the new one opens to
 /// it, where this one was (DesktopFrame). Once it has started it, it asks
-/// no more, as the window closes.
+/// no more, as this one ends. A closed Ruddr reopens closed, by itself
+/// (goes_on_closed.dart).
 final reopenProvider = NotifierProvider<Reopener, bool>(Reopener.new);
 
 class Reopener extends Notifier<bool> {
@@ -808,7 +818,7 @@ class Reopener extends Notifier<bool> {
   @override
   bool build() => false;
 
-  Future<void> reopen() async {
+  Future<void> reopen({bool closed = false}) async {
     final install = ref.read(installProvider);
     final frame = ref.read(windowFrameProvider);
     if (state || install == null || frame == null) return;
@@ -816,20 +826,24 @@ class Reopener extends Notifier<bool> {
     // Where the platform opens the new version itself, it finds the view in
     // the file every start reads (A490).
     final keeper = ref.read(viewKeeperProvider);
+    final page = pageInPanel(ref.read);
     final args = await keeper.handOver(
-      spot: await _spotOf(pageInPanel(ref.read)),
+      // A closed window's page is suspended, and answers nothing.
+      spot: closed
+          ? (page == null ? null : ref.read(pageSpotsProvider).here(page))
+          : await _spotOf(page),
     );
     // Each chat's live pages are in their file for the next window, as they
     // stand (L105).
     await ref.read(livePagesProvider.notifier).kept();
     var started = false;
     try {
-      started = await install.start(args);
+      started = await install.start(args, closed: closed);
     } catch (error, stack) {
       _report(error, stack, 'while starting the installed app');
     }
     if (started) {
-      frame.close();
+      frame.quit();
     } else {
       // The window stays, for Reopen to try again.
       keeper.stays();

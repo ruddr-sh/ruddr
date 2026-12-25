@@ -45,7 +45,8 @@ class StoreUpdates {
               const Result& result);
   void Next(const Result& result);
   void Download(const Result& result);
-  void Install(bool asking, const Result& result);
+  void Install(bool asking, const std::string& arguments,
+               const Result& result);
 
   // The Store's side of this app, asked once.
   winrt::Windows::Services::Store::StoreContext& Context();

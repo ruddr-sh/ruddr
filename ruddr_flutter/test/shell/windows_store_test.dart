@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/change.dart';
+import 'package:ruddr_flutter/src/shell/goes_on_closed.dart' show renewsAfter;
 import 'package:ruddr_flutter/src/shell/handed_view.dart';
 import 'package:ruddr_flutter/src/shell/next_versions.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
@@ -13,6 +15,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/clock_icon.dart';
 import '../support/fixtures.dart';
 import '../support/handed_view.dart' show FakeHandedView, letItRest;
 import '../support/local_servers.dart' show reachLoopback;
@@ -37,6 +40,7 @@ Future<void> startFromStore(
   FakeBackend? backend,
   FakeFrame? frame,
   FakeHandedView? handed,
+  List<Override> overrides = const [],
 }) async {
   final install = StoreInstall(running: running)..lookFromNow();
   setDesktopDrawingSize(tester);
@@ -51,6 +55,7 @@ Future<void> startFromStore(
         ref.onDispose(install.close);
         return install;
       }),
+      ...overrides,
     ],
   );
 }
@@ -199,9 +204,31 @@ void main() {
         expect((store.replacedBy, store.asked), ('1.1.0.0', 0));
         expect(handed.kept, isNotNull);
         // Windows opens again only an app that it ended itself.
-        expect(frame.calls, isNot(contains(FrameCall.close)));
+        expect(frame.calls, isNot(contains(FrameCall.quit)));
       },
     );
+
+    testWidgets('and its window closed by the clock, '
+        'when 1.1.0 has waited for a minute, '
+        'then Windows replaces the app with it, to open closed too.', (
+      tester,
+    ) async {
+      final frame = ClosingFrame();
+      await startFromStore(
+        tester,
+        running: '1.0.0',
+        frame: frame,
+        overrides: byTheClock(FakeClockIcon()),
+      );
+      await settle(tester);
+      frame.close();
+
+      await runLongEnough(tester);
+      await tester.pump(renewsAfter);
+      await tester.pump();
+
+      expect((store.replacedBy, store.opensWith), ('1.1.0.0', '--closed'));
+    });
 
     testWidgets('and Reopen gold, '
         "when it is clicked and 1.1.0 doesn't go in by itself, "
@@ -255,6 +282,29 @@ void main() {
         expect(store.asked, 0);
       });
 
+      testWidgets('and its window closed by the clock, '
+          'when 1.1.0 has waited for a minute, '
+          'then Windows asks you nothing, and 1.1.0 waits for Reopen.', (
+        tester,
+      ) async {
+        final frame = ClosingFrame();
+        await startFromStore(
+          tester,
+          running: '1.0.0',
+          frame: frame,
+          overrides: byTheClock(FakeClockIcon()),
+        );
+        await settle(tester);
+        frame.close();
+
+        await runLongEnough(tester);
+        await tester.pump(renewsAfter);
+        await tester.pump();
+
+        expect((store.asked, store.replacedBy), (0, null));
+        expect(reopen, findsOneWidget);
+      });
+
       testWidgets('and Reopen gold, '
           'when it is clicked and you allow what Windows asks, '
           'then Windows replaces the app with 1.1.0.', (tester) async {
@@ -279,7 +329,7 @@ void main() {
         await settle(tester);
 
         expect(store.asked, 1);
-        expect(frame.calls, isNot(contains(FrameCall.close)));
+        expect(frame.calls, isNot(contains(FrameCall.quit)));
         expect(reopen, findsOneWidget);
       });
 

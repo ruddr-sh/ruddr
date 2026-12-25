@@ -9,9 +9,13 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "asking_channel.cpp"
   "call_notifications.cpp"
+  "clock_icon.cpp"
   "flutter_window.cpp"
+  "keeps_in.cpp"
   "main.cpp"
   "network_marks.cpp"
+  "one_ruddr.cpp"
+  "running_ruddr.cpp"
   "sign_in_start.cpp"
   "stale_win.cpp"
   "store_updates.cpp"

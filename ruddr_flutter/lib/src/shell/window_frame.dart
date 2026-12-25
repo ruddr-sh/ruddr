@@ -43,7 +43,20 @@ abstract interface class WindowFrame {
   /// notification's Open does.
   Future<void> bringForward();
 
+  /// Closes the window, as ✕ does: Ruddr goes on where it [goesOn], and ends
+  /// where it doesn't.
   void close();
+
+  /// Ends Ruddr, its window open or [closed].
+  void quit();
+
+  /// Whether Ruddr goes on once its window is closed (platform.md, *With its
+  /// window closed*).
+  set goesOn(bool goesOn);
+
+  /// Whether its window is closed and Ruddr goes on, as it changes: never on
+  /// a Mac, whose Dock keeps it.
+  ValueListenable<bool> get closed;
 
   /// The widths the rail and the side panel were left at, as the window
   /// opened: kept between starts on this machine, and the drawn ones until
@@ -69,7 +82,8 @@ final windowFrameProvider = Provider<WindowFrame?>((ref) => null);
 /// [PlaceFile] as it moves, resizes, maximizes and restores, whatever moved
 /// or resized it, inside its screen's work area ([placeOf]), and with the
 /// rail and the side panel as wide as they were left, kept in
-/// [SideWidthsFile].
+/// [SideWidthsFile]. On Windows and on Linux, Ruddr goes on once it's closed,
+/// where it [goesOn].
 class DesktopFrame
     with WindowListener, WidgetsBindingObserver
     implements WindowFrame {
@@ -80,6 +94,7 @@ class DesktopFrame
     this._widths,
     this.sideWidths,
     this._mac,
+    this._window,
   ) : _maximized = ValueNotifier(_place.maximized);
 
   /// The screens, and the window's place on them.
@@ -87,6 +102,9 @@ class DesktopFrame
 
   /// A Mac's window, on a Mac alone.
   final MacWindow? _mac;
+
+  /// What closing the window does, anywhere but on a Mac.
+  final ClosedWindow? _window;
 
   @override
   ValueListenable<double>? get lights => _mac?.lights;
@@ -141,6 +159,7 @@ class DesktopFrame
       widths,
       await _keptWidths(widths),
       mac,
+      ClosedWindow.here(),
     );
     windowManager.addListener(frame);
     WidgetsBinding.instance.addObserver(frame);
@@ -204,6 +223,58 @@ class DesktopFrame
     _focused.value = await windowManager.isFocused();
   }
 
+  /// Leaves the window closed, as the Ruddr this one takes the place of was,
+  /// once its first frame is drawn; or shows it, where you opened it meanwhile.
+  Future<void> startClosed() async {
+    final opened = await _window?.drawn(maximized: _place.maximized) ?? true;
+    if (opened) return show();
+    _shown = true;
+    _closed.value = true;
+  }
+
+  final _closed = ValueNotifier(false);
+
+  @override
+  ValueListenable<bool> get closed => _closed;
+
+  // Whatever hides it or shows it again: ✕, the next start of Ruddr, which
+  // asks the runner, or [bringForward].
+  @override
+  void onWindowEvent(String eventName) {
+    if (_window == null || !_shown) return;
+    switch (eventName) {
+      case 'hide':
+        if (_resting?.isActive ?? false) _keep();
+        _resting?.cancel();
+        _focused.value = false;
+        _closed.value = true;
+      case 'show':
+        _closed.value = false;
+    }
+  }
+
+  var _quits = false;
+
+  @override
+  set goesOn(bool goesOn) {
+    if (!_quits) unawaited(_goesOn(goesOn));
+  }
+
+  Future<void> _goesOn(bool goesOn) async {
+    try {
+      await _window?.goesOn(goesOn);
+    } catch (error, stack) {
+      _report(error, stack, 'while saying whether Ruddr goes on closed');
+    }
+  }
+
+  @override
+  void quit() {
+    if (_quits) return;
+    _quits = true;
+    unawaited(_goesOn(false).then((_) => windowManager.close()));
+  }
+
   @override
   void onWindowMoved() => _keep();
 
@@ -225,7 +296,7 @@ class DesktopFrame
 
   /// Keeps the place once the window has stood still for [_rest].
   void _keepAtRest() {
-    if (_places == null || !keeps) return;
+    if (_places == null || !keeps || _closed.value) return;
     _resting?.cancel();
     _resting = Timer(_rest, _keep);
   }
@@ -281,6 +352,7 @@ class DesktopFrame
   @override
   Future<void> bringForward() async {
     try {
+      if (_closed.value) return await _window!.open();
       if (await windowManager.isMinimized()) await windowManager.restore();
       await windowManager.show();
       await windowManager.focus();

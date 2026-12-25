@@ -76,7 +76,11 @@ try {
     # of the program that called it, which can name the two in either order.
     $calls = $line
     if (-not $calls -and $chain.Count -gt 1) { $calls = $chain[1].Line }
-    if ($calls -like '*wsl.exe*' -and $calls -match '--(install|update)\b') {
+    $theirs = [bool] ($chain | Where-Object { $_.Name -like 'hosted-compute-agent*' })
+    if ($theirs) {
+      # GitHub's own, the update its wsl.exe offers by itself among it, which
+      # opens the window that asks for a key.
+    } elseif ($calls -like '*wsl.exe*' -and $calls -match '--(install|update)\b') {
       $whose = "an install's: $whose"
     } elseif (-not $calls -and $chain.Count -gt 2 -and
       $chain[1].Name -eq 'powershell.exe' -and $chain[2].Name -eq 'ruddr.exe') {

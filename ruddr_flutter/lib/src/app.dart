@@ -7,6 +7,7 @@ import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
+import 'shell/goes_on_closed.dart' show GoesOnClosed;
 import 'shell/key_layout_reader.dart' show KeyLayoutWatch;
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
@@ -92,7 +93,10 @@ class _Frame extends HookConsumerWidget {
     final keyed = windowKeysWork(context, ref)
         ? WindowKeys(child: frame)
         : frame;
-    return SystemBars(child: reads ? Calls(child: keyed) : keyed);
+    return SystemBars(
+      // Closed, a desktop's Ruddr goes on calling you (A546).
+      child: reads ? Calls(child: GoesOnClosed(child: keyed)) : keyed,
+    );
   }
 }
 

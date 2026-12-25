@@ -24,6 +24,39 @@ abstract interface class WindowSystem {
   Future<WindowPlace?> stands({required bool maximized});
 }
 
+/// What ✕ does to Windows' and Linux's window, which Ruddr goes on without
+/// (platform.md, *With its window closed*). The app's runner does it, as the
+/// system asks it to close the window, so that a start of Ruddr that comes
+/// just then finds it closed or on its way to end, never between the two
+/// (`windows/runner/closed_window.h`).
+class ClosedWindow {
+  const ClosedWindow();
+
+  /// The system's, where Ruddr has a place by the clock to wait in: none on a
+  /// Mac, whose red light leaves it in the Dock.
+  static ClosedWindow? here() => switch (defaultTargetPlatform) {
+    TargetPlatform.windows || TargetPlatform.linux => const ClosedWindow(),
+    _ => null,
+  };
+
+  /// The channel into the runner: `goesOn`, `drawn` and `open`.
+  static const channel = MethodChannel('ruddr/closed');
+
+  /// Whether closing the window from now on hides it, and Ruddr goes on; or
+  /// ends Ruddr, as until the first of these.
+  Future<void> goesOn(bool goesOn) =>
+      channel.invokeMethod<void>('goesOn', goesOn);
+
+  /// Tells the runner that a Ruddr started closed has drawn its first frame,
+  /// and whether it opens [maximized]: whether you opened it meanwhile, so
+  /// that it shows now.
+  Future<bool> drawn({required bool maximized}) async =>
+      await channel.invokeMethod<bool>('drawn', maximized) ?? false;
+
+  /// Opens the closed window in front, as the next start of Ruddr has it.
+  Future<void> open() => channel.invokeMethod<void>('open');
+}
+
 /// A Mac's and Linux's window, whose systems count in the app's own pixels
 /// over all their screens, as window_manager and screen_retriever do.
 class _PluginsWindow implements WindowSystem {

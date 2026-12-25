@@ -38,8 +38,16 @@ final class WindowsStore {
   /// Installs what [next] found, with no window, or [asking] you first, in
   /// Windows' own. Windows ends the app to replace it, and opens the new one,
   /// so this answers only when the app still runs: whether it went in.
-  Future<bool> install({required bool asking}) async =>
-      await _channel.invokeMethod<bool>('install', asking) ?? false;
+  /// The new one opens with [args].
+  Future<bool> install({
+    required bool asking,
+    List<String> args = const [],
+  }) async =>
+      await _channel.invokeMethod<bool>('install', {
+        'asking': asking,
+        'args': args.join(' '),
+      }) ??
+      false;
 }
 
 /// The app as the Microsoft Store installed it. The build installed there is
@@ -141,17 +149,23 @@ final class StoreInstall implements Install {
   /// where every window keeps it ([HandedView]). It asks you first where it
   /// won't do it by itself, or couldn't.
   @override
-  Future<bool> start(List<String> args) async {
-    if (!await _installsQuietly()) await store.install(asking: true);
+  Future<bool> start(List<String> args, {bool closed = false}) async {
+    if (!await _installsQuietly(closed: closed) && !closed) {
+      await store.install(asking: true);
+    }
     // Windows would have ended this app.
     return false;
   }
 
   /// Whether the next version went in with no window: not when Windows
   /// won't, says it couldn't, or fails, for whatever reason.
-  Future<bool> _installsQuietly() async {
+  Future<bool> _installsQuietly({required bool closed}) async {
     try {
-      return await store.quiet() && await store.install(asking: false);
+      return await store.quiet() &&
+          await store.install(
+            asking: false,
+            args: [if (closed) InstalledApp.startsClosed],
+          );
     } on PlatformException {
       return false;
     }

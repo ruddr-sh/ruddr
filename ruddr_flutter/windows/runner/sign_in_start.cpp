@@ -3,21 +3,19 @@
 #include <windows.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Storage.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
 
+#include "keeps_in.h"
 #include "wsl_start.h"
 
 namespace {
 
-// The flag the app's entry or its package's startup task runs the app with,
-// and the distro's after the entry's (sign_in_start.dart's SignInStart;
-// package/AppxManifest.xml).
-constexpr char kFlag[] = "--sign-in-start";
+// What names the distro, after the entry's flag (sign_in_start.dart's
+// SignInStart).
 constexpr char kDistro[] = "--distro";
 
 // How long after you sign in WSL starts, so that the machine settles first
@@ -37,23 +35,6 @@ std::wstring Utf16FromUtf8(const std::string& utf8) {
   ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(),
                         static_cast<int>(utf8.size()), utf16.data(), length);
   return utf16;
-}
-
-// The folder the app keeps its files in (windows_package.dart's
-// windowsKeepsIn): its package's own, else in Windows' local app data.
-std::wstring KeepsIn() {
-  try {
-    const std::wstring folder{winrt::Windows::Storage::ApplicationData::Current()
-                                  .LocalFolder()
-                                  .Path()};
-    return folder + L"\\ruddr";
-  } catch (const winrt::hresult_error&) {
-    // It runs from no package.
-  }
-  wchar_t folder[MAX_PATH];
-  const DWORD length = ::ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\ruddr",
-                                                   folder, MAX_PATH);
-  return length > 0 && length <= MAX_PATH ? folder : L"";
 }
 
 // The distro the app keeps as the one its server last named, in the file it
@@ -214,7 +195,7 @@ std::string Now() {
 }  // namespace
 
 bool RunSignInStart(const std::vector<std::string>& arguments) {
-  if (arguments.empty() || arguments[0] != kFlag) {
+  if (arguments.empty() || arguments[0] != kSignInStart) {
     return false;
   }
   std::wstring distro;

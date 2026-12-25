@@ -10,14 +10,18 @@
 #include <gdk/gdkwayland.h>
 #endif
 
+#include "../../windows/runner/closed_window.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* notifications;
+  FlMethodChannel* closed_channel;
   // The app's window, or null once it's gone.
   GtkWindow* window;
+  // What closing it does (closed_window.h).
+  ClosedWindow* closed;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -26,9 +30,79 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // (reopen.dart, InstalledApp.replaces).
 static const gchar kReplaces[] = "--replaces-running";
 
+// What it starts the new app with, after that, for its window to stay closed as
+// this one's is (reopen.dart, InstalledApp.startsClosed). The app has it too.
+static const gchar kClosed[] = "--closed";
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  if (g_strv_contains(self->dart_entrypoint_arguments, kClosed)) return;
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void shown_cb(MyApplication* self) { self->closed->Shown(); }
+
+// The desktop, or the app, asks to close the window, which is hidden where
+// Ruddr goes on without it. X11's window managers place one that shows again
+// where they like, unless it asks for its place.
+static gboolean delete_event_cb(MyApplication* self) {
+  GtkWidget* window = GTK_WIDGET(self->window);
+  if (!self->closed->Hides(gtk_widget_get_visible(window))) return FALSE;
+  gint x, y;
+  gtk_window_get_position(self->window, &x, &y);
+  gtk_widget_hide(window);
+  gtk_window_move(self->window, x, y);
+  return TRUE;
+}
+
+// Opens the window in front, shown again where it was closed: one not drawn
+// yet shows by itself, once it is.
+static void open_window(MyApplication* self) {
+  if (self->closed->Opens()) gtk_window_present(self->window);
+}
+
+// Has Flutter draw nothing, as it does for a window that's hidden: one that
+// never showed counts as shown (fl_window_state_monitor.cc).
+static void draw_nothing(FlBinaryMessenger* messenger) {
+  g_autoptr(FlStringCodec) codec = fl_string_codec_new();
+  g_autoptr(FlValue) state = fl_value_new_string("AppLifecycleState.hidden");
+  g_autoptr(GBytes) message = fl_message_codec_encode_message(
+      FL_MESSAGE_CODEC(codec), state, nullptr);
+  fl_binary_messenger_send_on_channel(messenger, "flutter/lifecycle", message,
+                                      nullptr, nullptr, nullptr);
+}
+
+// The app's `ruddr/closed` (window_system.dart, ClosedWindow).
+static void closed_call_cb(FlMethodChannel* channel, FlMethodCall* call,
+                           gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* name = fl_method_call_get_name(call);
+  FlValue* arguments = fl_method_call_get_args(call);
+  const bool yes = fl_value_get_type(arguments) == FL_VALUE_TYPE_BOOL &&
+                   fl_value_get_bool(arguments);
+  if (self->window == nullptr) {
+    fl_method_call_respond_error(call, "closed", "The window is gone.", nullptr,
+                                 nullptr);
+  } else if (g_strcmp0(name, "goesOn") == 0) {
+    self->closed->GoesOn(yes);
+    fl_method_call_respond_success(call, nullptr, nullptr);
+  } else if (g_strcmp0(name, "drawn") == 0) {
+    const bool opened = self->closed->Drawn();
+    if (!opened) {
+      // GTK keeps it for when it shows.
+      if (yes) gtk_window_maximize(self->window);
+      GtkWidget* view = gtk_bin_get_child(GTK_BIN(self->window));
+      draw_nothing(
+          fl_engine_get_binary_messenger(fl_view_get_engine(FL_VIEW(view))));
+    }
+    g_autoptr(FlValue) result = fl_value_new_bool(opened);
+    fl_method_call_respond_success(call, result, nullptr);
+  } else if (g_strcmp0(name, "open") == 0) {
+    open_window(self);
+    fl_method_call_respond_success(call, nullptr, nullptr);
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+  }
 }
 
 // Takes the token a notification's click brings (linux_notifications.dart),
@@ -56,17 +130,18 @@ static void notifications_call_cb(FlMethodChannel* channel, FlMethodCall* call,
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
   // Opened again while it runs, its window comes forward (platform.md, One
-  // Ruddr a person), with the click's token, which GTK has taken by now. One
-  // that hasn't shown yet shows by itself, once it's drawn.
+  // Ruddr a person), with the click's token, which GTK has taken by now.
   if (self->window != nullptr) {
-    if (gtk_widget_get_visible(GTK_WIDGET(self->window))) {
-      gtk_window_present(self->window);
-    }
+    open_window(self);
     return;
   }
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   g_set_weak_pointer(&self->window, window);
+  g_signal_connect_swapped(window, "show", G_CALLBACK(shown_cb), self);
+  // Before Flutter's own and window_manager's, which would end the app.
+  g_signal_connect_swapped(window, "delete-event", G_CALLBACK(delete_event_cb),
+                           self);
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
@@ -127,6 +202,11 @@ static void my_application_activate(GApplication* application) {
       "ruddr/notifications", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
       self->notifications, notifications_call_cb, nullptr, nullptr);
+  self->closed_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "ruddr/closed",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->closed_channel,
+                                            closed_call_cb, self, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -194,7 +274,10 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->notifications);
+  g_clear_object(&self->closed_channel);
   g_clear_weak_pointer(&self->window);
+  delete self->closed;
+  self->closed = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -208,7 +291,9 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication* self) {
+  self->closed = new ClosedWindow();
+}
 
 // The id one Ruddr alone holds on the session's bus: the app's own, for the
 // places it keeps in your home (window_place.dart, keptFileHere). A build that
