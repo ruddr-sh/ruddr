@@ -797,6 +797,73 @@ void main() {
   );
 
   group(
+    'Given the review docked beside its chat, its agent asking nothing of you, and you in your editor since, in another window,',
+    () {
+      late FakeBackend backend;
+      late FakeFrame frame;
+
+      setUp(() {
+        backend = ReviewPage.backend();
+        frame = FakeFrame();
+      });
+
+      Future<void> showReviewAndLeave(WidgetTester tester) async {
+        await startWithReview(
+          tester,
+          backend,
+          frame: frame,
+          overrides: atThePc(FakePresence()),
+        );
+        await openReviewDocked(tester);
+        frame.focused.value = false;
+        await deliver(tester);
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        "when you come back to Ruddr's window, "
+        'then the server is told once more that you opened it, for its folders to be looked at (S736).',
+        (tester) async {
+          await showReviewAndLeave(tester);
+
+          frame.focused.value = true;
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect(backend.openedReviews, [ReviewPage.id, ReviewPage.id]);
+        },
+        variant: onEachDesktop,
+      );
+
+      testWidgets('when you stay there, '
+          'then the server is told nothing more.', (tester) async {
+        await showReviewAndLeave(tester);
+
+        await letPageSettle(tester);
+
+        expect(backend.openedReviews, [ReviewPage.id]);
+      }, variant: onEachDesktop);
+    },
+  );
+
+  testWidgets(
+    'Given the review open on the phone, its agent asking nothing of you, and another app in front since, '
+    'when you come back to Ruddr, '
+    'then the server is told once more that you opened it, for its folders to be looked at (S736).',
+    (tester) async {
+      final backend = ReviewPage.backend();
+      await openReviewOnPhone(tester, backend);
+      await moveAppTo(tester, AppLifecycleState.paused);
+      await letPageSettle(tester);
+
+      await moveAppTo(tester, AppLifecycleState.resumed);
+      await letPageSettle(tester);
+
+      expect(backend.openedReviews, [ReviewPage.id, ReviewPage.id]);
+    },
+  );
+
+  group(
     "Given the review never looked at, docked beside its chat with the PC locked, Ruddr's window focused,",
     () {
       late FakeBackend backend;

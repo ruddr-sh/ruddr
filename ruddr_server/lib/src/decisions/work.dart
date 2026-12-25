@@ -18,11 +18,11 @@ part of 'decision_service.dart';
 /// A row is read again as its review moves ([ReviewService._workMoved]),
 /// as a folder its chat worked in moves (its branch, its base branch or
 /// its index), a chat with no row yet's too, so its first change brings
-/// its row in, as its chat's agent ends a turn having worked in a folder
-/// its row doesn't hold, as its chat or a member of its team changes, and
-/// as a unit of its team moves (S131). A team's row counts its units in
-/// flight and those landed today (S374), read again as your day turns
-/// ([_turnDay]).
+/// its row in, as its chat's agent ends a turn whose folders moved since
+/// its last read, or having worked in one that read didn't know (S736), as
+/// its chat or a member of its team changes, and as a unit of its team
+/// moves (S131). A team's row counts its units in flight and those landed
+/// today (S374), read again as your day turns ([_turnDay]).
 ///
 /// A project's rows are kept from their first read, in memory and in the
 /// database ([WorkKept]; S159): a watch sends them at once, stale or none,
@@ -74,9 +74,12 @@ final class _WorkRows {
   final _rounds = <(String, int, String), ({String at, _RoundRead? read})>{};
 
   /// What each row's chat's work held as its folders were last read, by
-  /// the row's key, for a chat with no review: a turn with no new folder
-  /// and no write of its tools since reads nothing more.
+  /// the row's key, for a chat with no review: a turn whose folders stand
+  /// as they stood reads nothing more ([ReviewService._workMovedSince]).
   final _seenWork = <String, _WorkRead>{};
+
+  /// The turns' ends the rows' folders are looked at on ([_turned]).
+  final _turnEnds = _TurnEnds();
 
   /// What of each chat moves its row: its project, its team, and whether
   /// it's archived or deleted, by its id.
@@ -198,13 +201,8 @@ final class _WorkRows {
       }
     });
     _turns = agents.watchFleet().listen((event) {
-      final agent = event.agent;
-      final state = agent?.status?.state;
-      if (event.kind != FleetEventKind.changed ||
-          agent == null ||
-          (state != AgentState.idle && state != AgentState.done)) {
-        return;
-      }
+      final agent = _turnEnds.of(event);
+      if (agent == null) return;
       final chat = agents.chat(agent.chatId);
       final projectId = chat?.projectId;
       if (chat == null ||
@@ -221,9 +219,9 @@ final class _WorkRows {
   }
 
   /// Chat [chat]'s agent ended a turn: its row, one with no review, is
-  /// read again when its tools wrote a file since, or it worked in a
-  /// folder its last read didn't know. A review's row moves with its
-  /// review, which reads its turns itself.
+  /// read again where its folders moved since its last read, whatever
+  /// wrote there (S736; [ReviewService._workMovedSince]). A review's row
+  /// moves with its review, which looks at its folders itself.
   Future<void> _turned(int projectId, Chat chat) async {
     final key = _keyOfChat(chat);
     // A team's row moves with its units and its folder (S131).
@@ -232,8 +230,7 @@ final class _WorkRows {
         _rows[projectId]?[key]?.pageId != null) {
       return;
     }
-    final work = await _decisions.chatWork?.call(chat.id!);
-    if (work == null) return;
+    final work = await _decisions.chatWork?.call(chat.id!) ?? ChatWork.none();
     if (await _reviews._workMovedSince(_seenWork[key], work)) {
       _queue(projectId, key);
     }

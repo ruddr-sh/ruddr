@@ -14,6 +14,8 @@ import '../support/fixtures.dart';
 import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
 import 'review_waits_test.dart' show startOnChats;
 import 'warm_chat_test.dart' show previewOf, rowOf;
@@ -24,7 +26,9 @@ import 'warm_chat_test.dart' show previewOf, rowOf;
 // again as another ask comes while it shows, or once the server is reached
 // again after a tell that failed. A preview of its chat, or its card
 // reading it ahead, follows it without opening it, so the ask stays on the
-// row.
+// row. It tells the server each time it comes on show, its agent's ask
+// waiting or none, as the server looks at its folders then (S736): your own
+// edit since shows.
 
 /// Brief's review of "projects", its agent asking you to check its work
 /// since [since]; with none, nothing waits on you there.
@@ -69,6 +73,82 @@ Future<void> openBriefsReviewFromItsCard(
 }
 
 void main() {
+  group(
+    "Given the review of Design pages' work, its agent asking nothing of you, and its card on screen in the chat, which reads it ahead,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      testWidgets('when it opens in the side panel, '
+          'then the server is told you opened it, once.', (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewDocked(tester);
+
+        expect(backend.openedReviews, [ReviewPage.id]);
+      });
+
+      testWidgets(
+        'when it opens in the side panel, the panel closes and it opens again, '
+        'then the server is told you opened it each time.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewDocked(tester);
+          await closeSidePanel(tester);
+          await openReviewDocked(tester);
+
+          expect(backend.openedReviews, [ReviewPage.id, ReviewPage.id]);
+        },
+      );
+
+      testWidgets('when its chat shows and it stays closed, '
+          'then the server is told of no open.', (tester) async {
+        await startWithReview(tester, backend);
+
+        await letPageSettle(tester);
+
+        expect(
+          [backend.watchedReviews, backend.openedReviews],
+          [
+            [ReviewPage.id],
+            isEmpty,
+          ],
+        );
+      });
+
+      testWidgets(
+        'and it open in the side panel, '
+        'when its agent asks you to look at it, '
+        'then the server is told you opened it once more, and the ask waits on you no longer.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewDocked(tester);
+
+          backend.agentPages = [
+            for (final page in backend.agentPages)
+              page.id == ReviewPage.id
+                  ? page.copyWith(
+                      waitsOnYou: () => WorkWaits.ask,
+                      waitsOnYouSince: () => DateTime(2026, 11, 6, 13, 50),
+                    )
+                  : page,
+          ];
+          await letPageSettle(tester);
+
+          final review = backend.agentPages.singleWhere(
+            (page) => page.id == ReviewPage.id,
+          );
+          expect(
+            [...backend.openedReviews, review.waitsOnYou],
+            [ReviewPage.id, ReviewPage.id, null],
+          );
+        },
+      );
+    },
+  );
+
   group(
     'Given Brief, whose agent has asked you to check its work in its review of "projects" since 15:41, and nothing else waiting on Brief,',
     () {

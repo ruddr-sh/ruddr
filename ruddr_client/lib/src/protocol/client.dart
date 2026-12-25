@@ -4856,7 +4856,9 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// You opened review [pageId] (A199), as its pane shows it outside a
   /// chat's preview, and again as its agent asks while it shows: its
-  /// agent's ask no longer waits on you. An agent's process is refused.
+  /// agent's ask no longer waits on you, and its code is read again, after
+  /// this, where its folders moved since (S736). An agent's process is
+  /// refused.
   _ida.Future<void> opened(int pageId) => caller.callServerEndpoint<void>(
     'reviews',
     'opened',
