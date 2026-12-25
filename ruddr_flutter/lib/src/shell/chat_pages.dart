@@ -16,6 +16,7 @@ import '../model/thread.dart' show webAddressOf;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/coming_picture.dart';
@@ -1930,6 +1931,9 @@ class _Tile extends StatelessWidget {
     final palette = Palette.of(context);
     final at = this.at;
     final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    // Its time under its title with the phone's text larger, which leaves
+    // the title too little beside it (A497).
+    final under = TextSize.larger(context);
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -1963,9 +1967,12 @@ class _Tile extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (at != null) Text(stampLabel(at, now), style: muted),
+                        if (at != null && !under)
+                          Text(stampLabel(at, now), style: muted),
                       ],
                     ),
+                    if (at != null && under)
+                      Text(stampLabel(at, now), maxLines: 1, style: muted),
                     if (file case final file?)
                       _fileLine(context, file, middle: true),
                     Text(

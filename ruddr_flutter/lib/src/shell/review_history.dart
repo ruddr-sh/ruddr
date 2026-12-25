@@ -18,6 +18,7 @@ import '../model/review.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart' show FoldTransition;
@@ -1478,7 +1479,20 @@ class _CommitFacts extends StatelessWidget {
     ];
     // On the phone, they wrap onto as many lines as they take, none cut.
     final phone = FormFactor.of(context) == FormFactor.phone;
-    return Row(
+    // Their files under them with the phone's text larger, which leaves
+    // them too little beside those (A497).
+    final under = TextSize.larger(context);
+    final changed = count == 0
+        ? null
+        : files == null
+        ? Text('$count ${count == 1 ? 'file' : 'files'}', style: muted)
+        : ChangedLines(
+            files: count,
+            added: added,
+            removed: removed,
+            style: muted,
+          );
+    final facts = Row(
       spacing: 6,
       crossAxisAlignment: phone
           ? CrossAxisAlignment.start
@@ -1493,7 +1507,7 @@ class _CommitFacts extends StatelessWidget {
                   if (at > 0) dot,
                   part,
                 ],
-                if (count > 0) dot,
+                if (changed != null && !under) dot,
               ],
             ),
             maxLines: phone ? null : 1,
@@ -1502,16 +1516,13 @@ class _CommitFacts extends StatelessWidget {
             style: muted,
           ),
         ),
-        if (count > 0)
-          files == null
-              ? Text('$count ${count == 1 ? 'file' : 'files'}', style: muted)
-              : ChangedLines(
-                  files: count,
-                  added: added,
-                  removed: removed,
-                  style: muted,
-                ),
+        if (!under) ?changed,
       ],
+    );
+    if (!under || changed == null) return facts;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [facts, changed],
     );
   }
 }

@@ -11,6 +11,7 @@ import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
@@ -508,7 +509,10 @@ class ContextPanel extends HookConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  const SizedBox(width: 64, child: Text('Cache')),
+                  SizedBox(
+                    width: 64 * TextSize.times(context, FontSizes.s),
+                    child: const Text('Cache'),
+                  ),
                   const SizedBox(width: 10),
                   Expanded(child: Text(cacheLabel(shown, now))),
                 ],

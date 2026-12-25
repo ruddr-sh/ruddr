@@ -15,6 +15,7 @@ import '../model/decision.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/coming_picture.dart';
@@ -1782,7 +1783,7 @@ class _DecisionPillState extends State<DecisionPill> {
       ),
     );
     final pill = Container(
-      height: 22,
+      height: TextSize.box(context, 22, fontSize: 11.5, height: 1),
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
         color: ground,
@@ -3432,14 +3433,20 @@ class Recommended extends StatelessWidget {
             color: palette.accent,
           ),
         ),
-        Text(
-          'RECOMMENDED',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            height: 1,
-            letterSpacing: .06 * 10,
-            color: palette.ink3,
+        // A little smaller where its line is too narrow for it.
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'RECOMMENDED',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                letterSpacing: .06 * 10,
+                color: palette.ink3,
+              ),
+            ),
           ),
         ),
       ],

@@ -10,6 +10,7 @@ import '../model/project.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
@@ -1187,6 +1188,7 @@ class _DecisionRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 20);
     final hovered = useState(false);
     final chat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
     final selected = look.selected == decision.id;
@@ -1207,7 +1209,7 @@ class _DecisionRow extends HookConsumerWidget {
     );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     final avatar = SizedBox.square(
-      dimension: 20,
+      dimension: tall,
       child: chat == null
           ? null
           : ChatAvatar(chat: chat, size: 20, dot: false, ring: palette.page),
@@ -1289,7 +1291,32 @@ class _DecisionRow extends HookConsumerWidget {
             style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
           );
     final Widget content;
-    if (look.narrow) {
+    if (look.narrow && TextSize.larger(context)) {
+      // Its code and its time stand over its question, which has too little
+      // room between them where the phone's text is larger (A497).
+      content = Row(
+        children: [
+          avatar,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 1,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [code, time],
+                ),
+                asked,
+                if (answer != null) goesWith,
+                ?found,
+              ],
+            ),
+          ),
+        ],
+      );
+    } else if (look.narrow) {
       content = Row(
         children: [
           avatar,

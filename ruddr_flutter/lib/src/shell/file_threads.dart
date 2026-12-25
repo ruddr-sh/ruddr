@@ -11,6 +11,7 @@ import '../model/files.dart';
 import '../model/project.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -459,7 +460,16 @@ class AnswersLine extends ConsumerWidget {
               ),
             ),
           ),
-          Text(own ? 'answers, as it works here' : 'answers', style: small),
+          // Its words give way too where the phone's text is larger.
+          Flexible(
+            flex: TextSize.larger(context) ? 1 : 0,
+            child: Text(
+              own ? 'answers, as it works here' : 'answers',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: small,
+            ),
+          ),
         ] else
           Text('Pick the chat that answers', style: small),
         if (onPick != null)

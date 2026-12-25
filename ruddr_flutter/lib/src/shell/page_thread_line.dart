@@ -27,6 +27,7 @@ class PageThreadLine extends StatefulWidget {
     required this.pageWidth,
     required this.marginLeft,
     this.sheet,
+    this.sheetFirst = 0,
     this.moving,
     this.moment = 0,
   });
@@ -42,6 +43,10 @@ class PageThreadLine extends StatefulWidget {
   /// tells it moves; null with the margin.
   final Rect? Function()? sheet;
   final Listenable? moving;
+
+  /// How far down the sheet its thread's first line stands
+  /// ([_sheetFirstLineIn]).
+  final double sheetFirst;
 
   /// The moment it stands for: each new one brings it in anew.
   final int moment;
@@ -179,7 +184,7 @@ class _PageThreadLineState extends State<PageThreadLine>
       if (sheet == null) return null;
       final start = Offset(
         sheet.right - _sheetEdge,
-        sheet.top + _sheetFirstLine,
+        sheet.top + line.sheetFirst,
       );
       // Beside the ring, or, where the ring reaches the line's side, at
       // its foot, within its width.

@@ -248,19 +248,32 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// The reads of such models on their way, one per chat.
   final _modelReads = KeyedReads<ChatId>();
 
+  /// The reads of the records a chat's model that came whole again left
+  /// behind, on their way or failed, one per chat ([_readLeft]).
+  final _leftReads = KeyedReads<ChatId>();
+
   /// The chats whose model held was read by itself, since the stream last
   /// dropped, and hasn't come on it.
   final _byThemselves = <ChatId>{};
+
+  /// The chats whose model held was read by itself with its messages first
+  /// (S728), each with the key the stream's copy says it by once it holds
+  /// them all ([ChatModel.answerKey]), and what the stream has brought of
+  /// the chat since that copy came, null until then: it can be the older of
+  /// the two, so it stands behind until it says so ([_catchUp]; A518). The
+  /// server alone says which is newer: where it names no key, as one from
+  /// before S728, the stream's copy takes the place of the one read by
+  /// itself as it comes, and what it tells next brings the rest.
+  final _answers = <ChatId, ({String key, List<ChatModelChange>? copy})>{};
+
+  /// Whether what a stream's copy brought is being taken in one step
+  /// ([_catchUp]), told to the threads once it's all in.
+  bool _catching = false;
 
   /// Each chat's mark, as the server last gave it with what it told of the
   /// chat (A460), which the stream gives back as it opens again: the server
   /// alone says by it whether what's held stands. None is kept on disk.
   final _marks = <ChatId, String>{};
-
-  /// The chats whose turn held is the newer one of their own read ([_newest];
-  /// A455), not the one the stream told: none is marked until its model
-  /// comes whole again, as its mark says what the stream told.
-  final _ahead = <ChatId>{};
 
   @override
   Map<ChatId, ChatModel> build() {
@@ -270,7 +283,6 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _come.clear();
     // Before the stream opens, which names them: it holds no model yet.
     _marks.clear();
-    _ahead.clear();
     // Its models' history above their turns fills this device's largest
     // view of a chat (A170).
     final heard = ref
@@ -296,8 +308,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _listed.clear();
     _modelReads.dropAll();
     _byThemselves.clear();
+    _answers.clear();
     _fills.clear();
     _fillReads.dropAll();
+    _leftReads.dropAll();
     listenSelf((was, models) {
       // A member's fill key that moved, its turn moving on or its view,
       // lets go of the fill read for the key before, and of its read on
@@ -353,6 +367,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     }
   }
 
+  /// Reads [chat]'s model again, what was asked of it let go, if it's the
+  /// archived chat open now: no stream lists it, to read it again then.
+  void _readArchived(ChatId chat) {
+    if (_opened == (chat: chat, archived: true)) _readOpened();
+  }
+
   /// Whether others' models come ahead of [chat]'s on the stream: while a
   /// listing's are on their way, in its order, unless [chat]'s is the next.
   /// The next comes no sooner read by itself, since the two share the
@@ -364,8 +384,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   };
 
   /// Reads [chat]'s model by itself: its thread draws it once it comes,
-  /// unless the stream's came first. One that fails is the stream's to
-  /// bring; an archived chat's thread says why it failed (A182).
+  /// unless the stream's came first, its cards and its other parts on their
+  /// way with the stream's where it comes with its messages first (S728).
+  /// One that fails is the stream's to bring; an archived chat's thread says
+  /// why it failed (A182).
   ///
   /// It isn't caught up with its chat until the stream's comes: what you
   /// send meanwhile waits for its copy there with no clock running (S301).
@@ -399,6 +421,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     read.end();
     if (state.containsKey(chat)) return;
     _byThemselves.add(chat);
+    if (model.answerKey case final key?) {
+      _answers[chat] = (key: key, copy: null);
+    }
     _heardDraft(chat, model.draft);
     final held = model.copyWith(caughtUp: false);
     state = {...state, chat: held};
@@ -493,7 +518,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     }
   }
 
-  Future<void> _readAgain(ChatId chat, HistoryKey key) async {
+  /// Reads the page of [chat]'s history [key] says again, and holds what it
+  /// brings; none where it failed, or the chat left meanwhile.
+  Future<ChatHistory?> _readAgain(ChatId chat, HistoryKey key) async {
     final backend = ref.read(backendProvider);
     final pieces =
         ref.read(historyHeldProvider)[chat]?.byPieces.contains(key) ?? false;
@@ -517,12 +544,66 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           context: ErrorDescription("while reading a chat's records again"),
         ),
       );
-      return;
+      return null;
     }
-    if (!ref.mounted || !state.containsKey(chat)) return;
+    if (!ref.mounted || !state.containsKey(chat)) return null;
     ref
         .read(historyHeldProvider.notifier)
         .read(chat, history, key: key, pieces: pieces);
+    return history;
+  }
+
+  /// Reads the records [was] still waited for that [whole], its chat's
+  /// model come whole again, doesn't hold, as it's of a later turn (A518):
+  /// the thread still draws their cards, and no stream brings them any
+  /// more, since each brings its own model's alone. They stay on their way
+  /// ([HistoryHeld.leftComing]) until the pages above [whole]'s turn that
+  /// hold them are in; one that fails leaves them so until the model comes
+  /// whole again.
+  void _readLeft(ChatModel was, ChatModel whole) {
+    final chat = whole.chat;
+    _letGoComing(chat, was, whole);
+    final held = ref.read(historyHeldProvider)[chat];
+    final left = held?.leftComing;
+    if (left == null) return;
+    unawaited(
+      _readLeftPages(
+        chat,
+        (
+          decisions: left.decisions.difference({...held!.decisions.keys}),
+          pages: left.pages.difference({...held.pages.keys}),
+        ),
+        turn: {for (final item in was.turn.items) item.id},
+        before: whole.turn.before,
+      ),
+    );
+  }
+
+  /// Reads the pages of [chat]'s history from the one that ends at [before]
+  /// up, until they hold all of [left], or reach above [turn], the items of
+  /// the turn that pointed at it.
+  Future<void> _readLeftPages(
+    ChatId chat,
+    Records left, {
+    required Set<String> turn,
+    required String? before,
+  }) async {
+    final read = _leftReads.begin(chat);
+    var (:decisions, :pages) = left;
+    while (before != null && (decisions.isNotEmpty || pages.isNotEmpty)) {
+      final page = (await _readAgain(chat, (
+        before: before,
+        fillKey: null,
+      )))?.page;
+      if (page == null || !read.lands) return;
+      final holds = recordsOf(page.items);
+      decisions = decisions.difference(holds.decisions);
+      pages = pages.difference(holds.pages);
+      if (!page.items.any((item) => turn.contains(item.id))) break;
+      before = page.before;
+    }
+    read.end();
+    if (state[chat] case final model?) _comingIn(model);
   }
 
   /// Where you left [chat], as its thread last told it; null for a chat
@@ -543,6 +624,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   }
 
   void _take(ChatModelChange change) {
+    if (_standsBehind(change)) return;
     // What the threads hear of it: a model as the store takes it.
     var told = change;
     switch (change) {
@@ -557,19 +639,16 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _readOpened();
       case ChatModelWhole(model: final whole, :final asHeld):
         _listed.add(whole.chat);
-        _ahead.remove(whole.chat);
         // Its mark says nothing of what comes in its place: a server that
         // marks gives another, and one from before S643 gives none.
         if (asHeld.isEmpty) _marks.remove(whole.chat);
+        _leftReads.drop(whole.chat);
         var model = whole;
         if (state[whole.chat] case final was?) {
           final byItself = _byThemselves.remove(whole.chat);
-          if (byItself) {
-            model = _newest(was, whole);
-            if (identical(model.turn, was.turn)) _ahead.add(whole.chat);
-          }
-          _letGo(whole.chat, was, model);
-          model = _keeping(was, model, asHeld: asHeld);
+          _letGo(whole.chat, was, whole);
+          _readLeft(was, whole);
+          model = _keeping(was, whole, asHeld: asHeld);
           // What it read above its turn since comes on this stream.
           if (!byItself) _readComingAgain(whole.chat);
         }
@@ -590,7 +669,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _comes(chat);
       case ChatMarked(:final chat, :final mark, :final changes):
         changes.forEach(_take);
-        if (mark == null || _ahead.contains(chat)) {
+        // A mark says what the stream's copy holds, and waits behind with it.
+        if (_answers[chat] case (:final key, :final copy?)) {
+          _answers[chat] = (key: key, copy: [...copy, ChatMarked(chat, mark)]);
+          return;
+        }
+        if (mark == null) {
           _marks.remove(chat);
         } else {
           _marks[chat] = mark;
@@ -599,10 +683,13 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatModelGone(:final chat):
         _listed.remove(chat);
         _marks.remove(chat);
-        _ahead.remove(chat);
+        final asked = _modelReads.reading(chat) || _answers.containsKey(chat);
+        _modelReads.drop(chat);
+        _answers.remove(chat);
         _left.remove(chat);
         _fills.remove(chat);
         _fillReads.drop(chat);
+        _leftReads.drop(chat);
         state = {...state}..remove(chat);
         // One gone as the listing goes on leaves it, as one whose model
         // the server couldn't build.
@@ -614,6 +701,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           _come.remove(chat);
           _listedIfAll();
         }
+        if (asked) _readArchived(chat);
       case ChatThreadChanged(
         :final chat,
         change: final changed,
@@ -713,9 +801,25 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatGoalChanged(:final chat, :final goal, :final loop):
         _change(chat, (model) => model.withGoal(goal, loop));
       case ChatModelsDropped():
+        // Its listing is over: a chat you open from now on waits for the
+        // next one, since an answer would name a copy that only the stream
+        // that went would have brought (S728).
+        _listing = null;
+        _come.clear();
         // A read on its way may not fit the models that come whole again.
         _fillReads.dropAll();
         _byThemselves.clear();
+        // One read by itself stands until the next stream's copy, which is
+        // the newer. One still on its way is let go, since no stream would
+        // bring its other parts, and is read again as the next lists it
+        // (S728).
+        _answers.clear();
+        final asked = switch (_opened) {
+          (:final chat, archived: _)? when _modelReads.reading(chat) => chat,
+          _ => null,
+        };
+        _modelReads.dropAll();
+        if (asked != null) _readArchived(asked);
         // Nothing is caught up while the stream is away, each model kept
         // until its own comes whole again (S301).
         if (state.values.any((model) => model.caughtUp)) {
@@ -730,7 +834,83 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatModelReading():
       case ChatModelFailed():
     }
-    _changes.add(told);
+    if (!_catching) _changes.add(told);
+  }
+
+  /// Whether [change] waits behind the model of its chat read by itself with
+  /// its messages first ([_answers]): what the stream brings of the chat
+  /// from its copy on, until it says, by the answer's key, that the copy
+  /// holds every message the answer does, which then takes its place.
+  bool _standsBehind(ChatModelChange change) {
+    final chat = switch (change) {
+      ChatModelWhole(:final model) => model.chat,
+      ChatThreadChanged(:final chat) ||
+      ChatTurnMoved(:final chat) ||
+      ChatDecisionChanged(:final chat) ||
+      ChatDecisionMoved(:final chat) ||
+      ChatPageChanged(:final chat) ||
+      ChatPageMoved(:final chat) ||
+      ChatStateChanged(:final chat) ||
+      ChatThreadsChanged(:final chat) ||
+      ChatAnsweredChanged(:final chat) ||
+      ChatCaughtUp(:final chat) ||
+      ChatGoalChanged(:final chat) ||
+      ChatFollows(:final chat) => chat,
+      _ => null,
+    };
+    final answer = _answers[chat];
+    if (chat == null || answer == null) return false;
+    if (change case ChatFollows(
+      :final answerKey?,
+    ) when answerKey == answer.key) {
+      _catchUp(chat, answer.copy ?? const []);
+      return false;
+    }
+    if (answer.copy == null && change is! ChatModelWhole) return false;
+    _answers[chat] = (key: answer.key, copy: [...?answer.copy, change]);
+    return true;
+  }
+
+  /// The stream's [copy] of [chat], its model and what changed since, holds
+  /// every message of the one read by itself, and takes its place in one
+  /// step: its thread hears of it once, whole, so that no message it shows
+  /// goes and comes back.
+  void _catchUp(ChatId chat, List<ChatModelChange> copy) {
+    _answers.remove(chat);
+    _catching = true;
+    try {
+      copy.forEach(_take);
+    } finally {
+      _catching = false;
+    }
+    if (state[chat] case final model? when copy.isNotEmpty) {
+      _heardDraft(chat, model.draft);
+      _changes.add(ChatModelWhole(model));
+    }
+    // What the chat leaves out, its threads' (S94), goes to them, and what
+    // went from them.
+    for (final change in copy) {
+      if (change case ChatThreadChanged(
+        change: ThreadChange(
+          :final threaded,
+          :final answers,
+          :final gone,
+          :final pulled,
+        ),
+      ) when threaded.isNotEmpty || gone.isNotEmpty || pulled.isNotEmpty) {
+        _changes.add(
+          ChatThreadChanged(
+            chat,
+            ThreadChange(
+              threaded: threaded,
+              answers: answers,
+              gone: gone,
+              pulled: pulled,
+            ),
+          ),
+        );
+      }
+    }
   }
 
   /// [chat]'s model with [change], once the store holds it, which the
@@ -779,10 +959,13 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   }
 
   /// Once [model]'s records are all in, what its turn let go of on their
-  /// way is in too: a card of it whose record didn't come draws as one
-  /// whose record is gone.
+  /// way is in too, unless it's being read ([_readLeft]): a card of it whose
+  /// record didn't come draws as one whose record is gone.
   void _comingIn(ChatModel model) {
-    if (model.follows.contains(ModelPart.records)) return;
+    if (model.follows.contains(ModelPart.records) ||
+        _leftReads.reading(model.chat)) {
+      return;
+    }
     ref.read(historyHeldProvider.notifier).leftComingIn(model.chat);
   }
 
@@ -978,27 +1161,6 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         follows: was.follows.intersection(held.follows),
       );
 
-  /// [whole], a chat's model as the stream brings it, with the newer of its
-  /// turn and draft and those of [read], the model read by itself
-  /// meanwhile (A455): the stream's may have been built before that read,
-  /// and waited behind other chats'. Its turn is then the older when
-  /// [read]'s holds its last line and lines after it, as a turn's lines
-  /// only come after one another; what the stream tells next brings them
-  /// again, each by its id. A draft's version says its own.
-  static ChatModel _newest(ChatModel read, ChatModel whole) {
-    bool queued(ThreadItem item) => item is YourMessage && item.queued;
-    final last = whole.turn.items.where((item) => !queued(item)).lastOrNull;
-    final at = read.turn.items.indexWhere((item) => item.id == last?.id);
-    final older =
-        at >= 0 && !read.turn.items.skip(at + 1).every((item) => queued(item));
-    return (older ? whole.withTurn(read.turn, fillKey: read.fillKey) : whole)
-        .copyWith(
-          draft: (read.draft?.version ?? -1) > (whole.draft?.version ?? -1)
-              ? read.draft
-              : null,
-        );
-  }
-
   /// Whether [held] is a page [chat] holds, which its agent hasn't
   /// dropped, as its row last told says (S166).
   static bool _isOwn(ChatId chat, ChatPageState? held) =>
@@ -1046,9 +1208,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// [draft], what you're writing in [chat] as the server keeps it, goes to
   /// its composer, which takes it unless you wrote since (SPEC §6), and to
   /// its staged tab: from the store, for every chat in the list, so that a
-  /// chat's draft is in its box from its first frame.
+  /// chat's draft is in its box from its first frame. A copy taken in one
+  /// step ([_catchUp]) tells its last alone.
   void _heardDraft(ChatId chat, ChatDraft? draft) {
-    if (draft == null) return;
+    if (draft == null || _catching) return;
     ref.read(draftSyncProvider).heard(chat, draft);
     ref.read(stagedProvider.notifier).heard(chat, draft);
   }

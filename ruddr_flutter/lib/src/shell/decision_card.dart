@@ -12,6 +12,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
@@ -475,6 +476,7 @@ class _CardOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 20);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return Container(
       constraints: const BoxConstraints(minHeight: 32),
@@ -489,12 +491,12 @@ class _CardOption extends StatelessWidget {
         spacing: 8,
         children: [
           Container(
-            width: 20,
-            height: 20,
+            width: tall,
+            height: tall,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius: BorderRadius.circular(Radii.control(20)),
+              borderRadius: BorderRadius.circular(Radii.control(tall)),
             ),
             child: Text(
               option.id,

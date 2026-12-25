@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/state_fade.dart';
@@ -520,11 +521,12 @@ class _Line extends StatelessWidget {
   /// How wide its label's column is: six letters of its type.
   static const _column = 44.0;
 
+  /// How wide its words' column stands, as they grow with the phone's text.
+  static double _columnIn(BuildContext context) =>
+      _column * TextSize.times(context, 11.5);
+
   /// How far apart its label, what happened and its time are.
   static const _gap = 10.0;
-
-  /// How far what's under it stands in: past its label's column.
-  static const _indent = _column + _gap;
 
   @override
   Widget build(BuildContext context) {
@@ -544,7 +546,7 @@ class _Line extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               SizedBox(
-                width: _column,
+                width: _columnIn(context),
                 child: Text(
                   label,
                   maxLines: 1,
@@ -581,7 +583,8 @@ class _Line extends StatelessWidget {
           ),
           for (final each in under)
             Padding(
-              padding: const EdgeInsets.only(left: _indent),
+              // Past its label's column.
+              padding: EdgeInsets.only(left: _columnIn(context) + _gap),
               child: each,
             ),
         ],

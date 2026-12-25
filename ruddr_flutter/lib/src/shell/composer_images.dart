@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,14 +11,19 @@ import 'package:pasteboard/pasteboard.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/phone_platform.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_name.dart' show RefusalUnder;
 import 'image_marks.dart';
 import 'message_images.dart';
+import 'wsl.dart' show firstLineOf;
 
 /// The images waiting in each chat's composer to go with its next message
 /// (shell.md, *The composer*), by the key its chat is drawn with, each with
@@ -229,9 +236,11 @@ final imageSourcesProvider = Provider<ImageSources>(
 );
 
 abstract interface class ImageSources {
-  /// The clipboard's image, as one the server takes, when the clipboard
-  /// holds one and no text; else null, and the field pastes its text.
-  Future<Uint8List?> pasted();
+  /// The clipboard's pictures, as ones the server takes, pasted at [at]:
+  /// those among the files you copied, each by its name; with none, its
+  /// image, when it holds no text, named by [at] ([pastedImageName]); else
+  /// none, and the field pastes its text.
+  Future<List<YourImage>> pasted(DateTime at);
 
   /// The image files you pick, each by its name, as ones the server takes:
   /// none when you pick none.
@@ -244,19 +253,60 @@ abstract interface class ImageSources {
 class SystemImageSources implements ImageSources {
   const SystemImageSources();
 
-  /// Text wins: what you copied with its words, from a sheet or a document
-  /// that puts a picture of itself on the clipboard too, pastes its words.
+  /// A file you copied wins over text, since macOS and Linux put its name on
+  /// the clipboard beside it. Then text wins: what you copied with its words,
+  /// from a sheet or a document that puts a picture of itself on the
+  /// clipboard too, pastes its words.
   @override
-  Future<Uint8List?> pasted() async {
-    if (await Clipboard.hasStrings()) return null;
-    return switch (await Pasteboard.image) {
-      final bytes? => sendableImage(bytes),
+  Future<List<YourImage>> pasted(DateTime at) async {
+    final copied = await _copied();
+    if (copied.isNotEmpty) return copied;
+    if (await Clipboard.hasStrings()) return const [];
+    final bytes = switch (await Pasteboard.image) {
+      final bytes? => await sendableImage(bytes),
       null => null,
     };
+    return [
+      if (bytes != null)
+        YourImage(name: pastedImageName(at, bytes), bytes: bytes),
+    ];
   }
 
+  /// The pictures among the files you copied; a phone copies none.
+  Future<List<YourImage>> _copied() async {
+    if (isPhone(defaultTargetPlatform)) return const [];
+    return [
+      for (final path in await Pasteboard.files())
+        ?await _pictureAt(File(path)),
+    ];
+  }
+
+  /// [file] as a picture, null for any that isn't one, read only where its
+  /// name says it may be; and for none there, as the path of a link you
+  /// copied, which macOS gives among the files, `/` for a site's own.
+  Future<YourImage?> _pictureAt(File file) async {
+    final name = file.uri.pathSegments.lastOrNull ?? '';
+    final extension = name.split('.').last.toLowerCase();
+    if (!_pictureExtensions.contains(extension)) return null;
+    if (!await file.exists()) return null;
+    final bytes = await sendableImage(await file.readAsBytes());
+    return bytes == null
+        ? null
+        : YourImage(name: imageNameAs(name, bytes), bytes: bytes);
+  }
+
+  /// The pictures Flutter reads, on the systems that read them.
+  static const _pictureExtensions = {
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', //
+    'heic', 'heif', 'tif', 'tiff', 'avif',
+  };
+
+  /// Its plugin refuses a Mac's app that has no entitlement to the files you
+  /// pick, which only a sandboxed one needs, and Ruddr's release isn't one
+  /// (Release.entitlements); elsewhere there's nothing to skip.
   @override
   Future<List<YourImage>> picked() async {
+    await FilePicker.skipEntitlementsChecks();
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Attach an image',
       type: FileType.image,
@@ -335,6 +385,46 @@ String pastedImageName(DateTime at, Uint8List bytes) {
       '.${imageExtensionOf(bytes) ?? 'png'}';
 }
 
+/// What the clip says of [error], for which it attached nothing, with the
+/// error's own first line as why.
+String notAttached(Object error) {
+  final why = firstLineOf(switch (error) {
+    PlatformException(:final message?) => message,
+    FileSystemException(:final osError, :final message) =>
+      osError?.message ?? message,
+    _ => '$error',
+  });
+  return why == null
+      ? "The image couldn't be attached"
+      : "The image couldn't be attached: $why";
+}
+
+/// The clip, which picks image files into a box: its own, or the one its
+/// place puts at a foot. Why its last press attached nothing, [refused]
+/// ([notAttached]), floats by it until you press it again or write.
+class AttachButton extends StatelessWidget {
+  const AttachButton({
+    super.key,
+    required this.onPressed,
+    required this.refused,
+    this.label = 'Attach an image',
+  });
+
+  final VoidCallback onPressed;
+  final String? refused;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => RefusalUnder(
+    words: refused,
+    child: IconButtonGhost(
+      glyph: Glyphs.clip,
+      label: label,
+      onPressed: onPressed,
+    ),
+  );
+}
+
 /// The images the phone's keyboard inserts (`contentInsertionConfiguration`):
 /// those the server takes, by their types.
 const keyboardImageTypes = [
@@ -401,20 +491,21 @@ class ImageChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 28);
     final ratio = MediaQuery.devicePixelRatioOf(context);
     // Its picture's place, which it opens from.
     late BuildContext thumb;
     final chip = Container(
-      height: 28,
+      height: tall,
       padding: const EdgeInsets.fromLTRB(3, 0, 6, 0),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.control(28)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
       ),
       // Its ring inside its edge, as the page's inset shadow, so it takes
       // no room.
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.control(28)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
         border: PixelBorder.allOf(context, color: palette.line),
       ),
       child: Row(
@@ -436,12 +527,12 @@ class ImageChip extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: palette.surface,
                     borderRadius: BorderRadius.circular(
-                      Radii.inside(Radii.control(28), 3),
+                      Radii.inside(Radii.control(tall), 3),
                     ),
                   ),
                   foregroundDecoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(
-                      Radii.inside(Radii.control(28), 3),
+                      Radii.inside(Radii.control(tall), 3),
                     ),
                     border: PixelBorder.allOf(context, color: palette.line),
                   ),
