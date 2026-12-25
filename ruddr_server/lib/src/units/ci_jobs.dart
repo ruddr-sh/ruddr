@@ -21,8 +21,9 @@ const ciAppFilesAMachine = 4 * 10;
 /// change starts it, and how many machines it takes then (L516); null for
 /// the app's tests, whose files say how many ([ciJobsFor]). All of them
 /// take 56 of the 60 the organization's plan, GitHub's Team, runs at once
-/// (L541); the project job and the last, checks, run alone, before the
-/// others and after them.
+/// (L541), and the programs job, which starts beside the project job and
+/// ends in the others' first minutes, one more (S735); the project job and
+/// the last, checks, run without them, before the others and after them.
 const ciJobs = <({String name, List<String> parts, int? machines})>[
   (name: 'analysis', parts: ['app', 'server'], machines: 1),
   (name: 'client', parts: ['client', 'generated', 'wire'], machines: 1),

@@ -1,11 +1,12 @@
-# Dart alone, and the server's packages: for a job that runs one of
-# ruddr_server/tool's tools and no test (S686), as a try's first and last.
+# Dart alone, and the server's packages: for a job that needs no Flutter, as
+# a try's first and last, which run one of ruddr_server/tool's tools (S686),
+# and the one that builds the programs the server's tests start (S735).
 # .github/actions/setup's Flutter is 1.7 GB, some 20 of its 31 seconds
-# there. Its version is that Flutter's, so the two move together. No
-# package's build hook runs, so such a job starts its tool as
-# `dart tool/<tool>.dart`, with no `run`.
+# there. Its version is that Flutter's, so the two move together. A job that
+# runs a tool starts it as `dart tool/<tool>.dart`, with no `run`, so that no
+# package's build hook runs for it; a build runs them.
 name: Ruddr's Dart
-description: Dart and the server's packages, for a job that runs a tool of the server's and no test.
+description: Dart and the server's packages, for a job that needs no Flutter.
 runs:
   using: composite
   steps:

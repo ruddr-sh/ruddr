@@ -30,9 +30,8 @@ fields:
   ### The test files and folders it runs, from the repository's root.
   paths: List<String>
   ### How many of GitHub's machines it may take at the most, as [commit]'s
-  ### message says, fewer when it went alone on those there were (S692), and
-  ### how many it holds once pushed: [most], then those its run's jobs hold
-  ### still.
+  ### message says, fewer when it went on those free (S742), and how many it
+  ### holds once pushed: [most], then those its run's jobs hold still.
   most: int
   machines: int
   ### When it was asked for, or when the one whose place in line it took was
@@ -50,7 +49,7 @@ fields:
   ### it asked. Null for one asked for before they were kept.
   units: List<String>?
   ### When it stood first in its project's line, with too few machines free
-  ### for it (S692): 5 minutes on, nothing goes before it. Null till then.
+  ### for it (S692): 10 minutes on, nothing goes before it. Null till then.
   firstAt: DateTime?
   ### When its push went through; null while it waits for room, or for
   ### GitHub.

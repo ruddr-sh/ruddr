@@ -725,11 +725,15 @@ const commandHelps = [
       public while it runs where the repository is. A private word in it is
       refused before anything is pushed. Your unit needn't be done, and
       your folder is yours again at once. Prints `try 12 · on GitHub ·
-      wakes you once it ends · <its page>`, or that it waits for room, and
-      how many go before it, or for GitHub, which it tries again by
-      itself. A reviewer's go first. End your turn or go on: what it came
-      to is typed into your chat, each failing test with its own lines,
-      and its report, the captures too, is in your folder's
+      takes 3 machines · wakes you once it ends · <its page>`; or that it
+      waits for room, how many go before it, and why, as `goes once 13
+      machines are free, 5 now`; or for GitHub, which it tries again by
+      itself. A reviewer's go first. One that waits lets those it holds up
+      by, till it was next in line for 10 minutes. One whose files take
+      more than 6 machines goes once 6 are free, and a third of its own,
+      its files dealt over those. End your turn or go on: what it came to
+      is typed into your chat, each failing test with its own lines, and
+      its report, the captures too, is in your folder's
       .ruddr/scratch/tries/12. Asked again as your folder moved on, it
       takes the place in line of yours from that folder that wait still,
       when its tests hold all of theirs, and prints `try 14 · takes try
@@ -743,7 +747,8 @@ const commandHelps = [
   $cliName unit try
       As the coordinator, lists your team's tries, those on GitHub and
       then those that wait, in their order: `try 12 · server-implementer ·
-      S80 · 3 machines · waits for room, 2 tries before it · since 10:04`.
+      S80 · 3 machines · waits for room, 2 tries before it · goes once 3
+      machines are free, 1 now · since 10:04`.
   $cliName unit try --first <n>
       As the coordinator, moves a try of your team's that waits ahead of
       the members', after the reviews' and those you moved before it.
