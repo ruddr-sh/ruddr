@@ -247,21 +247,34 @@ final class FirstMinutes {
 ///   reading tells no agents' logins, from before S580, shows none of it.
 /// - **Once it's done, it goes on by itself,** from a view that showed: to
 ///   your running agents, as a first start does (agents.md), or else to a
-///   new chat on the agent you picked. A start that showed none goes on as
-///   always.
+///   new chat on the agent you picked. A later start that shows none goes on
+///   there too while the server holds no chat (L633), but where the last
+///   window had a chat or a project's view open.
 final firstMinutesProvider = NotifierProvider<FirstMinutesState, FirstMinutes?>(
   FirstMinutesState.new,
 );
 
 /// Whether all that a first start's minutes read is known, so that ones not
-/// shown now never show this run.
-final firstMinutesKnownProvider = Provider<bool>(
-  (ref) => FirstMinutesState._settled(
+/// shown now never show this run, and they've gone on to what comes after
+/// them.
+final firstMinutesKnownProvider = Provider<bool>((ref) {
+  final settled = FirstMinutesState._settled(
     ref.watch(machineProvider).value,
     ref.watch(chatsProvider).value,
     ref.watch(agentsProvider).value,
-  ),
-);
+  );
+  if (!settled) return false;
+  // Read once it's worked out with the same, which starts its going on.
+  ref.watch(firstMinutesProvider);
+  final goesOn = ref.read(firstMinutesProvider.notifier)._goesOn;
+  if (goesOn == null) return true;
+  unawaited(
+    goesOn.whenComplete(() {
+      if (ref.mounted) ref.invalidateSelf();
+    }),
+  );
+  return false;
+});
 
 class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// Whether it showed this run, which it goes on from by itself once done.
@@ -270,6 +283,10 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// Whether it's over for this run: gone on from, or, as what it reads
   /// was all known, never to show.
   var _over = false;
+
+  /// Its going on to what comes after it ([_goOn]), under way; null before
+  /// and since.
+  Future<void>? _goesOn;
 
   /// Whether Ruddr installs itself, from Install until this one ends; and
   /// why it couldn't, until it's tried again.
@@ -374,10 +391,21 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       _over = true;
       ref.read(startupProvider.notifier).firstMinutesOver();
       // A server that tells no logins leaves the start as it was before.
-      if (_showed && machine?.signedOut != null) scheduleMicrotask(_goOn);
+      if (machine?.signedOut != null && (_showed || _opensNew(chats))) {
+        _goesOn = Future.microtask(_goOn).whenComplete(() => _goesOn = null);
+      }
     }
     return shown;
   }
+
+  /// Whether a start that showed none goes on as one that did: the server
+  /// holds no chat among [chats], and the last window left neither a chat
+  /// nor a project's view open (L633).
+  bool _opensNew(List<Chat>? chats) =>
+      chats != null &&
+      chats.isEmpty &&
+      ref.read(startChatProvider) == null &&
+      ref.read(startRailProvider).page == null;
 
   /// Whether what it reads is all known, the server's reading, its chats
   /// and the registry's agents, so that one not shown now never shows this
@@ -702,8 +730,15 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// Goes on from the view, once done: to your running agents, which Bring
   /// in's look at what runs now opens by itself, else to a new chat on the
   /// agent you picked, or on the first signed in; nothing when you opened
-  /// something meanwhile.
+  /// something meanwhile. One the last window left open in a project waits
+  /// for the server to list the projects, to start there again (L633).
   Future<void> _goOn() async {
+    final place = ref.read(startNewChatProvider);
+    if (place?.project != null) {
+      // Projects that can't be read leave it in No project.
+      await ref.read(projectsProvider.future).then((_) {}, onError: (_) {});
+      if (!ref.mounted) return;
+    }
     final opened = await ref.read(bringInProvider.notifier).look();
     if (!ref.mounted || opened || _elseOpen()) return;
     final machine = ref.read(machineProvider).value;
@@ -713,7 +748,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       for (final kind in agents?.kinds ?? const <AgentKind>[])
         if (machine?.gapOf(kind) == null && !signedOut.contains(kind)) kind,
     ];
-    final chats = ref.read(newChatProvider.notifier)..open();
+    final chats = ref.read(newChatProvider.notifier)..open(at: place);
     final kind = signedIn.contains(_picked) ? _picked : signedIn.firstOrNull;
     if (kind != null) chats.runOn(kind);
   }
