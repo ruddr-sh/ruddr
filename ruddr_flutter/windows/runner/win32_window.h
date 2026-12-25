@@ -7,6 +7,9 @@
 #include <memory>
 #include <string>
 
+#include "window_keys.h"
+#include "window_put.h"
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling
@@ -38,6 +41,10 @@ class Win32Window {
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // Stands the window at |place|, in the pixels of the screen it's on,
+  // whatever that screen's scale.
+  void PutAt(const RECT& place);
 
   // Release OS resources associated with window.
   void Destroy();
@@ -90,6 +97,9 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  // Gives the hosted content the keys, as |told| says (window_keys.h).
+  void GiveKeys(Told told);
+
   bool quit_on_close_ = false;
 
   // window handle for top level window.
@@ -97,6 +107,9 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  // Where the window stands as its screen's scale changes (window_put.h).
+  WindowPut put_;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

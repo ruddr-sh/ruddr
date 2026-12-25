@@ -10,82 +10,171 @@ import 'windows_package.dart';
 /// How big a desktop's window first opens, or less on a smaller screen.
 const firstWindow = Size(1280, 800);
 
+/// One of Windows' screens, as Windows had it: the [id] it goes by, wherever
+/// it stands among the others, empty for one Windows names none; its top left
+/// [corner] there, in real pixels; and its [scale], how many of them make one
+/// of the app's.
+@immutable
+class ScreenMark {
+  const ScreenMark(this.id, {required this.corner, required this.scale});
+
+  final String id;
+  final Offset corner;
+  final double scale;
+
+  /// Whether it's the same screen as [other], wherever each stands and at
+  /// whatever scale.
+  bool isSame(ScreenMark? other) => id.isNotEmpty && id == other?.id;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScreenMark &&
+      other.id == id &&
+      other.corner == corner &&
+      other.scale == scale;
+
+  @override
+  int get hashCode => Object.hash(id, corner, scale);
+
+  @override
+  String toString() => 'ScreenMark($id, $corner, $scale)';
+}
+
+/// A screen a window opens on: the [room] a window has there, the part of it
+/// no taskbar covers; and on Windows its [mark]. Windows counts in real
+/// pixels, one count over all its screens, each at a scale of its own (A548),
+/// and its windows have an edge it draws nothing of, for which there's room
+/// past the screen's own; macOS and Linux count in the app's own pixels.
+@immutable
+class DesktopScreen {
+  const DesktopScreen(this.room, {this.mark});
+
+  final Rect room;
+  final ScreenMark? mark;
+}
+
 /// Where a desktop's window stands and whether it is maximized: what it
 /// keeps between starts on one machine. [bounds] are where it stands when
-/// it isn't maximized, which it restores to, in the screen's logical
-/// pixels.
+/// it isn't maximized, which it restores to, as its system counts
+/// ([DesktopScreen]); and [screen] is the one it stands on, on Windows. One
+/// Windows' window kept before A548 names none, and is in the app's own
+/// pixels, at the scale of the screen it stood on.
 @immutable
 class WindowPlace {
-  const WindowPlace(this.bounds, {this.maximized = false});
+  const WindowPlace(this.bounds, {this.screen, this.maximized = false});
 
   final Rect bounds;
+  final ScreenMark? screen;
   final bool maximized;
+
+  /// This place, [maximized] or not.
+  WindowPlace as({required bool maximized}) =>
+      WindowPlace(bounds, screen: screen, maximized: maximized);
+
+  /// Whether a window that stands so stands where [other] does, on a screen
+  /// that stands there too, at the same scale: the next start counts from
+  /// both ([_boundsOn]).
+  bool standsAs(WindowPlace other) =>
+      bounds == other.bounds && screen == other.screen;
 
   @override
   bool operator ==(Object other) =>
       other is WindowPlace &&
       other.bounds == bounds &&
+      other.screen == screen &&
       other.maximized == maximized;
 
   @override
-  int get hashCode => Object.hash(bounds, maximized);
+  int get hashCode => Object.hash(bounds, screen, maximized);
 
   @override
-  String toString() => 'WindowPlace($bounds${maximized ? ', maximized' : ''})';
+  String toString() =>
+      'WindowPlace($bounds${screen == null ? '' : ', on $screen'}'
+      '${maximized ? ', maximized' : ''})';
 }
 
-/// Where the window opens: where it was [kept], inside the work area of the
-/// screen it stood on most, the part of it no taskbar covers, or inside the
-/// primary screen's once that screen is gone; on the first start, with no
-/// place kept, centred in the primary screen's work area at [firstWindow]
-/// or less. [screens] are every screen's work area, and [primary] the
-/// primary screen's.
+/// Where the window opens: where it was [kept], inside the room of the screen
+/// it was left on, or inside the primary screen's once that screen is gone; on
+/// the first start, with no place kept, centred in the primary screen's room at
+/// [firstWindow] or less. [screens] are every screen, and [primary] the
+/// primary one.
 WindowPlace placeOf(
   WindowPlace? kept, {
-  required List<Rect> screens,
-  required Rect primary,
+  required List<DesktopScreen> screens,
+  required DesktopScreen primary,
 }) {
   if (kept == null) {
-    final width = math.min(firstWindow.width, primary.width);
-    final height = math.min(firstWindow.height, primary.height);
+    final room = primary.room;
+    final first = firstWindow * (primary.mark?.scale ?? 1);
+    final width = math.min(first.width, room.width);
+    final height = math.min(first.height, room.height);
     return WindowPlace(
       Rect.fromLTWH(
-        (primary.left + (primary.width - width) / 2).roundToDouble(),
-        (primary.top + (primary.height - height) / 2).roundToDouble(),
+        (room.left + (room.width - width) / 2).roundToDouble(),
+        (room.top + (room.height - height) / 2).roundToDouble(),
         width,
         height,
       ),
+      screen: primary.mark,
     );
   }
-  final screen = _mostOf(kept.bounds, screens) ?? primary;
-  final width = math.min(kept.bounds.width, screen.width);
-  final height = math.min(kept.bounds.height, screen.height);
+  final screen = _leftOn(kept, screens) ?? primary;
+  final room = screen.room;
+  final bounds = _boundsOn(screen, kept);
+  final width = math.min(bounds.width, room.width);
+  final height = math.min(bounds.height, room.height);
   return WindowPlace(
     Rect.fromLTWH(
-      kept.bounds.left.clamp(screen.left, screen.right - width),
-      kept.bounds.top.clamp(screen.top, screen.bottom - height),
+      bounds.left.clamp(room.left, room.right - width),
+      bounds.top.clamp(room.top, room.bottom - height),
       width,
       height,
     ),
+    screen: screen.mark,
     maximized: kept.maximized,
   );
 }
 
-/// Of [screens], the one [bounds] stands on most, or null when it stands on
-/// none.
-Rect? _mostOf(Rect bounds, List<Rect> screens) {
-  Rect? most;
-  var mostArea = 0.0;
+/// Of [screens], the one [kept] was left on: the one it names, or else the
+/// one that holds the most of it; null when none does.
+DesktopScreen? _leftOn(WindowPlace kept, List<DesktopScreen> screens) {
+  DesktopScreen? most;
+  var mostPart = 0.0;
   for (final screen in screens) {
-    final on = bounds.intersect(screen);
+    if (screen.mark?.isSame(kept.screen) ?? false) return screen;
+    final bounds = _boundsOn(screen, kept);
+    final on = bounds.intersect(screen.room);
     if (on.width <= 0 || on.height <= 0) continue;
-    final area = on.width * on.height;
-    if (area > mostArea) {
+    final part = on.width * on.height / (bounds.width * bounds.height);
+    if (part > mostPart) {
       most = screen;
-      mostArea = area;
+      mostPart = part;
     }
   }
   return most;
+}
+
+/// The bounds of [kept] on [screen], as its system counts: as big as it was
+/// left in the app's own pixels, whatever the scale of each screen; and on
+/// the screen it was left on, as far from its corner, wherever that screen
+/// stands among the others now.
+Rect _boundsOn(DesktopScreen screen, WindowPlace kept) {
+  final now = screen.mark;
+  if (now == null) return kept.bounds;
+  final then = kept.screen;
+  final by = now.scale / (then?.scale ?? 1);
+  final corner = then == null
+      ? kept.bounds.topLeft * by
+      : now.isSame(then)
+      ? kept.bounds.topLeft - then.corner + now.corner
+      : kept.bounds.topLeft;
+  final size = kept.bounds.size * by;
+  return Rect.fromLTWH(
+    corner.dx.roundToDouble(),
+    corner.dy.roundToDouble(),
+    size.width.roundToDouble(),
+    size.height.roundToDouble(),
+  );
 }
 
 /// The file [name] the app keeps on this device: in `ruddr` in Windows'
@@ -176,7 +265,8 @@ class PlaceFile {
   /// as one.
   Future<WindowPlace?> read() async {
     try {
-      if (jsonDecode(await file.readAsString()) case {
+      final kept = jsonDecode(await file.readAsString());
+      if (kept case {
         'x': final num x,
         'y': final num y,
         'width': final num width,
@@ -190,6 +280,21 @@ class PlaceFile {
             width.toDouble(),
             height.toDouble(),
           ),
+          screen: switch (kept['screen']) {
+            {
+              'id': final String id,
+              'x': final num x,
+              'y': final num y,
+              'scale': final num scale,
+            }
+                when scale > 0 =>
+              ScreenMark(
+                id,
+                corner: Offset(x.toDouble(), y.toDouble()),
+                scale: scale.toDouble(),
+              ),
+            _ => null,
+          },
           maximized: maximized,
         );
       }
@@ -210,6 +315,13 @@ class PlaceFile {
       'width': place.bounds.width,
       'height': place.bounds.height,
       'maximized': place.maximized,
+      if (place.screen case final screen?)
+        'screen': {
+          'id': screen.id,
+          'x': screen.corner.dx,
+          'y': screen.corner.dy,
+          'scale': screen.scale,
+        },
     }),
   );
 }

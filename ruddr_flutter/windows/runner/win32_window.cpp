@@ -1,5 +1,7 @@
 #include "win32_window.h"
 
+#include <cstdio>
+
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
@@ -111,7 +113,53 @@ void WindowClassRegistrar::UnregisterWindowClass() {
   class_registered_ = false;
 }
 
-Win32Window::Win32Window() {
+// For the look alone (A552), never in the unit: what Windows tells the window
+// as it comes and goes, and who has the keys then.
+static void LookLog(HWND window, const char* when, UINT message,
+                    WPARAM wparam) {
+  const char* name = message == WM_ACTIVATE            ? "ACTIVATE"
+                     : message == WM_SIZE              ? "SIZE"
+                     : message == WM_SETFOCUS          ? "SETFOCUS"
+                     : message == WM_KILLFOCUS         ? "KILLFOCUS"
+                     : message == WM_SYSCOMMAND        ? "SYSCOMMAND"
+                     : message == WM_SHOWWINDOW        ? "SHOWWINDOW"
+                     : message == WM_WINDOWPOSCHANGED  ? "WINDOWPOSCHANGED"
+                     : message == WM_ACTIVATEAPP       ? "ACTIVATEAPP"
+                                                       : nullptr;
+  if (name == nullptr) return;
+  wchar_t folder[MAX_PATH];
+  if (GetTempPathW(MAX_PATH, folder) == 0) return;
+  FILE* file = nullptr;
+  if (_wfopen_s(&file, (std::wstring(folder) + L"ruddr-window.log").c_str(),
+                L"a") != 0) {
+    return;
+  }
+  fprintf(file,
+          "%llu %s %s %llx minimized %d in front %d active %d keys %s\n",
+          GetTickCount64(), when, name,
+          static_cast<unsigned long long>(wparam), IsIconic(window) != FALSE,
+          GetForegroundWindow() == window, GetActiveWindow() == window,
+          GetFocus() == nullptr                       ? "none"
+          : GetFocus() == window                      ? "the window"
+          : IsChild(window, GetFocus()) != FALSE      ? "the view"
+                                                      : "another");
+  fclose(file);
+}
+
+Win32Window::Win32Window()
+    : put_({
+          [this](const Edges& edges) {
+            SetWindowPos(window_handle_, nullptr, edges.left, edges.top,
+                         edges.right - edges.left, edges.bottom - edges.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+          },
+          [this] {
+            return FlutterDesktopGetDpiForHWND(window_handle_) ==
+                   FlutterDesktopGetDpiForMonitor(MonitorFromWindow(
+                       window_handle_, MONITOR_DEFAULTTONEAREST));
+          },
+          [this] { return IsZoomed(window_handle_) != FALSE; },
+      }) {
   ++g_active_window_count;
 }
 
@@ -153,6 +201,10 @@ bool Win32Window::Show() {
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 
+void Win32Window::PutAt(const RECT& place) {
+  put_.Put({place.left, place.top, place.right, place.bottom});
+}
+
 // static
 LRESULT CALLBACK Win32Window::WndProc(HWND const window,
                                       UINT const message,
@@ -167,7 +219,11 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window,
     EnableFullDpiSupportIfAvailable(window);
     that->window_handle_ = window;
   } else if (Win32Window* that = GetThisFromHandle(window)) {
-    return that->MessageHandler(window, message, wparam, lparam);
+    LookLog(window, "before", message, wparam);
+    const LRESULT result =
+        that->MessageHandler(window, message, wparam, lparam);
+    LookLog(window, "after", message, wparam);
+    return result;
   }
 
   return DefWindowProc(window, message, wparam, lparam);
@@ -188,13 +244,9 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DPICHANGED: {
-      auto newRectSize = reinterpret_cast<RECT*>(lparam);
-      LONG newWidth = newRectSize->right - newRectSize->left;
-      LONG newHeight = newRectSize->bottom - newRectSize->top;
-
-      SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
-                   newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
-
+      const auto suggested = reinterpret_cast<RECT*>(lparam);
+      put_.Rescaled({suggested->left, suggested->top, suggested->right,
+                     suggested->bottom});
       return 0;
     }
     case WM_SIZE: {
@@ -204,13 +256,13 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
+      GiveKeys(Told::kSized);
       return 0;
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
-        SetFocus(child_content_);
-      }
+      GiveKeys(LOWORD(wparam) == WA_INACTIVE ? Told::kDeactivated
+                                             : Told::kActivated);
       return 0;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
@@ -247,6 +299,18 @@ void Win32Window::SetChildContent(HWND content) {
              frame.bottom - frame.top, true);
 
   SetFocus(child_content_);
+}
+
+void Win32Window::GiveKeys(Told told) {
+  if (child_content_ == nullptr) return;
+  GiveKeysAfter(told, {
+                          [this] {
+                            return GetForegroundWindow() == window_handle_;
+                          },
+                          [this] { return IsIconic(window_handle_) != FALSE; },
+                          [] { return GetFocus() != nullptr; },
+                          [this] { SetFocus(child_content_); },
+                      });
 }
 
 RECT Win32Window::GetClientArea() {

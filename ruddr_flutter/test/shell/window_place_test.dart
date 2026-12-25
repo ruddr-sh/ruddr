@@ -4,11 +4,11 @@ import 'dart:ui';
 import 'package:ruddr_flutter/src/shell/window_place.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// A 1920 by 1080 screen's work area under a taskbar 48 px tall at its top.
-const underTopTaskbar = Rect.fromLTRB(0, 48, 1920, 1080);
+/// A 1920 by 1080 screen, under a taskbar 48 px tall at its top.
+const underTopTaskbar = DesktopScreen(Rect.fromLTRB(0, 48, 1920, 1080));
 
-/// A second screen's work area, to the first's right.
-const second = Rect.fromLTRB(1920, 0, 3840, 1040);
+/// A second screen, to the first's right.
+const second = DesktopScreen(Rect.fromLTRB(1920, 0, 3840, 1040));
 
 void main() {
   group('Given no place kept, as on the first start,', () {
@@ -20,7 +20,7 @@ void main() {
         primary: underTopTaskbar,
       );
 
-      expect(place.bounds.center, underTopTaskbar.center);
+      expect(place.bounds.center, underTopTaskbar.room.center);
     });
 
     test('when the window is placed on a screen larger than it opens, '
@@ -36,29 +36,28 @@ void main() {
 
     test('when the window is placed on a screen smaller than it opens, '
         'then it takes the work area whole.', () {
-      const small = Rect.fromLTRB(0, 40, 1024, 768);
+      const small = DesktopScreen(Rect.fromLTRB(0, 40, 1024, 768));
 
       final place = placeOf(null, screens: [small], primary: small);
 
-      expect(place.bounds, small);
+      expect(place.bounds, small.room);
     });
   });
 
-  group("Given a place kept under the screen's taskbar at its top,", () {
+  test("Given a place kept under the screen's taskbar at its top, "
+      'when the window is placed, '
+      'then it comes down to the top of the work area, as wide and tall.', () {
     const kept = WindowPlace(Rect.fromLTWH(10, 10, 1280, 800));
 
-    test(
-      'when the window is placed, '
-      'then it comes down to the top of the work area, as wide and tall.',
-      () {
-        final place = placeOf(
-          kept,
-          screens: [underTopTaskbar],
-          primary: underTopTaskbar,
-        );
+    final place = placeOf(
+      kept,
+      screens: [underTopTaskbar],
+      primary: underTopTaskbar,
+    );
 
-        expect(place.bounds, Rect.fromLTWH(10, underTopTaskbar.top, 1280, 800));
-      },
+    expect(
+      place.bounds,
+      Rect.fromLTWH(10, underTopTaskbar.room.top, 1280, 800),
     );
   });
 
@@ -89,7 +88,12 @@ void main() {
 
     expect(
       place.bounds,
-      Rect.fromLTRB(100, underTopTaskbar.top, 1300, underTopTaskbar.bottom),
+      Rect.fromLTRB(
+        100,
+        underTopTaskbar.room.top,
+        1300,
+        underTopTaskbar.room.bottom,
+      ),
     );
   });
 
@@ -122,7 +126,7 @@ void main() {
 
       expect(
         (
-          underTopTaskbar.intersect(place.bounds) == place.bounds,
+          underTopTaskbar.room.intersect(place.bounds) == place.bounds,
           place.bounds.size,
         ),
         (true, kept.bounds.size),
@@ -171,6 +175,23 @@ void main() {
       const kept = WindowPlace(
         Rect.fromLTWH(200.5, 120, 1100, 700),
         maximized: true,
+      );
+
+      await places.write(kept);
+      final place = await places.read();
+
+      expect(place, kept);
+    });
+
+    test("when a place on one of Windows' screens is kept and read back, "
+        'then it gives that place, on that screen.', () async {
+      const kept = WindowPlace(
+        Rect.fromLTWH(-3000, -500, 1800, 1100),
+        screen: ScreenMark(
+          r'\\?\DISPLAY#ATL0001#4&1a2b3c&0&UID4352',
+          corner: Offset(-3840, -700),
+          scale: 1.5,
+        ),
       );
 
       await places.write(kept);
