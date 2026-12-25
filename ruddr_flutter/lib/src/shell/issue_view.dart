@@ -11,6 +11,7 @@ import '../model/chat.dart' show Chat;
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
+import '../phone/app_bar.dart' show ScreenHeadRule;
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -533,7 +534,7 @@ class IssueView extends HookConsumerWidget {
                   noting: noting.value,
                   onNoting: toggleNoting,
                 ),
-                Container(height: 1, color: Palette.of(context).line),
+                const ScreenHeadRule(),
               ],
             ),
           ),

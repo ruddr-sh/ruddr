@@ -118,6 +118,39 @@ void main() {
     expect(heldLabel(search), "Resuming Search; this goes in once it's up");
   });
 
+  test('Given a message waiting for Search, paused by Pause all, '
+      'when its line says what it waits for, '
+      'then it says it goes in once Search resumes.', () {
+    final search = TeamState.search.copyWith(
+      agentId: null,
+      pausedAt: DateTime(2026, 11, 6, 15, 10),
+      inPauseAll: true,
+    );
+
+    expect(heldLabel(search), 'Goes in once Search resumes');
+  });
+
+  test('Given a message waiting for Search, still stopping for Pause all, '
+      'when its line says what it waits for, '
+      'then it says it goes in once Search resumes.', () {
+    final search = TeamState.search.copyWith(pausing: true, inPauseAll: true);
+
+    expect(heldLabel(search), 'Goes in once Search resumes');
+  });
+
+  test('Given a message waiting for Search, paused by Pause all and resuming, '
+      'when its line says what it waits for, '
+      "then it says Search resumes, and it goes in once it's up.", () {
+    final search = TeamState.search.copyWith(
+      agentId: null,
+      pausedAt: DateTime(2026, 11, 6, 15, 10),
+      inPauseAll: true,
+      resuming: true,
+    );
+
+    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+  });
+
   test("Given a message waiting for Search's reviewer, paused, "
       'when its line says what it waits for, '
       'then it names the reviewer by its name in its team.', () {

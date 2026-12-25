@@ -9,6 +9,7 @@ import '../model/chat_thread.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
+import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
@@ -285,7 +286,7 @@ class FilesFileScreen extends HookConsumerWidget {
                 // Its lines wrap; a drawn page has none to.
                 actions: [if (!asPage) const CodeWrapButton(phone: true)],
               ),
-              Container(height: 1, color: palette.line),
+              const ScreenHeadRule(),
               Expanded(
                 child: Stack(
                   fit: StackFit.expand,

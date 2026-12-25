@@ -1,10 +1,25 @@
 #include "flutter_window.h"
 
+#include <winrt/base.h>
+
+#include <functional>
 #include <optional>
 
 #include "call_notifications.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "network_marks.h"
+
+namespace {
+
+// The message that says an answer of Windows' came, a number of the system's
+// that no other window's message has.
+UINT AnswerMessage() {
+  static const UINT message =
+      ::RegisterWindowMessageW(L"Ruddr.WindowsAsks.Answer");
+  return message;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -27,10 +42,19 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  network_marks_ =
-      NetworkMarksChannel(flutter_controller_->engine()->messenger());
-  call_notifications_ =
-      CallNotificationsChannel(flutter_controller_->engine()->messenger());
+  asks_ = std::make_unique<WindowsAsks>(
+      [](const std::function<void()>& work) {
+        winrt::init_apartment();
+        work();
+        winrt::uninit_apartment();
+      },
+      [window = GetHandle()] {
+        ::PostMessageW(window, AnswerMessage(), 0, 0);
+      });
+  network_marks_ = NetworkMarksChannel(
+      flutter_controller_->engine()->messenger(), asks_.get());
+  call_notifications_ = CallNotificationsChannel(
+      flutter_controller_->engine()->messenger(), asks_.get());
   window_place_ =
       WindowPlaceChannel(flutter_controller_->engine()->messenger(), this);
   store_updates_ = std::make_unique<StoreUpdates>(
@@ -52,6 +76,7 @@ void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
+  asks_ = nullptr;
 
   Win32Window::OnDestroy();
 }
@@ -60,6 +85,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == AnswerMessage()) {
+    if (asks_) asks_->GiveAnswers();
+    return 0;
+  }
+
   if (store_updates_ && store_updates_->HandleMessage(message, wparam)) {
     return 0;
   }

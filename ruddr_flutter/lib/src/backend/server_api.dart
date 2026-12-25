@@ -131,6 +131,14 @@ abstract interface class ServerApi {
   /// `agents.resumeAll()`.
   Future<List<int>> resumeAll();
 
+  /// `agents.watchPauseAll()` (S699): what Pause all does beside its chats'
+  /// rows, now, then again at each change; null, and no more, from a server
+  /// before it, which waits for each turn's end.
+  Stream<wire.PauseAllTold?> watchPauseAll();
+
+  /// `agents.setResumesAfterRestart(on)` (S700).
+  Future<void> setResumesAfterRestart(bool on);
+
   /// `agents.resumeInterrupted(chatId)`.
   Future<void> resumeInterrupted(int chatId);
 
@@ -2066,6 +2074,15 @@ class ClientApi implements ServerApi {
 
   @override
   Future<List<int>> resumeAll() => client.agents.resumeAll();
+
+  @override
+  Stream<wire.PauseAllTold?> watchPauseAll() => _watched<wire.PauseAllTold>(
+    () => streams.agents.watchPauseAll(),
+  ).transform(_orNone());
+
+  @override
+  Future<void> setResumesAfterRestart(bool on) =>
+      client.agents.setResumesAfterRestart(on);
 
   @override
   Future<void> resumeInterrupted(int chatId) =>

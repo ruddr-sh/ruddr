@@ -11,6 +11,7 @@
 #include "store_updates.h"
 #include "win32_window.h"
 #include "window_place.h"
+#include "windows_asks.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -29,6 +30,10 @@ class FlutterWindow : public Win32Window {
  private:
   // The project to run.
   flutter::DartProject project_;
+
+  // What the channels below ask of Windows, off this window's thread
+  // (windows_asks.h). It outlives the engine, whose calls reach it.
+  std::unique_ptr<WindowsAsks> asks_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

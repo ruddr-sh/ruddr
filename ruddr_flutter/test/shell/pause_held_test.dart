@@ -12,7 +12,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'compaction_test.dart' show openAt;
 import 'new_chat_test.dart' show inThread, pumpUntilFound;
-import 'pause_test.dart' show lineSaying, teamPausedAt;
+import 'pause_test.dart' show lineSaying, teamPausedAt, withChats;
 import 'queue_bound_test.dart' show drawnWith;
 import 'queue_test.dart' show dimmed, groundColour;
 import 'thread_leave_test.dart' show pieceShown;
@@ -265,6 +265,46 @@ void main() {
 
       expect(
         heldLineSaying("Resuming Search; this goes in once it's up · "),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a new chat that Pause all stopped as it started, its first message waiting in its thread, and the clock at 15:12, '
+    'when it is open, '
+    'then under your message, it says it goes in once New chat resumes.',
+    (tester) async {
+      final now = DateTime(2026, 11, 6, 15, 12);
+      final chat = PauseOneState.search.copyWith(
+        name: 'New chat',
+        agentId: null,
+        pausedAt: DateTime(2026, 11, 6, 15, 11),
+        inPauseAll: true,
+      );
+      await openAt(
+        tester,
+        FakeBackend(
+          chats: withChats(PauseOneState.atRest, [chat]),
+          threads: {
+            chat.id: [
+              YourMessage(
+                id: 'held:1',
+                at: DateTime(2026, 11, 6, 15, 11),
+                text: 'Paint the pier.',
+                queued: true,
+                held: true,
+              ),
+            ],
+          },
+          clock: drawingClock(now),
+        ),
+        now: now,
+        chat: chat.id,
+      );
+
+      expect(
+        heldLineSaying('Goes in once New chat resumes · '),
         findsOneWidget,
       );
     },

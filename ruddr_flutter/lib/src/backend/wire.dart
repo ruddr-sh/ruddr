@@ -26,6 +26,7 @@ import '../model/issues.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
@@ -2289,6 +2290,17 @@ Account accountOf(wire.RuddrAccount account) => switch (account) {
   _ => const AccountUnknown(),
 };
 
+/// [told] as the app keeps it, a [wire.PauseAllTold.returning] chat by its
+/// id; its switch null from a server that has S699 and not S700, and
+/// whether it compacts first from one before S708.
+PauseAllTold pauseAllToldOf(wire.PauseAllTold told) => PauseAllTold(
+  stopsBy: told.stopsBy,
+  returning: [for (final chat in told.returning) ChatId(chat)],
+  restartedAt: told.restartedAt,
+  resumesAfterRestart: told.resumesAfterRestart,
+  compactFirst: told.compactFirst,
+);
+
 /// [ask], whether the server asks you for a star (S642), as the card and
 /// the R read it.
 StarAsk starAskOf(wire.StarAsk ask) =>
@@ -3076,22 +3088,31 @@ LiveStep? liveStepOf(wire.ChatStep? step) {
     final id? => ChatThreadId(id),
     null => null,
   };
+  final since = step.since;
   return switch ((step.kind, step.text, step.item)) {
     (wire.ChatStepKind.words, final text?, _) => StepWords(
       text,
       thread: thread,
+      since: since,
     ),
     (wire.ChatStepKind.call, _, final item?) => switch (itemOf(item)) {
-      final call? => StepCall(call, thread: thread),
+      final call? => StepCall(call, thread: thread, since: since),
       null => null,
     },
     (wire.ChatStepKind.waits, final command?, final poll) => StepWaits(
       command,
       code: poll?.waitsOnCode,
       thread: thread,
+      since: since,
     ),
-    (wire.ChatStepKind.thinking, _, _) => StepThinking(thread: thread),
-    (wire.ChatStepKind.working, _, _) => StepWorking(thread: thread),
+    (wire.ChatStepKind.thinking, _, _) => StepThinking(
+      thread: thread,
+      since: since,
+    ),
+    (wire.ChatStepKind.working, _, _) => StepWorking(
+      thread: thread,
+      since: since,
+    ),
     _ => null,
   };
 }
