@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -22,6 +23,7 @@ import '../widgets/view_swap.dart';
 import 'bring_in.dart';
 import 'changes_state.dart';
 import 'chat_area.dart' show viewRise;
+import 'copy_button.dart' show copiedFor;
 import 'mac_install.dart';
 import 'machine_state.dart';
 import 'message_text.dart' show launchLinkProvider;
@@ -813,7 +815,7 @@ class _StepView extends ConsumerWidget {
             ? 'It goes into Applications and opens again from there.'
             : "Ruddr couldn't be installed: $failed",
       ),
-      WslGoingIn(:final at) => (at.stop.heading, at.sentence),
+      WslGoingIn(:final at) => (at.heading, at.sentence),
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
       final RuddrFailed failed => ('Setting up Ruddr', failed.sentence),
       AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
@@ -902,6 +904,10 @@ class _StepView extends ConsumerWidget {
           ),
           ?_tryDemo(tryDemo),
         ]),
+        WslGoingIn(
+          at: WslStopped(:final command?, stop: WslStop(:final press?)),
+        ) =>
+          _Buttons([_Copies(command, label: press), ?_tryDemo(tryDemo)]),
         WslGoingIn(at: WslStopped(stop: WslStop(:final press?))) => _Buttons([
           Button(
             label: press,
@@ -990,6 +996,41 @@ class _StepView extends ConsumerWidget {
       'Its server, on this Mac. Then it looks for your agents.',
     _ => 'Its server, on this PC. Then it looks for your agents.',
   };
+}
+
+/// A stop's gold button that copies [command], for you to run in a terminal,
+/// with Copy's own check for a moment once it did ([copiedFor]; A510).
+class _Copies extends HookWidget {
+  const _Copies(this.command, {required this.label});
+
+  final String command;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final copied = useState(0);
+    useEffect(() {
+      if (copied.value == 0) return null;
+      return Timer(copiedFor, () => copied.value = 0).cancel;
+    }, [copied.value]);
+    final glyph = copied.value > 0 ? Glyphs.check : Glyphs.copy;
+    return Button(
+      label: label,
+      face: SwapInPlace(
+        child: Glyph(
+          glyph,
+          key: ValueKey(glyph),
+          size: 14,
+          color: Palette.of(context).onAccent,
+        ),
+      ),
+      look: ButtonLook.primary,
+      onPressed: () {
+        Clipboard.setData(ClipboardData(text: command)).ignore();
+        copied.value++;
+      },
+    );
+  }
 }
 
 class _Heading extends StatelessWidget {

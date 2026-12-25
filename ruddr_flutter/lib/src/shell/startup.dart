@@ -296,6 +296,11 @@ class StartupState extends Notifier<Startup> {
       StartupWslSetUp(at: WslStopped(stop: WslStop.failed)) => setUp.tryAgain(),
       StartupWslSetUp(at: WslStopped(stop: WslStop.virtualizationOff)) =>
         setUp.goOn(),
+      StartupWslSetUp(
+        at: final at &&
+            WslStopped(stop: WslStop.noSystemd || WslStop.notTurnedOn),
+      ) =>
+        setUp.turnOn(at),
       _ => null,
     };
     if (stands != null) unawaited(_follow(++_course, stands));
@@ -485,11 +490,43 @@ class StartupState extends Notifier<Startup> {
     final there = await setup.installed(distro: distro);
     if (!ref.mounted || course != _course) return;
     if (there) return otherwise();
-    await _install(
-      _step(StartStep.setup, endsItself: true),
-      update: false,
-      distro: distro,
-    );
+    // Where it runs by a systemd that a distro of yours may not have, that
+    // comes first (A510).
+    if (ref.read(wslSetUpProvider) case final wsl?) {
+      return _follow(course, wsl.needsSystemd(distro));
+    }
+    await _setUpIn(distro);
+  }
+
+  /// Sets the server up in [distro], else WSL's default.
+  Future<void> _setUpIn(String? distro) => _install(
+    _step(StartStep.setup, endsItself: true),
+    update: false,
+    distro: distro,
+  );
+
+  /// Goes on once a distro of yours runs systemd (A510): one that came to run
+  /// it, or that's another than was asked, [asks] whether it has the server
+  /// already, which is waited for.
+  Future<void> _setUpBySystemd(int course, {required bool asks}) async {
+    final distro = _distro;
+    if (asks &&
+        await ref.read(serverSetupProvider)!.installed(distro: distro)) {
+      if (!ref.mounted || course != _course) return;
+      _step(StartStep.server);
+      return ref.read(serverReachProvider.notifier).tryNow();
+    }
+    if (!ref.mounted || course != _course) return;
+    await _setUpIn(distro);
+  }
+
+  /// The server goes in [another] distro of yours, where the one it would have
+  /// gone in has no systemd (A510).
+  void _goesOnIn(String another) {
+    _yours = another;
+    if (ref.read(wslDistroProvider) != null) {
+      ref.read(wslDistroProvider.notifier).named(another);
+    }
   }
 
   /// Runs the install.sh the app carries in [distro], else WSL's default,
@@ -564,6 +601,12 @@ class StartupState extends Notifier<Startup> {
           case WslReady(:final here, :final putIn):
             if (putIn) _goesOnInUbuntu();
             return await _askRuns(course, here: here);
+          case WslRunsSystemd(:final another):
+            if (another != null) _goesOnIn(another);
+            return await _setUpBySystemd(
+              course,
+              asks: another != null || state is StartupWslSetUp,
+            );
         }
       }
     } on Object catch (error) {

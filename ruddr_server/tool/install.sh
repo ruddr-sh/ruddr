@@ -66,7 +66,9 @@
 #   turn systemd on in /etc/wsl.conf, which takes sudo and a restart of
 #   WSL. Either way it stops there, with nothing else changed and what to
 #   do next said: it never restarts WSL itself, as that ends every program
-#   running in it, agents too.
+#   running in it, agents too. `install.sh --systemd` turns it on and does
+#   nothing else, with nothing asked: the Windows app runs it so, as root, by
+#   your click, and then restarts that Linux (A510).
 # - The bundle's server, run as its check (--check), names what this
 #   machine lacks, as the server finds it at each start (S137). Each tool
 #   missing is offered with its own official installer, asked one at a
@@ -93,6 +95,8 @@ unset CDPATH
 here=$(cd "$(dirname "$0")" && pwd)
 recover_only=""
 if [ "${1:-}" = --recover ]; then recover_only=1; shift; fi
+systemd_only=""
+if [ "${1:-}" = --systemd ]; then systemd_only=1; shift; fi
 from=${1:-$here}
 cli=ruddr
 bin_home=$HOME/.local/bin
@@ -237,21 +241,32 @@ with_systemd() {
   ' "$wsl_conf"
 }
 
-# Writes /etc/wsl.conf with systemd on, through sudo, whole or not at all:
-# beside it first, then moved over it, so a write that fails leaves it as
-# it was.
+# Runs a command as root: through sudo, which a Linux whose user is root may
+# not have.
+as_root() {
+  if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+# Writes /etc/wsl.conf with systemd on, as root, whole or not at all: beside
+# it first, then moved over it, so a write that fails leaves it as it was.
 systemd_on() {
   conf=$(mktemp) || return 1
   if with_systemd > "$conf" &&
-    sudo tee "$wsl_conf.ruddr.new" < "$conf" > /dev/null &&
-    sudo mv -f "$wsl_conf.ruddr.new" "$wsl_conf"; then
+    as_root tee "$wsl_conf.ruddr.new" < "$conf" > /dev/null &&
+    as_root mv -f "$wsl_conf.ruddr.new" "$wsl_conf"; then
     rm -f "$conf"
     return 0
   fi
-  sudo rm -f "$wsl_conf.ruddr.new" || :
+  as_root rm -f "$wsl_conf.ruddr.new" || :
   rm -f "$conf"
   return 1
 }
+
+if [ -n "$systemd_only" ]; then
+  if systemd_on; then exit 0; fi
+  printf '%s\n' "install.sh: writing /etc/wsl.conf failed" >&2
+  exit 1
+fi
 
 if grep -qi microsoft "$system_root/proc/sys/kernel/osrelease" 2> /dev/null &&
   [ ! -d "$system_root/run/systemd/system" ]; then

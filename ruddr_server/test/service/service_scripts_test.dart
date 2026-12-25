@@ -3642,6 +3642,74 @@ Around it, for your agents:
     },
   );
 
+  group(
+    'Given WSL running without systemd, its /etc/wsl.conf holding an [automount] section,',
+    () {
+      late _Scripts scripts;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'wsl ${made++}');
+        await scripts.onWsl(
+          systemd: false,
+          wslConf: '[automount]\nenabled = true\n',
+        );
+        await scripts.standInMachine(const {});
+      });
+
+      group('when the Windows app has it turn systemd on alone,', () {
+        late ProcessResult turned;
+
+        setUp(() async => turned = await scripts.turnSystemdOn());
+
+        test('then it ends well, having said nothing (A510).', () {
+          expect(
+            [turned.exitCode, turned.stdout, turned.stderr],
+            [0, '', ''],
+          );
+        });
+
+        test(
+          'then /etc/wsl.conf keeps its [automount] section and turns systemd on in [boot] (A510).',
+          () {
+            expect(
+              scripts.wslConf(),
+              '[automount]\nenabled = true\n\n[boot]\nsystemd=true\n',
+            );
+          },
+        );
+
+        test('then nothing of the service is installed (A510).', () {
+          expect(
+            [
+              Directory(scripts.serviceDir).existsSync(),
+              scripts.systemctlCalls(),
+            ],
+            [false, <String>[]],
+          );
+        });
+      });
+
+      test(
+        'when the Windows app has it turn systemd on alone, and the write fails partway, '
+        'then it says so, and /etc/wsl.conf is as it was (A510).',
+        () async {
+          await scripts.failTeePartway();
+
+          final turned = await scripts.turnSystemdOn();
+
+          expect(
+            [turned.exitCode, turned.stderr, scripts.wslConf()],
+            [
+              1,
+              'install.sh: writing /etc/wsl.conf failed\n',
+              '[automount]\nenabled = true\n',
+            ],
+          );
+        },
+      );
+    },
+  );
+
   group('Given WSL running with systemd, and a bundle,', () {
     late _Scripts scripts;
     late String bundle;
@@ -4581,6 +4649,19 @@ esac
       },
     );
   }
+
+  /// Has install.sh turn systemd on alone, as the Windows app does: given to
+  /// `sh` through its input.
+  Future<ProcessResult> turnSystemdOn() => runAt(
+    '/bin/sh',
+    arguments: [
+      '-c',
+      r'exec sh -s -- --systemd < "$1"',
+      'sh',
+      '$source/tool/install.sh',
+    ],
+    withDart: false,
+  );
 
   /// Runs [executable] with [arguments] in a clean environment, with
   /// XDG_DATA_HOME naming [dataFolder] unless [withDataHome] is false, and
