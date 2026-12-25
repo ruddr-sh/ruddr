@@ -246,6 +246,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       goes: line == null ? null : state.goes + 1,
       noFocus: line != null || path != state.file,
     );
+    ref.read(filesOpensProvider(files).notifier).opened();
   }
 
   /// Takes [place] as it stands, on the worktree chat [worksIn] works in,
@@ -286,6 +287,20 @@ class FilesPlaces extends Notifier<FilesPlace> {
 /// ([FilesOf]), for the window's life.
 final filesPlaceProvider =
     NotifierProvider.family<FilesPlaces, FilesPlace, FilesOf>(FilesPlaces.new);
+
+/// How many times a file was opened in each Files, by its row, Find, a
+/// thread's lines or a link, the one open again included: its tree, shown
+/// in the code's place, folds as each does (L623).
+class FilesOpens extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void opened() => state++;
+}
+
+final filesOpensProvider = NotifierProvider.family<FilesOpens, int, FilesOf>(
+  (_) => FilesOpens(),
+);
 
 /// Project [ProjectId]'s repository's worktrees, its main one first, read
 /// as Files shows.

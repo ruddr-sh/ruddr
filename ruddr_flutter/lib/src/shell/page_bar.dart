@@ -191,10 +191,9 @@ class PageBar extends StatelessWidget {
                     else if (onShownList == null)
                       Glyph(Glyphs.web, size: 14, color: palette.ink3),
                     if (onShownList case final onShownList?)
-                      IconButtonGhost(
-                        glyph: Glyphs.panel,
+                      ListToggle(
                         label: 'The list: Files, Threads and Commits',
-                        color: listShown ? palette.ink : null,
+                        shown: listShown,
                         onPressed: onShownList,
                       ),
                     Flexible(

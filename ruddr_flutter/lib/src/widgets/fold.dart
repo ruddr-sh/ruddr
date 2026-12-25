@@ -24,6 +24,7 @@ class Fold extends StatefulWidget {
     this.fades = false,
     this.cutsOpen = true,
     this.keeps = false,
+    this.takesKeys = false,
     this.glides = true,
   });
 
@@ -55,8 +56,13 @@ class Fold extends StatefulWidget {
   /// stood, building none of it anew (A181). The rail keeps what each of
   /// its views leaves out, as it goes between Chats and Projects, none of
   /// it taking keys: what it keeps keeps its focus ([OutOfSight] with no
-  /// [OutOfSight.excludesFocus]), so that the fold rests as it ends.
+  /// [OutOfSight.excludesFocus]), so that the fold rests as it ends, unless
+  /// it [takesKeys].
   final bool keeps;
+
+  /// Whether what it [keeps] can take keys, as Files' tree's Find does: it
+  /// lets them go once folded ([OutOfSight.excludesFocus]).
+  final bool takesKeys;
 
   /// Whether it opens or folds over its time, else at once, as where what
   /// holds it moves already, laid out from the start as it comes to rest.
@@ -142,7 +148,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
       // never built anew.
       final shown? when widget.keeps => OutOfSight(
         hidden: widget.child == null && _controller.isDismissed,
-        excludesFocus: false,
+        excludesFocus: widget.takesKeys,
         child: shown,
       ),
       final shown => shown,

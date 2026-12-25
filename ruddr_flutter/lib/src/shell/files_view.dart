@@ -29,12 +29,14 @@ import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
+import '../widgets/out_of_sight.dart';
 import '../widgets/popover.dart';
 import '../widgets/side_roll.dart' show EdgeFades;
 import '../widgets/switch_band.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_menu.dart' show chatActionsProvider;
@@ -50,6 +52,7 @@ import 'files_state.dart';
 import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_spots.dart';
 import 'find_field.dart';
+import 'list_beside.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
@@ -98,7 +101,7 @@ import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
 import 'time.dart' show clockProvider;
-import 'side_panel.dart' show sideWidthsProvider;
+import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
 import 'side_widths.dart';
 
 // Code's Files (A118; review.md, *Round 3*, Files; round 3 of design page
@@ -552,7 +555,6 @@ class ProjectFiles extends ConsumerWidget {
     FilesWorktree? worktree,
     Widget? switchRow,
   ) {
-    final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final column = worktree == null
         ? const SizedBox.shrink()
@@ -570,54 +572,209 @@ class ProjectFiles extends ConsumerWidget {
         ),
       );
     }
-    final path = ref.watch(
-      filesPlaceProvider(files).select((place) => place.file),
-    );
     return Semantics(
       container: true,
       label: "The project's files",
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: filesTreeWidth,
-            child: DecoratedBox(
-              // On the code's ground, as the review's list (round 4, n42).
-              decoration: BoxDecoration(
-                color: palette.page,
-                border: PixelBorder.of(
-                  context,
-                  right: BorderSide(color: palette.line),
+      child: _FilesBeside(
+        key: ValueKey(files),
+        files: files,
+        worktree: worktree,
+        column: column,
+      ),
+    );
+  }
+}
+
+/// Files' tree and the file open, on the desktop, as a review's list and its
+/// code stand ([ListBeside]; review.md, *Its head*; L623): the tree's
+/// [column] at the code's left where the room holds both, else folded into
+/// its button at the left of the file's path, which shows it in the code's
+/// place, under the path, or puts it away, as Escape does. A file opened
+/// folds it there, from wherever it's opened. With no file open, the tree
+/// always shows, alone where the room doesn't hold both.
+///
+/// Folded or not, the tree and the code are kept as they stood, each where
+/// it was scrolled to, Find with what it found, and a note being written.
+class _FilesBeside extends ConsumerStatefulWidget {
+  const _FilesBeside({
+    super.key,
+    required this.files,
+    required this.worktree,
+    required this.column,
+  });
+
+  final FilesOf files;
+  final FilesWorktree? worktree;
+  final Widget column;
+
+  @override
+  ConsumerState<_FilesBeside> createState() => _FilesBesideState();
+}
+
+class _FilesBesideState extends ConsumerState<_FilesBeside>
+    with SingleTickerProviderStateMixin {
+  final _tree = ListBeside();
+
+  /// How far the tree has come over the code's place, or gone from it, the
+  /// one cross-fading into the other (motion.md, *Side panel*).
+  late final AnimationController _over = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      // Gone at once, as under reduced motion, it goes in the build that
+      // sends it.
+      if (status.isDismissed && mounted && !_sending) setState(() {});
+    });
+  bool _sending = false;
+  late final _overCurved = Motion.curved(_over);
+  bool _overSet = false;
+
+  /// Whether the tree stands built in the code's place, shown there or kept
+  /// folded, and how far down it starts: under the path of the file open.
+  bool _built = false;
+  double _top = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _over.duration = Motion.of(context).medium;
+  }
+
+  @override
+  void dispose() {
+    _overCurved.dispose();
+    _over.dispose();
+    super.dispose();
+  }
+
+  void _moveOver(bool over) {
+    _sending = true;
+    if (!_overSet) {
+      _overSet = true;
+      _over.value = over ? 1 : 0;
+    } else if (over) {
+      if (!_over.isForwardOrCompleted) unawaited(_over.forward());
+    } else if (_over.isForwardOrCompleted) {
+      unawaited(_over.reverse());
+    }
+    _sending = false;
+  }
+
+  void _toggle({required bool shown}) => setState(() => _tree.chosen = !shown);
+
+  /// A file opened folds the tree that stands in the code's place, and one
+  /// in its column stays.
+  void _opened() {
+    if (_tree.beside ?? false) return;
+    setState(() => _tree.chosen = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final files = widget.files;
+    final worktree = widget.worktree;
+    final path = worktree == null
+        ? null
+        : ref.watch(filesPlaceProvider(files).select((place) => place.file));
+    ref
+      ..listen(filesOpensProvider(files), (_, _) => _opened())
+      // The next file opens with the tree as the room has it.
+      ..listen(filesPlaceProvider(files).select((place) => place.file), (
+        _,
+        file,
+      ) {
+        if (file == null) setState(() => _tree.chosen = null);
+      });
+    // Laid out as its panel rests, which its motion uncovers, as a review
+    // is ([PanelWidths.restOf]).
+    return WidthBuilder(
+      restsAt: files.chat == null
+          ? null
+          : (width) =>
+                PanelWidths.restOf(this.context, expanded: false, width: width),
+      builder: (context, width) {
+        _tree.layIn(
+          width,
+          list: filesTreeWidth,
+          scaler: MediaQuery.textScalerOf(context),
+          expanded: files.chat == null,
+        );
+        final beside = _tree.beside!;
+        final shown = path == null || (_tree.chosen ?? beside);
+        final over = shown && !beside;
+        _moveOver(over);
+        if (over) _top = path == null ? 0 : marginHead;
+        _built = over || (_built && !beside) || !_over.isDismissed;
+        return ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: width,
+            maxWidth: width,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListColumn(
+                  width: const AlwaysStoppedAnimation(filesTreeWidth),
+                  glides: _tree.glides,
+                  keeps: beside,
+                  list: beside && shown ? widget.column : null,
                 ),
-              ),
-              child: column,
-            ),
-          ),
-          Expanded(
-            // Each file's own, its face kept as the next takes its place
-            // (loading/p4 A).
-            child: FacePlace(
-              child: switch ((worktree, path)) {
-                (final worktree?, final path?) => FilesCode(
-                  key: ValueKey((worktree.path, path)),
-                  files: files,
-                  worktree: worktree,
-                  path: path,
-                ),
-                _ => Center(
-                  child: Text(
-                    'Pick a file, or find one',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
-                    ),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Each file's own, its face kept as the next takes its
+                      // place (loading/p4 A).
+                      FacePlace(
+                        child: switch ((worktree, path)) {
+                          (final worktree?, final path?) => FilesCode(
+                            key: ValueKey((worktree.path, path)),
+                            files: files,
+                            worktree: worktree,
+                            path: path,
+                            treeShown: shown,
+                            onTree: () => _toggle(shown: shown),
+                            under: over ? _over : null,
+                          ),
+                          _ when beside => Center(
+                            child: Text(
+                              'Pick a file, or find one',
+                              style: TextStyle(
+                                fontSize: FontSizes.s,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          ),
+                          _ => const SizedBox(),
+                        },
+                      ),
+                      if (_built)
+                        Positioned(
+                          left: 0,
+                          top: _top,
+                          right: 0,
+                          bottom: 0,
+                          child: IgnorePointer(
+                            ignoring: !over,
+                            child: FadeTransition(
+                              opacity: _overCurved,
+                              child: OutOfSight(
+                                hidden: !over && _over.isDismissed,
+                                child: ColoredBox(
+                                  color: palette.page,
+                                  child: widget.column,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              },
+              ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -640,6 +797,10 @@ String useSettled(String text, {Duration pause = filesFindPause}) {
 /// How wide Files' tree stands beside the code (round 4's `.fv-tree`),
 /// narrower than a review's list (`.rv-list`).
 const filesTreeWidth = 252.0;
+
+/// What the tree's button's tip says it holds (L623), as a review's list's
+/// does.
+const filesTreeTip = 'The tree: Find and the files';
 
 /// How long Find waits after your last key before it looks (A118's answer
 /// 4).
@@ -1162,19 +1323,32 @@ class FilesPageView extends ConsumerWidget {
 /// you put it away; Threads on the head brings it back. A Markdown file's
 /// stands beside its page too, in Read and Edit, each card level with the
 /// block that holds its lines, and a Ctrl+click on a block notes its lines
-/// (A301).
+/// (A301). Under Files' tree, shown in the code's place, it keeps its path
+/// alone in sight, the rest as it stood ([OutOfSight]; L623).
 class FilesCode extends ConsumerStatefulWidget {
   const FilesCode({
     super.key,
     required this.files,
     required this.worktree,
     required this.path,
+    required this.treeShown,
+    required this.onTree,
+    this.under,
   });
 
   /// Whose Files it reads the file of.
   final FilesOf files;
   final FilesWorktree worktree;
   final String path;
+
+  /// Whether Files' tree shows, and what its button, at the left of the
+  /// file's path, does: shows it, or folds it (L623).
+  final bool treeShown;
+  final VoidCallback onTree;
+
+  /// How far the tree has come over what stands under the path, while it
+  /// shows in the code's place; null while it doesn't.
+  final Animation<double>? under;
 
   ProjectId get project => files.project;
 
@@ -1339,6 +1513,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       if (!editing.holds && place.line != null && place.focused == null) {
         editing.mode = PageMode.markdown;
       }
+      _modeWas = editing.mode;
       _rested.addListener(_putLayerSoon);
       HardwareKeyboard.instance.addHandler(_key);
       editing
@@ -1507,8 +1682,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// As your edit moves: how it reads, which the margin follows; and as
   /// its page draws a text, or can't.
   void _editingMoved() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final mode = _page?.life.editing.mode;
+    if (mode != _modeWas && widget.under != null) widget.onTree();
+    _modeWas = mode;
+    setState(() {});
   }
+
+  /// How a Markdown file last read, Read, Edit or Markdown: another, picked
+  /// with the tree in the code's place, brings the code's place back.
+  PageMode? _modeWas;
 
   // Your edit of a Markdown file (A269): of the text Files read of it, the
   // one its view shows once it does, and Save writing the file in the
@@ -1851,10 +2034,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     }
   }
 
-  /// Escape, while Files shows: the peek closes, then the note being
-  /// written, then the card focused lets go.
+  /// Escape, while Files shows: the tree in the code's place folds into its
+  /// button, as a review's list does; then the peek closes, then the note
+  /// being written, then the card focused lets go.
   bool _escape() {
     if (!mounted || !_shows()) return false;
+    if (widget.under != null) {
+      widget.onTree();
+      return true;
+    }
     if (peekCloses(_rows)) {
       closePeek();
       return true;
@@ -2279,9 +2467,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         }
       }
     }
-    final shows = _marginShowsWith(notes, focused: placeFocused);
+    // Under the tree the margin goes, and comes back as it stood.
+    final keepsMargin = _marginShowsWith(notes, focused: placeFocused);
+    final under = widget.under;
+    final shows = keepsMargin && under == null;
     _moveMargin(shows);
-    _marginBeside = shows && !_inCode;
+    _marginBeside = keepsMargin && !_inCode;
     // Its page's layer follows the threads, the card focused and a new
     // note's (A301).
     if (_page != null) {
@@ -2350,11 +2541,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ),
       null => null,
     };
+    // Threads, with the tree in the code's place, brings the code back with
+    // them.
+    void onThreads() {
+      if (under != null) widget.onTree();
+      _toggleThreads(shows: shows);
+    }
+
     // The path bar on the page's ground, the code on its own under it
-    // (code-ground/p1 A).
+    // (code-ground/p1 A), after the tree's button.
     final head = Container(
       height: marginHead,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(8, 0, 16, 0),
       decoration: BoxDecoration(
         color: palette.page,
         border: PixelBorder.of(
@@ -2362,85 +2560,96 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           bottom: BorderSide(color: palette.line),
         ),
       ),
-      child: switch (_page) {
-        // A Markdown file's, over its page and its margin, as its page's bar
-        // (#files-b, #files-d; A301's answer 3): its path, and why no lines
-        // show where none can (A298), then Threads, and its changes and its
-        // switch once its text is read, laid out as a page's bar is
-        // (page-bar/p1 A). Short of room,
-        // its path gives way first, then Threads' words, then Threads and
-        // its switch, into its ⋯; its file's name, what names it, goes
-        // last, cut at its end once only ⋯ stands beside it (A301's round
-        // 2 answer).
-        final page? => CustomMultiChildLayout(
-          delegate: BarLayout(
-            gap: 10,
-            titleLeast: codePathFileWidthIn(context, widget.path),
-            buttonsLeast: IconButtonGhost.sideOf(small: true),
+      child: Row(
+        spacing: 6,
+        children: [
+          ListToggle(
+            label: filesTreeTip,
+            shown: widget.treeShown,
+            onPressed: widget.onTree,
           ),
-          children: [
-            LayoutId(
-              id: BarPart.title,
-              child: _MarkdownTitle(
-                path: widget.path,
-                tools: _headFolds,
-                bar: pathBar,
-                file: CodePathFile(
-                  path: widget.path,
-                  tree: tree,
-                  onFile: places.openFile,
+          Expanded(
+            child: switch (_page) {
+              // A Markdown file's, over its page and its margin, as its page's
+              // bar (#files-b, #files-d; A301's answer 3): its path, and why no
+              // lines show where none can (A298), then Threads, and its changes
+              // and its switch once its text is read, laid out as a page's bar
+              // is (page-bar/p1 A). Short of room, its path gives way first,
+              // then Threads' words, then Threads and its switch, into its ⋯;
+              // its file's name, what names it, goes last, cut at its end once
+              // only ⋯ stands beside it (A301's round 2 answer).
+              final page? => CustomMultiChildLayout(
+                delegate: BarLayout(
+                  gap: 10,
+                  titleLeast: codePathFileWidthIn(context, widget.path),
+                  buttonsLeast: IconButtonGhost.sideOf(small: true),
                 ),
-                facts: [
-                  if (lines case final lines?)
-                    (
-                      fact: lines,
-                      width: lineWidthOf(
-                        context,
-                        lines.data!,
-                        style: lines.style,
+                children: [
+                  LayoutId(
+                    id: BarPart.title,
+                    child: _MarkdownTitle(
+                      path: widget.path,
+                      tools: _headFolds,
+                      bar: pathBar,
+                      file: CodePathFile(
+                        path: widget.path,
+                        tree: tree,
+                        onFile: places.openFile,
                       ),
+                      facts: [
+                        if (lines case final lines?)
+                          (
+                            fact: lines,
+                            width: lineWidthOf(
+                              context,
+                              lines.data!,
+                              style: lines.style,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  LayoutId(
+                    id: BarPart.buttons,
+                    child: _MarkdownTools(
+                      page: page,
+                      folds: _headFolds,
+                      threads: notes.isNotEmpty || _composing ? open : null,
+                      marginShows: shows,
+                      read: read?.file.text != null,
+                      onThreads: onThreads,
+                    ),
+                  ),
+                ],
+              ),
+              null => Row(
+                spacing: 10,
+                children: [
+                  // Its path keeps what room there is, its lines after it.
+                  Expanded(
+                    child: Row(
+                      spacing: 10,
+                      children: [
+                        Flexible(child: pathBar),
+                        ?lines,
+                      ],
+                    ),
+                  ),
+                  if (!shows && notes.isNotEmpty)
+                    Button(
+                      label: 'Threads',
+                      glyph: Glyphs.thread,
+                      detail: open == 0 ? null : '$open',
+                      look: ButtonLook.ghost,
+                      small: true,
+                      onPressed: onThreads,
                     ),
                 ],
               ),
-            ),
-            LayoutId(
-              id: BarPart.buttons,
-              child: _MarkdownTools(
-                page: page,
-                folds: _headFolds,
-                threads: notes.isNotEmpty || _composing ? open : null,
-                marginShows: shows,
-                read: read?.file.text != null,
-                onThreads: () => _toggleThreads(shows: shows),
-              ),
-            ),
-          ],
-        ),
-        null => Row(
-          spacing: 10,
-          children: [
-            // Its path keeps what room there is, its lines after it.
-            Expanded(
-              child: Row(
-                spacing: 10,
-                children: [
-                  Flexible(child: pathBar),
-                  ?lines,
-                ],
-              ),
-            ),
-            if (!shows && notes.isNotEmpty)
-              Button(
-                label: 'Threads',
-                glyph: Glyphs.thread,
-                detail: open == 0 ? null : '$open',
-                look: ButtonLook.ghost,
-                small: true,
-                onPressed: () => _toggleThreads(shows: false),
-              ),
-          ],
-        ),
-      },
+            },
+          ),
+        ],
+      ),
     );
     // Until it's in, Ruddr's face once it has been on its way a while, and
     // it fades in as the face goes (loading.md).
@@ -2606,9 +2815,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     };
     return LayoutBuilder(
       builder: (context, room) => ListenableBuilder(
-        listenable: _marginIn,
+        listenable: Listenable.merge([_marginIn, ?under]),
         builder: (context, _) {
           final width = room.maxWidth;
+          // Under the tree, laid out as it last showed, so that it comes
+          // back where it was scrolled to.
+          Widget kept(Widget child) => OutOfSight(
+            hidden: under?.isCompleted ?? false,
+            leaving: under != null,
+            child: child,
+          );
           final grown = _marginInCurved.value;
           final marginAtRest = SideWidths.marginWithin(
             marginWidth,
@@ -2625,71 +2841,75 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               bottom: 0,
               width: codeWidth,
               child: spans
-                  ? body
+                  ? kept(body)
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         head,
-                        Expanded(child: body),
+                        Expanded(child: kept(body)),
                       ],
                     ),
             ),
-            if (beside)
+            if (beside || keepsMargin)
               Positioned(
                 left: width - marginAtRest * grown,
                 top: 0,
                 bottom: 0,
                 width: marginAtRest,
-                child: margin(
-                  _FilesMargin(
-                    files: widget.files,
-                    worktree: widget.worktree,
-                    path: widget.path,
-                    notes: notes,
-                    read: notesRead.hasValue,
-                    focused: placeFocused,
-                    rects: _cards,
-                    rested: _rested,
-                    headed: !spans,
-                    // Beside its lines in the code, or beside a Markdown
-                    // file's page, its blocks (A301).
-                    inCode: _inCode,
-                    relayout: _inCode
-                        ? Listenable.merge([_scroll, _layout.moved])
-                        : _pagePlaces,
-                    placeOf: _inCode
-                        ? _codePlaceOf
-                        : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
-                    composer: switch (_new) {
-                      final lines? => (
-                        lines: lines,
-                        open: _composing,
-                        focus: _noteFocus,
-                        onClose: _closeComposer,
-                        onGone: () => setState(() => _new = null),
-                        onSent: _sent,
-                      ),
-                      null => null,
-                    },
-                    onClose: () => _toggleThreads(shows: true),
-                    // In the page's pixels, as a page's pane levels its page
-                    // (page_margin.dart), gliding as the card does, at once
-                    // under reduced motion (motion.md).
-                    onLevel: switch (_page) {
-                      final page? when !_inCode => (by) => unawaited(
-                        quietly(
-                          page.life.surface.scrollDown(
-                            by / _pageScale(codeWidth),
-                            glides: Motion.of(context).medium != Duration.zero,
-                          ),
-                          'while levelling a page with its thread',
+                child: OutOfSight(
+                  hidden: !beside,
+                  child: margin(
+                    _FilesMargin(
+                      files: widget.files,
+                      worktree: widget.worktree,
+                      path: widget.path,
+                      notes: notes,
+                      read: notesRead.hasValue,
+                      focused: placeFocused,
+                      rects: _cards,
+                      rested: _rested,
+                      headed: !spans,
+                      // Beside its lines in the code, or beside a Markdown
+                      // file's page, its blocks (A301).
+                      inCode: _inCode,
+                      relayout: _inCode
+                          ? Listenable.merge([_scroll, _layout.moved])
+                          : _pagePlaces,
+                      placeOf: _inCode
+                          ? _codePlaceOf
+                          : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
+                      composer: switch (_new) {
+                        final lines? => (
+                          lines: lines,
+                          open: _composing,
+                          focus: _noteFocus,
+                          onClose: _closeComposer,
+                          onGone: () => setState(() => _new = null),
+                          onSent: _sent,
                         ),
-                      ),
-                      _ => null,
-                    },
+                        null => null,
+                      },
+                      onClose: () => _toggleThreads(shows: true),
+                      // In the page's pixels, as a page's pane levels its page
+                      // (page_margin.dart), gliding as the card does, at once
+                      // under reduced motion (motion.md).
+                      onLevel: switch (_page) {
+                        final page? when !_inCode => (by) => unawaited(
+                          quietly(
+                            page.life.surface.scrollDown(
+                              by / _pageScale(codeWidth),
+                              glides:
+                                  Motion.of(context).medium != Duration.zero,
+                            ),
+                            'while levelling a page with its thread',
+                          ),
+                        ),
+                        _ => null,
+                      },
+                    ),
+                    pageWidth: codeWidth,
+                    marginLeft: width - marginAtRest * grown,
                   ),
-                  pageWidth: codeWidth,
-                  marginLeft: width - marginAtRest * grown,
                 ),
               ),
           ];

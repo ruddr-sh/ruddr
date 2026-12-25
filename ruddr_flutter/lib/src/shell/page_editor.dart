@@ -510,7 +510,10 @@ class _SavedPill extends StatelessWidget {
               bold,
               style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
             ),
-            if (after != null) Text(after),
+            // Short of room, as beside a docked panel's margin, cut at their
+            // end.
+            if (after != null)
+              Flexible(child: Text(after, overflow: TextOverflow.ellipsis)),
           ],
         ),
       ),
