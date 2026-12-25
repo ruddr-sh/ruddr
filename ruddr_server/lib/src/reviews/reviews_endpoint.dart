@@ -188,7 +188,9 @@ class ReviewsEndpoint extends Endpoint {
 
   /// You opened review [pageId] (A199), as its pane shows it outside a
   /// chat's preview, and again as its agent asks while it shows: its
-  /// agent's ask no longer waits on you. An agent's process is refused.
+  /// agent's ask no longer waits on you, and its code is read again, after
+  /// this, where its folders moved since (S736). An agent's process is
+  /// refused.
   Future<void> opened(Session session, int pageId) =>
       RuddrServices.ownerVoice.speak(session, () async {
         await RuddrServices.reviews.opened(pageId);

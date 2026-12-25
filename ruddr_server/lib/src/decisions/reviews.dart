@@ -287,9 +287,12 @@ final class ReviewService {
   final _leftOut = <int, Map<String, ({String base, Set<String> files})>>{};
 
   /// What each review's chat's work held as its folders were last read,
-  /// by its page's id (S130): a turn with no new folder and no write of
-  /// its tools since reads nothing more.
+  /// by its page's id (S130), and a local branch's, where it's checked out:
+  /// what a look at them tells them apart by ([_look]).
   final _seenWork = <int, _WorkRead>{};
+
+  /// The turns' ends the reviews' folders are looked at on ([_turned]).
+  final _turnEnds = _TurnEnds();
 
   /// The top of the working tree each folder is in, as git said, by the
   /// folder, one that's there; null for one in no repository (S130).
@@ -1371,6 +1374,13 @@ final class ReviewService {
     return null;
   }
 
+  /// The working tree branch [branch] of the repository whose common git
+  /// folder is [common] is checked out in now; null for none.
+  Future<String?> _checkedOutAt(String common, String branch) async => [
+    for (final worktree in await _git.worktreesOf(common))
+      if (worktree.branch == branch) worktree.path,
+  ].firstOrNull;
+
   /// Where branch [branch] of the repository whose common git folder is
   /// [common] stands now (S283): the worktree it's checked out in, if
   /// any, its head, and what isn't committed there, as a chat's folder's
@@ -1381,6 +1391,9 @@ final class ReviewService {
   /// reads it where it's checked out, else in the repository's common
   /// folder, and writes nothing there.
   ///
+  /// How that worktree stood as it was read goes in [read], when given
+  /// (S736; [_look]).
+  ///
   /// Throws [AgentException] `invalid` for a branch the repository doesn't
   /// have, a [baseRef] it can't read, or a base the branch shares no
   /// commit with; [ReviewGitException] for what else git can't read.
@@ -1388,12 +1401,11 @@ final class ReviewService {
     String common,
     String branch, {
     String? baseRef,
+    _WorkRead? read,
   }) async {
     final name = _repositoryNameOf(common);
-    final at = [
-      for (final worktree in await _git.worktreesOf(common))
-        if (worktree.branch == branch) worktree.path,
-    ].firstOrNull;
+    final at = await _checkedOutAt(common, branch);
+    if (at != null) read?.looks[at] = await _lookAt(at);
     final readIn = at ?? common;
     final refs = await _git.refsOf(readIn);
     final head =
@@ -2015,6 +2027,7 @@ final class ReviewService {
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
             if (!tellsOpened) _openedBy[pageId] = (_openedBy[pageId] ?? 0) + 1;
+            _look(pageId);
             _readNotes(pageId);
             if (row.source == ReviewSource.pr && row.closed == null) {
               _github.read(pageId);
@@ -2047,12 +2060,15 @@ final class ReviewService {
 
   /// You opened review [pageId] (A199), as an app since A199 tells it once
   /// the review shows outside a chat's preview, and again as its agent
-  /// asks while it shows: its agent's ask no longer waits on you (S130).
+  /// asks while it shows: its agent's ask no longer waits on you (S130),
+  /// and its folders are looked at ([_look]). An app before S736 tells it
+  /// only while an ask waits.
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<void> opened(int pageId) async {
     await _reviewOf(pageId);
     await _inReview(pageId, () => _openNow(pageId));
+    _look(pageId);
   }
 
   /// Your open of review [pageId], now, taken among its review's work: its
@@ -3405,9 +3421,9 @@ final class ReviewService {
   /// Follows each folder of the repository review [pageId]'s chat worked
   /// in, as its work was last read, its own or not yet, that isn't
   /// followed yet, and stops following those it left (S130; [_followOne]):
-  /// a folder that gains a commit or an add joins as it does. What its
-  /// agent writes without moving them is read at its turn's end, its next
-  /// open, or as its head or index moves.
+  /// a folder that gains a commit or an add joins as it does. What's
+  /// written there without moving them is read at its agent's turn's end,
+  /// your next open, or as its head or index moves ([_look]).
   Future<void> _followFolders(int pageId) async {
     final follow = _follows[pageId];
     final row = _rows[pageId];
@@ -4712,11 +4728,6 @@ final class ReviewService {
       if (await _topOf(folder) case final top?) tops.add(top);
     }
     read?.tops.addAll(tops);
-    for (final at in work.wrote.values) {
-      if (read != null && (read.wroteAt == null || at.isAfter(read.wroteAt!))) {
-        read.wroteAt = at;
-      }
-    }
     // Those that left too, as one coming back keeps its row and its Seen
     // (S200).
     final kept = {
@@ -4735,6 +4746,8 @@ final class ReviewService {
       }
       read?.followed.add(top);
       if (pageId != null) await _holdFor(pageId, top);
+      // Before what it reads there: what moves meanwhile moved since.
+      read?.looks[top] = await _lookAt(top);
       try {
         // Its branches and its HEAD's, in one read (S205).
         final refs = await _git.refsOf(top);
@@ -4783,6 +4796,8 @@ final class ReviewService {
         if (!await _ownIn(top, base, uncommitted ?? head, leftOut)) continue;
         folders.add(folder);
       } on ReviewGitException catch (error) {
+        // Read again at the next look.
+        read?.looks[top] = null;
         _decisions._log('chat $chatId\'s folder $top can\'t be read: $error');
       }
     }
@@ -4904,43 +4919,63 @@ final class ReviewService {
     return left;
   }
 
-  /// An agent's turn moved (S130): a turn's end of a chat whose work's
-  /// review is followed reads its work again, and its folders when it
-  /// worked in one they don't hold.
+  /// An agent's turn moved (S130): a turn's end of a chat has the folders
+  /// of the reviews it holds looked at ([_look]).
   void _turned(FleetEvent event) {
-    final agent = event.agent;
-    final state = agent?.status?.state;
-    if (event.kind != FleetEventKind.changed ||
-        agent == null ||
-        (state != AgentState.idle && state != AgentState.done)) {
+    final chatId = _turnEnds.of(event)?.chatId;
+    if (chatId == null) return;
+    for (final pageId in _rows.keys.toList()) {
+      if (_pages._rows[pageId]?.holder == chatId) _look(pageId);
+    }
+  }
+
+  /// Looks at the folders review [pageId], followed, reads, a chat's work's
+  /// or a local branch's where it's checked out, and reads it again where
+  /// they moved since its last read took them, whatever wrote there
+  /// (S736; [_workMovedSince]): as its agent's turn ends, and as you open
+  /// it, which never waits for it. One whose folders stand as they stood
+  /// reads nothing more. A PR's and a team's hold commits alone, which
+  /// their follows tell ([_follow]).
+  void _look(int pageId) {
+    final follow = _follows[pageId];
+    final row = _rows[pageId];
+    // A read that waits to run reads them as they are then.
+    if (_closed ||
+        follow == null ||
+        follow.queued ||
+        follow.looks ||
+        (row?.source != ReviewSource.branch &&
+            row?.source != ReviewSource.local)) {
       return;
     }
-    final pageId = _workOf(agent.chatId);
-    if (pageId == null || !_follows.containsKey(pageId)) return;
+    follow.looks = true;
     unawaited(
-      _workedIn(pageId, agent.chatId).catchError((Object error) {
-        _decisions._log('could not read chat ${agent.chatId}\'s work: $error');
+      _inReview(pageId, () async {
+        follow.looks = false;
+        if (_closed || _follows[pageId] != follow) return;
+        final seen = _seenWork[pageId];
+        final moved = row!.source == ReviewSource.local
+            ? await _localMovedSince(seen, row)
+            : await _workMovedSince(
+                seen,
+                await _decisions.chatWork?.call(
+                      _pages._rows[pageId]!.chatId,
+                    ) ??
+                    ChatWork.none(),
+              );
+        if (moved) _moved(pageId);
+      }).catchError((Object error) {
+        _decisions._log('could not look at review $pageId\'s folders: $error');
       }),
     );
   }
 
-  /// Reads chat [chatId]'s work again, and review [pageId]'s folders when
-  /// its tools wrote a file since they were last read, or it worked in a
-  /// folder that read didn't know.
-  Future<void> _workedIn(int pageId, int chatId) async {
-    final work = await _decisions.chatWork?.call(chatId);
-    if (work == null) return;
-    if (await _workMovedSince(_seenWork[pageId], work)) _moved(pageId);
-  }
-
-  /// Whether [work] moved since [seen], what a read of its folders took:
-  /// a write of its tools since, or a folder it didn't know; true for no
-  /// read yet.
+  /// Whether what a chat works on moved since [seen], what a read of its
+  /// folders took: a folder of [work] it didn't know, or one that doesn't
+  /// stand as it stood ([_lookAt]), or couldn't be read. True for no read
+  /// yet.
   Future<bool> _workMovedSince(_WorkRead? seen, ChatWork work) async {
     if (seen == null) return true;
-    for (final at in work.wrote.values) {
-      if (seen.wroteAt == null || at.isAfter(seen.wroteAt!)) return true;
-    }
     for (final folder in {
       for (final path in work.wrote.keys)
         path.substring(0, path.lastIndexOf('/')),
@@ -4949,7 +4984,36 @@ final class ReviewService {
       final top = await _topOf(folder);
       if (top != null && !seen.tops.contains(top)) return true;
     }
+    return _standsApart(seen);
+  }
+
+  /// Whether local branch's review [row] moved since [seen], what its last
+  /// read took ([_readLocal]): its branch checked out elsewhere, now or
+  /// then nowhere, or its worktree not as it stood. True for no read yet.
+  Future<bool> _localMovedSince(_WorkRead? seen, Review row) async {
+    if (seen == null) return true;
+    final at = await _checkedOutAt(row.repository!, row.branch);
+    return at != seen.looks.keys.firstOrNull || await _standsApart(seen);
+  }
+
+  /// Whether a folder [seen] took doesn't stand as it stood then
+  /// ([_lookAt]), or couldn't be read.
+  Future<bool> _standsApart(_WorkRead seen) async {
+    for (final MapEntry(key: top, value: stood) in seen.looks.entries) {
+      if (stood == null || await _lookAt(top) != stood) return true;
+    }
     return false;
+  }
+
+  /// How [top], a working tree's top, stands now ([ReviewGit.lookAt]);
+  /// null for one git can't tell, which is read again then.
+  Future<String?> _lookAt(String top) async {
+    try {
+      return await _git.lookAt(top);
+    } on ReviewGitException catch (error) {
+      _decisions._log('$top can\'t be looked at: $error');
+      return null;
+    }
   }
 
   /// Takes [head] as review [pageId]'s head, a PR's on [baseBranch] when
@@ -5060,6 +5124,7 @@ final class ReviewService {
         row.repository!,
         row.branch,
         baseRef: row.baseRef,
+        read: _seenWork[pageId] = _WorkRead(),
       );
       if (now.head != row.head ||
           now.base != row.base ||
@@ -10470,13 +10535,40 @@ final class _FileRead {
 /// git's id of no blob: zeros.
 final _noBlob = RegExp(r'^0+$');
 
+/// Tells the fleet's changes that end a turn (S130): an agent come to rest,
+/// told once however often it changes while it rests, as each end has the
+/// folders its chat works in looked at (S736).
+final class _TurnEnds {
+  /// Each agent's word as it was last told, and since when, by its id.
+  final _words = <String, (AgentState, DateTime?)>{};
+
+  /// The agent whose turn [event] ended; null for any other change.
+  AgentView? of(FleetEvent event) {
+    if (event.agentId case final gone?) _words.remove(gone);
+    final agent = event.agent;
+    final status = agent?.status;
+    if (event.kind != FleetEventKind.changed ||
+        agent == null ||
+        status == null) {
+      return null;
+    }
+    final word = (status.state, status.since);
+    if (_words[agent.id] == word) return null;
+    _words[agent.id] = word;
+    return AgentService.turnEnded(status.state) ? agent : null;
+  }
+}
+
 /// What a read of a chat's work's folders took of it (S130): the tops of
-/// the folders it worked in, those of its repository it follows, and its
-/// tools' last write.
+/// the folders it worked in, and those of its repository it follows; or
+/// what one of a local branch took of the worktree it's checked out in.
 final class _WorkRead {
   final tops = <String>{};
   final followed = <String>{};
-  DateTime? wroteAt;
+
+  /// How each folder it read stood just before, by its top (S736;
+  /// [ReviewGit.lookAt]): null for one that couldn't be read.
+  final looks = <String, String?>{};
 
   /// The folder the chat started in as read, its own or not; null when
   /// it's on no branch, or in no repository.
@@ -10708,7 +10800,7 @@ typedef _Carried = ({String? path, ReviewSide side});
 typedef _CodeAt = ({String base, String head, bool exported});
 
 /// How a review's head is followed: a chat's work's folders' refs and
-/// indexes, or a PR's reads, and whether a read waits to run.
+/// indexes, or a PR's reads, and whether a read waits to run, or a look.
 final class _HeadFollow {
   /// A chat's work's folders' refs and indexes (S130), by the folder.
   final byFolder = <String, List<RefFollow>>{};
@@ -10719,6 +10811,10 @@ final class _HeadFollow {
 
   Timer? timer;
   var queued = false;
+
+  /// Whether a look at its folders waits to run (S736;
+  /// [ReviewService._look]).
+  var looks = false;
 
   /// The units of a team's review told moved since its read last began
   /// (S605; [ReviewService._unitMoved]), whose findings its next read

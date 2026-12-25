@@ -8177,6 +8177,10 @@ class FakeBackend implements Backend {
     if (reopensAs[page] case final review?) tellReview(review);
   }
 
+  /// Each review the server was told you opened, in order, as often as it
+  /// was (A199, S736).
+  final openedReviews = <PageId>[];
+
   /// What every tell that you opened a review waits for, while it's set,
   /// before the server takes it (A199), as from a slow server.
   Future<void>? reviewOpenedHeld;
@@ -10509,6 +10513,7 @@ class FakeBackend implements Backend {
   /// the test's to tell ([tellWork]).
   @override
   Future<void> openedReview(PageId page) async {
+    openedReviews.add(page);
     final told = _pages
         .where((row) => row.id == page && row.waitsOnYou == WorkWaits.ask)
         .firstOrNull
