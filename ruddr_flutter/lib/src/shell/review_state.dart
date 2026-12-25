@@ -173,43 +173,46 @@ final class ReviewNoteBox extends ReviewCard {
   bool get onItself => lines == null;
 
   /// Its lines where the code draws them once their file reads [now]
-  /// (A513), as a commit came in with the box open: moved by what changed
-  /// above them, or, where it rewrote them, the last of what stands in
-  /// their place, or the line over it. The server places a note once it's
-  /// sent, from its lines at [at]; as written while either text isn't here.
-  CodeLines? linesIn(List<String>? now) {
-    final lines = this.lines;
-    final text = this.text;
-    if (lines == null || text == null || now == null) return lines;
-    if (identical(text, now)) return lines;
-    final diff = diffOf(text, now);
-    if (diff == null) return lines;
-    final deleted = diff.deleted.toSet();
-    final inserted = diff.inserted.toSet();
-    // The number now of the last line passed that still stands, and of the
-    // first of its own.
-    var last = 0;
-    int? first;
-    for (var at = 0; at < math.min(lines.last, text.length); at++) {
-      if (deleted.contains(at)) continue;
-      do {
-        last++;
-      } while (inserted.contains(last - 1));
-      if (at + 1 >= lines.first) first ??= last;
-    }
-    if (first == null) {
-      while (inserted.contains(last)) {
-        last++;
-      }
-      last = math.max(1, last);
-    }
-    return (
-      file: lines.file,
-      first: first ?? last,
-      last: last,
-      side: lines.side,
-    );
+  /// (A513), as a commit came in with the box open ([linesMoved]). The
+  /// server places a note once it's sent, from its lines at [at].
+  CodeLines? linesIn(List<String>? now) => switch (lines) {
+    final lines? => linesMoved(lines, from: text, to: now),
+    null => null,
+  };
+}
+
+/// Where [lines] of a file that read [from] stand once it reads [to]: moved
+/// by what changed above them, or, where they were rewritten, the last of
+/// what stands in their place, or the line over it; as they were while
+/// either text isn't here.
+CodeLines linesMoved(
+  CodeLines lines, {
+  required List<String>? from,
+  required List<String>? to,
+}) {
+  if (from == null || to == null || identical(from, to)) return lines;
+  final diff = diffOf(from, to);
+  if (diff == null) return lines;
+  final deleted = diff.deleted.toSet();
+  final inserted = diff.inserted.toSet();
+  // The number now of the last line passed that still stands, and of the
+  // first of its own.
+  var last = 0;
+  int? first;
+  for (var at = 0; at < math.min(lines.last, from.length); at++) {
+    if (deleted.contains(at)) continue;
+    do {
+      last++;
+    } while (inserted.contains(last - 1));
+    if (at + 1 >= lines.first) first ??= last;
   }
+  if (first == null) {
+    while (inserted.contains(last)) {
+      last++;
+    }
+    last = math.max(1, last);
+  }
+  return (file: lines.file, first: first ?? last, last: last, side: lines.side);
 }
 
 /// How review [page] stands closed (S291; review/p7 A), as its page's
@@ -1376,6 +1379,14 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
             goes: true,
           ),
   );
+
+  /// Stays at [shows], what the code showed as you left the review with
+  /// nothing picked (L627): the review's first file then, wherever another
+  /// stands first since.
+  void stayAt(ReviewShows shows) {
+    if (!ref.mounted || state.shows != null) return;
+    _set(state._with(shows: shows, before: state.before, at: state.at));
+  }
 
   /// Goes up a level: from a lens on the bar back to what it took the place
   /// of, else to the list alone.
