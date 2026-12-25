@@ -2,6 +2,7 @@
 
 #include <winrt/base.h>
 
+#include <cstdlib>
 #include <functional>
 #include <optional>
 
@@ -81,15 +82,37 @@ void FlutterWindow::OnDestroy() {
   Win32Window::OnDestroy();
 }
 
+AskedWindow FlutterWindow::Asked() {
+  return {
+      [this] { return closes_; },
+      [this] { return shown_; },
+      [this] { return ::IsIconic(GetHandle()) != FALSE; },
+      [this] { ::ShowWindow(GetHandle(), SW_RESTORE); },
+      [this] { ::ShowWindow(GetHandle(), SW_SHOW); },
+      // With one of Windows' own dialogs open over it, that one has the keys.
+      [this] { ::SetForegroundWindow(::GetLastActivePopup(GetHandle())); },
+      [] { ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS); },
+  };
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE) {
+    // Flutter takes the first for itself: the app keeps the window's place,
+    // then closes it by another (DesktopFrame.didRequestAppExit).
+    closes_ = true;
+  } else if (message == WM_WINDOWPOSCHANGED &&
+             (reinterpret_cast<const WINDOWPOS*>(lparam)->flags &
+              SWP_SHOWWINDOW) != 0) {
+    shown_ = true;
+  }
+
   if (message == AnswerMessage()) {
     if (asks_) asks_->GiveAnswers();
     return 0;
   }
-
   if (store_updates_ && store_updates_->HandleMessage(message, wparam)) {
     return 0;
   }

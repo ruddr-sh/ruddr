@@ -101,44 +101,49 @@ class WindowButtons extends StatelessWidget {
     // Undoing the desktop's zoom, what's under it is drawn in the window's
     // own pixels.
     return Unzoomed(
-      child: SizedBox.fromSize(
-        size: size,
-        child: AnimatedBuilder(
-          animation: surface,
-          builder: (context, _) {
-            final hover = Color.lerp(
-              palette.hover,
-              palette.hoverRaised,
-              surface.value,
-            )!;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _WindowButton(
-                  Glyphs.minimize,
-                  tip: 'Minimize',
-                  ground: hover,
-                  onTap: frame.minimize,
-                ),
-                ValueListenableBuilder(
-                  valueListenable: frame.maximized,
-                  builder: (context, maximized, _) => _WindowButton(
-                    maximized ? Glyphs.restore : Glyphs.maximize,
-                    tip: maximized ? 'Restore down' : 'Maximize',
+      // Windows' own buttons take no box's keys. A press outside a box puts
+      // it down, but here it's the box's own: minimized as you write in it,
+      // the window comes back to the same box and cursor (A552).
+      child: TextFieldTapRegion(
+        child: SizedBox.fromSize(
+          size: size,
+          child: AnimatedBuilder(
+            animation: surface,
+            builder: (context, _) {
+              final hover = Color.lerp(
+                palette.hover,
+                palette.hoverRaised,
+                surface.value,
+              )!;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _WindowButton(
+                    Glyphs.minimize,
+                    tip: 'Minimize',
                     ground: hover,
-                    onTap: frame.toggleMaximized,
+                    onTap: frame.minimize,
                   ),
-                ),
-                _WindowButton(
-                  Glyphs.close,
-                  tip: 'Close',
-                  ground: _closeGround,
-                  glyph: _closeGlyph,
-                  onTap: frame.close,
-                ),
-              ],
-            );
-          },
+                  ValueListenableBuilder(
+                    valueListenable: frame.maximized,
+                    builder: (context, maximized, _) => _WindowButton(
+                      maximized ? Glyphs.restore : Glyphs.maximize,
+                      tip: maximized ? 'Restore down' : 'Maximize',
+                      ground: hover,
+                      onTap: frame.toggleMaximized,
+                    ),
+                  ),
+                  _WindowButton(
+                    Glyphs.close,
+                    tip: 'Close',
+                    ground: _closeGround,
+                    glyph: _closeGlyph,
+                    onTap: frame.close,
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

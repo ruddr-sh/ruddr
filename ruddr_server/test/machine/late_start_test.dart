@@ -347,6 +347,21 @@ void main() {
           expect(again.restartedAt, isNull);
         },
       );
+
+      test(
+        'when it starts, leaves with its app before what goes by the restart is done, and starts again, '
+        'then the second tells of no restart.',
+        () async {
+          final first = startNow();
+          await first.begin();
+          await first.forget();
+          await first.restartOver();
+          final again = startNow();
+          await again.begin();
+
+          expect(again.restartedAt, isNull);
+        },
+      );
     },
   );
 

@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'windows_package.dart';
 import 'wsl.dart';
 
 // The server the Linux and Windows apps set up and update (S282; platform.md,
@@ -15,6 +17,34 @@ const serverUnit = 'ruddr-server.service';
 
 /// How long the app gives systemd to say whether it has the server's unit.
 const unitAskWithin = Duration(seconds: 30);
+
+/// What names the app to the install.sh that puts its server in, which keeps
+/// it in the server's unit (A554; platform.md, *A server goes with its app*).
+const appVariable = 'RUDDR_APP';
+
+/// The name the app run as [executable] on [platform] gives the server it
+/// puts in, which then leaves this computer with it, a minute after it's
+/// gone:
+///
+/// - **Windows:** its [package]'s family.
+/// - **Linux:** its folder, where it holds the install.sh that puts it among
+///   your apps and takes it out (`linux/install.sh`).
+///
+/// Empty for any other, as a build of your own, whose server stays: nothing
+/// tells when one is gone for good.
+Future<String> appNameOf(
+  String executable,
+  TargetPlatform platform, {
+  WindowsPackage? package,
+}) async {
+  final folder = File(executable).parent.path;
+  return switch (platform) {
+    TargetPlatform.windows when package != null => 'windows:${package.family}',
+    TargetPlatform.linux when await File('$folder/install.sh').exists() =>
+      'linux:$folder',
+    _ => '',
+  };
+}
 
 /// Where the app sets up its server: on Linux in place
 /// ([LinuxServerSetup]), from Windows inside WSL ([WslServerSetup]); a test
@@ -71,15 +101,18 @@ String _late(Duration within) =>
 
 /// The server set up on Linux, in place: install.sh in [folder], with the
 /// archive beside it, run by `sh`, and the unit as `systemctl` says; a test
-/// names its own [shell] and [systemctl].
+/// names its own [shell] and [systemctl]. install.sh is told whose the server
+/// is by [app]'s name ([appNameOf]).
 final class LinuxServerSetup implements ServerSetup {
   const LinuxServerSetup(
     this.folder, {
+    this.app = '',
     this.shell = 'sh',
     this.systemctl = 'systemctl',
   });
 
   final String folder;
+  final String app;
   final String shell;
   final String systemctl;
 
@@ -106,6 +139,7 @@ final class LinuxServerSetup implements ServerSetup {
         shell,
         ['$folder/install.sh', '$folder/ruddr.tar.gz'],
         within: within,
+        environment: {appVariable: app},
         text: (bytes) => utf8.decode(bytes, allowMalformed: true),
       );
     } on ProcessException catch (failed) {
@@ -119,11 +153,13 @@ final class LinuxServerSetup implements ServerSetup {
 /// The server set up from Windows, inside WSL ([wsl]): the archive in
 /// [folder] given to WSL through its input, since WSL may not read a folder
 /// of Windows', as a package's (release/p1 A), and the archive's own
-/// install.sh run there; and the unit as WSL's systemd says.
+/// install.sh run there, told whose the server is by [app]'s name
+/// ([appNameOf]); and the unit as WSL's systemd says.
 final class WslServerSetup implements ServerSetup {
-  const WslServerSetup(this.folder, {required this.wsl});
+  const WslServerSetup(this.folder, {required this.wsl, this.app = ''});
 
   final String folder;
+  final String app;
   final Wsl wsl;
 
   /// What WSL runs: it keeps its input, the archive, in a new folder of its
@@ -167,7 +203,7 @@ final class WslServerSetup implements ServerSetup {
     try {
       ran = await wsl.exec(
         distro,
-        ['sh', '-c', _install],
+        ['env', '$appVariable=$app', 'sh', '-c', _install],
         within: within,
         input: File('$folder${Platform.pathSeparator}ruddr.tar.gz').openRead(),
       );

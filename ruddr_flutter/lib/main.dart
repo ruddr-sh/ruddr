@@ -214,11 +214,22 @@ Future<void> main(List<String> args) async {
           defaultTargetPlatform,
         )
       : null;
+  // It tells that server whose it is, so that it leaves this computer with
+  // the app (A554).
+  final named = await appNameOf(
+    Platform.resolvedExecutable,
+    defaultTargetPlatform,
+    package: package,
+  );
   final setup = switch ((carried?.folder, defaultTargetPlatform)) {
-    (final folder?, TargetPlatform.linux) => LinuxServerSetup(folder),
+    (final folder?, TargetPlatform.linux) => LinuxServerSetup(
+      folder,
+      app: named,
+    ),
     (final folder?, TargetPlatform.windows) => WslServerSetup(
       folder,
       wsl: wsl!,
+      app: named,
     ),
     _ => null,
   };

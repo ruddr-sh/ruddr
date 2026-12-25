@@ -3,6 +3,9 @@
 #include <windows.h>
 
 #include "flutter_window.h"
+#include "keeps_in.h"
+#include "one_ruddr.h"
+#include "running_ruddr.h"
 #include "sign_in_start.h"
 #include "stale_win.h"
 #include "utils.h"
@@ -30,6 +33,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
+  // Where one runs with the same places, its window comes forward and this
+  // start ends here, before any engine or window is made (one_ruddr.h).
+  RunningRuddr ruddr(KeepsIn());
+  if (!Opens(StartOf(command_line_arguments), ruddr.Calls())) {
+    ::CoUninitialize();
+    return EXIT_SUCCESS;
+  }
+
   flutter::DartProject project(L"data");
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
@@ -41,6 +52,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  ruddr.AnswerBy(window.Asked());
 
   const Keyboards keyboards = ThreadKeyboards();
   ::MSG msg;

@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "one_ruddr.h"
 #include "store_updates.h"
 #include "win32_window.h"
 #include "window_place.h"
@@ -19,6 +20,9 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
+
+  // This window, as a start of Ruddr after this one asks it.
+  AskedWindow Asked();
 
  protected:
   // Win32Window:
@@ -34,6 +38,10 @@ class FlutterWindow : public Win32Window {
   // What the channels below ask of Windows, off this window's thread
   // (windows_asks.h). It outlives the engine, whose calls reach it.
   std::unique_ptr<WindowsAsks> asks_;
+
+  // Whether it's on its way to close, and whether it has shown yet.
+  bool closes_ = false;
+  bool shown_ = false;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

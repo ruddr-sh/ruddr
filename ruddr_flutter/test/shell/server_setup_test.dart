@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/carried_server.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
+import 'package:ruddr_flutter/src/shell/windows_package.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import '../support/carried_build.dart';
@@ -223,6 +224,116 @@ void main() {
       });
     },
   );
+
+  group(
+    "Given a Linux app's server/, whose install.sh writes down the app it's put in by,",
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = '${await scratch()}/server';
+        await write(
+          '$folder/install.sh',
+          '#!/bin/sh\nprintf \'%s\' "\${RUDDR_APP-unnamed}" > "\$(dirname "\$0")/named"\n',
+        );
+        await write('$folder/ruddr.tar.gz', 'archive');
+      });
+
+      test('when the app in ~/.local/share/ruddr-app sets the server up, '
+          'then install.sh is told that folder (A554).', () async {
+        await LinuxServerSetup(
+          folder,
+          app: 'linux:/home/ana/.local/share/ruddr-app',
+        ).install(within: const Duration(minutes: 2));
+
+        expect(
+          File('$folder/named').readAsStringSync(),
+          'linux:/home/ana/.local/share/ruddr-app',
+        );
+      });
+
+      test('when an app with no name of its own sets the server up, '
+          'then install.sh is told that it has none (A554).', () async {
+        await LinuxServerSetup(
+          folder,
+        ).install(within: const Duration(minutes: 2));
+
+        expect(File('$folder/named').readAsStringSync(), '');
+      });
+    },
+  );
+
+  test(
+    "Given the Windows app's server/, whose archive's install.sh writes down the app it's put in by, and WSL, "
+    'when the app of the package Tide.Ruddr_0a1b2c3d4e5f6 sets the server up, '
+    'then install.sh is told that package (A554).',
+    () async {
+      final root = await scratch();
+      await archive(
+        '$root/server/ruddr.tar.gz',
+        installSh:
+            '#!/bin/sh\nprintf \'%s\' "\${RUDDR_APP-unnamed}" > "$root/named"\n',
+      );
+      await Directory('$root/tmp').create();
+
+      await WslServerSetup(
+        '$root/server',
+        wsl: await wslHere(root, temporary: '$root/tmp'),
+        app: 'windows:Tide.Ruddr_0a1b2c3d4e5f6',
+      ).install(within: const Duration(minutes: 2));
+
+      expect(
+        File('$root/named').readAsStringSync(),
+        'windows:Tide.Ruddr_0a1b2c3d4e5f6',
+      );
+    },
+  );
+
+  test('Given Ruddr on Windows in the package Tide.Ruddr_0a1b2c3d4e5f6, '
+      'when it is asked its name, '
+      "then it is the package's family (A554).", () async {
+    final name = await appNameOf(
+      r'C:\Program Files\WindowsApps\Tide.Ruddr_1.0.7.0_x64\ruddr.exe',
+      TargetPlatform.windows,
+      package: const WindowsPackage('Tide.Ruddr_0a1b2c3d4e5f6!Ruddr'),
+    );
+
+    expect(name, 'windows:Tide.Ruddr_0a1b2c3d4e5f6');
+  });
+
+  test('Given a build of your own on Windows, in no package, '
+      'when it is asked its name, '
+      'then it has none (A554).', () async {
+    final name = await appNameOf(r'C:\ruddr\ruddr.exe', TargetPlatform.windows);
+
+    expect(name, '');
+  });
+
+  group('Given Ruddr in a folder on Linux,', () {
+    late String app;
+
+    setUp(() async {
+      app = await scratch();
+    });
+
+    test('when the install.sh that put it there is beside it, '
+        'and it is asked its name, '
+        'then it is that folder (A554).', () async {
+      await write('$app/install.sh', '');
+
+      final name = await appNameOf('$app/ruddr', TargetPlatform.linux);
+
+      expect(name, 'linux:$app');
+    });
+
+    test('when no install.sh is beside it, as in a build of your own, '
+        'and it is asked its name, '
+        'then it has none (A554).', () async {
+      final name = await appNameOf('$app/ruddr', TargetPlatform.linux);
+
+      expect(name, '');
+    });
+  });
 
   test(
     'Given the Linux app\'s server/, whose install.sh says "install.sh: the check failed; the service is as it was." and ends with 1, '

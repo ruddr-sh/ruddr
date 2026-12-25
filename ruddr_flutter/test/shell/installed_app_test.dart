@@ -58,7 +58,7 @@ void main() {
   });
 
   test(
-    'Given an app installed on Linux that writes down how it was started, '
+    'Given an installed app that writes down how it was started, '
     'when Reopen starts it to chat 5, '
     'then it is told to take the running one\'s place, before the view.',
     () async {

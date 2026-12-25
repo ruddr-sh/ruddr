@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "window_keys.h"
 #include "window_put.h"
 
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
@@ -95,6 +96,9 @@ class Win32Window {
 
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
+
+  // Gives the hosted content the keys, as |told| says (window_keys.h).
+  void GiveKeys(Told told);
 
   bool quit_on_close_ = false;
 
