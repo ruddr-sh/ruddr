@@ -2,7 +2,8 @@
 ### rule, you (Compact now, or `/compact` typed in the terminal), Pause, its
 ### coordinator's ask (`ruddr agent compact`, S165), the agent's own at its
 ### full window (Claude's `trigger: auto`), a unit before it's handed, a
-### pick before its commands, or a Codex role.
+### pick before its commands, a Codex role, or a resume after more than an
+### hour, before its agent's first turn (S708).
 enum: CompactionCause
 serialized: byName
 default: unknown
@@ -16,3 +17,4 @@ values:
   - unit
   - pick
   - role
+  - resume

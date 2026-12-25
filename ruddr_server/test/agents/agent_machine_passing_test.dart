@@ -500,7 +500,7 @@ void main() {
 
     test(
       'when its turn ends, '
-      'then it asks whether its pause compacts first.',
+      'then its terminal is ended, no compaction asked for first.',
       () {
         run.askAll([
           const Reported('t1', AgentState.idle),
@@ -508,14 +508,18 @@ void main() {
         ]);
 
         expect(
-          [(run.record.stand as Pausing).step, run.effects.last],
-          [PauseStep.compaction, CheckPauseCompaction(run.attempt)],
+          [
+            (run.record.stand as Pausing).step,
+            run.effects.last,
+            run.effects.whereType<CheckPauseCompaction>(),
+          ],
+          [PauseStep.stop, const EndTerminal('t1'), isEmpty],
         );
       },
     );
 
     group(
-      'when its turn ends with nothing to compact and its terminal ends,',
+      'when its turn ends and its terminal ends,',
       () {
         late PauseStep markedStep;
         late AgentEffect stop;
@@ -524,7 +528,6 @@ void main() {
           run.askAll([
             const Reported('t1', AgentState.idle),
             const TurnEnded('t1'),
-            PauseCompacts(run.attempt, compacts: false),
           ]);
           markedStep = (run.record.stand as Pausing).step;
           stop = run.effects.last;
@@ -551,36 +554,6 @@ void main() {
       },
     );
 
-    group(
-      'when its turn ends over the threshold and the compaction completes,',
-      () {
-        late DateTime? compactingSince;
-        late AgentEffect compact;
-
-        setUp(() {
-          run.askAll([
-            const Reported('t1', AgentState.idle),
-            const TurnEnded('t1'),
-            PauseCompacts(run.attempt, compacts: true),
-          ]);
-          compactingSince = AgentMachine.wireOf(run.record).compactingSince;
-          compact = run.effects.whereType<TypeIn>().last;
-          run.ask(const Compacted('t1'));
-        });
-
-        test('then its /compact goes in and the row dates its compaction.', () {
-          expect(
-            [compactingSince, compact],
-            [run.now, TypeIn('t1', Typing.compact, ask: run.lastAsk)],
-          );
-        });
-
-        test('then the completed compaction marks its stop.', () {
-          expect((run.record.stand as Pausing).step, PauseStep.stop);
-        });
-      },
-    );
-
     test('when you cancel it, '
         'then it is Working again.', () {
       run.ask(const CancelPause());
@@ -594,23 +567,6 @@ void main() {
 
       expect(run.phase, AgentPhase.working);
     });
-
-    test(
-      'when its turn ends and your message comes, '
-      'then the message is typed in and the pause waits for its turn too.',
-      () {
-        run.askAll([
-          const Reported('t1', AgentState.idle),
-          const TurnEnded('t1'),
-        ]);
-        run.ask(const YourMessage());
-
-        expect(
-          [run.effects.last, (run.record.stand as Pausing).step],
-          [TypeIn('t1', Typing.message, ask: run.lastAsk), PauseStep.turnEnd],
-        );
-      },
-    );
 
     test(
       'when you pause it again, '

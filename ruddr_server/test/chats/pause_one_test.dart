@@ -10,7 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/pause_chats.dart' show stopsAtTheKey, typedTurn;
 import 'support/pause_world.dart';
 
@@ -450,64 +450,35 @@ void main() {
       );
 
       group(
-        'Given an idle Claude chat at 160000 tokens reporting session "s-full", whose pause you asked for,',
+        'Given an idle Claude chat at 160000 tokens reporting session "s-full",',
         () {
           late PauseWorld world;
           late AgentView agent;
-          late String path;
-          late Future<Object?> pausing;
 
           setUpAll(() async {
             world = await PauseWorld.start(builder);
-            (agent, path) = await chatOf(
+            (agent, _) = await chatOf(
               world,
               session: 's-full',
               tokens: 160000,
             );
-            pausing = outcomeOf(world.pauses.pause(agent.chatId));
-            await until(() => world.typedInto(agent.id).contains('/compact'));
           });
 
-          group('when its compaction lands,', () {
+          group('when you pause it,', () {
             late Object? outcome;
-            late List<String> typed;
-            late List<ChatItem> compactions;
             late Chat stored;
 
             setUpAll(() async {
-              await appendLines(path, [
-                claudeCompaction(
-                  'compacted',
-                  DateTime.now().toUtc(),
-                  trigger: 'manual',
-                  before: 160000,
-                  after: 12000,
-                ),
-              ]);
-              outcome = await pausing;
-              typed = world.typedInto(agent.id);
+              outcome = await outcomeOf(world.pauses.pause(agent.chatId));
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
-              compactions = [
-                for (final item in (await world.streams.page(
-                  agent.chatId,
-                )).items)
-                  if (item.kind == ChatItemKind.compaction) item,
-              ];
             });
 
             test('then its pause completes.', () {
               expect(outcome, isNull);
             });
 
-            test('then only /compact was typed into it.', () {
-              expect(typed, ['/compact']);
-            });
-
-            test('then its compaction line is the pause\'s.', () {
-              expect(
-                [for (final line in compactions) line.compactionCause],
-                [CompactionCause.pause],
-              );
+            test('then no /compact was typed into it (handbrake/p2 C).', () {
+              expect(world.typedInto(agent.id), isEmpty);
             });
 
             test('then its chat is paused on disk with its session.', () {

@@ -46,11 +46,12 @@ void main() {
     );
   });
 
-  group('Given a pause compacting its resting agent,', () {
+  group('Given a Pause all compacting its resting agent first,', () {
     late AgentRun run;
 
     setUp(() {
-      run = AgentRun.restingOn('t1')..ask(const Pause());
+      run = AgentRun.restingOn('t1')
+        ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
       run.ask(PauseCompacts(run.attempt, compacts: true));
     });
 
@@ -298,10 +299,10 @@ void main() {
         });
 
         test(
-          'then its known session lets the pause check compaction without waiting for another session report.',
+          'then its known session lets the pause end it without waiting for another session report.',
           () {
             expect(paused.record.hasSession, true);
-            expect(paused.effects, [CheckPauseCompaction(run.attempt)]);
+            expect(paused.effects, [const EndTerminal('t2')]);
           },
         );
       });
@@ -368,9 +369,9 @@ void main() {
         });
 
         test(
-          'then the pause advances to its compaction check without waiting for a turn that never began.',
+          'then the pause ends its terminal without waiting for a turn that never began.',
           () {
-            expect(moved.effects, [CheckPauseCompaction(run.attempt)]);
+            expect(moved.effects, [const EndTerminal('t1')]);
           },
         );
       });
@@ -877,8 +878,8 @@ void main() {
             expect(afterRefusal, AgentPhase.resting);
           });
 
-          test('then the pause reaches its compaction check.', () {
-            expect(paused.effects, [CheckPauseCompaction(run.attempt)]);
+          test('then the pause ends its terminal.', () {
+            expect(paused.effects, [const EndTerminal('t1')]);
           });
         },
       );
@@ -1036,13 +1037,14 @@ void main() {
   );
 
   group(
-    'Given a pause compacting its agent on "t1", your message typed in meanwhile, its transcript showing it taken,',
+    'Given a Pause all compacting its agent first on "t1", your message typed in meanwhile, its transcript showing it taken,',
     () {
       late AgentRun run;
       late int compact;
 
       setUpAll(() {
-        run = AgentRun.restingOn('t1')..ask(const Pause());
+        run = AgentRun.restingOn('t1')
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run.ask(PauseCompacts(run.attempt, compacts: true));
         compact = run.lastAsk;
         run.ask(const YourMessage());
@@ -2057,13 +2059,14 @@ void main() {
   );
 
   group(
-    'Given a cancelled pause with compact ask A still untold, your Compact now joining its compaction on "t1",',
+    'Given a cancelled Pause all with compact ask A still untold, your Compact now joining its compaction on "t1",',
     () {
       late AgentRun run;
       late int first;
 
       setUpAll(() {
-        run = AgentRun.restingOn('t1')..ask(const Pause());
+        run = AgentRun.restingOn('t1')
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run.ask(PauseCompacts(run.attempt, compacts: true));
         first = run.lastAsk;
         run.askAll([const CancelPause(), const CompactNow()]);

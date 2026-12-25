@@ -152,6 +152,7 @@ final class ResumeWorld {
             transcripts: chats.transcripts,
             list: chats.list,
             log: CompactionLog(withSession: chats.withSession),
+            now: clock.now,
           ),
           decisions: decisions,
           loginFiles: loginFiles,
@@ -335,6 +336,13 @@ final class ResumeWorld {
 
   final Compactor _compactor;
 
+  /// Starts its idle rule, and its rows saying since when each compacts, as
+  /// `run` does, until it's stopped.
+  void startCompactor() {
+    _compactor.start();
+    addTearDown(_compactor.close);
+  }
+
   /// The pauses of its chats (Pauses), as `run` wires them, by its clock:
   /// Pause all, Resume all and one chat's Pause, made at their first use. A
   /// pull's minute ends on its clock once they're started (S699).
@@ -378,6 +386,7 @@ final class ResumeWorld {
     await resume.close();
     await threads?.close();
     await _pauses?.close();
+    await _compactor.close();
     await chats.close();
   }
 

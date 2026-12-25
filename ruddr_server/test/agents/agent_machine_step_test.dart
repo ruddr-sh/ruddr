@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import 'support/agent_run.dart';
+import 'support/paused_runs.dart';
 
 /// Where a pause stops an agent at work (S699; handbrake/p1 A; SPEC §21): at
 /// the end of the step it's on, a command it runs or a message it writes,
@@ -11,55 +12,6 @@ import 'support/agent_run.dart';
 /// step's end are told as the service tells them.
 void main() {
   const minute = Duration(minutes: 1);
-
-  /// Whether [run]'s pause ended [terminal] (mechanics only).
-  bool ends(AgentRun run, String terminal) =>
-      run.effects.contains(EndTerminal(terminal));
-
-  /// What [run] typed into [terminal], in order (mechanics only).
-  List<Typing> typingsOf(AgentRun run, String terminal) => [
-    for (final effect in run.effects)
-      if (effect case TypeIn(
-        :final what,
-        terminal: final into,
-      ) when into == terminal)
-        what,
-  ];
-
-  /// A Claude in a turn its transcript began, on [terminal], hc saying it
-  /// works (mechanics only).
-  AgentRun atWorkOn(String terminal, {AgentKind kind = AgentKind.claude}) {
-    final run = AgentRun.restingOn(terminal, kind: kind);
-    return run..askAll([
-      TurnBegan(terminal, at: run.now),
-      Typed(terminal, at: run.now),
-      Reported(terminal, AgentState.working),
-    ]);
-  }
-
-  /// [run]'s [terminal] gone at its pause's end, its transcript, read once
-  /// more, ending in a turn still open, with [calls] running in it
-  /// (mechanics only).
-  void endsInTurn(
-    AgentRun run,
-    String terminal, {
-    Set<String> calls = const {},
-  }) => run.askAll([
-    ProcessEnded(terminal, killed: true),
-    TranscriptsRead(lost: terminal, atRest: false, calls: calls, forLoss: true),
-  ]);
-
-  /// [run] resumed by you on [terminal], up and at rest there (mechanics
-  /// only).
-  void resumesOn(AgentRun run, String terminal) {
-    run
-      ..ask(const Resume())
-      ..askAll([
-        Launched(run.attempt, terminal),
-        SessionKnown(terminal),
-        Reported(terminal, AgentState.idle),
-      ]);
-  }
 
   group('Given a Claude running a command in its turn on "t1",', () {
     late AgentRun run;
@@ -235,16 +187,17 @@ void main() {
 
     test(
       'when you pause it, a minute at most, '
-      'then its compaction is checked at once, no step\'s end asked for.',
+      'then its terminal is ended at once, nothing asked or typed first.',
       () {
         run.ask(Pause(by: run.now.add(minute)));
 
         expect(
           [
-            run.effects.contains(CheckPauseCompaction(run.attempt)),
+            ends(run, 't1'),
             run.effects.whereType<CheckPauseStep>().isEmpty,
+            typingsOf(run, 't1'),
           ],
-          [true, true],
+          [true, true, isEmpty],
         );
       },
     );
@@ -317,14 +270,13 @@ void main() {
 
       test(
         'when you pause it, a minute at most, and that message ends its turn, '
-        'then its terminal is ended at its check\'s answer.',
+        'then its terminal is ended.',
         () {
           run
             ..ask(Pause(by: run.now.add(minute)))
             ..ask(PauseStepOver(run.attempt))
             ..pass(const Duration(seconds: 1))
-            ..ask(TurnEnded('t1', at: run.now))
-            ..ask(PauseCompacts(run.attempt, compacts: false));
+            ..ask(TurnEnded('t1', at: run.now));
 
           expect(ends(run, 't1'), true);
         },
@@ -402,7 +354,6 @@ void main() {
         () {
           run
             ..ask(Pause(by: run.now.add(minute)))
-            ..ask(PauseCompacts(run.attempt, compacts: false))
             ..ask(const ProcessEnded('t1', killed: true));
           resumesOn(run, 't2');
 
@@ -439,8 +390,8 @@ void main() {
       );
 
       test(
-        'when you pause it, a minute at most, its turn ends and another message of yours begins the next, '
-        'then its terminal stays up for it.',
+        'when you pause it, its turn ends as another message of yours begins the next, and you resume it on "t2", '
+        'then one line goes in there, telling it it was paused in its turn.',
         () {
           run
             ..ask(Pause(by: run.now.add(minute)))
@@ -448,10 +399,20 @@ void main() {
             ..askAll([
               TurnEnded('t1', at: run.now),
               TurnBegan('t1', at: run.now, yours: true),
-            ])
-            ..ask(PauseStepOver(run.attempt));
+            ]);
+          endsInTurn(run, 't1');
+          resumesOn(run, 't2');
 
-          expect(ends(run, 't1'), false);
+          final owed = run.record.liveTerminal?.owesLine;
+          expect(
+            [ends(run, 't1'), typingsOf(run, 't2'), owed?.paused, owed?.turn],
+            [
+              true,
+              [Typing.resumeNote],
+              true,
+              true,
+            ],
+          );
         },
       );
     },

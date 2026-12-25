@@ -55,6 +55,8 @@ final class AgentWorld {
     this.hadTurn = false,
     this.turnsRead = true,
     this.compacts = true,
+    this.compactionOff = false,
+    this.comesBackLarge = false,
     this.subscriptionOut = false,
     this.windows,
     this.model,
@@ -106,6 +108,16 @@ final class AgentWorld {
   /// off, Ruddr starts none on its own, the idle rule's, a pause's, a
   /// unit's or a pick's (`Chat.autoCompact`, else its agent's default).
   final bool compacts;
+
+  /// Whether you turned that switch off, whatever its agent's default, which
+  /// is the idle rule's (S708): a Pause all that compacts first, and a resume
+  /// after more than an hour, take every agent's but such a chat's.
+  final bool compactionOff;
+
+  /// Whether its context is over the idle rule's threshold and its last turn
+  /// more than an hour ago (S708; handbrake/p2 C): brought back so, it
+  /// compacts before its first turn.
+  final bool comesBackLarge;
 
   /// Whether the subscription its process runs on has no room now (S219):
   /// Ruddr types nothing of its own into it, no compaction and no pick,
@@ -407,13 +419,16 @@ abstract final class AgentMachine {
     // resume tells what its terminal ended, a turn only a restart cut
     // (S683; [TerminalRec.owesLine]).
     // One a pause cut in its turn is told which of that turn's calls ended
-    // with it too (S699).
+    // with it too (S699), as it had them where it stopped that turn to
+    // compact it, whose transcript ends at rest by then (S708).
     if (record.pauses.where((it) => it.took == heard.id).lastOrNull
         case final pause?) {
       step.terminal(
         t.copyWith(
-          inTurn: !rest,
-          tasks: rest || !pause.cuts ? null : {...t.tasks, ...calls},
+          inTurn: !rest || pause.cut,
+          tasks: (rest || !pause.cuts) && !pause.cut
+              ? null
+              : {...t.tasks, ...calls, ...pause.cutCalls},
         ),
       );
       return;

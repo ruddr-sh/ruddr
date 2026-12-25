@@ -100,6 +100,7 @@ final class QueuedMessage {
     this.at,
     this.item,
     this.taskNotice = false,
+    this.beginsNoTurn = false,
     this.boxLines = 1,
     this.joined = const [],
     this.from = QueuedFrom.unknown,
@@ -144,6 +145,9 @@ final class QueuedMessage {
   /// Whether it is Claude Code's notice of a background task's end, which
   /// Up never pulls back.
   final bool taskNotice;
+
+  /// Whether it begins no turn by itself ([Enqueued.beginsNoTurn]).
+  final bool beginsNoTurn;
 
   /// The lines it takes in Claude's input box once pulled back.
   final int boxLines;
@@ -708,9 +712,32 @@ final class ChatTail {
   List<ChatItem> get queued =>
       List.unmodifiable([for (final queued in _queued) ?queued.item]);
 
-  /// Whether the agent's own queue is empty now: yours, another agent's
-  /// and its notices alike.
-  bool get queueEmpty => _queued.isEmpty;
+  /// Whether nothing in the agent's own queue is to go in by itself now:
+  /// yours, another agent's and its notices alike, but one that begins no
+  /// turn ([QueuedMessage.beginsNoTurn]), which goes with your next message.
+  bool get queueEmpty => _queued.every((message) => message.beginsNoTurn);
+
+  /// Whether its agent took a step of its own in the turn under way, as its
+  /// transcript holds it (S708): its words, a note or a call. What it thinks
+  /// is none.
+  bool get tookStep => _tookStep;
+  var _tookStep = false;
+
+  /// Takes [entry] for [tookStep]: a turn it starts or ends has none yet.
+  void _takeStep(TranscriptEntry entry) {
+    if (turnStartOf(entry) != null || endsTurn(entry)) {
+      _tookStep = false;
+    } else if (entry case ItemEntry(:final item, :final after)) {
+      _tookStep =
+          _tookStep ||
+          [item, ...after].any(
+            (each) =>
+                isStep(each) &&
+                each.kind != ChatItemKind.userText &&
+                each.kind != ChatItemKind.fromAgent,
+          );
+    }
+  }
 
   /// The agent's own queue now, oldest first: yours, another agent's and
   /// its notices alike.
@@ -811,6 +838,7 @@ final class ChatTail {
     _key = key;
     _path = path;
     _turn.reset();
+    _tookStep = false;
     _machine = LineMachine();
     _ledger = CommandLedger();
     _routing = ThreadRouting();
@@ -1000,6 +1028,7 @@ final class ChatTail {
         begun = null;
       }
       _turn.takeEntry(entry);
+      _takeStep(entry);
       // The thread whose run the turn under way is, if any (S94); its
       // calls run in it, as live delivery draws them (S279); and what
       // names its line, as live delivery leaves it (S336).
@@ -1057,6 +1086,7 @@ final class ChatTail {
           at: message.at,
           item: _marked(queuedImages?.queued(item, message.place) ?? item),
           taskNotice: message.taskNotice,
+          beginsNoTurn: message.beginsNoTurn,
           boxLines: message.boxLines,
           joined: message.joined,
           from: message.from,
@@ -1102,6 +1132,7 @@ final class ChatTail {
           ? null
           : _marked(showing ? queuedImages?.queued(item, place) ?? item : item),
       taskNotice: enqueued.taskNotice,
+      beginsNoTurn: enqueued.beginsNoTurn,
       boxLines: enqueued.boxLines,
       joined: enqueued.joined,
       from: from,
@@ -1292,6 +1323,7 @@ final class ChatTail {
         ),
         line.offset,
       );
+      _takeStep(entry);
       // Which thread its items go to (S94), its items as it draws them,
       // and the calls it ends (S279).
       final routed = entry is ItemEntry

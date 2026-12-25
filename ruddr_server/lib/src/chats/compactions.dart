@@ -32,11 +32,14 @@ final class Compactor {
     required this.log,
     this.idleAfter = const Duration(minutes: 50),
     this.threshold = 150000,
+    this.coldAfter = const Duration(hours: 1),
     DateTime Function()? now,
     void Function(String message)? logLine,
   }) : _now = now ?? serverNow,
        _logLine = logLine ?? ((_) {}) {
-    agents.compactionLog = log;
+    agents
+      ..compactionLog = log
+      ..comesBackLarge = comesBackLarge;
   }
 
   final AgentService agents;
@@ -49,6 +52,11 @@ final class Compactor {
 
   /// The context, in tokens, the idle rule compacts above.
   final int threshold;
+
+  /// How long after its last turn an agent that's brought back compacts
+  /// before its first (S708; handbrake/p2 C), its context over [threshold]:
+  /// that turn would read all of it again.
+  final Duration coldAfter;
 
   final DateTime Function() _now;
   final void Function(String message) _logLine;
@@ -178,6 +186,21 @@ final class Compactor {
         );
     }
   }
+
+  /// Whether chat [chatId]'s context is over [threshold], as its row last
+  /// read it: what a pause that compacts asks.
+  bool isLarge(int chatId) =>
+      (list.rowOf(chatId)?.contextTokens ?? 0) > threshold;
+
+  /// Whether chat [chatId]'s agent, brought back now, compacts before its
+  /// first turn (S708): its context large ([isLarge]), and more than
+  /// [coldAfter] since its last request, as its cache counts
+  /// ([ChatList.lastRequestAt]), by the server's one clock (S674). A clock
+  /// set back past that request counts as none: it comes back as it was.
+  bool comesBackLarge(int chatId) => switch (list.lastRequestAt(chatId)) {
+    final last? => isLarge(chatId) && _now().difference(last) > coldAfter,
+    null => false,
+  };
 
   /// Whether a `/compact` of chat [chatId]'s agent went in and its
   /// compaction hasn't ended, as its record has it once it took what it

@@ -140,6 +140,14 @@ final class AgentRun {
   /// Whether its chat's compaction switch is on (compaction-path/p3 A).
   bool compacts = true;
 
+  /// Whether you turned that switch off, whatever its agent's default
+  /// (S708).
+  bool compactionOff = false;
+
+  /// Whether its context is over the threshold and its last turn more than an
+  /// hour ago (S708).
+  bool comesBackLarge = false;
+
   /// Whether the subscription its process runs on has no room now (S219).
   bool subscriptionOut = false;
 
@@ -184,6 +192,8 @@ final class AgentRun {
     allPaused: allPaused || AgentMachine.rowOf(record).inPauseAll,
     hadTurn: hadTurn,
     compacts: compacts,
+    compactionOff: compactionOff,
+    comesBackLarge: comesBackLarge,
     subscriptionOut: subscriptionOut,
     windows: windows,
     model: model,

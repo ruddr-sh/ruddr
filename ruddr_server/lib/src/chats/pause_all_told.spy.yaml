@@ -5,7 +5,8 @@ class: PauseAllTold
 fields:
   ### While it pauses, when its last agent stops at the latest, in UTC: a
   ### minute after its pull, new at each. Null once all have stopped, and
-  ### with no Pause all.
+  ### with no Pause all; and for one that compacts first (compactFirst),
+  ### which nobody can say the end of, until Pause now: a minute after that.
   stopsBy: DateTime?
   ### The chats being brought back, those already back too, until all are;
   ### then empty. One that can't come back holds it no longer than the
@@ -17,3 +18,8 @@ fields:
   ### Whether they resume by themselves once the machine restarted. Null
   ### from a server that doesn't bring them back.
   resumesAfterRestart: bool?
+  ### Whether Pause all was pulled with Compact large contexts first (S708;
+  ### handbrake/p2 C): those over 150k compact before they stop. True from
+  ### its pull until none is held, Pause now included; false with no Pause
+  ### all, and for one that compacts nobody. Null from a server before it.
+  compactFirst: bool?

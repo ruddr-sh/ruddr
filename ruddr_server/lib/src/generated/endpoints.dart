@@ -785,6 +785,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'compactFirst': _is.ParameterDescription(
+              name: 'compactFirst',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -794,6 +799,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).pauseAll(
                     session,
                     now: params['now'],
+                    compactFirst: params['compactFirst'],
                   ),
         ),
         'resumeAll': _is.MethodConnector(

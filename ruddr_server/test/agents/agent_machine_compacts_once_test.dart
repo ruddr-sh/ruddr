@@ -184,19 +184,22 @@ void main() {
         );
       });
 
-      test('when you pause it, its context read over the threshold still, '
-          'then it marks with no /compact of its own.', () {
-        run.ask(const Pause());
-        run.ask(PauseCompacts(run.attempt, compacts: true));
+      test(
+        'when Pause all takes it, compacting large contexts first, its context read over the threshold still, '
+        'then it marks with no /compact of its own.',
+        () {
+          run.ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
+          run.ask(PauseCompacts(run.attempt, compacts: true));
 
-        expect(
-          [run.record.openPause?.step, typedInto(run, 't1')],
-          [
-            PauseStep.stop,
-            [Typing.compact],
-          ],
-        );
-      });
+          expect(
+            [run.record.openPause?.step, typedInto(run, 't1')],
+            [
+              PauseStep.stop,
+              [Typing.compact],
+            ],
+          );
+        },
+      );
 
       test('when you compact it now again, '
           'then its /compact goes in, as you asked.', () {
@@ -245,13 +248,16 @@ void main() {
         expect(typedInto(run, 't2'), [Typing.compact]);
       });
 
-      test('when you pause it, its context over the threshold, '
-          'then the pause compacts it first, the task to compact.', () {
-        run.ask(const Pause());
-        run.ask(PauseCompacts(run.attempt, compacts: true));
+      test(
+        'when Pause all takes it, compacting large contexts first, its context over the threshold, '
+        'then the pause compacts it first, the task to compact.',
+        () {
+          run.ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
+          run.ask(PauseCompacts(run.attempt, compacts: true));
 
-        expect(typedInto(run, 't2'), [Typing.compact]);
-      });
+          expect(typedInto(run, 't2'), [Typing.compact]);
+        },
+      );
 
       test('when you pick opus high, '
           'then it compacts first, the task to compact.', () {

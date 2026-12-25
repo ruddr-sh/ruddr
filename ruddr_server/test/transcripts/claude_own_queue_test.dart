@@ -243,6 +243,47 @@ void main() {
   );
 
   group(
+    'Given a tail following a Claude transcript in which a command\'s notice came into its queue while the agent worked,',
+    () {
+      late String path;
+      late ChatTail tail;
+      late List<TailEvent> events;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/killed.jsonl';
+        await writeLines(path, []);
+        (tail, events) = await follow(path, typed: {});
+      });
+
+      test(
+        'when an interrupt killed that command with the turn, '
+        'then nothing waits to go in: Claude keeps that notice for your next message.',
+        () async {
+          await write(path, events, [
+            enqueue(taskNotice('killed'), at),
+            claudeInterrupt('interrupt-1', later(60)),
+          ]);
+
+          expect(tail.queueEmpty, isTrue);
+        },
+      );
+
+      test(
+        'when that command had finished, and the turn is interrupted, '
+        'then it waits to go in: Claude begins a turn with it.',
+        () async {
+          await write(path, events, [
+            enqueue(taskNotice('completed'), at),
+            claudeInterrupt('interrupt-1', later(60)),
+          ]);
+
+          expect(tail.queueEmpty, isFalse);
+        },
+      );
+    },
+  );
+
+  group(
     'Given a tail following an empty Claude transcript, Ruddr typing none of its messages,',
     () {
       late String path;
