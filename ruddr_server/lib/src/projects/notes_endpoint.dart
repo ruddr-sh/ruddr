@@ -23,11 +23,17 @@ class NotesEndpoint extends Endpoint {
   /// the last save wins. A note deleted since is refused as `gone`. Its
   /// new [images] go with it (L114), one for each empty id it names, as a
   /// message's do (S72); an app built before L114 calls without them.
+  /// Saved, it empties the [box] it was written in (S748; `drafts.set`).
   Future<NoteView> save(
     Session session,
     NoteView note, {
     List<ChatImage>? images,
-  }) => RuddrServices.projects.save(note, images: images ?? const []);
+    DraftPlace? box,
+  }) => RuddrServices.sentFrom(
+    box,
+    null,
+    () => RuddrServices.projects.save(note, images: images ?? const []),
+  );
 
   /// Deletes note [id]; its id is never used again. A flag's goes out of
   /// its chat's state too (S150).

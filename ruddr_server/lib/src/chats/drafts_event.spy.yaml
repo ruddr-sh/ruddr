@@ -1,0 +1,12 @@
+### Your drafts' stream's one envelope (SPEC §12.1; S748; drafts.watch): a
+### snapshot of the boxes that hold something first, then each change.
+class: DraftsEvent
+fields:
+  kind: DraftsEventKind
+  ### snapshot: each box that holds something, and the number of the last
+  ### change it knows of: a box it doesn't name holds nothing, as of that
+  ### number.
+  drafts: List<PlaceDraft>?
+  version: int?
+  ### changed: the box as it stands now, its draft empty once it's cleared.
+  draft: PlaceDraft?
