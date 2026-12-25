@@ -34,6 +34,7 @@ if [ "$#" = 0 ]; then
   # shellcheck disable=SC2206 # each folder a word
   files=($tests)
 fi
-dart test -j "${RUDDR_TEST_JOBS:-2}" \
+# Told as server.sh tells its own, whose words say why (S754).
+dart --max-polymorphic-checks=1 test -j "${RUDDR_TEST_JOBS:-2}" \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \
   "${report[@]}" "${files[@]}"
