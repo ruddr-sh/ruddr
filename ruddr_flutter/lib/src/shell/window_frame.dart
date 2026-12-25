@@ -4,12 +4,12 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'mac_window.dart';
 import 'side_widths.dart';
 import 'window_place.dart';
+import 'window_system.dart';
 
 /// The desktop window around the app: what its title bar asks of it.
 abstract interface class WindowFrame {
@@ -74,12 +74,16 @@ class DesktopFrame
     with WindowListener, WidgetsBindingObserver
     implements WindowFrame {
   DesktopFrame._(
+    this._system,
     this._places,
     this._place,
     this._widths,
     this.sideWidths,
     this._mac,
   ) : _maximized = ValueNotifier(_place.maximized);
+
+  /// The screens, and the window's place on them.
+  final WindowSystem _system;
 
   /// A Mac's window, on a Mac alone.
   final MacWindow? _mac;
@@ -96,11 +100,12 @@ class DesktopFrame
   WindowPlace _place;
 
   /// Where the system last had the window: first as it came to rest once
-  /// shown, and null until then. That isn't quite where it was asked to
-  /// open, as Windows rounds to its screen's own pixels, so only a window
-  /// that has left it since was moved, and is kept anew. Under a window that
-  /// opened maximized, it's where that one was asked to restore to.
-  Rect? _stands;
+  /// shown, and null until then. That isn't always where it was asked to
+  /// open, as a system can put it lower to clear its bar, so only a window
+  /// that has left it since was moved, and is kept anew. Under a maximized
+  /// window, it's where that one restores to, as Windows tells; elsewhere,
+  /// where it last stood, or was asked to restore to.
+  WindowPlace? _stands;
 
   /// Whether the window shows: a hidden one is still being put in place.
   bool _shown = false;
@@ -127,8 +132,10 @@ class DesktopFrame
       ),
     );
     final mac = onMac ? await MacWindow.start() : null;
-    final place = await _open(places);
+    final system = WindowSystem.here();
+    final place = await _open(system, places);
     final frame = DesktopFrame._(
+      system,
       places,
       place ?? _unplaced,
       widths,
@@ -165,28 +172,21 @@ class DesktopFrame
   /// Puts the window where it opens, inside its screen's work area, and
   /// returns where; null when the screens can't be read, as the runner
   /// placed it then.
-  static Future<WindowPlace?> _open(PlaceFile? places) async {
+  static Future<WindowPlace?> _open(
+    WindowSystem system,
+    PlaceFile? places,
+  ) async {
     try {
       final kept = await places?.read();
-      final screens = await screenRetriever.getAllDisplays();
-      final primary = await screenRetriever.getPrimaryDisplay();
-      final place = placeOf(
-        kept,
-        screens: [for (final screen in screens) _workArea(screen)],
-        primary: _workArea(primary),
-      );
-      await windowManager.setBounds(place.bounds);
+      final (:all, :primary) = await system.screens();
+      final place = placeOf(kept, screens: all, primary: primary);
+      await system.put(place.bounds);
       return place;
     } catch (error, stack) {
       _report(error, stack, 'while placing the window');
       return null;
     }
   }
-
-  /// The part of [screen] no taskbar covers.
-  static Rect _workArea(Display screen) =>
-      (screen.visiblePosition ?? Offset.zero) &
-      (screen.visibleSize ?? screen.size);
 
   /// Shows the window, maximized when it was left so: the runner leaves it
   /// hidden for the app to show once its first frame is drawn, where it
@@ -295,8 +295,8 @@ class DesktopFrame
 
   /// Keeps where the window stands now, unless it is minimized or in full
   /// screen, which it comes back from as it stood, or the demo shows in it
-  /// ([keeps]): while it is maximized, the bounds it restores to, as kept
-  /// last. One that still stands where it opened keeps the place it was
+  /// ([keeps]): while it is maximized, the bounds it restores to
+  /// ([_stands]). One that still stands where it opened keeps the place it was
   /// left at, such as on another screen that is away.
   void _keep() {
     final places = _places;
@@ -309,14 +309,11 @@ class DesktopFrame
         }
         final maximized = await windowManager.isMaximized();
         final stood = _stands;
-        final stands = maximized
-            ? stood ?? _place.bounds
-            : await windowManager.getBounds();
+        final stands =
+            await _system.stands(maximized: maximized) ?? stood ?? _place;
         _stands = stands;
-        final place = WindowPlace(
-          stood == null || stands == stood ? _place.bounds : stands,
-          maximized: maximized,
-        );
+        final moved = stood != null && !stands.standsAs(stood);
+        final place = (moved ? stands : _place).as(maximized: maximized);
         if (place == _place) return;
         _place = place;
         await places.write(place);
