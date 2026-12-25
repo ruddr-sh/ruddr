@@ -466,6 +466,43 @@ String claudeBackgroundCall(
   },
 });
 
+/// Claude's line of Bash call [id], at [at], that runs [command] in its
+/// turn: [claudeCommandEnded] of [id] is its result.
+String claudeCommandCall(String id, String command, DateTime at) => jsonEncode({
+  'type': 'assistant',
+  'uuid': 'call-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_call-$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_$id',
+        'name': 'Bash',
+        'input': {'command': command},
+      },
+    ],
+  },
+});
+
+/// Claude's line of call [id]'s result, a command's or a subagent's run's,
+/// at [at], with its [output].
+String claudeCommandEnded(String id, String output, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'result-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': output,
+        'is_error': false,
+      },
+    ],
+  },
+});
+
 /// Claude's line of a Bash call's result that runs a task in the
 /// background, at [at]: the task [claudeTaskNotice] of [id] ends.
 String claudeTaskStarted(String id, DateTime at) => jsonEncode({
@@ -563,27 +600,31 @@ String claudeMonitorEvent(String id, String event, DateTime at) => jsonEncode({
 
 /// Claude's line of Agent call [id], at [at], run in the background, as
 /// [description] says: [claudeAgentStarted] of [id] is its result.
-String claudeAgentCall(String id, String description, DateTime at) =>
-    jsonEncode({
-      'type': 'assistant',
-      'uuid': 'call-$id',
-      'timestamp': at.toUtc().toIso8601String(),
-      'message': {
-        'id': 'msg_call-$id',
-        'content': [
-          {
-            'type': 'tool_use',
-            'id': 'toolu_$id',
-            'name': 'Agent',
-            'input': {
-              'description': description,
-              'prompt': 'Check the parser.',
-              'run_in_background': 'true',
-            },
-          },
-        ],
+String claudeAgentCall(
+  String id,
+  String description,
+  DateTime at, {
+  bool background = true,
+}) => jsonEncode({
+  'type': 'assistant',
+  'uuid': 'call-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_call-$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_$id',
+        'name': 'Agent',
+        'input': {
+          'description': description,
+          'prompt': 'Check the parser.',
+          if (background) 'run_in_background': 'true',
+        },
       },
-    });
+    ],
+  },
+});
 
 /// The result of Claude's background Agent call [id], at [at], naming its
 /// task (S452's probe): [claudeTaskNotice] of [id] ends it.

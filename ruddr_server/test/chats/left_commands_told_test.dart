@@ -28,8 +28,8 @@ typedef _Agent = ({String agentId, int chatId, String path});
 /// An agent that ended its turn to wait on a command it left running, whose
 /// terminal your pause ended with that command (S683; startup.md, The agents
 /// after a restart): as it comes back, by Resume, Resume all or a message,
-/// Ruddr's one line tells it when its terminal ended, and what with it, and
-/// it goes on; a message that woke it comes after that line. One whose
+/// Ruddr's one line tells it when it was paused, and what ended with it
+/// (S699), and it goes on; a message that woke it comes after that line. One whose
 /// commands had reported back comes back at rest, told nothing. Every agent
 /// whose transcript tells what it left running is told so, Claude, Codex and
 /// Grok; Antigravity's tells none. The machine's own cases are
@@ -108,9 +108,9 @@ void main() {
         'Given a Claude chat at rest with `sleep 300` it left running in the background, which you paused at 01:10,',
         () {
           const line =
-              'Your terminal ended at 01:10, and with it the command you had '
-              'running, `sleep 300`: run again what was in flight, and go on '
-              'from there.';
+              'You were paused at 01:10, ending the command you had running, '
+              '`sleep 300`: run again what was in flight, and go on from '
+              'there.';
           late ResumeWorld world;
           late _Agent agent;
 
@@ -123,7 +123,7 @@ void main() {
 
           test(
             'when you resume it at 01:52 and its new terminal rests, '
-            'then Ruddr\'s one line tells it that its terminal ended at 01:10, and `sleep 300` with it.',
+            'then Ruddr\'s one line tells it that it was paused at 01:10, and `sleep 300` with it.',
             () async {
               await world.chats.agents.resume(agent.chatId);
               final back = await restsAgain(world, agent);
@@ -305,7 +305,7 @@ void main() {
       test(
         'Given a Codex chat at rest with `sleep 15; echo probe-done` it left running past its turn (the probe up to line 28), which you paused at 21:07, '
         'when you resume it at 21:09 and its new terminal rests, '
-        'then Ruddr\'s one line tells it that its terminal ended at 21:07, and that command with it.',
+        'then Ruddr\'s one line tells it that it was paused at 21:07, and that command with it.',
         () async {
           final world = await worldAt(DateTime.utc(2026, 11, 10, 21));
           final agent = await world.idleAgent(
@@ -332,9 +332,9 @@ void main() {
           expect(
             [for (final text in world.typedInto(back)) ?resumeLineIn(text)],
             [
-              'Your terminal ended at 21:07, and with it the command you had '
-                  'running, `sleep 15; echo probe-done`: run again what was '
-                  'in flight, and go on from there.',
+              'You were paused at 21:07, ending the command you had running, '
+                  '`sleep 15; echo probe-done`: run again what was in flight, '
+                  'and go on from there.',
             ],
           );
         },
@@ -343,7 +343,7 @@ void main() {
       test(
         'Given a Grok chat at rest with `sleep 600; echo foxtrot` it left running in the background (S453\'s probe up to line 54, then the server\'s line of its fifth turn\'s end at 05:16:53), which you paused at 05:17, '
         'when you resume it at 05:18 and its new terminal rests, '
-        'then Ruddr\'s one line tells it that its terminal ended at 05:17, and that command with it.',
+        'then Ruddr\'s one line tells it that it was paused at 05:17, and that command with it.',
         () async {
           final world = await worldAt(DateTime.utc(2026, 12, 14, 5));
           final agent = await world.idleAgent(
@@ -370,9 +370,9 @@ void main() {
           expect(
             [for (final text in world.typedInto(back)) ?resumeLineIn(text)],
             [
-              'Your terminal ended at 05:17, and with it the command you had '
-                  'running, `sleep 600; echo foxtrot`: run again what was in '
-                  'flight, and go on from there.',
+              'You were paused at 05:17, ending the command you had running, '
+                  '`sleep 600; echo foxtrot`: run again what was in flight, '
+                  'and go on from there.',
             ],
           );
         },
@@ -477,9 +477,9 @@ void main() {
 
           test('then the first is told of its two commands, once.', () {
             expect(waiting.map(resumeLineIn), [
-              'Your terminal ended at 01:10, and with it the 2 commands you '
-                  'had running, `sleep 300` and `dart test`: run again what '
-                  'was in flight, and go on from there.',
+              'You were paused at 01:10, ending the 2 commands you had '
+                  'running, `sleep 300` and `dart test`: run again what was '
+                  'in flight, and go on from there.',
             ]);
           });
 

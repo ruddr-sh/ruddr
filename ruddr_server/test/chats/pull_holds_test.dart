@@ -32,7 +32,10 @@ typedef _Agent = ({String agentId, int chatId, String path});
 void main() {
   final startedAt = DateTime.utc(2026, 12, 24, 1, 5);
   final pulledAt = DateTime.utc(2026, 12, 24, 1, 10);
-  final endedAt = DateTime.utc(2026, 12, 24, 1, 12);
+  final endedAt = DateTime.utc(2026, 12, 24, 1, 10, 40);
+
+  /// Claude's screen as it writes a message: no working row stands on it.
+  const writing = '❯ Check the parser.\n\n● The parser reads each line\n';
 
   withServerpod(
     'What a pause lets in',
@@ -52,7 +55,7 @@ void main() {
       }
 
       /// [world]'s Claude chat of [session], in its turn on [prompt] since
-      /// 01:05, [lines] in it (mechanics only).
+      /// 01:05, [lines] in it, its screen reading [writing] (mechanics only).
       Future<_Agent> atWork(
         ResumeWorld world,
         String session, {
@@ -60,6 +63,7 @@ void main() {
         List<String> lines = const [],
       }) async {
         final agent = await world.idleAgent(session);
+        world.chats.terminals.screens[agent.agentId] = writing;
         await world.writes(agent.path, [
           claudePrompt('u1-$session', prompt, startedAt),
           ...lines,
@@ -73,7 +77,7 @@ void main() {
         return agent;
       }
 
-      /// [agent]'s turn in [world] ends at 01:12, its agent at rest, unless
+      /// [agent]'s turn in [world] ends at 01:10:40, its agent at rest, unless
       /// its turn's end has stopped it already (mechanics only).
       Future<void> turnEnds(ResumeWorld world, _Agent agent) async {
         world.clock.moveTo(endedAt);
@@ -115,10 +119,10 @@ void main() {
       }
 
       group(
-        'Given a Claude chat in its turn on "Check the parser.", held by Pause all since 01:10, and "First.", then "Second.", sent to it since by another chat\'s agent,',
+        'Given a Claude chat writing in its turn on "Check the parser.", held by Pause all since 01:10, and "First.", then "Second.", sent to it since by another chat\'s agent,',
         () {
           group(
-            'when its turn ends at 01:12, and Resume all brings it back, at rest,',
+            'when its turn ends at 01:10:40, and Resume all brings it back, at rest,',
             () {
               late List<String> before;
               late List<String?> after;
@@ -175,7 +179,7 @@ void main() {
 
       test(
         'Given a Claude chat in its turn on "Check the parser.", which you paused at 01:10, '
-        'when you write "And the lexer." to it, and its turn ends at 01:12 with your message waiting in its queue, '
+        'when you write "And the lexer." to it, and its turn ends at 01:10:40 with your message waiting in its queue, '
         'then your message went in, and it stays up for it.',
         () async {
           final world = await worldStarted();
@@ -247,10 +251,10 @@ void main() {
       );
 
       group(
-        'Given a Claude chat in its turn on "Run the check.", `sleep 300` running beside it, held by Pause all since 01:10,',
+        'Given a Claude chat writing in its turn on "Run the check.", `sleep 300` running beside it, held by Pause all since 01:10,',
         () {
           group(
-            'when that command reports back as its turn ends at 01:12, its notice beginning the next, and Resume all brings it back at 01:52, at rest,',
+            'when that command reports back as its turn ends at 01:10:40, its notice beginning the next, and Resume all brings it back at 01:52, at rest,',
             () {
               late List<String> steps;
               late List<String?> lines;
@@ -322,8 +326,8 @@ void main() {
 
               test('then Ruddr\'s line tells it that its turn was cut.', () {
                 expect(lines, [
-                  'Your terminal ended at 01:12, and with it your turn: '
-                      'continue where you stopped.',
+                  'You were paused at 01:10, ending your turn: continue '
+                      'where you stopped.',
                 ]);
               });
             },
@@ -332,8 +336,8 @@ void main() {
       );
 
       test(
-        'Given a Claude chat in its turn on "Check the parser.", which you paused by itself as the server stopped, '
-        'when the server starts again, and its turn ends at 01:12, '
+        'Given a Claude chat writing in its turn on "Check the parser.", which you paused by itself as the server stopped, '
+        'when the server starts again, and its turn ends at 01:10:40, '
         'then it pauses with its session.',
         () async {
           final before = await worldStarted();

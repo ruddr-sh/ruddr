@@ -79,12 +79,13 @@ final class AgentWorld {
   /// in its folders but the rename's own moves.
   final bool projectHeld;
 
-  /// Whether its coordinator's pause takes its team: another agent's
-  /// message wakes none of it.
+  /// Whether its coordinator's pause takes its team, from its pull until the
+  /// last of it stopped: another agent's message wakes none of it, the
+  /// coordinator included (S699).
   final bool teamPausing;
 
-  /// Whether a coordinator's members still pause for it (S168): its own
-  /// pause, but Pause all's, marks once they're paused.
+  /// Whether a coordinator's members still pause for it (S168): a pause of
+  /// its own that waits for its turn's end marks once they're paused.
   final bool membersPausing;
 
   /// Whether Pause all stands (S696; §21): from its pull until the last
@@ -330,6 +331,7 @@ abstract final class AgentMachine {
     } else if (move case final Recovered recovered) {
       _Recovery.apply(step, recovered);
     } else if (move is TeamMoved ||
+        move is PauseDue ||
         move is RoomChanged ||
         move is WindowChanged) {
       // Nothing of its own: the rules look again.
@@ -337,9 +339,10 @@ abstract final class AgentMachine {
       :final lost?,
       :final atRest?,
       :final left,
+      :final calls,
       forLoss: true,
     )) {
-      _readAfterLoss(step, lost, atRest: atRest, left: left);
+      _readAfterLoss(step, lost, atRest: atRest, left: left, calls: calls);
     } else if (move is TranscriptsRead) {
       // Nothing of its own: the rules look again.
     } else if (move case LossUnread(:final lost)) {
@@ -379,6 +382,7 @@ abstract final class AgentMachine {
     String lost, {
     bool? atRest,
     WorkLeft? left,
+    Set<String> calls = const {},
   }) {
     final record = step.record;
     final heard = record.latestTerminal;
@@ -402,8 +406,16 @@ abstract final class AgentMachine {
     // One a pause ended comes back as you resume it, never by itself: its
     // resume tells what its terminal ended, a turn only a restart cut
     // (S683; [TerminalRec.owesLine]).
-    if (record.pauses.any((it) => it.took == heard.id)) {
-      step.terminal(t.copyWith(inTurn: !rest));
+    // One a pause cut in its turn is told which of that turn's calls ended
+    // with it too (S699).
+    if (record.pauses.where((it) => it.took == heard.id).lastOrNull
+        case final pause?) {
+      step.terminal(
+        t.copyWith(
+          inTurn: !rest,
+          tasks: rest || !pause.cuts ? null : {...t.tasks, ...calls},
+        ),
+      );
       return;
     }
     step.terminal(t);
@@ -537,7 +549,7 @@ abstract final class AgentMachine {
         Pausing(:final compactingSince) => compactingSince,
         _ => null,
       },
-      resuming: launching,
+      resuming: launching || record.comingBack,
       inPauseAll: switch (stand) {
         Pausing(:final cause, goal: PauseGoal.paused) =>
           cause == PauseCause.pauseAll || record.openPause!.thenAll,

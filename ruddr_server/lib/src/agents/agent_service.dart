@@ -116,6 +116,17 @@ final class ChatChange {
   final bool gone;
 }
 
+/// A message typed into a chat's agent, as its server sent it (S699;
+/// AgentService's `_typedIn`): its words, whose it is, the app's id for one
+/// of yours, and whether it's one Ruddr keeps out of sight
+/// ([HeldMessage.pulledBack]).
+typedef _TypedIn = ({
+  String text,
+  String? caller,
+  String? sendId,
+  bool pulledBack,
+});
+
 /// What a chat's row takes beside its state as its record moves
 /// (AgentService's `_besides`): its row's change, its columns, the
 /// launches whose own it writes, and whether it writes the session its
@@ -1421,6 +1432,13 @@ final class AgentService {
   /// once it's made. None compacts without it.
   bool Function(int chatId)? pauseCompacts;
 
+  /// Returns once the step chat `chatId`'s agent is on is over (S699), at
+  /// once for one on none, or once `waits` says its pause no longer waits
+  /// for it: the pauses' (PauseSteps), set once they're made. Every step is
+  /// over at once without it.
+  Future<void> Function(int chatId, {required bool Function() waits})?
+  untilStepOver;
+
   /// Whether chat `chatId`'s session has had a turn, as its transcripts
   /// tell (S85): the list's, set once it's made. None has without it.
   bool Function(int chatId)? hadTurn;
@@ -1642,6 +1660,17 @@ final class AgentService {
     }
   }
 
+  /// Whether coordinator [lead]'s pause takes its team now (§21): it pauses
+  /// itself, or, stopped at its own step, a member does for it still (S699),
+  /// whose last words would else wake it, or one of the team stopped before.
+  bool _teamPausing(int lead) =>
+      _moves.recordOf(lead)?.stand is m.Pausing ||
+      _chats.values.any(
+        (member) =>
+            member.coordinatorChatId == lead &&
+            _moves.recordOf(member.id!)?.openPause?.cause == m.PauseCause.team,
+      );
+
   /// What the rules of chat [chatId]'s record read besides it, at [now].
   m.AgentWorld _worldOf(int chatId, DateTime now) {
     final chat = _chats[chatId];
@@ -1657,10 +1686,7 @@ final class AgentService {
         null => const [],
       },
       projectHeld: projectId != null && (renaming?.call(projectId) ?? false),
-      // Its coordinator's pause takes its team (§21).
-      teamPausing:
-          coordinator != null &&
-          _moves.recordOf(coordinator)?.stand is m.Pausing,
+      teamPausing: chat != null && _teamPausing(coordinator ?? chatId),
       // A coordinator's own pause waits for its members'.
       membersPausing:
           chat != null &&
@@ -2526,6 +2552,10 @@ final class AgentService {
             compacts: pauseCompacts?.call(chatId) ?? false,
           ),
         );
+      case m.CheckPauseStep(:final attempt):
+        // Its pause doesn't stand on it: what else moves its record goes on
+        // meanwhile.
+        unawaited(_stepOver(chatId, attempt));
       case final m.Launch launch:
         // A record's first launch is its caller's, which runs it as it
         // inserts the chat ([_launch]), but a session's coming in that
@@ -2588,6 +2618,25 @@ final class AgentService {
     }
   }
 
+  /// Tells chat [chatId]'s record that the step its agent is on is over, for
+  /// its pause of [attempt] (S699). One whose step couldn't be read stops at
+  /// its minute.
+  Future<void> _stepOver(int chatId, int attempt) async {
+    bool waits() =>
+        !_closed &&
+        switch (_moves.recordOf(chatId)?.openPause) {
+          final pause? => pause.attempt == attempt && !pause.marked,
+          null => false,
+        };
+    try {
+      await untilStepOver?.call(chatId, waits: waits);
+    } on Object catch (error) {
+      _log('chat $chatId\'s step wasn\'t read: $error');
+      return;
+    }
+    if (waits()) _report(chatId, m.PauseStepOver(attempt));
+  }
+
   /// What chat [chatId]'s resume asks of its agent, its interruption's try
   /// or yours: "Continue where you stopped."; or, where the end of its
   /// terminal took more than a turn its try goes on with, a restart's
@@ -2614,7 +2663,9 @@ final class AgentService {
         .lastOrNull
         ?.reason;
     return restartLine(
-      words: restartWords(reason, onWsl: onWsl),
+      words: (owes?.paused ?? false)
+          ? pausedWords
+          : restartWords(reason, onWsl: onWsl),
       at: now.isUtc ? at.toUtc() : at.toLocal(),
       now: now,
       turn: turn,
@@ -3040,6 +3091,11 @@ final class AgentService {
           when move.kind == m.MoveKind.tryAgain && move.stops == terminal) {
         await _takeQueueAlong(chatId);
       }
+      // So does a pause at its agent's step (S699), with all its agent was
+      // typed and hasn't taken: it waits for its resume.
+      if (record?.openPause?.by != null) {
+        await _takeUntakenAlong(chatId, terminal);
+      }
       // Gone meanwhile, as its end asked again ended it (hc back): nothing
       // left to end.
       if (gateway.terminals[terminal] == null) {
@@ -3412,6 +3468,11 @@ final class AgentService {
   Future<LeftRunning?> Function(int chatId, String terminal, {String? on})?
   leftRunning;
 
+  /// The commands and the runs of its subagents that the turn open at the
+  /// end of chat `chatId`'s transcript still ran there (S699;
+  /// TranscriptService's): the list's, set once it's made. None without it.
+  Future<List<BackgroundCommand>> Function(int chatId)? callsAtEnd;
+
   /// Each chat's newest read of its background commands begun: its
   /// number, and what it returns.
   final _backgroundReads =
@@ -3588,12 +3649,33 @@ final class AgentService {
         _log('chat $chatId\'s work left running wasn\'t read: $error');
       }
     }
+    // What the turn a pause cut there still ran, which its resume names
+    // (S699).
+    var calls = const <String>{};
+    final cut = record?.pauses.where((it) => it.cuts).lastOrNull;
+    if (atRest == false &&
+        waits &&
+        cut != null &&
+        // One stopped at its step's end ran none, which a transcript that
+        // tells no call's end can't say.
+        (!cut.stepOver ||
+            (programOf(record!.kind)?.transcriptTellsCallEnds ?? true))) {
+      try {
+        calls = {
+          for (final call in await callsAtEnd?.call(chatId) ?? const [])
+            taskOf(call),
+        };
+      } on Object catch (error) {
+        _log('chat $chatId\'s calls at its end weren\'t read: $error');
+      }
+    }
     await _told(
       chatId,
       m.TranscriptsRead(
         lost: lost,
         atRest: atRest,
         left: left,
+        calls: calls,
         forLoss: waits,
       ),
     );
@@ -8352,6 +8434,14 @@ final class AgentService {
   }) async {
     // Whom it's from as it's sent, whatever its lane waits for (S684).
     final sender = caller == null ? null : _senderOf(caller);
+    if (ask != null) {
+      _keepTyped(chatId, terminal, ask, (
+        text: text,
+        caller: caller,
+        sendId: attempt.sendId,
+        pulledBack: false,
+      ));
+    }
     // An agent that never reported may refuse it as still starting (§8.3):
     // its place is taken as it is sent, so what comes meanwhile waits
     // behind it, and it keeps that place should hc refuse it, as before.
@@ -8403,6 +8493,7 @@ final class AgentService {
         inBoxSince: (at: took, after: after),
       );
       if (ask != null) _heldAsks[message.id!] = (terminal, ask);
+      _typedIn[chatId]?.remove(ask);
       waiting.complete(message);
     }
 
@@ -11977,6 +12068,102 @@ final class AgentService {
     }
   }
 
+  /// Each message typed into a chat's agent that its transcript hasn't shown
+  /// taken yet, by its chat and its ask ([_typeYours], [_typeHeld]; S699):
+  /// what a pause that ends its terminal meanwhile holds for its resume, as
+  /// an agent may take one only at its next step. In memory alone: after a
+  /// server's restart, Claude's own queue tells its, by its transcript.
+  final _typedIn = <int, Map<int, _TypedIn>>{};
+
+  /// Keeps [typed] as chat [chatId]'s [ask] on [terminal], and drops what
+  /// its agent took since.
+  void _keepTyped(int chatId, String terminal, int ask, _TypedIn typed) =>
+      _typedIn[chatId] = {..._untakenIn(chatId, terminal), ask: typed};
+
+  /// Those of [_typedIn] that [terminal]'s agent, chat [chatId]'s, hasn't
+  /// taken, oldest first: in its queue, or no line of them shown yet.
+  Map<int, _TypedIn> _untakenIn(int chatId, String terminal) {
+    final typed = _typedIn[chatId];
+    if (typed == null) return const {};
+    return {
+      for (final ask in _moves.recordOf(chatId)?.liveAsks ?? const <m.AskRec>[])
+        if (ask.terminal == terminal && ask.takenAt == null)
+          ask.id: ?typed[ask.id],
+    };
+  }
+
+  /// Holds what chat [chatId]'s agent in [terminal] was typed and didn't
+  /// take before its pause ends that terminal (S699), as it waited: what its
+  /// own queue holds, in that order, then what no line of its transcript
+  /// shows yet. It waits ahead of what waits already, wakes none, and goes
+  /// in as its agent is back. Yours and another agent's show as what waits
+  /// does; Ruddr's own never do, as in Claude's queue.
+  Future<void> _takeUntakenAlong(int chatId, String terminal) async {
+    final typed = {..._untakenIn(chatId, terminal)};
+    // One that was held has its row still, and waits again where it stood
+    // once that terminal ended ([_backToWaiting]).
+    for (final message in [...?_held[chatId]]) {
+      if (message.state != HeldState.typed) continue;
+      typed.remove(_heldAsks[message.id]?.$2);
+      if (message.wakes) _setWakes(message, false);
+    }
+    _typedIn.remove(chatId);
+    final left = typed.values.toList();
+    final line = <_TypedIn>[];
+    void queued(String text, {required bool yours}) {
+      final words = (hcMessageIn(text)?.text ?? text).trim();
+      final at = left.indexWhere((it) => it.text.trim() == words);
+      final known = at < 0 ? null : left.removeAt(at);
+      line.add((
+        text: known?.text ?? text,
+        caller: known?.caller,
+        // Its enqueue proved the app's send typed: none waits for a fate.
+        sendId: null,
+        pulledBack: known?.pulledBack ?? !yours,
+      ));
+    }
+
+    for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[]) {
+      if (!message.typedAgain) continue;
+      for (final other in message.others) {
+        queued(other, yours: false);
+      }
+      if (message.item case final item?) {
+        queued(_sentAgain(chatId, message, item), yours: true);
+      }
+    }
+    // What its queue held of yours brings no dequeued line now.
+    queueLeft(chatId);
+    line.addAll(left);
+    // Each takes its place at once, the last first: nothing goes past them.
+    final places = [
+      for (final (:text, :caller, :sendId, :pulledBack) in line.reversed)
+        (
+          _takePlace(
+            chatId,
+            text,
+            caller: caller,
+            sendId: sendId,
+            wakes: false,
+            pulledBack: pulledBack,
+            first: true,
+          ),
+          shows: !pulledBack,
+        ),
+    ].reversed;
+    for (final (place, :shows) in places) {
+      try {
+        if (shows) {
+          await _holdShown(chatId, place.text, place: place);
+        } else {
+          await _hold(chatId, place.text, place: place);
+        }
+      } on Object catch (error) {
+        _log('could not hold chat $chatId\'s message for its resume: $error');
+      }
+    }
+  }
+
   /// [message], yours, of Claude's queue, its queued [item], as
   /// [_takeQueueAlong] keeps it for [chatId]'s new process: as it was sent,
   /// but one whose images [item] names (S72), which is its words and their
@@ -14506,6 +14693,12 @@ final class AgentService {
           if (message == null) return;
           _noteImages(chatId, message.text);
           _heldAsks[message.id!] = (address, ask);
+          _keepTyped(chatId, address, ask, (
+            text: message.text,
+            caller: message.caller,
+            sendId: message.sendId,
+            pulledBack: message.pulledBack,
+          ));
           // Yours is watched going in (L103, S335): one with a send, left
           // in its box, lets go, and says Not sent.
           final going = message.caller == null

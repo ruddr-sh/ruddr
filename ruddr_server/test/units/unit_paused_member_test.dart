@@ -390,7 +390,7 @@ void main() {
       );
 
       group(
-        'Given S79 worked on by its server-implementer, on a coordinator whose wakes the units\' clock and timers, held by the test, keep from going, so that none reaches it before its pause, your pause of its team under way, its server-reviewer paused at rest and the implementer\'s pause waiting for its turn\'s end, '
+        'Given S79 worked on by its server-implementer, on a coordinator whose wakes the units\' clock and timers, held by the test, keep from going, so that none reaches it before its pause, your pause of its team under way, its server-reviewer paused at rest and the implementer\'s pause waiting for its `dart test`, '
         'then S79 handed in to the reviewer, which that pause kept from waking it, and the team paused (S370),',
         () {
           late UnitWorld world;
@@ -426,6 +426,7 @@ void main() {
               brief: briefOf('S79', 'The first'),
             );
             await world.watchWith(implementer, 'unit S79 is yours');
+            await world.runsCommand(implementer, 'dart test');
             // The coordinator reports its session and rests, as one does
             // before its pause (mechanics only).
             world.chats.terminals
@@ -438,6 +439,8 @@ void main() {
               list: world.chats.list,
               compactor: world.compactor,
               team: world.chats.team,
+              // Its minute is none of this scenario's.
+              stopWithin: const Duration(hours: 1),
             );
             addTearDown(pauses.close);
             final paused = pauses.pause(coordinator.chatId);
@@ -524,7 +527,7 @@ void main() {
       );
 
       group(
-        'Given S79 in its first review with its server-reviewer, on a coordinator whose wakes the units\' clock and timers, held by the test, keep from going, so that none reaches it before its pause, your pause of its team under way, its server-implementer paused at rest and the reviewer\'s pause waiting for its turn\'s end, '
+        'Given S79 in its first review with its server-reviewer, on a coordinator whose wakes the units\' clock and timers, held by the test, keep from going, so that none reaches it before its pause, your pause of its team under way, its server-implementer paused at rest and the reviewer\'s pause waiting for its `dart test`, '
         'then the reviewer\'s findings on S79, which that pause kept from waking the implementer, and the team paused (S370),',
         () {
           late UnitWorld world;
@@ -561,6 +564,7 @@ void main() {
               'S79',
               round: 1,
             );
+            await world.runsCommand(reviewer, 'dart test');
             // The coordinator reports its session and rests, as one does
             // before its pause (mechanics only).
             world.chats.terminals
@@ -573,6 +577,8 @@ void main() {
               list: world.chats.list,
               compactor: world.compactor,
               team: world.chats.team,
+              // Its minute is none of this scenario's.
+              stopWithin: const Duration(hours: 1),
             );
             addTearDown(pauses.close);
             final paused = pauses.pause(coordinator.chatId);

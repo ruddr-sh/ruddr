@@ -116,6 +116,7 @@ final class ChatList {
       ..titleBack = _titleBack
       ..turnsRead = transcriptsRead
       ..leftRunning = transcripts.leftRunning
+      ..callsAtEnd = transcripts.callsAtEnd
       ..loopDroppedOnResume = transcripts.loopDroppedOnResume
       ..goalActiveAtEnd = transcripts.goalActiveAtEnd;
   }
@@ -862,6 +863,11 @@ final class ChatList {
   /// live tail.
   Future<void> readToEnd(int chatId) async => await _tails[chatId]?.caughtUp();
 
+  /// Whether a call of chat [chatId]'s agent runs in its turn now, a poll of
+  /// a command it left running too, as its live tail reads it (S699): false
+  /// with none.
+  bool runsCall(int chatId) => _tails[chatId]?.running.isNotEmpty ?? false;
+
   /// Whether the server is caught up with chat [chatId] (S301; startup.md,
   /// *A message is on its way until a caught-up server confirms or refuses
   /// it*): its live agent's tail follows its transcript ([follows]), or it
@@ -1429,7 +1435,9 @@ final class ChatList {
   /// ([ChatTail.step]), else Working, as before the transcript tells its
   /// turn; for an agent whose words are what it reports to hc, those words
   /// while it gives them (AgentProgram.stepWords). Nothing while it rests
-  /// or an Allow? or a question waits.
+  /// or an Allow? or a question waits. Each since when its agent is on it
+  /// (S699): what its tail dates it by, else its compaction's own start,
+  /// while one runs outside a turn, else hc's word.
   static ChatStep? _stepOf(
     ChatListRow row,
     AgentStatusView? status,
@@ -1437,12 +1445,19 @@ final class ChatList {
   ) => switch ((status, programOf(row.agentKind)?.stepWords)) {
     (null, _) => null,
     (final status?, _) when status.state != AgentState.working => null,
-    (AgentStatusView(:final message?), StepWords.reported) => ChatStep(
-      kind: ChatStepKind.words,
-      text: message,
-      threadId: step?.threadId,
-    ),
-    _ => step ?? ChatStep(kind: ChatStepKind.working),
+    (AgentStatusView(:final message?, :final since), StepWords.reported) =>
+      ChatStep(
+        kind: ChatStepKind.words,
+        text: message,
+        threadId: step?.threadId,
+        since: step?.since ?? row.compactingSince ?? since,
+      ),
+    (final status?, _) =>
+      step ??
+          ChatStep(
+            kind: ChatStepKind.working,
+            since: row.compactingSince ?? status.since,
+          ),
   };
 
   /// [approvals] of chat [chatId], each with its forward (S55).
@@ -2988,9 +3003,13 @@ final class ChatList {
   /// (S50): as the Compactor's records say, which alone tell whether a
   /// compaction has ended (S165).
   void compactingFrom(int chatId, DateTime? at) {
-    final row = _rows[chatId];
+    final row = _rows[chatId]?.copyWith(compactingSince: at);
     if (row == null) return;
-    _update(chatId, row.copyWith(compactingSince: at));
+    // Its step counts from it (S699).
+    _update(
+      chatId,
+      row.copyWith(step: _stepOf(row, row.status, _tails[chatId]?.step)),
+    );
   }
 
   void _update(int chatId, ChatListRow next, {bool announce = true}) {

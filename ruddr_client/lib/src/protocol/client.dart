@@ -69,6 +69,8 @@ import 'package:ruddr_client/src/protocol/chats/model/chat_view.dart'
     as _isamarns;
 import 'package:ruddr_client/src/protocol/chats/model/held_chat.dart'
     as _i3znyyex;
+import 'package:ruddr_client/src/protocol/chats/pause_all_told.dart'
+    as _i83wyyvn;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -720,6 +722,20 @@ class EndpointAgents extends _isc.EndpointRef {
     'pauseAll',
     {'now': now},
   );
+
+  /// What Pause all's sheet reads beside the chats' rows (S699), now, then
+  /// at each change: by when the last agent stops, while it pauses, and the
+  /// chats brought back, until all are.
+  _ida.Stream<_i83wyyvn.PauseAllTold> watchPauseAll() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i83wyyvn.PauseAllTold>,
+        _i83wyyvn.PauseAllTold
+      >(
+        'agents',
+        'watchPauseAll',
+        {},
+        {},
+      );
 
   /// Resume all, and Pause all's Cancel (§21): ends the Pause all, calling
   /// off each pause short of its mark, and resumes every agent it stopped,

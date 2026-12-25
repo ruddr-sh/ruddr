@@ -125,7 +125,26 @@ void main() {
     );
 
     test(
-      'when your pause ended it, and `sleep 300` with it, '
+      'when a pause ended its turn there, and `sleep 600` with it, '
+      'then its line says that it was paused, and what that ended (handbrake/p1 A).',
+      () {
+        expect(
+          restartLine(
+            words: pausedWords,
+            at: at,
+            now: now,
+            turn: true,
+            commands: const ['sleep 600'],
+          ),
+          'You were paused at 22:17, ending your turn and the command you had '
+          'running, `sleep 600`: run again what was in flight, then continue '
+          'where you stopped.',
+        );
+      },
+    );
+
+    test(
+      'when neither a restart nor a pause ended it, and `sleep 300` with it, '
       'then its line says that its terminal ended, and what with it.',
       () {
         expect(

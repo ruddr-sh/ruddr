@@ -1,0 +1,19 @@
+### What Pause all's sheet reads beside the chats' rows (S699; SPEC §21;
+### agents.watchPauseAll): who is held and who has stopped are the rows'
+### own (inPauseAll, pausedAt), and so is who is back.
+class: PauseAllTold
+fields:
+  ### While it pauses, when its last agent stops at the latest, in UTC: a
+  ### minute after its pull, new at each. Null once all have stopped, and
+  ### with no Pause all.
+  stopsBy: DateTime?
+  ### The chats being brought back, those already back too, until all are;
+  ### then empty. One that can't come back holds it no longer than the
+  ### others; one you paused, archived or deleted meanwhile leaves it.
+  returning: List<int>
+  ### While a restart's return is under way, when the machine restarted, in
+  ### UTC; null after a Resume all.
+  restartedAt: DateTime?
+  ### Whether they resume by themselves once the machine restarted. Null
+  ### from a server that doesn't bring them back.
+  resumesAfterRestart: bool?

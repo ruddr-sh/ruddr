@@ -10,7 +10,8 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles, tokenOf;
-import 'support/compaction_world.dart' show claudePrompt, claudeTurnEnd;
+import 'support/compaction_world.dart'
+    show claudeCommandCall, claudeCommandEnded, claudePrompt;
 import 'support/fake_clock.dart';
 import 'support/pause_chats.dart' show holdNoChat;
 import 'support/resume_world.dart';
@@ -28,7 +29,7 @@ void main() {
   final cutAt = DateTime.utc(2026, 12, 24, 14, 33);
   final backAt = DateTime.utc(2026, 12, 24, 14, 35);
   final pulledAt = DateTime.utc(2026, 12, 24, 14, 35, 30);
-  final triedAt = DateTime.utc(2026, 12, 24, 14, 36, 30);
+  final triedAt = DateTime.utc(2026, 12, 24, 14, 36, 15);
 
   withServerpod(
     'Pause all stands',
@@ -116,7 +117,7 @@ void main() {
       }
 
       group(
-        'Given a coordinator in its turn, back from a restart of this PC, another chat that restart cut short, to go on at 14:36, a chat at rest, one you had paused and one hc has yet to launch, as you pull Pause all,',
+        'Given a coordinator running `dart test` in its turn, back from a restart of this PC, another chat that restart cut short, to go on at 14:36, a chat at rest, one you had paused and one hc has yet to launch, as you pull Pause all,',
         () {
           final counts = <int>[];
           late FakeClock clock;
@@ -158,6 +159,10 @@ void main() {
             );
             await first.pauses.start();
             leads = await goesOn(first, lead);
+            await first.writes(lead.path, [
+              claudeCommandCall('c1', 'dart test', clock.now()),
+            ]);
+            await first.readThrough(lead.chatId, lead.path);
             resting = await first.idleAgent('s696-rests');
             yours = await first.idleAgent('s696-yours');
             await first.pauses.pause(yours.chatId);
@@ -191,7 +196,7 @@ void main() {
           });
 
           group(
-            'when the coordinator\'s agent starts a member and writes to the one you had paused, hc launches the last, 14:36 goes by, the server restarts, the coordinator\'s turn ends, and you pull Resume all,',
+            'when the coordinator\'s agent starts a member and writes to the one you had paused, hc launches the last, 14:36 goes by, the server restarts, the coordinator\'s command ends, and you pull Resume all,',
             () {
               late Map<String, int> chats;
               late List<int> ranMeanwhile;
@@ -227,10 +232,8 @@ void main() {
                 await second.pauses.start();
                 final after = counting(second, counts);
                 await second.writes(lead.path, [
-                  claudeTurnEnd('end-lead', clock.now()),
+                  claudeCommandEnded('c1', 'All tests passed!', clock.now()),
                 ]);
-                await second.readThrough(lead.chatId, lead.path);
-                second.chats.terminals.status(leads, 'idle');
                 await untilPaused(second, lead.chatId);
                 await until(
                   () => stoppedIn(second) == 5,

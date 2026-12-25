@@ -655,8 +655,9 @@ final class LineMachine {
   /// it ended, changes the line only when it names it.
   final _seen = <String>{};
 
-  /// What names the line now; null outside a turn.
-  ChatStep? get step => _step;
+  /// What names the line now, since when its agent is on it (S699;
+  /// [ChatStep.since]); null outside a turn.
+  ChatStep? get step => _step?.copyWith(since: _at?.toUtc());
 
   /// Its agent went to work on a turn at [at], in thread [threadId] (S94):
   /// Working until its first step.
@@ -792,6 +793,7 @@ final class LineMachine {
     return a.kind == b.kind &&
         a.text == b.text &&
         a.threadId == b.threadId &&
+        a.since == b.since &&
         x?.id == y?.id &&
         x?.running == y?.running &&
         x?.noStep == y?.noStep &&
