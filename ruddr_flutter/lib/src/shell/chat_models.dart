@@ -16,7 +16,7 @@ import '../model/thread.dart';
 import 'chat_acts.dart' show heardFreshLines;
 import 'chat_view_size.dart';
 import 'draft_sync.dart';
-import 'new_chat.dart' show newChatProvider;
+import 'new_chat.dart' show NewChat, newChatProvider;
 import 'open_chat.dart';
 import 'staged.dart';
 
@@ -46,7 +46,8 @@ typedef _Opened = ({ChatId chat, bool archived});
 /// itself when no stream brings it, or others' come ahead of it.
 final _openedProvider = Provider<_Opened?>((ref) {
   final chat = ref.watch(openChatIdProvider) ?? ref.watch(comingChatProvider);
-  if (chat == null) return null;
+  // A new chat on its way has no model to read.
+  if (chat == null || chat == NewChat.id) return null;
   return (chat: chat, archived: ref.watch(openChatProvider)?.archived ?? false);
 });
 

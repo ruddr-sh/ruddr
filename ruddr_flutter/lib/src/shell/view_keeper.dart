@@ -21,6 +21,7 @@ import 'files_state.dart'
         filesPlaceProvider,
         FilesSpot;
 import 'handed_view.dart';
+import 'new_chat.dart' show NewChat, NewChatPlace, newChatProvider;
 import 'open_chat.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
@@ -37,10 +38,10 @@ PageId? pageInPanel(T Function<T>(ProviderListenable<T> provider) read) =>
     read(sidePanelsProvider)[read(panelOwnerProvider)]?.agentPage;
 
 /// The window's view as it stands, as [reopenArgs] says it, for a Reopen and
-/// for the next start alike: the open chat or the project's view, the rail's
-/// own, and each side panel as it was left, as [read] reads them, the page
-/// in the one that shows standing at [spot]; and, with [code], where the
-/// code of each review and each Files stands (L630).
+/// for the next start alike: the open chat, the new one or the project's
+/// view, the rail's own, and each side panel as it was left, as [read] reads
+/// them, the page in the one that shows standing at [spot]; and, with
+/// [code], where the code of each review and each Files stands (L630).
 List<String> viewArgs(
   T Function<T>(ProviderListenable<T> provider) read, {
   PageSpot? spot,
@@ -106,6 +107,7 @@ List<String> viewArgs(
   return reopenArgs(
     chat: chat?.id,
     archived: chat?.archived ?? false,
+    newChat: read(newChatProvider.select(_leftOpen)),
     // The decision on its own screen, as the phone's frame shows one, and
     // its history and a version over it.
     decision: read(phoneDecisionProvider),
@@ -142,6 +144,12 @@ List<String> viewArgs(
     trail: read(trailProvider),
   );
 }
+
+/// Where [draft], the new chat open now, starts, for the next start to open
+/// it again (L633); null for none, and for one whose first message went,
+/// which is a chat of the list's from then on.
+NewChatPlace? _leftOpen(NewChat? draft) =>
+    draft?.starting == null ? draft?.place : null;
 
 /// What the window was started with, in `reopenArgs`' own words: the view a
 /// Reopen passed, or the one the last window kept, which it opens to.

@@ -11,7 +11,8 @@ import '../support/app.dart';
 import '../support/bring_in.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/chat_menu.dart';
-import '../support/first_minutes.dart' show notAnsweringYet, startFirst;
+import '../support/first_minutes.dart'
+    show notAnsweringYet, readingWith, startFirst;
 import '../support/fixtures.dart' show MadeUp;
 import '../support/handed_view.dart';
 import '../support/motion.dart';
@@ -220,19 +221,22 @@ void main() {
 
   testWidgets('Given no chat and no agent of yours running, '
       'when Ruddr starts, '
-      'then the window says to start a new chat.', (tester) async {
-    await startWith(tester, FakeBackend());
+      'then a new chat opens, with nothing to choose (L633).', (tester) async {
+    await startWith(tester, FakeBackend()..machine = readingWith());
 
-    expect(saysWithNone(tester), ['Start a new chat.']);
-  });
+    expect(newChatCard, findsOneWidget);
+    expect(saysWithNone(tester), isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('Given a window that says to start a new chat, '
       'when a first chat comes from another device, '
       'then it says to choose a chat.', (tester) async {
-    final backend = FakeBackend();
-    await startWith(tester, backend);
+    final backend = FakeBackend(chats: [MadeUp.ship]);
+    await startWith(tester, backend, chat: MadeUp.ship.id);
+    await deleteOpenChat(tester);
+    await letWindowRest(tester);
 
-    backend.chats = [MadeUp.ship];
+    backend.chats = [MadeUp.docsPass];
     await letWindowRest(tester);
 
     expect(saysWithNone(tester), ['Choose a chat, or start a new one.']);
@@ -332,16 +336,21 @@ void main() {
       });
 
       testWidgets('when the look finds none, '
-          'then the window says to start a new chat.', (tester) async {
+          'then a new chat opens, with nothing to choose (L633).', (
+        tester,
+      ) async {
         looked = Completer<void>();
-        backend.foundRead = looked.future;
+        backend
+          ..foundRead = looked.future
+          ..machine = readingWith();
         await showBringInPage(tester, backend);
 
         looked.complete();
         await letBringInCome(tester);
 
-        expect(saysWithNone(tester), ['Start a new chat.']);
-      });
+        expect(newChatCard, findsOneWidget);
+        expect(saysWithNone(tester), isEmpty);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
     },
   );
 }
