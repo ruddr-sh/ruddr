@@ -9,7 +9,8 @@ import '../widgets/wheel_glide.dart';
 import 'page_screen.dart';
 
 /// Bring in on the phone (design page 17's phone, Bring in): your running
-/// agents, each with its face, its name and its own Bring in, by repository,
+/// agents, each with its face, its name and its own Bring in, by
+/// repository, those not running under each one's count as on the desktop,
 /// Find in the app bar ([BringInFind]), Bring in all at the foot; the
 /// agents start on your machine. Back leaves it, as Not now does; what is
 /// coming in goes on.
@@ -23,7 +24,7 @@ class BringInScreen extends ConsumerWidget {
     final count = FoundCount.of(ref, shown);
     return ListScreen(
       title: 'Bring in',
-      detail: shown.found == null ? null : count.line,
+      detail: count.line,
       find: const BringInFind(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

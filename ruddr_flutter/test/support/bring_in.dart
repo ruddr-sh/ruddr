@@ -130,6 +130,14 @@ abstract final class BringInPage {
     agents: [poolTest, ...resting('basalt', Projects.basalt.folder, 13)],
   );
 
+  /// Kestrel with [count] sessions at rest and none running.
+  static FoundRepository kestrelAtRest(int count) => FoundRepository(
+    name: Projects.kestrel.name,
+    folder: Projects.kestrel.folder,
+    projectId: Projects.kestrel.id,
+    agents: resting('kestrel', Projects.kestrel.folder, count),
+  );
+
   /// Every repository, as Bring in lists them.
   static final found = [kestrel, pebbleSync, basalt];
 

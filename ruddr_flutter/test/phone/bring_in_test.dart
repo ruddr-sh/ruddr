@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/bring_in_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 
 import '../support/app.dart';
 import '../support/bring_in.dart';
@@ -457,7 +458,172 @@ void main() {
       );
     },
   );
+
+  group('Given chats at rest on the phone and no session found,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = BringInPage.backend(
+        chats: ChatState.atRest,
+        found: const [],
+      ),
+    );
+
+    testWidgets(
+      'when Bring in is tapped on Home, '
+      'then a face at rest stands over No agents found, and its app bar counts none (L616).',
+      (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        await tester.tap(railBringIn);
+        await letBringInCome(tester);
+
+        expect(
+          (
+            tester
+                .widget<OnItsWayFace>(inBringIn(find.byType(OnItsWayFace)))
+                .wait,
+            inBringIn(find.textContaining('running')).evaluate().length,
+          ),
+          (const ViewNone('No agents found'), 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Bring in is tapped on Home, and the server's read of what runs goes on past half a second, "
+      'then it says it is looking for your agents, and finds none yet (loading.md, No empty state before the view knows).',
+      (tester) async {
+        // Made in the test, in its clock's zone, where it can end.
+        final read = Completer<void>();
+        addTearDown(read.complete);
+        backend.foundRead = read.future;
+        await showBringInPageOnPhone(tester, backend);
+
+        await tester.tap(railBringIn);
+        await letBringInCome(tester);
+        await tester.pump(onItsWayAfter);
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            inBringIn(find.text('Looking for your agents…')).evaluate().length,
+            inBringIn(find.text('No agents found')).evaluate().length,
+          ),
+          (1, 0),
+        );
+      },
+    );
+  });
+
+  group(
+    'Given chats at rest on the phone and two sessions of kestrel found, none running,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = BringInPage.backend(
+          chats: ChatState.atRest,
+          found: [BringInPage.kestrelAtRest(2)],
+        ),
+      );
+
+      testWidgets(
+        'when Bring in is tapped on Home, '
+        'then kestrel counts 2 more, its app bar says None running now, and no Bring in all shows (L616).',
+        (tester) async {
+          await showBringInPageOnPhone(tester, backend);
+
+          await tester.tap(railBringIn);
+          await letBringInCome(tester);
+
+          expect(
+            (
+              inBringIn(find.text('2 more')).evaluate().length,
+              inBringIn(find.text('None running now')).evaluate().length,
+              inBringIn(find.textContaining('Bring in all')).evaluate().length,
+            ),
+            (1, 1, 0),
+          );
+        },
+      );
+
+      testWidgets('when Bring in and then 2 more under kestrel are tapped, '
+          'then both show, each saying when it was last written (L616).', (
+        tester,
+      ) async {
+        await showBringInPageOnPhone(tester, backend);
+        await tester.tap(railBringIn);
+        await letBringInCome(tester);
+
+        await tester.tap(inBringIn(find.text('2 more')));
+        await letBringInCome(tester);
+
+        expect(
+          [
+            for (final name in foundRows(tester))
+              '$name: ${foundLineOf(tester, name)}',
+          ],
+          [
+            "kestrel's session 1: Claude · yesterday",
+            "kestrel's session 2: Claude · 2 days ago",
+          ],
+        );
+      });
+
+      testWidgets(
+        'when Bring in, 2 more under kestrel and Bring in on the first are tapped, '
+        'then the server is asked to bring the first in (L616).',
+        (tester) async {
+          await showBringInPageOnPhone(tester, backend);
+          await tester.tap(railBringIn);
+          await letBringInCome(tester);
+          await tester.tap(inBringIn(find.text('2 more')));
+          await letBringInCome(tester);
+
+          await tester.tap(
+            inFoundRow("kestrel's session 1", find.text('Bring in')),
+          );
+          await letBringInCome(tester);
+
+          expect(backend.bringIns.single.$1, 'kestrel-1');
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given chats at rest on the phone and one session of pebble_sync running beside nine that are not, '
+    'when Bring in is tapped on Home, '
+    'then the running one shows with its Bring in, 9 more under pebble_sync, its app bar saying 1 running in 1 repository.',
+    (tester) async {
+      await showBringInPageOnPhone(
+        tester,
+        BringInPage.backend(
+          chats: ChatState.atRest,
+          found: [BringInPage.pebbleSync],
+        ),
+      );
+
+      await tester.tap(railBringIn);
+      await letBringInCome(tester);
+
+      expect(
+        (
+          foundRows(tester).join(', '),
+          inBringIn(find.text('1 running in 1 repository')).evaluate().length,
+          bringInButton('Bring in').evaluate().length,
+          inBringIn(find.text('9 more')).evaluate().length,
+        ),
+        ('Sync v2: conflict resolution', 1, 1, 1),
+      );
+    },
+  );
 }
+
+/// What [matching] finds in Bring in on the phone.
+Finder inBringIn(Finder matching) =>
+    find.descendant(of: find.byType(BringInScreen), matching: matching);
 
 /// Bring in's ← on the phone.
 Finder get bringInBack => find.descendant(

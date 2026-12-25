@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,9 +34,10 @@ class BringInState {
     this.unfolded = const {},
   });
 
-  /// What it found, by repository, as the server's newest list has it,
-  /// with each session you asked to come in that a newer one leaves kept
-  /// in place; null until the server's first list comes.
+  /// What it found, by repository, as the server's newest list has it, in
+  /// the order of the one it opened with, with each session you asked to
+  /// come in that a newer one leaves kept in place; null until the server's
+  /// first list comes.
   final List<FoundRepository>? found;
 
   /// Whether the server's read of what runs, the one its newest list's
@@ -67,6 +67,10 @@ class BringInState {
 
   /// The repositories, by folder, whose sessions that aren't running show.
   final Set<String> unfolded;
+
+  /// Whether it found no session at all, running or not.
+  bool get foundNone =>
+      found?.every((repository) => repository.agents.isEmpty) ?? false;
 
   /// Whether you brought one in, or asked to: the screen reads Coming in,
   /// and its Not now reads Done.
@@ -238,7 +242,7 @@ class BringIn extends Notifier<BringInState?> {
             }
             final shown = state;
             if (shown == null) return;
-            final kept = _keptInPlace(found, shown.found ?? const [], _asked);
+            final kept = _inPlace(found, shown.found ?? const [], _asked);
             final listed = {
               for (final repository in kept)
                 for (final agent in repository.agents) agent.session,
@@ -464,12 +468,15 @@ class BringIn extends Notifier<BringInState?> {
   }
 }
 
-/// [fresh], a newer list of what the server finds, with each session of
-/// [shown] that you asked to come in, [asked], and that [fresh] leaves,
-/// kept in place: at its place in its repository, and its repository, gone
-/// from [fresh], at its own place, so that its row goes on saying how it's
-/// coming, and turns to In in place (agents.md, *No form*; motion.md).
-List<FoundRepository> _keptInPlace(
+/// [fresh], a newer list of what the server finds, in the order of [shown],
+/// the list as it opened (agents.md, *A first start shows your running
+/// agents*): each repository and each session stays at its place, whichever
+/// runs or came in since, a session that's new comes at its repository's
+/// end, and a new repository at the list's. A session you asked to come in,
+/// [asked], that [fresh] leaves stays too, so that its row goes on saying
+/// how it's coming, and turns to In in place (agents.md, *No form*;
+/// motion.md).
+List<FoundRepository> _inPlace(
   List<FoundRepository> fresh,
   List<FoundRepository> shown,
   Set<String> asked,
@@ -478,35 +485,35 @@ List<FoundRepository> _keptInPlace(
     for (final repository in fresh)
       for (final agent in repository.agents) agent.session,
   };
-  bool kept(FoundAgent agent) =>
-      asked.contains(agent.session) && !listed.contains(agent.session);
-  if (!shown.any((repository) => repository.agents.any(kept))) return fresh;
-  final merged = [...fresh];
-  for (final (at, repository) in shown.indexed) {
-    final keep = [
-      for (final (place, agent) in repository.agents.indexed)
-        if (kept(agent)) (place, agent),
+  final byFolder = {for (final each in fresh) each.folder: each};
+  final merged = <FoundRepository>[];
+  for (final repository in shown) {
+    final now = byFolder.remove(repository.folder);
+    final sessions = {
+      for (final agent in now?.agents ?? const <FoundAgent>[])
+        agent.session: agent,
+    };
+    final agents = [
+      for (final agent in repository.agents)
+        if (sessions.remove(agent.session) case final still?)
+          still
+        else if (asked.contains(agent.session) &&
+            !listed.contains(agent.session))
+          agent,
+      ...sessions.values,
     ];
-    if (keep.isEmpty) continue;
-    final into = merged.indexWhere((each) => each.folder == repository.folder);
-    final base = into < 0 ? repository : merged[into];
-    final agents = into < 0 ? <FoundAgent>[] : [...base.agents];
-    for (final (place, agent) in keep) {
-      agents.insert(math.min(place, agents.length), agent);
-    }
-    final joined = FoundRepository(
-      name: base.name,
-      folder: base.folder,
-      projectId: base.projectId,
-      agents: List.unmodifiable(agents),
+    if (agents.isEmpty) continue;
+    final base = now ?? repository;
+    merged.add(
+      FoundRepository(
+        name: base.name,
+        folder: base.folder,
+        projectId: base.projectId,
+        agents: List.unmodifiable(agents),
+      ),
     );
-    if (into < 0) {
-      merged.insert(math.min(at, merged.length), joined);
-    } else {
-      merged[into] = joined;
-    }
   }
-  return List.unmodifiable(merged);
+  return List.unmodifiable([...merged, ...byFolder.values]);
 }
 
 /// The sessions brought in while the window lasts, by their chats, so that
