@@ -193,12 +193,14 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// A PR's title, as GitHub gives it; a team's, The team's work (S131).
   String? title;
 
-  /// A PR's worktree at its head, in the server's clone's `.ruddr/`;
-  /// a local branch's there, while it's checked out nowhere (S283).
+  /// A PR's worktree at its head, in the server's clone's `.ruddr/`,
+  /// null until its code came in, which its first read brings (S712); a
+  /// local branch's there, while it's checked out nowhere (S283).
   String? worktree;
 
   /// Where its changes start: the commit where its branch left the one
-  /// it's against (their merge base), as GitHub diffs a PR.
+  /// it's against (their merge base), as GitHub diffs a PR; a PR's head
+  /// until its code came in (S712).
   String base;
 
   /// The commit its branch is at, as last read.
@@ -246,7 +248,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   /// What its card draws of it (chat-open/p1 A), worked out as each push is
   /// read and kept here, so a chat that points at it reads it with no git,
-  /// even the first after a restart. Null until its first read.
+  /// even the first after a restart; a PR's as it's opened, by what
+  /// GitHub says of it (S712). Null until its first read.
   _iuqrv5tz.ChatReview? card;
 
   /// The ask its box holds (S567; github.md, *Pull requests,
@@ -835,12 +838,14 @@ class ReviewTable extends _is.Table<int?> {
   /// A PR's title, as GitHub gives it; a team's, The team's work (S131).
   late final _is.ColumnString title;
 
-  /// A PR's worktree at its head, in the server's clone's `.ruddr/`;
-  /// a local branch's there, while it's checked out nowhere (S283).
+  /// A PR's worktree at its head, in the server's clone's `.ruddr/`,
+  /// null until its code came in, which its first read brings (S712); a
+  /// local branch's there, while it's checked out nowhere (S283).
   late final _is.ColumnString worktree;
 
   /// Where its changes start: the commit where its branch left the one
-  /// it's against (their merge base), as GitHub diffs a PR.
+  /// it's against (their merge base), as GitHub diffs a PR; a PR's head
+  /// until its code came in (S712).
   late final _is.ColumnString base;
 
   /// The commit its branch is at, as last read.
@@ -888,7 +893,8 @@ class ReviewTable extends _is.Table<int?> {
 
   /// What its card draws of it (chat-open/p1 A), worked out as each push is
   /// read and kept here, so a chat that points at it reads it with no git,
-  /// even the first after a restart. Null until its first read.
+  /// even the first after a restart; a PR's as it's opened, by what
+  /// GitHub says of it (S712). Null until its first read.
   late final _is.ColumnSerializable<_iuqrv5tz.ChatReview> card;
 
   /// The ask its box holds (S567; github.md, *Pull requests,

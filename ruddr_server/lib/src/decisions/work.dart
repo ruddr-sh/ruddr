@@ -584,7 +584,9 @@ final class _WorkRows {
   }
 
   /// The row of a PR's review [pageId]; null for one dropped, held by no
-  /// chat (S567), or not project [projectId]'s.
+  /// chat (S567), or not project [projectId]'s, and until its code came in
+  /// (S712), which its first reading never waits for: it's listed as it
+  /// comes ([ReviewService._bringCodeIn]).
   Future<WorkRow?> _pullRow(int projectId, int pageId) async {
     final page = _reviews._pages._rows[pageId];
     final review = _reviews._rows[pageId];
@@ -593,7 +595,8 @@ final class _WorkRows {
         review == null ||
         chatId == null ||
         page.projectId != projectId ||
-        page.droppedAt != null) {
+        page.droppedAt != null ||
+        ReviewService._awaitsCode(review)) {
       return null;
     }
     return _rowOf(
