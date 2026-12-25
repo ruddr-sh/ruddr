@@ -128,7 +128,8 @@ final class PauseWorld {
   /// before it opens, when given (S301; ChatList.tailPace). With
   /// [lateStart], the reach for hc waits for it, as `run`'s does after a
   /// boot (S278): the gateway's connection, and all that follows hc's first
-  /// snapshot; and its pauses read the machine's restart from it (S700).
+  /// snapshot; and its pauses read the machine's restart from it (S700),
+  /// once [beforePauses] has run, as what the server does meanwhile (S761).
   /// Without, it reaches at once. An agent that reads its rules
   /// in a folder of its chat's own (S337) has it in [rulesFolders], else in
   /// a scratch folder of the world's. [home] is the server's home, where a
@@ -191,6 +192,7 @@ final class PauseWorld {
     Routines Function(TeamService team, WithSession withSession)? routines,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     bool said = false,
+    Future<void> Function(PauseWorld world)? beforePauses,
   }) async {
     now ??= pullClock?.now;
     final hc = core ?? await FakeHcCore.start();
@@ -454,6 +456,7 @@ final class PauseWorld {
       addTearDown(moves.cancel);
     }
     Future<void> following() async {
+      await beforePauses?.call(world);
       await pauses.start();
       await world.relaunches?.start();
       await world.versionMoves?.start();

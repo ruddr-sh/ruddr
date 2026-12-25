@@ -170,15 +170,12 @@ final class Pauses {
     _auto = Timer.periodic(autoEvery, (_) => _autoPause());
     // The minute of each pull under way ends as it was to, and what Resume
     // all let go of still comes back (S699), one whose launch the server's
-    // stop, or the machine's, cut short among it (S700).
+    // stop, or the machine's, cut short among it (S700): that one went again
+    // as the records were squared with hc, and may have its terminal by now
+    // (S761).
     _armCut();
     _tell();
-    final letGo = [
-      for (final chat in agents.chats.values)
-        if (agents.recordOf(chat.id!) case final record?
-            when record.comingBack || _launchesAgain(record))
-          chat.id!,
-    ];
+    final letGo = _chatsWhere(_returns);
     if (restart?.restartedAt case final restartedAt?) {
       await _liftForRestart(restartedAt, letGo: letGo);
       if (_closed) return;
@@ -212,7 +209,8 @@ final class Pauses {
   /// Lifts a Pause all that stands once the machine has restarted, at
   /// [restartedAt] (S700; handbrake/p3 A), as Resume all lifts it: one the
   /// restart cut while it still paused is held by now too. Those of [letGo],
-  /// on their way back as it restarted, come back with them. With your
+  /// on their way back as it restarted, come back with them, and those back
+  /// since are told among them, however fast each came (S761). With your
   /// switch off, what it holds waits for Resume all. A server that stops
   /// before each is back finds the restart again as it starts.
   Future<void> _liftForRestart(
@@ -222,19 +220,22 @@ final class Pauses {
     final lifts = _resumesAfterRestart && agents.pauseAllStands;
     if (!lifts && letGo.isEmpty) return _restartOver();
     _restartedAt = restartedAt;
-    if (!lifts) return _bringBack(letGo, afterStart: true);
+    final back = _chatsWhere((record) => record.backLetGoSince(restartedAt));
+    if (!lifts) return _bringBack(letGo, back: back, afterStart: true);
     _logLine('this machine restarted at $restartedAt: Pause all is lifted');
-    await _lift(letGo: letGo, afterStart: true);
+    await _lift(letGo: letGo, back: back, afterStart: true);
   }
 
-  /// Whether [record]'s launch, of one Resume all let go of, was under way as
-  /// the server stopped (S700): it runs again by itself, no terminal of it
-  /// in yet.
-  static bool _launchesAgain(m.AgentRecord record) =>
-      record.stand is m.Moving &&
-      record.liveTerminal == null &&
-      !record.archived &&
-      (record.donePause?.letGo ?? false);
+  /// Whether [record]'s chat was let go of and isn't back yet.
+  static bool _returns(m.AgentRecord record) =>
+      record.comingBack || record.movesLetGo;
+
+  /// The chats whose record [holds].
+  List<int> _chatsWhere(bool Function(m.AgentRecord record) holds) => [
+    for (final chat in agents.chats.values)
+      if (agents.recordOf(chat.id!) case final record? when holds(record))
+        chat.id!,
+  ];
 
   /// The machine's restart brings nobody back, or you pulled Pause all since
   /// (S700): no later start goes by it.
@@ -369,14 +370,16 @@ final class Pauses {
 
   /// Brings back [chatIds], which Resume all let go of, a coordinator before
   /// its members (S161), and tells [watchAll] of them until each is back or
-  /// can't be (S699). [also] come back with them, untold. [afterStart] is
+  /// can't be (S699). [also] come back with them, untold; [back] are back
+  /// already, told and left as they are (S761). [afterStart] is
   /// [_resumeInOrder]'s.
   void _bringBack(
     List<int> chatIds, {
     List<int> also = const [],
+    List<int> back = const [],
     bool afterStart = false,
   }) {
-    _returning = List.unmodifiable({..._returning, ...chatIds});
+    _returning = List.unmodifiable({..._returning, ...back, ...chatIds});
     _readReturning();
     unawaited(
       _resumeInOrder(
@@ -604,10 +607,10 @@ final class Pauses {
             !(afterStart && (record.latestTerminal?.lossUnread ?? false)),
       );
       if (record == null) return;
-      final again = _launchesAgain(record);
-      if (!again && !takes(record)) return;
+      final moves = record.movesLetGo;
+      if (!moves && !takes(record)) return;
       try {
-        if (again) {
+        if (moves) {
           await agents.untilBack(chatId);
         } else {
           await agents.resume(chatId, why: why);
@@ -696,11 +699,12 @@ final class Pauses {
 
   /// Resume all's lift, and a restart's (S700): each chat Pause all holds is
   /// let go of at once, then comes back in its order, with those of [letGo]
-  /// already and [also], as [_bringBack] has them. Returns the chats it
-  /// held, paused or past their marks, as they stood.
+  /// already, [also] and [back], as [_bringBack] has them. Returns the chats
+  /// it held, paused or past their marks, as they stood.
   Future<List<int>> _lift({
     List<int> letGo = const [],
     List<int> also = const [],
+    List<int> back = const [],
     bool afterStart = false,
   }) async {
     final held = [
@@ -728,7 +732,12 @@ final class Pauses {
             _ask(chatId, const m.LetGo()),
       ]),
     );
-    _bringBack([...letGo, ...held], also: also, afterStart: afterStart);
+    _bringBack(
+      [...letGo, ...held],
+      also: also,
+      back: back,
+      afterStart: afterStart,
+    );
     return shown;
   }
 

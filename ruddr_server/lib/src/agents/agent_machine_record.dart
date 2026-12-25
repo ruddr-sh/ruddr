@@ -982,6 +982,27 @@ final class AgentRecord {
       !archived &&
       (donePause?.letGo ?? false);
 
+  /// Whether Resume all, or a restart, let go of it and it's on its way back
+  /// (S700, S761): its launch out, its new terminal yet to report, or its
+  /// line being typed there. What a server's start sent again may be at any
+  /// of them by the time anyone looks. Its pause goes as it reports
+  /// ([MoveRec.letGo]); a move opened before that was kept has the pause's.
+  bool get movesLetGo =>
+      stand is Moving &&
+      !archived &&
+      (openMove!.letGo || (donePause?.letGo ?? false));
+
+  /// Whether Resume all, or a restart, let go of it and it's back, by a
+  /// launch sent since [at], none having paused it since (S761).
+  bool backLetGoSince(DateTime at) {
+    final move = moves.lastOrNull;
+    if (move == null || !move.letGo || move.phase != MovePhase.done) {
+      return false;
+    }
+    final sentAt = launchOf(move.attempt)?.at;
+    return stand is! Paused && sentAt != null && !sentAt.isBefore(at);
+  }
+
   /// Whether its session, coming in, is paused where it waits to (S696):
   /// whatever becomes of that wait, it's taken up again as it's resumed.
   bool get comingPaused =>

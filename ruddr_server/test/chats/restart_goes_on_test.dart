@@ -2564,6 +2564,114 @@ void main() {
       );
 
       group(
+        'Given a Claude chat of session "s761-passed" at rest with `sleep 30` it left running in the background, its record holding it, at 14:33, and its tail following its transcript,',
+        () {
+          late HeldReads reads;
+          late ResumeWorld world;
+          late _Agent agent;
+
+          setUpAll(() async {
+            reads = await heldTranscript('s761-passed');
+            (world, agent) = await heldWorld(
+              reads,
+              's761-passed',
+              at: stoppedAt,
+            );
+            await world.writes(agent.path, [
+              claudePrompt('u1', 'Run the check.', stoppedAt),
+              claudeBackgroundCall('b1', 'sleep 30', stoppedAt),
+              claudeTaskStarted('b1', stoppedAt),
+              claudeTurnEnd('e1', stoppedAt),
+            ]);
+            await untilLeftRunning(world, agent);
+          });
+
+          group(
+            'when hc goes down, the command\'s notice comes at 14:34, ending the turn it began, hc comes back at 14:35 while the server runs, its snapshot keeping the terminal finished for the reason stopped_by_restart, '
+            'and the read made for that loss ends after a read begun later, which is still finding what was left running,',
+            () {
+              final noticeAt = DateTime.utc(2026, 11, 28, 14, 34);
+              late (bool, Interruption?, int) read;
+
+              setUpAll(() async {
+                await hcGoesDown(world);
+                reads.hold();
+                await world.writes(agent.path, [
+                  claudeTaskNotice(
+                    'b1',
+                    'Background command "sleep 30" completed',
+                    noticeAt,
+                  ),
+                  claudeTurnEnd('e2', noticeAt),
+                ]);
+                await untilDone(reads.held, 'the tail\'s read of the notice');
+                // The reads begun from here go on, the tail's still held.
+                reads.holdNoMore();
+                // Its row's reads begun as hc comes back, the one that looks
+                // whether it changed and the loss's own, wait as they begin.
+                final begun = <Completer<void>>[];
+                var holds = true;
+                world.chats.list.catchUp = (_, _) async {
+                  if (!holds) return;
+                  final goesOn = Completer<void>();
+                  begun.add(goesOn);
+                  await untilDone(goesOn.future, 'its row\'s reads let go');
+                };
+                // The first look for what was left running, the later
+                // read's, waits for longer than all of this.
+                final finding = Completer<void>();
+                final found = Completer<void>();
+                addTearDown(found.complete);
+                final finds = world.chats.agents.leftRunning!;
+                world.chats.agents.leftRunning =
+                    (chatId, terminal, {on}) async {
+                      if (!finding.isCompleted) {
+                        finding.complete();
+                        await untilDone(found.future, 'the later look let go');
+                      }
+                      return finds(chatId, terminal, on: on);
+                    };
+                await hcComesBack(
+                  world,
+                  [agent],
+                  reason: 'stopped_by_restart',
+                  at: backAt,
+                );
+                await until(
+                  () => begun.length == 2,
+                  what: 'its row\'s read and the loss\'s',
+                );
+                holds = false;
+                unawaited(world.chats.list.readLoss(agent.chatId));
+                await untilDone(finding.future, 'the later read');
+                for (final goesOn in begun) {
+                  goesOn.complete();
+                }
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => !(record.latestTerminal?.lossUnread ?? true),
+                  timeout: hangAfter,
+                );
+                await world.chats.agents.ask(agent.chatId, const m.TeamMoved());
+                read = (
+                  world.chats.agents.rowOf(agent.chatId)?.pausedAt != null,
+                  world.interruptionOf(agent.chatId),
+                  runsFor(world, agent.chatId).length,
+                );
+              });
+
+              test(
+                'then it stays paused, launched no more: the command had ended.',
+                () {
+                  expect(read, (true, null, 1));
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat of session "s452-cut" in its next turn on your prompt "Work on the next step." at 14:33, '
         'and `sleep 30` its turn before left running in the background, its record holding it, and its tail following its transcript,',
         () {

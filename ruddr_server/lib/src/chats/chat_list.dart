@@ -2771,9 +2771,34 @@ final class ChatList {
           : null;
       final row = _rows[chat.id];
       if (row == null || _closed) return;
+      // Its record takes what they told of its turns (S133), as one whose
+      // terminal was lost does: whether its session's transcript ends at
+      // rest, read back from its end by place (S233); for the first read,
+      // and the read after a loss (S452), as its kept read and its tail had
+      // it for that session, where what it read past them tells none
+      // (S301).
+      Future<void> tellsTurns() {
+        final rest = _atRest[chat.id];
+        return agents.tellTurnsRead(
+          chat.id!,
+          lost: lost,
+          atRest:
+              summary.sessionAtRest ??
+              ((firstRead || afterLoss) && rest != null && rest.of == sessionId
+                  ? rest.atRest
+                  : null),
+        );
+      }
+
       // None of it, when a summary begun after it landed, as a later
-      // resume's: that one read newer (S474).
-      if ((_summaryLanded[chat.id] ?? 0) > begun) return;
+      // resume's: that one read newer (S474). But a loss that still waits on
+      // this read is told by it, as that one may be telling it yet: done
+      // untold, it would go by what its record last heard (S761).
+      if ((_summaryLanded[chat.id] ?? 0) > begun) {
+        final latest = agents.recordOf(chat.id!)?.latestTerminal;
+        if (afterLoss && (latest?.lossUnread ?? false)) await tellsTurns();
+        return;
+      }
       _summaryLanded[chat.id!] = begun;
       _readFrom[chat.id!] = mark;
       // Where it reached, only with words it found (S380, S401): one that
@@ -2909,25 +2934,10 @@ final class ChatList {
           (terminal) => m.TurnEnded(terminal, at: at, place: place, read: true),
         );
       }
-      // Its record takes what they told of its turns (S133), as one whose
-      // terminal was lost does: whether its session's transcript ends at
-      // rest, read back from its end by place (S233); for the first read,
-      // and the read after a loss (S452), as its kept read and its tail had
-      // it for that session, where what it read past them tells none
-      // (S301).
-      final rest = _atRest[chat.id];
       if (summary.sessionAtRest case final atRest?) {
         _atRest[chat.id!] = (atRest: atRest, of: sessionId);
       }
-      await agents.tellTurnsRead(
-        chat.id!,
-        lost: lost,
-        atRest:
-            summary.sessionAtRest ??
-            ((firstRead || afterLoss) && rest != null && rest.of == sessionId
-                ? rest.atRest
-                : null),
-      );
+      await tellsTurns();
       _answersRead(
         chat.id!,
         readTo: ended ? summary.answersReadTo : null,
