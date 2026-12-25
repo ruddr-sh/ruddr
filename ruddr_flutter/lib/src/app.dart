@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -7,6 +9,7 @@ import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
+import 'shell/issue_linked.dart' show issueLinkedProvider;
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
 import 'shell/sends_go_on.dart';
@@ -69,7 +72,7 @@ class RuddrApp extends ConsumerWidget {
 /// either frame on the desktop, its status bar's and a window narrowed to
 /// the phone's included ([WindowKeys]; navigation.md, *Doors, menus and
 /// keys*, rule 5), and in the desktop's on an Android screen as big.
-class _Frame extends ConsumerWidget {
+class _Frame extends HookConsumerWidget {
   const _Frame();
 
   @override
@@ -82,7 +85,18 @@ class _Frame extends ConsumerWidget {
     if (reads) ref.listen(viewKeeperProvider, (_, _) {});
     // What you sent that waited for the server goes on (A515).
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
-    final frame = switch (FormFactor.of(context)) {
+    final formFactor = FormFactor.of(context);
+    // An issue over its chat is the phone's alone: a window widened shows
+    // the chat, whose pages and reviews go back to its own (A473).
+    useEffect(() {
+      if (formFactor == FormFactor.desktop) {
+        scheduleMicrotask(() {
+          if (context.mounted) ref.read(issueLinkedProvider.notifier).back();
+        });
+      }
+      return null;
+    }, [formFactor]);
+    final frame = switch (formFactor) {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),
     };

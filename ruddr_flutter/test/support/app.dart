@@ -17,7 +17,7 @@ import 'package:ruddr_flutter/src/shell/chat_terminals.dart'
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show startFilesPlacesProvider;
+    show startFilesPlacesProvider, startFilesSpotsProvider;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart'
@@ -27,6 +27,8 @@ import 'package:ruddr_flutter/src/shell/project_work.dart'
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
+import 'package:ruddr_flutter/src/shell/review_left.dart'
+    show startReviewSpotsProvider;
 import 'package:ruddr_flutter/src/shell/review_state.dart'
     show startReviewPlacesProvider;
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
@@ -516,6 +518,8 @@ List<Override> startedWith(List<String> args) {
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),
     startReviewPlacesProvider.overrideWithValue(start.places),
+    startReviewSpotsProvider.overrideWithValue(start.spots),
+    startFilesSpotsProvider.overrideWithValue(start.fileSpots),
     startTerminalsProvider.overrideWithValue(start.terminals),
   ];
 }

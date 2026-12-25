@@ -33,6 +33,7 @@ import '../widgets/whole_pixels.dart';
 import 'box_lists.dart';
 import 'copy_button.dart';
 import 'image_marks.dart';
+import 'issue_view.dart' show openIssueLinked;
 import 'live_pages.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
@@ -856,7 +857,12 @@ class _MessageTextState extends ConsumerState<MessageText>
   md.Element _copy(md.Element element, List<md.Node> children) =>
       md.Element(element.tag, children)..attributes.addAll(element.attributes);
 
-  void _open(Uri link) => openWebPage(ref, link);
+  /// Opens [link]: an issue of its chat's project on its own screen on the
+  /// phone ([openIssueLinked]), else a live page.
+  void _open(Uri link) {
+    if (openIssueLinked(context, ref, link)) return;
+    openWebPage(ref, link);
+  }
 
   void _forgetLinks() {
     for (final link in _links) {

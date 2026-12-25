@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneBarTitle;
 import 'package:ruddr_flutter/src/shell/repository_door.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
-import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
+import 'package:ruddr_flutter/src/widgets/popover.dart'
+    show MenuItem, SheetGrab;
 
 import 'fixtures.dart';
 import 'motion.dart' show opacityOf;
@@ -72,6 +74,21 @@ Finder get repositoryDoor => find.byType(RepositoryDoor);
 
 /// The door's menu, while it's open.
 Finder get repositoryMenu => find.byType(RepositoryMenu);
+
+/// What the phone's app bar says under its title [title], as one line:
+/// "harbor · harbor-dev/harbor".
+String underPhoneTitle(WidgetTester tester, String title) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(
+      of: find.byType(PhoneBarTitle),
+      matching: find.byType(Text),
+    ),
+  ))
+    if (text.data case final words? when words != title) words,
+].join();
+
+/// How many sheets stand over the phone's screen, each by its grab.
+int sheetsShown() => find.byType(SheetGrab).evaluate().length;
 
 /// Opens the door's menu with a click, its motion waited out.
 Future<void> openRepositories(WidgetTester tester) async {

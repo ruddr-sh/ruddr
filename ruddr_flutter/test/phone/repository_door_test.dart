@@ -1,11 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show Offset, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show OutOfReach;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneBarTitle;
-import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
 
 import '../support/fixtures.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
@@ -17,21 +15,6 @@ import '../support/repository_door.dart';
 // PRs in the app bar, after the project's name, in plain words for a
 // project with one repository on GitHub, and a door once its folder holds
 // your fork and its source, which opens the desktop's two in a sheet.
-
-/// What the app bar says under PRs, as one line: "harbor ·
-/// harbor-dev/harbor".
-String _underTitle(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(
-      of: find.byType(PhoneBarTitle),
-      matching: find.byType(Text),
-    ),
-  ))
-    if (text.data case final words? when words != 'PRs') words,
-].join();
-
-/// The sheets standing over the screen, each by its grab.
-int _sheets() => find.byType(SheetGrab).evaluate().length;
 
 void main() {
   const source = 'harbor-dev/harbor';
@@ -52,7 +35,7 @@ void main() {
 
           expect(
             (
-              under: _underTitle(tester),
+              under: underPhoneTitle(tester, 'PRs'),
               doors: repositoryDoor.evaluate().length,
             ),
             (under: 'harbor · harbor-dev/harbor', doors: 0),
@@ -87,7 +70,7 @@ void main() {
 
         expect(
           (
-            under: _underTitle(tester),
+            under: underPhoneTitle(tester, 'PRs'),
             door: find
                 .descendant(
                   of: find.byType(PhoneBarTitle),
@@ -113,7 +96,7 @@ void main() {
         await openRepositories(tester);
         await waitOutMotion(tester);
 
-        expect(_sheets(), 1);
+        expect(sheetsShown(), 1);
         expect(repositoriesRead(tester), [
           (
             repository: source,
@@ -143,8 +126,8 @@ void main() {
 
         expect(
           (
-            sheets: _sheets(),
-            under: _underTitle(tester),
+            sheets: sheetsShown(),
+            under: underPhoneTitle(tester, 'PRs'),
             lane: columnsRead(tester).join(' / '),
           ),
           (
@@ -168,8 +151,8 @@ void main() {
 
       expect(
         (
-          sheets: _sheets(),
-          under: _underTitle(tester),
+          sheets: sheetsShown(),
+          under: underPhoneTitle(tester, 'PRs'),
           picks: backend.gitHubPicks.length,
         ),
         (sheets: 0, under: 'harbor · harbor-dev/harbor', picks: 0),
@@ -186,7 +169,7 @@ void main() {
         backend.pickedGitHub(MadeUp.harbor.id, fork);
         await waitOutMotion(tester);
 
-        expect(_sheets(), 1);
+        expect(sheetsShown(), 1);
         expect(
           [
             for (final row in repositoriesRead(tester))
@@ -208,7 +191,7 @@ void main() {
         );
         await waitOutMotion(tester);
 
-        expect((_sheets(), repositoryMenu.evaluate().length), (1, 1));
+        expect((sheetsShown(), repositoryMenu.evaluate().length), (1, 1));
       },
     );
   });

@@ -29,7 +29,6 @@ final releaseNotesDraft = IssueReply(
   words: 'Thanks! A shorter berth path is on its way in the next release.',
   at: HarborIssues.drawnAt,
   byChat: HarborAsk.releaseNotes.id,
-  by: HarborAsk.releaseNotes.name,
 );
 
 /// Opens #6150 on [backend], selects socket path is too long in quayside's

@@ -52,6 +52,7 @@ import 'read_selection.dart';
 import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
+import 'code_left.dart';
 import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
@@ -175,7 +176,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Its code's scroll, whose view stops below a file whose lines are on
   /// their way while they wrap, and keeps what it shows as they come
   /// ([CodeScrollController]).
-  ScrollController _scrollOf(CodeLayout layout) => CodeScrollController(layout);
+  ScrollController _scrollOf(CodeLayout layout) =>
+      CodeScrollController(layout)..addListener(_moves.moved);
 
   /// The cursor that reads the code (A152), on the view that shows: a new
   /// pick leaves it nowhere. The places of the symbol at it, read as it
@@ -202,7 +204,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     (path) => ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
   );
 
-  CodeLayout _layoutOf() => CodeLayout();
+  /// Says that the code moved, for the window to keep where it stands
+  /// (L630).
+  late final CodeMoves _moves = ref.read(codeMovesProvider);
+
+  CodeLayout _layoutOf() => CodeLayout()..addListener(_moves.moved);
 
   /// The code's scroll and rows for [shows], new ones once the pick
   /// changed.
@@ -232,6 +238,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   CodeRowHold? _backHeld;
   Completer<void>? _backStands;
 
+  /// The text the line it stands at was read in, for one the last window
+  /// handed over, once it's read ([_readThen]); and whether it's being read.
+  List<String>? _backThen;
+  bool _backReads = false;
+
   /// The review opens in this pane where you left it, if you did and
   /// nothing picked where it goes since, before its code is laid out: its
   /// file whole, or with the folds you had opened, as it stood.
@@ -244,6 +255,29 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (spot.whole && file != null) _whole.add(file.path);
     _foldsOpen.addAll(spot.folds);
     _unfolded.addAll(spot.diffs);
+    if (spot.text == null &&
+        file != null &&
+        file.blobAt(spot.line.side) != spot.blob) {
+      unawaited(_readThen(spot));
+    }
+  }
+
+  /// Reads the text [spot]'s line was read in, which a commit since the last
+  /// window handed it over moved, for the code to stand at the line it is
+  /// now: at its number until then.
+  Future<void> _readThen(ReviewSpot spot) async {
+    _backReads = true;
+    final then = await textThen(
+      ref.read(backendProvider),
+      widget.page,
+      commit: spot.commit,
+      blob: spot.blob,
+    );
+    if (!mounted || !identical(_back, spot)) return;
+    setState(() {
+      _backReads = false;
+      _backThen = then;
+    });
   }
 
   /// [code], which shows [review] as [shows] says, standing where you left it
@@ -256,7 +290,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final layout = _layout;
     final goes = ref.read(reviewPlaceProvider(widget.page)).goes;
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
-    return _CodeStands(
+    return CodeStands(
       onComes: () => _codeComes(shows, goes),
       onLeaves: () => _codeLeaves(layout, review, shows, places, goes),
       child: code,
@@ -268,6 +302,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _codeComes(ReviewShows? shows, int goes) {
     _back ??= _left.at(shows, goes);
     _standBack();
+    _left.tell(_spotHere);
+  }
+
+  /// Where the code stands now, for the next window to open to (L630); none
+  /// while it isn't where you left it again yet, which stands meanwhile.
+  ReviewSpot? _spotHere() {
+    if (!mounted || (_back != null && (_backHeld?.held ?? true))) return null;
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    final shows = _shown;
+    if (review == null || shows == null) return null;
+    final goes = ref.read(reviewPlaceProvider(widget.page)).goes;
+    return _spotOf(_layout, review, shows, goes);
   }
 
   /// The code goes off screen with the pane, or as the list takes its place:
@@ -280,27 +326,47 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ReviewPlaceNotifier places,
     int goes,
   ) {
+    _left.forget(_spotHere);
     if (review == null || shows == null || !identical(layout, _layout)) return;
     // Not where it stood again yet: where it was left stands.
     if (_back != null && (_backHeld?.held ?? true)) return;
     _dropBack();
-    if (!_scroll.hasClients) return;
+    final spot = _spotOf(layout, review, shows, goes);
+    if (spot == null) return;
+    _left.spot = spot;
+    // Once the pane is gone, as nothing changes while the tree does.
+    scheduleMicrotask(() {
+      if (!mounted) places.stayAt(shows);
+    });
+  }
+
+  /// Where the code laid out as [layout] stands, [review] showing [shows],
+  /// [goes] picks in; none before it's laid out, or with no line in it.
+  ReviewSpot? _spotOf(
+    CodeLayout layout,
+    Review review,
+    ReviewShows shows,
+    int goes,
+  ) {
+    if (!_scroll.hasClients) return null;
     final position = _scroll.position;
+    if (!position.hasPixels || !position.hasViewportDimension) return null;
     final read = codeLineRead(
       layout,
       position.pixels,
       tall: position.viewportDimension,
       under: layout.metrics.top + _cursor.keptOver,
     );
-    if (read == null) return;
+    if (read == null) return null;
     final (:line, :at) = read;
     final file = _fileHolding(line, review);
-    if (file == null) return;
-    _left.spot = ReviewSpot(
+    if (file == null) return null;
+    return ReviewSpot(
       shows: shows,
       goes: goes,
       line: line,
       at: at,
+      commit: review.endsOf(file.path).head,
       blob: file.blobAt(line.side),
       text: review.linesAt(file, line.side),
       whole: _whole.contains(file.path) && _wholeLeaving != file.path,
@@ -314,10 +380,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             if (_unfolded.contains(change.id)) change.id,
       },
     );
-    // Once the pane is gone, as nothing changes while the tree does.
-    scheduleMicrotask(() {
-      if (!mounted) places.stayAt(shows);
-    });
   }
 
   /// Stands the code where you left it ([_back]), the line you read as far
@@ -336,7 +398,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (file == null) return _dropBack();
     if (file.linesComing) return;
     final text = review.linesAt(file, spot.line.side);
-    final index = codeRowShowing(_rows, spot.lineIn(file, text));
+    final index = codeRowShowing(
+      _rows,
+      spot.lineIn(file, text, then: _backThen),
+    );
     if (index == null) return _dropBack();
     final key = codeRowKeyOf(_rows, index);
     void hold() {
@@ -351,7 +416,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
 
     hold();
-    final whole = file.blobAt(spot.line.side) == null || text != null;
+    final whole =
+        !_backReads && (file.blobAt(spot.line.side) == null || text != null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(_back, spot)) return;
       if (!(_backHeld?.held ?? false)) return _dropBack();
@@ -364,7 +430,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The code stands where you left it, or went elsewhere.
   void _dropBack() {
-    _back = _backHeld = null;
+    _back = _backHeld = _backThen = null;
+    _backReads = false;
     _backStands?.complete();
     _backStands = null;
   }
@@ -7374,37 +7441,3 @@ Widget _ledByMark(ReviewShows? shows, Widget words) => switch (shows) {
 /// Draft comment, asking it for your comment on GitHub; Start a review or
 /// Add review comment, into your review; Add single comment, on GitHub now.
 enum _NewVia { note, draft, comment, single }
-
-/// The review's code, saying as it comes on screen and as it goes, its view
-/// still laid out.
-class _CodeStands extends StatefulWidget {
-  const _CodeStands({
-    required this.onComes,
-    required this.onLeaves,
-    required this.child,
-  });
-
-  final VoidCallback onComes;
-  final VoidCallback onLeaves;
-  final Widget child;
-
-  @override
-  State<_CodeStands> createState() => _CodeStandsState();
-}
-
-class _CodeStandsState extends State<_CodeStands> {
-  @override
-  void initState() {
-    super.initState();
-    widget.onComes();
-  }
-
-  @override
-  void deactivate() {
-    widget.onLeaves();
-    super.deactivate();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}

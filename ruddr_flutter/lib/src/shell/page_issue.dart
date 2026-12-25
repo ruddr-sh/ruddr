@@ -7,8 +7,14 @@ part of 'page_pane.dart';
 // any other (S591), its threads the pages' own.
 
 /// What quotes words selected in an issue's post or comment, in the
-/// selection's bar, menu and toolbar ([Quotable]).
+/// selection's bar and menu ([Quotable]), and in the phone's toolbar, whose
+/// acts are a word each (A473).
 const issueNoteLabel = 'Note on these words';
+const issueNoteOnPhoneLabel = 'Note';
+
+/// What an issue's threads say in the phone's sheet while there are none
+/// (A473).
+const noIssueThreads = 'Hold a word to note it, or tap + and then a paragraph.';
 
 /// An issue's page's tools in its head (design page 106's `#issue` head):
 /// the notes' switch, Send notes while notes wait to go together, Threads,
@@ -73,6 +79,13 @@ typedef IssueWordsOf = Widget Function(IssueComment said, Widget words);
 /// so that the words you noted stay under your eyes, and back as it closes.
 /// A drag on the line between them shares the room (motion.md, *The page's
 /// margin*; L95).
+///
+/// On the phone (github.md, *Issues on the phone*; design page 120), over
+/// the talk and its [foot], they come up in the pages' sheet ([PageSheet]):
+/// their list, the one you're in, or a new note, its words marked and
+/// brought above the sheet, room under the talk's end while it's up. Back
+/// and Escape go up its levels: a new note closes, a thread goes back to
+/// the list, and the list puts the sheet away.
 class IssueThreads extends HookConsumerWidget {
   const IssueThreads({
     super.key,
@@ -87,7 +100,9 @@ class IssueThreads extends HookConsumerWidget {
     required this.onNoted,
     required this.onFirstNote,
     required this.talk,
+    this.goTo,
     required this.foot,
+    this.takesAll,
   });
 
   final ProjectId project;
@@ -120,10 +135,20 @@ class IssueThreads extends HookConsumerWidget {
   /// page with the note.
   final ValueChanged<FirstNoteOn> onFirstNote;
 
-  /// The talk, given what wraps each of its post's and comments' words.
-  final Widget Function(IssueWordsOf wordsOf) talk;
+  /// The talk, given what wraps each of its post's and comments' words,
+  /// and, on the phone, the room its end leaves for the sheet over it.
+  final Widget Function(IssueWordsOf wordsOf, Widget? under) talk;
 
+  /// Takes the talk to one of what it says, which the phone goes to a
+  /// thread's words by where it doesn't stand near what shows.
+  final Future<void> Function(IssueComment said)? goTo;
+
+  /// What stands under the talk: the issue's box, or the phone's foot.
   final Widget foot;
+
+  /// Where the phone's sheet says whether it takes all the room the keyboard
+  /// leaves ([PageSheet.takesAll]).
+  final ValueNotifier<bool>? takesAll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -140,6 +165,7 @@ class IssueThreads extends HookConsumerWidget {
     final composing = useState(false);
     final focus = useFocusNode(debugLabel: "An issue's new note");
     final scroll = useRef<ScrollPosition?>(null);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final notes =
         (page == null
                 ? null
@@ -215,7 +241,9 @@ class IssueThreads extends HookConsumerWidget {
       );
       element.value = at;
       composing.value = true;
-      if (!open) onShows(const PageList());
+      // The phone's sheet comes up on the note itself, its list not under
+      // it, as a page's does.
+      if (!open && !phone) onShows(const PageList());
       focus.requestFocus();
     }
 
@@ -243,8 +271,8 @@ class IssueThreads extends HookConsumerWidget {
         composing.value = true;
         relaySoon();
         // In a margin put away since too; after this frame, as this may be
-        // its build.
-        if (!open) {
+        // its build. The phone's sheet comes up on the note itself.
+        if (!open && !phone) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) onShows(const PageList());
           });
@@ -371,26 +399,95 @@ class IssueThreads extends HookConsumerWidget {
     }
 
     // Its words' places move as it scrolls, and as what it says grows.
-    final talk = NotificationListener<ScrollMetricsNotification>(
-      onNotification: (_) {
-        relay();
-        return false;
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (_) {
-          relay();
-          return false;
-        },
-        child: KeyedSubtree(
-          key: viewport,
-          child: ReadSelection(child: this.talk(wordsOf)),
-        ),
-      ),
-    );
+    Widget talkOver(Widget? under) =>
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            relay();
+            return false;
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (_) {
+              relay();
+              return false;
+            },
+            child: KeyedSubtree(
+              key: viewport,
+              child: ReadSelection(child: this.talk(wordsOf, under)),
+            ),
+          ),
+        );
     final agent = switch (page?.chat) {
       final chat? => ref.watch(agentNameProvider(chat)),
       null => null,
     };
+    // A new note's box on [on], in a card in the margin, or on the phone's
+    // sheet itself.
+    Widget newNote(PageNoteClick on, {required bool boxed}) => NewNoteCard(
+      key: boxed ? null : const ValueKey('note'),
+      boxed: boxed,
+      element: noteTitleOf(on.text, on.path, on.words),
+      onWords: on.words != null,
+      name: on.name,
+      page: page!.id,
+      going: newNoteGoing(page.id, on),
+      agent: agent,
+      focus: focus,
+      ready: () => true,
+      onSend: page.chat == null ? null : send,
+      onEnter: askWho,
+      onClose: closeComposer,
+    );
+    if (phone) {
+      return PageShowingScope(
+        showing: _IssueShowing(onShows, shows),
+        child: _IssueSheet(
+          talk: talkOver,
+          foot: foot,
+          takesAll: takesAll,
+          at: marked.path == null ? null : marked,
+          bring: (sheet) async {
+            final path = marked.path;
+            final said = path == null ? null : issue?.saidAt(path);
+            if (path == null || said == null) return;
+            if (rectOf(path, null) == null) {
+              await goTo?.call(said);
+            }
+            final position = scroll.value;
+            final at = rectOf(path, marked.words);
+            if (!context.mounted || position == null || at == null) return;
+            await sheet.bring(position, at);
+          },
+          onBack: () {
+            if (composing.value) return closeComposer();
+            if (shows is! PageList) return onShows(const PageList());
+            onClose();
+          },
+          onClose: () {
+            closeComposer();
+            onClose();
+          },
+          child: switch (shows) {
+            _ when page == null => null,
+            _ when composing.value && click.value != null => newNote(
+              click.value!,
+              boxed: false,
+            ),
+            _ when !open => null,
+            PageNoteShows(:final note) => SheetThread(
+              key: ValueKey(shows),
+              page: page.id,
+              note: note,
+              onShowVersion: () {},
+            ),
+            PageList() || PageQuestionShows() => PageThreadList(
+              key: const ValueKey(PageList()),
+              page: page.id,
+            ),
+          },
+        ),
+      );
+    }
+    final talk = talkOver(null);
     // Built apart from the margin's motion, so that its frames, and those of
     // a drag on its line, lay the talk out and build none of it.
     return _MarginMoves(
@@ -431,7 +528,7 @@ class IssueThreads extends HookConsumerWidget {
           final glides = (startIn(room.maxWidth) - start) * (1 - sliding);
           final on = click.value;
           return PageShowingScope(
-            showing: _IssueShowing(onShows),
+            showing: _IssueShowing(onShows, shows),
             child: Stack(
               children: [
                 Positioned(
@@ -511,23 +608,7 @@ class IssueThreads extends HookConsumerWidget {
                                     onGone: () {
                                       if (!composing.value) click.value = null;
                                     },
-                                    child: NewNoteCard(
-                                      element: noteTitleOf(
-                                        on.text,
-                                        on.path,
-                                        on.words,
-                                      ),
-                                      onWords: on.words != null,
-                                      name: on.name,
-                                      page: page.id,
-                                      going: newNoteGoing(page.id, on),
-                                      agent: agent,
-                                      focus: focus,
-                                      ready: () => true,
-                                      onSend: page.chat == null ? null : send,
-                                      onEnter: askWho,
-                                      onClose: closeComposer,
-                                    ),
+                                    child: newNote(on, boxed: true),
                                   ),
                                 ),
                         ),
@@ -643,12 +724,184 @@ class _MarginMoves extends HookConsumerWidget {
   }
 }
 
+/// The room over a thread's words as the phone goes to them.
+const _aboveNoted = 12.0;
+
+/// An issue's threads in the pages' sheet on the phone ([IssueThreads]),
+/// [child] what it holds, over its [talk] and its [foot]: up while [child]
+/// is there, with room under the talk's end as tall as the sheet, so that
+/// its last words come above it too, growing and going as the sheet does.
+/// As what it shows moves to other words, [at], it [bring]s them above the
+/// sheet.
+class _IssueSheet extends StatefulWidget {
+  const _IssueSheet({
+    required this.talk,
+    required this.foot,
+    required this.takesAll,
+    required this.at,
+    required this.bring,
+    required this.onBack,
+    required this.onClose,
+    required this.child,
+  });
+
+  final Widget Function(Widget under) talk;
+  final Widget foot;
+  final ValueNotifier<bool>? takesAll;
+
+  /// Its words, and what they're in; none for none.
+  final Object? at;
+  final Future<void> Function(_IssueSheetState sheet) bring;
+
+  /// Goes up a level, and puts it away whole.
+  final VoidCallback onBack;
+  final VoidCallback onClose;
+  final Widget? child;
+
+  @override
+  State<_IssueSheet> createState() => _IssueSheetState();
+}
+
+class _IssueSheetState extends State<_IssueSheet>
+    with SingleTickerProviderStateMixin {
+  /// How far the room under the talk's end has grown, as the sheet rises.
+  late final _grows = AnimationController(vsync: this);
+  late final _grown = Motion.curved(_grows);
+
+  /// How tall the sheet's room is.
+  var _room = 0.0;
+
+  /// Leaves [EscapeOrder], which it joins while the sheet is up.
+  VoidCallback? _leaveEscapes;
+
+  bool get _up => widget.child != null;
+
+  /// What its words stand by: what it goes to as it changes.
+  Object? _placeOf(_IssueSheet sheet) => sheet.child == null || sheet.at == null
+      ? null
+      : (sheet.at, sheet.child!.key);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _grows.duration = Motion.of(context).medium;
+  }
+
+  @override
+  void didUpdateWidget(_IssueSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_up != (oldWidget.child != null)) {
+      if (_up) {
+        unawaited(_grows.forward());
+        _leaveEscapes = EscapeOrder.join(() {
+          widget.onBack();
+          return true;
+        });
+      } else {
+        unawaited(_grows.reverse());
+        _leaveEscapes?.call();
+        _leaveEscapes = null;
+      }
+    }
+    final place = _placeOf(widget);
+    if (place != null && place != _placeOf(oldWidget)) {
+      // Once this frame laid out what it marks.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(widget.bring(this));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _leaveEscapes?.call();
+    _grown.dispose();
+    _grows.dispose();
+    super.dispose();
+  }
+
+  /// How tall the sheet stands at its most at rest.
+  double get _sheetHeight => _room * sheetShareIn(context, _room);
+
+  /// Takes the words [at], in the talk's view, scrolled at [position], to
+  /// the middle of the room above the sheet, or their first line to its top
+  /// where they're taller; not at all where they show whole there already.
+  Future<void> bring(ScrollPosition position, Rect at) async {
+    final shows = _room - _sheetHeight;
+    if (at.top >= 0 && at.bottom <= shows) return;
+    final to =
+        position.pixels +
+        (at.height > shows - 2 * _aboveNoted
+            ? at.top - _aboveNoted
+            : at.center.dy - shows / 2);
+    // Words near its end wait for the room the sheet leaves them.
+    if (to > position.maxScrollExtent) {
+      await _grows.forward().orCancel.catchError((_) {});
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    final within = to.clamp(position.minScrollExtent, position.maxScrollExtent);
+    final glide = Motion.of(context).medium;
+    if (glide == Duration.zero) return position.jumpTo(within);
+    await position.animateTo(within, duration: glide, curve: Motion.curve);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_up,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) widget.onBack();
+    },
+    child: LayoutBuilder(
+      builder: (context, room) {
+        _room = room.maxHeight;
+        return Stack(
+          fit: StackFit.expand,
+          // The sheet runs under the system's bar, as a page's.
+          clipBehavior: Clip.none,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: widget.talk(
+                    AnimatedBuilder(
+                      animation: _grown,
+                      builder: (context, _) =>
+                          SizedBox(height: _sheetHeight * _grown.value),
+                    ),
+                  ),
+                ),
+                widget.foot,
+              ],
+            ),
+            Positioned.fill(
+              child: PageSheet(
+                onClose: widget.onClose,
+                takesAll: widget.takesAll,
+                line: (_, _) => const SizedBox.shrink(),
+                child: switch (heldInSheet(widget.child)) {
+                  final held? => ReadSelection(child: held),
+                  null => null,
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 /// The margin's focus in an issue opened, its own, not the side panel's
-/// ([PageShowingScope]).
+/// ([PageShowingScope]), and what the phone's sheet shows of it.
 class _IssueShowing implements PageShowing {
-  const _IssueShowing(this.onShows);
+  const _IssueShowing(this.onShows, this.shows);
 
   final ValueChanged<PageShows> onShows;
+
+  @override
+  final PageShows shows;
 
   @override
   void focusOnPage(PageShows shows) => onShows(shows);
@@ -658,10 +911,12 @@ class _IssueShowing implements PageShowing {
 
   @override
   bool operator ==(Object other) =>
-      other is _IssueShowing && other.onShows == onShows;
+      other is _IssueShowing &&
+      other.onShows == onShows &&
+      other.shows == shows;
 
   @override
-  int get hashCode => onShows.hashCode;
+  int get hashCode => Object.hash(onShows, shows);
 }
 
 /// The words a note of an issue's stands on, where the server found them
@@ -804,6 +1059,7 @@ class _IssueWords extends HookConsumerWidget {
       final quotable = Quotable(
         held: held,
         label: issueNoteLabel,
+        onPhone: issueNoteOnPhoneLabel,
         glyph: Glyphs.quote,
         onQuote: (words) => note.value(words),
       );

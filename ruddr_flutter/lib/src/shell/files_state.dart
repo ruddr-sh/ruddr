@@ -15,6 +15,7 @@ import '../model/review.dart'
     show CodePart, CodeSymbol, CodeTokens, FilesCodeRead;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
+import 'code_left.dart';
 import 'find_field.dart';
 import 'sent_once.dart' show goingProvider;
 
@@ -115,6 +116,91 @@ typedef FilesHanded = ({
 final startFilesPlacesProvider = Provider<FilesHanded>(
   (ref) => (code: const {}, doors: const {}),
 );
+
+/// Where the file open in a Files stood as you left it (L630): in the code
+/// view, [line], the first you read, and how far down the view it stood,
+/// [y], with the file's text then, its lines and its hash, so that the line
+/// is found again wherever an edit since moved it; or, a Markdown file read
+/// as its page, with no line, how far down its page you were, [y]. [opens]
+/// is how many times a file had been opened there ([filesOpensProvider]):
+/// one opened since stands at its own start, or its own line.
+class FilesSpot {
+  const FilesSpot({
+    required this.path,
+    required this.opens,
+    required this.y,
+    this.line,
+    this.hash,
+    this.text,
+  });
+
+  final String path;
+  final int opens;
+  final double y;
+  final int? line;
+  final String? hash;
+  final List<String>? text;
+
+  /// It as the window hands it to its next, its file named beside it and its
+  /// text left out: no commit holds the text a file read then, so that the
+  /// next one goes by the line's number.
+  Map<String, Object?> toJson() => {'line': ?line, 'y': y};
+
+  /// What [json] says of the file at [path], as the window before handed it
+  /// over ([toJson]), none opened in this one yet; null for what this build
+  /// can't read.
+  static FilesSpot? handed(Object? json, {required String? path}) =>
+      switch (json) {
+        {'y': final num y} when path != null && y.isFinite => FilesSpot(
+          path: path,
+          opens: 0,
+          y: y.toDouble(),
+          line: switch (json['line']) {
+            final int line when line > 0 => line,
+            _ => null,
+          },
+        ),
+        _ => null,
+      };
+}
+
+/// Where each Files' file stood as a window opens, as the last one handed
+/// it over (L630): a project's Code's by its project, and a chat's Code
+/// door's by its chat; none. `main` sets it from what started the app.
+typedef FilesSpots = ({
+  Map<ProjectId, FilesSpot> code,
+  Map<ChatId, FilesSpot> doors,
+});
+
+final startFilesSpotsProvider = Provider<FilesSpots>(
+  (ref) => (code: const {}, doors: const {}),
+);
+
+/// Where you left the file open in each Files ([FilesOf]), kept while the
+/// window runs, as [filesPlaceProvider] keeps which it is.
+final filesLeftProvider = Provider.family<FilesLeft, FilesOf>((ref, files) {
+  final start = ref.read(startFilesSpotsProvider);
+  return FilesLeft(switch (files.chat) {
+    final chat? => start.doors[chat],
+    null => start.code[files.project],
+  });
+});
+
+/// Holds where you left the file open in a Files.
+class FilesLeft extends CodeLeft<FilesSpot> {
+  FilesLeft([super.spot]);
+
+  /// Where you left the file at [path], a file having been opened there
+  /// [opens] times; none for another, or once one was opened since.
+  FilesSpot? at(String path, int opens) => _of(spot, path, opens);
+
+  /// Where the file at [path], if one is open, stands [now], for the next
+  /// window to open to, as [at] has it.
+  FilesSpot? handedAt(String? path, int opens) => _of(now, path, opens);
+
+  static FilesSpot? _of(FilesSpot? spot, String? path, int opens) =>
+      spot != null && spot.path == path && spot.opens == opens ? spot : null;
+}
 
 /// Moves a Files ([FilesOf]).
 class FilesPlaces extends Notifier<FilesPlace> {
@@ -253,15 +339,19 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// unless [place] picked one: its file, its folders, its line and its
   /// card focused, as Expand gives a chat's Code door's Files the window in
   /// the project's Code (A156), read once the worktrees are.
-  void take(FilesPlace place, {required ChatId worksIn}) => state = FilesPlace(
-    worktree: place.worktree,
-    worksIn: worksIn,
-    file: place.file,
-    open: place.open,
-    line: place.line,
-    goes: place.goes,
-    focused: place.focused,
-  );
+  void take(FilesPlace place, {required ChatId worksIn}) {
+    // Not where a file of its own was left: it goes to [place]'s line.
+    ref.read(filesLeftProvider(files)).spot = null;
+    state = FilesPlace(
+      worktree: place.worktree,
+      worksIn: worksIn,
+      file: place.file,
+      open: place.open,
+      line: place.line,
+      goes: place.goes,
+      focused: place.focused,
+    );
+  }
 
   /// Closes the file open, as Back does on the phone.
   void closeFile() =>

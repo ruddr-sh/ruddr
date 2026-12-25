@@ -47,9 +47,11 @@ import 'src/shell/phone_decision.dart'
 import 'src/shell/project_work.dart' show startCodeShowsProvider;
 import 'src/shell/rail_choices.dart';
 import 'src/shell/chat_terminals.dart' show startTerminalsProvider;
-import 'src/shell/files_state.dart' show startFilesPlacesProvider;
+import 'src/shell/files_state.dart'
+    show startFilesPlacesProvider, startFilesSpotsProvider;
 import 'src/shell/rail_state.dart' show startRailProvider;
 import 'src/shell/reopen.dart';
+import 'src/shell/review_left.dart' show startReviewSpotsProvider;
 import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
@@ -317,6 +319,8 @@ Future<void> main(List<String> args) async {
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),
     startReviewPlacesProvider.overrideWithValue(start.places),
+    startReviewSpotsProvider.overrideWithValue(start.spots),
+    startFilesSpotsProvider.overrideWithValue(start.fileSpots),
     startTerminalsProvider.overrideWithValue(start.terminals),
     ...themeKept,
   ];

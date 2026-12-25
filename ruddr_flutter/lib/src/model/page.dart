@@ -577,7 +577,36 @@ class PageEntry {
     List<String> images, [
     List<MessageChip> chips = const [],
     String? editSendId,
-  ]) => PageEntry(
+  ]) => _with(
+    words: words,
+    images: images,
+    chips: chips,
+    editsTaken: List.unmodifiable([...editsTaken, ?editSendId]),
+    movedTo: movedTo,
+    goneAt: goneAt,
+  );
+
+  /// It where [told], the same note told again as an edit on GitHub moved
+  /// its words or took them out (S591), has them: its own words stay as it
+  /// holds them, your edit of them included, which that note, as you first
+  /// wrote it, doesn't have.
+  PageEntry standingAs(PageEntry told) => _with(
+    words: words,
+    images: images,
+    chips: chips,
+    editsTaken: editsTaken,
+    movedTo: told.movedTo,
+    goneAt: told.goneAt,
+  );
+
+  PageEntry _with({
+    required String? words,
+    required List<String> images,
+    required List<MessageChip> chips,
+    required List<String> editsTaken,
+    required int? movedTo,
+    required DateTime? goneAt,
+  }) => PageEntry(
     kind: kind,
     at: at,
     id: id,
@@ -606,7 +635,7 @@ class PageEntry {
     url: url,
     sent: sent,
     sendId: sendId,
-    editsTaken: List.unmodifiable([...editsTaken, ?editSendId]),
+    editsTaken: editsTaken,
     movedTo: movedTo,
     goneAt: goneAt,
   );
@@ -730,7 +759,8 @@ class AgentPageView {
   /// writes with it, and is kept no more than a send is (S81). Your edit
   /// puts its words and images in the note's or the write's place, and
   /// isn't kept either (S136). A note told again, as one whose words an edit
-  /// on GitHub moved or took out (S591), stands in its own place.
+  /// on GitHub moved or took out (S591), stands as it does, where they are
+  /// now ([PageEntry.standingAs]).
   AgentPageView gained(PageEntry entry) {
     final unread = {...this.unread};
     var thread = [...this.thread];
@@ -775,7 +805,10 @@ class AgentPageView {
         break;
       case PageEntry(kind: PageEntryKind.note, :final id?)
           when thread.any((each) => each.id == id):
-        thread = [for (final each in thread) each.id == id ? entry : each];
+        thread = [
+          for (final each in thread)
+            each.id == id ? each.standingAs(entry) : each,
+        ];
       default:
         thread.add(entry);
     }

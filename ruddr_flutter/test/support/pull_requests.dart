@@ -695,6 +695,10 @@ Finder prRow(int number) => find.byWidgetPredicate(
   (widget) => widget is PullRequestTile && widget.row.number == number,
 );
 
+/// The first face [row] draws, its author's.
+Finder faceIn(Finder row) =>
+    find.descendant(of: row, matching: find.byType(GitHubFace)).first;
+
 /// The lane's fold whose name reads [label], as "2 upgrades".
 Finder prFold(String label) => find.byWidgetPredicate(
   (widget) => widget is GroupRow && widget.label == label,
