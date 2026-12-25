@@ -238,6 +238,25 @@ final class OutsideSessions {
     );
   }
 
+  /// The transcript of [session] of [kind] in [folder] and where it ends
+  /// now, as a launch that brings it in finds it before its agent writes a
+  /// line (S701); null for a session its store holds none of there.
+  Future<({String path, int offset})?> endOf(
+    AgentKind kind,
+    String folder,
+    String session,
+  ) async {
+    final file = await storeOf(
+      kind,
+    )?.transcriptOf(FolderPaths.plain(folder), session);
+    if (file == null) return null;
+    try {
+      return (path: file.path, offset: await file.length());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   /// The folder [session] of [kind] ran in, as its own transcript names
   /// it (S54; SessionStore.folderOf): for Claude, the first `cwd` in its
   /// transcript, whichever of `projects/`'s directories holds it; for

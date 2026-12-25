@@ -329,6 +329,9 @@ final class ChatWorld {
     // left going or typed settles, and a start proves its asks, against the
     // transcript (§21, S207), as the server has it.
     agents.letQueueGo = transcripts.letQueueGo;
+    // Where each launch finds its chat's transcript ending, as the
+    // server's (L274, S701).
+    agents.transcriptEnd = transcripts.endOf;
     // A limit met in a thread's turn is that thread's too (S549).
     agents.threadRunning = transcripts.threadRunningIn;
     final world = ChatWorld._(
