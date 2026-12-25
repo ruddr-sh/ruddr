@@ -222,39 +222,18 @@ class ChatList extends HookConsumerWidget {
       };
     }
 
-    // An archived chat waits at the list's foot instead ([ArchivedChats]);
-    // only the rows it lists read their dots.
-    bool shown(Chat chat) => !chat.archived;
-    final rowed = {
-      for (final chat in listedChats(chats))
-        if (shown(chat)) chat.id,
-    };
-    bool dotted(Chat chat) =>
-        !drafts.containsKey(chat.id) &&
-        rowed.contains(chat.id) &&
-        callsYou(rowMarkOf(ref, chat));
-    final listed = [
-      for (final chat in listedChats(
-        needsYouFirst(
-          chats,
-          dotted: (chat) => dotted(chat) || waits.gold.contains(chat.id),
-        ),
-      ))
-        if (shown(chat)) chat,
-    ];
     // Its runs of rows: one, or one for each project, each where its first
     // row stands ([byProject]); in Focus, its three parts, which keep the
     // chats you wrote in a while, the time read again as the first of them
     // leaves (A217).
-    final parts = focus
-        ? FocusParts(
-            listed,
-            waits,
-            chats: chats,
-            // A new chat's draft is among what's new (A206).
-            fresh: (chat) => drafts.containsKey(chat.id) || dotted(chat),
-          )
-        : null;
+    final (:listed, :parts) = rowsListed(
+      ref,
+      chats,
+      waits: waits,
+      focus: focus,
+      isDraft: (chat) => drafts.containsKey(chat.id),
+    );
+    final rowed = {for (final chat in listed) chat.id};
     final now = useTime(ref.watch(clockProvider), (now) => parts?.ends(now));
     final runs = parts?.at(now) ?? (grouped ? byProject(listed) : [listed]);
     // Grouped, each run under its project's name, and the chats in no
@@ -397,6 +376,48 @@ enum FocusPart {
 
   final String label;
   final RowReads reads;
+}
+
+/// The rows a list of [chats] shows, in their order, those that call for you
+/// first: all but its members', and but the archived, which wait at its foot
+/// instead ([ArchivedChats]); and in [focus], the parts it shows of them.
+/// Only the rows it lists read their dots, and a new chat's draft
+/// ([isDraft]) has none, and is among what's new (A206).
+({List<Chat> listed, FocusParts? parts}) rowsListed(
+  WidgetRef ref,
+  List<Chat> chats, {
+  required ListedWaits waits,
+  required bool focus,
+  required bool Function(Chat chat) isDraft,
+}) {
+  final rowed = {
+    for (final chat in listedChats(chats))
+      if (!chat.archived) chat.id,
+  };
+  bool dotted(Chat chat) =>
+      !isDraft(chat) &&
+      rowed.contains(chat.id) &&
+      callsYou(rowMarkOf(ref, chat));
+  final listed = [
+    for (final chat in listedChats(
+      needsYouFirst(
+        chats,
+        dotted: (chat) => dotted(chat) || waits.gold.contains(chat.id),
+      ),
+    ))
+      if (!chat.archived) chat,
+  ];
+  return (
+    listed: listed,
+    parts: focus
+        ? FocusParts(
+            listed,
+            waits,
+            chats: chats,
+            fresh: (chat) => isDraft(chat) || dotted(chat),
+          )
+        : null,
+  );
 }
 
 /// What the list of chats reads of what waits on its rows
