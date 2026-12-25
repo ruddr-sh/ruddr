@@ -17,7 +17,49 @@ class MainFlutterWindow: NSWindow {
     head = WindowHead(of: self, messenger: flutterViewController.engine.binaryMessenger)
     NextVersionChannel.start(on: flutterViewController.engine.binaryMessenger)
 
+    keepsItsPlace()
+
     super.awakeFromNib()
+  }
+
+  /// Where the window stood as it went into full screen, and while it leaves
+  /// it, where it goes back to.
+  private var stood: NSRect?
+  private var goesBack: NSRect?
+
+  // macOS gives a window that leaves full screen the frame it first showed
+  // at, or the last one dragged by hand. One the app or a window tool gave it
+  // since is lost, here for its file's 800 by 600 and its head (A540; seen on
+  // 26.7, where a plain NSWindow of AppKit's does the same). macOS sets that
+  // frame through here as the window leaves, so the window's own goes in its
+  // place, before anything is drawn at the other.
+  private func keepsItsPlace() {
+    hear(NSWindow.willEnterFullScreenNotification) { window in
+      window.stood = window.frame
+    }
+    hear(NSWindow.willExitFullScreenNotification) { window in
+      window.goesBack = window.stood.flatMap(window.onAScreen)
+    }
+    hear(NSWindow.didExitFullScreenNotification) { window in
+      window.goesBack = nil
+    }
+  }
+
+  private func hear(_ name: Notification.Name, _ does: @escaping (MainFlutterWindow) -> Void) {
+    NotificationCenter.default.addObserver(forName: name, object: self, queue: nil) { [weak self] _ in
+      if let self { does(self) }
+    }
+  }
+
+  /// [frame] where a screen still shows some of it, moved in from under its
+  /// menu bar; none where its screen is gone, which leaves it to macOS.
+  private func onAScreen(_ frame: NSRect) -> NSRect? {
+    guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) else { return nil }
+    return constrainFrameRect(frame, to: screen)
+  }
+
+  override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+    super.setFrame(goesBack ?? frameRect, display: flag)
   }
 
   // The window stays hidden for the app to show, where it opens, once its

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
@@ -65,10 +66,13 @@ final windowFrameProvider = Provider<WindowFrame?>((ref) => null);
 /// The window as window_manager drives it, with the system's title bar
 /// hidden so the app draws its own, but for a Mac's lights, which stay
 /// macOS's ([MacWindow]). It opens where it was left, kept in
-/// [PlaceFile] as it moves, resizes, maximizes and restores, inside its
-/// screen's work area ([placeOf]), and with the rail and the side panel as
-/// wide as they were left, kept in [SideWidthsFile].
-class DesktopFrame with WindowListener implements WindowFrame {
+/// [PlaceFile] as it moves, resizes, maximizes and restores, whatever moved
+/// or resized it, inside its screen's work area ([placeOf]), and with the
+/// rail and the side panel as wide as they were left, kept in
+/// [SideWidthsFile].
+class DesktopFrame
+    with WindowListener, WidgetsBindingObserver
+    implements WindowFrame {
   DesktopFrame._(
     this._places,
     this._place,
@@ -88,8 +92,18 @@ class DesktopFrame with WindowListener implements WindowFrame {
   @override
   bool keeps = true;
 
-  /// Where the window stands, as last kept.
+  /// Where the window was asked to open, then where it stands, as last kept.
   WindowPlace _place;
+
+  /// Where the system last had the window: first as it came to rest once
+  /// shown, and null until then. That isn't quite where it was asked to
+  /// open, as Windows rounds to its screen's own pixels, so only a window
+  /// that has left it since was moved, and is kept anew. Under a window that
+  /// opened maximized, it's where that one was asked to restore to.
+  Rect? _stands;
+
+  /// Whether the window shows: a hidden one is still being put in place.
+  bool _shown = false;
 
   final SideWidthsFile? _widths;
 
@@ -122,7 +136,16 @@ class DesktopFrame with WindowListener implements WindowFrame {
       mac,
     );
     windowManager.addListener(frame);
+    WidgetsBinding.instance.addObserver(frame);
     return frame;
+  }
+
+  /// Stops hearing the window, as a test's ends: the app's own frame lasts
+  /// as long as the app.
+  void dispose() {
+    _resting?.cancel();
+    windowManager.removeListener(this);
+    WidgetsBinding.instance.removeObserver(this);
   }
 
   /// The widths kept in [widths], or the drawn ones while none can be read.
@@ -176,6 +199,8 @@ class DesktopFrame with WindowListener implements WindowFrame {
     if (_place.maximized && !await windowManager.isMaximized()) {
       await windowManager.maximize();
     }
+    _shown = true;
+    _keepAtRest();
     _focused.value = await windowManager.isFocused();
   }
 
@@ -184,6 +209,42 @@ class DesktopFrame with WindowListener implements WindowFrame {
 
   @override
   void onWindowResized() => _keep();
+
+  // Those two tell the end of your drag, on Windows and on a Mac alone. The
+  // window's view tells every size it takes, on every system, whoever gave
+  // it, a window tool, the system's own tiling or a drag (A540); and Linux
+  // tells each step of a move.
+  @override
+  void didChangeMetrics() => _keepAtRest();
+
+  @override
+  void onWindowMove() => _keepAtRest();
+
+  @override
+  void onWindowLeaveFullScreen() => _keepAtRest();
+
+  /// Keeps the place once the window has stood still for [_rest].
+  void _keepAtRest() {
+    if (_places == null || !keeps) return;
+    _resting?.cancel();
+    _resting = Timer(_rest, _keep);
+  }
+
+  Timer? _resting;
+
+  /// How long after its last step a window that moves or changes its size
+  /// is taken to have stopped.
+  static const _rest = Duration(milliseconds: 300);
+
+  // One moved with no word of it, as Windows' keys put it on another screen
+  // at the same size, or quit as it moved, is kept as the app ends.
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    _resting?.cancel();
+    _keep();
+    await _keeping;
+    return AppExitResponse.exit;
+  }
 
   // A maximized window that was minimized and comes back maximizes again,
   // and one that wasn't restores: maximized changes with these two alone.
@@ -232,21 +293,33 @@ class DesktopFrame with WindowListener implements WindowFrame {
   /// window as the last one left it, and the file holds the last.
   Future<void> _keeping = Future.value();
 
-  /// Keeps where the window stands now, unless it is minimized, or the
-  /// demo shows in it ([keeps]): while it is maximized, the bounds it
-  /// restores to, as kept last.
+  /// Keeps where the window stands now, unless it is minimized or in full
+  /// screen, which it comes back from as it stood, or the demo shows in it
+  /// ([keeps]): while it is maximized, the bounds it restores to, as kept
+  /// last. One that still stands where it opened keeps the place it was
+  /// left at, such as on another screen that is away.
   void _keep() {
     final places = _places;
-    if (places == null || !keeps) return;
+    if (places == null || !keeps || !_shown) return;
     _keeping = _keeping.then((_) async {
       try {
-        if (await windowManager.isMinimized()) return;
+        if (await windowManager.isMinimized() ||
+            await windowManager.isFullScreen()) {
+          return;
+        }
         final maximized = await windowManager.isMaximized();
-        _place = WindowPlace(
-          maximized ? _place.bounds : await windowManager.getBounds(),
+        final stood = _stands;
+        final stands = maximized
+            ? stood ?? _place.bounds
+            : await windowManager.getBounds();
+        _stands = stands;
+        final place = WindowPlace(
+          stood == null || stands == stood ? _place.bounds : stands,
           maximized: maximized,
         );
-        await places.write(_place);
+        if (place == _place) return;
+        _place = place;
+        await places.write(place);
       } catch (error, stack) {
         _report(error, stack, "while keeping the window's place");
       }
