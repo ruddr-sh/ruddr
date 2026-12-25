@@ -15,7 +15,8 @@ import 'support/try_team.dart';
 
 /// The machines a member's try waits for and holds are those its files take
 /// (S733): the server deals them as it's asked, and its commit says what each
-/// machine runs, so GitHub's workflow has no deal to make first.
+/// machine runs, so GitHub's workflow has no deal to make first. A large one
+/// goes on part of them, its files dealt again over those free (S742).
 void main() {
   withServerpod(
     'A member\'s try, dealt as it\'s asked',
@@ -219,6 +220,137 @@ void main() {
         },
       );
 
+      group(
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 8 machines and ruddr_flutter/test/shell\'s 78 on 39, '
+        'and whose tries run by Ruddr\'s own try.yml, GitHub running 40 machines at once for it, '
+        'and a try of the server\'s folder on 8 of them,',
+        () {
+          late TryTeam team;
+
+          setUpAll(() async {
+            team = await _team(sessionBuilder, machines: 40);
+            await _asked(team, 'lands', ['ruddr_server/test/chats']);
+          });
+
+          group('when a try of the app\'s folder is asked for,', () {
+            late String printed;
+            late Map<String, List<String>> dealt;
+
+            setUpAll(() async {
+              printed = await _ask(team, 'lands-2', [
+                'ruddr_flutter/test/shell',
+              ]);
+              dealt = _filesOf(
+                (await _dealOf(team, _branchOf(printed))).jobs,
+              );
+            });
+
+            test('then its commit has the 32 free run it (S742).', () {
+              expect(dealt, hasLength(32));
+            });
+
+            test('then each of its files is run once.', () {
+              expect(
+                [for (final each in dealt.values) ...each],
+                unorderedEquals([
+                  for (var n = 10; n < 88; n++) 'test/shell/a${n}_test.dart',
+                ]),
+              );
+            });
+
+            test('then its member is told how many it runs on.', () {
+              expect(
+                printed,
+                contains(
+                  ' · on GitHub · takes 32 machines in place of 39 · ',
+                ),
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 8 machines and ruddr_flutter/test/shell\'s 78 on 39, '
+        'and whose tries run by Ruddr\'s own try.yml, GitHub running 40 machines at once for it, '
+        'and a try of 56 of the app\'s files on 28 of them, and one of all 78 after it,',
+        () {
+          late TryTeam team;
+          late String running;
+          late String folder;
+          late String large;
+
+          setUp(() async {
+            team = await _team(sessionBuilder, machines: 40);
+            running = await _asked(team, 'lands', [
+              for (var n = 10; n < 66; n++)
+                'ruddr_flutter/test/shell/a${n}_test.dart',
+            ]);
+            folder = await team.folder('lands-2');
+            large = _branchOf(
+              await team.world.tries.ask(team.implementer.token, folder, [
+                'ruddr_flutter/test/shell',
+              ]),
+            );
+          });
+
+          test(
+            'when its member asks for the one of 78 again, '
+            'then it\'s told how many machines it goes once are free, a third of its own, and how many are (S742).',
+            () async {
+              final printed = await team.world.tries.ask(
+                team.implementer.token,
+                folder,
+                ['ruddr_flutter/test/shell'],
+              );
+
+              expect(
+                printed,
+                contains(
+                  ' · asked for already · waits for room, next in line · goes once 13 machines are free, 12 now · takes up to 39 machines · ',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when a try of one server file is asked for, '
+            'then it goes past the one of 78, which still waits.',
+            () async {
+              final small = await _asked(team, 'lands-3', [
+                'ruddr_server/test/chats/s10_test.dart',
+              ]);
+
+              expect(
+                [team.pushesOf(small), team.pushesOf(large)],
+                [
+                  ['made'],
+                  isEmpty,
+                ],
+              );
+            },
+          );
+
+          test(
+            'when a minute passes with one of the 28 machines done, '
+            'then the one of 78 goes on the 13 free (S742).',
+            () async {
+              await team.runs(
+                running,
+                run: '81',
+                jobs: {
+                  'app 1': 'pass',
+                  for (var at = 2; at <= 28; at++) 'app $at': 'running',
+                },
+              );
+              await team.aMinutePasses();
+
+              expect((await _dealOf(team, large)).jobs, hasLength(13));
+            },
+          );
+        },
+      );
+
       test(
         'Given a project for which GitHub runs 20 machines at once, whose lands hold 16 of them, '
         'and whose checks run ruddr_flutter/test/shell\'s 78 test files on 39 machines, '
@@ -374,12 +506,14 @@ Future<TryTeam> _team(
 /// server-implementer's try of [paths] from a folder of its own at main,
 /// [folder]; returns its branch.
 Future<String> _asked(TryTeam team, String folder, List<String> paths) async =>
-    _branchOf(
-      await team.world.tries.ask(
-        team.implementer.token,
-        await team.folder(folder),
-        paths,
-      ),
+    _branchOf(await _ask(team, folder, paths));
+
+/// The same try; returns its line.
+Future<String> _ask(TryTeam team, String folder, List<String> paths) async =>
+    team.world.tries.ask(
+      team.implementer.token,
+      await team.folder(folder),
+      paths,
     );
 
 /// The branch of server-implementer's try whose call printed [line].
