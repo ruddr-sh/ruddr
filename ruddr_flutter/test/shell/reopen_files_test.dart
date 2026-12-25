@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
     show filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
+import 'package:ruddr_flutter/src/shell/list_beside.dart' show ListToggle;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
@@ -138,7 +139,7 @@ void main() {
       );
 
       testWidgets(
-        "when Optimizer's Code door shows its Files, on kestrel-optimizer, docs, notes, manual.txt and its line 180 are clicked, Reopen is clicked and the app it starts comes up, "
+        "when Optimizer's Code door shows its Files, on kestrel-optimizer, docs, notes, manual.txt and its line 180 are clicked, Reopen is clicked, the app it starts comes up, and the tree's button is clicked, "
         "then Optimizer's door reads kestrel-optimizer's manual.txt with its line 180 in view and in front of you, docs open in the tree (A278).",
         (tester) async {
           await startIt(tester);
@@ -149,12 +150,15 @@ void main() {
           await clickLineAtFoot(tester, 'Optimizer manual line 180');
 
           await reopenOn(tester, backend);
+          final inView = filesLineText(
+            'Optimizer manual line 180',
+          ).hitTestable().evaluate().length;
+          await tester.tap(find.byType(ListToggle));
+          await letPageSettle(tester);
 
           expect(
             (
-              inView: filesLineText(
-                'Optimizer manual line 180',
-              ).hitTestable().evaluate().length,
+              inView: inView,
               line: containerOf(tester)
                   .read(
                     filesPlaceProvider((

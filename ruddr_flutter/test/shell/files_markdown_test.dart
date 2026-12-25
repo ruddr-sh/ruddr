@@ -143,6 +143,33 @@ final docAnswer = AgentMessage(
   text: 'I said the title is optional.',
 );
 
+/// threads.md's words under a name so long that a docked panel, at its drawn
+/// width, holds it beside ⋯ alone, and at its least cuts it; your note on
+/// its line 3; and its second drawing.
+const longName = 'how-a-thread-starts-and-where-its-answers-land.md';
+final longNamedDoc = CodeFiles.markdown(
+  'docs/features/$longName',
+  CodeFiles.threadsDocText,
+);
+final longNamedNote = ChatThread(
+  id: docNote.id,
+  chat: docNote.chat,
+  number: docNote.number,
+  topic: docNote.topic,
+  openedAt: docNote.openedAt,
+  lastAt: docNote.lastAt,
+  yoursIn: true,
+  lines: (
+    folder: CodeFiles.kestrel,
+    path: longNamedDoc.path,
+    first: 3,
+    last: 3,
+  ),
+);
+final longNamedSecondDrawn = Uri.parse(
+  'http://page.test/f0/v2/${longNamedDoc.path}.html',
+);
+
 /// Where threads.md's paragraph and its list's two items stand in its
 /// page's window, as the page tells it.
 const paragraphBlock = Rect.fromLTWH(28, 96, 704, 23);
@@ -176,8 +203,8 @@ final doorsFilesPlace = filesPlaceProvider((
   chat: CodeWork.brief.id,
 ));
 
-/// Opens threads.md in Brief's Code door's Files, docked, [panel] wide, in
-/// a window [window] wide, on [backend], its pages drawn on [web].
+/// Opens [longNamedDoc] in Brief's Code door's Files, docked, [panel] wide,
+/// in a window [window] wide, on [backend], its pages drawn on [web].
 Future<void> openInDocked(
   WidgetTester tester,
   FakeBackend backend,
@@ -196,7 +223,7 @@ Future<void> openInDocked(
   await showDoorsFiles(tester);
   containerOf(
     tester,
-  ).read(doorsFilesPlace.notifier).openFile(CodeFiles.threadsDoc);
+  ).read(doorsFilesPlace.notifier).openFile(longNamedDoc.path);
   await letPageSettle(tester);
 }
 
@@ -850,7 +877,7 @@ void main() {
   );
 
   group(
-    "Given threads.md, with your note on its line 3, in Brief's Code door's Files, docked in a window of 1440 × 840,",
+    "Given how-a-thread-starts-and-where-its-answers-land.md, with your note on its line 3, in Brief's Code door's Files, docked in a window of 1440 × 840,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -860,8 +887,8 @@ void main() {
         backend = CodeFiles.backend(
           chats: CodeWork.chats,
           worktrees: CodeFiles.worktrees,
-          files: [...CodeFiles.files, threadsDoc],
-          notes: [docNote],
+          files: [...CodeFiles.files, longNamedDoc],
+          notes: [longNamedNote],
           work: CodeWork.rows,
         );
         web = FakePageWeb();
@@ -882,7 +909,7 @@ void main() {
           final head = fileHeadIn(tester);
           bool inside(Rect rect) =>
               rect.left >= head.left && rect.right <= head.right;
-          final name = inHead('threads.md');
+          final name = inHead(longName);
           expect(
             (
               name: inside(tester.getRect(name)),
@@ -943,7 +970,7 @@ void main() {
           );
 
           final head = fileHeadIn(tester);
-          final name = inHead('threads.md');
+          final name = inHead(longName);
           final more = tester.getRect(headMore);
           expect(
             (
@@ -1048,7 +1075,7 @@ void main() {
               find.bySemanticsLabel(changesWaitInMore).evaluate().length,
             ],
             [
-              [secondDrawn],
+              [longNamedSecondDrawn],
               0,
             ],
           );
