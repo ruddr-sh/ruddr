@@ -53,7 +53,7 @@ class NewProject {
     this.typing = false,
     this.typed = '',
     this.completions = const [],
-    this.highlighted = 0,
+    this.moved,
     this.name,
     this.hovered,
     this.creating = false,
@@ -94,11 +94,11 @@ class NewProject {
 
   /// Whether the field is a path you type (Another folder…), and what you
   /// typed in it, the folders under it that complete it, and the one of
-  /// them ↑ and ↓ move to, the first as they come.
+  /// them ↑ or ↓ moved to since you last typed; null while none did.
   final bool typing;
   final String typed;
   final List<String> completions;
-  final int highlighted;
+  final int? moved;
 
   /// The name you gave it; null while it takes its folder's.
   final String? name;
@@ -120,13 +120,27 @@ class NewProject {
   /// or typing another folder takes it back.
   final bool noFolder;
 
+  /// The folder highlighted, which Enter takes: the one ↑ or ↓ moved to,
+  /// else the first that completes the name typed. None is while the path
+  /// typed is a folder already, as `~/quay/`, until you move to one in it:
+  /// Enter takes that folder (L615).
+  int? get highlighted =>
+      moved ?? (completions.isEmpty || _isFolder(typed) ? null : 0);
+
+  /// The folder Tab writes: the one highlighted, else the first; null with
+  /// none.
+  int? get tabbed => completions.isEmpty ? null : highlighted ?? 0;
+
+  /// Whether [typed] is a folder whole, those in it completing it: it ends
+  /// with its `/`, or is `~`, your home.
+  static bool _isFolder(String typed) => typed == '~' || typed.endsWith('/');
+
   /// The folder Create the project takes: the one chosen, or while you
   /// type, the folder highlighted, else the path as typed.
-  String? get chosen => switch ((typing, folder)) {
-    (true, _) => _trimmed(
-      completions.isEmpty ? typed : completions[highlighted],
-    ),
-    (false, final folder?) => folder.folder,
+  String? get chosen => switch ((typing, folder, highlighted)) {
+    (true, _, final at?) => _trimmed(completions[at]),
+    (true, _, null) => _trimmed(typed),
+    (false, final folder?, _) => folder.folder,
     _ => null,
   };
 
@@ -163,7 +177,7 @@ class NewProject {
     bool? typing,
     String? typed,
     List<String>? completions,
-    int? highlighted,
+    Object? moved = _same,
     Object? name = _same,
     Color? colour,
     Object? hovered = _same,
@@ -181,7 +195,7 @@ class NewProject {
     typing: typing ?? this.typing,
     typed: typed ?? this.typed,
     completions: completions ?? this.completions,
-    highlighted: highlighted ?? this.highlighted,
+    moved: identical(moved, _same) ? this.moved : moved as int?,
     name: identical(name, _same) ? this.name : name as String?,
     colour: colour ?? this.colour,
     hovered: identical(hovered, _same) ? this.hovered : hovered as Color?,
@@ -286,15 +300,16 @@ class NewProjectNotifier extends Notifier<NewProject?> {
     typing: true,
     typed: '',
     completions: const [],
-    highlighted: 0,
+    moved: null,
     refusal: null,
     noFolder: false,
   );
 
   /// Takes [typed] as the path, and asks for the folders that complete it.
   /// Until they come, those listed for the path before that still complete
-  /// this one stay, the one highlighted kept if it does; the others go,
-  /// and every answer asked for before lands nowhere.
+  /// this one stay; the others go, and every answer asked for before lands
+  /// nowhere. The highlight goes back to the first, so that a name typed
+  /// whole, which comes first, is the one Enter takes.
   void type(String typed) {
     final now = state;
     if (now == null) return;
@@ -305,13 +320,10 @@ class NewProjectNotifier extends Notifier<NewProject?> {
         for (final path in now.completions)
           if (path.startsWith(typed)) path,
     ];
-    final highlighted = now.completions.isEmpty
-        ? -1
-        : still.indexOf(now.completions[now.highlighted]);
     state = now.copyWith(
       typed: typed,
       completions: still,
-      highlighted: math.max(0, highlighted),
+      moved: null,
       refusal: null,
       noFolder: false,
     );
@@ -334,35 +346,39 @@ class NewProjectNotifier extends Notifier<NewProject?> {
     }
     final now = state;
     if (!ref.mounted || !read.lands || now == null || !now.typing) return;
-    // The folder highlighted stays so, if it is still there.
-    final highlighted = now.completions.isEmpty
-        ? -1
-        : completions.indexOf(now.completions[now.highlighted]);
+    // The folder you moved to stays highlighted, if it is still there.
+    final moved = switch (now.moved) {
+      final at? => completions.indexOf(now.completions[at]),
+      null => -1,
+    };
     state = now.copyWith(
       completions: completions,
-      highlighted: math.max(0, highlighted),
+      moved: moved < 0 ? null : moved,
     );
   }
 
-  /// Moves the highlight [by] folders, ↑ and ↓, round from either end.
+  /// Moves the highlight [by] a folder, ↑ and ↓, round from either end:
+  /// with none highlighted, ↓ to the first and ↑ to the last.
   void move(int by) {
     final now = state;
     if (now == null || now.completions.isEmpty) return;
     final count = now.completions.length;
-    state = now.copyWith(highlighted: (now.highlighted + by) % count);
+    final from = now.highlighted ?? (by > 0 ? -1 : count);
+    state = now.copyWith(moved: (from + by) % count);
   }
 
-  /// Tab: the folder highlighted, with a `/` after it so that its own
-  /// folders complete next; null with none.
+  /// Tab: the folder it completes with ([NewProject.tabbed]), a `/` after
+  /// it so that its own folders complete next; null with none.
   String? completed() {
     final now = state;
-    if (now == null || now.completions.isEmpty) return null;
-    final path = '${now.completions[now.highlighted]}/';
+    final tabbed = now?.tabbed;
+    if (now == null || tabbed == null) return null;
+    final path = '${now.completions[tabbed]}/';
     type(path);
     return path;
   }
 
-  /// Enter: chooses the folder highlighted, or the path as typed when none
+  /// Enter: chooses the folder highlighted, or the path as typed while none
   /// is.
   void enter() {
     if (state?.chosen case final path?) _choosePath(path);
@@ -976,11 +992,12 @@ class _FolderMenu extends ConsumerWidget {
   }
 }
 
-/// Another folder… (`.fpath`): a path you type, in the mono type in the
-/// accent's line, `~` your home, the folders under it completing it in a
-/// list under it as you type. ↑ and ↓ move through them, Tab writes the
-/// one highlighted, Enter chooses it, or the path as typed when none is,
-/// and Escape goes back to the folder chosen before.
+/// Another folder… (`.fpath`): a path you type, in the mono type, `~` your
+/// home, the folders under it completing it in a list under it as you
+/// type. It has the keys as it opens, and the accent's ring while it has
+/// them. ↑ and ↓ move through the folders, Tab writes the one highlighted,
+/// or the first while none is, Enter chooses it, or the path as typed when
+/// none is, and Escape goes back to the folder chosen before.
 class _PathField extends HookConsumerWidget {
   const _PathField({required this.shown});
 
@@ -992,7 +1009,16 @@ class _PathField extends HookConsumerWidget {
     final tall = TextSize.box(context, 40, height: 1.2);
     final notifier = ref.read(newProjectProvider.notifier);
     final field = useTextEditingController(text: shown.typed);
-    final focus = useFocusNode();
+    final focus = useFocusNode(debugLabel: 'Folder path');
+    // It takes the keys as it opens, from what has them under the sheet too,
+    // as the composer: autofocus would leave them there.
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) focus.requestFocus();
+      });
+      return null;
+    }, const []);
+    final focused = useListenableSelector(focus, () => focus.hasFocus);
     void complete() {
       final path = notifier.completed();
       if (path == null) return;
@@ -1020,12 +1046,19 @@ class _PathField extends HookConsumerWidget {
             if (shown.folder != null)
               const SingleActivator(LogicalKeyboardKey.escape): notifier.back,
           },
-          child: Container(
-            height: tall,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.control(tall)),
-              border: Border.all(color: palette.accent, width: 1.5),
+          child: StateFade(
+            on: focused,
+            builder: (context, t, child) => Container(
+              height: tall,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.control(tall)),
+                border: Border.all(
+                  color: Color.lerp(palette.line2, palette.accent, t)!,
+                  width: 1 + .5 * t,
+                ),
+              ),
+              child: child,
             ),
             child: Row(
               children: [
@@ -1039,7 +1072,6 @@ class _PathField extends HookConsumerWidget {
                       focusNode: focus,
                       selectionWidthStyle: BoxWidthStyle.tight,
                       contextMenuBuilder: fieldMenu,
-                      autofocus: true,
                       maxLines: 1,
                       onChanged: notifier.type,
                       onSubmitted: (_) => notifier.enter(),
@@ -1087,6 +1119,7 @@ class _PathField extends HookConsumerWidget {
                   _Completion(
                     path: path,
                     highlighted: index == shown.highlighted,
+                    tabbed: index == shown.tabbed,
                     onTap: () => notifier.chooseCompletion(path),
                   ),
               ],
@@ -1098,17 +1131,20 @@ class _PathField extends HookConsumerWidget {
 }
 
 /// A folder that completes the path (`.fcomp .fo`), in the mono type; the
-/// one highlighted on the raised hover, Tab at its end, and kept in sight
-/// as ↑ and ↓ move to it, as @'s list keeps its row.
+/// one highlighted on the raised hover, and kept in sight as ↑ and ↓ move
+/// to it, as @'s list keeps its row; the one Tab writes with Tab at its
+/// end.
 class _Completion extends StatelessWidget {
   const _Completion({
     required this.path,
     required this.highlighted,
+    required this.tabbed,
     required this.onTap,
   });
 
   final String path;
   final bool highlighted;
+  final bool tabbed;
   final VoidCallback onTap;
 
   /// Its list's line, and the room inside it around its rows.
@@ -1159,7 +1195,7 @@ class _Completion extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (highlighted)
+                  if (tabbed)
                     Text(
                       'Tab',
                       style: TextStyle(
