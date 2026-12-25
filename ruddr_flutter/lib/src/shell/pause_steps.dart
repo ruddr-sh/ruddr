@@ -19,6 +19,8 @@ import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
+import '../widgets/glyph.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/share_bar.dart';
@@ -34,22 +36,29 @@ import 'team.dart';
 import 'time.dart';
 
 // Pause all's sheet on a server that stops each agent at its step (A489;
-// shell.md, *A handbrake, not a button*; design page 119): how many have
-// stopped, every agent as a face, a row for each still at work, and whether
-// they resume after a restart; then all paused; then the same faces coming
-// back.
+// shell.md, *A handbrake, not a button*; design page 119): what a click on
+// Pause all asks first (A494); then how many have stopped, every agent as a
+// face, a row for each still at work, and whether they resume after a
+// restart; then all paused; then the same faces coming back.
 
-/// What the sheet draws of Pause all: [all] as it stands, and what the
-/// server [told] beside its rows.
-typedef _Shown = ({PauseAll all, PauseAllTold told});
+/// What the sheet draws of Pause all: [all] as it stands, or as it would,
+/// while it's [asking], and what the server [told] beside its rows.
+typedef _Shown = ({PauseAll all, PauseAllTold told, bool asking});
 
-/// Pause all's steps on its sheet, one part from the pull to the last agent
-/// back (design page 119):
+/// Pause all's steps on its sheet, one part from what it asks, or the pull,
+/// to the last agent back (design page 119):
 ///
+/// - **Pause all** (`#desk-ask`), while it's [asking]: whom it takes, how
+///   many of them work, and every agent as a face; then the two switches,
+///   the one that compacts first off at each opening, on a server that can;
+///   Cancel, which only closes it, and Pause all, which pulls it
+///   ([onPull]; handbrake/p2 C).
 /// - **Pausing all** (`#desk-a`): how many have stopped, over a bar, and by
 ///   when the last does; every agent as a face, its chat's team beside it,
 ///   which goes dark as it stops; a row for each still at work, which folds
-///   away as it stops; and the switch. Cancel brings back what stopped.
+///   away as it stops; and the switch. Cancel brings back what stopped. One
+///   that compacts first (`#desk-compact`) says no time, and has Pause now,
+///   which cuts what's still under way.
 /// - **All paused** (`#desk-go`): it stays, the faces dark, with Close, and
 ///   Resume all by a hold.
 /// - **Coming back** (`#desk-back`): the same faces in the same places, each
@@ -62,18 +71,26 @@ class PauseSteps extends HookConsumerWidget {
   const PauseSteps({
     super.key,
     required this.told,
+    required this.asking,
     required this.going,
     required this.onClose,
+    required this.onPull,
     this.scroll,
   });
 
   /// What the server tells beside the rows.
   final PauseAllTold told;
 
+  /// Whether it asks before it pauses anything, as a click opened it.
+  final bool asking;
+
   /// Whether its sheet goes away, nothing of it left to show.
   final bool going;
 
   final VoidCallback onClose;
+
+  /// Pulls Pause all, as you answer what it asks.
+  final Future<void> Function({required bool compactFirst}) onPull;
 
   /// The scroll of the phone's sheet it is in, which its faces take.
   final ScrollController? scroll;
@@ -92,6 +109,10 @@ class PauseSteps extends HookConsumerWidget {
     // Whether Cancel sends it away, drawn as it stood.
     final left = useRef(false);
     final last = useRef<_Shown?>(null);
+    // The switch to compact first, off at each opening, and whether you
+    // pulled it so, until the server tells it.
+    final compacts = useState(false);
+    final pulledSo = useRef(false);
     if (!left.value) {
       last.value = switch ((stands.step, last.value)) {
         // The last ones are back, as it goes away.
@@ -111,8 +132,10 @@ class PauseSteps extends HookConsumerWidget {
             },
           ),
           told: shown.told,
+          asking: shown.asking,
         ),
-        // As pulled, before the rows say whom it holds: whom it takes.
+        // As it asks, and as pulled, before the rows say whom it holds: whom
+        // it takes.
         (PauseAllStep.none, _) => (
           all: PauseAll(
             step: PauseAllStep.pausing,
@@ -120,12 +143,22 @@ class PauseSteps extends HookConsumerWidget {
             counted: chats.where(pausable).toList(),
           ),
           told: told,
+          asking: asking,
         ),
-        _ => (all: stands, told: told),
+        _ => (all: stands, told: told, asking: false),
       };
     }
-    final (:all, told: said) = last.value!;
+    final (:all, told: said, asking: asks) = last.value!;
     final step = all.step;
+    if (said.compactFirst ?? false) pulledSo.value = false;
+    final compacting =
+        !asks &&
+        step == PauseAllStep.pausing &&
+        ((said.compactFirst ?? false) ||
+            pulledSo.value && said.stopsBy == null);
+    final hurried = ref.watch(
+      pauseAllAsksProvider.select((asked) => asked.hurried),
+    );
     final back = step == PauseAllStep.resuming;
     final groups = [
       for (final (_, chats) in chatsByProject(all.counted, projects)) ...chats,
@@ -153,11 +186,19 @@ class PauseSteps extends HookConsumerWidget {
     final machine = ref.watch(machineCalledProvider);
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     final title = switch (step) {
+      _ when asks => 'Pause all',
       PauseAllStep.paused => 'All paused',
       PauseAllStep.resuming => 'Coming back',
       _ => 'Pausing all',
     };
     final line = switch (step) {
+      _ when asks => switch (working.length) {
+        0 => 'None is at work now.',
+        1 => '1 is at work. It finishes its current step, within a minute.',
+        final count =>
+          '$count are at work. Each finishes its current step, within a '
+              'minute.',
+      },
       PauseAllStep.paused => 'Every session is kept, and nothing is running.',
       PauseAllStep.resuming => [
         if (all.restartedAt case final at?)
@@ -165,6 +206,12 @@ class PauseSteps extends HookConsumerWidget {
         'Each resumes where it stopped.',
       ].join(' '),
       _ => switch (said.stopsBy) {
+        // Pause now cut what it compacted.
+        final by? when compacting =>
+          'Each stops by ${hourLabel(by)} at the latest.',
+        null when compacting =>
+          'Each finishes its current step. Those over '
+              '${AgentContext.rule ~/ 1000}k compact, then stop.',
         final by? =>
           'Each finishes its current step, by ${hourLabel(by)} at the latest.',
         null => 'Each finishes its current step.',
@@ -194,22 +241,68 @@ class PauseSteps extends HookConsumerWidget {
         ),
       ),
     );
-    final count = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '${all.done.length}',
-            style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
-          ),
-          TextSpan(
-            text:
-                ' of ${all.counted.length} '
-                '${back ? 'back' : 'stopped'}',
-          ),
-        ],
+    final count = CrossFade(
+      alignment: Alignment.centerRight,
+      child: Text.rich(
+        key: ValueKey(asks),
+        asks
+            ? TextSpan(
+                text: agentsInChats(
+                  all.counted.length,
+                  listedChats(all.counted).length,
+                ),
+              )
+            : TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${all.done.length}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                  TextSpan(
+                    text:
+                        ' of ${all.counted.length} '
+                        '${back ? 'back' : 'stopped'}',
+                  ),
+                ],
+              ),
+        style: muted.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
-      style: muted.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
     );
+    // Where the phone's larger text leaves the sheet too little room, its
+    // switches scroll with its faces, and its buttons stay at its foot
+    // (A496).
+    final larger = TextSize.larger(context);
+    final switches = [
+      Fold(
+        fades: true,
+        child: back || resumes == null
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ruled(over: 14 - Avatar.reach, under: 13),
+                  const ResumesAfterRestart(),
+                ],
+              ),
+      ),
+      Fold(
+        fades: true,
+        child: !asks || said.compactFirst == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: CompactsFirst(
+                  on: compacts.value,
+                  onChanged: (on) => compacts.value = on,
+                ),
+              ),
+      ),
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,7 +314,7 @@ class PauseSteps extends HookConsumerWidget {
             children: [
               // The count under its title where the phone's larger text
               // leaves both no room on one line (A496).
-              if (TextSize.larger(context))
+              if (larger)
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.end,
@@ -238,20 +331,36 @@ class PauseSteps extends HookConsumerWidget {
                     count,
                   ],
                 ),
-              const SizedBox(height: 10),
-              // Your pull fills it, or your Resume all.
-              ShareBar(
-                share: all.counted.isEmpty
+              Fold(
+                fades: true,
+                child: asks
                     ? null
-                    : all.done.length / all.counted.length,
-                cause: ShareCause.yours,
-                fill: palette.ink2,
-                height: 4,
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 10),
+                          // Your pull fills it, or your Resume all.
+                          ShareBar(
+                            share: all.counted.isEmpty
+                                ? null
+                                : all.done.length / all.counted.length,
+                            cause: ShareCause.yours,
+                            fill: palette.ink2,
+                            height: 4,
+                          ),
+                          SizedBox(height: phone ? 11 : 4),
+                        ],
+                      ),
               ),
-              SizedBox(height: phone ? 14 : 10),
-              CrossFade(
-                alignment: Alignment.centerLeft,
-                child: Text(line, key: ValueKey(line), style: muted),
+              SizedBox(height: phone ? 3 : 6),
+              // On the phone one stage's words take two lines, the next's
+              // one.
+              GlideSize(
+                alignment: Alignment.topLeft,
+                child: CrossFade(
+                  alignment: Alignment.topLeft,
+                  child: Text(line, key: ValueKey(line), style: muted),
+                ),
               ),
             ],
           ),
@@ -301,7 +410,7 @@ class PauseSteps extends HookConsumerWidget {
                   ),
                   Fold(
                     fades: true,
-                    child: working.isEmpty
+                    child: asks || working.isEmpty
                         ? null
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -324,6 +433,14 @@ class PauseSteps extends HookConsumerWidget {
                             ],
                           ),
                   ),
+                  if (larger)
+                    Padding(
+                      padding: inset,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: switches,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -334,18 +451,7 @@ class PauseSteps extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Fold(
-                fades: true,
-                child: back || resumes == null
-                    ? null
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ruled(over: 14 - Avatar.reach, under: 13),
-                          const ResumesAfterRestart(),
-                        ],
-                      ),
-              ),
+              if (!larger) ...switches,
               const SizedBox(height: 16),
               FootButtons(
                 apart: true,
@@ -361,7 +467,8 @@ class PauseSteps extends HookConsumerWidget {
                             onPressed: () {
                               left.value = true;
                               onClose();
-                              resume();
+                              // Nothing stopped yet as it asks.
+                              if (!asks) resume();
                             },
                           )
                         : Button(
@@ -374,7 +481,36 @@ class PauseSteps extends HookConsumerWidget {
                   ),
                   CrossFade(
                     alignment: Alignment.centerRight,
-                    child: step == PauseAllStep.paused
+                    child: asks
+                        ? Button(
+                            key: const ValueKey('Pause all'),
+                            label: 'Pause all',
+                            glyph: Glyphs.pause,
+                            look: ButtonLook.ink,
+                            tall: phone,
+                            onPressed: () {
+                              pulledSo.value = compacts.value;
+                              unawaited(onPull(compactFirst: compacts.value));
+                            },
+                          )
+                        : compacting
+                        ? Button(
+                            key: const ValueKey('Pause now'),
+                            label: 'Pause now',
+                            glyph: Glyphs.pause,
+                            look: ButtonLook.danger,
+                            tall: phone,
+                            // Off until the pause stands, and once pressed,
+                            // here or on another device, which gives it a
+                            // time to stop by.
+                            onPressed:
+                                hurried ||
+                                    said.stopsBy != null ||
+                                    stands.step != PauseAllStep.pausing
+                                ? null
+                                : ref.read(pauseAllAsksProvider.notifier).now,
+                          )
+                        : step == PauseAllStep.paused
                         ? HoldButton(
                             label: 'Resume all',
                             hint: 'Hold to resume',
@@ -590,7 +726,48 @@ class ResumesAfterRestart extends ConsumerWidget {
   static const note = 'When off, they wait for Resume all.';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => _SheetSwitch(
+    on: ref.watch(resumesAfterRestartProvider) ?? true,
+    label: label,
+    note: note,
+    onChanged: ref.read(resumesAfterRestartProvider.notifier).turn,
+  );
+}
+
+/// Whether the agents whose contexts are large compact before they stop, so
+/// that a long pause costs no second reading of them (handbrake/p2 C): for
+/// the pause it asks about alone.
+class CompactsFirst extends StatelessWidget {
+  const CompactsFirst({super.key, required this.on, required this.onChanged});
+
+  final bool on;
+  final ValueChanged<bool> onChanged;
+
+  static const label = 'Compact large contexts first';
+  static const note = 'For a pause of over an hour. Adds up to 2 minutes.';
+
+  @override
+  Widget build(BuildContext context) =>
+      _SheetSwitch(on: on, label: label, note: note, onChanged: onChanged);
+}
+
+/// A switch on Pause all's sheet, its words first (design page 119's
+/// `.sw-r`).
+class _SheetSwitch extends StatelessWidget {
+  const _SheetSwitch({
+    required this.on,
+    required this.label,
+    required this.note,
+    required this.onChanged,
+  });
+
+  final bool on;
+  final String label;
+  final String note;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
     final phone = Popover.inSheet(context);
     return DefaultTextStyle.merge(
       style: TextStyle(
@@ -599,12 +776,13 @@ class ResumesAfterRestart extends ConsumerWidget {
         color: Palette.of(context).ink,
       ),
       child: ToggleSwitch(
-        on: ref.watch(resumesAfterRestartProvider) ?? true,
+        on: on,
         label: label,
         note: note,
         noteSize: phone ? FontSizes.s : FontSizes.xs,
+        noteFits: true,
         wordsFirst: true,
-        onChanged: ref.read(resumesAfterRestartProvider.notifier).turn,
+        onChanged: onChanged,
       ),
     );
   }

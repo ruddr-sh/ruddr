@@ -515,8 +515,11 @@ abstract interface class Backend {
   /// [now], each running turn is interrupted, and a Pause all that waits
   /// joins in. Answered once the pauses are under way. While any agent is
   /// blocked, on an Allow? or its own dialog, nothing pauses, and it is
-  /// [Refused] with the server's words naming each.
-  Future<void> pauseAll({bool now = false});
+  /// [Refused] with the server's words naming each. With [compactFirst], each
+  /// agent whose context is large compacts once its step is done, before it
+  /// stops (S708), on a server that says it can
+  /// ([PauseAllTold.compactFirst]).
+  Future<void> pauseAll({bool now = false, bool compactFirst = false});
 
   /// Resume all, and Pause all's Cancel (S95): ends the Pause all, calling
   /// off each pause short of its mark, and resumes every agent it stopped,

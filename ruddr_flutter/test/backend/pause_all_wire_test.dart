@@ -49,21 +49,36 @@ void main() {
       await api.list(snapshotOf([searchRow()]));
     });
 
-    test('when you pull Pause all, '
-        'then the server is asked to pause all at each turn\'s end.', () async {
-      await backend.pauseAll();
+    test(
+      'when you pull Pause all, '
+      'then the server is asked to pause all, none compacting first.',
+      () async {
+        await backend.pauseAll();
 
-      expect(api.calls, [
-        ['pauseAll', false],
-      ]);
-    });
+        expect(api.calls, [
+          ['pauseAll', false, false],
+        ]);
+      },
+    );
+
+    test(
+      'when you pull Pause all to compact large contexts first, '
+      'then the server is asked to compact them first (handbrake/p2 C).',
+      () async {
+        await backend.pauseAll(compactFirst: true);
+
+        expect(api.calls, [
+          ['pauseAll', false, true],
+        ]);
+      },
+    );
 
     test('when you press Pause now, '
         'then the server is asked to pause all now.', () async {
       await backend.pauseAll(now: true);
 
       expect(api.calls, [
-        ['pauseAll', true],
+        ['pauseAll', true, false],
       ]);
     });
 

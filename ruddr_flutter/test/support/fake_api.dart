@@ -753,8 +753,8 @@ class FakeApi implements ServerApi {
   var resumedAll = <int>[];
 
   @override
-  Future<void> pauseAll({required bool now}) async {
-    calls.add(['pauseAll', now]);
+  Future<void> pauseAll({required bool now, required bool compactFirst}) async {
+    calls.add(['pauseAll', now, compactFirst]);
     if (pauseAllBlocked case final words?) {
       throw wire.AgentException(
         kind: wire.AgentErrorKind.blocked,
