@@ -24,7 +24,7 @@ import '../shell/page_one_margin_test.dart' show marginBackend;
 import '../shell/page_settled_questions_test.dart' show p9Settled;
 import 'decision_passing_test.dart' show openFromNotification;
 import 'page_notes_test.dart' show inSheet;
-import 'page_settled_questions_test.dart' show openList, p9Row, resolvedOf;
+import 'page_settled_questions_test.dart' show openList, p9Row, resolvedInSheet;
 
 // A decision keeps its pages on the phone once its agent closes it, as the
 // one view of it does everywhere (A434; the owner, 2026-12-22, of a check
@@ -1386,7 +1386,7 @@ void main() {
           ),
         );
       await openList(tester, backend);
-      await tester.tap(resolvedOf(1));
+      await tester.tap(resolvedInSheet);
       await letPageSettle(tester);
 
       await tester.tap(p9Row);

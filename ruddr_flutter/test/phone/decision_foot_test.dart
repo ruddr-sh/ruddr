@@ -22,7 +22,7 @@ import '../support/phone_decision_fixtures.dart';
 import '../support/semantics.dart';
 import 'page_answers_test.dart' show openP9InItsSheet, startOnPhone;
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
-import 'page_settled_questions_test.dart' show openList, p9Row, resolvedOf;
+import 'page_settled_questions_test.dart' show openList, p9Row, resolvedInSheet;
 
 // A decision has one foot on the phone (A418; design page 108, small-r3's
 // foot): in a page's sheet as on its own screen, the box takes the whole
@@ -376,7 +376,7 @@ void main() {
           each.id == PagesPage.p9.id ? p9Settled : each,
       ];
       await openList(tester, backend);
-      await tester.tap(resolvedOf(1));
+      await tester.tap(resolvedInSheet);
       await letPageSettle(tester);
 
       await tester.tap(p9Row);

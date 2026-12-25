@@ -20,12 +20,12 @@ import 'sheet_pulls_up_test.dart'
 // it's fully up, and a pull that goes on past there scrolls the list in the
 // same move (phone.md, *A sheet pulls up*).
 
-/// n21, the page's sixth note.
-final n21 = PagesPage.eightMore[1];
+/// n20, the page's fifth note, the last whole in sight as the sheet rests.
+final n20 = PagesPage.eightMore.first;
 
-/// n21's row, in the middle of the sheet's list.
-Finder get n21Row =>
-    find.descendant(of: theSheet, matching: find.text(n21.words!));
+/// n20's row, in the middle of the sheet's list.
+Finder get n20Row =>
+    find.descendant(of: theSheet, matching: find.text(n20.words!));
 
 /// Pulls what [finder] finds as a finger does, in moves a frame apart: 20
 /// px first, past the touch slop, which scrolls nothing, then [by], down
@@ -73,12 +73,12 @@ void main() {
       );
 
       testWidgets(
-        "when n21's row, in the middle of its list, is pulled up to the page's top, "
+        "when n20's row, in the middle of its list, is pulled up to the page's top, "
         'then the sheet stands under the app bar, its list unscrolled.',
         (tester) async {
           await show(tester);
 
-          final gesture = await pullInMoves(tester, n21Row, toTheTop(tester));
+          final gesture = await pullInMoves(tester, n20Row, toTheTop(tester));
           final top = sheetTopOf(tester);
           final scrolled = listOf(tester).pixels;
           await gesture.up();
@@ -94,29 +94,29 @@ void main() {
         },
       );
 
-      testWidgets("when n21's row is pulled a third of the way up and let go, "
+      testWidgets("when n20's row is pulled a third of the way up and let go, "
           'then the sheet rests again where it was.', (tester) async {
         await show(tester);
         final rested = sheetTopOf(tester);
 
-        final gesture = await pullInMoves(tester, n21Row, toTheTop(tester) / 3);
+        final gesture = await pullInMoves(tester, n20Row, toTheTop(tester) / 3);
         await gesture.up();
         await settle(tester);
 
         expect(sheetTopOf(tester), moreOrLessEquals(rested));
       });
 
-      testWidgets("when n21's row is tapped, "
-          "then n21's thread shows whole in the sheet.", (tester) async {
+      testWidgets("when n20's row is tapped, "
+          "then n20's thread shows whole in the sheet.", (tester) async {
         await show(tester);
 
-        await tester.tap(n21Row);
+        await tester.tap(n20Row);
         await letPageSettle(tester);
 
         expect(
           find.descendant(
-            of: threadOn(n21.text!),
-            matching: find.text(n21.words!),
+            of: threadOn(n20.text!),
+            matching: find.text(n20.words!),
           ),
           findsOneWidget,
         );
@@ -126,7 +126,7 @@ void main() {
 
   testWidgets(
     'Given the decisions page full screen on the phone with your six notes, its threads pulled up in the sheet by its grab, '
-    "when n21's row is pulled down two thirds of the way to where the sheet rests and let go, "
+    "when n20's row is pulled down two thirds of the way to where the sheet rests and let go, "
     'then the sheet rests again where it was.',
     (tester) async {
       await openFromCard(
@@ -144,7 +144,7 @@ void main() {
 
       final gesture = await pullInMoves(
         tester,
-        n21Row,
+        n20Row,
         (rested - sheetTopOf(tester)) * 2 / 3,
       );
       await gesture.up();
@@ -156,7 +156,7 @@ void main() {
 
   testWidgets(
     'Given the decisions page full screen on the phone with forty notes, its threads at rest in the sheet, longer than it pulled up too, '
-    "when n21's row is pulled up to the page's top and 80 px on, "
+    "when n20's row is pulled up to the page's top and 80 px on, "
     'then the sheet stands under the app bar and its list has scrolled by those 80 px.',
     (tester) async {
       await openFromCard(
@@ -169,7 +169,7 @@ void main() {
         ),
       );
 
-      final gesture = await pullInMoves(tester, n21Row, toTheTop(tester) - 80);
+      final gesture = await pullInMoves(tester, n20Row, toTheTop(tester) - 80);
       final top = sheetTopOf(tester);
       final scrolled = listOf(tester).pixels;
       await gesture.up();

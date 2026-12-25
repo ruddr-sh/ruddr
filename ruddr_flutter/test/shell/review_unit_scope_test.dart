@@ -63,8 +63,8 @@ List<(String, bool)> unitRowsOf(WidgetTester tester) => [
   for (final row in tester.widgetList<ListButton>(
     inReviewList(find.byType(ListButton)),
   ))
-    if (RegExp(r'^[A-Z]\d+ ').hasMatch(row.label))
-      (row.label, row.selected ?? false),
+    if (row.label case final label? when RegExp(r'^[A-Z]\d+ ').hasMatch(label))
+      (label, row.selected ?? false),
 ];
 
 /// The list's texts down to its keys: the chip's, while it stands, the

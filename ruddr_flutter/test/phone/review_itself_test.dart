@@ -11,29 +11,28 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
-import 'review_phone_test.dart' show phoneThreads, sheetSendNotes;
+import 'review_phone_test.dart' show phoneThreads, listSendNotes;
 import '../support/keys.dart' show findTip;
 
 // Note on the phone (review.md, round 4's *Note*; A159): its review's app
 // bar has Note, its icon with its tip, which opens a note on the review
-// itself at the top of the sheet's threads; and the sheet lists a
-// review's threads in their groups, Waiting on you, then Answered, as its
-// list's Threads does.
+// itself first in its list's Threads, the one list of them (A500), as on
+// the desktop.
 
 /// Note, in the review's app bar.
 Finder get phoneNote => inReview(findTip('Note'));
 
-/// The new note's box in the review's sheet.
-Finder get boxInSheet =>
-    inReviewSheet(find.bySemanticsLabel(RegExp('^A new note')));
+/// The new note's box in the review's list.
+Finder get boxInList =>
+    inReviewList(find.bySemanticsLabel(RegExp('^A new note')));
 
-/// The review's sheet's own scroll: its list's, the first, around the
-/// fields' own in its rows and its box.
-ScrollPosition sheetScroll(WidgetTester tester) => tester
+/// The review's list's own scroll, the first, around the fields' own in its
+/// box.
+ScrollPosition listScroll(WidgetTester tester) => tester
     .state<ScrollableState>(
       find
           .descendant(
-            of: inReviewSheet(find.byType(CustomScrollView)),
+            of: inReviewList(find.byType(CustomScrollView)),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -54,79 +53,81 @@ List<PageEntry> notesOnTheReview(int count) => [
     ),
 ];
 
-/// Taps Threads in the review's app bar and scrolls its sheet to its
-/// foot, and waits out what that moves.
+/// Taps Threads in the review's app bar and scrolls its list to its foot,
+/// and waits out what that moves.
 Future<void> scrollThreadsToFoot(WidgetTester tester) async {
   await tester.tap(phoneThreads);
   await letPageSettle(tester);
-  final scroll = sheetScroll(tester);
+  final scroll = listScroll(tester);
   scroll.jumpTo(scroll.maxScrollExtent);
   await letPageSettle(tester);
 }
 
-/// Every text of the review's sheet, in its order.
-List<String> sheetTexts(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(inReviewSheet(find.byType(Text))))
-    text.data ?? text.textSpan!.toPlainText(),
-];
+/// Every text of the review's list's threads, in its order, from their
+/// first heading: a file's mark left out.
+List<String> threadTexts(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(inReviewList(find.byType(Text))))
+    text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
+].skipWhile((text) => text != 'WAITING ON YOU').toList();
+
+/// A frame, as a screen draws sixty a second.
+const _frame = Duration(milliseconds: 16);
 
 void main() {
   readsSemantics();
 
   testWidgets(
-    'Given Design pages open on the phone, twenty notes on the review itself, its sheet on Threads scrolled to their foot, '
-    'when Note is tapped and what it moves settles, '
-    "then the new note's box shows at the sheet's top, taking what you type, within the motion limit.",
+    'Given Design pages open on the phone, twenty notes on the review itself, its list on Threads scrolled to their foot, '
+    'when Note is tapped and the motion limit passes, '
+    "then the new note's box shows at the list's top, taking what you type.",
     (tester) async {
       await openReviewOnPhone(
         tester,
         ReviewPage.backend(view: ReviewPage.viewOf(notesOnTheReview(20))),
       );
       await scrollThreadsToFoot(tester);
-      final foot = sheetScroll(tester).pixels;
-      final clock = tester.binding.clock;
-      final tapped = clock.now();
+      final foot = listScroll(tester).pixels;
 
       await tester.tap(phoneNote);
       await tester.pump();
-      await tester.pumpAndSettle(const Duration(milliseconds: 16));
-      final took = clock.now().difference(tapped);
+      for (var at = Duration.zero; at < motionLimit; at += _frame) {
+        await tester.pump(_frame);
+      }
 
       final field = find.descendant(
-        of: boxInSheet,
+        of: boxInList,
         matching: find.byType(EditableText),
       );
       expect(
         (
           scrolled: foot > Motion.landingGlide,
-          top: sheetScroll(tester).pixels,
+          top: listScroll(tester).pixels,
           shows: field.hitTestable().evaluate().length,
           focused: tester.widget<EditableText>(field).focusNode.hasPrimaryFocus,
-          withinLimit: took <= motionLimit,
         ),
-        (scrolled: true, top: 0, shows: 1, focused: true, withinLimit: true),
+        (scrolled: true, top: 0, shows: 1, focused: true),
       );
     },
   );
 
   testWidgets(
-    'Given Design pages open on the phone, twenty notes on the review itself, its sheet on Threads scrolled to their foot, '
+    'Given Design pages open on the phone, twenty notes on the review itself, its list on Threads scrolled to their foot, '
     'when Note is tapped, '
-    "then the sheet glides to its top, within the motion limit.",
+    "then the list glides to its top, within the motion limit.",
     (tester) async {
       await openReviewOnPhone(
         tester,
         ReviewPage.backend(view: ReviewPage.viewOf(notesOnTheReview(20))),
       );
       await scrollThreadsToFoot(tester);
-      final foot = sheetScroll(tester).pixels;
+      final foot = listScroll(tester).pixels;
 
       await tester.tap(phoneNote);
       await tester.pump();
       await tester.pump(midMotion);
-      final midway = sheetScroll(tester).pixels;
+      final midway = listScroll(tester).pixels;
       await tester.pump(motionLimit - midMotion);
-      final atLimit = sheetScroll(tester).pixels;
+      final atLimit = listScroll(tester).pixels;
 
       expect(
         (midway: 0 < midway && midway < foot, atLimit: atLimit),
@@ -136,9 +137,9 @@ void main() {
   );
 
   testWidgets(
-    'Given Design pages open on the phone under reduced motion, twenty notes on the review itself, its sheet on Threads scrolled to their foot, '
+    'Given Design pages open on the phone under reduced motion, twenty notes on the review itself, its list on Threads scrolled to their foot, '
     'when Note is tapped, '
-    "then in the next frame the sheet is at its top, the new note's box shown there.",
+    "then in the next frame the list is at its top, the new note's box shown there.",
     (tester) async {
       setReducedMotion(tester);
       await openReviewOnPhone(
@@ -146,7 +147,7 @@ void main() {
         ReviewPage.backend(view: ReviewPage.viewOf(notesOnTheReview(20))),
       );
       await scrollThreadsToFoot(tester);
-      final foot = sheetScroll(tester).pixels;
+      final foot = listScroll(tester).pixels;
 
       await tester.tap(phoneNote);
       await tester.pump();
@@ -154,8 +155,8 @@ void main() {
       expect(
         (
           scrolled: foot > 0,
-          top: sheetScroll(tester).pixels,
-          box: boxInSheet.hitTestable().evaluate().length,
+          top: listScroll(tester).pixels,
+          box: boxInList.hitTestable().evaluate().length,
         ),
         (scrolled: true, top: 0, box: 1),
       );
@@ -175,7 +176,7 @@ void main() {
 
       testWidgets(
         'when Open review and Note are tapped, '
-        'then the sheet comes up with a new note on the review at the top of its threads, above your note on lines 42 to 43.',
+        'then its list stands on Threads, a new note on the review first in it, above your note on lines 42 to 43.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -186,16 +187,18 @@ void main() {
             (
               on: find
                   .descendant(
-                    of: boxInSheet,
+                    of: boxInList,
                     matching: find.text('On “the review”'),
                   )
                   .evaluate()
                   .length,
               above:
-                  tester.getBottomLeft(boxInSheet).dy <=
+                  tester.getBottomLeft(boxInList).dy <=
                   tester
                       .getTopLeft(
-                        inReviewSheet(find.text(ReviewPage.note.words!)),
+                        inReviewList(
+                          find.text(ReviewPage.note.words!, findRichText: true),
+                        ),
                       )
                       .dy,
             ),
@@ -213,15 +216,12 @@ void main() {
           await tester.tap(phoneNote);
           await letPageSettle(tester);
           await tester.enterText(
-            find.descendant(
-              of: boxInSheet,
-              matching: find.byType(EditableText),
-            ),
+            find.descendant(of: boxInList, matching: find.byType(EditableText)),
             'Split it in two?',
           );
           await tester.pump();
           await tester.tap(
-            find.descendant(of: boxInSheet, matching: find.text('Add note')),
+            find.descendant(of: boxInList, matching: find.text('Add note')),
           );
           await letPageSettle(tester);
 
@@ -244,15 +244,12 @@ void main() {
           await tester.tap(phoneNote);
           await letPageSettle(tester);
           await tester.enterText(
-            find.descendant(
-              of: boxInSheet,
-              matching: find.byType(EditableText),
-            ),
+            find.descendant(of: boxInList, matching: find.byType(EditableText)),
             'Split it in two?',
           );
           await tester.pump();
           await tester.tap(
-            find.descendant(of: boxInSheet, matching: find.text('Add note')),
+            find.descendant(of: boxInList, matching: find.text('Add note')),
           );
           await letPageSettle(tester);
 
@@ -292,7 +289,11 @@ void main() {
 
       await tester.tap(phoneThreads);
       await letPageSettle(tester);
-      await tester.tap(inReviewSheet(find.text(ReviewPage.itselfNote.words!)));
+      await tester.tap(
+        inReviewList(
+          find.text(ReviewPage.itselfNote.words!, findRichText: true),
+        ),
+      );
       await letPageSettle(tester);
 
       expect(
@@ -315,9 +316,11 @@ void main() {
       await openReviewOnPhone(tester, backend);
       await tester.tap(phoneThreads);
       await letPageSettle(tester);
-      final row = inReviewSheet(find.text(ReviewPage.note.words!));
+      final row = inReviewList(
+        find.text(ReviewPage.note.words!, findRichText: true),
+      );
       double gap() =>
-          tester.getTopLeft(row).dy - tester.getTopLeft(sheetSendNotes).dy;
+          tester.getTopLeft(row).dy - tester.getTopLeft(listSendNotes).dy;
       final before = gap();
 
       await tester.tap(phoneNote);
@@ -339,7 +342,7 @@ void main() {
   testWidgets(
     "Given Design pages open on the phone, its review's notes all sent, your note on the review itself with its agent's reply, and your note on the removed line 12 with none, "
     'when Open review and Threads are tapped, '
-    'then the sheet lists the review waiting on you, then line 12 answered.',
+    'then its list has the review waiting on you, then line 12 answered.',
     (tester) async {
       final backend = ReviewPage.backend(
         row: ReviewPage.row.copyWith(sentUpTo: 9),
@@ -354,17 +357,16 @@ void main() {
       await tester.tap(phoneThreads);
       await letPageSettle(tester);
 
-      expect(sheetTexts(tester), [
-        'Threads  2',
+      expect(threadTexts(tester), [
         'WAITING ON YOU',
         '1',
-        ReviewPage.itselfNote.words,
+        'The review',
+        '${ReviewPage.itselfNote.words} ${ReviewPage.itselfReply.words}',
         '1 reply',
-        'On “the review”',
         'ANSWERED',
         '1',
+        'Line 12  picker.dart',
         ReviewPage.removedNote.words,
-        'On “picker.dart 12”',
       ]);
     },
   );

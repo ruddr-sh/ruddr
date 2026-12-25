@@ -14,7 +14,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../shell/review_outdated_test.dart' show line42;
 import '../support/semantics.dart';
-import 'review_itself_test.dart' show boxInSheet, phoneNote;
+import 'review_itself_test.dart' show boxInList, phoneNote;
 import 'review_outdated_test.dart' show openRowOnPhone, sheetThread;
 import 'review_phone_test.dart' show phoneThreads;
 
@@ -159,7 +159,7 @@ void main() {
 
     testWidgets(
       "when Note is tapped on its bar, an agent's third commit then comes, and Threads is tapped, "
-      "then no box stands in the sheet, and the review's bar no longer says a commit waits.",
+      "then no box stands in the list, and the review's bar no longer says a commit waits.",
       (tester) async {
         await openReviewOnPhone(tester, backend);
 
@@ -172,10 +172,35 @@ void main() {
 
         expect(
           (
-            box: boxInSheet.evaluate().length,
+            box: boxInList.evaluate().length,
             waits: commitWaits.evaluate().length,
           ),
           (box: 0, waits: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Note is tapped on its bar, Files picked in its list, and an agent's third commit then comes, "
+      "then the review's bar says no commit waits, the box out of sight.",
+      (tester) async {
+        await openReviewOnPhone(tester, backend);
+
+        await tester.tap(phoneNote);
+        await letPageSettle(tester);
+        final boxes = boxInList.hitTestable().evaluate().length;
+        await tester.tap(inReviewList(find.text('Files')));
+        await letPageSettle(tester);
+        backend.tellReview(ReviewPage.atThird());
+        await settle(tester);
+
+        expect(
+          (
+            written: boxes,
+            box: boxInList.hitTestable().evaluate().length,
+            waits: commitWaits.evaluate().length,
+          ),
+          (written: 1, box: 0, waits: 0),
         );
       },
     );
@@ -196,7 +221,7 @@ void main() {
 
         expect(
           (
-            box: boxInSheet.evaluate().length,
+            box: inReviewSheet(find.byType(EditableText)).evaluate().length,
             waits: commitWaits.evaluate().length,
           ),
           (box: 0, waits: 0),

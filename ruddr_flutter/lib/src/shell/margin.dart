@@ -101,16 +101,21 @@ enum ThreadsFilter {
 /// A margin's filter (patches/c6, rule 10): Open, Resolved and All, the
 /// rail's tabs, the one [chosen] raised, on a row of their own under the
 /// margin's head, from its cards' left edge (look.md, *Tabs*; buttons/p3
-/// A), in a page's margin and a chat's Threads alike.
+/// A), in a page's margin, a chat's Threads and the phone's sheet alike.
 class ThreadsFilterTabs extends StatelessWidget {
   const ThreadsFilterTabs({
     super.key,
     required this.chosen,
     required this.onChosen,
+    this.side = marginSide,
   });
 
   final ThreadsFilter chosen;
   final ValueChanged<ThreadsFilter> onChosen;
+
+  /// How far in from its sides it stands: as a margin's cards, or as a
+  /// sheet's words.
+  final double side;
 
   /// The room over the tabs, under the margin's head.
   static const _over = 8.0;
@@ -122,7 +127,7 @@ class ThreadsFilterTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(marginSide, _over, marginSide, 0),
+    padding: EdgeInsets.fromLTRB(side, _over, side, 0),
     child: Align(
       alignment: Alignment.centerLeft,
       child: Tabs<ThreadsFilter>(
@@ -1687,69 +1692,6 @@ class _GrowState extends State<Grow> with SingleTickerProviderStateMixin {
       ),
     ),
   );
-}
-
-/// The list's foot (design page 9's `.dl-f`): Resolved and how many, folded
-/// until a click opens them under it.
-class ResolvedRow extends StatelessWidget {
-  const ResolvedRow({
-    super.key,
-    required this.count,
-    required this.open,
-    required this.onTap,
-  });
-
-  final int count;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        expanded: open,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    AnimatedRotation(
-                      turns: open ? .25 : 0,
-                      duration: Motion.of(context).short,
-                      curve: Motion.curve,
-                      child: Glyph(
-                        Glyphs.chevronRight,
-                        size: 13,
-                        color: palette.ink4,
-                      ),
-                    ),
-                    Text(
-                      'Resolved · $count',
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// What a thread's card shows (threads.md): its line, its first and last

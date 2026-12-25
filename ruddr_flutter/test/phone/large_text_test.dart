@@ -36,6 +36,7 @@ import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_notes_test.dart' show waitingBackend;
 import '../shell/project_code_test.dart' show openReviewed;
+import '../shell/page_threads_one_view_captures_test.dart' show review;
 import '../shell/projects_rail_test.dart' show projectView;
 import '../shell/review_github_threads_captures_test.dart' show onComment;
 import '../shell/team_test.dart' show withMember;
@@ -103,7 +104,7 @@ import 'page_screen_test.dart' show openAtQuestion, openFromCard, risingLineOf;
 import 'pause_steps_test.dart' show pullOnPhone;
 import 'review_list_test.dart' show withFiveFiles;
 import 'review_phone_captures_test.dart' show phoneBackend, showCommits;
-import 'review_phone_test.dart' show line42;
+import 'review_phone_test.dart' show line42, phoneThreads;
 import 'review_pull_captures_test.dart' show drafted;
 import 'review_pull_test.dart' show postAtFoot;
 import 'roles_screen_captures_test.dart' show showRoles;
@@ -421,6 +422,13 @@ Future<void> showUnpostedReviews(WidgetTester tester) async {
 /// Opens a review's list.
 Future<void> showReview(WidgetTester tester) =>
     openReviewOnPhone(tester, ReviewPage.backend());
+
+/// Opens a review's threads, one of them resolved.
+Future<void> showReviewThreads(WidgetTester tester) async {
+  await openReviewOnPhone(tester, review());
+  await tester.tap(phoneThreads);
+  await letPageSettle(tester);
+}
 
 /// Opens a review's code.
 Future<void> showReviewCode(WidgetTester tester) async {
@@ -1075,6 +1083,13 @@ void main() {
       expect(told, isEmpty);
     });
 
+    testWidgets("when a review's threads show, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showReviewThreads);
+
+      expect(told, isEmpty);
+    });
+
     testWidgets("when a review's code opens, "
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showReviewCode);
@@ -1619,6 +1634,13 @@ void main() {
     testWidgets('when a review opens on its list, '
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showReview);
+
+      expect(told, isEmpty);
+    });
+
+    testWidgets("when a review's threads show, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showReviewThreads);
 
       expect(told, isEmpty);
     });

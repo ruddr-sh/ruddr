@@ -63,6 +63,7 @@ class GlideList extends StatefulWidget {
     this.held,
     this.opensAt,
     this.holdsSight = false,
+    this.fillsAtOnce = false,
   });
 
   final List<Widget> children;
@@ -115,6 +116,12 @@ class GlideList extends StatefulWidget {
 
   /// What marks the selected child, drawn under it at its size.
   final Decoration? selection;
+
+  /// Whether what it builds past what shows comes in the frame that scrolls
+  /// or folds to it, as in a view as tall as its list, a layout of which
+  /// lays out what holds it too; else in the frame after, once some of what
+  /// it built went, so that a fast scroll builds what shows first.
+  final bool fillsAtOnce;
 
   /// Whether a child that asks stays built as the list scrolls it away:
   /// an open note, or a text field while it holds the focus, its words, its
@@ -398,6 +405,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
           null => null,
         },
         estimationKey: extentOf == null ? null : _motion.items.changes,
+        delayPopulatingCacheArea: !widget.fillsAtOnce,
         delegate: _Rows(
           (context, index) => rowOf(items[index]),
           childCount: items.length,

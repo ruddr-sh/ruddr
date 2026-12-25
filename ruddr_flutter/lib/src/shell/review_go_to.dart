@@ -618,7 +618,11 @@ class ReviewGoTo extends HookConsumerWidget {
             size: 14,
             color: palette.ink3,
           ),
-          name: [at, file, if (lines.outdated) 'outdated'].join(' · '),
+          name: [
+            at,
+            file,
+            if (lines.outdated) threadChangedSince(thread),
+          ].join(' · '),
           marks: [for (final each in inName) '$at · '.length + each],
           file: (at: '$at · '.length, path: lines.file),
           nameMono: false,

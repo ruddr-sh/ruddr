@@ -15,7 +15,6 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'review_github_comment_test.dart' show openSheetOn;
 import 'review_github_threads_test.dart' show inSheetThread;
-import 'review_itself_test.dart' show boxInSheet;
 
 // A note's card on the phone (A362; review.md, *Round 6*'s *A note's
 // card*): the thread's sheet holds the same box as the desktop's card, its
@@ -24,8 +23,10 @@ import 'review_itself_test.dart' show boxInSheet;
 // test/shell/review_note_card_test.dart.
 
 /// What [finder] finds in the new note on the sheet.
-Finder inSheetNote(Finder finder) =>
-    find.descendant(of: boxInSheet, matching: finder);
+Finder inSheetNote(Finder finder) => find.descendant(
+  of: inReviewSheet(find.bySemanticsLabel(RegExp('^A new note'))),
+  matching: finder,
+);
 
 void main() {
   readsSemantics();
