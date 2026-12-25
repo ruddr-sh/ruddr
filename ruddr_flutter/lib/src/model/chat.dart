@@ -7,7 +7,7 @@ import 'answered_thread.dart';
 import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
-import 'thread.dart' show LiveStep, ThreadItem, entriesOf;
+import 'thread.dart' show LiveStep, Pause, ThreadItem, entriesOf;
 
 // A chat's id, and its name as the list shows it, which a message's words
 // read too (A386).
@@ -21,8 +21,8 @@ enum AgentState {
   /// Its turn is running.
   working,
 
-  /// It stopped: an error, an exit, no status 20 s after launch, or Claude's
-  /// own dialog after an Allow? went unanswered.
+  /// It stopped: an error, an exit, a start that told nothing for as long as
+  /// one is given, or Claude's own dialog after an Allow? went unanswered.
   stopped,
 }
 
@@ -508,7 +508,8 @@ enum AgentStop {
   /// Its program exited.
   exited,
 
-  /// It reported no status 20 s after its launch.
+  /// hc told nothing of its start for as long as one is given
+  /// ([Chat.startLimit]; S677).
   noStatus,
 
   /// Claude showed its own dialog after an Allow? went unanswered.
@@ -899,6 +900,9 @@ class Chat {
     this.turnOverAt,
     this.unit,
     this.headline,
+    this.startingSince,
+    this.startLimit,
+    this.startShows = false,
     this.role,
     this.runsOn,
     this.pick,
@@ -936,6 +940,20 @@ class Chat {
     return seen;
   }
 
+  /// Each chat with its start showing, once made ([withStartShown]).
+  static final _startShown = Expando<Chat>('start shown');
+
+  /// This chat with its agent's start showing ([startShows]; A487): the same
+  /// one each time, and for one whose [seenAt] alone moved since ([withSeen]),
+  /// one that draws as that did ([drawsAs]).
+  Chat withStartShown() {
+    final drawn = _drawnAs[this] ?? this;
+    final shown = _startShown[drawn] ??= drawn.copyWith(startShows: true);
+    final at = seenAt;
+    if (identical(drawn, this) || at == null) return shown;
+    return _startShown[this] ??= shown.withSeen(at);
+  }
+
   /// Whether this draws as [other]: the same chat, or one of them [other]
   /// with its [seenAt] alone moved ([withSeen]). A view of a chat builds
   /// again only once what it draws changed, as the chat area's and a row of
@@ -955,6 +973,10 @@ class Chat {
   /// How long a working agent goes without anything new, and with nothing
   /// running, before it shows quiet (shell.md, *Quiet marks, never calls*).
   static const quietAfter = Duration(minutes: 10);
+
+  /// How long an agent's start lasts before it shows (A487): a quick one
+  /// says nothing.
+  static const startShownAfter = Duration(seconds: 5);
 
   final ChatId id;
 
@@ -1249,6 +1271,44 @@ class Chat {
   /// newer): the latest line of its state's Now; null for none.
   final String? headline;
 
+  /// Since when its agent starts, whichever launch it's on, a first one, a
+  /// resume or a fresh start, as its machine tells it (S677;
+  /// ChatListRow.startingSince): until it's in, asks something, ends, or is
+  /// called for telling nothing. Null otherwise, and from a server before
+  /// it.
+  final DateTime? startingSince;
+
+  /// How long a start that tells nothing is given before it's called, while
+  /// it starts and once it stopped so ([AgentStop.noStatus]), as the server
+  /// says (S677; ChatListRow.startLimitSeconds); null otherwise, and from a
+  /// server before it.
+  final Duration? startLimit;
+
+  /// Whether its start has lasted [startShownAfter], as [chatsProvider] tells
+  /// it, one clock for every place that shows it ([starting]).
+  final bool startShows;
+
+  /// Whether its agent's start shows (A487): it has lasted
+  /// [startShownAfter], and nothing tells more of it, as a turn its
+  /// transcript opened, a pause you asked for, its switch at a limit, whose
+  /// restart it is ([switchingTo]), or its stop. Its live line and its row
+  /// say "Starting…", and it counts as at work ([works]).
+  bool get starting =>
+      startShows &&
+      startingSince != null &&
+      !turnOpen &&
+      underway == null &&
+      switchingTo == null &&
+      state != AgentState.stopped &&
+      !archived;
+
+  /// Whether your Start fresh is on its way, whose own words, "Starting
+  /// fresh…", stand at its thread's foot and on its row (A426).
+  bool get startsFresh => switch (line) {
+    Pause(:final starting) => starting,
+    _ => false,
+  };
+
   /// The role its agent started in, as `coordinator`; null for none, and
   /// where the server doesn't say.
   final String? role;
@@ -1354,7 +1414,8 @@ class Chat {
   /// try: none while its agent is pausing or held by Pause all, or its chat
   /// archived, which calls every resume off; nor while its turn runs, the
   /// one a resume started, which the server keeps the interruption open for
-  /// until it ends (L212). A command it left running in the background is
+  /// until it ends (L212), nor while that resume's start shows ([starting];
+  /// A487). A command it left running in the background is
   /// no such turn: it still waits for its try. A paused agent's row keeps
   /// one only from a restart's pause, whatever stopped its turn (S233; a
   /// pause of yours closes it): the restart's own, or one already open at
@@ -1362,7 +1423,11 @@ class Chat {
   /// (startup/p2 A; startup.md, *The agents after a restart*), shown
   /// wherever an interrupted chat shows.
   Interruption? get interrupted =>
-      pausing || inPauseAll || archived || state == AgentState.working
+      pausing ||
+          inPauseAll ||
+          archived ||
+          starting ||
+          state == AgentState.working
       ? null
       : interruption;
 
@@ -1506,10 +1571,10 @@ class Chat {
   /// Whether its agent works, for which its avatar moves (shell.md, *An
   /// avatar moves while its agent works*; team-words/p1 A): its own turn
   /// runs ([turnOpen]), a pause's too till that turn ends, so its avatar and
-  /// its team word read one status (S379), never while it's paused, or a
-  /// command it left running does ([runsInBackground]), as a test run it
-  /// waits on.
-  bool get works => (turnOpen && !paused) || runsInBackground;
+  /// its team word read one status (S379), never while it's paused; or its
+  /// start shows ([starting]; A487); or a command it left running does
+  /// ([runsInBackground]), as a test run it waits on.
+  bool get works => (turnOpen && !paused) || starting || runsInBackground;
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
@@ -1570,6 +1635,9 @@ class Chat {
     DateTime? turnOverAt,
     Object? unit = _same,
     Object? headline = _same,
+    Object? startingSince = _same,
+    Duration? startLimit,
+    bool? startShows,
     RunsOn? runsOn,
     Object? role = _same,
     Object? pick = _same,
@@ -1658,6 +1726,11 @@ class Chat {
     turnOverAt: turnOverAt ?? this.turnOverAt,
     unit: identical(unit, _same) ? this.unit : unit as ChatUnit?,
     headline: identical(headline, _same) ? this.headline : headline as String?,
+    startingSince: identical(startingSince, _same)
+        ? this.startingSince
+        : startingSince as DateTime?,
+    startLimit: startLimit ?? this.startLimit,
+    startShows: startShows ?? this.startShows,
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,

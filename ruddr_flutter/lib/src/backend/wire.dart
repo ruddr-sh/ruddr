@@ -256,6 +256,13 @@ Chat chatOf(
       null => null,
     },
     headline: row.headline,
+    // Since when it starts, and how long a start that tells nothing is
+    // given, for its stop's words (S677): null from a server before it.
+    startingSince: row.startingSince,
+    startLimit: switch (row.startLimitSeconds) {
+      final seconds? => Duration(seconds: seconds),
+      null => null,
+    },
     // When your last message in it went in, which keeps it in Focus for a
     // while (S292; A217): null from a server before it.
     wroteAt: row.wroteAt,

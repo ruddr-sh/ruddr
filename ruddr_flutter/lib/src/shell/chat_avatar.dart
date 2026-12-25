@@ -136,7 +136,7 @@ class ChatAvatar extends HookConsumerWidget {
           working: moving ?? chat.works,
           quiet: chat.quietAt(now),
           ring: ring,
-          dim: chat.restsPaused,
+          dim: chat.restsPaused && !chat.works,
         ),
       ),
     );

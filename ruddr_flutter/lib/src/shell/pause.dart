@@ -41,6 +41,11 @@ bool _sameDay(DateTime at, DateTime now) {
 String pauseLabel(Pause pause, DateTime now) =>
     whenLabelOf(pause.resumed ? 'Resumed' : 'Paused', pause.at, now);
 
+/// What a chat whose agent is starting says it does, once its start shows
+/// ([Chat.starting]; A487), in its live line, its row, its team's strip and
+/// the Overview: "Starting…", its … as what's under way ends ([underWay]).
+const startingLabel = 'Starting';
+
 /// What the line where an agent started fresh says (design page 17, Started
 /// fresh): `Started fresh at 01:14 · a new session`, in its own chat alone,
 /// `Starting fresh…` while your Start fresh is on its way (A426);

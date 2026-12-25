@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
@@ -46,6 +46,7 @@ import '../model/unposted.dart';
 import '../model/work.dart';
 
 import 'acts.dart';
+import 'clock.dart';
 import 'reach.dart';
 
 /// Your first note on an issue no chat holds yet (S591's `noteTo`; A429):
@@ -2363,23 +2364,27 @@ const chatActs = ActsOn<Chat>('chats');
 /// every place that shows a chat shows what you did in the frame you do
 /// it. Until the first list arrives, and while the backend fails, there
 /// are none to show. While a colour is tried on a project
-/// ([triedPaletteProvider]), that project's chats are drawn in it. A
+/// ([triedPaletteProvider]), that project's chats are drawn in it. One
+/// whose agent has been starting a while says so ([_withStarts]). A
 /// listing the backend brings says, as the backend's does, whether the
-/// server listed every chat again; one the try or an act alone brings
-/// says it didn't.
+/// server listed every chat again; one the try, an act or a start alone
+/// brings says it didn't.
 final chatsProvider = StreamProvider<List<Chat>>(
   (ref) => _whileTried(
     ref,
-    listedWithActs(
+    _withStarts(
       ref,
-      chatActs,
-      ref.watch(backendProvider).watchChats(),
-      (chat) => chat.id,
-      keeps: (made, held, {required heard}) => ChatListing(
-        made,
-        resync: heard && held is ChatListing && held.resync,
+      listedWithActs(
+        ref,
+        chatActs,
+        ref.watch(backendProvider).watchChats(),
+        (chat) => chat.id,
+        keeps: (made, held, {required heard}) => ChatListing(
+          made,
+          resync: heard && held is ChatListing && held.resync,
+        ),
+        relists: (held) => held is ChatListing && held.resync,
       ),
-      relists: (held) => held is ChatListing && held.resync,
     ),
     (chats, tried, {required again}) {
       if (tried == null && !again) return chats;
@@ -2393,6 +2398,55 @@ final chatsProvider = StreamProvider<List<Chat>>(
     },
   ),
 );
+
+/// [listed], each chat whose agent has been starting for
+/// [Chat.startShownAfter] saying so ([Chat.startShows]; A487), told again as
+/// each start comes to last that long: one clock for its line, its row, its
+/// avatar and every count, so that a quick start shows in none of them. What
+/// draws a chat that starts builds again only as it changes, never as you
+/// see it ([Chat.withStartShown]).
+Stream<List<Chat>> _withStarts(Ref ref, Stream<List<Chat>> listed) {
+  final time = ref.watch(clockProvider);
+  // At once, so that each list comes when the backend's does.
+  final shown = StreamController<List<Chat>>(sync: true);
+  Timer? next;
+  void show(List<Chat> chats, {required bool again}) {
+    next?.cancel();
+    final now = time.now();
+    DateTime? soonest;
+    Chat drawn(Chat chat) {
+      final at = chat.startingSince?.add(Chat.startShownAfter);
+      if (at == null) return chat;
+      if (!at.isAfter(now)) return chat.withStartShown();
+      if (soonest?.isAfter(at) ?? true) soonest = at;
+      return chat;
+    }
+
+    final list = [for (final chat in chats) drawn(chat)];
+    if (soonest case final at?) {
+      next = Timer(at.difference(now), () => show(chats, again: true));
+    }
+    shown.add(
+      again || !listEquals(list, chats)
+          ? ChatListing(
+              list,
+              resync: !again && chats is ChatListing && chats.resync,
+            )
+          : chats,
+    );
+  }
+
+  final told = listed.listen(
+    (chats) => show(chats, again: false),
+    onError: shown.addError,
+  );
+  ref.onDispose(() {
+    next?.cancel();
+    told.cancel();
+    shown.close();
+  });
+  return shown.stream;
+}
 
 /// Every chat as a view draws them ([DrawnChats]), for a view to watch: it
 /// builds once what it draws changes, never as the server tells you saw a

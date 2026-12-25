@@ -4,13 +4,11 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
-/// The clock the window tells the time by.
-final clockProvider = Provider<Clock>((ref) => clock);
+export '../backend/clock.dart' show clockProvider;
 
 /// The time on [clock], read again when [next] says what the widget shows
 /// from it changes, such as a row's time or its quiet mark, and each time the
@@ -333,6 +331,12 @@ String spanLabel(Duration span) {
   if (span < const Duration(days: 1)) return '${span.inHours} h';
   return '${span.inDays} d';
 }
+
+/// How long [limit], what a wait is given, is, as the words of one that ran
+/// out say it: `5 min`, or its seconds under a minute, `20 s`.
+String limitLabel(Duration limit) => limit < const Duration(minutes: 1)
+    ? '${limit.inSeconds} s'
+    : spanLabel(limit);
 
 /// When the disk was measured, at [at], as Disk's title says it at [now]:
 /// "measured just now" within the minute its reading came (page 66's

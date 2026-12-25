@@ -53,6 +53,7 @@ import 'message_images.dart';
 import 'message_text.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
+import 'pause.dart' show startingLabel;
 import 'post_issue.dart';
 import 'project_choice_menu.dart';
 import 'project_colour.dart';
@@ -1433,11 +1434,13 @@ class TreeRow extends HookConsumerWidget {
 }
 
 /// Since when [chat]'s agent stands as it does, as its project's Overview
-/// says how long (shell.md): since it paused; since its turn began while
-/// it's at work; since what holds it stopped it, as a usage limit; since it
-/// waits on you, or stopped; else since its turn was over, however it ended.
-/// Null for one that has had none.
+/// says how long (shell.md): since its launch while its start shows
+/// ([Chat.starting]; A487); since it paused; since its turn began while it's
+/// at work; since what holds it stopped it, as a usage limit; since it waits
+/// on you, or stopped; else since its turn was over, however it ended. Null
+/// for one that has had none.
 DateTime? standsSince(Chat chat) => switch (chat) {
+  Chat(starting: true) => chat.startingSince,
   Chat(:final pausedAt?) => pausedAt,
   Chat(turnOpen: true) => chat.turnSince ?? chat.since,
   Chat(interrupted: Interruption(:final since?)) => since,
@@ -1448,9 +1451,10 @@ DateTime? standsSince(Chat chat) => switch (chat) {
 };
 
 /// What [chat]'s agent, [agent], is on, on one line of its row in its
-/// project's Overview (shell.md): why it stands still, and when it goes on,
-/// in the words its chat says it, else its unit, by its name and title, or
-/// the one it reviews, else its chat's headline, or its last words.
+/// project's Overview (shell.md): that it starts, or why it stands still, and
+/// when it goes on, in the words its chat says it, else its unit, by its name
+/// and title, or the one it reviews, else its chat's headline, or its last
+/// words.
 class _OnWords extends HookConsumerWidget {
   const _OnWords({
     required this.chat,
@@ -1494,9 +1498,10 @@ class _OnWords extends HookConsumerWidget {
     return switch (chat) {
       _ when late => Text('On its way', style: TextStyle(color: palette.ink3)),
       Chat(:final switchingTo?) => MessageLine(switchingLabel(switchingTo)),
-      Chat(state: AgentState.stopped, :final stop?) => Text(
-        stopReason(stop, agent, interruption: chat.interruption),
+      Chat(state: AgentState.stopped, stop: _?) => Text(
+        stopReasonOf(chat, agent),
       ),
+      Chat(starting: true) => Text(underWay(startingLabel)),
       _ when wait != null => stopped(
         limitWaitWords(wait, code: false),
         limitWaitWhen(wait, now),

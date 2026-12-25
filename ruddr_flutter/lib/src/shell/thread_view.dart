@@ -236,6 +236,11 @@ class ThreadView extends HookConsumerWidget {
             chat.state == AgentState.idle);
     final interrupted = useRef(interruptedOf(chat));
     if (atEnd()) interrupted.value = interruptedOf(chat);
+    // And its agent's start, once it shows (A487), but for your Start fresh
+    // on its way, whose own words stand at the thread's foot.
+    bool startingOf(Chat chat) => chat.starting && !chat.startsFresh;
+    final starting = useRef(startingOf(chat));
+    if (atEnd()) starting.value = startingOf(chat);
     // What the oldest page holds is drawn at once as the page says its turns
     // stand (A64); from a server that doesn't say, a turn whose start is on
     // a page not read yet waits for it, undrawn, while the thread reads on
@@ -255,6 +260,7 @@ class ThreadView extends HookConsumerWidget {
       background: background.value && !farHere,
       underway: underway.value && !farHere,
       interrupted: interrupted.value && !farHere,
+      starting: starting.value && !farHere,
       fromStart: thread.atStart,
       lead: thread.lead,
       untold: thread.untold,
@@ -1727,6 +1733,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                 // As it folds away, it says what it said: the step of the
                 // agent as it was, or nothing, as at rest.
                 stepping: widget.leaving ? _chat.atWork : null,
+                starting: widget.leaving ? _chat.starting : null,
                 onTap: widget.opensRun && !widget.leaving
                     ? () => widget.liveClicks.value++
                     : null,
