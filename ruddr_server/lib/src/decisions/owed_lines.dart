@@ -1,3 +1,5 @@
+import '../generated/protocol.dart';
+
 /// One of the lines a chat's agent is owed from beside the decisions: as
 /// it's typed in, with its time, and the id its source keeps it by.
 typedef OwedLine = ({int id, DateTime at, String line});
@@ -32,4 +34,21 @@ abstract interface class OwedRuns implements OwedLines {
   /// (S705). Null when it doesn't go in now, as where its chat starts fresh
   /// first, whose new session takes it once it's ready.
   Future<String?> textOf(int id);
+}
+
+/// The lines owed that say an agent's review can't be read (S712; Wakes):
+/// a PR's opens once GitHub says what it is, and its code comes in after,
+/// so what only its fetch finds is said to its agent then.
+abstract interface class UnreadReviews implements OwedLines {
+  /// Owes chat [chatId]'s agent that its review on [topic] can't be read,
+  /// in the words [why]: once for each [cause] [since] it last asked you to
+  /// look at it, or ever with none, after a restart too, whatever words the
+  /// same cause comes in next.
+  Future<void> unread(
+    int chatId,
+    String topic,
+    String why, {
+    required UnreadCause cause,
+    DateTime? since,
+  });
 }

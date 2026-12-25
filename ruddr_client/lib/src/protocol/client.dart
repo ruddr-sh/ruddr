@@ -69,6 +69,8 @@ import 'package:ruddr_client/src/protocol/chats/model/chat_view.dart'
     as _isamarns;
 import 'package:ruddr_client/src/protocol/chats/model/held_chat.dart'
     as _i3znyyex;
+import 'package:ruddr_client/src/protocol/chats/pause_all_told.dart'
+    as _i83wyyvn;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -720,6 +722,20 @@ class EndpointAgents extends _isc.EndpointRef {
     'pauseAll',
     {'now': now},
   );
+
+  /// What Pause all's sheet reads beside the chats' rows (S699), now, then
+  /// at each change: by when the last agent stops, while it pauses, and the
+  /// chats brought back, until all are.
+  _ida.Stream<_i83wyyvn.PauseAllTold> watchPauseAll() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i83wyyvn.PauseAllTold>,
+        _i83wyyvn.PauseAllTold
+      >(
+        'agents',
+        'watchPauseAll',
+        {},
+        {},
+      );
 
   /// Resume all, and Pause all's Cancel (§21): ends the Pause all, calling
   /// off each pause short of its mark, and resumes every agent it stopped,
@@ -4610,9 +4626,10 @@ class EndpointReviews extends _isc.EndpointRef {
   /// A click on a PR's row (S567; github-prs/p3 A): opens project
   /// [projectId]'s review of its repository's PR #[number], the one it
   /// has, as it stands, else a new one held by no chat, yours alone,
-  /// which starts nothing. Returns its page: its `chatId` 0 while no chat
-  /// holds it, else that chat's, which Ask an agent offers. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// which starts nothing: once GitHub says what the PR is, its code read
+  /// after, which [get] waits for (S712). Returns its page: its `chatId` 0
+  /// while no chat holds it, else that chat's, which Ask an agent offers.
+  /// An agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_i2vynv2w.Page> openPull(
     int projectId,
     int number,
@@ -4707,7 +4724,9 @@ class EndpointReviews extends _isc.EndpointRef {
   /// `--repo <path>`, of that local branch instead (S283), of the
   /// repository the CLI runs in, at [cwd], or of the one at [repo], or of
   /// the branch checked out there, against [base], `--base <ref>`, when
-  /// given. Returns the CLI's line, as `review-picker · review`.
+  /// given. Returns the CLI's line, as `review-picker · review`, a PR's
+  /// once GitHub says what it is, or at once for one open already, its
+  /// code read after (S712).
   _ida.Future<String> openFor(
     String token,
     String? url, {

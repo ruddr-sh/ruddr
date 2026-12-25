@@ -890,10 +890,13 @@ abstract final class _Rules {
       }
       return;
     }
-    // A pause takes the interruption of a turn that failed under it, but
-    // the one it was on its way back from ([_pauseEnds]).
+    // A pause takes the interruption of a turn that failed under it, or
+    // before it, but the one it was on its way back from ([_pauseEnds]):
+    // that turn goes on as it's back (S699).
     if (record.openInterruption != null && !pause.onItsWay) {
       s.closeInterruption();
+      s.pause(pause.copyWith(tookTry: true));
+      return;
     }
     // A turn called it off: the weekly pause leaves a working agent.
     if (pause.cause == PauseCause.weekly &&
@@ -905,10 +908,41 @@ abstract final class _Rules {
       s.cause = const Cause(Asker.agent, 'a turn called off the weekly pause');
       return;
     }
+    // Its minute is over: whatever it's still at ends here, a command, a
+    // message, a subagent's run, a compaction or a turn of yours (S699). One
+    // that hasn't named its session yet has [NoSession]'s wait, no longer.
+    if (pause.by case final by?
+        when !pause.marked &&
+            (!s.now.isBefore(by) ||
+                switch (s.move) {
+                  PauseDue(by: final due) => !due.isBefore(by),
+                  _ => false,
+                }) &&
+            (live.named || pause.onItsWay)) {
+      if (pause.onItsWay) {
+        _up(s);
+      } else {
+        _Commands.mark(s, pause);
+      }
+      return;
+    }
     // The turn it was pulled in is over: no other keeps its agent up from
     // here on, but one of yours (S685).
     if (!pause.turnOver && (record.turnOver || record.endedSince(pause))) {
       s.pause(pause.copyWith(turnOver: true));
+      return;
+    }
+    // It's in its turn: its step alone is let go on (S699), once it named
+    // its session, for its resume to go on from there. Pause now's was
+    // interrupted instead, and ends there.
+    if (pause.by != null &&
+        pause.hurriedAt == null &&
+        !pause.asksStep &&
+        !pause.turnOver &&
+        !pause.marked &&
+        live.named) {
+      s.pause(pause.copyWith(asksStep: true));
+      s.effect(CheckPauseStep(pause.attempt));
       return;
     }
     switch (pause.step) {
@@ -940,10 +974,10 @@ abstract final class _Rules {
         // it (compaction-path/p4 A).
         final own = record.ownStand;
         final compacting = own is Compacting && own.typedAt != null;
-        // A coordinator's own pause marks once its members paused, but
-        // Pause all's, which pauses them all together.
-        final team =
-            s.world.membersPausing && pause.cause != PauseCause.pauseAll;
+        // A coordinator's own pause that waits for its turn's end marks once
+        // its members paused; one with its minute stops with them, each at
+        // its own step (S699).
+        final team = s.world.membersPausing && pause.by == null;
         // Its agent named its session, as before: a resume's too. A turn
         // that began since is cut where it is, with no compaction first,
         // and goes on as its agent is back (S685).
@@ -1047,25 +1081,38 @@ abstract final class _Rules {
   };
 
   /// Whether [record]'s agent stays up for [pause] yet, its step at its
-  /// turn's end or its check (S685):
+  /// turn's end or its check (S685), and no longer than its minute (S699):
   ///
-  /// - the turn it was pulled in goes on;
+  /// - the turn it was pulled in goes on, or, with a minute, the step of it
+  ///   its agent was on ([PauseRec.stepOver]), but Pause now's, whose turn
+  ///   its interrupt ends;
+  /// - that turn's last message isn't in its transcript yet
+  ///   ([AgentRecord.landing]);
   /// - a message of yours waits to go in, goes in, or has its turn, until
   ///   its agent rests, its transcript's end of that turn written or not;
   /// - it waits on you;
   /// - a compaction whose line came isn't written whole yet;
   /// - its agent has what was typed before the pull in its own queue, or on
   ///   its way there: its end would take that with it, so it waits until
-  ///   its agent took it into a turn, never for that turn.
+  ///   its agent took it into a turn, never for that turn. With a minute,
+  ///   its queue goes along, held for its resume (S699), so what's on its
+  ///   way alone keeps it up, until its transcript shows it.
   static bool _keepsUp(AgentRecord record, PauseRec pause) {
     final live = record.liveTerminal!;
-    return !pause.turnOver ||
+    final stepOver = pause.stepOver && pause.hurriedAt == null;
+    return (!pause.turnOver && !stepOver) ||
+        (pause.by != null && record.landing) ||
         _heldThrough(record, pause) > 0 ||
         (record.yoursSince(pause) && !record.turnOver) ||
         live.blockedOnYou ||
         record.endsCompaction ||
-        live.queued ||
-        record.liveAsks.any((it) => it.isTurn && it.takenAt == null);
+        (live.queued && pause.by == null) ||
+        record.liveAsks.any(
+          (it) =>
+              it.isTurn &&
+              it.takenAt == null &&
+              (pause.by == null || !it.waiting),
+        );
   }
 
   /// What's held for [record]'s agent that [pause] waits to go in first:

@@ -226,7 +226,10 @@ final class AgentMoves {
     // or no more, which a restart that finds it lost goes on with (S233).
     // So is each change to what it holds (S296): a restart that read a
     // batch open whose messages went in kept its agent at work for good.
-    return before.phase != moved.record.phase ||
+    // And so is each step of its pause (S699): a restart that finds its
+    // terminal gone knows by its mark that its pause ended it.
+    return before.openPause?.step != moved.record.openPause?.step ||
+        before.phase != moved.record.phase ||
         before.held != moved.record.held ||
         before.lastTurn != moved.record.lastTurn ||
         before.liveTerminal?.inTurn != moved.record.liveTerminal?.inTurn ||

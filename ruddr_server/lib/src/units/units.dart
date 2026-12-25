@@ -12137,6 +12137,8 @@ final class Units implements OwedLines, TeamUnits {
           session,
           where: (t) =>
               t.chatId.equals(chatId) &
+              // A review's waited on nothing (S712).
+              t.kind.notEquals(WakeKind.review) &
               ((t.toldAt >= since) | (t.droppedAt >= since)),
         ),
         await UnitStep.db.findFirstRow(

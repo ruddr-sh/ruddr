@@ -926,6 +926,19 @@ final class PauseCompacts extends AttemptMove {
   String get name => 'pauseCompacts';
 }
 
+/// The step its agent was on as a pause was pulled is over (S699), as its
+/// transcript, its words to hc or its screen tell ([CheckPauseStep]): a
+/// call's result is in, its message is whole, or it was on none.
+final class PauseStepOver extends AttemptMove {
+  const PauseStepOver(super.attempt);
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'its step is over');
+
+  @override
+  String get name => 'pauseStepOver';
+}
+
 /// Two minutes after a role's compaction was owed, its `/compact` hadn't
 /// gone in: the move rests without it.
 final class RoleCompactSkipped extends AttemptMove {
@@ -1172,6 +1185,21 @@ final class TeamMoved extends AgentMove {
   String get name => 'teamMoved';
 }
 
+/// The minute of a pull is over (S699; [PauseRec.by]): whoever still has one
+/// that ends [by] then, or before, is cut where it is. It changes no record
+/// of its own: the rules look again.
+final class PauseDue extends AgentMove {
+  const PauseDue(this.by);
+
+  final DateTime by;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'a minute after its pause');
+
+  @override
+  String get name => 'pauseDue';
+}
+
 /// Its subscription's room changed (S219): what waits for room, a
 /// compaction or a pick Ruddr types, looks again.
 final class RoomChanged extends AgentMove {
@@ -1216,6 +1244,7 @@ final class TranscriptsRead extends AgentMove {
     this.lost,
     this.atRest,
     this.left,
+    this.calls = const {},
     this.forLoss = false,
   });
 
@@ -1235,6 +1264,11 @@ final class TranscriptsRead extends AgentMove {
   /// record, as it last heard that terminal, doesn't know. Null when none
   /// was read: its record's stands.
   final WorkLeft? left;
+
+  /// The commands and the runs of its subagents that the turn open there
+  /// still ran as [lost] ended (S699), as [WorkLeft.running] names each:
+  /// what a pause that cut that turn ended with it.
+  final Set<String> calls;
 
   /// Whether it began once its record waited on it for [lost]'s loss
   /// ([TerminalRec.lossUnread]), as stored, so that it read [left] for it
@@ -1386,10 +1420,21 @@ final class HcTerminal {
 /// Pause, Pause now, Pause all, the archive's, the weekly pause, a
 /// rename's or a coordinator's: [cause] says which, [now] hurries it.
 final class Pause extends AgentMove {
-  const Pause({this.why = PauseCause.you, this.now = false, this.sessionLeft});
+  const Pause({
+    this.why = PauseCause.you,
+    this.now = false,
+    this.sessionLeft,
+    this.by,
+  });
 
   final PauseCause why;
   final bool now;
+
+  /// When its agent stops at the latest (S699; [PauseRec.by]), the same for
+  /// every agent of the pull: a minute after yours, Pause all's or a
+  /// coordinator's with its team. Null for one that waits for its turn's
+  /// end.
+  final DateTime? by;
 
   /// How long its agent has left to report its session, as its asker
   /// counts it from its terminal's start (§21); none, the machine's whole
@@ -1770,6 +1815,18 @@ final class LetGo extends AgentMove {
   String get name => 'letGo';
 }
 
+/// Resume all couldn't bring back a chat it let go of (S699): it stays
+/// paused as yours, held by no Pause all, and is on its way no longer.
+final class NotBack extends AgentMove {
+  const NotBack();
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'it didn\'t come back');
+
+  @override
+  String get name => 'notBack';
+}
+
 /// Delete.
 final class Delete extends AgentMove {
   const Delete();
@@ -2053,6 +2110,24 @@ final class CheckPauseCompaction extends AgentEffect {
 
   @override
   String toString() => 'CheckPauseCompaction($attempt)';
+}
+
+/// Asks to be told once the step its agent is on is over, for the pause of
+/// [attempt] (S699), answered by [PauseStepOver]: at once for one on none.
+final class CheckPauseStep extends AgentEffect {
+  const CheckPauseStep(this.attempt);
+
+  final int attempt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CheckPauseStep && other.attempt == attempt;
+
+  @override
+  int get hashCode => attempt.hashCode;
+
+  @override
+  String toString() => 'CheckPauseStep($attempt)';
 }
 
 /// Asks [move] once [after] has passed.

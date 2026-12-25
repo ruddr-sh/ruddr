@@ -221,6 +221,23 @@ final class CodexProgram extends AgentProgram {
   @override
   StepWords get stepWords => StepWords.progressNotes;
 
+  /// By its working row (S699's probe, on 0.180.0), "• Working (3s • esc to
+  /// interrupt)", its thinking's own heading in Working's place: it stands
+  /// while Codex waits for its model, thinks or writes a call, says
+  /// "Compacting context" through a compaction, and is gone while a message
+  /// streams, which its rollout holds once it's whole.
+  @override
+  AgentStep stepOn(String screen) {
+    final row = screen.split('\n').where(_workingRow.hasMatch).lastOrNull;
+    return switch (row) {
+      null => AgentStep.message,
+      final row when row.contains('Compacting context') => AgentStep.compaction,
+      _ => AgentStep.none,
+    };
+  }
+
+  static final _workingRow = RegExp(r'^[•◦] .*\(.*\besc to interrupt\)');
+
   @override
   bool get labelsRunsOn => false;
 

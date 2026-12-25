@@ -290,6 +290,10 @@ abstract final class _Recovery {
             step: PauseStep.turnEnd,
             compacts: null,
             compaction: null,
+            // Who watched its step went with the server too: asked again
+            // (S699).
+            asksStep: false,
+            stepOver: false,
           ),
         );
       }

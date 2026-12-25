@@ -12,13 +12,16 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../units/unread_cause.dart' as _ico3g3c5;
 import '../units/wake_kind.dart' as _iiqwh2v0;
 
 /// An agent's ask to be woken (S157): once a land of a unit of its team
 /// ends, another agent rests, a set time comes (S297), or a try it asked
 /// for ends (S679). It fires once, in the transaction of what fires it: its
 /// line is owed to the agent that asked as a unit's line is, and goes in
-/// once, typed as a line of a `<ruddr-watch>` message.
+/// once, typed as a line of a `<ruddr-watch>` message. One the server
+/// writes itself, that the code of a review of the agent's can't be read
+/// (S712), is fired as it's written.
 abstract class WakeAsk
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   WakeAsk._({
@@ -28,6 +31,7 @@ abstract class WakeAsk
     this.unitId,
     this.restChatId,
     required this.target,
+    this.cause,
     this.wakesAt,
     required this.at,
     this.line,
@@ -43,6 +47,7 @@ abstract class WakeAsk
     int? unitId,
     int? restChatId,
     required String target,
+    _ico3g3c5.UnreadCause? cause,
     DateTime? wakesAt,
     required DateTime at,
     String? line,
@@ -59,6 +64,11 @@ abstract class WakeAsk
       unitId: jsonSerialization['unitId'] as int?,
       restChatId: jsonSerialization['restChatId'] as int?,
       target: jsonSerialization['target'] as String,
+      cause: jsonSerialization['cause'] == null
+          ? null
+          : _ico3g3c5.UnreadCause.fromJson(
+              (jsonSerialization['cause'] as String),
+            ),
       wakesAt: jsonSerialization['wakesAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wakesAt']),
@@ -96,8 +106,11 @@ abstract class WakeAsk
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
   /// the agent's, as `reviewer` or `chat:12`, the time's, as `11:00`, or
-  /// the try's, as `try 12`.
+  /// the try's, as `try 12`; a review's, its topic (S712).
   String target;
+
+  /// A review's: what kept its code from coming in (S712).
+  _ico3g3c5.UnreadCause? cause;
 
   /// A time's: when it fires (S297).
   DateTime? wakesAt;
@@ -131,6 +144,7 @@ abstract class WakeAsk
     int? unitId,
     int? restChatId,
     String? target,
+    _ico3g3c5.UnreadCause? cause,
     DateTime? wakesAt = const _is.$UndefinedDateTime(),
     DateTime? at,
     String? line,
@@ -148,6 +162,7 @@ abstract class WakeAsk
       if (unitId != null) 'unitId': unitId,
       if (restChatId != null) 'restChatId': restChatId,
       'target': target,
+      if (cause != null) 'cause': cause?.toJson(),
       if (wakesAt != null) 'wakesAt': wakesAt?.toJson(),
       'at': at.toJson(),
       if (line != null) 'line': line,
@@ -214,6 +229,7 @@ class _WakeAskImpl extends WakeAsk {
     int? unitId,
     int? restChatId,
     required String target,
+    _ico3g3c5.UnreadCause? cause,
     DateTime? wakesAt,
     required DateTime at,
     String? line,
@@ -227,6 +243,7 @@ class _WakeAskImpl extends WakeAsk {
          unitId: unitId,
          restChatId: restChatId,
          target: target,
+         cause: cause,
          wakesAt: wakesAt,
          at: at,
          line: line,
@@ -246,6 +263,7 @@ class _WakeAskImpl extends WakeAsk {
     Object? unitId = _Undefined,
     Object? restChatId = _Undefined,
     String? target,
+    Object? cause = _Undefined,
     DateTime? wakesAt = const _is.$UndefinedDateTime(),
     DateTime? at,
     Object? line = _Undefined,
@@ -260,6 +278,7 @@ class _WakeAskImpl extends WakeAsk {
       unitId: unitId is int? ? unitId : this.unitId,
       restChatId: restChatId is int? ? restChatId : this.restChatId,
       target: target ?? this.target,
+      cause: cause is _ico3g3c5.UnreadCause? ? cause : this.cause,
       wakesAt: wakesAt is _is.UndefinedSentinel ? this.wakesAt : wakesAt,
       at: at ?? this.at,
       line: line is String? ? line : this.line,
@@ -299,6 +318,13 @@ class WakeAskUpdateTable extends _is.UpdateTable<WakeAskTable> {
 
   _is.ColumnValue<String, String> target(String value) => _is.ColumnValue(
     table.target,
+    value,
+  );
+
+  _is.ColumnValue<_ico3g3c5.UnreadCause, _ico3g3c5.UnreadCause> cause(
+    _ico3g3c5.UnreadCause? value,
+  ) => _is.ColumnValue(
+    table.cause,
     value,
   );
 
@@ -361,6 +387,11 @@ class WakeAskTable extends _is.Table<int?> {
       'target',
       this,
     );
+    cause = _is.ColumnEnum(
+      'cause',
+      this,
+      _is.EnumSerialization.byName,
+    );
     wakesAt = _is.ColumnDateTime(
       'wakesAt',
       this,
@@ -402,8 +433,11 @@ class WakeAskTable extends _is.Table<int?> {
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
   /// the agent's, as `reviewer` or `chat:12`, the time's, as `11:00`, or
-  /// the try's, as `try 12`.
+  /// the try's, as `try 12`; a review's, its topic (S712).
   late final _is.ColumnString target;
+
+  /// A review's: what kept its code from coming in (S712).
+  late final _is.ColumnEnum<_ico3g3c5.UnreadCause> cause;
 
   /// A time's: when it fires (S297).
   late final _is.ColumnDateTime wakesAt;
@@ -432,6 +466,7 @@ class WakeAskTable extends _is.Table<int?> {
     unitId,
     restChatId,
     target,
+    cause,
     wakesAt,
     at,
     line,

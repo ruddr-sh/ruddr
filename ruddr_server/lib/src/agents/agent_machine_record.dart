@@ -951,6 +951,16 @@ final class AgentRecord {
     _ => false,
   };
 
+  /// Whether Resume all, or a restart, let go of it and it isn't back yet
+  /// (S699; §21): from then on its row says it resumes, a member's that
+  /// waits for its coordinator too, until its launch says so or it can't
+  /// come back ([NotBack]).
+  bool get comingBack =>
+      liveTerminal == null &&
+      openMove == null &&
+      !archived &&
+      (donePause?.letGo ?? false);
+
   /// Whether its session, coming in, is paused where it waits to (S696):
   /// whatever becomes of that wait, it's taken up again as it's resumed.
   bool get comingPaused =>
@@ -1586,6 +1596,20 @@ final class AgentRecord {
     return typed != null && (ended == null || ended.isBefore(typed));
   }
 
+  /// Whether hc says it rests while its transcript has its turn open still
+  /// (S699's probe): Claude writes a turn's last message only once its Stop
+  /// hooks ran, up to 1.5 s after hc says it's done, so ending its terminal
+  /// between the two would lose that message. Never of an agent whose
+  /// transcript may leave a turn with no end
+  /// (AgentProgram.transcriptEndsEveryCall).
+  bool get landing {
+    final live = liveTerminal;
+    return live != null &&
+        (live.status == AgentState.idle || live.status == AgentState.done) &&
+        live.turnOpen &&
+        (programOf(kind)?.transcriptEndsEveryCall ?? false);
+  }
+
   /// Whether its transcript ended a turn since [pause] was pulled (S685):
   /// the one it was pulled in, whatever began right after it. Its line
   /// tells, past where that was pulled (S674), or, with either in no place,
@@ -1601,10 +1625,14 @@ final class AgentRecord {
 
   /// Whether a message of yours keeps its agent up through [pause] (S685):
   /// one typed since it was pulled, until the turn that took it is over,
-  /// or the one that began the turn under way.
+  /// or the one that began the turn under way, once the turn it was pulled
+  /// in is over: of that one, whoever began it, its step alone goes on
+  /// (S699).
   bool yoursSince(PauseRec pause) =>
       liveAsks.any((it) => it.isTurn && it.id > pause.id) ||
-      ((liveTerminal?.turnOpen ?? false) && liveTerminal!.begunByYou);
+      (pause.turnOver &&
+          (liveTerminal?.turnOpen ?? false) &&
+          liveTerminal!.begunByYou);
 
   /// Whether its agent rests for [compaction]'s `/compact` (compaction.md,
   /// At rest): its turn ended, by its transcript or an interrupt, nothing
@@ -1659,14 +1687,17 @@ final class AgentRecord {
   /// coordinator's ruling): at work ([atWork]), and pausing while its pause
   /// waits for its turn's end ([PauseStep.turnEnd]) as long as that turn
   /// is open, as its transcript reads it, whatever hc says: a pause counts
-  /// at rest, but the turn it waits on runs till its end is read. Not
-  /// while that step waits on its team, its own turn ended, nor at its
-  /// compaction or its mark; nor a turn that began since, of a command that
-  /// reported back, which its pause doesn't wait on: only one of yours
-  /// opens it again (S685; [PauseRec.turnOver]).
+  /// at rest, but the turn it waits on runs till its end is read, or till
+  /// its terminal ends, once its pause's mark cuts it (S699). Not while that
+  /// step waits on its team, its own turn ended, nor at its compaction or
+  /// its mark; nor a turn that began since, of a command that reported
+  /// back, which its pause doesn't wait on: only one of yours opens it
+  /// again (S685; [PauseRec.turnOver]).
   bool get turnOpen => switch (stand) {
     Pausing(step: PauseStep.turnEnd) =>
       _turnOpen && (!openPause!.turnOver || yoursSince(openPause!)),
+    Pausing(step: PauseStep.stop) =>
+      _turnOpen && openPause!.cuts && !openPause!.turnOver,
     _ => atWork,
   };
 

@@ -134,6 +134,11 @@ abstract final class _Reports {
         'no pause asks it',
         (it, _) => _Handle.pauseCompacts(it, compacts),
       ),
+      PauseStepOver(:final attempt) => _one(
+        _asksStep(record, attempt),
+        'no pause asks it',
+        (it, _) => _Handle.pauseStepOver(it),
+      ),
       RoleCompactSkipped() => _one(
         _armed(record.compactions, (it) => it.deadline, move),
         'its compaction went in',
@@ -172,6 +177,7 @@ abstract final class _Reports {
       NoTerminal(:final attempt) ||
       NoSession(:final attempt) ||
       PauseCompacts(:final attempt) ||
+      PauseStepOver(:final attempt) ||
       CompactionLate(:final attempt) ||
       RoleCompactSkipped(:final attempt) => attempt,
       _ => null,
@@ -1087,8 +1093,9 @@ abstract final class _Reports {
   /// [TerminalRec.owesLine]): a launch that resumes its session, whose
   /// terminal before it, [record]'s latest, ended with commands its agent
   /// had left running, or lost its turn to a restart while a pause waited
-  /// for that turn's end, or had one a pause's mark cut (S685;
-  /// [PauseRec.cuts]), or owed such a line still, both told in one. One
+  /// for that turn's end, or had one a pause's mark cut (S685, S699;
+  /// [PauseRec.cuts]), or cut short before it by what its pause took
+  /// ([PauseRec.tookTry]), or owed such a line still, both told in one. One
   /// that waited on you, as on your Allow?, comes back as it did, with
   /// nothing told.
   static EndedWork? _owesLine(AgentRecord record, LaunchRec launch) {
@@ -1097,18 +1104,21 @@ abstract final class _Reports {
       return null;
     }
     final kept = before.owesLine;
+    final pause = record.pauses.where((it) => it.took == before.id).lastOrNull;
     final turn =
-        before.inTurn &&
-        record.pauses.any(
-          (it) =>
-              it.took == before.id &&
-              (before.phase == TerminalPhase.lost || it.cuts),
-        );
-    if (before.waitedOnYou || (before.tasks.isEmpty && !turn)) return kept;
+        pause != null &&
+        (pause.tookTry ||
+            (before.inTurn &&
+                (before.phase == TerminalPhase.lost || pause.cuts)));
+    if ((before.waitedOnYou && !(pause?.tookTry ?? false)) ||
+        (before.tasks.isEmpty && !turn)) {
+      return kept;
+    }
     return EndedWork(
       commands: {...?kept?.commands, ...before.tasks},
       turn: turn || (kept?.turn ?? false),
       crons: before.crons.isNotEmpty,
+      paused: pause != null && before.phase == TerminalPhase.ended,
       at: before.closedAt ?? record.pausedAt,
     );
   }
@@ -1280,6 +1290,14 @@ abstract final class _Reports {
                 it.step == PauseStep.compaction &&
                 it.compacts == null &&
                 it.compaction == null =>
+          it,
+        _ => null,
+      };
+
+  static PauseRec? _asksStep(AgentRecord record, int attempt) =>
+      switch (record.openPause) {
+        final PauseRec it
+            when it.attempt == attempt && it.asksStep && !it.marked =>
           it,
         _ => null,
       };
@@ -1809,6 +1827,8 @@ abstract final class _Handle {
 
   static PauseRec pauseCompacts(PauseRec it, bool compacts) =>
       it.copyWith(compacts: compacts);
+
+  static PauseRec pauseStepOver(PauseRec it) => it.copyWith(stepOver: true);
 
   static CompactionRec skipped(CompactionRec it) =>
       it.copyWith(phase: CompactionPhase.skipped, deadline: null);

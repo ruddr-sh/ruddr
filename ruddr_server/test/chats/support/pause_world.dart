@@ -137,8 +137,10 @@ final class PauseWorld {
   /// (S474). A start that tells nothing is called after [startLimit]. With
   /// [routines], what makes them of the world's team, the routines its
   /// agents set run as the server's do (S682), the decisions' service with
-  /// them, which types them in. Its chats' pages are read by
-  /// [pager] when given. With [said], a move to another agent writes what
+  /// them, which types them in. Its chats' pages are read by [pager] when
+  /// given. A pull's minute ends as [pullClock] says when given, which its
+  /// agents' records tell the time by too, unless [now] does; else by the
+  /// machine's clock (S699). With [said], a move to another agent writes what
   /// was said in its chat, a file in a scratch folder ([saidFiles]), and its
   /// next agent is told where it is, as the server's is (S656); without, as
   /// a server that couldn't write it, the note names the transcripts alone.
@@ -149,6 +151,7 @@ final class PauseWorld {
     String hooksDirectory = '/srv/ruddr/hooks',
     DateTime Function()? now,
     DateTime Function()? pausesNow,
+    FakeClock? pullClock,
     void Function(bool held)? allMoved,
     Duration settleAfter = const Duration(seconds: 10),
     Duration sessionWithin = const Duration(minutes: 1),
@@ -186,6 +189,7 @@ final class PauseWorld {
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     bool said = false,
   }) async {
+    now ??= pullClock?.now;
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
     final fakes = terminals ?? FakeTerminals(hc);
@@ -330,7 +334,8 @@ final class PauseWorld {
       sessionWithin: sessionWithin,
       autoAfter: autoAfter,
       autoEvery: autoEvery,
-      now: pausesNow,
+      now: pullClock?.now ?? pausesNow,
+      timer: pullClock?.timer,
       logLine: logLines.add,
     );
     final skills = relaunching
@@ -562,6 +567,25 @@ final class PauseWorld {
     );
     await closing;
     await close();
+  }
+
+  /// Holds the launches in chat [chatId]'s folder, before hc is asked to
+  /// run them, until what it returns is called: [reached] completes as the
+  /// first comes (mechanics only).
+  void Function() holdLaunchOf(int chatId, {required Completer<void> reached}) {
+    final folder = chatOf(chatId).cwd;
+    final released = Completer<void>();
+    void release() {
+      if (!released.isCompleted) released.complete();
+    }
+
+    addTearDown(release);
+    _trusts.trust = (trusted) async {
+      if (trusted != folder) return;
+      if (!reached.isCompleted) reached.complete();
+      await released.future;
+    };
+    return release;
   }
 
   /// Launches [kind] in a scratch folder, with [task] as its first message

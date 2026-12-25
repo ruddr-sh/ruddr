@@ -31,7 +31,10 @@ import 'units.dart';
 ///
 /// Every write goes under the units' lock ([Units.locked]), so an ask
 /// never comes between a land's check of its asks and its step.
-final class Wakes implements OwedLines {
+///
+/// The server writes one of its own (S712): that the code of a review an
+/// agent holds can't be read ([unread]).
+final class Wakes implements UnreadReviews {
   Wakes({
     required this.withSession,
     required this.team,
@@ -508,6 +511,50 @@ final class Wakes implements OwedLines {
     }
   }
 
+  @override
+  Future<void> unread(
+    int chatId,
+    String topic,
+    String why, {
+    required UnreadCause cause,
+    DateTime? since,
+  }) {
+    // One line of its message, whatever git said over several.
+    final line = 'review $topic can\'t be read: $why'
+        .split(RegExp(r'\s+'))
+        .join(' ');
+    return units.locked(() async {
+      final told = await withSession(
+        (session) => WakeAsk.db.count(
+          session,
+          where: (t) {
+            final its =
+                t.chatId.equals(chatId) &
+                t.kind.equals(WakeKind.review) &
+                t.target.equals(topic) &
+                t.cause.equals(cause);
+            return since == null ? its : its & (t.at >= since);
+          },
+        ),
+      );
+      if (told > 0) return;
+      final at = _now().toUtc();
+      fired([
+        await _insert(
+          WakeAsk(
+            chatId: chatId,
+            kind: WakeKind.review,
+            target: topic,
+            cause: cause,
+            at: at,
+            line: line,
+            firedAt: at,
+          ),
+        ),
+      ]);
+    });
+  }
+
   /// A time of day, `11:00` or `9:05`.
   static final _clock = RegExp(r'^([01]?[0-9]|2[0-3]):([0-5][0-9])$');
 
@@ -681,7 +728,8 @@ final class Wakes implements OwedLines {
   };
 
   /// What [ask] waited on, as a stall names it (S297): `S154's land`,
-  /// `reviewer's rest`, `11:00`, `try 12`.
+  /// `reviewer's rest`, `11:00`, `try 12`; a review's waited on nothing
+  /// (S712).
   static String waitedOn(WakeAsk ask) => switch (ask.kind) {
     WakeKind.land => '${ask.target}\'s land',
     WakeKind.time || WakeKind.tests => ask.target,

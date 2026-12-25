@@ -329,15 +329,18 @@ final class ResumeWorld {
   final Compactor _compactor;
 
   /// The pauses of its chats (Pauses), as `run` wires them, by its clock:
-  /// Pause all, Resume all and one chat's Pause, made at their first use.
-  late final Pauses pauses = Pauses(
+  /// Pause all, Resume all and one chat's Pause, made at their first use. A
+  /// pull's minute ends on its clock once they're started (S699).
+  Pauses get pauses => _pauses ??= Pauses(
     agents: chats.agents,
     list: chats.list,
     compactor: _compactor,
     team: chats.team,
     now: clock.now,
+    timer: clock.timer,
     logLine: logLines.add,
   );
+  Pauses? _pauses;
 
   /// Its chats' threads, with [ResumeWorld.start]'s `threads`.
   final ThreadService? threads;
@@ -367,6 +370,7 @@ final class ResumeWorld {
   Future<void> close() async {
     await resume.close();
     await threads?.close();
+    await _pauses?.close();
     await chats.close();
   }
 

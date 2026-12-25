@@ -234,8 +234,9 @@ final class DecisionService {
   final OwedLines? handovers;
 
   /// The agents' asks to be woken (S157; Wakes): each fired one's line is
-  /// owed as your notes are; none without it.
-  final OwedLines? wakes;
+  /// owed as your notes are, and so is that a review's code can't be read
+  /// (S712); none without it.
+  final UnreadReviews? wakes;
 
   /// The lines owed to the sessions whose skills changed since they loaded
   /// them (S289; SkillLines), as your notes are; none without it.
@@ -5078,6 +5079,9 @@ final class DecisionService {
 
   static AgentException _notFound(String message) =>
       AgentException(kind: AgentErrorKind.notFound, message: message);
+
+  static AgentException _unavailable(String message) =>
+      AgentException(kind: AgentErrorKind.unavailable, message: message);
 }
 
 /// Your answer to one of the server's own checks or decisions (S222;

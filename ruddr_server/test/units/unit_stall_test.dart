@@ -600,6 +600,73 @@ void main() {
       );
 
       group(
+        'Given settings whose stall is 40 minutes, the units\' clock held at 10:00 on 2 December 2026 and their timers by the test, and S79 handed to its server-implementer, which was told then that the code of its review can\'t be read, and the turn that began ended with no step,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late HeldTimers timers;
+          late DateTime clock;
+
+          setUpAll(() async {
+            clock = DateTime.utc(2026, 12, 2, 10);
+            timers = HeldTimers();
+            final Teammate implementer;
+            (world, coordinator, implementer, _) = await teamOf(
+              team: stallTeam,
+              now: () => clock,
+              timers: timers,
+              member: 'server-implementer',
+            );
+            await handed(
+              world,
+              coordinator,
+              implementer,
+              unit: 'S79',
+              member: 'server-implementer',
+            );
+            await world.wakes.unread(
+              implementer.chatId,
+              'pr-rocket-sled-7',
+              'https://github.com/acme/rocket-sled/pull/7 shares no commit '
+                  'with main',
+              cause: UnreadCause.apart,
+            );
+            await world.watchWith(implementer, 'review pr-rocket-sled-7');
+            await until(
+              () => !world.wakes.waitsFor(implementer.chatId),
+              what: 'that line taken',
+            );
+            await rested(world, implementer);
+          });
+
+          group('when its stall passes with no step,', () {
+            late List<String> stalls;
+
+            setUpAll(() async {
+              stalls = await stallsAfter(
+                world,
+                timers,
+                coordinator,
+                'S79',
+                (by) => clock = clock.add(by),
+              );
+            });
+
+            test(
+              'then the coordinator is woken with the stall, which says it recorded no wait.',
+              () {
+                expect(stalls, [
+                  'unit S79 stalls: server-implementer rests with no step for '
+                      '40m, waiting on nothing it recorded · it recorded no '
+                      'wait for S79',
+                ]);
+              },
+            );
+          });
+        },
+      );
+
+      group(
         'Given settings whose stall is 40 minutes, the units\' clock held at 10:00 on 2 December 2026 and their timers by the test, and S79 handed to its server-implementer, which asked to be woken at 11:00, its line come then, and the turn it began ended with no step,',
         () {
           late UnitWorld world;

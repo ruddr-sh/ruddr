@@ -24,6 +24,7 @@ abstract final class _Commands {
       move.why,
       now: move.now,
       sessionLeft: move.sessionLeft,
+      by: move.by,
     ),
     final CancelPause _ => _cancel(s),
     final Resume move => _resume(s, move),
@@ -53,6 +54,7 @@ abstract final class _Commands {
     final Stop _ => _stop(s),
     final Delete _ => _delete(s),
     final LetGo _ => _letGo(s),
+    final NotBack _ => _notBack(s),
     final Detach _ => _detach(s),
     final TakeIn move => _takeIn(s, move),
     final other => throw StateError('${other.name} is no command'),
@@ -343,12 +345,23 @@ abstract final class _Commands {
     PauseCause why, {
     bool now = false,
     Duration? sessionLeft,
+    DateTime? by,
   }) {
     final record = s.record;
     final stand = s.stand;
     if (stand is Pausing) {
-      final open = record.openPause!;
+      final met = record.openPause!;
+      // Pause all's minute is every agent's (S699): one whose pause under
+      // way has none, as a rename's or an archive's, or a later one's, stops
+      // by it too.
+      final sooner =
+          why == PauseCause.pauseAll &&
+          by != null &&
+          (met.by == null || by.isBefore(met.by!));
+      if (sooner) s.pause(met.copyWith(by: by));
+      final open = s.record.openPause!;
       if (open.onItsWay && !open.marked) {
+        if (sooner) return null;
         return const Refused('it stops as it\'s up', kind: Refusal.shares);
       }
       // Pause all takes the hold of a pause under way to Paused, as its row
@@ -373,7 +386,7 @@ abstract final class _Commands {
         );
       }
       if (!now) {
-        return holds
+        return holds || sooner
             ? null
             : const Refused('a pause goes on already', kind: Refusal.shares);
       }
@@ -395,13 +408,13 @@ abstract final class _Commands {
     ) when live != null) {
       return const Refused('it ends: it reported no session to pause on');
     }
-    if (why == PauseCause.pauseAll && _holdsBack(s)) return null;
+    if (why == PauseCause.pauseAll && _holdsBack(s, by: by)) return null;
     switch (stand) {
       case Starting() when live == null:
         return const Refused('no agent running to pause yet');
       case Starting() || Running() || Compacting() || Stopped() || Interrupted()
           when live != null:
-        _pausing(s, why, now: now, sessionLeft: sessionLeft);
+        _pausing(s, why, now: now, sessionLeft: sessionLeft, by: by);
         return null;
       case Interrupted() || Stopped():
         // Its terminal went: there's nothing to stop.
@@ -421,7 +434,7 @@ abstract final class _Commands {
       case Moving(step: MoveStep.joining || MoveStep.typing):
         // It takes over from the move.
         s.moveRec(record.openMove!.copyWith(phase: MovePhase.over));
-        _pausing(s, why, now: now, sessionLeft: sessionLeft);
+        _pausing(s, why, now: now, sessionLeft: sessionLeft, by: by);
         return null;
       case Moving():
         return const Refused('on its way: no process of it runs yet');
@@ -445,7 +458,7 @@ abstract final class _Commands {
   ///   is, and so is a session coming in, where it waits to.
   ///
   /// False for any other, which pauses as ever.
-  static bool _holdsBack(_Step s) {
+  static bool _holdsBack(_Step s, {DateTime? by}) {
     final record = s.record;
     void onItsWay({PauseStep step = PauseStep.turnEnd}) => s.pause(
       PauseRec(
@@ -455,6 +468,7 @@ abstract final class _Commands {
         goal: PauseGoal.paused,
         step: step,
         at: s.now,
+        by: by,
         onItsWay: true,
       ),
     );
@@ -519,6 +533,7 @@ abstract final class _Commands {
     PauseCause why, {
     required bool now,
     Duration? sessionLeft,
+    DateTime? by,
   }) {
     final live = s.record.liveTerminal!;
     final terminal = live.address;
@@ -536,6 +551,7 @@ abstract final class _Commands {
         hurriedAt: now ? live.reports : null,
         at: s.now,
         pulledIn: s.place(),
+        by: by,
         // Until its agent names its session, a resume's too, as before.
         deadline: s.record.liveTerminal!.named || silent
             ? null
@@ -564,13 +580,18 @@ abstract final class _Commands {
   }
 
   /// Its mark: nothing more is typed, its terminal ends, cutting the turn
-  /// that began since the pull, if any ([PauseRec.cuts]; S685).
+  /// under way, if any: the one it was pulled in, at its step's end or its
+  /// minute (S699), or one that began since (S685; [PauseRec.cuts]). One
+  /// stopped as it's up began none ([PauseRec.onItsWay]).
   static void mark(_Step s, PauseRec pause) {
+    final record = s.record;
     s.pause(
       pause.copyWith(
         step: PauseStep.stop,
         compacts: null,
-        cuts: pause.turnOver && !s.record.turnOver,
+        cuts:
+            (pause.turnOver || (pause.by != null && !pause.onItsWay)) &&
+            !record.turnOver,
       ),
     );
     s.effect(EndTerminal(s.record.liveTerminal!.address));
@@ -1664,6 +1685,16 @@ abstract final class _Commands {
       return null;
     }
     return const Refused('Pause all holds it not', kind: Refusal.shares);
+  }
+
+  /// One Resume all let go of didn't come back (S699): paused as yours.
+  static Refused? _notBack(_Step s) {
+    final pause = s.record.donePause;
+    if (!s.record.comingBack || pause == null) {
+      return const Refused('it wasn\'t on its way back');
+    }
+    s.pause(pause.copyWith(letGo: false, cause: PauseCause.you));
+    return null;
   }
 
   static Refused? _delete(_Step s) {

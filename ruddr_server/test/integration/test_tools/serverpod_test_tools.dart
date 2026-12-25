@@ -80,6 +80,8 @@ import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
 import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
     as _iodsdy6r;
+import 'package:ruddr_server/src/generated/chats/pause_all_told.dart'
+    as _ieyp9ysf;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
     as _iclffcjt;
 import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
@@ -1621,6 +1623,38 @@ class _AgentsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_ieyp9ysf.PauseAllTold> watchPauseAll(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ieyp9ysf.PauseAllTold>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'agents',
+              method: 'watchPauseAll',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'agents',
+              methodName: 'watchPauseAll',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Future<List<int>> resumeAll(

@@ -46,6 +46,7 @@ import '../../chats/support/model_world.dart' show ModelStream;
 import '../../chats/support/compaction_world.dart'
     show
         claudeBackgroundCall,
+        claudeCommandCall,
         claudeCompaction,
         claudePrompt,
         claudeReply,
@@ -1079,6 +1080,17 @@ final class UnitWorld {
     _transcripts[teammate.chatId]!,
     _typedLines(teammate, ++_turns, agentClock().toUtc()),
   );
+
+  /// [teammate]'s Claude runs [command] in its turn, on what it was typed,
+  /// its result to come: a pause waits for it there (S699).
+  Future<void> runsCommand(Teammate teammate, String command) async {
+    await takeTyped(teammate);
+    await status(teammate, 'working');
+    await appendLines(_transcripts[teammate.chatId]!, [
+      claudeCommandCall('call-${++_turns}', command, agentClock().toUtc()),
+    ]);
+    await chats.list.readToEnd(teammate.chatId);
+  }
 
   /// Writes [teammate]'s turn's end in its transcript as [endTurn] does,
   /// reading nothing, as while the server is down; returns when it ended.

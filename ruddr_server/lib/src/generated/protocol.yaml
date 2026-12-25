@@ -31,6 +31,7 @@ agents:
   - reopen:
   - startTeam:
   - pauseAll:
+  - watchPauseAll:
   - resumeAll:
   - resumeInterrupted:
   - resumeAllInterrupted:
