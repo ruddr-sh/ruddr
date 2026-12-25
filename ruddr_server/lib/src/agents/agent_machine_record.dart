@@ -1029,6 +1029,15 @@ final class AgentRecord {
   LaunchRec? launchOf(int attempt) =>
       launches.where((it) => it.attempt == attempt).lastOrNull;
 
+  /// Whether its live terminal's launch began a session of its own, as a
+  /// chat's first and a fresh start's do ([LaunchRec.session]): no process
+  /// before it wrote a line of the transcripts its agent writes there
+  /// (S701).
+  bool get beganItsSession => switch (liveTerminal?.label) {
+    final attempt? => launchOf(attempt)?.session == false,
+    null => false,
+  };
+
   /// Its move onto a newer version under way or asked (S147).
   VersionRec? get openVersionMove =>
       versionMoves.where((it) => it.open).lastOrNull;
