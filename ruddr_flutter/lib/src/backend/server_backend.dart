@@ -573,6 +573,10 @@ final class ServerBackend implements Backend {
   /// The projects are listed again after it, the note gone from their
   /// counts; the server's refusal, as [Refused], in its words (S150).
   @override
+  Future<String> gitHubWords(ProjectId project, String words) =>
+      _api.gitHubWords(project.value, words);
+
+  @override
   Future<PostedIssue> postIssue(
     String note, {
     required String title,

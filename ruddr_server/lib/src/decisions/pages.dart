@@ -3725,13 +3725,25 @@ final class PageService {
 
   /// Adds [entries] in order, stamped with the time, to [row]'s thread in
   /// one write of its file, written whole: all of them kept, or none
-  /// (S304). Then tells of them ([_toldAdded]). Returns the entries.
+  /// (S304). A draft for GitHub, yours or its agent's, is kept as GitHub
+  /// gets it, with no file by where it is and no chat's @
+  /// ([DecisionService._gitHubWordsOf]; L645), so its thread shows what
+  /// Post sends. Then tells of them ([_toldAdded]). Returns the entries.
   Future<List<PageEntry>> _addAllToThread(
     Page row,
     List<Map<String, Object?>> entries,
   ) async => _toldAdded(
     row,
-    await _threadFileOf(row).addAll(entries, _decisions._now()),
+    await _threadFileOf(row).addAll([
+      for (final entry in entries)
+        if (entry case {'kind': 'draft', 'text': final String text})
+          {
+            ...entry,
+            'text': await _decisions._gitHubWordsOf(row.projectId)(text),
+          }
+        else
+          entry,
+    ], _decisions._now()),
   );
 
   /// Tells of [stored], entries just kept in [row]'s thread in that order:

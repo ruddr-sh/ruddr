@@ -85,6 +85,11 @@ chats:
   - archiveByAgent:
   - deleteByAgent:
   - listByAgent:
+drafts:
+  - watch:
+  - set:
+  - putUp:
+  - image:
 decisions:
   - open:
   - ask:
@@ -242,6 +247,7 @@ projects:
   - list:
   - artifacts:
   - watchArtifacts:
+  - gitHubWords:
   - watchNumbers:
   - watch:
   - make:
