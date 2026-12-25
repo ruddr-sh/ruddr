@@ -239,7 +239,8 @@ Future<void> _measureLicences() async {
     parts.firstWhere((part) => part.name == _oneParagraph),
   ]) {
     ListButton row() => _first<ListButton>(
-      (row) => row.label.startsWith(part.name) && row.expanded != null,
+      (row) =>
+          (row.label?.startsWith(part.name) ?? false) && row.expanded != null,
       view,
     )!;
     _first<FindField>(null, view)!.onChanged(part.name);

@@ -32,14 +32,16 @@ const five = <Same>[
   (words: 'Round the corners.', stands: Stands.resolved),
 ];
 
-/// What the phone's sheet says over [five], the third's Resolve on its way
-/// past its wait: its title and its count, its rows, then Resolved opened.
+/// What the phone's sheet says over [five] then, the third's Resolve on its
+/// way past its wait: its title and its count, its rows under Open, then
+/// under Resolved.
 const onThePhone =
     'Threads  3 / '
+    'Open Resolved All / '
     'Which chats wait on you? 1 reply / '
     'Keep the dates short. / '
     'Say who is typing. Not sent / '
-    'Resolved · 2 / '
+    'Resolved: / '
     'The bar jumps as it opens. On its way / '
     'Round the corners. 1 reply';
 
@@ -60,21 +62,17 @@ Future<String> sheetSaid(WidgetTester tester, FakeBackend backend) async {
   await tester.tap(fileThreadRow(five[2].words));
   await letPageSettle(tester);
   await resolveLate(tester, backend, anySheet);
+  Finder within(Finder finder) =>
+      find.descendant(of: anySheet, matching: finder);
   final title = wordsIn(tester, anySheet).first;
+  final tabs = wordsIn(
+    tester,
+    within(find.byType(ThreadsFilterTabs)),
+  ).join(' ');
   final open = rowsSaid(tester);
-  final resolved = find.descendant(
-    of: anySheet,
-    matching: find.byType(ResolvedRow),
-  );
-  final folded = wordsIn(tester, resolved).single;
-  await tester.tap(resolved);
+  await tester.tap(within(find.text(ThreadsFilter.resolved.label)));
   await letPageSettle(tester);
-  return [
-    title,
-    ...open,
-    folded,
-    ...rowsSaid(tester).skip(open.length),
-  ].join(' / ');
+  return [title, tabs, ...open, 'Resolved:', ...rowsSaid(tester)].join(' / ');
 }
 
 /// Resolves [five]'s third from its card in [margin], and says what the

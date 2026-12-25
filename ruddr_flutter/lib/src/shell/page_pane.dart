@@ -157,6 +157,8 @@ import 'composer.dart'
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, FirstNoteOn;
 import '../widgets/whole_line.dart';
 import '../theme/text_size.dart';
+import '../widgets/glide_list.dart';
+import 'thread_row.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageSheet;
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 import 'package:ruddr_flutter/src/widgets/whole_or_none.dart';
 
@@ -58,6 +59,7 @@ List<String> unreadable(WidgetTester tester) {
     for (final other in words.skip(index + 1)) {
       if (identical(each.list, other.list) &&
           identical(each.route, other.route) &&
+          identical(each.sheet, other.sheet) &&
           !_holds(paragraph, other.paragraph) &&
           each.lines.any(
             (line) => other.lines.any((next) => _meet(line, next)),
@@ -116,6 +118,7 @@ typedef _Words = ({
   List<Rect> lines,
   Object? list,
   Object? route,
+  Object? sheet,
   bool sideways,
 });
 
@@ -138,6 +141,7 @@ List<_Words> _wordsShown(WidgetTester tester, Rect window) => [
           lines: _linesOf(paragraph, _seen(paragraph, at, window)),
           list: Scrollable.maybeOf(element),
           route: ModalRoute.of(element),
+          sheet: element.findAncestorWidgetOfExactType<PageSheet>(),
           sideways: _scrollsSideways(element),
         ),
 ];

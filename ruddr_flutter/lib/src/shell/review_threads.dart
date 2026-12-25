@@ -210,6 +210,15 @@ String? headLinesOf(Review review, String path, int first, int last) {
   return lines.contains(null) ? null : lines.join('\n');
 }
 
+/// What every list of a review's threads says of one whose lines changed
+/// since [commit], the one it was written on (A500).
+String changedSinceWords(String commit) => 'changed since ${shortSha(commit)}';
+
+/// It for [thread], by the commit its first comment, or your note, was
+/// written on.
+String threadChangedSince(ReviewThread thread) =>
+    changedSinceWords(thread.github?.commit ?? thread.note?.address ?? '');
+
 /// Whether [thread] is outdated: your note's as the server read it (S284),
 /// GitHub's as GitHub does, its lines changed since.
 bool reviewThreadOutdated(ReviewThread thread, Review? review) =>

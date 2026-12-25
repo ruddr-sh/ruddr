@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
+import 'package:ruddr_flutter/src/shell/thread_row.dart' show ThreadRow;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show unscopeLabel;
 import 'package:ruddr_flutter/src/shell/state_today.dart' show TodayWork;
 
@@ -10,14 +11,13 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
-import 'review_itself_test.dart' show sheetTexts;
 import 'review_phone_test.dart' show phoneThreads;
 import 'state_today_test.dart' show openTodayOnPhone;
 
 // A unit you pick scopes a team's review on the phone too (A297;
 // review.md, *A unit scopes the review*, review-r5/p2 A): its chip stands
 // over the list's keys, Back clears it before it leaves the review, as its
-// × does (A297's answer), the Threads sheet holds the unit's threads alone,
+// × does (A297's answer), its Threads hold the unit's threads alone,
 // and the state strip's card opens the review narrowed to its unit.
 
 /// The review of Sync v2's team's work over its chat, from its card's Open
@@ -125,7 +125,7 @@ void main() {
   testWidgets(
     "Given Sync v2's team's work on the phone, its review open from its card in the chat, with the reviewer's findings on A110's card.dart line 1, The card opens past the window's edge., and on S128's clock_test.dart line 1, The clock stops before the test ends., "
     "when S128's row is tapped and Threads is tapped in the app bar, "
-    "then its sheet lists S128's finding alone (review-r5/p2 A).",
+    "then its list has S128's finding alone (review-r5/p2 A).",
     (tester) async {
       await openTeamReviewOnPhone(
         tester,
@@ -141,10 +141,10 @@ void main() {
 
       expect(
         [
-          for (final text in sheetTexts(tester))
-            if (text == "The card opens past the window's edge." ||
-                text == 'The clock stops before the test ends.')
-              text,
+          for (final row in tester.widgetList<ThreadRow>(
+            inReviewList(find.byType(ThreadRow)),
+          ))
+            row.text,
         ],
         ['The clock stops before the test ends.'],
       );

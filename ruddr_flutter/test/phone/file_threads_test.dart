@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardGround;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show SheetRow;
+import 'package:ruddr_flutter/src/shell/thread_row.dart' show ThreadRow;
 
 import '../shell/files_markdown_test.dart' show threadsDoc;
 import '../shell/files_test.dart' show socketPathRows;
@@ -75,12 +75,12 @@ Future<Set<String>> reachedByScrolling(WidgetTester tester) async {
     final view = tester
         .getRect(list.first)
         .intersect(Offset.zero & tester.view.physicalSize);
-    for (final element in find.byType(SheetRow).evaluate()) {
+    for (final element in find.byType(ThreadRow).evaluate()) {
       final row = tester.getRect(
         find.byElementPredicate((each) => each == element),
       );
       if (row.top >= view.top - 1 && row.bottom <= view.bottom + 1) {
-        seen.add((element.widget as SheetRow).text);
+        seen.add((element.widget as ThreadRow).text);
       }
     }
     if (to >= position.maxScrollExtent) return seen;
@@ -227,7 +227,7 @@ void main() {
 
       expect(
         wordsIn(tester, anySheet).join(' / '),
-        'Threads  0 / THREADS / 0 / Long-press a line to pin a note to it.',
+        'Threads  0 / Open / Resolved / All / THREADS / 0 / Long-press a line to pin a note to it.',
       );
     },
   );
@@ -269,7 +269,7 @@ void main() {
 
           expect(
             wordsIn(tester, anySheet).join(' / '),
-            'Threads / Reading the threads…',
+            'Threads / Open / Resolved / All / Reading the threads…',
           );
         },
       );
@@ -304,7 +304,11 @@ void main() {
               says: wordsIn(tester, anySheet).join(' / '),
               again: inFileSheet(findTip('Try again')).evaluate().length,
             ),
-            (says: "Threads / Couldn't read the threads", again: 1),
+            (
+              says:
+                  "Threads / Open / Resolved / All / Couldn't read the threads",
+              again: 1,
+            ),
           );
         },
       );

@@ -14,7 +14,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet;
-import 'page_settled_questions_test.dart' show openList, p9Row, resolvedOf;
+import 'page_settled_questions_test.dart' show openList, p9Row, resolvedInSheet;
 
 // A page's settled question takes a note in the phone's sheet too (A383;
 // the coordinator's answer 1): on a page whose notes go together, your
@@ -55,7 +55,7 @@ void main() {
 
       Future<void> show(WidgetTester tester) async {
         await openList(tester, backend);
-        await tester.tap(resolvedOf(1));
+        await tester.tap(resolvedInSheet);
         await letPageSettle(tester);
         await tester.tap(p9Row);
         await letPageSettle(tester);

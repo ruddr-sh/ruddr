@@ -10,6 +10,7 @@ import '../shell/page_settled_questions_test.dart'
     show onWithA, p9Settled, settledOnA, tellP9;
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/decision_panel.dart' show wordsIn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -19,15 +20,26 @@ import '../support/system.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
 // A page's settled questions stay in its list in the phone's sheet (L135):
-// one that settles folds away from its Questions and stands under
-// Resolved, above the resolved threads, with what settled it.
+// one that settles folds away from its Questions, and stands under the
+// list's Resolved, above the resolved threads, with what settled it.
 
 /// P9's row in the sheet's list.
 Finder get p9Row =>
     inSheet(find.text('P9 · ${PagesPage.p9Question}', findRichText: true));
 
-/// The list's Resolved and how many stand under it.
-Finder resolvedOf(int count) => inSheet(find.text('Resolved · $count'));
+/// How far P10's row stands under P9's top in the sheet's list.
+double underP9(WidgetTester tester) =>
+    tester
+        .getTopLeft(
+          inSheet(
+            find.text('P10 · ${PagesPage.p10Question}', findRichText: true),
+          ),
+        )
+        .dy -
+    tester.getTopLeft(p9Row).dy;
+
+/// The list's Resolved, a filter as the margin's (A500).
+Finder get resolvedInSheet => inSheet(find.text(ThreadsFilter.resolved.label));
 
 /// Opens the page from Design pages' card on [backend], and takes the sheet
 /// to its list.
@@ -58,31 +70,28 @@ void main() {
         tester,
       ) async {
         await openList(tester, backend);
-        final stood = tester
-            .getSize(
-              find.ancestor(of: p9Row, matching: find.byType(Grow)).first,
-            )
-            .height;
+        final stood = underP9(tester);
 
         await tellP9(tester, backend, p9Settled);
         await tester.pump(midMotion);
-        final midway = tester
-            .getSize(
-              find.ancestor(of: p9Row, matching: find.byType(Grow)).first,
-            )
-            .height;
+        final midway = underP9(tester);
 
         expect(midway, inExclusiveRange(0, stood));
       });
 
       testWidgets('when P9 is settled on A, '
-          'then the list says Resolved · 1.', (tester) async {
+          'then the list counts the three still open, P9 not among them.', (
+        tester,
+      ) async {
         await openList(tester, backend);
 
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
 
-        expect(resolvedOf(1), findsOneWidget);
+        expect(
+          (title: wordsIn(tester, theSheet).first, p9: p9Row.evaluate().length),
+          (title: 'Threads  3', p9: 0),
+        );
       });
 
       testWidgets('when P9 is settled on A and Resolved is tapped, '
@@ -92,7 +101,7 @@ void main() {
 
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
-        await tester.tap(resolvedOf(1));
+        await tester.tap(resolvedInSheet);
         await letPageSettle(tester);
 
         expect(
@@ -113,7 +122,7 @@ void main() {
 
           await tellP9(tester, backend, p9Settled);
           await letPageSettle(tester);
-          await tester.tap(resolvedOf(1));
+          await tester.tap(resolvedInSheet);
           await letPageSettle(tester);
           await tester.tap(p9Row);
           await letPageSettle(tester);
@@ -137,7 +146,7 @@ void main() {
 
       await tellP9(tester, backend, p9Settled);
       await letPageSettle(tester);
-      await tester.tap(resolvedOf(2));
+      await tester.tap(resolvedInSheet);
       await letPageSettle(tester);
 
       expect(
@@ -148,14 +157,14 @@ void main() {
   );
 
   group(
-    'Given Design pages open on the phone, the decisions page with n4 open, n1 resolved and P9 settled on A, its sheet at its list, Resolved open,',
+    'Given Design pages open on the phone, the decisions page with n4 open, n1 resolved and P9 settled on A, its sheet at its list, Resolved chosen,',
     () {
       Future<void> show(WidgetTester tester) async {
         final backend = resolvedBackend();
         await openList(tester, backend);
         await tellP9(tester, backend, p9Settled);
         await letPageSettle(tester);
-        await tester.tap(resolvedOf(2));
+        await tester.tap(resolvedInSheet);
         await letPageSettle(tester);
       }
 

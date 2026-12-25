@@ -231,15 +231,15 @@ class GroupRow extends HookWidget {
 }
 
 /// [child] as a list's button for the pointer, a tap and screen readers,
-/// named [label], which tells [hovered] while the pointer is on it. Each
-/// stands in a list that scrolls, so its hover begins as the pointer moves
-/// onto it, never as the list scrolls it under a still pointer
-/// ([Control.restsOnMove]; L431).
+/// named [label], or by the words on it, which tells [hovered] while the
+/// pointer is on it. Each stands in a list that scrolls, so its hover begins
+/// as the pointer moves onto it, never as the list scrolls it under a still
+/// pointer ([Control.restsOnMove]; L431).
 class ListButton extends StatelessWidget {
   const ListButton({
     super.key,
     required ValueNotifier<bool> this.hovered,
-    required this.label,
+    this.label,
     this.selected,
     this.expanded,
     required this.onTap,
@@ -251,7 +251,7 @@ class ListButton extends StatelessWidget {
   /// by how far the pointer's or the keyboard's rest on it has come.
   const ListButton.byKeyboard({
     super.key,
-    required this.label,
+    required String this.label,
     this.expanded,
     required this.onTap,
     required Widget Function(BuildContext context, ControlLook look)
@@ -262,7 +262,9 @@ class ListButton extends StatelessWidget {
        byKeyboard = true;
 
   final ValueNotifier<bool>? hovered;
-  final String label;
+
+  /// What it's named, alone; none for all that its face says.
+  final String? label;
   final bool? selected;
   final bool? expanded;
   final VoidCallback onTap;
@@ -279,7 +281,7 @@ class ListButton extends StatelessWidget {
     },
     restsOnMove: true,
     byKeyboard: byKeyboard,
-    says: ControlSays.label,
+    says: label == null ? ControlSays.button : ControlSays.label,
     label: label,
     selected: selected,
     expanded: expanded,

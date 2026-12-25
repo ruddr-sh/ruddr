@@ -24,8 +24,9 @@ import 'files_state.dart';
 import 'mentions.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
-    show NewNoteCard, SheetNav, SheetRow, SheetThreadList, onLineOf, sheetGap;
+    show NewNoteCard, SheetNav, SheetThreadList, ThreadEnd, onLineOf, sheetGap;
 import 'review_code.dart' show CodeLines;
+import 'thread_row.dart';
 import 'thread_state.dart';
 
 // The threads on a file's lines, your notes of Files' (S132; A118), as a
@@ -196,26 +197,21 @@ class FileThreadList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget rowOf(ChatThread thread) => _FileThreadRow(
-      key: ValueKey(thread.id),
-      path: path,
-      thread: thread,
-      onTap: () => onPick(thread),
-    );
-    final open = [
-      for (final thread in threads)
-        if (thread.open) thread,
-    ];
     return SheetThreadList(
       wait: wait,
-      count: open.length,
       order: 'in line order',
       none: none,
-      open: [for (final thread in open) rowOf(thread)],
-      resolved: threads.length - open.length,
-      resolvedRows: () => [
+      threads: [
         for (final thread in threads)
-          if (!thread.open) rowOf(thread),
+          (
+            key: '${thread.id.value}',
+            open: thread.open,
+            row: _FileThreadRow(
+              path: path,
+              thread: thread,
+              onTap: () => onPick(thread),
+            ),
+          ),
       ],
     );
   }
@@ -225,7 +221,6 @@ class FileThreadList extends StatelessWidget {
 /// last word stands, once the list builds it.
 class _FileThreadRow extends ConsumerWidget {
   const _FileThreadRow({
-    super.key,
     required this.path,
     required this.thread,
     required this.onTap,
@@ -236,17 +231,20 @@ class _FileThreadRow extends ConsumerWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SheetRow(
+  Widget build(BuildContext context, WidgetRef ref) => ThreadRow(
+    order: ThreadOrder.wordsFirst,
     glyph: Glyphs.thread,
     text: titleOf(ref, thread.chat, thread),
-    stands: ref.watch(
-      chatThreadItemsProvider((
-        thread.chat,
-        thread.id,
-      )).select((items) => threadStandsOf(thread, items)),
-    ),
-    unread: thread.unread,
-    late: ref.watch(threadLateProvider(thread.id)),
+    end: ThreadEnd.of((
+      stands: ref.watch(
+        chatThreadItemsProvider((
+          thread.chat,
+          thread.id,
+        )).select((items) => threadStandsOf(thread, items)),
+      ),
+      unread: thread.unread,
+      late: ref.watch(threadLateProvider(thread.id)),
+    )),
     on: onLineOf(fileElementOf(path, thread), ''),
     faded: !thread.open,
     onTap: onTap,
