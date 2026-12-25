@@ -61,6 +61,28 @@ int glyphOf(ByteData font, int character) {
   throw StateError('no Unicode character map');
 }
 
+/// The glyph [font] draws [character] with where U+FE0E after it asks for it
+/// as text, as its character map's table of variations gives it one of its
+/// own: 0 where it gives none.
+int textGlyphOf(ByteData font, int character) {
+  final cmap = _table(font, 'cmap');
+  int three(int at) => font.getUint8(at) << 16 | font.getUint16(at + 1);
+  for (var index = 0; index < font.getUint16(cmap + 2); index++) {
+    final table = cmap + font.getUint32(cmap + 8 + 8 * index);
+    if (font.getUint16(table) != 14) continue;
+    for (var each = 0; each < font.getUint32(table + 6); each++) {
+      final selector = table + 10 + 11 * each;
+      final own = font.getUint32(selector + 7);
+      if (three(selector) != 0xFE0E || own == 0) continue;
+      for (var at = 0; at < font.getUint32(table + own); at++) {
+        final glyph = table + own + 4 + 5 * at;
+        if (three(glyph) == character) return font.getUint16(glyph + 3);
+      }
+    }
+  }
+  return 0;
+}
+
 /// Where the table tagged [tag] starts in [font].
 int _table(ByteData font, String tag) {
   final wanted = tag.codeUnits.fold(0, (tagged, unit) => tagged << 8 | unit);

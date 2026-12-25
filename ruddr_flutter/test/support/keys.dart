@@ -1,3 +1,5 @@
+import 'dart:ui' show KeyData, KeyEventDeviceType, KeyEventType;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show ShownTip, TapTip, Tip;
@@ -26,6 +28,63 @@ Future<void> pressKey(
     await tester.sendKeyDownEvent(each);
   }
   await tester.sendKeyEvent(key);
+  for (final each in held.reversed) {
+    await tester.sendKeyUpEvent(each);
+  }
+}
+
+/// Presses the key [at] its place on a keyboard as Flutter's engine tells
+/// of it there, by [logical], its number for what the layout makes of it,
+/// and what it [types], none where the engine tells of none; with Ctrl, ⌘
+/// ([command]), Shift or AltGr, which Windows tells of as Ctrl and Alt, held
+/// when asked. It takes any number, as [pressKey] takes only the keys
+/// Flutter names.
+Future<void> pressTold(
+  WidgetTester tester, {
+  required PhysicalKeyboardKey at,
+  required int logical,
+  String? types,
+  bool ctrl = false,
+  bool command = false,
+  bool shift = false,
+  bool altGr = false,
+}) async {
+  final held = [
+    if (ctrl || altGr) LogicalKeyboardKey.controlLeft,
+    if (altGr) LogicalKeyboardKey.altRight,
+    if (command) LogicalKeyboardKey.metaLeft,
+    if (shift) LogicalKeyboardKey.shiftLeft,
+  ];
+  for (final each in held) {
+    await tester.sendKeyDownEvent(each);
+  }
+  for (final type in [KeyEventType.down, KeyEventType.up]) {
+    final down = type == KeyEventType.down;
+    tester.platformDispatcher.onKeyData!(
+      KeyData(
+        timeStamp: Duration.zero,
+        type: type,
+        physical: at.usbHidUsage,
+        logical: logical,
+        character: down ? types : null,
+        synthesized: false,
+        deviceType: KeyEventDeviceType.keyboard,
+      ),
+    );
+    // The engine sends each key a second time, in its older form, which is
+    // what has the framework hear the first.
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      SystemChannels.keyEvent.name,
+      SystemChannels.keyEvent.codec.encodeMessage(
+        KeyEventSimulator.getKeyData(
+          LogicalKeyboardKey.keyA,
+          platform: 'linux',
+          isDown: down,
+        ),
+      ),
+      (_) {},
+    );
+  }
   for (final each in held.reversed) {
     await tester.sendKeyUpEvent(each);
   }

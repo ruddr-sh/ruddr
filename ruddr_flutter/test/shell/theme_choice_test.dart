@@ -183,6 +183,7 @@ void main() {
 
       await pressThemeKey(tester, times: 1);
       await tester.pump(ThemeSaid.shownFor);
+      await tester.pump(motionLimit);
 
       expect(onBar(find.text('Light theme')), findsNothing);
     });

@@ -18,6 +18,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/fold.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/laid_out.dart';
@@ -69,19 +70,23 @@ import 'window_frame.dart';
 /// gone, Providers' own button stands in their place, its icon alone with
 /// its tip, so that its eyes can put one back.
 ///
-/// Its right end, from CPU to Pause all, always stands whole at
-/// its right, and its left end takes the room before it: the agents that
-/// fit stand whole, in their order, and the rest fold away whole, the last
+/// Its right end, from CPU to Pause all, stands whole at its right, but for
+/// the machine's bars where its start needs their room (below), and its left
+/// end takes the room before it: the agents that fit stand whole, in their order, and the rest fold away whole, the last
 /// first, Providers' button standing after those that stay with how many
 /// folded (L365).
 ///
 /// While the server can't be reached, it is painted in the warning's tint,
 /// and at its start "Can't reach the server", since when and when it tries
 /// again, are the button that tries again now, the figures dimmed after it
-/// (loading.md, *Out of reach*). A failure there says what failed whole, and
-/// why in the room the figures leave, cut with … and whole in its tip (A523);
-/// with no room left for the first, the agents fold as they do beside the
-/// right end. On Windows, with WSL off, its start offers
+/// (loading.md, *Out of reach*). Whatever its start says takes the room the
+/// figures leave, on one line, cut with … and whole in its tip (A523; L629);
+/// with no room left for its first words, the agents fold as they do beside
+/// the right end, but for the one whose panel is open, which keeps its mark;
+/// then the machine's bars fold away, all three at once, their shares
+/// staying; and only then are those words cut. As a line comes, turns into
+/// another or goes, the figures glide to their place (motion.md), and
+/// Providers, over the bar's left end, stays where it opened. On Windows, with WSL off, its start offers
 /// Start the WSL instead, and says each step on the way back; and with no
 /// core answering the server, it says so, and starts it on a click
 /// (startup.md; [startLineProvider]). For a moment after Ctrl+Shift+L, its start
@@ -216,17 +221,53 @@ class StatusBar extends HookConsumerWidget {
         if (folded > 0) _Figure('$folded'),
       ],
     );
-    // The agents' figures.
-    Widget vendors(BuildContext context, VoidCallback toggle) => Padding(
+    // The agent whose figure Providers shows from, and whether its button is:
+    // neither folds away while it's open (L629).
+    // A button that stood for want of any window goes as one comes back.
+    final from = providersFrom.value;
+    final doorStays = from == _door && providersShow.value != null;
+    final doorWide = widths.value[_door] ?? 0;
+    // How the agents' figures stand in [room], the least of them in none:
+    // those folded, whether the open
+    // one, alone by then, keeps its mark only, with no room for all of it,
+    // and how wide they are, Providers' button with them where it stands.
+    ({Set<AgentKind> folded, bool brief, double wide}) standing(double room) {
+      if (noneKept) return (folded: const {}, brief: false, wide: doorWide);
+      final folded = foldedAgents(
+        room,
+        kept,
+        widthOf: (vendor) => widths.value[vendor] ?? 0,
+        door: _VendorItem._apart + doorWide,
+        stays: from is AgentKind ? from : null,
+        doorStays: doorStays,
+      );
+      final whole = kept
+          .where((vendor) => !folded.contains(vendor))
+          .fold(0.0, (wide, vendor) => wide + (widths.value[vendor] ?? 0));
+      final button = folded.length == kept.length
+          ? doorWide
+          : folded.isNotEmpty || doorStays
+          ? _VendorItem._apart + doorWide
+          : 0.0;
+      final brief =
+          from is AgentKind &&
+          kept.contains(from) &&
+          folded.length == kept.length - 1 &&
+          whole + button > room + precisionErrorTolerance;
+      return (
+        folded: folded,
+        brief: brief,
+        wide: (brief ? _VendorItem._brief : whole) + button,
+      );
+    }
+
+    // The agents' figures, in [room] once what the bar's start says has come
+    // to its width.
+    Widget vendors(double room, VoidCallback toggle) => Padding(
       padding: const EdgeInsets.only(left: _starts),
-      child: LayoutBuilder(
-        builder: (context, room) {
-          final folded = foldedAgents(
-            room.maxWidth,
-            kept,
-            widthOf: (vendor) => widths.value[vendor] ?? 0,
-            door: _VendorItem._apart + (widths.value[_door] ?? 0),
-          );
+      child: Builder(
+        builder: (context) {
+          final (:folded, :brief, wide: _) = standing(room);
           // The agents grow and fold in place, so that one folding away
           // may stand past the room for a moment, cut at its end.
           return UnconstrainedBox(
@@ -254,6 +295,7 @@ class StatusBar extends HookConsumerWidget {
                           now: now,
                           first: index == 0,
                           folded: folded.contains(vendor),
+                          brief: brief && vendor == from,
                           on: providersFrom.value == vendor,
                           onTap: shows(vendor, [vendor], toggle),
                         ),
@@ -264,7 +306,7 @@ class StatusBar extends HookConsumerWidget {
                       // with every agent gone from the bar, every one.
                       Fold(
                         axis: Axis.horizontal,
-                        child: !noneKept && folded.isEmpty
+                        child: !noneKept && folded.isEmpty && !doorStays
                             ? null
                             : Padding(
                                 padding: EdgeInsets.only(
@@ -312,6 +354,7 @@ class StatusBar extends HookConsumerWidget {
                               now: now,
                               first: index == 0,
                               folded: false,
+                              brief: false,
                               on: false,
                               onTap: () {},
                             ),
@@ -332,17 +375,6 @@ class StatusBar extends HookConsumerWidget {
           );
         },
       ),
-    );
-    final vendorsEnd = Popover(
-      over: true,
-      overLeft: true,
-      rises: true,
-      onOpen: (open) {
-        if (!open) providersFrom.value = null;
-      },
-      anchor: vendors,
-      panel: (context, close) =>
-          ProvidersPanel(agents: providersShow.value, onClose: close),
     );
     // app.css's `.sb-sep`.
     final line = Center(
@@ -366,6 +398,22 @@ class StatusBar extends HookConsumerWidget {
       ref.read(machineTileProvider.notifier).pick(tile);
       if (shown == null || shown == tile) toggle();
     };
+    // How much of the machine's bars shows now, as they fold.
+    final barsShown = useRef(<MachineTile, double>{});
+    final barsWhole = MachineTile.values.length * _MachineItem._bar;
+    // Whether the machine's bars stand: they fold away, all three at once,
+    // once the first words of what the start says don't fit before the least
+    // of the agents' figures, and those words are cut only then (L629). The
+    // start finds it as it lays out, after them, so that they fold from the
+    // frame after.
+    final barred = useState(true);
+    void barsStand(bool stand) {
+      if (barred.value == stand) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) barred.value = stand;
+      });
+    }
+
     // The machine's figures, then past a line Pause all, and past another
     // the R, on the desktop (payments.md; design page 79, rule 1), the
     // bar's room after it.
@@ -387,6 +435,9 @@ class StatusBar extends HookConsumerWidget {
                     glyph: Glyphs.cpu,
                     figure: cpuOf(machine),
                     tip: cpuTip(machine),
+                    barred: barred.value,
+                    onBarLaidOut: (size) =>
+                        barsShown.value[MachineTile.cpu] = size.width,
                     on: lit(MachineTile.cpu),
                     onTap: opens(MachineTile.cpu, toggle),
                   ),
@@ -394,6 +445,9 @@ class StatusBar extends HookConsumerWidget {
                     glyph: Glyphs.ram,
                     figure: ramOf(machine),
                     tip: ramTip(machine),
+                    barred: barred.value,
+                    onBarLaidOut: (size) =>
+                        barsShown.value[MachineTile.memory] = size.width,
                     on: lit(MachineTile.memory),
                     onTap: opens(MachineTile.memory, toggle),
                   ),
@@ -401,6 +455,9 @@ class StatusBar extends HookConsumerWidget {
                     glyph: Glyphs.disk,
                     figure: diskOf(machine),
                     tip: diskTip(machine),
+                    barred: barred.value,
+                    onBarLaidOut: (size) =>
+                        barsShown.value[MachineTile.disk] = size.width,
                     on: lit(MachineTile.disk),
                     onTap: opens(MachineTile.disk, toggle),
                   ),
@@ -466,50 +523,117 @@ class StatusBar extends HookConsumerWidget {
         dim(machineEnd),
       ],
     );
-    // How much of the left end the agents' figures take, all of them whole.
-    final figures =
-        _starts +
-        (noneKept
-            ? widths.value[_door] ?? 0
-            : kept.fold(
-                0.0,
-                (wide, vendor) => wide + (widths.value[vendor] ?? 0),
-              ));
     // One shape too, whatever its start says, so that a line that comes, turns
     // into another or goes leaves the figures as they stand: Providers stays
-    // open, and the agents fold for it in place (A523).
-    final start = LayoutBuilder(
+    // open, and the agents fold for it in place (A523). The line opens, folds
+    // and turns to another's width in place, so that the figures glide
+    // (motion.md); the agents fold by the room it comes to.
+    Widget start(VoidCallback toggle) => LayoutBuilder(
       builder: (context, room) {
-        final widest = math.max(0.0, room.maxWidth - _starts - _before);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (said != null)
-              Padding(
-                padding: const EdgeInsets.only(left: _starts, right: _before),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: switch (said.failure) {
-                        null => double.infinity,
-                        (:final words, :final why) => math.min(
-                          widest,
-                          math.max(
-                            FootWords.leastOf(context, words, why),
-                            (widest - figures).floorToDouble(),
+        // The room with the machine's bars gone, whatever shows of them now,
+        // laid out before this; then the room as they rest, so that what
+        // stands here goes straight to where it ends as they move.
+        final free = barsShown.value.values.fold(
+          room.maxWidth,
+          (wide, bar) => wide + bar,
+        );
+        final bars =
+            said == null ||
+            free - barsWhole - 2 * _starts - _before - standing(0).wide >=
+                FootLineView.leastOf(context, said) - precisionErrorTolerance;
+        barsStand(bars);
+        final rests = math.max(0.0, bars ? free - barsWhole : free);
+        final widest = math.max(0.0, rests - _starts - _before);
+        final lineRoom = said == null
+            ? 0.0
+            : math.max(
+                0.0,
+                // Its words first, then all the room that the figures which
+                // stand beside those leave.
+                (widest -
+                        _starts -
+                        standing(
+                          bars
+                              ? widest -
+                                    _starts -
+                                    FootLineView.leastOf(context, said)
+                              : 0,
+                        ).wide)
+                    .floorToDouble(),
+              );
+        final taken = said == null
+            ? 0.0
+            : _starts + math.min(widths.value[_line] ?? 0, lineRoom) + _before;
+        // Cut at its end while it stands past the room for a moment, as the
+        // machine's bars fold away for it.
+        return UnconstrainedBox(
+          alignment: Alignment.centerLeft,
+          constrainedAxis: Axis.vertical,
+          clipBehavior: Clip.hardEdge,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Leaving(
+                leaving: said == null,
+                child: Fold(
+                  axis: Axis.horizontal,
+                  child: said == null
+                      ? null
+                      : ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: rests),
+                          child: GlideSize(
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                left: _starts,
+                                right: _before,
+                              ),
+                              child: Center(
+                                widthFactor: 1,
+                                child: LaidOut(
+                                  onLaidOut: (size) => laidOut(_line, size),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: lineRoom,
+                                    ),
+                                    child: Builder(
+                                      builder: (context) => IgnorePointer(
+                                        ignoring: _Leaving.of(context),
+                                        child: FootLineView(said),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      },
-                    ),
-                    child: FootLineView(said),
-                  ),
                 ),
               ),
-            Flexible(child: dim(vendorsEnd)),
-          ],
+              dim(
+                vendors(
+                  bars ? math.max(0, rests - taken - _starts) : 0,
+                  toggle,
+                ),
+              ),
+            ],
+          ),
         );
       },
+    );
+    // Providers stands over the bar's left end, whatever that says before the
+    // figure it opened from (machine.md, *Two panels*), so that nothing it
+    // says moves it (L629).
+    final startEnd = Popover(
+      over: true,
+      overLeft: true,
+      rises: true,
+      onOpen: (open) {
+        if (!open) providersFrom.value = null;
+      },
+      anchor: (context, toggle) => start(toggle),
+      panel: (context, close) =>
+          ProvidersPanel(agents: providersShow.value, onClose: close),
     );
     // Its line is drawn over it, taking no room, so that each end's control
     // starts at the bar's top.
@@ -526,7 +650,7 @@ class StatusBar extends HookConsumerWidget {
         child: CustomMultiChildLayout(
           delegate: _BarEnds(),
           children: [
-            LayoutId(id: _BarEnds.start, child: start),
+            LayoutId(id: _BarEnds.start, child: startEnd),
             LayoutId(id: _BarEnds.end, child: machineEnds),
           ],
         ),
@@ -603,6 +727,9 @@ class _Leaving extends InheritedWidget {
 /// for room.
 const _door = #providers;
 
+/// What the bar's start says, as its width is kept among the agents'.
+const _line = #line;
+
 /// What Providers shows from while Shift+click on a figure opened it with
 /// every agent (providers-split/p1 A).
 const _all = #allProviders;
@@ -614,18 +741,23 @@ const allProvidersTip = 'Shift+click: all providers';
 /// says with the room before it, those that fold away for [room]: none
 /// where all fit; else the last first, until those left fit beside
 /// Providers' button, [door] wide with the room before it, which then
-/// stands after them (L365).
+/// stands after them (L365). The one that [stays], as its panel is open,
+/// never folds; and while the button's own is, [doorStays], they fit beside
+/// it or fold (L629).
 Set<AgentKind> foldedAgents(
   double room,
   List<AgentKind> kept, {
   required double Function(AgentKind vendor) widthOf,
   required double door,
+  AgentKind? stays,
+  bool doorStays = false,
 }) {
   var wide = kept.fold(0.0, (wide, vendor) => wide + widthOf(vendor));
-  if (wide <= room + precisionErrorTolerance) return const {};
+  if (!doorStays && wide <= room + precisionErrorTolerance) return const {};
   final folded = <AgentKind>{};
   for (final vendor in kept.reversed) {
     if (wide + door <= room + precisionErrorTolerance) break;
+    if (vendor == stays) continue;
     wide -= widthOf(vendor);
     folded.add(vendor);
   }
@@ -694,12 +826,15 @@ class _AllLit extends StatelessWidget {
 }
 
 /// One of the machine's figures in the bar: its icon, how much is in use,
-/// and its mini bar of it; lit ([on]) while Machine shows its tile.
+/// and its mini bar of it, which folds away where it isn't [barred]; lit
+/// ([on]) while Machine shows its tile.
 class _MachineItem extends StatelessWidget {
   const _MachineItem({
     required this.glyph,
     required this.figure,
     required this.tip,
+    required this.barred,
+    required this.onBarLaidOut,
     required this.on,
     required this.onTap,
   });
@@ -707,8 +842,16 @@ class _MachineItem extends StatelessWidget {
   final GlyphData glyph;
   final Figure figure;
   final String tip;
+  final bool barred;
+
+  /// Told how much of its bar shows, the room before it included, each time
+  /// that is laid out.
+  final ValueChanged<Size> onBarLaidOut;
   final bool on;
   final VoidCallback onTap;
+
+  /// How wide its bar stands whole, the room before it included.
+  static const _bar = _Item.gap + MiniBar.width;
 
   @override
   Widget build(BuildContext context) => _Item(
@@ -717,8 +860,25 @@ class _MachineItem extends StatelessWidget {
     onTap: onTap,
     children: [
       Glyph(glyph, size: _Item.glyph, color: Palette.of(context).ink2),
-      _Figure(figure.label),
-      MiniBar(share: figure.shown),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Figure(figure.label),
+          // The room before it folds away with it.
+          LaidOut(
+            onLaidOut: onBarLaidOut,
+            child: Fold(
+              axis: Axis.horizontal,
+              child: barred
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: _Item.gap),
+                      child: MiniBar(share: figure.shown),
+                    )
+                  : null,
+            ),
+          ),
+        ],
+      ),
     ],
   );
 }
@@ -745,6 +905,7 @@ class _VendorItem extends HookConsumerWidget {
     required this.now,
     required this.first,
     required this.folded,
+    required this.brief,
     required this.on,
     required this.onTap,
   });
@@ -761,11 +922,18 @@ class _VendorItem extends HookConsumerWidget {
 
   /// Whether it folds away for the room its right end leaves (L365).
   final bool folded;
+
+  /// Whether only its mark shows, its bar and figures folded away: its panel
+  /// is open, so that it stays, with no room for all of it (L629).
+  final bool brief;
   final bool on;
   final VoidCallback onTap;
 
   /// The room between two agents' figures.
   static const _apart = 12.0;
+
+  /// How wide it stands [brief].
+  static const _brief = 2 * _Item.padding + _Item.glyph;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -785,29 +953,45 @@ class _VendorItem extends HookConsumerWidget {
       on: on,
       onTap: onTap,
       children: [
-        Glyph(agentMarkOf(vendor), size: _Item.glyph, color: palette.ink2),
-        MiniBar(share: leading?.left.shown),
-        // Its figures, each in its own fold, after its own room, so that
-        // one whose eye goes off folds away whole, the room before it too,
-        // as what follows glides (motion.md).
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (read.windows.isEmpty) const _Figure('–'),
-            for (final window in read.windows)
-              Fold(
-                key: ValueKey(('window', window.name)),
-                axis: Axis.horizontal,
-                child: switch (window) {
-                  _ when !kept.contains(window) => null,
-                  _ when window == leading => _Leading(
-                    window: window,
-                    named: window != read.lead,
-                    now: now,
-                  ),
-                  _ => _Dotted(figure: window.left.label, name: window.name),
-                },
-              ),
+            Glyph(agentMarkOf(vendor), size: _Item.glyph, color: palette.ink2),
+            Fold(
+              axis: Axis.horizontal,
+              child: brief
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: _Item.gap),
+                        MiniBar(share: leading?.left.shown),
+                        const SizedBox(width: _Item.gap),
+                        // Its figures, each in its own fold, after its own
+                        // room, so that one whose eye goes off folds away
+                        // whole, the room before it too, as what follows
+                        // glides (motion.md).
+                        if (read.windows.isEmpty) const _Figure('–'),
+                        for (final window in read.windows)
+                          Fold(
+                            key: ValueKey(('window', window.name)),
+                            axis: Axis.horizontal,
+                            child: switch (window) {
+                              _ when !kept.contains(window) => null,
+                              _ when window == leading => _Leading(
+                                window: window,
+                                named: window != read.lead,
+                                now: now,
+                              ),
+                              _ => _Dotted(
+                                figure: window.left.label,
+                                name: window.name,
+                              ),
+                            },
+                          ),
+                      ],
+                    ),
+            ),
           ],
         ),
       ],
@@ -816,9 +1000,17 @@ class _VendorItem extends HookConsumerWidget {
       axis: Axis.horizontal,
       child: folded || (read.windows.isNotEmpty && kept.isEmpty)
           ? null
-          : Padding(
-              padding: EdgeInsets.only(left: first ? 0 : _apart),
-              child: item,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The room before it folds away too where it stands alone.
+                if (!first)
+                  Fold(
+                    axis: Axis.horizontal,
+                    child: brief ? null : const SizedBox(width: _apart),
+                  ),
+                item,
+              ],
             ),
     );
   }
@@ -1081,6 +1273,9 @@ class _Figure extends StatelessWidget {
 class MiniBar extends StatelessWidget {
   const MiniBar({super.key, required this.share});
 
+  /// How wide it stands, full or not.
+  static const width = 24.0;
+
   /// The whole percent it fills, or null for none.
   final int? share;
 
@@ -1090,7 +1285,7 @@ class MiniBar extends StatelessWidget {
     // A thin bar's ends, round.
     final shape = BorderRadius.circular(Radii.round);
     return SizedBox(
-      width: 24,
+      width: width,
       height: 3,
       child: DecoratedBox(
         decoration: BoxDecoration(color: palette.line2, borderRadius: shape),

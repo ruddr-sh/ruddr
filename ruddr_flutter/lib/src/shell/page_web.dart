@@ -2954,8 +2954,8 @@ final plainHttpOnIPhone = [
 /// each with ⌘ for Ctrl where ⌘ is the primary key, on macOS (A123).
 /// Ctrl+` goes too, the agent's terminal's, and Ctrl+Shift+`, a new
 /// terminal's, Ctrl on every desktop, macOS's included, as the window binds
-/// them (terminal/p5 D): by the key they're on, the one left of 1, whatever
-/// Shift makes it type. Ctrl+Tab and Ctrl+Shift+Tab go too on the desktop,
+/// them (terminal/p5 D): by the key that types ` or ~, or the one left of 1,
+/// whatever it types (L636). Ctrl+Tab and Ctrl+Shift+Tab go too on the desktop,
 /// back and forth through the chats opened, Ctrl on every desktop, the
 /// first Tab since Ctrl went down in the page after that Ctrl's own, so
 /// that a walk whose Ctrl the window never heard let go ends (A370); on the
@@ -2985,6 +2985,15 @@ String handedKeys({required bool head, bool links = false}) {
   final chats = !phone;
   // The phone keeps the system's theme, and leaves Ctrl+Shift+L to the page.
   final theme = phone ? '' : " : key === 'l' ? '${SiteKey.theme.code}'";
+  // The terminals' key, as [BackquoteKey] has it, and Keys' below, as
+  // [SlashKey]: a page's events tell what a key types with Ctrl held too.
+  final backquote = [
+    "e.key === '`'",
+    "e.key === '~'",
+    "e.code === 'Backquote'",
+    if (defaultTargetPlatform == TargetPlatform.macOS)
+      "e.code === 'IntlBackslash'",
+  ].join(' || ');
   return '''
 (() => {
   if (window.__ruddrKeys) return;
@@ -2999,18 +3008,18 @@ String handedKeys({required bool head, bool links = false}) {
     '2',
     '3',
     '4',
-    if (!phone) SiteKey.keys.code,
     if (head) ...['l', 'w'],
   ])};
   const keyOf = (e) => {
-    if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'Backquote') {
+    if (e.ctrlKey && !e.altKey && !e.metaKey && ($backquote)) {
       return e.shiftKey ? '${SiteKey.newTerminal.code}' : '${SiteKey.terminal.code}';
     }
 ${chats ? '''    if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') {
       return e.shiftKey ? '${SiteKey.newerChat.code}' : '${SiteKey.olderChat.code}';
     }
 ''' : ''}    if (e.altKey || e.$other) return null;
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+${phone ? '' : '''    if (e.$primary && (e.key === '/' || e.key === '?')) return '${SiteKey.keys.code}';
+'''}    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.$primary && e.shiftKey) {
       return key === 'n' ? '${SiteKey.newNote.code}'$theme : null;
     }
