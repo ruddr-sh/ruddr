@@ -199,13 +199,44 @@ abstract final class PauseStepsPage {
   /// until you turn it off.
   static const told = PauseAllTold(resumesAfterRestart: true);
 
+  /// [told], from a server that can also compact large contexts before
+  /// their agents stop (S708).
+  static const toldCompacts = PauseAllTold(
+    resumesAfterRestart: true,
+    compactFirst: false,
+  );
+
+  /// [chats], two of their agents over 150k: Search's coordinator at 212k,
+  /// at rest on the page, and Retry fix's tester at 180k, at work.
+  static List<Chat> twoLarge(List<Chat> chats) => [
+    for (final chat in chats)
+      if (chat.id == ChatState.search.id)
+        chat.copyWith(
+          context: const AgentContext(tokens: 212000, window: 600000),
+        )
+      else if (chat.id == const ChatId(31))
+        chat.copyWith(
+          context: const AgentContext(tokens: 180000, window: 600000),
+        )
+      else
+        chat,
+  ];
+
   /// A server with [chats] that stops each agent at its step, on a PC with
-  /// WSL, telling the time by [clock].
-  static FakeBackend backend(List<Chat> chats, Clock clock) => FakeBackend(
+  /// WSL, telling the time by [clock], and [told] of Pause all.
+  static FakeBackend backend(
+    List<Chat> chats,
+    Clock clock, {
+    PauseAllTold told = told,
+  }) => FakeBackend(
     chats: chats,
     projects: Projects.all,
     clock: clock,
     machine: const Machine(vm: 'WSL', name: 'Desk'),
     pauseAllTold: told,
   );
+
+  /// A server as [backend]'s that can also compact first ([toldCompacts]).
+  static FakeBackend compacting(List<Chat> chats, Clock clock) =>
+      backend(chats, clock, told: toldCompacts);
 }

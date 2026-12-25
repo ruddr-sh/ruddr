@@ -865,6 +865,65 @@ void main() {
           expect(countOnSheet(tester), '11 of 16 stopped');
         },
       );
+
+      testWidgets(
+        'when Pause all is pulled on another device, five of the others at work again and the last one still resuming, '
+        'then the sheet goes on to Pausing all, ten of the fifteen it holds stopped.',
+        (tester) async {
+          final backend = await showAllButOneBack(tester);
+
+          backend.pauseAllTold = PauseStepsPage.told.pausing(
+            stopsBy: DateTime(2026, 11, 6, 18, 53),
+          );
+          await deliver(tester);
+          backend.chats = [
+            for (final chat in PauseStepsPage.running)
+              if (chat.id == ChatState.home.id)
+                backend.chats.firstWhere((last) => last.id == chat.id)
+              else if (PauseStepsPage.steps.containsKey(chat.id))
+                chat.copyWith(pausing: true, inPauseAll: true)
+              else
+                PauseStepsPage.paused.firstWhere(
+                  (paused) => paused.id == chat.id,
+                ),
+          ];
+          await deliver(tester);
+          await settle(tester);
+
+          expect(onSheet('Pausing all'), findsOneWidget);
+          expect(countOnSheet(tester), '10 of 15 stopped');
+        },
+      );
+
+      testWidgets(
+        'when Pause all is pulled on another device to compact first, five of the others at work again and the last one still resuming, '
+        'then the sheet goes on to Pausing all, ten of the fifteen it holds stopped.',
+        (tester) async {
+          final backend = await showAllButOneBack(tester);
+
+          backend.pauseAllTold = PauseStepsPage.toldCompacts.pausing(
+            stopsBy: null,
+            compactFirst: true,
+          );
+          await deliver(tester);
+          backend.chats = [
+            for (final chat in PauseStepsPage.running)
+              if (chat.id == ChatState.home.id)
+                backend.chats.firstWhere((last) => last.id == chat.id)
+              else if (PauseStepsPage.steps.containsKey(chat.id))
+                chat.copyWith(pausing: true, inPauseAll: true)
+              else
+                PauseStepsPage.paused.firstWhere(
+                  (paused) => paused.id == chat.id,
+                ),
+          ];
+          await deliver(tester);
+          await settle(tester);
+
+          expect(onSheet('Pausing all'), findsOneWidget);
+          expect(countOnSheet(tester), '10 of 15 stopped');
+        },
+      );
     },
   );
 

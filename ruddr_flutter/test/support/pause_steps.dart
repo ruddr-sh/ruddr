@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/pause_steps.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 
 import 'app.dart';
@@ -127,6 +128,34 @@ final resumesSwitch = find.descendant(
 );
 bool resumesReadsOn(WidgetTester tester) =>
     tester.widget<ToggleSwitch>(resumesSwitch).on;
+
+/// The switch that compacts large contexts first, as Pause all asks, and
+/// whether it reads on.
+final compactsSwitch = find.descendant(
+  of: find.byType(CompactsFirst),
+  matching: find.byType(ToggleSwitch),
+);
+bool compactsReadsOn(WidgetTester tester) =>
+    tester.widget<ToggleSwitch>(compactsSwitch).on;
+
+/// Every word Pause all's sheet reads, in order, a line each.
+List<String> sheetWords(WidgetTester tester) => [
+  for (final element
+      in find
+          .descendant(of: pausingSheet, matching: find.byType(RichText))
+          .evaluate())
+    if ((element.widget as RichText).text.toPlainText().trim() case final words
+        when words.isNotEmpty)
+      words,
+];
+
+/// The button on Pause all's sheet that reads [label].
+Finder sheetButton(String label) => find.descendant(
+  of: pausingSheet,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Button && widget.label == label,
+  ),
+);
 
 /// Starts the app on [chats], on a server that stops each agent at its step
 /// ([PauseStepsPage.backend] unless given), as [showPauseAll] does.

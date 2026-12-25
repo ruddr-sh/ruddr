@@ -1228,6 +1228,7 @@ class _PauseAllEnd extends HookConsumerWidget {
             glyph: Glyphs.pause,
             small: true,
             onHeld: pulls.pause,
+            onTap: pulls.ask,
           ),
         if (all.step == PauseAllStep.paused)
           HoldButton(
