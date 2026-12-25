@@ -23,10 +23,9 @@ void main() {
   setUp(reachLoopback);
 
   late int port;
-  late int behind;
 
   setUp(() async {
-    [port, behind] = await freePorts(2);
+    [port] = await freePorts(1);
   });
 
   group(
@@ -51,8 +50,8 @@ void main() {
         sent = Completer();
         answersSend = Completer();
         sends = 0;
-        await fakeRuddr(
-          behind,
+        final behind = (await fakeRuddr(
+          0,
           build: 'anywhere',
           secure: testPcSecurity(),
           ended: ended,
@@ -74,7 +73,7 @@ void main() {
               rows: 24,
             ),
           },
-        );
+        )).port;
         phone = await StandingPhone.start(
           MemoryTokens(
             'phone-token',
