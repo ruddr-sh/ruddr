@@ -62,11 +62,13 @@ final class PullWorld {
   /// starts again (S700): what each agent of [last] wrote in its transcript
   /// once the server had stopped, before its terminal went. With [reads],
   /// the server's reads of that transcript wait as it says, its pauses
-  /// starting beside them, as `run` starts them.
+  /// starting beside them, as `run` starts them. With [beforePauses], they
+  /// start once it ran, the records squared with hc before it (S761).
   Future<void> restartPc({
     required DateTime at,
     Map<PulledAgent, List<String>> last = const {},
     HeldReads? reads,
+    Future<void> Function()? beforePauses,
   }) async {
     await _world.close();
     for (final MapEntry(key: agent, value: lines) in last.entries) {
@@ -76,11 +78,14 @@ final class PullWorld {
     moveTo(at);
     _boots.restarted(at: at);
     await (reads == null
-        ? _startAgain()
+        ? _startAgain(beforePauses: beforePauses)
         : reads.run(() => _startAgain(waitsForHc: false)));
   }
 
-  Future<void> _startAgain({bool waitsForHc = true}) async {
+  Future<void> _startAgain({
+    bool waitsForHc = true,
+    Future<void> Function()? beforePauses,
+  }) async {
     final restart = _boots.start();
     await restart.begin();
     _world = await ResumeWorld.start(
@@ -93,6 +98,10 @@ final class PullWorld {
       keepsReads: true,
     );
     _world.startCompactor();
+    if (beforePauses != null) {
+      await _world.chats.agents.ready;
+      await beforePauses();
+    }
     await _world.pauses.start();
   }
 
@@ -320,6 +329,25 @@ final class PullWorld {
     final watched = Completer<String>();
     addTearDown(() => watched.complete('still_working'));
     _world.chats.terminals.answeringInterrupt = (_) => watched.future;
+  }
+
+  /// hc says nothing of what's typed from now on, for all its watch, the
+  /// next server's too (S761).
+  void answersNoTyping() {
+    final watched = Completer<void>();
+    addTearDown(watched.complete);
+    _world.chats.terminals.answeringSend = (_, _) => watched.future;
+  }
+
+  /// [agent]'s new terminal rests, and the line its record owes it is being
+  /// typed there (S761).
+  Future<void> untilTelling(PulledAgent agent) async {
+    await _world.status(_world.latestTerminalOf(agent.chatId), 'idle');
+    await _recordReads(
+      agent,
+      (record) => record.openMove?.step == m.MoveStep.typing,
+      what: 'its line being typed',
+    );
   }
 
   /// Waits until [agent]'s pause is to stop its turn for it to compact, and

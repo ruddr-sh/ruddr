@@ -920,6 +920,7 @@ abstract final class _Commands {
     MoveRec(
       s.id(),
       attempt: s.record.attempt,
+      letGo: s.record.donePause?.letGo ?? false,
       kind: kind,
       from: from,
       step: step,

@@ -49,10 +49,12 @@ void main() {
       late PauseWorld world;
 
       /// Starts this PC's server, on hc's [core] and [terminals] once it had
-      /// one before (mechanics only).
+      /// one before, its pauses looked at once [beforePauses] ran, all its
+      /// records squared with hc before it (mechanics only).
       Future<void> startServer({
         FakeHcCore? core,
         FakeTerminals? terminals,
+        Future<void> Function()? beforePauses,
       }) async => world = await PauseWorld.start(
         builder,
         core: core,
@@ -60,6 +62,13 @@ void main() {
         pullClock: clock,
         roles: roles,
         lateStart: boots.start(),
+        beforePauses: beforePauses == null
+            ? null
+            : (starting) async {
+                world = starting;
+                await world.agents.ready;
+                await beforePauses();
+              },
       );
 
       /// The server alone stops and starts again, as an install's does.
@@ -69,17 +78,23 @@ void main() {
       }
 
       /// This PC restarts at [at], every terminal gone with it, and starts
-      /// its server a minute later, once [startsFirst] ran.
+      /// its server a minute later, once [startsFirst] ran, its pauses
+      /// looked at once [beforePauses] did.
       Future<void> restartPc({
         required DateTime at,
         Future<void> Function()? startsFirst,
+        Future<void> Function()? beforePauses,
       }) async {
         await world.close();
         world.terminals.restartedPc();
         boots.restarted(at: at);
         clock.moveTo(at.add(const Duration(minutes: 1)));
         await startsFirst?.call();
-        await startServer(core: world.core, terminals: world.terminals);
+        await startServer(
+          core: world.core,
+          terminals: world.terminals,
+          beforePauses: beforePauses,
+        );
       }
 
       /// A PC with no chat and your switch never turned, its server started
@@ -113,6 +128,16 @@ void main() {
         }),
         what: 'each in its new terminal',
       );
+
+      /// [chat] back at rest in its new terminal, its way back over
+      /// (mechanics only).
+      Future<void> untilBack(AgentView chat) async {
+        await world.readyResumed(chat);
+        await until(
+          () => world.agents.recordOf(chat.chatId)?.stand is m.Running,
+          what: 'chat ${chat.chatId} back',
+        );
+      }
 
       /// Pause all, pulled at [at], once each of [chats] stopped.
       Future<void> pullAt(DateTime at, List<AgentView> chats) async {
@@ -408,6 +433,55 @@ void main() {
         );
 
         test(
+          'when this PC restarts, the first is back and you pause it, and the server alone starts again before the second is back, '
+          'then the sheet is told that the second alone comes back, and of 18:50\'s restart.',
+          () async {
+            holdRunOf(two);
+            await restartPc(at: restartedAt);
+            final back = await backNaming(one, 's700-one', onePath);
+            await untilBack(one);
+            await world.pauses.pause(one.chatId);
+            await untilPaused([back]);
+            await restartServer();
+            final told = await toldNow();
+
+            expect(told.returning, [two.chatId]);
+            expect(told.restartedAt, restartedAt);
+          },
+        );
+
+        test(
+          'when this PC restarts, the first is back and stops at its usage limit until 22:00, and the server alone starts again before the second is back, '
+          'then the sheet is told that both come back, and the first waits for its limit still.',
+          () async {
+            holdRunOf(two);
+            await restartPc(at: restartedAt);
+            await backNaming(one, 's700-one', onePath);
+            await untilBack(one);
+            await world.agents.turnFailed(
+              one.chatId,
+              Interruption(
+                cause: InterruptionCause.usageLimit,
+                since: clock.now(),
+                nextTryAt: DateTime.utc(2026, 12, 24, 22),
+              ),
+            );
+            await restartServer();
+            final told = await toldNow();
+            // A move of the rules alone, through its record's own queue:
+            // what the start asked of it is taken by then.
+            await pumpEventQueue();
+            await world.agents.ask(one.chatId, const m.TeamMoved());
+
+            expect(told.returning, [one.chatId, two.chatId]);
+            expect(
+              world.agents.recordOf(one.chatId)?.stand,
+              isA<m.Interrupted>(),
+            );
+          },
+        );
+
+        test(
           'when this PC restarts, the first is back, and it restarts again at 19:10 before the second is, '
           'then the second comes back, the sheet told of 19:10\'s restart.',
           () async {
@@ -456,6 +530,85 @@ void main() {
                 ranAfter(asked),
                 unorderedEquals([one.chatId, two.chatId]),
               );
+            },
+          );
+
+          test(
+            'when it restarts again at 19:10, and hc has started both again before the server looks at whom Pause all let go of, '
+            'then the sheet is told that both come back, and of 19:10\'s restart.',
+            () async {
+              await restartPc(
+                at: againAt,
+                beforePauses: () => untilJoining([one, two]),
+              );
+              final told = await toldNow();
+
+              expect(told.returning, [one.chatId, two.chatId]);
+              expect(told.restartedAt, againAt);
+            },
+          );
+
+          test(
+            'when it restarts again at 19:10, and the server looks at whom Pause all let go of before hc has started either, '
+            'then the sheet is told that both come back, and of 19:10\'s restart.',
+            () async {
+              holdRunOf(one);
+              holdRunOf(two);
+              await restartPc(at: againAt);
+              final told = await toldNow();
+
+              expect(told.returning, [one.chatId, two.chatId]);
+              expect(told.restartedAt, againAt);
+            },
+          );
+
+          test(
+            'when it restarts again at 19:10, and hc has started the first alone as the server looks at whom Pause all let go of, '
+            'then the sheet is told that both come back, and of 19:10\'s restart.',
+            () async {
+              holdRunOf(two);
+              await restartPc(
+                at: againAt,
+                beforePauses: () => untilJoining([one]),
+              );
+              final told = await toldNow();
+
+              expect(told.returning, [one.chatId, two.chatId]);
+              expect(told.restartedAt, againAt);
+            },
+          );
+
+          test(
+            'when it restarts again at 19:10, and the first is back at rest before the server looks at whom Pause all let go of, the second not started yet, '
+            'then the sheet is told that both come back, and of 19:10\'s restart.',
+            () async {
+              holdRunOf(two);
+              await restartPc(
+                at: againAt,
+                beforePauses: () => untilBack(one),
+              );
+              final told = await toldNow();
+
+              expect(told.returning, [one.chatId, two.chatId]);
+              expect(told.restartedAt, againAt);
+            },
+          );
+
+          test(
+            'when it restarts again at 19:10, and both are back at rest before the server looks at whom Pause all let go of, '
+            'then the sheet is told of no return and no restart.',
+            () async {
+              await restartPc(
+                at: againAt,
+                beforePauses: () async {
+                  await untilBack(one);
+                  await untilBack(two);
+                },
+              );
+              final told = await toldNow();
+
+              expect(told.returning, isEmpty);
+              expect(told.restartedAt, isNull);
             },
           );
 
@@ -712,6 +865,25 @@ void main() {
                     'had running, `dart run bin/serve.dart`: run again what '
                     'was in flight, then continue where you stopped.',
               ]);
+            },
+          );
+
+          test(
+            'when this PC restarts again at 19:10, and the line that tells it so is being typed before the server looks at whom Pause all let go of, '
+            'then the sheet is told that it comes back, and of 19:10\'s restart.',
+            () async {
+              pc.answersNoTyping();
+              await pc.restartPc(
+                at: againAt,
+                beforePauses: () async {
+                  await pc.untilJoining(atWork);
+                  await pc.untilTelling(atWork);
+                },
+              );
+              final told = await pc.sheetNow();
+
+              expect(told.returning, [atWork.chatId]);
+              expect(told.restartedAt, againAt);
             },
           );
 

@@ -1707,6 +1707,7 @@ final class MoveRec extends AgentRec {
     required this.from,
     required this.step,
     this.lost = false,
+    this.letGo = false,
     this.pick,
     this.role,
     this.phase = MovePhase.open,
@@ -1741,6 +1742,10 @@ final class MoveRec extends AgentRec {
   /// Whether its terminal went with hc while it joined: it waits for a
   /// resume's replay.
   final bool lost;
+
+  /// Whether Resume all, or a restart, had let go of the pause it leaves
+  /// ([PauseRec.letGo]; S761), which goes as its new terminal reports.
+  final bool letGo;
   final RunsOn? pick;
   final RoleChoice? role;
   final MovePhase phase;
@@ -1769,6 +1774,7 @@ final class MoveRec extends AgentRec {
     from: from,
     step: step ?? this.step,
     lost: lost ?? this.lost,
+    letGo: letGo,
     pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
     role: identical(role, _keep) ? this.role : role as RoleChoice?,
     phase: phase ?? this.phase,
@@ -1797,6 +1803,7 @@ final class MoveRec extends AgentRec {
     'stops': ?stops,
     'took': ?took,
     if (unmarked) 'unmarked': true,
+    if (letGo) 'letGo': true,
   };
 
   static MoveRec fromJson(Map<String, Object?> json) => MoveRec(
@@ -1806,6 +1813,7 @@ final class MoveRec extends AgentRec {
     from: AgentStand.fromJson((json['from']! as Map).cast()),
     step: MoveStep.values.byName(json['step']! as String),
     lost: json['lost'] == true,
+    letGo: json['letGo'] == true,
     pick: _runsOn(json['pick']),
     role: _role(json['role']),
     phase: MovePhase.values.byName(json['phase']! as String),
