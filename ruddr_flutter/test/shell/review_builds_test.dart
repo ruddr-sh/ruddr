@@ -21,7 +21,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'rail_glide_test.dart' show writeLines;
-import 'review_card_test.dart' show commitWaits, pushedTo44;
+import 'review_card_test.dart' show pushedTo44;
 import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show allOfTheFold;
 import 'review_language_test.dart' show line42, openPicker;

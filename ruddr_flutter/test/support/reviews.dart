@@ -13,7 +13,7 @@ import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show CardFoot, NoteCard, PageBar;
+    show CardFoot, CommitWaits, NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
@@ -1140,6 +1140,10 @@ Finder get sinceLens => inReview(
     matching: find.bySemanticsLabel(RegExp('^Since your review')),
   ),
 );
+
+/// The review's bar saying a commit waits, held while its card open is on
+/// screen, whose click or tap lets it in (A513), its words shown or not.
+Finder get commitWaits => inReview(find.text(CommitWaits.words));
 
 // The review on the phone (A103).
 

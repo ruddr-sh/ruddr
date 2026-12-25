@@ -154,6 +154,30 @@ abstract final class ReviewPage {
     ],
   );
 
+  /// [change] as it stands once [lines] lines were written over it.
+  static ReviewChange pushedDown(ReviewChange change, int lines) =>
+      ReviewChange(
+        id: change.id,
+        oldStart: change.oldStart,
+        oldCount: change.oldCount,
+        newStart: change.newStart + lines,
+        newCount: change.newCount,
+        commits: change.commits,
+        lines: [
+          for (final line in change.lines)
+            ReviewLine(
+              kind: line.kind,
+              oldLine: line.oldLine,
+              newLine: switch (line.newLine) {
+                final line? => line + lines,
+                null => null,
+              },
+              text: line.text,
+              commit: line.commit,
+            ),
+        ],
+      );
+
   /// The picker's 45 lines at the review's head, as its two changes leave
   /// them, the others made up, each saying its number.
   static final pickerAtHead = [

@@ -248,9 +248,7 @@ void main() {
         (
           keys: keysIn(tester).join(', '),
           picker: inReviewList(find.text('picker.dart')).evaluate().length,
-          waits: inReview(
-            find.textContaining('a commit waits'),
-          ).evaluate().length,
+          waits: commitWaits.evaluate().length,
         ),
         (keys: 'Files, Threads, Commits', picker: 1, waits: 0),
       );

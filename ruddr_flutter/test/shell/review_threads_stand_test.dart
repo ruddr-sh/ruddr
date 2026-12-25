@@ -168,9 +168,6 @@ Review movedTo44() => ReviewPage.atThird(
   places: {'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head)},
 );
 
-/// The review's head saying a commit waits.
-Finder get commitWaits => find.textContaining(RegExp('[Aa] commit waits'));
-
 /// Your note's thread on lines 42 to 43, its whole exchange.
 final exchange = [
   ReviewPage.note,

@@ -45,9 +45,10 @@ import 'review_outdated_test.dart'
 // A review's one card (A213; review.md, *The thread you're in holds
 // still*): a thread's, or a new note's box, open wherever it stands, from
 // your pick until your hand closes it or its note leaves the review. While
-// it's open, an agent's new head waits, whatever else you do: the panel's
-// tabs, Expand and Collapse, another chat, the list's tabs and Conversation
-// leave it as it is. A click in the code outside it, leaving its file, the
+// it's open, whatever else you do leaves it as it is: the panel's tabs,
+// Expand and Collapse, another chat, the list's tabs and Conversation. An
+// agent's new head waits while it's on screen, and goes in as it comes while
+// it isn't (A513). A click in the code outside it, leaving its file, the
 // list picked, Escape or the review's ✕ close it, and what waited goes in.
 // Every thread not resolved stands open all the while (review-threads/p1
 // A): the card open is the thread you're in, in its ring, and closing it
@@ -59,10 +60,6 @@ Review pushedTo44() => ReviewPage.atThird(
   files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
   places: {'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head)},
 );
-
-/// The review's head saying a commit waits: in its line given the window,
-/// on its bar docked.
-Finder get commitWaits => find.textContaining(RegExp('[Aa] commit waits'));
 
 /// Your thread's card, standing open under line 44 as every thread not
 /// resolved does (review-threads/p1 A), you out of it: right under line
@@ -760,7 +757,7 @@ void main() {
 
       testWidgets(
         "when the chat's Decisions is clicked, an agent's third commit pushes its lines down to 44 while they show, and the review is then opened again in their place, "
-        'then its card stands between line 41 and line 42, a commit waiting.',
+        'then its card stands open right under line 44, no commit waiting (A513).',
         (tester) async {
           await openDocked(tester);
 
@@ -773,22 +770,18 @@ void main() {
 
           expect(
             (
-              between: standsBetween(
-                tester,
-                card,
-                above: line41,
-                below: line42,
-              ),
+              inIt: inIt(tester),
+              under: standsRightUnder(tester, card, line44),
               waits: commitWaits.evaluate().length,
             ),
-            (between: true, waits: 1),
+            (inIt: true, under: true, waits: 0),
           );
         },
       );
 
       testWidgets(
         "when the chat Brief is clicked in the list of chats, an agent's third commit pushes its lines down to 44 while it shows, and Design pages is clicked again, "
-        'then its card stands between line 41 and line 42, a commit waiting.',
+        'then its card stands open right under line 44, no commit waiting (A513).',
         (tester) async {
           await openDocked(tester);
 
@@ -801,15 +794,11 @@ void main() {
 
           expect(
             (
-              between: standsBetween(
-                tester,
-                card,
-                above: line41,
-                below: line42,
-              ),
+              inIt: inIt(tester),
+              under: standsRightUnder(tester, card, line44),
               waits: commitWaits.evaluate().length,
             ),
-            (between: true, waits: 1),
+            (inIt: true, under: true, waits: 0),
           );
         },
       );
@@ -1216,7 +1205,7 @@ void main() {
 
       testWidgets(
         "when Conversation is clicked in its list, an agent pushes a third commit to the PR as it shows, and Threads and the note's row are clicked again, "
-        'then its card stands between line 43 and line 44, a commit waiting.',
+        'then its card stands between line 43 and line 44, no commit waiting (A513).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -1238,7 +1227,7 @@ void main() {
               ),
               waits: commitWaits.evaluate().length,
             ),
-            (between: true, waits: 1),
+            (between: true, waits: 0),
           );
         },
       );
@@ -1407,10 +1396,10 @@ void main() {
         ),
       );
       await settle(tester);
-      final waited = find
-          .text('2 folders · 2 files · a commit waits')
-          .evaluate()
-          .length;
+      final waited = (
+        head: find.text('2 folders · 2 files').evaluate().length,
+        waits: commitWaits.evaluate().length,
+      );
       await foldCard(tester);
 
       expect(
@@ -1418,7 +1407,7 @@ void main() {
           waited: waited,
           shown: find.text('2 folders · 3 files').evaluate().length,
         ),
-        (waited: 1, shown: 1),
+        (waited: (head: 1, waits: 1), shown: 1),
       );
     },
   );
