@@ -39,8 +39,6 @@ part of 'decision_service.dart';
 /// gives one ([_ReviewGives]), and keeps the link ([IssueChat]), which its
 /// row and the chat's head show, and which ends with Undo or with the
 /// chat. Nothing is written to GitHub.
-/// row and the chat's head show, and which ends with Undo or with the
-/// chat. Nothing is written to GitHub.
 final class _IssueLists {
   _IssueLists(this._reviews);
 
@@ -291,8 +289,10 @@ final class _IssueLists {
   /// request closes it (L593), its opening post as the copy holds it, and
   /// your notes on it no agent was given (S591). The
   /// issue is linked to that chat, which its row and the chat's head show,
-  /// and its page is that chat's ([_IssuePages]). A message that doesn't go
-  /// takes both back. Nothing is written to GitHub.
+  /// and its page is that chat's ([_IssuePages]). A message that went
+  /// nowhere takes both back; one that may have gone in, its answer lost, or
+  /// that the server's next start types, leaves both
+  /// ([SendAttempt.wentNowhere]). Nothing is written to GitHub.
   ///
   /// With the app's [sendId], its message goes once (S591): the same Start
   /// again, as after an answer lost on the way, sends nothing.
@@ -320,6 +320,25 @@ final class _IssueLists {
     String ask, {
     String? sendId,
   }) async {
+    final agents = _decisions.agents;
+    if (agents == null) throw DecisionService._notFound('no chat $chatId');
+    await agents.sendOnce.send(
+      sendId,
+      chatId,
+      (attempt) => _giveOnce(projectId, number, chatId, ask, attempt),
+      // Its message went already: a note written since is still owed.
+      again: (_) {},
+    );
+  }
+
+  /// [_give]'s give, the first of its id, its message sent as [attempt].
+  Future<void> _giveOnce(
+    int projectId,
+    int number,
+    int chatId,
+    String ask,
+    SendAttempt attempt,
+  ) async {
     final issue = await _issueOf(projectId, number);
     _reviews._gives._checkChat(projectId, chatId, 'an issue');
     final links = await _linksOf(projectId);
@@ -333,23 +352,25 @@ final class _IssueLists {
         ? links[key]!
         : await _link(projectId, key, chatId, started: false);
     try {
-      await _hand(kept, issue, ask, sendId: sendId);
+      await _hand(kept, issue, ask, attempt);
     } on Object {
-      if (links[key]?.id == kept.id) await _undone(projectId, key);
+      if (attempt.wentNowhere && links[key]?.id == kept.id) {
+        await _undone(projectId, key);
+      }
       rethrow;
     }
   }
 
   /// Hands [issue] to the chat [link] links it to: its page, if it has one,
   /// with your notes no agent was given, where they stood kept for Undo
-  /// ([IssueChat.givenBefore]); then its one message, [ask] first, sent once
-  /// by its [sendId].
+  /// ([IssueChat.givenBefore]); then its one message, [ask] first, sent as
+  /// [attempt].
   Future<void> _hand(
     IssueChat link,
     _CopiedIssue issue,
-    String ask, {
-    String? sendId,
-  }) async {
+    String ask,
+    SendAttempt attempt,
+  ) async {
     final given = await _reviews._issuePages._given(link);
     if (given != null && link.givenBefore == null) {
       final links = await _linksOf(link.projectId);
@@ -370,7 +391,7 @@ final class _IssueLists {
         notes: [...?given?.lines],
       ),
       keepsDraft: true,
-      sendId: sendId,
+      attempt: attempt,
     );
   }
 
@@ -379,7 +400,7 @@ final class _IssueLists {
   /// [projectId]'s folder, named after its issue [number], then gives the
   /// issue to the new chat as [giveTo] does, with [request]'s task as the
   /// ask: that message is its first. Its agent starts at once. Undo stops
-  /// and deletes it ([takeBack]); so does a message that doesn't go.
+  /// and deletes it ([takeBack]); so does a message that went nowhere.
   ///
   /// With a [note], your first on the issue (S591), it's kept on the
   /// issue's page and goes in that message, and Undo takes it back too, as
@@ -416,8 +437,9 @@ final class _IssueLists {
   }
 
   /// [startCoordinator] in project [projectId]'s Start and Undo turn: the
-  /// agent it started, and why its message didn't go, its link taken back,
-  /// for the chat to be deleted after the turn.
+  /// agent it started, and why its message went nowhere, its link taken
+  /// back, for the chat to be deleted after the turn. One whose message may
+  /// have gone in stands, its failure thrown.
   Future<({AgentView started, ({Object error, StackTrace stack})? failed})>
   _startCoordinator(
     int projectId,
@@ -473,6 +495,7 @@ final class _IssueLists {
       if (noted != null) await pages._unnoted(page!, noted);
       rethrow;
     }
+    final attempt = SendAttempt();
     try {
       final link = await _link(
         projectId,
@@ -481,9 +504,15 @@ final class _IssueLists {
         started: true,
         firstNote: noted?.id,
       );
-      await _hand(link, issue, request.task ?? '');
+      await _hand(link, issue, request.task ?? '', attempt);
       if (noted != null) await pages._boxSent(page!, noted);
     } on Object catch (error, stack) {
+      // Its message may have gone in: the start stands, its first note with
+      // it, and the same Start again finds it.
+      if (!attempt.wentNowhere) {
+        if (noted != null) await pages._boxSent(page!, noted);
+        rethrow;
+      }
       // Its link, once made, takes its first note back with it.
       if (await _undone(projectId, key) == null && noted != null) {
         await pages._unnoted(page!, noted);

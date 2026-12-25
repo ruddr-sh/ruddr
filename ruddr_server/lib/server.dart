@@ -1377,6 +1377,7 @@ Future<Serverpod> run(
   RuddrServices.feedback = AnswerReports(
     client: account.client,
     version: RuddrServices.changes.version,
+    sendOnce: agents.sendOnce,
     log: (message) => stderr.writeln('feedback: $message'),
   );
   // Those ruddr.sh keeps, for an admin's own `ruddr feedback` (S652).
@@ -1601,7 +1602,9 @@ Future<Serverpod> run(
   // Its timer and its follow of the decisions end with the server.
   pod.experimental.shutdownTasks.addTask('Rows', rows.close);
   // A note an agent left names its chat as the rail does (S150).
-  projects.chatName = ((chatId) => chatList.rowOf(chatId)?.name);
+  projects
+    ..chatName = ((chatId) => chatList.rowOf(chatId)?.name)
+    ..sendOnce = agents.sendOnce;
   // A planned stop says so (S301; startup.md): each machine watch hears
   // the server is restarting before the stop closes the streams.
   pod.beforeShutdown = machine.restarting;

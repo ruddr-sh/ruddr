@@ -165,12 +165,18 @@ class PagesEndpoint extends Endpoint {
   /// yours, so that its thread reads resolved until you write in it again.
   /// Returns its entry. An agent's process is refused (§20, Only the app
   /// speaks for you).
+  ///
+  /// With [sendId], the app's id for it, it's taken once and its entry
+  /// carries it (S714): a Resolve of an id taken before closes nothing more
+  /// and is answered with that entry, though you wrote in the thread again
+  /// since; an app built before S714 calls without.
   Future<PageEntry> resolveNote(
     Session session,
     int pageId,
-    String note,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.pages.resolveYours(pageId, note);
+    String note, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.pages.resolveYours(pageId, note, sendId: sendId);
   });
 
   /// Every page's pointer row, then each change. With [holdsNone], as an

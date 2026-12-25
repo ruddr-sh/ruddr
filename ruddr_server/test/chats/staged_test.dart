@@ -548,6 +548,103 @@ void main() {
       );
 
       group(
+        'Given a Claude chat that staged "Fix the parser" as message 1, sent with an id,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String sendId;
+
+          setUp(() async {
+            world = await PauseWorld.start(sessionBuilder);
+            (agent, _) = await idleChat(world, 'staged-once');
+            // Its own in every run: chats outlive each test here.
+            sendId = 'stage-${agent.chatId}';
+            await world.agents.stage(
+              agent.chatId,
+              'Fix the parser',
+              sendId: sendId,
+            );
+          });
+
+          test(
+            'when the server restarts and the same goes again with that id, '
+            'then the box stages it once.',
+            () async {
+              await world.close();
+              final after = await PauseWorld.start(
+                sessionBuilder,
+                core: world.core,
+                terminals: world.terminals,
+              );
+              RuddrServices.agents = after.agents;
+              addTearDown(() => RuddrServices.agents = null);
+              final answer = await endpoints.chat.stage(
+                asOwner(sessionBuilder),
+                agent.chatId,
+                'Fix the parser',
+                sendId: sendId,
+              );
+
+              expect(
+                [answer.version, for (final it in answer.staged!) it.text],
+                [1, 'Fix the parser'],
+              );
+            },
+          );
+
+          group(
+            'when you bring it back, write "Fix the lexer" over it, and the same goes again with that id,',
+            () {
+              late ChatDraft answer;
+
+              setUp(() async {
+                await world.agents.bringBack(agent.chatId, 1);
+                await world.agents.setDraft(agent.chatId, 'Fix the lexer');
+                answer = await world.agents.stage(
+                  agent.chatId,
+                  'Fix the parser',
+                  sendId: sendId,
+                );
+              });
+
+              test('then it answers as the first did, message 1 staged.', () {
+                expect(
+                  [answer.version, for (final it in answer.staged!) it.id],
+                  [1, 1],
+                );
+              });
+
+              test('then the box holds what you wrote, nothing staged.', () {
+                expect(box(world.agents.draftOf(agent.chatId)!), [
+                  'Fix the lexer',
+                  3,
+                  isEmpty,
+                ]);
+              });
+            },
+          );
+
+          test(
+            'when you stage the same words with an id of their own, then with none, '
+            'then the box stages them three times.',
+            () async {
+              await world.agents.stage(
+                agent.chatId,
+                'Fix the parser',
+                sendId: '$sendId-2',
+              );
+              final answer = await world.agents.stage(
+                agent.chatId,
+                'Fix the parser',
+              );
+
+              expect([for (final it in answer.staged!) it.id], [3, 2, 1]);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat that staged "Fix the parser" as message 1, its draft empty,',
         () {
           late PauseWorld world;

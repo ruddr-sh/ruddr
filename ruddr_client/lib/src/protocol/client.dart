@@ -1354,15 +1354,23 @@ class EndpointChat extends _isc.EndpointRef {
   /// draft's write is, whose number is the staged message's id. Answers
   /// with the draft stored, its staged messages with it, which the chat's
   /// watchers get as a `draft` event. `invalid` for text with no words.
+  ///
+  /// With [sendId], the app's id for it, it's staged once (S714): a call of
+  /// an id staged before stages nothing, once it was brought back or
+  /// discarded too, and answers with the draft the first stored, its number
+  /// that message's id, whatever changed since; an app built before S714
+  /// calls without.
   _ida.Future<_igtg7tjd.ChatDraft> stage(
     int chatId,
-    String text,
-  ) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'chat',
     'stage',
     {
       'chatId': chatId,
       'text': text,
+      'sendId': sendId,
     },
   );
 
@@ -2073,14 +2081,22 @@ class EndpointFeedback extends _isc.EndpointRef {
   /// the day's 10, or ruddr.sh out of reach, which nothing tries again
   /// (AnswerReports). Nothing of it is kept.
   ///
+  /// With [sendId], the app's id for it, it's sent once (S714): a call of
+  /// an id that went is answered `sent`, and sends nothing; an app built
+  /// before S714 calls without.
+  ///
   /// Throws [AgentException] `invalid` for a quote past 16,000 characters
   /// or words past 4,000, before anything leaves.
   _ida.Future<_ibe0sfyr.AnswerReportOutcome> answer(
-    _i149j90y.AnsweredWrong answer,
-  ) => caller.callServerEndpoint<_ibe0sfyr.AnswerReportOutcome>(
+    _i149j90y.AnsweredWrong answer, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ibe0sfyr.AnswerReportOutcome>(
     'feedback',
     'answer',
-    {'answer': answer},
+    {
+      'answer': answer,
+      'sendId': sendId,
+    },
   );
 }
 
@@ -3733,15 +3749,22 @@ class EndpointPages extends _isc.EndpointRef {
   /// yours, so that its thread reads resolved until you write in it again.
   /// Returns its entry. An agent's process is refused (§20, Only the app
   /// speaks for you).
+  ///
+  /// With [sendId], the app's id for it, it's taken once and its entry
+  /// carries it (S714): a Resolve of an id taken before closes nothing more
+  /// and is answered with that entry, though you wrote in the thread again
+  /// since; an app built before S714 calls without.
   _ida.Future<_ie1o6zhp.PageEntry> resolveNote(
     int pageId,
-    String note,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    String note, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'resolveNote',
     {
       'pageId': pageId,
       'note': note,
+      'sendId': sendId,
     },
   );
 
@@ -4334,19 +4357,24 @@ class EndpointNotes extends _isc.EndpointRef {
   /// GitHub, as your gh login, then deletes the note, a flag's out of its
   /// chat's state too. Returns the issue's number and page. A project with
   /// no repository on GitHub is refused as `invalid`, and GitHub's refusal
-  /// is `failed`, the note kept. An agent's process is refused (§20, Only
-  /// the app speaks for you).
+  /// is `failed`, the note kept. With [sendId], the app's id for it, it's
+  /// posted once (S714): a call of an id that made its issue is answered
+  /// with that one, its note gone, and posts nothing; an app built before
+  /// S714 calls without. An agent's process is refused (§20, Only the app
+  /// speaks for you).
   _ida.Future<_i85zhc66.PostedIssue> postIssue(
     String noteId,
     String title,
-    String body,
-  ) => caller.callServerEndpoint<_i85zhc66.PostedIssue>(
+    String body, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_i85zhc66.PostedIssue>(
     'notes',
     'postIssue',
     {
       'noteId': noteId,
       'title': title,
       'body': body,
+      'sendId': sendId,
     },
   );
 
@@ -4708,12 +4736,16 @@ class EndpointReviews extends _isc.EndpointRef {
   /// page. With [keepAsk] false, as an ask about one of its checks sends
   /// it (S698), the review's own ask stays as it was; none given keeps
   /// [ask], as before. One another chat holds is refused, as one review a
-  /// PR. An agent's process is refused.
+  /// PR. With [sendId], the app's id for it, it's given once (S714): a call
+  /// of an id whose message went tells its chat nothing more, and answers
+  /// with the page as it stands; an app built before S714 calls without.
+  /// An agent's process is refused.
   _ida.Future<_i2vynv2w.Page> giveTo(
     int pageId,
     int chatId,
     String ask, {
     bool? keepAsk,
+    String? sendId,
   }) => caller.callServerEndpoint<_i2vynv2w.Page>(
     'reviews',
     'giveTo',
@@ -4722,6 +4754,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'chatId': chatId,
       'ask': ask,
       'keepAsk': keepAsk,
+      'sendId': sendId,
     },
   );
 
@@ -5330,16 +5363,21 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// Draft comment on your review of PR review [pageId] (S258): your
   /// [text], which may be blank, asking the agent for its summary. Returns
-  /// its entry. An agent's process is refused.
+  /// its entry. With [sendId], the app's id for it, it's taken once (S714):
+  /// a call of an id taken before writes nothing, and is answered with the
+  /// entry that one made; an app built before S714 calls without. An
+  /// agent's process is refused.
   _ida.Future<_ie1o6zhp.PageEntry> askSummary(
     int pageId,
-    String text,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'askSummary',
     {
       'pageId': pageId,
       'text': text,
+      'sendId': sendId,
     },
   );
 
@@ -5508,15 +5546,20 @@ class EndpointReviews extends _isc.EndpointRef {
   /// first comment's id (S304): resolved here, GitHub's thread left as it
   /// is, no agent told. Returns the resolve's entry. An agent's process is
   /// refused.
+  ///
+  /// With [sendId], the app's id for it, it's taken once and its entry
+  /// carries it, as a page's Resolve is (S714; `pages.resolveNote`).
   _ida.Future<_ie1o6zhp.PageEntry> resolveHere(
     int pageId,
-    int thread,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    int thread, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'resolveHere',
     {
       'pageId': pageId,
       'thread': thread,
+      'sendId': sendId,
     },
   );
 

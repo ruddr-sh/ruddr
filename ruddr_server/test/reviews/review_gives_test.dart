@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart' show claudePrompt, claudeReply;
 import '../chats/support/model_world.dart';
+import '../chats/support/sends.dart' show answerLost, stoppedBeforeTyped;
 import '../decisions/support/decision_world.dart';
 import '../github/support/harbor_pulls.dart';
 import '../hc/support/waits.dart';
@@ -411,6 +412,121 @@ void main() {
           });
         });
 
+        group(
+          'when you ask the coordinator under one id, hc types it and loses its connection before it answers, and the same ask goes again under that id once hc is back,',
+          () {
+            late AgentErrorKind? lost;
+            late List<String> asks;
+            late List<int> held;
+
+            setUp(() async {
+              Future<Page> ask() => harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                'Look at the moorings',
+                sendId: 'lost-${page.id}',
+              );
+              lost = await answerLost(
+                harbor.world.chats,
+                'Look at the moorings',
+                ask,
+              );
+              await ask();
+              asks = asksIn(harbor, coordinator);
+              held = await harbor.world.pages.heldBy(coordinator.chatId);
+            });
+
+            test('then the first ask fails, hc out of reach.', () {
+              expect(lost, AgentErrorKind.unavailable);
+            });
+
+            test('then its agent is asked once.', () {
+              expect(asks, hasLength(1));
+            });
+
+            test('then the review is the coordinator\'s page.', () {
+              expect(held, [page.id]);
+            });
+          },
+        );
+
+        test(
+          'when you ask the coordinator under one id, and the server stops before hc types it, '
+          'then the review is still the coordinator\'s page, for the ask its next start types.',
+          () async {
+            await stoppedBeforeTyped(
+              harbor.world.chats,
+              coordinator.agent,
+              () => harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                'Look at the moorings',
+                sendId: 'stopped-${page.id}',
+              ),
+            );
+
+            expect(
+              harbor.world.pages.rowOf(page.id!)!.holder,
+              coordinator.chatId,
+            );
+          },
+        );
+
+        group(
+          'when you ask the coordinator under one id, note "And the buoys?" on that line, and the same ask goes again under that id once the server restarted,',
+          () {
+            late List<String> asks;
+            late String owed;
+
+            setUp(() async {
+              Future<Page> ask() => harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                'Look at the moorings',
+                // Its own in every run: chats outlive each test here.
+                sendId: 'ask-${page.id}',
+              );
+              await ask();
+              await nextAsk(harbor, coordinator);
+              await noteOnDock(harbor, page.id!, 'And the buoys?');
+              await harbor.world.restart();
+              await ask();
+              await harbor.world.pages.sendNotes(page.id!);
+              // Typed after what the second ask would have typed.
+              owed = await harbor.world.nextWatch(coordinator);
+              asks = asksIn(harbor, coordinator);
+            });
+
+            test('then its agent is asked once.', () {
+              expect(asks, hasLength(1));
+            });
+
+            test('then its agent gets the note, as any note of yours.', () {
+              expect(owed, contains('“And the buoys?”'));
+            });
+          },
+        );
+
+        test(
+          'when you ask the coordinator under one id, then again under another, '
+          'then its agent is asked twice.',
+          () async {
+            for (final which in ['first', 'second']) {
+              await harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                'Look at the moorings',
+                sendId: '$which-${page.id}',
+              );
+            }
+
+            expect(
+              await nextAsk(harbor, coordinator, had: 1),
+              startsWith('Look at the moorings'),
+            );
+          },
+        );
+
         group('when you ask the coordinator and take the review back,', () {
           setUp(() async {
             await harbor.world.reviews.giveTo(
@@ -753,6 +869,46 @@ void main() {
 
               expect(asksIn(harbor, reviewer), hasLength(1));
             });
+          },
+        );
+
+        group(
+          'when you start a reviewer asking "Look at the moorings" under one id, hc types it and loses its connection before it answers, and the same start goes again under that id once hc is back,',
+          () {
+            late AgentErrorKind? lost;
+            late AgentView started;
+            late int? holder;
+
+            setUp(() async {
+              Future<AgentView> start() => harbor.world.reviews.startReviewer(
+                page.id!,
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: '',
+                  role: 'reviewer',
+                  task: 'Look at the moorings',
+                ),
+                sendId: 'lost-start-${page.id}',
+              );
+              lost = await answerLost(
+                harbor.world.chats,
+                'Look at the moorings',
+                start,
+              );
+              holder = harbor.world.pages.rowOf(page.id!)!.holder;
+              started = await start();
+            });
+
+            test('then the first start fails, hc out of reach.', () {
+              expect(lost, AgentErrorKind.unavailable);
+            });
+
+            test(
+              'then the second answers with the reviewer the first started, which held the review meanwhile.',
+              () {
+                expect(holder, started.chatId);
+              },
+            );
           },
         );
 

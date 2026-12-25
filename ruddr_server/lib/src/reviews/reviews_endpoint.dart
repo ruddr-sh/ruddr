@@ -66,19 +66,24 @@ class ReviewsEndpoint extends Endpoint {
   /// page. With [keepAsk] false, as an ask about one of its checks sends
   /// it (S698), the review's own ask stays as it was; none given keeps
   /// [ask], as before. One another chat holds is refused, as one review a
-  /// PR. An agent's process is refused.
+  /// PR. With [sendId], the app's id for it, it's given once (S714): a call
+  /// of an id whose message went tells its chat nothing more, and answers
+  /// with the page as it stands; an app built before S714 calls without.
+  /// An agent's process is refused.
   Future<Page> giveTo(
     Session session,
     int pageId,
     int chatId,
     String ask, {
     bool? keepAsk,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.giveTo(
       pageId,
       chatId,
       ask,
       keepAsk: keepAsk ?? true,
+      sendId: sendId,
     );
   });
 
@@ -583,11 +588,18 @@ class ReviewsEndpoint extends Endpoint {
 
   /// Draft comment on your review of PR review [pageId] (S258): your
   /// [text], which may be blank, asking the agent for its summary. Returns
-  /// its entry. An agent's process is refused.
-  Future<PageEntry> askSummary(Session session, int pageId, String text) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.reviews.askSummary(pageId, text);
-      });
+  /// its entry. With [sendId], the app's id for it, it's taken once (S714):
+  /// a call of an id taken before writes nothing, and is answered with the
+  /// entry that one made; an app built before S714 calls without. An
+  /// agent's process is refused.
+  Future<PageEntry> askSummary(
+    Session session,
+    int pageId,
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.askSummary(pageId, text, sendId: sendId);
+  });
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
   /// (S258): [text] in its place. Returns its entry. With [sendId], the
@@ -735,10 +747,17 @@ class ReviewsEndpoint extends Endpoint {
   /// first comment's id (S304): resolved here, GitHub's thread left as it
   /// is, no agent told. Returns the resolve's entry. An agent's process is
   /// refused.
-  Future<PageEntry> resolveHere(Session session, int pageId, int thread) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.reviews.resolveHere(pageId, thread);
-      });
+  ///
+  /// With [sendId], the app's id for it, it's taken once and its entry
+  /// carries it, as a page's Resolve is (S714; `pages.resolveNote`).
+  Future<PageEntry> resolveHere(
+    Session session,
+    int pageId,
+    int thread, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.resolveHere(pageId, thread, sendId: sendId);
+  });
 
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258): it never reaches GitHub. Returns its entry. An

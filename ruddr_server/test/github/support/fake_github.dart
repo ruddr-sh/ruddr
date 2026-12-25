@@ -723,7 +723,12 @@ final class FakeGitHub {
     } else if (lost >= 0) {
       final (path: _, :taken, after: _, :then) = _lost.removeAt(lost);
       if (taken && request.method == 'POST') {
-        _postReview(request.uri.path, body);
+        switch (_issuesOf.firstMatch(path)) {
+          case final issues?:
+            _takeIssue(issues[1]!, body);
+          case null:
+            _postReview(request.uri.path, body);
+        }
       }
       then?.call();
       (await response.detachSocket(writeHeaders: false)).destroy();
@@ -789,7 +794,7 @@ final class FakeGitHub {
       }
     }
     final issuesOf = request.method == 'POST'
-        ? RegExp(r'^/repos/([^/]+/[^/]+)/issues$').firstMatch(path)
+        ? _issuesOf.firstMatch(path)
         : null;
     if (issuesOf != null) {
       _postIssue(response, issuesOf[1]!, body);
@@ -854,6 +859,19 @@ final class FakeGitHub {
           )
         : request.uri.path == '/notifications'
         ? _notifications(request.uri)
+        : request.uri.queryParameters['creator'] != null &&
+              _issuesOf.hasMatch(request.uri.path)
+        ? (
+            body: jsonEncode(
+              _madeBy(
+                request.uri.queryParameters['creator']!,
+                _issuesOf.firstMatch(request.uri.path)![1]!,
+              ),
+            ),
+            modified: DateTime.now(),
+            link: null,
+            notifications: false,
+          )
         : _repoIssuesRead(request.uri) ??
               switch ((_resources[path], _lists[request.uri.path])) {
                 (final resource?, _) => (
@@ -939,12 +957,11 @@ final class FakeGitHub {
   /// 201 with it; 422 for a body with no title, as GitHub does. Its caller
   /// closes the answer.
   void _postIssue(HttpResponse response, String repository, String body) {
-    final fields = jsonDecode(body) as Map<String, Object?>;
     remaining--;
     _rateLimit(response);
     response.headers.contentType = ContentType.json;
-    final title = fields['title'];
-    if (title is! String || title.isEmpty) {
+    final made = _takeIssue(repository, body);
+    if (made == null) {
       response.statusCode = HttpStatus.unprocessableEntity;
       response.write(
         '{"message":"Validation Failed","documentation_url":'
@@ -952,6 +969,18 @@ final class FakeGitHub {
       );
       return;
     }
+    response.statusCode = HttpStatus.created;
+    response.write(jsonEncode(made));
+  }
+
+  static final _issuesOf = RegExp(r'^/repos/([^/]+/[^/]+)/issues$');
+
+  /// [repository]'s next issue, made of [body], a request's, by [login] now,
+  /// as its POST answers it; null for a body with no title.
+  Map<String, Object?>? _takeIssue(String repository, String body) {
+    final fields = jsonDecode(body) as Map<String, Object?>;
+    final title = fields['title'];
+    if (title is! String || title.isEmpty) return null;
     final number =
         issues.where((issue) => issue.repository == repository).length + 1;
     issues.add((
@@ -960,17 +989,37 @@ final class FakeGitHub {
       title: title,
       body: fields['body'] as String? ?? '',
     ));
-    response.statusCode = HttpStatus.created;
-    response.write(
-      jsonEncode({
-        'number': number,
-        'html_url': 'https://github.com/$repository/issues/$number',
-        'title': title,
-        'body': fields['body'],
-        'state': 'open',
-      }),
-    );
+    final made = {
+      'number': number,
+      'html_url': 'https://github.com/$repository/issues/$number',
+      'title': title,
+      'body': fields['body'],
+      'state': 'open',
+    };
+    (_posted[repository] ??= []).add({
+      ...made,
+      'user': {'login': login},
+      'created_at': gitHubTime(DateTime.now()),
+    });
+    return made;
   }
+
+  /// The issues posted in each repository, as REST gives them, oldest
+  /// first: what `GET …/issues?creator=…` lists, with those put.
+  final _posted = <String, List<Map<String, Object?>>>{};
+
+  /// The issues of [repository] that [creator] made, the newest first, as
+  /// `GET …/issues?state=all&creator=…&sort=created` lists them.
+  List<Map<String, Object?>> _madeBy(String creator, String repository) =>
+      [
+            ..._posted[repository] ?? const <Map<String, Object?>>[],
+            ...?_repoIssues[repository]?.values.map((held) => held.issue),
+          ]
+          .where((issue) => (issue['user'] as Map?)?['login'] == creator)
+          .toList()
+        ..sort(
+          (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
+        );
 
   /// The answer to Post review's write at [path] with [body], as GitHub
   /// documents it, with made-up ids, taken into the PR's lists as GitHub

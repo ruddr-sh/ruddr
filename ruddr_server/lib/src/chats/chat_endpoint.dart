@@ -159,8 +159,18 @@ class ChatEndpoint extends Endpoint {
   /// draft's write is, whose number is the staged message's id. Answers
   /// with the draft stored, its staged messages with it, which the chat's
   /// watchers get as a `draft` event. `invalid` for text with no words.
-  Future<ChatDraft> stage(Session session, int chatId, String text) =>
-      RuddrServices.agents.stage(chatId, text);
+  ///
+  /// With [sendId], the app's id for it, it's staged once (S714): a call of
+  /// an id staged before stages nothing, once it was brought back or
+  /// discarded too, and answers with the draft the first stored, its number
+  /// that message's id, whatever changed since; an app built before S714
+  /// calls without.
+  Future<ChatDraft> stage(
+    Session session,
+    int chatId,
+    String text, {
+    String? sendId,
+  }) => RuddrServices.agents.stage(chatId, text, sendId: sendId);
 
   /// Brings chat [chatId]'s staged message [stagedId] back as its draft
   /// (S118), the draft's words, when it holds any, staged in its place in

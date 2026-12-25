@@ -1,0 +1,23 @@
+### A call of yours the app sent with its id that gives no agent a message
+### of its own to keep it by, as a message staged, an agent's answer you
+### report or a note posted as an issue (S714; SPEC §12.1, What you send
+### acts once): the same id again, across a restart too, is answered by
+### what this keeps, and does nothing. Kept a day, as a message's is
+### (SentMessage).
+class: TakenCall
+serverOnly: true
+table: taken_call
+fields:
+  ### The id the app gave the call.
+  sendId: String
+  ### When it was taken, in UTC.
+  at: DateTime
+  ### What it was answered, as JSON; null where the same id again needs none
+  ### to answer, as an answer you reported, which was sent.
+  answer: String?
+indexes:
+  taken_call_send_id_idx:
+    fields: sendId
+    unique: true
+  taken_call_at_idx:
+    fields: at

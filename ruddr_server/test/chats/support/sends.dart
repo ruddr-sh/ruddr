@@ -83,6 +83,52 @@ Future<({Future<void> Function() release})> holdPull(
   );
 }
 
+/// Why [send] fails, whose message holds [words], as hc types it in [chats]
+/// and loses its connection before it answers: null where it doesn't. hc is
+/// back, and answers what's sent after, once this returns (mechanics only).
+Future<AgentErrorKind?> answerLost(
+  ChatWorld chats,
+  String words,
+  Future<void> Function() send,
+) async {
+  final typed = Completer<void>();
+  final answers = Completer<void>();
+  addTearDown(() {
+    if (!answers.isCompleted) answers.complete();
+  });
+  chats.terminals.answeringSend = (terminal, text) async {
+    if (!text.contains(words) || typed.isCompleted) return;
+    typed.complete();
+    await answers.future;
+  };
+  final sent = send().then<AgentErrorKind?>(
+    (_) => null,
+    onError: (Object error) => (error as AgentException).kind,
+  );
+  await untilDone(typed.future, 'hc to type it');
+  await chats.core.down();
+  final lost = await sent;
+  await chats.core.listen();
+  await until(() => chats.agents.gateway.connected, what: 'hc back');
+  return lost;
+}
+
+/// Has the server of [chats] stop as [send]'s message to [agent] waits for
+/// its turn behind a pull of its agent's queue, taken and not yet typed;
+/// ends once [send] did, broken off (mechanics only).
+Future<void> stoppedBeforeTyped(
+  ChatWorld chats,
+  AgentView agent,
+  Future<void> Function() send,
+) async {
+  final (release: releasePull) = await holdPull(chats.agents, agent.id);
+  final sent = send().then<void>((_) {}, onError: (Object _) {});
+  await turnAsked(chats.agents, agent.chatId);
+  await chats.close();
+  await releasePull();
+  await sent;
+}
+
 /// Waits until chat [chatId]'s record in [agents] holds a turn ask of its
 /// lane but those [earlier], as a message the server took does once it
 /// asks for its turn (mechanics only).

@@ -593,6 +593,54 @@ void main() {
         );
 
         group(
+          'when you resolve it here with the send id "r1", write "And now?" in it, '
+          'and the same Resolve goes again with that id (S714),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.resolveHere(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                sendId: 'r1',
+              );
+              await pull.world.reviews.noteOnGitHub(
+                pull.pageId,
+                101,
+                'And now?',
+                draft: false,
+              );
+              again = await endpoints.reviews.resolveHere(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                sendId: 'r1',
+              );
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(
+                jsonEncode(again.toJson()),
+                jsonEncode(first.toJson()),
+              );
+            });
+
+            test(
+              'then the review\'s thread holds one resolve, with its send id, before your words.',
+              () {
+                expect(sentIn(pull), [
+                  'note n1 null null',
+                  'resolve null r1 null',
+                  'write n2 null null',
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
           'when you Draft comment "Explain the brakes." in it with the send id "s7", '
           'and send it again with that id (S491),',
           () {
@@ -867,6 +915,66 @@ void main() {
                 expect(sentIn(pull), ['note n1 null null', 'write n2 s9 true']);
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, with no note of yours,',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await brakesPull();
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          await pull.open();
+          await pull.readByDevice();
+        });
+
+        /// Draft comment on your review, "Mention the hill.", sent with
+        /// [sendId].
+        Future<PageEntry> ask(String sendId) => endpoints.reviews.askSummary(
+          asOwner(sessionBuilder),
+          pull.pageId,
+          'Mention the hill.',
+          sendId: sendId,
+        );
+
+        group(
+          'when you ask for your review\'s summary with the send id "s10", '
+          'and send it again with that id (S714),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await ask('s10');
+              again = await ask('s10');
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(jsonEncode(again.toJson()), jsonEncode(first.toJson()));
+            });
+
+            test(
+              'then the review\'s thread holds one ask, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 s10 true']);
+              },
+            );
+          },
+        );
+
+        test(
+          'when you ask for its summary with the send id "s11", then with "s12", '
+          'then the review\'s thread holds both asks.',
+          () async {
+            await ask('s11');
+            await ask('s12');
+
+            expect(sentIn(pull), ['note n1 s11 true', 'write n2 s12 true']);
           },
         );
       },

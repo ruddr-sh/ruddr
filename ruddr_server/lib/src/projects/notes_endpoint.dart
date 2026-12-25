@@ -54,15 +54,24 @@ class NotesEndpoint extends Endpoint {
   /// GitHub, as your gh login, then deletes the note, a flag's out of its
   /// chat's state too. Returns the issue's number and page. A project with
   /// no repository on GitHub is refused as `invalid`, and GitHub's refusal
-  /// is `failed`, the note kept. An agent's process is refused (§20, Only
-  /// the app speaks for you).
+  /// is `failed`, the note kept. With [sendId], the app's id for it, it's
+  /// posted once (S714): a call of an id that made its issue is answered
+  /// with that one, its note gone, and posts nothing; an app built before
+  /// S714 calls without. An agent's process is refused (§20, Only the app
+  /// speaks for you).
   Future<PostedIssue> postIssue(
     Session session,
     String noteId,
     String title,
-    String body,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.projects.postIssue(noteId, title, body);
+    String body, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.projects.postIssue(
+      noteId,
+      title,
+      body,
+      sendId: sendId,
+    );
   });
 
   /// The bytes of note [noteId]'s image [imageId], as its `images` names

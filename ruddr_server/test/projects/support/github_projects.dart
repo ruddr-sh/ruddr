@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/send_once.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -9,7 +10,8 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../reviews/support/review_repos.dart' show gitIn;
 
 /// The projects on [builder]'s database, started, git run with a scratch
-/// config, reading and writing [gitHub] when given, on the clock [now]
+/// config, reading and writing [gitHub] when given, the ids of its Posts
+/// kept in the database, on the clock [now]
 /// when given; each write of a project waits for [projectWrite] first,
 /// when given (mechanics only).
 Future<ProjectService> projectsOn(
@@ -26,6 +28,10 @@ Future<ProjectService> projectsOn(
     environment: scratchGit,
     gitHub: gitHub,
     now: now,
+  );
+  projects.sendOnce = SendOnce(
+    withSession: <T>(action) => action(builder.build()),
+    now: now ?? DateTime.now,
   );
   await projects.start();
   return projects;
