@@ -24,7 +24,11 @@ import 'rail_state.dart';
 /// each project with its colour and its tick, in the order they were made,
 /// then Group by project. The ticks narrow the list of chats in Chats to
 /// their projects, and Group by project splits it by them; Needs you always
-/// shows everything, and Projects stays the focused view of one project.
+/// shows everything, a hidden project's among it
+/// ([neededThoughHiddenProvider]), and Projects stays the focused view of
+/// one project. While it hides any, its button stands pressed, on the raised
+/// ground as the chosen one of the app's other filters, and its tip names
+/// what's hidden ([hiddenLabel]; L644).
 /// Adding a project stays in +, and its colour in its Overview (the owner,
 /// on the page).
 ///
@@ -53,6 +57,10 @@ class ChatFilter extends ConsumerWidget {
     final projects =
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
+    final hidden = hiddenLabel(
+      ref.watch(projectsProvider).value ?? const <Project>[],
+      ref.watch(railChoicesProvider),
+    );
     return Popover(
       closeOn: projects,
       anchor: (context, toggle) => Fold(
@@ -65,6 +73,8 @@ class ChatFilter extends ConsumerWidget {
                 child: IconButtonGhost(
                   glyph: Glyphs.tune,
                   label: label,
+                  tip: hidden,
+                  pressed: hidden != null,
                   small: small,
                   onPressed: toggle,
                 ),
@@ -138,6 +148,18 @@ String shownLabel(List<Project> projects, RailChoices choices) {
       ? 'none shown'
       : '$shown of ${projects.length} shown';
 }
+
+/// What the list hides of [projects] by [choices], as the filter's button
+/// says it in its tip: the one hidden by its name, else how many; null with
+/// none.
+String? hiddenLabel(List<Project> projects, RailChoices choices) => switch ([
+  for (final project in projects)
+    if (choices.hidden.contains(project.id)) project.name,
+]) {
+  [] => null,
+  [final name] => '$name is hidden',
+  final names => '${names.length} projects are hidden',
+};
 
 /// A project in the filter (app.css's `.opt-l` with its `.pdot`): its tick,
 /// its colour and its name, which a tap anywhere on ticks or unticks.

@@ -288,6 +288,7 @@ class HomeFind extends HookConsumerWidget {
         projects: false,
         project: null,
         choices: choices,
+        needing: ref.watch(neededThoughHiddenProvider),
       ),
       find,
     );
@@ -391,7 +392,13 @@ class _HomeList extends HookConsumerWidget {
     ];
     final listed = chatsFound(
       ref,
-      listedIn(chats, projects: projects, project: project, choices: choices),
+      listedIn(
+        chats,
+        projects: projects,
+        project: project,
+        choices: choices,
+        needing: ref.watch(neededThoughHiddenProvider),
+      ),
       find,
     );
     final scroll = useViewsScroll(

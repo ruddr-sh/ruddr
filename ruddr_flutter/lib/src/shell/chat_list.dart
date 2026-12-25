@@ -58,6 +58,7 @@ import 'open_item.dart';
 import 'on_its_way.dart' show underWay;
 import 'pause.dart' show freshLabel, startingLabel;
 import 'projects_rail.dart' show ProjectDot;
+import 'rail_choices.dart' show railChoicesProvider;
 import 'rail_state.dart' show railProvider;
 import 'team.dart';
 import 'time.dart';
@@ -473,6 +474,47 @@ class ListedWaits {
     Object.hashAllUnordered(gold),
     Object.hashAllUnordered(parts.keys),
   );
+}
+
+/// The rows Chats lists though its filter hides their projects (L644), each
+/// by the chat the list shows, a member's its coordinator's: those something
+/// needs you on, since the ticks narrow the list and Needs you always shows
+/// everything (design page 1, *Filter and group*, note 2); and the open one
+/// that did, which goes once you leave it, as every open row keeps its place
+/// until then (chat-list/p1 A).
+final neededThoughHiddenProvider =
+    NotifierProvider<NeededThoughHidden, Set<ChatId>>(NeededThoughHidden.new);
+
+class NeededThoughHidden extends Notifier<Set<ChatId>> {
+  @override
+  Set<ChatId> build() {
+    final hidden = ref.watch(railChoicesProvider.select((rail) => rail.hidden));
+    final gold = ref
+        .watch(
+          chatWaitsProvider.select((all) => ListedWaits.of(all, focus: false)),
+        )
+        .gold;
+    final chats = ref.watch(placedChats).chats;
+    final shows = ref.watch(newChatProvider.select((draft) => draft == null))
+        ? ref.watch(openChatIdProvider)
+        : null;
+    final open = switch (chats.where((chat) => chat.id == shows).firstOrNull) {
+      final chat? => listedChatOf(chat, chats).id,
+      null => null,
+    };
+    final last = stateOrNull ?? const <ChatId>{};
+    return {
+      for (final Chat(:id, :projectId, :archived) in chats)
+        if (hidden.contains(projectId) &&
+            !archived &&
+            (gold.contains(id) || (id == open && last.contains(id))))
+          id,
+    };
+  }
+
+  @override
+  bool updateShouldNotify(Set<ChatId> previous, Set<ChatId> next) =>
+      !setEquals(previous, next);
 }
 
 /// [rows], the list's rows in its order, as Focus parts them
