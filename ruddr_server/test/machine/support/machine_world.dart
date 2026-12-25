@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
 import 'package:ruddr_server/src/machine/machine_holders.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
+import 'package:ruddr_server/src/machine/process_reads.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscription_room.dart';
@@ -25,6 +26,7 @@ import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../support/executables.dart' show writeExecutable;
 import '../../support/scratch_files.dart' show takeAway;
+import 'processes.dart';
 
 const gib = 1024 * 1024 * 1024;
 const mib = 1024 * 1024;
@@ -81,7 +83,9 @@ final class MachineWorld {
   /// What the server knows its processes and agents run for is [known],
   /// none when not given. With [watchedBeforeStart], the app watches the
   /// machine before it starts, as an app reconnecting to a starting server
-  /// does: [startWatch] holds what that watch got (S301). [beforeStart]
+  /// does: [startWatch] holds what that watch got (S301). An app is here
+  /// all along, watching the machine, unless [appHere] is false: with none,
+  /// no one reads the processes (S726). [beforeStart]
   /// does with the machine what the server's start does before it starts
   /// it, as taking its proxy's port (S375).
   static Future<MachineWorld> start({
@@ -124,6 +128,7 @@ final class MachineWorld {
     LaunchPaths readPaths = const LaunchPaths(),
     bool hcDown = false,
     bool watchedBeforeStart = false,
+    bool appHere = true,
     void Function(MachineService machine)? beforeStart,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
@@ -186,6 +191,10 @@ final class MachineWorld {
       }
     });
     addTearDown(reads.cancel);
+    final processes = system == null
+        ? IsolateReads(procReads(proc ?? '${folder.path}/proc', world.meminfo))
+        : LoopReads(system);
+    addTearDown(processes.close);
     world.machine = MachineService(
       gateway: gateway,
       loop:
@@ -201,7 +210,6 @@ final class MachineWorld {
                       : 'cat "\$0"; exec tail -n +1 -f "\$0.more"',
                   lines,
                 ])),
-      meminfo: world.meminfo,
       df: df == null
           ? ['${folder.path}/no-df']
           : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
@@ -226,12 +234,7 @@ final class MachineWorld {
       limits: limits,
       loginPlan: loginPlan,
       missing: missing,
-      system:
-          system ??
-          ProcReader(
-            proc: proc ?? '${folder.path}/proc',
-            meminfo: world.meminfo,
-          ),
+      processes: processes,
       vm: vm,
       os: os,
       host: host,
@@ -253,6 +256,7 @@ final class MachineWorld {
     final restarts = world._restarts = restartsDriven
         ? TimerGate(restartAfter)
         : null;
+    if (appHere) addTearDown(world.machine.watch().listen((_) {}).cancel);
     if (watchedBeforeStart) world.startWatch = world.watching();
     beforeStart?.call(world.machine);
     Future<void> start() =>

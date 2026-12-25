@@ -89,6 +89,12 @@ final class MacReader implements SystemReader {
   }
 
   @override
+  int? startedAt(int pid) => switch (_darwin.bsd(pid)) {
+    final info? => info.startSeconds * 1000000 + info.startMicros,
+    null => null,
+  };
+
+  @override
   int? parentOf(int pid) => _darwin.bsd(pid)?.parent;
 
   @override

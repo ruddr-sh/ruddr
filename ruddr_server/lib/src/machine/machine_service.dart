@@ -16,12 +16,13 @@ import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
 import 'machine_adds.dart';
 import 'machine_holders.dart';
+import 'machine_reading.dart';
+import 'process_reads.dart';
 import 'provider_accounts.dart';
 import 'sign_ins.dart';
 import 'subscription_limits.dart';
 import 'subscription_room.dart';
 import 'subscriptions.dart';
-import 'system_reader.dart';
 import 'this_machine.dart' show MachineException, ThisMachine, Tool;
 import 'token_reads.dart';
 import 'usage_reading.dart';
@@ -42,16 +43,19 @@ import 'wsl_distro.dart';
 ///   WSL mounts Windows' drive, says why from the start, and is looked for
 ///   again as [startLoop] asks (S287). A machine without Windows beside it
 ///   has none.
-/// - WSL's own use comes from [meminfo], read with each of Windows' lines.
-///   RAM really used is Windows' in use less what the VM holds beyond
+/// - WSL's own use comes from [processes]' reading with each of Windows'
+///   lines. RAM really used is Windows' in use less what the VM holds beyond
 ///   WSL's own use.
 /// - Who holds the memory and the CPU (S143, [MachineHolders]) comes from
-///   [system]'s reading with each line, each agent's processes found from
-///   its terminal's down, and, inside Windows, from the loop's reading of
-///   the app's processes and its pages' web views. hc's core and holders
-///   are asked of hc once each [hcEvery].
+///   the same reading, each agent's processes found from its terminal's
+///   down, and, inside Windows, from the loop's reading of the app's
+///   processes and its pages' web views. hc's core and holders are asked of
+///   hc once each [hcEvery].
+/// - [processes] reads off the server's loop, and only while an app watches
+///   ([watch]), as no one else asks what it tells (S726): a watch opened
+///   after a while with none gives its first machine once it's read again.
 /// - On a machine of its own, with no VM ([vm] null), the CPU and RAM are
-///   [system]'s own, and there are no WSL figures; a Mac's reader comes
+///   the system's own, and there are no WSL figures; a Mac's reader comes
 ///   with the Mac step, its holders null until then. Its main disk is its
 ///   own ([mainDisk]), read at most once each [diskEvery] and named
 ///   [diskName], as C: is inside Windows (S271).
@@ -137,7 +141,6 @@ final class MachineService implements SubscriptionRooms {
   MachineService({
     required this.gateway,
     required WindowsLoop? loop,
-    this.meminfo = '/proc/meminfo',
     this.df = defaultDf,
     this.homes = const {},
     this.accounts,
@@ -156,7 +159,7 @@ final class MachineService implements SubscriptionRooms {
     this.diskName,
     this.appName = 'ruddr',
     Future<MainDisk?> Function()? mainDisk,
-    SystemReader? system,
+    required this.processes,
     int? serverPid,
     Duration? restartAfter,
     this.stopAfter = 3,
@@ -167,8 +170,7 @@ final class MachineService implements SubscriptionRooms {
     MachineKnown Function()? known,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : system = system ?? SystemReader.here(meminfo: meminfo),
-       known = known ?? (() => const MachineKnown()),
+  }) : known = known ?? (() => const MachineKnown()),
        serverPid = serverPid ?? pid,
        restartAfter = restartAfter ?? const Duration(seconds: 30),
        every = every ?? const Duration(seconds: 5),
@@ -193,12 +195,9 @@ final class MachineService implements SubscriptionRooms {
   /// can't run is replaced by the one [startLoop] finds again (S287).
   WindowsLoop? _loop;
 
-  /// WSL's memory figures, or a Linux machine's, as `/proc/meminfo` gives
-  /// them, to the default [system].
-  final String meminfo;
-
-  /// The reader of what runs on the system the server runs on (S143).
-  final SystemReader system;
+  /// What runs on the system the server runs on, and its figures (S143),
+  /// read off the server's loop (S726).
+  final ProcessReads processes;
 
   /// The server's own process, whose tree is Ruddr's with hc's.
   final int serverPid;
@@ -1318,9 +1317,13 @@ $out.Flush()
 
     controller = StreamController<MachineEvent>(
       onListen: () async {
+        _watches++;
         // Its first reading, which the server's start takes as the
         // machine starts: a watch opened before waits for it (S301).
         if (!_firstRead.isCompleted) await _firstRead.future;
+        // Who holds what, as it stands now, never as a watch that ended
+        // left it (S726).
+        await _figuresNow();
         if (cancelled) return;
         if (_closed) {
           await controller.close();
@@ -1330,6 +1333,7 @@ $out.Flush()
       },
       onCancel: () {
         cancelled = true;
+        _watches--;
         return changes?.cancel();
       },
     );
@@ -1518,11 +1522,72 @@ $out.Flush()
 
   Future<void> _ticking = Future.value();
 
-  /// Who holds what, from one reading to the next.
-  final _holders = MachineHolders();
+  /// How many watch the machine ([watch]).
+  var _watches = 0;
+
+  /// The system's figures and who holds what, as last read; none before the
+  /// first, nor once a reading went by with no one watching: they'd be old.
+  MachineFigures? _figures;
+
+  /// The reading that brings [_figures] back for a watch, while it's under
+  /// way.
+  Future<void>? _bringingBack;
+
+  /// Reads [_figures] where there are none.
+  Future<void> _figuresNow() async {
+    if (_figures != null || _closed) return;
+    await (_bringingBack ??= _tick().whenComplete(() => _bringingBack = null));
+  }
+
+  /// Reads [_figures] again, with [windows]' line where the system is
+  /// inside Windows, while someone watches; the last stand when what reads
+  /// them gave none.
+  Future<void> _readFigures(_Windows? windows, {required bool turn}) async {
+    if (_watches == 0) {
+      _figures = null;
+      return;
+    }
+    // The first after a while with none is a turn, which the next counts the
+    // CPU from.
+    final startsOver = _figures == null;
+    final agents = {
+      for (final terminal in gateway.terminals.values)
+        if ((terminal.live, terminal.pid, terminal.labels['ruddr.chat']) case (
+          true,
+          final pid?,
+          final chat?,
+        ))
+          pid: ?int.tryParse(chat),
+    };
+    final MachineKnown(:unitOf, :lands, :languageServers, :reviews) = known();
+    final figures = await processes.read(
+      MachineAsk(
+        turn: turn || startsOver,
+        startsOver: startsOver,
+        agents: agents,
+        units: {for (final chatId in agents.values) chatId: ?unitOf(chatId)},
+        lands: lands,
+        languageServers: languageServers,
+        reviews: reviews,
+        server: serverPid,
+        hc: _hc,
+        inVm: vm != null,
+        appName: appName,
+        windows: windows == null
+            ? null
+            : WindowsFigures(
+                cpus: windows.cpus,
+                cpu: windows.cpu,
+                inUse: windows.inUse,
+                vm: windows.vm,
+                holders: windows.holders,
+              ),
+      ),
+    );
+    _figures = figures ?? _figures;
+  }
 
   Future<void> _read({required bool turn, _Windows? line}) async {
-    final reading = await system.read();
     final inVm = vm != null;
     if (inVm) {
       await _readDisk();
@@ -1536,43 +1601,10 @@ $out.Flush()
     // takes, so C:'s free space and the image's never come from two lines
     // (S332).
     await _readImage(windows);
+    await _readFigures(windows, turn: turn);
     if (_closed) return;
+    final figures = _figures;
     final now = _now().toUtc();
-    final (memoryTotal, memoryAvailable) = (
-      reading?.memoryTotal,
-      reading?.memoryAvailable,
-    );
-    final systemUses = memoryTotal == null || memoryAvailable == null
-        ? null
-        : memoryTotal - memoryAvailable;
-    final wslUses = inVm ? systemUses : null;
-    final inUse = windows == null ? null : windows.total - windows.available;
-    final held = windows == null || wslUses == null
-        ? null
-        : max(0, windows.vm - wslUses);
-    final ramUsed = inVm
-        ? (inUse == null || held == null ? null : max(0, inUse - held))
-        : systemUses;
-    final (:holders, :systemCpu) = _holders.next(
-      system: reading,
-      turn: turn,
-      agents: {
-        for (final terminal in gateway.terminals.values)
-          if ((terminal.live, terminal.pid, terminal.labels['ruddr.chat'])
-              case (true, final pid?, final chat?))
-            pid: ?int.tryParse(chat),
-      },
-      server: serverPid,
-      hc: _hc,
-      inVm: inVm,
-      appName: appName,
-      known: known(),
-      windows: windows?.holders,
-      machineCpus: windows?.cpus,
-      machineCpu: windows?.cpu,
-      used: ramUsed,
-      held: held,
-    );
     // Each agent's subscriptions, for one that has them (S383), Claude's
     // and Grok's.
     final subscribed = {
@@ -1596,13 +1628,13 @@ $out.Flush()
     };
     final coreAnswers = _coreAnswers();
     final machine = Machine(
-      at: inVm ? windows?.at : (reading == null ? null : now),
-      cpu: inVm ? windows?.cpu : systemCpu,
-      ramTotal: inVm ? windows?.total : memoryTotal,
-      ramUsed: ramUsed,
-      windowsRamUsed: inUse,
+      at: inVm ? windows?.at : (figures?.read ?? false ? now : null),
+      cpu: inVm ? windows?.cpu : figures?.systemCpu,
+      ramTotal: inVm ? windows?.total : figures?.memoryTotal,
+      ramUsed: figures?.used,
+      windowsRamUsed: windows?.inUse,
       wslHolds: windows?.vm,
-      wslUses: wslUses,
+      wslUses: inVm ? figures?.uses : null,
       diskTotal: inVm ? windows?.diskTotal : _mainDisk?.total,
       diskFree: inVm ? windows?.diskFree : _mainDisk?.free,
       diskName: inVm
@@ -1632,7 +1664,7 @@ $out.Flush()
       name: name,
       os: inVm ? windows?.os : os,
       vm: vm,
-      holders: holders,
+      holders: figures?.holders,
       coreAnswers: coreAnswers,
       coreFailure: coreAnswers == false ? core?.failure : null,
       wslDistro: wslDistro,
@@ -2505,6 +2537,9 @@ final class _Windows {
   final double cpu;
   final int total;
   final int available;
+
+  /// Its RAM in use.
+  int get inUse => total - available;
   final int vm;
   final int diskTotal;
   final int diskFree;
