@@ -15,6 +15,19 @@ import 'whole_at.dart';
 /// What one window of a page tells of the context (§22).
 typedef _WindowContext = ({String? open, bool sets, int? last});
 
+/// A compaction of a page read through a [PagesPass], whose context lies
+/// before that page: the page's items, the compaction's id, and how many
+/// bytes may still be read before it keeps none.
+typedef _WaitingContext = ({List<ChatItem> items, String id, int left});
+
+/// Gives [waiting]'s compaction the [tokens] before it, among its page's
+/// items.
+void _fillContext(_WaitingContext waiting, int? tokens) {
+  final (:items, :id, left: _) = waiting;
+  final at = items.indexWhere((item) => item.id == id);
+  if (at >= 0) items[at] = items[at].copyWith(contextBefore: tokens);
+}
+
 /// One of a chat's transcripts, oldest first in a chat's list.
 final class TranscriptFile {
   const TranscriptFile({
@@ -212,7 +225,9 @@ final class TranscriptPager {
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before?.offset;
-    pass?._readsOn(before);
+    if (pass?._leftWaiting(before) case final left?) {
+      await _contextOf(files, left, adapterOf);
+    }
     final chunks = <List<ChatItem>>[];
     var count = 0;
     var scanned = 0;
@@ -296,6 +311,35 @@ final class TranscriptPager {
     return done(index >= 0 ? PagePosition(index) : null);
   }
 
+  /// Ends [pass], its last page of [files] read (S727): a compaction whose
+  /// context lies in lines none of its pages read takes it from those
+  /// lines, as a page read alone takes its own, into its page's items.
+  Future<void> endPass(
+    List<TranscriptFile> files,
+    PagesPass pass, {
+    AdapterOf? adapterOf,
+  }) async {
+    if (pass._leftWaiting(null) case final left?) {
+      await _contextOf(files, left, adapterOf);
+    }
+  }
+
+  /// Gives the compaction [left] waiting by a pass the context the lines
+  /// before where that pass stopped leave ([_contextBefore]).
+  Future<void> _contextOf(
+    List<TranscriptFile> files,
+    ({_WaitingContext open, PagePosition at}) left,
+    AdapterOf? adapterOf,
+  ) async {
+    final context = await _contextBefore(
+      files,
+      left.at,
+      adapterOf,
+      within: left.open.left,
+    );
+    if (context != null) _fillContext(left.open, context.tokens);
+  }
+
   /// Reads on before [position], where a page ends, window by window,
   /// newest first, as the pages there draw their items, handing each
   /// window's items, oldest first, to [take] until it returns true, which
@@ -347,13 +391,14 @@ final class TranscriptPager {
   /// The context the lines before [position] leave (§22): the newest
   /// reading's tokens, or what a compaction after it left, each transcript
   /// read by the adapter [adapterOf] gives it. Null when none is found
-  /// within [maxScan] bytes.
+  /// [within] so many bytes, [maxScan] unless given.
   Future<({int? tokens})?> _contextBefore(
     List<TranscriptFile> files,
     PagePosition position,
-    AdapterOf? adapterOf,
-  ) async {
-    final budget = ReadBudget(maxScan);
+    AdapterOf? adapterOf, {
+    int? within,
+  }) async {
+    final budget = ReadBudget(within ?? maxScan);
     final read = <TranscriptAdapter>{};
     try {
       for (var index = position.index; index >= 0; index--) {
@@ -481,7 +526,7 @@ final class TranscriptPager {
       // look-ahead, past a span's end too, where its turn's end can be;
       // then in each newer chunk as the reading goes back. A transcript
       // the chat moved past ran its calls to their ends.
-      final calls = RunningCalls();
+      final calls = pass?._callsOf(file.path) ?? RunningCalls();
       if (movedPast) calls.movedPast();
       final aheadTo = _min(length, stop + lookAhead);
       final ahead = pass == null
@@ -661,10 +706,29 @@ final class TranscriptPager {
 ///
 /// It holds only the lines a page's look-ahead can still need, those that
 /// end within `lookAhead` bytes of where its read stands, and lets each go
-/// once its read goes past it: never a transcript whole. A read of another
-/// transcript, or one that starts elsewhere than its last one stopped,
-/// starts it anew.
+/// once its read goes past it: never a transcript whole. A read that starts
+/// further back in the same transcript than its last one stopped reads what
+/// lies between only as far as its look-ahead goes, and holds what of its
+/// lines that still reaches (S727). A read of another transcript, or one
+/// that starts further on, starts it anew.
+///
+/// [PagesPass.ofOnePage] is the read of the stretches one page draws, the
+/// lines between them left out, as a page of a chat's pieces reads them
+/// (S727): each stretch's calls are drawn as every line read after them
+/// leaves them, as on a page read whole, however far below an end is.
 final class PagesPass {
+  PagesPass() : _calls = null;
+
+  PagesPass.ofOnePage() : _calls = {};
+
+  /// What the lines read so far leave each transcript's calls, by its path;
+  /// null where each page reads its own, as it would alone.
+  final Map<String, RunningCalls>? _calls;
+
+  /// What the calls of the transcript at [path] are drawn as, as far as the
+  /// pages before read it; null where each page tells its own.
+  RunningCalls? _callsOf(String path) => _calls?[path] ??= RunningCalls();
+
   /// The transcript it reads.
   String? _path;
 
@@ -691,36 +755,38 @@ final class PagesPass {
   PagePosition? _end;
 
   /// A compaction of a page before, whose context waits for the windows
-  /// after it: that page's items, the compaction's id, and how many bytes
-  /// those windows may still read before it keeps none.
-  ({List<ChatItem> items, String id, int left})? _waiting;
+  /// after it.
+  _WaitingContext? _waiting;
 
   /// [inner], the adapter of the agent whose transcript it reads, reading
   /// each line it holds as that line's entry, parsed by [inner] once; any
   /// other line as [inner] reads it.
   TranscriptAdapter over(TranscriptAdapter inner) => _PassParsed(inner, this);
 
-  /// Readies it for a page ending at [before]: a compaction of a page
-  /// before keeps waiting for its context only when this page reads on
-  /// from where the last one ended.
-  void _readsOn(PagePosition? before) {
+  /// The compaction of a page before that a page ending at [before] leaves
+  /// waiting for its context, and where the last page ended, as this one
+  /// doesn't read on from there: it waits no more. Null for none, and for a
+  /// page that does. With no [before], no page reads on.
+  ({_WaitingContext open, PagePosition at})? _leftWaiting(
+    PagePosition? before,
+  ) {
     final last = _end;
-    if (before == null ||
-        last == null ||
-        before.index != last.index ||
-        before.offset != last.offset) {
-      _waiting = null;
+    final open = _waiting;
+    if (last == null || open == null) return null;
+    if (before != null &&
+        before.index == last.index &&
+        before.offset == last.offset) {
+      return null;
     }
+    _waiting = null;
+    return (open: open, at: last);
   }
 
   /// Takes where a page read through it ended, [at], null at the chat's
   /// start, and the compaction among its items, when one, that waits for
   /// its context: the next `left` bytes the windows after it read may tell
   /// it. One that waits from a page before goes on waiting.
-  void _ended(
-    PagePosition? at,
-    ({List<ChatItem> items, String id, int left})? waits,
-  ) {
+  void _ended(PagePosition? at, _WaitingContext? waits) {
     _end = at;
     if (at == null) {
       _waiting = null;
@@ -737,10 +803,7 @@ final class PagesPass {
     final open = _waiting;
     if (open == null) return;
     if (context != null && context.sets) {
-      final at = open.items.indexWhere((item) => item.id == open.id);
-      if (at >= 0) {
-        open.items[at] = open.items[at].copyWith(contextBefore: context.last);
-      }
+      _fillContext(open, context.last);
       _waiting = null;
       return;
     }
@@ -757,7 +820,14 @@ final class PagesPass {
     int stop,
     int to,
   ) async {
-    if (_path != path || _from != stop) _restart(path, stop);
+    if (_path != path || stop > _from || to < _from) {
+      _restart(path, stop);
+    } else if (stop < _from) {
+      // What lies between, whole lines, the read starting further back.
+      final bytes = await _read(raf, stop, _from);
+      _took(stop, stop, [..._linesAt(bytes, 0, bytes.length)]);
+      _letGo(to - stop);
+    }
     if (_to < to && _bare < to) {
       final bytes = await _read(raf, _to, to);
       final whole = bytes.lastIndexOf(0x0a) + 1;

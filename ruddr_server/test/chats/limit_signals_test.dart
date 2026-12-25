@@ -332,23 +332,34 @@ void main() {
           );
 
           test(
-            'when, the server down, its transcript\'s newest turn reads ended on its five hours an hour before its process started, as a resumed session\'s, hc says error, and the server starts again, '
+            'when its turn stops on its five hours, you pause it and resume it, and hc says error while the server is down, which then starts again, '
             'then its row reads the error: that limit was an earlier process\'s.',
             () async {
               final agent = await world.chatOn('Second', 's219-earlier-limit');
+              await world.chats.writes(agent.path, [fiveHoursLine('earlier')]);
+              await world.chats.status(agent.agentId, 'error');
+              await until(
+                () => world.chats.interruptionOf(agent.chatId) != null,
+                what: 'its limit held',
+              );
+              await world.chats.chats.pause(
+                agent.chatId,
+                session: 's219-earlier-limit',
+              );
+              await world.chats.chats.agents.resume(agent.chatId);
+              await until(
+                () => world.chats.runsFor(agent.chatId).length == 2,
+                what: 'its resume',
+              );
+              final back = world.chats.latestTerminalOf(agent.chatId);
+              await world.chats.chats.labelSession(
+                back,
+                sessionId: 's219-earlier-limit',
+                path: agent.path,
+                source: 'resume',
+              );
               await world.chats.close();
-              await world.chats.writes(agent.path, [
-                claudeApiError(
-                  'earlier',
-                  'You\'ve hit your session limit · resets 2pm',
-                  at.subtract(const Duration(hours: 1)),
-                  error: 'rate_limit',
-                  apiError: 'usage_limit_reached',
-                  resetsAt: fiveHoursBack,
-                  rateLimitType: 'five_hour',
-                ),
-              ]);
-              world.chats.chats.terminals.status(agent.agentId, 'error');
+              world.chats.chats.terminals.status(back, 'error');
 
               await world.restartChats();
               await until(

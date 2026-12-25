@@ -734,6 +734,9 @@ final class AutoResume {
 
   void _onTail(int chatId, TailEvent event) {
     if (_closed) return;
+    // A stop from before its agent's process launched is an earlier one's
+    // (S701), and so is a turn's end: neither moves what waits for this one.
+    if (list.ofEarlierRun(chatId, event)) return;
     _runHears(chatId, event);
     if (event case TailTurnBegan(
       :final at,

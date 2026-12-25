@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/calls/call_service.dart';
@@ -116,6 +117,9 @@ final class ResumeWorld {
     loginStatus,
     Duration? picksWithin,
     bool threads = false,
+    OutsideSessions? outside,
+    Duration runTimeout = const Duration(seconds: 60),
+    Duration attentionAfter = const Duration(seconds: 20),
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -248,6 +252,9 @@ final class ResumeWorld {
         keepsReads: keepsReads,
         keepsScans: keepsScans,
         homes: homes,
+        outside: outside,
+        runTimeout: runTimeout,
+        attentionAfter: attentionAfter,
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.

@@ -238,6 +238,54 @@ final class ChatList {
         null => null,
       };
 
+  /// Whether a turn's [event] of chat [chatId]'s transcripts is an earlier
+  /// process's than its agent's (S701): its line stands in a transcript this
+  /// one never wrote ([AgentService.transcriptsOn]), as a fresh start's or
+  /// another agent's before it, or stood in its own before it launched
+  /// ([m.TerminalRec.resumedAt]). By its place, never its date. A process
+  /// started again on its transcript finds there the stop that ended the one
+  /// before it, and its tail may read it as its first words: that stop is
+  /// never its own. False for what no line tells, as hc's own error, and
+  /// with no agent that runs.
+  bool ofEarlierRun(int chatId, TailEvent event) {
+    final place = _placeOf(event);
+    final live = agents.recordOf(chatId)?.liveTerminal;
+    if (place == null || live == null) return false;
+    if (!agents.transcriptsOn(chatId).contains(place.path)) return true;
+    return switch (live.resumedAt) {
+      (:final path, :final offset) =>
+        path == place.path && place.offset < offset,
+      null => false,
+    };
+  }
+
+  /// Whether [back], a failure read back from chat [chatId]'s transcripts
+  /// ([_failedTurnBack]), is an earlier process's ([ofEarlierRun]). By its
+  /// date, as before S701, where its agent's record keeps no place its
+  /// process went on from in a session of an earlier one's: launched by a
+  /// server from before it, or brought in with a transcript the server
+  /// writes itself.
+  bool _backOfEarlierRun(int chatId, TailTurnFailed back) {
+    if (ofEarlierRun(chatId, back)) return true;
+    final record = agents.recordOf(chatId);
+    if (record?.liveTerminal?.resumedAt != null ||
+        (record?.beganItsSession ?? false)) {
+      return false;
+    }
+    final started = agents.startedAt(chatId);
+    return started == null || back.failure.at.isBefore(started);
+  }
+
+  /// Where the line that told a turn's [event] stands; null for none.
+  static TranscriptPlace? _placeOf(TailEvent event) => switch (event) {
+    TailTurnFailed(:final place) => place,
+    TailTurnFinished(:final place) ||
+    TailTurnStarted(:final place) ||
+    TailTurnBegan(:final place) ||
+    TailTurnInterrupted(:final place) => place,
+    _ => null,
+  };
+
   /// The transcript each row's session began in (S95), whose start its
   /// time was read from.
   final _sinceOf = <int, String>{};
@@ -274,8 +322,29 @@ final class ChatList {
   final _tails = <int, ChatTail>{};
 
   /// Each chat's newest turn event its tail told: its start, its end, an
-  /// interrupt or a failure (S219), what hc's error on it is read against.
-  final _lastTurn = <int, TailEvent>{};
+  /// interrupt or a failure (S219), what hc's error on it is read against
+  /// ([_lastTurnOf]); with the terminal its agent ran in as it was told.
+  final _lastTurn = <int, ({TailEvent event, String? on})>{};
+
+  /// Keeps [event] as chat [chatId]'s newest turn event.
+  void _keepLastTurn(int chatId, TailEvent event) => _lastTurn[chatId] = (
+    event: event,
+    on: agents.recordOf(chatId)?.liveTerminal?.address,
+  );
+
+  /// Chat [chatId]'s newest turn event of the process its agent runs in now;
+  /// null for none, as while the newest told is still an earlier one's
+  /// (S701): by its line's place ([ofEarlierRun]), and one no line tells, as
+  /// hc's own error, by the terminal it was told of.
+  TailEvent? _lastTurnOf(int chatId) {
+    final last = _lastTurn[chatId];
+    if (last == null) return null;
+    final (:event, :on) = last;
+    final own = _placeOf(event) == null
+        ? on == agents.recordOf(chatId)?.liveTerminal?.address
+        : !ofEarlierRun(chatId, event);
+    return own ? event : null;
+  }
 
   /// The terminal and error each chat's transcript is being read up to.
   final _readingTo = <int, (String, int)>{};
@@ -1558,9 +1627,9 @@ final class ChatList {
   ///
   /// A tail that told no turn since it began, as one that began at a
   /// restart after its line was written, reads its newest turn back
-  /// ([_failedTurnBack]): a failure Ruddr resumes there, on the process
-  /// that runs now, is told as the tail would have told it, unless its
-  /// interruption took that same failure already.
+  /// ([_failedTurnBack]): a failure Ruddr resumes there, of the process
+  /// that runs now ([ofEarlierRun]), is told as the tail would have told
+  /// it, unless its interruption took that same failure already.
   ///
   /// Read up to it means to the end of the turn it ended (S244): a turn
   /// its transcript shows open, begun with nothing ending it yet, is read
@@ -1574,30 +1643,27 @@ final class ChatList {
     if (_readingTo[chatId] == reading) return;
     _readingTo[chatId] = reading;
     unawaited(() async {
-      TurnFailure? back;
+      TailTurnFailed? back;
       try {
         await readToEnd(chatId);
-        if (_lastTurn[chatId] == null) back = await _failedTurnBack(chatId);
+        if (_lastTurnOf(chatId) == null) back = await _failedTurnBack(chatId);
       } on Object catch (error) {
         _log('could not read chat $chatId\'s transcript to its error: $error');
       }
       if (_closed || _readingTo[chatId] != reading) return;
-      // Only its own process's: a failure dated before its terminal
-      // started is an earlier process's, as a resumed session's newest.
-      final started = agents.startedAt(chatId);
+      // Only its own process's, as a resumed session's newest may be an
+      // earlier one's.
       if (back != null &&
-          back.cause != null &&
-          started != null &&
-          !back.at.isBefore(started) &&
-          _lastTurn[chatId] == null) {
-        final told = TailTurnFailed(back);
-        _lastTurn[chatId] = told;
+          back.failure.cause != null &&
+          !_backOfEarlierRun(chatId, back) &&
+          _lastTurnOf(chatId) == null) {
+        _keepLastTurn(chatId, back);
         // Unless its interruption took that same failure already: one its
         // question told first is corrected by it, whatever their times.
         final held = agents.recordOf(chatId)?.interruption?.lastAt;
-        if ((held == null || !held.isAtSameMomentAs(back.at)) &&
+        if ((held == null || !held.isAtSameMomentAs(back.failure.at)) &&
             !_tailEvents.isClosed) {
-          _tailEvents.add((chatId: chatId, event: told));
+          _tailEvents.add((chatId: chatId, event: back));
         }
       }
       // An agent whose transcript writes no end of a turn that failed:
@@ -1609,18 +1675,18 @@ final class ChatList {
       if (_stopAtError(chatId, live) case final stop?) {
         final held = agents.recordOf(chatId)?.interruption?.lastAt;
         if (held != null && held.isAtSameMomentAs(stop.at)) {
-          _lastTurn[chatId] = TailTurnFailed(stop);
+          _keepLastTurn(chatId, TailTurnFailed(stop));
         } else {
           _onTail(chatId, TailTurnFailed(stop));
         }
         if (stop.cause != null) return;
-      } else if (_lastTurn[chatId] case TailTurnFailed(
+      } else if (_lastTurnOf(chatId) case TailTurnFailed(
         :final failure,
       ) when failure.cause != null) {
         return;
       }
       // Its turn still open: its end decides, as it comes ([_onTail]).
-      if (_lastTurn[chatId] case TailTurnBegan() || TailTurnStarted()) {
+      if (_lastTurnOf(chatId) case TailTurnBegan() || TailTurnStarted()) {
         _toTurnEnd[chatId] = reading;
         return;
       }
@@ -1652,7 +1718,7 @@ final class ChatList {
     );
     final held = agents.recordOf(chatId)?.interruption?.lastAt;
     if (held != null && held.isAtSameMomentAs(at)) {
-      _lastTurn[chatId] = stop;
+      _keepLastTurn(chatId, stop);
     } else {
       _onTail(chatId, stop);
     }
@@ -1680,7 +1746,7 @@ final class ChatList {
   /// The failure chat [chatId]'s newest turn ended on, as its transcripts
   /// read back from their end tell it (S219): null when that turn ended
   /// unfailed, or none is read.
-  Future<TurnFailure?> _failedTurnBack(int chatId) async {
+  Future<TailTurnFailed?> _failedTurnBack(int chatId) async {
     final chat = agents.chat(chatId);
     if (chat == null) return null;
     final files = transcripts.partFiles(
@@ -1700,7 +1766,10 @@ final class ChatList {
         ended != null &&
         failed != null &&
         transcripts.comesAfter(chatId, ended, failed);
-    return since ? null : summary.lastTurnFailure;
+    final failure = summary.lastTurnFailure;
+    return since || failure == null
+        ? null
+        : TailTurnFailed(failure, place: failed?.place);
   }
 
   /// [row]'s stop when it's one that needs you (S51's calls, S211's event),
@@ -1944,8 +2013,8 @@ final class ChatList {
       // A failed turn's end keeps the failure that told why, before it, as
       // Codex ends one (S244).
       final failedEnd = event is TailTurnFinished && event.failed;
-      if (!failedEnd || _lastTurn[chatId] is! TailTurnFailed) {
-        _lastTurn[chatId] = event;
+      if (!failedEnd || _lastTurnOf(chatId) is! TailTurnFailed) {
+        _keepLastTurn(chatId, event);
       }
       // Its turn's tries are that turn's alone (S359).
       _tries.remove(chatId);
