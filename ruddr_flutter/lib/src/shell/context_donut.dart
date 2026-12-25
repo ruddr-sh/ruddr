@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -14,11 +13,13 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'time.dart';
@@ -203,12 +204,24 @@ String _coldSince(DateTime until, DateTime now) {
   return 'cold since ${when == 'Yesterday' ? 'yesterday' : when}';
 }
 
+/// What [chat]'s donut and its card say of a compaction of its agent
+/// (A519): that it compacts, or, asked while its turn runs, when it will;
+/// null with none.
+String? compactingLabel(Chat chat) => switch (chat) {
+  Chat(compactingSince: _?) ||
+  Chat(underway: Underway.compacting) => 'Compacting',
+  Chat(compactAsked: true) => 'Compacts at its next rest',
+  _ => null,
+};
+
 /// The context donut beside Send (app.css's `.ctxd`): [agentContext] in
 /// figures, then a ring that fills as it does against its window, with a
 /// tick at the idle rule's 150k (the compaction state, note 1); without a
-/// window, the figures alone (SPEC §22). It opens
+/// window, the figures alone (SPEC §22). From your Compact now, and while
+/// its agent compacts, the compaction's glyph stands in the ring's place,
+/// its tip saying so ([compactingLabel]; A519). It opens
 /// [chat]'s context over it, or as the phone's sheet on the phone.
-class ContextDonut extends StatelessWidget {
+class ContextDonut extends ConsumerWidget {
   const ContextDonut({
     super.key,
     required this.chat,
@@ -219,20 +232,42 @@ class ContextDonut extends StatelessWidget {
   final AgentContext agentContext;
 
   @override
-  Widget build(BuildContext context) => Popover(
-    over: true,
-    anchor: (_, toggle) =>
-        _DonutButton(agentContext: agentContext, onTap: toggle),
-    panel: (_, close) => ContextPanel(chat: chat, onCompact: close),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final compacting = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            switch (chats.value?.where((each) => each.id == chat).firstOrNull) {
+              final row? => compactingLabel(row),
+              null => null,
+            },
+      ),
+    );
+    return Popover(
+      over: true,
+      anchor: (_, toggle) => _DonutButton(
+        agentContext: agentContext,
+        compacting: compacting,
+        onTap: toggle,
+      ),
+      panel: (_, close) => ContextPanel(chat: chat, onCompact: close),
+    );
+  }
 }
 
 /// The donut's control: its figure and its ring, on no ground until
 /// hovered.
 class _DonutButton extends HookWidget {
-  const _DonutButton({required this.agentContext, required this.onTap});
+  const _DonutButton({
+    required this.agentContext,
+    required this.compacting,
+    required this.onTap,
+  });
 
   final AgentContext agentContext;
+
+  /// What its tip says while a compaction is asked or goes on
+  /// ([compactingLabel]), its glyph in the ring's place; null for none.
+  final String? compacting;
   final VoidCallback onTap;
 
   @override
@@ -241,11 +276,50 @@ class _DonutButton extends HookWidget {
     final hovered = useState(false);
     final figure = tokensLabel(agentContext.tokens);
     final window = agentContext.window;
+    final compacting = this.compacting;
+    // The same as its tip comes and goes around it, so that the glyph and
+    // the ring take each other's place.
+    final kept = useMemoized(GlobalKey.new);
+    final content = Row(
+      key: kept,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          figure,
+          style: TextStyle(
+            fontFamily: Fonts.mono,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            height: 1,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: palette.ink3,
+          ),
+        ),
+        // The ring needs the window: without one, the count
+        // alone.
+        if (window != null || compacting != null) ...[
+          const SizedBox(width: 6),
+          SwapInPlace(
+            child: compacting != null
+                ? Glyph(
+                    Glyphs.compact,
+                    key: const ValueKey(#compacting),
+                    size: Donut.size,
+                    color: palette.ink3,
+                  )
+                : Donut(key: const ValueKey(#ring), agentContext: agentContext),
+          ),
+        ],
+      ],
+    );
     return TouchTarget(
       child: Semantics(
         button: true,
         label: 'Context',
-        value: window == null ? figure : '$figure of ${tokensLabel(window)}',
+        value: [
+          window == null ? figure : '$figure of ${tokensLabel(window)}',
+          ?compacting,
+        ].join(', '),
         onTap: onTap,
         excludeSemantics: true,
         child: MouseRegion(
@@ -267,28 +341,15 @@ class _DonutButton extends HookWidget {
                 ),
                 child: content,
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    figure,
-                    style: TextStyle(
-                      fontFamily: Fonts.mono,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      height: 1,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: palette.ink3,
-                    ),
-                  ),
-                  // The ring needs the window: without one, the count
-                  // alone.
-                  if (window != null) ...[
-                    const SizedBox(width: 6),
-                    Donut(agentContext: agentContext),
-                  ],
-                ],
-              ),
+              child: switch (compacting) {
+                final words? => Tip(
+                  tip: words,
+                  onPhone: true,
+                  excludeFromSemantics: true,
+                  child: content,
+                ),
+                null => content,
+              },
             ),
           ),
         ),
@@ -449,22 +510,26 @@ class ContextPanel extends HookConsumerWidget {
         ref.read(chatActionsProvider).turnIdleRule(chat, on: on);
 
     void compact() {
-      unawaited(
-        ref
-            .read(backendProvider)
-            .compact(chat)
-            .catchError(
-              (Object error, StackTrace stack) =>
-                  _report(error, stack, 'while compacting a chat'),
-            ),
-      );
+      ref.read(chatActionsProvider).compactNow(chat);
       onCompact();
     }
 
-    final compactNow = IconButtonGhost(
-      glyph: Glyphs.compact,
-      label: 'Compact now',
-      onPressed: compact,
+    // What your Compact now does stands in its place until the compaction
+    // starts, taking no press (A519).
+    final compactNow = SwapInPlace(
+      axis: Axis.horizontal,
+      child: shown.compactAsked
+          ? Text(
+              compactingLabel(shown)!,
+              key: const ValueKey(#compactAsked),
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            )
+          : IconButtonGhost(
+              key: const ValueKey(#compactNow),
+              glyph: Glyphs.compact,
+              label: 'Compact now',
+              onPressed: compact,
+            ),
     );
     return PopPanel(
       width: width,
@@ -522,15 +587,25 @@ class ContextPanel extends HookConsumerWidget {
           ),
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Row(
-            children: [
-              if (warm)
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    // The rule tells itself on a hover, and on the phone on
-                    // a long press, as a tip does there.
-                    child: Tip(
+          // Under the switch where the card is too narrow for both, as for
+          // the words that take Compact now's place.
+          child: GlideSize(
+            alignment: Alignment.topCenter,
+            glidesOn: shown.compactAsked,
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: warm
+                    ? WrapAlignment.spaceBetween
+                    : WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  // The rule tells itself on a hover, and on the phone on a
+                  // long press, as a tip does there.
+                  if (warm)
+                    Tip(
                       tip: ruleTip(shown, now),
                       onPhone: true,
                       child: ToggleSwitch(
@@ -539,29 +614,15 @@ class ContextPanel extends HookConsumerWidget {
                         onChanged: turn,
                       ),
                     ),
-                  ),
-                )
-              else
-                const Spacer(),
-              compactNow,
-            ],
+                  compactNow,
+                ],
+              ),
+            ),
           ),
         ),
       ],
     );
   }
-}
-
-/// Reports [error], which came [doing], as while turning the idle rule.
-void _report(Object error, StackTrace stack, String doing) {
-  FlutterError.reportError(
-    FlutterErrorDetails(
-      exception: error,
-      stack: stack,
-      library: 'ruddr',
-      context: ErrorDescription(doing),
-    ),
-  );
 }
 
 /// The popover's meter (app.css's `.meter.lg` and its `.ticks`):

@@ -40,6 +40,7 @@ import '../widgets/selection_lines.dart';
 import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import 'attention.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_models.dart';
 import 'chat_map_state.dart';
 import 'chat_threads.dart';
@@ -59,6 +60,7 @@ import 'message_frame.dart';
 import 'message_images.dart';
 import 'message_text.dart';
 import 'not_sent_line.dart';
+import 'queue_back.dart' show editQueued;
 import 'pause.dart';
 import 'queue_link.dart';
 import 'thread_landing.dart';
@@ -1298,7 +1300,9 @@ class ThreadView extends HookConsumerWidget {
                                   final item? => writerOf(item.id),
                                   null => chat.kind,
                                 },
-                                onInterrupt: () => pressStopKey(ref, chat.id),
+                                onInterrupt: () => ref
+                                    .read(chatActionsProvider)
+                                    .stopTurn(chat.id),
                                 onEditQueued: () =>
                                     unawaited(editQueued(ref, chat.id)),
                                 onLeft: () {
@@ -1903,25 +1907,6 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
       final rise? => RisesIn(rise: rise, child: lines),
       null => lines,
     };
-  }
-}
-
-/// Presses the stop key of [chat]'s agent, as Esc does in the TUI (SPEC
-/// §9.6): Claude sends what you queued as the next turn. Interrupt and send
-/// presses it each time it's tapped, the live line's Stop too, and
-/// Ctrl+Enter in an empty composer. One the server refuses is reported.
-Future<void> pressStopKey(WidgetRef ref, ChatId chat) async {
-  try {
-    await ref.read(backendProvider).interrupt(chat);
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while pressing the stop key'),
-      ),
-    );
   }
 }
 
@@ -2629,7 +2614,7 @@ class ThreadNote extends ConsumerWidget {
       box: box,
       onInterrupt: chat == null
           ? null
-          : () => unawaited(pressStopKey(ref, chat)),
+          : () => ref.read(chatActionsProvider).stopTurn(chat),
       // What you queued in one of the chat's threads comes back into its
       // box, as the chat's into its composer.
       onEditQueued: switch ((chat, thread)) {

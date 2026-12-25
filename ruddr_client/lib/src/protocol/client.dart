@@ -95,6 +95,8 @@ import 'package:ruddr_client/src/protocol/files/files_tree_event.dart'
     as _isnb59py;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
+import 'package:ruddr_client/src/protocol/files/named_file.dart' as _ihy1xdw4;
+import 'package:ruddr_client/src/protocol/files/named_text.dart' as _i9cpibsm;
 import 'package:ruddr_client/src/protocol/github/collaborators_event.dart'
     as _iimy00r3;
 import 'package:ruddr_client/src/protocol/github/issue_found.dart' as _i5nt18m8;
@@ -2375,6 +2377,26 @@ class EndpointFiles extends _isc.EndpointRef {
       'path': path,
       'line': line,
       'start': start,
+    },
+  );
+
+  /// The files that words of [texts] name, the texts of chat [chatId] the
+  /// app draws (S741): a message's, a thread's, a page's notes, a decision's.
+  /// Each names its words that may be a file's, its code marks' and its
+  /// links' addresses, as its Markdown has them, and when it was written.
+  /// Answered as the files stand now, for those that name one alone, each
+  /// with its project, its worktree and its path, as [file] takes them, and
+  /// the lines its words give. At most 40 texts, and 200 words of each: more
+  /// is refused.
+  _ida.Future<List<_ihy1xdw4.NamedFile>> named(
+    int chatId,
+    List<_i9cpibsm.NamedText> texts,
+  ) => caller.callServerEndpoint<List<_ihy1xdw4.NamedFile>>(
+    'files',
+    'named',
+    {
+      'chatId': chatId,
+      'texts': texts,
     },
   );
 

@@ -32,6 +32,7 @@ import '../said_duration.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_work.dart';
 import '../units/team_units.dart';
+import 'named_files.dart';
 
 /// Files (S132; review.md, Round 3, Files): a project's repository read as
 /// it stands, any worktree of it. The worktrees in its picker, each with
@@ -55,8 +56,12 @@ import '../units/team_units.dart';
 /// [quiet], its documents are closed there and its kept files let go of
 /// while no one watches its tree. Every call names its worktree by its full path, one of its
 /// project's repository's worktrees, and a file by its path from there,
-/// never outside it, through `..` or a link out, nor one git ignores.
+/// never outside it, through `..` or a link out, nor one git ignores but
+/// what Ruddr keeps in its `.ruddr/`, read alone (S741).
 /// Errors are [AgentException]s.
+///
+/// Which files a message's words name, [named] says (S741), for every text
+/// the app draws for a chat.
 ///
 /// At an editor's speed (S148): a file asked of stays open in its server,
 /// the [mostOpen] latest of each worktree, and is given its file's text
@@ -757,6 +762,98 @@ final class FilesService {
     return GeneratedCode.of((await _keptOf(top)).files, review: review);
   }
 
+  /// The files the words of [texts] name, texts of chat [chatId], as they
+  /// stand now ([NamedFiles]; S741): none for a chat in no project, which
+  /// has no Files.
+  ///
+  /// Throws [AgentException]: `notFound` for no such chat; `invalid` for
+  /// more texts, or more words of one, than it takes at once.
+  Future<List<NamedFile>> named(int chatId, List<NamedText> texts) async {
+    if (!agents.isLoaded) await agents.loaded;
+    final chat = agents.chat(chatId);
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final projectId = chat.projectId;
+    if (projectId == null) return const [];
+    return _names.named(
+      chat,
+      projectId,
+      texts,
+      () async => await chatWork?.call(chatId) ?? ChatWork.none(),
+    );
+  }
+
+  late final _names = NamedFiles(
+    folderAround: _folderAround,
+    projectFolder: projects.folderOf,
+    startedIn: _startedIn,
+    filesOf: _filesNow,
+    ignoredOf: _refusedOf,
+    home: agents.home,
+  );
+
+  /// The worktree the files in [folder], its top's or one in a project's
+  /// folder in no repository, are read in; null for one of no project's.
+  Future<NamedFolder?> _folderAround(String folder) async {
+    final projectId = await projects.projectHolding(folder);
+    if (projectId == null) return null;
+    try {
+      final worktree = await _answered(projectId, () async {
+        final project = await _projectOf(projectId);
+        return _listedOf(
+          projectId,
+          project.gitDir == null ? project.folder : folder,
+        );
+      });
+      return (projectId: projectId, worktree: worktree);
+    } on AgentException {
+      // A clone, whose repository isn't its project's.
+      return null;
+    }
+  }
+
+  /// The project of the chats that started in [folder] itself; null for
+  /// none, or for chats of several, as where one worktree took another's
+  /// place.
+  int? _startedIn(String folder) {
+    final projects = {
+      for (final chat in agents.chats.values)
+        if (chat.cwd == folder) ?chat.projectId,
+    };
+    return projects.length == 1 ? projects.single : null;
+  }
+
+  /// The files of worktree [top] now, as Files lists them: those it keeps
+  /// while they're looked at, else listed for this once, no folder watched.
+  Future<List<String>> _filesNow(String top) async {
+    try {
+      if (_kept.containsKey(top)) return (await _keptOf(top)).files;
+      return _plain.contains(top)
+          ? (await _folderFilesOf(top)).files
+          : await _filesOf(top);
+    } on AgentException catch (error) {
+      _log(error.message);
+      return const [];
+    }
+  }
+
+  /// Which of [paths], files of worktree [top], Files refuses, as [_reached]
+  /// refuses one: those git ignores, or those under a dot-folder of one in
+  /// no repository.
+  Future<Set<String>> _refusedOf(String top, List<String> paths) async {
+    if (_plain.contains(top)) return paths.where(_underDotFolder).toSet();
+    try {
+      return await _git.ignoredOf(top, paths);
+    } on ReviewGitException catch (error) {
+      _log('$top: not asked what git ignores: $error');
+      return paths.toSet();
+    }
+  }
+
   /// The files of [worktree] whose names hold [words], case aside, those
   /// git tracks and those it doesn't ignore, the closest first: named so,
   /// then starting with them, then holding them, then, for words with a
@@ -997,7 +1094,7 @@ final class FilesService {
         'your editor',
       );
     }
-    if ((await _read(top, local)).text == null) {
+    if ((await _read(top, local, toWrite: true)).text == null) {
       throw _invalid('$local has no text to save');
     }
     final file = File('$top/$local');
@@ -1427,12 +1524,13 @@ final class FilesService {
   /// text, its hash and its bytes, none for a binary file or one over
   /// [mostBytes].
   ///
-  /// Throws [AgentException] as [_reached] does.
+  /// Throws [AgentException] as [_reached] does, [toWrite] or not.
   Future<({int size, String? text, String? hash, List<int>? bytes})> _read(
     String top,
-    String path,
-  ) async {
-    final file = File(await _reached(top, path));
+    String path, {
+    bool toWrite = false,
+  }) async {
+    final file = File(await _reached(top, path, toWrite: toWrite));
     final size = await file.length();
     if (size > mostBytes) {
       return (size: size, text: null, hash: null, bytes: null);
@@ -1455,8 +1553,14 @@ final class FilesService {
   /// another.
   ///
   /// Throws [AgentException] `invalid` for no file of [top]'s there, one
-  /// whose link leads out of it, or one git ignores.
-  Future<String> _reached(String top, String path) async {
+  /// whose link leads out of it, or one git ignores, unless Ruddr keeps it,
+  /// in the `.ruddr/` of [top], which Files reads and, [toWrite], leaves as
+  /// it is (S741).
+  Future<String> _reached(
+    String top,
+    String path, {
+    bool toWrite = false,
+  }) async {
     final String real;
     final String root;
     try {
@@ -1469,6 +1573,13 @@ final class FilesService {
       throw _invalid('$path is no file of $top');
     }
     final kept = _keepTree(top);
+    if (await _isRuddrs(root, real)) {
+      if (!toWrite || kept.holds(path)) return real;
+      throw _invalid(
+        '$path is one Ruddr keeps in $top, which git ignores: Files reads '
+        'it, and leaves it as it is',
+      );
+    }
     if (kept.plain) {
       // A folder in no repository leaves out its dot-folders alone (S212).
       if (_underDotFolder(path)) {
@@ -1483,6 +1594,15 @@ final class FilesService {
       );
     }
     return real;
+  }
+
+  /// Whether the file at [real] is one Ruddr keeps in the folder [root], in
+  /// its `.ruddr/` (S741): not one of a working tree in there, as a land's,
+  /// which that one's own rules hold.
+  static Future<bool> _isRuddrs(String root, String real) async {
+    if (!NamedFiles.isRuddrs(real.substring(root.length + 1))) return false;
+    final top = await NamedFiles.topAround(File(real).parent.path);
+    return top == null || !top.startsWith('$root/');
   }
 
   /// Project [projectId], its repository as its folder holds it now: a

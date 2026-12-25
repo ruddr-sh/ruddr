@@ -27,6 +27,7 @@ import 'decision_field.dart';
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
 import 'decisions_state.dart' show decisionDraft, decisionEntrySent;
+import 'page_acts.dart' show pageActionsProvider;
 import 'pages_state.dart';
 import 'sent_once.dart' show Going, goingFrom, goingProvider, unshownGoing;
 import 'team.dart';
@@ -151,7 +152,9 @@ class DecisionThread extends HookConsumerWidget {
             waits: waitsWithNotes(decision, page, entry),
             queued: queued(entry) ? queuedLabel(chat) : null,
             saysQueued: !sharing.contains(entry),
-            onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
+            onDelete: () => ref
+                .read(pageActionsProvider)
+                .deleteDecisionNote(page?.id, decision.id, id),
             // Its words back in the box, under what they're on (S136).
             edit: (
               draft: ('decision note edit', decision.id, id),
@@ -194,7 +197,9 @@ class DecisionThread extends HookConsumerWidget {
         DecisionEntry(kind: DecisionEntryKind.answer, :final id?) =>
           WaitingToSend(
             waits: waitsWithNotes(decision, page, entry),
-            onDelete: () => unawaited(_deleteNote(ref, decision.id, id)),
+            onDelete: () => ref
+                .read(pageActionsProvider)
+                .deleteDecisionNote(page?.id, decision.id, id),
             child: drawn,
           ),
         _ => drawn,
@@ -293,24 +298,6 @@ class DecisionThread extends HookConsumerWidget {
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
       child: column,
-    );
-  }
-}
-
-/// Deletes your [note], a note or an answer, on decision [id] as it waits
-/// with its page's notes (S81, S136): one the server refuses, as one sent
-/// meanwhile, is reported.
-Future<void> _deleteNote(WidgetRef ref, DecisionId id, String note) async {
-  try {
-    await ref.read(backendProvider).deleteDecisionNote(id, note);
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while deleting a note'),
-      ),
     );
   }
 }

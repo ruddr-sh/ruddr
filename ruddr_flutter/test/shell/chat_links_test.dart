@@ -1,11 +1,20 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import '../support/fixtures.dart';
-import 'package:ruddr_flutter/src/shell/chat_pages.dart' show ListedRow;
+import 'package:ruddr_flutter/src/shell/chat_pages.dart'
+    show ListedRow, PagesFind;
 import 'package:ruddr_flutter/src/shell/list_groups.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart'
+    show OnItsWayFace, onItsWayAfter;
 
+import '../support/app.dart';
+import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/threads.dart' show restOn;
@@ -46,6 +55,19 @@ List<String> linksShown(WidgetTester tester) {
       .skip(all.indexWhere((each) => each.startsWith('LINKS')) + 1)
       .toList();
 }
+
+/// The face where the chat's artifacts and links will come, while they're
+/// read.
+Finder get linksFace =>
+    find.descendant(of: pagesList, matching: find.byType(OnItsWayFace));
+
+/// What it says.
+List<String?> linksFaceSays(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: linksFace, matching: find.byType(Text)),
+  ))
+    text.data ?? text.textSpan?.toPlainText(),
+];
 
 /// The row of the link shown as [address] in the chat's Pages.
 Finder linkRow(String address) => find.descendant(
@@ -483,6 +505,190 @@ void main() {
           ]);
         },
       );
+    },
+  );
+
+  group(
+    "Given Design pages with a page, an artifact and a link, on the desktop, its links' read held,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> held;
+
+      setUp(() {
+        backend = PagesPage.backend()
+          ..chatLinks[PagesPage.chat.id] = ChatLinks(
+            artifacts: artifacts.take(1).toList(),
+            links: links.take(1).toList(),
+          );
+      });
+
+      Future<void> open(WidgetTester tester) async {
+        held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend.linksHeld = held.future;
+        await startWithPage(tester, backend, siteWeb());
+        await tester.tap(pagesButton);
+        // Its list comes once the server says its style and its pages.
+        await deliver(tester);
+        await tester.pump();
+      }
+
+      testWidgets(
+        'when Pages is clicked, and just less than half a second passes, '
+        'then its page is listed, with no face under it.',
+        (tester) async {
+          await open(tester);
+
+          await tester.pump(onItsWayAfter - const Duration(milliseconds: 1));
+
+          expect(shown(tester), ['SETTLED 1', 'Decisions page · v1']);
+          expect(linksFaceSays(tester), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when Pages is clicked, and half a second passes, '
+        "then under its page, the chat's agent's face says that its links are being read.",
+        (tester) async {
+          await open(tester);
+
+          await tester.pump(onItsWayAfter);
+          await letPageSettle(tester);
+
+          expect(shown(tester), ['SETTLED 1', 'Decisions page · v1']);
+          expect(linksFaceSays(tester), ['Reading the links…']);
+          expect(
+            tester.getRect(linksFace).top,
+            greaterThan(
+              tester
+                  .getRect(
+                    find.descendant(
+                      of: pagesList,
+                      matching: find.byType(ListedRow),
+                    ),
+                  )
+                  .bottom,
+            ),
+          );
+        },
+      );
+
+      testWidgets('when Pages is clicked, half a second passes, and they come, '
+          'then they are listed in the place of the face.', (tester) async {
+        await open(tester);
+        await tester.pump(onItsWayAfter);
+        await letPageSettle(tester);
+
+        held.complete();
+        await deliver(tester);
+        await letPageSettle(tester);
+
+        expect(shown(tester), [
+          'SETTLED 1',
+          'Decisions page · v1',
+          'ARTIFACTS 1',
+          'Sync time by batch size · v3',
+          'LINKS 1',
+          'localhost:5173 · local',
+        ]);
+        expect(linksFaceSays(tester), isEmpty);
+      });
+
+      testWidgets(
+        'when Pages is clicked, half a second passes, and they come, '
+        "then the face rises as it fades, and they rise in under it, within motion.md's limit.",
+        (tester) async {
+          await open(tester);
+          await tester.pump(onItsWayAfter);
+          await letPageSettle(tester);
+          final stood = tester.getRect(linksFace).top;
+
+          held.complete();
+          await deliver(tester);
+          await tester.pump(midMotion);
+          final halfway = (
+            face: tester.getRect(linksFace).top < stood,
+            links: opacityOf(tester, linkRow('localhost:5173')),
+          );
+          await tester.pump(motionLimit);
+
+          expect(halfway.face, isTrue);
+          expect(halfway.links, inExclusiveRange(0, 1));
+          expect(linksFace, findsNothing);
+          expect(opacityOf(tester, linkRow('localhost:5173')), 1);
+        },
+      );
+
+      testWidgets(
+        'when Pages is clicked, half a second passes, and the server says it has none to give, '
+        'then its page stands alone, the face gone.',
+        (tester) async {
+          await open(tester);
+          await tester.pump(onItsWayAfter);
+
+          held.completeError(const Refused('No chat 3.'));
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect(shown(tester), ['SETTLED 1', 'Decisions page · v1']);
+          expect(linksFace, findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when Pages is clicked and Find looks for "zebra", '
+        'then it counts nothing found while they are being read, and 0 found once they came.',
+        (tester) async {
+          await open(tester);
+          await tester.pump(onItsWayAfter);
+          await letPageSettle(tester);
+          int counts() => find.textContaining('0 found').evaluate().length;
+
+          await tester.enterText(
+            find.descendant(
+              of: find.byType(PagesFind),
+              matching: find.byType(EditableText),
+            ),
+            'zebra',
+          );
+          await letPageSettle(tester);
+          final reading = counts();
+          held.complete();
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect((reading: reading, came: counts()), (reading: 0, came: 1));
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages with a page and a link, on the desktop, its server lost as its links are read, "
+    'when the server is reached again, '
+    'then its link is listed.',
+    (tester) async {
+      final held = Completer<void>();
+      addTearDown(() => held.isCompleted ? null : held.complete());
+      final backend = PagesPage.backend()
+        ..chatLinks[PagesPage.chat.id] = ChatLinks(
+          links: links.take(1).toList(),
+        )
+        ..linksHeld = held.future;
+      await startWithPage(tester, backend, siteWeb());
+      await tester.tap(pagesButton);
+      await tester.pump();
+      losePageActs(backend);
+      held.completeError(TimeoutException('lost'));
+      await deliver(tester);
+      await letPageSettle(tester);
+
+      backend.linksHeld = null;
+      takePageActsAgain(backend);
+      await deliver(tester);
+      await letPageSettle(tester);
+
+      expect(linksShown(tester), ['localhost:5173 · local']);
     },
   );
 }

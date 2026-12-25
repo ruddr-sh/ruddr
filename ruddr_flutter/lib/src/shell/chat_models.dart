@@ -172,6 +172,30 @@ Records recordsOf(Iterable<ThreadItem> items) {
   return (decisions: decisions, pages: pages);
 }
 
+/// Tells [acts] the pages and the decisions' views as [models] hold them
+/// ([chatPageActs], [chatDecisionViewActs]; A519), a model the window no
+/// longer holds having nothing to wait for: as an act on them is made, so
+/// that it knows what they hold, and as they change while one is on its way.
+void heardChatPages(Acts acts, Map<ChatId, ChatModel> models) {
+  acts
+    ..heard(
+      chatPageActs,
+      [for (final model in models.values) ...model.pages.values],
+      (held) => held.page.id,
+      absentBrings: true,
+    )
+    ..heard(
+      chatDecisionViewActs,
+      [
+        for (final model in models.values)
+          for (final MapEntry(key: id, value: held) in model.decisions.entries)
+            (id: id, view: held.view),
+      ],
+      (held) => held.id,
+      absentBrings: true,
+    );
+}
+
 class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// The models as the stream keeps them, told to your acts on the chats'
   /// threads on their way as they change, as the server's word on what
@@ -208,6 +232,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       (decision) => decision.id,
       absentBrings: true,
     );
+    // The rest of what they hold is told only while an act touches it, and
+    // as one is made ([heardChatPages]).
+    if (acts.touchesAny(chatPageActs) ||
+        acts.touchesAny(chatDecisionViewActs)) {
+      heardChatPages(acts, models);
+    }
   }
 
   /// The changes it takes, as it takes them, for the threads that follow
@@ -1501,29 +1531,27 @@ final chatDecisionProvider = Provider.autoDispose
       // As your acts on their way make it, as the window's list of them
       // does (A425): a card you answer folds in the frame you answer it,
       // and stays folded until the place it's read from, [on], tells it.
-      ChatDecision acted(ChatDecision held, ActsOn<Decision> on) {
-        // What it makes of it changes only as such an act comes or goes.
-        final touching = ref.watch(
-          actsProvider.select(
-            (acts) => [
-              for (final act in acts)
-                if (act.touchesKey(on, id)) act.number,
-            ].join(' '),
-          ),
-        );
-        if (touching.isEmpty) return held;
-        final made = ref.read(actsProvider.notifier).over(on, [
-          held.decision,
-        ], (each) => each.id).single;
-        return identical(made, held.decision)
+      ChatDecision acted(
+        ChatDecision held,
+        ActsOn<Decision> on,
+        ActsOn<DecisionViewOf> onView,
+      ) {
+        final made = actedOn(ref, on, id, held.decision);
+        final (id: _, :view) = actedOn(ref, onView, id, (
+          id: id,
+          view: held.view,
+        ));
+        return identical(made, held.decision) && identical(view, held.view)
             ? held
-            : ChatDecision(made, held.view);
+            : ChatDecision(made, view);
       }
 
       final held = ref.watch(
         chatModelsProvider.select((models) => models[chat]?.decisions[id]),
       );
-      if (held != null) return acted(held, chatDecisionActs);
+      if (held != null) {
+        return acted(held, chatDecisionActs, chatDecisionViewActs);
+      }
       final read = ref.watch(
         historyHeldProvider.select((held) => held[chat]?.decisions[id]),
       );
@@ -1535,7 +1563,7 @@ final chatDecisionProvider = Provider.autoDispose
         ),
       );
       return row == null || row == read.decision
-          ? acted(read, decisionActs)
+          ? acted(read, decisionActs, decisionViewActs)
           : ChatDecision(row, read.view);
     });
 
@@ -1625,7 +1653,7 @@ final chatPageProvider = Provider.autoDispose
       final held = ref.watch(
         chatModelsProvider.select((models) => models[chat]?.pages[id]),
       );
-      if (held != null) return held;
+      if (held != null) return actedOn(ref, chatPageActs, id, held);
       final read = ref.watch(
         historyHeldProvider.select((held) => held[chat]?.pages[id]),
       );

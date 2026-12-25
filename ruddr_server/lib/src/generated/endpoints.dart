@@ -37,6 +37,7 @@ import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
     as _ig2bro0f;
+import 'package:ruddr_server/src/generated/files/named_text.dart' as _i48h6zuz;
 import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
 import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
@@ -3385,6 +3386,30 @@ class Endpoints extends _is.EndpointDispatch {
                     params['line'],
                     params['start'],
                   ),
+        ),
+        'named': _is.MethodConnector(
+          name: 'named',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'texts': _is.ParameterDescription(
+              name: 'texts',
+              type: _is.getType<List<_i48h6zuz.NamedText>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).named(
+                session,
+                params['chatId'],
+                params['texts'],
+              ),
         ),
         'findByName': _is.MethodConnector(
           name: 'findByName',

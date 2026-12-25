@@ -1167,6 +1167,8 @@ void main() {
 
     testWidgets("when the line's Stop is tapped, "
         'then the run stays folded into that line.', (tester) async {
+      // Its turn goes on until the server stops it.
+      holdChatActs(backend);
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
 

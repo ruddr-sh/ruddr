@@ -28,6 +28,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
 import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
     as _ibbbyx05;
+import 'package:ruddr_server/src/generated/files/named_file.dart' as _if52gtsk;
+import 'package:ruddr_server/src/generated/files/named_text.dart' as _i48h6zuz;
 import 'package:ruddr_server/src/generated/github/issue_found.dart'
     as _it08che0;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
@@ -211,6 +213,9 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'files/named_file.dart' as _irrqoiq9;
+import 'files/named_place.dart' as _ixohv655;
+import 'files/named_text.dart' as _i36rypl6;
 import 'future_calls_generated_models/routine_calls_time_came_model.dart'
     as _in92y96k;
 import 'github/collaborator.dart' as _i7qm067u;
@@ -652,6 +657,9 @@ export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'files/named_file.dart';
+export 'files/named_place.dart';
+export 'files/named_text.dart';
 export 'github/collaborator.dart';
 export 'github/collaborator_login.dart';
 export 'github/collaborator_place.dart';
@@ -1105,6 +1113,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind>,
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
+          _is.getType<_irrqoiq9.NamedFile>,
+          _is.getType<_ixohv655.NamedPlace>,
+          _is.getType<_i36rypl6.NamedText>,
           _is.getType<_in92y96k.RoutineCallsTimeCameModel>,
           _is.getType<_i7qm067u.Collaborator>,
           _is.getType<_i1cnl8b1.CollaboratorLogin>,
@@ -1545,6 +1556,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind?>,
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _is.getType<_irrqoiq9.NamedFile?>,
+          _is.getType<_ixohv655.NamedPlace?>,
+          _is.getType<_i36rypl6.NamedText?>,
           _is.getType<_in92y96k.RoutineCallsTimeCameModel?>,
           _is.getType<_i7qm067u.Collaborator?>,
           _is.getType<_i1cnl8b1.CollaboratorLogin?>,
@@ -1904,6 +1918,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ip6ybbfe.FilesMatch>>,
           _is.getType<List<_i281yib3.FilesEntry>>,
           _is.getType<List<_i281yib3.FilesEntry>?>,
+          _is.getType<List<_ixohv655.NamedPlace>>,
           _is.getType<List<_i7qm067u.Collaborator>>,
           _is.getType<List<_i7qm067u.Collaborator>?>,
           _is.getType<List<_i4hil7kp.IssueComment>>,
@@ -2038,6 +2053,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_inetmwt8.ReviewSymbolPlace>>,
           _is.getType<List<_i10q24wr.ReviewFoundSymbol>>,
           _is.getType<List<_ii08vbso.ReviewPlace>>,
+          _is.getType<List<_if52gtsk.NamedFile>>,
+          _is.getType<List<_i48h6zuz.NamedText>>,
           _is.getType<List<_i5yo7ogr.MarkdownChange>>,
           _is.getType<List<_it08che0.IssueFound>>,
           _is.getType<List<_i0g739lz.NoteView>>,
@@ -2216,6 +2233,9 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'NamedFile',
+          'NamedPlace',
+          'NamedText',
           'RoutineCallsTimeCameModel',
           'Collaborator',
           'CollaboratorLogin',
@@ -10421,6 +10441,15 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
     }
+    if (t == _irrqoiq9.NamedFile) {
+      return _irrqoiq9.NamedFile.fromJson(data) as T;
+    }
+    if (t == _ixohv655.NamedPlace) {
+      return _ixohv655.NamedPlace.fromJson(data) as T;
+    }
+    if (t == _i36rypl6.NamedText) {
+      return _i36rypl6.NamedText.fromJson(data) as T;
+    }
     if (t == _in92y96k.RoutineCallsTimeCameModel) {
       return _in92y96k.RoutineCallsTimeCameModel.fromJson(data) as T;
     }
@@ -11807,6 +11836,15 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iebu9ehu.FilesWorktreeKind?>()) {
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_irrqoiq9.NamedFile?>()) {
+      return (data != null ? _irrqoiq9.NamedFile.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixohv655.NamedPlace?>()) {
+      return (data != null ? _ixohv655.NamedPlace.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i36rypl6.NamedText?>()) {
+      return (data != null ? _i36rypl6.NamedText.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_in92y96k.RoutineCallsTimeCameModel?>()) {
       return (data != null
@@ -13303,6 +13341,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_ixohv655.NamedPlace>) {
+      return (data as List)
+              .map((e) => deserialize<_ixohv655.NamedPlace>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i7qm067u.Collaborator>) {
       return (data as List)
               .map((e) => deserialize<_i7qm067u.Collaborator>(e))
@@ -14208,6 +14252,18 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_if52gtsk.NamedFile>) {
+      return (data as List)
+              .map((e) => deserialize<_if52gtsk.NamedFile>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i48h6zuz.NamedText>) {
+      return (data as List)
+              .map((e) => deserialize<_i48h6zuz.NamedText>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i5yo7ogr.MarkdownChange>) {
       return (data as List)
               .map((e) => deserialize<_i5yo7ogr.MarkdownChange>(e))
@@ -14481,6 +14537,9 @@ class Protocol extends _is.DatabaseSerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _irrqoiq9.NamedFile => 'NamedFile',
+      _ixohv655.NamedPlace => 'NamedPlace',
+      _i36rypl6.NamedText => 'NamedText',
       _in92y96k.RoutineCallsTimeCameModel => 'RoutineCallsTimeCameModel',
       _i7qm067u.Collaborator => 'Collaborator',
       _i1cnl8b1.CollaboratorLogin => 'CollaboratorLogin',
@@ -15093,6 +15152,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _irrqoiq9.NamedFile():
+        return 'NamedFile';
+      case _ixohv655.NamedPlace():
+        return 'NamedPlace';
+      case _i36rypl6.NamedText():
+        return 'NamedText';
       case _in92y96k.RoutineCallsTimeCameModel():
         return 'RoutineCallsTimeCameModel';
       case _i7qm067u.Collaborator():
@@ -16148,6 +16213,15 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
+    }
+    if (dataClassName == 'NamedFile') {
+      return deserialize<_irrqoiq9.NamedFile>(data['data']);
+    }
+    if (dataClassName == 'NamedPlace') {
+      return deserialize<_ixohv655.NamedPlace>(data['data']);
+    }
+    if (dataClassName == 'NamedText') {
+      return deserialize<_i36rypl6.NamedText>(data['data']);
     }
     if (dataClassName == 'RoutineCallsTimeCameModel') {
       return deserialize<_in92y96k.RoutineCallsTimeCameModel>(data['data']);

@@ -1,0 +1,11 @@
+### A text the app draws for a chat, as it asks which of its words name
+### files (S741; files.named): a message, a thread's, a note on a page, a
+### decision's words.
+class: NamedText
+fields:
+  ### Its words that may name a file: each code mark's, and each link's
+  ### address, as its Markdown holds them.
+  words: List<String>
+  ### When it was written: what its chat's agent was at by then says which
+  ### file it means.
+  at: DateTime

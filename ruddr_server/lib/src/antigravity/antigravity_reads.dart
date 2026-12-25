@@ -34,8 +34,9 @@ final class AntigravityChoices implements ChoicesReader {
 
 /// What a step of Antigravity's model, [line], tells of its work (S130,
 /// S387; workOf): the file each of its calls that writes one names
-/// ([antigravityWrites]) by its full `Path`, at its step's time, each call
-/// and its files as its adapter reads them ([AntigravityAdapter.callsOf],
+/// ([antigravityWrites]) by its full `Path`, and the file any of them names
+/// so (S741), at its step's time, each call and its files as its adapter
+/// reads them ([AntigravityAdapter.callsOf],
 /// [AntigravityAdapter.filesOf]). The step that calls it names no result,
 /// so the call itself tells the write, as Claude's do; nor does a call
 /// name a folder of agy's recordings: its conversation's folder is its
@@ -46,16 +47,20 @@ LineWork? antigravityWork(String line) {
   }
   final json = jsonObject(line);
   if (json == null || json['type'] != 'PLANNER_RESPONSE') return null;
-  final wrote = <String>[
-    for (final (:tool, :args, index: _) in AntigravityAdapter.callsOf(json))
-      if (antigravityWrites.contains(tool))
-        for (final path
-            in AntigravityAdapter.filesOf(tool, args) ?? const <String>[])
-          if (isFullPath(path)) path,
-  ];
-  if (wrote.isEmpty) return null;
+  final wrote = <String>[];
+  final touched = <String>[];
+  for (final (:tool, :args, index: _) in AntigravityAdapter.callsOf(json)) {
+    for (final path
+        in AntigravityAdapter.filesOf(tool, args) ?? const <String>[]) {
+      if (!isFullPath(path)) continue;
+      touched.add(path);
+      if (antigravityWrites.contains(tool)) wrote.add(path);
+    }
+  }
+  if (touched.isEmpty) return null;
   return (
     wrote: wrote,
+    touched: touched,
     worked: const [],
     ownFolder: false,
     at: entryTime(json['created_at']),

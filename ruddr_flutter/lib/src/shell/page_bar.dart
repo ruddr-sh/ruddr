@@ -640,7 +640,11 @@ class _PageButtons extends HookConsumerWidget {
                         MenuItem(
                           label: 'Notes go together',
                           chosen: page.notes == PageNotes.together,
-                          onTap: then(() => unawaited(_turnNotes(ref, page))),
+                          onTap: then(
+                            () => ref
+                                .read(pageActionsProvider)
+                                .turnNotes(page.id, turnedNotes(page.notes)),
+                          ),
                         ),
                       if (asks && folded.contains(_sendFolds))
                         MenuItem(
@@ -651,11 +655,13 @@ class _PageButtons extends HookConsumerWidget {
                       if (sends && folded.contains(_sendFolds))
                         MenuItem(
                           glyph: Glyphs.send,
-                          label: 'Send notes',
+                          label: sendNotesLabel,
                           keys: Keys.sendNotes,
                           gold: true,
                           onTap: then(
-                            () => unawaited(sendNotesOn(ref, page.id)),
+                            () => ref
+                                .read(pageActionsProvider)
+                                .sendNotes(page.id),
                           ),
                         ),
                       if (onList != null && folded.contains(_threadsFolds))

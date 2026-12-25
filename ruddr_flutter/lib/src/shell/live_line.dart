@@ -37,6 +37,9 @@ String underwayLabel(Underway step, AgentContext? context) {
   };
 }
 
+/// What the line says from your Stop until the turn it's at ends (A519).
+const stoppingLabel = 'Stopping';
+
 /// What the agent does now, the thread's last line while it works, above
 /// what you queued (chat.md, *Thinking*; the chat page's `.live`): its
 /// avatar moving, what it does, and how long it has been at it, at the
@@ -60,9 +63,11 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// does, counted from its own start (A162). While a pause or a compaction
 /// goes on, it says what that is at over all of them ([underwayLabel]), a
 /// compaction timed from its start. While its agent starts, from 5 s on, it
-/// says "Starting…", counted from its launch (A487). With none of these, its
-/// agent at rest, as when its place is kept while you read further up, it says
-/// nothing and counts nothing, at its height (A185). A click on it opens the run
+/// says "Starting…", counted from its launch (A487). From your Stop until
+/// the turn ends, it says "Stopping…" in the step's place, its time counting
+/// on (A519). With none of these, its agent at rest, as when its place is
+/// kept while you read further up, it says nothing and counts nothing, at its
+/// height (A185). A click on it opens the run
 /// over it, or folds it back (shell.md, *Information lines pass by*), and
 /// while the agent works on a turn, a Stop just before its time presses
 /// the agent's stop key (chat.md, *Thinking*, 5).
@@ -179,6 +184,8 @@ class LiveLine extends HookConsumerWidget {
           ? interruptionWordsChange(interruption, now)
           : elapsedLabelChanges(since, now),
     );
+    // Your Stop on its way to the turn it says (A519).
+    final stopping = chat.stopping && stepping;
     // Its Stop, while the agent's turn is open ([Chat.turnOpen]; A162,
     // S379): not while a pause or a compaction is underway, nor for a
     // command left in the background once the turn ended, whatever hc says.
@@ -222,6 +229,8 @@ class LiveLine extends HookConsumerWidget {
                 ),
               ),
               (final step?, _) => words(underwayLabel(step, chat.context)),
+              // Your Stop, from the press until the turn ends (A519).
+              _ when stopping => words(stoppingLabel),
               _ when starting => words(startingLabel),
               (_, final left?) => LiveWords.called(
                 left,

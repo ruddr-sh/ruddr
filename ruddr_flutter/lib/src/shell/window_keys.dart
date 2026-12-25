@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +24,8 @@ import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
 import 'news.dart' show chatsOnScreenProvider;
 import 'open_chat.dart' show openScreenProvider;
-import 'page_pane.dart' show askAgentKeyProvider, sendNotesOn;
+import 'page_acts.dart' show pageActionsProvider;
+import 'page_pane.dart' show askAgentKeyProvider;
 import 'page_web.dart';
 import 'pages_state.dart' show agentPageProvider, pageNotesToSendProvider;
 import 'quick_note.dart';
@@ -366,7 +365,7 @@ void sendNotesOf(WidgetRef ref, PageId page) {
     return;
   }
   if (ref.read(pageNotesToSendProvider(page)) == 0) return;
-  unawaited(sendNotesOn(ref, page));
+  ref.read(pageActionsProvider).sendNotes(page);
 }
 
 /// Whether a box has the cursor: the focus is in a field you write in.

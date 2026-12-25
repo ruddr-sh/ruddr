@@ -7,7 +7,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
-import 'claude_adapter.dart' show ClaudeAdapter, toolWordsOf;
+import 'claude_adapter.dart' show ClaudeAdapter, toolFilesOf, toolWordsOf;
 
 // What Claude Code's transcript tells beside its items (S180): its
 // work, its choices and its background tasks, read as before the
@@ -22,9 +22,14 @@ const claudeWrites = {
   'NotebookEdit': 'notebook_path',
 };
 
+/// The calls of Claude Code's that name a file ([toolFilesOf]): those that
+/// write one, Read, and Artifact.
+final _claudeTouches = {...claudeWrites.keys, 'Read', 'Artifact'};
+
 /// What Claude Code's [line] tells of its work (S130; workOf): the file
-/// of each Write, Edit, MultiEdit and NotebookEdit call, and the folder
-/// the line was written in, its `cwd`.
+/// of each Write, Edit, MultiEdit and NotebookEdit call, those any call of
+/// its names ([toolFilesOf]; S741), and the folder the line was written in,
+/// its `cwd`.
 LineWork? claudeWork(String line) {
   final worked = <String>[];
   if (cwdField.firstMatch(line) case final match?) {
@@ -33,27 +38,29 @@ LineWork? claudeWork(String line) {
     }
   }
   final wrote = <String>[];
+  final touched = <String>[];
   if (line.contains('"tool_use"') &&
-      claudeWrites.keys.any((name) => line.contains('"$name"'))) {
+      _claudeTouches.any((name) => line.contains('"$name"'))) {
     final json = jsonObject(line);
     final message = json?['message'];
     final content = message is Map ? message['content'] : null;
     if (json?['type'] == 'assistant' && content is List) {
       for (final block in content.whereType<Map>()) {
-        final key = claudeWrites[block['name']];
+        final name = block['name'];
         final input = block['input'];
-        if (block['type'] != 'tool_use' || key == null || input is! Map) {
-          continue;
-        }
-        if (input[key] case final String path when isFullPath(path)) {
+        if (block['type'] != 'tool_use' || input is! Map) continue;
+        touched.addAll(toolFilesOf(stringOf(name), input).where(isFullPath));
+        if (input[claudeWrites[name]] case final String path
+            when isFullPath(path)) {
           wrote.add(path);
         }
       }
     }
   }
-  if (worked.isEmpty && wrote.isEmpty) return null;
+  if (worked.isEmpty && wrote.isEmpty && touched.isEmpty) return null;
   return (
     wrote: wrote,
+    touched: touched,
     worked: worked,
     ownFolder: false,
     at: lineTimeOf(line),

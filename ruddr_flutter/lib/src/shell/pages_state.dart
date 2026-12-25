@@ -41,10 +41,19 @@ typedef HeldPage = ({ChatId chat, ChatPageState state});
 /// moves between them, give every reader the same one. The pane's body
 /// never reads it: its version and thread come from the page's own read
 /// ([pageViewProvider]; S527).
-final heldPageProvider = Provider.autoDispose.family<HeldPage?, PageId>(
-  (ref, id) =>
-      ref.watch(liveChatModelsProvider.select((models) => _heldOf(models, id))),
-);
+///
+/// It's as your acts on their way make it ([chatPageActs]; A519).
+final heldPageProvider = Provider.autoDispose.family<HeldPage?, PageId>((
+  ref,
+  id,
+) {
+  final held = ref.watch(
+    liveChatModelsProvider.select((models) => _heldOf(models, id)),
+  );
+  if (held == null) return null;
+  final state = actedOn(ref, chatPageActs, id, held.state);
+  return identical(state, held.state) ? held : (chat: held.chat, state: state);
+});
 
 /// Page [id] as [models] hold it: its own chat's, else another's whose
 /// turn holds it; none while none does.
@@ -64,7 +73,8 @@ HeldPage? _heldOf(Map<ChatId, ChatModel> models, PageId id) {
 /// server's list's only for a page no live model holds, null while it lists
 /// none. So a page opened from a chat's Pages or its card opens as what it
 /// is, a review as a review, with its title and its chat, whatever the list
-/// has come to.
+/// has come to. Wherever it comes from, it's as your acts on their way make
+/// it (A519).
 final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
   ref,
   id,
@@ -72,7 +82,8 @@ final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
   final held = ref.watch(
     heldPageProvider(id).select((held) => held?.state.page),
   );
-  return held ??
+  final told =
+      held ??
       ref.watch(
         agentPagesProvider.select(
           (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
@@ -82,8 +93,12 @@ final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
         issuePagesProvider.select(
           (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
         ),
-      ) ??
-      ref.watch(openedIssuePagesProvider.select((pages) => pages[id]));
+      );
+  if (told != null) return told;
+  final opened = ref.watch(
+    openedIssuePagesProvider.select((pages) => pages[id]),
+  );
+  return opened == null ? null : actedOn(ref, issuePageActs, id, opened);
 });
 
 /// The issues opened in this window, by their pages, as each opened (S591;
@@ -393,7 +408,7 @@ bool newestQueued(Decision decision, AgentPage? page, DecisionView view) =>
 
 /// Page [id]'s questions, open or settled: its project's decisions of its
 /// topic pinned to it, in the order they were opened.
-final _everyQuestionProvider = Provider.autoDispose
+final pageEveryQuestionProvider = Provider.autoDispose
     .family<List<Decision>, PageId>((ref, id) {
       final page = ref.watch(agentPageProvider(id));
       if (page == null) return const [];
@@ -421,7 +436,7 @@ final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
   final page = ref.watch(agentPageProvider(id));
   if (page == null || page.notes != PageNotes.together) return 0;
   return notesToSendOn(page, ref.watch(pageViewProvider(id)).value, [
-    for (final question in ref.watch(_everyQuestionProvider(id)))
+    for (final question in ref.watch(pageEveryQuestionProvider(id)))
       (
         question,
         ref.watch(decisionViewProvider(question.id)).value?.thread ??
