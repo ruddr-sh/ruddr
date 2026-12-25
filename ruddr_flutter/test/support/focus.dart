@@ -100,6 +100,19 @@ AvatarMark? dotOn(WidgetTester tester, String name) => tester
   return (line: texts.last, time: texts[texts.length - 2]);
 }
 
+/// What the row of the chat named [name] says to a screen reader, whole, in a
+/// file whose tests build the semantics (`readsSemantics`).
+String rowHeard(WidgetTester tester, String name) => tester
+    .getSemantics(
+      find
+          .descendant(
+            of: chatRowOf(name),
+            matching: find.textContaining(name, findRichText: true),
+          )
+          .first,
+    )
+    .label;
+
 /// What Chats' lenses read, from the left: each one's words, any count
 /// among them.
 List<String> lensWords(WidgetTester tester) => [

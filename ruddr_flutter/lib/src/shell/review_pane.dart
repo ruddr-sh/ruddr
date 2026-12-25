@@ -903,10 +903,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The thread whose card holds the focus, your cursor in its box.
   String? _focusIn;
 
-  /// The ask whose open it told while it shows to you, by when its agent
-  /// asked (A199): another ask tells it again, as does its showing again,
-  /// the server reached again, or its next build after a tell that failed.
-  ({DateTime? since})? _toldOpenedFor;
+  /// The open it told while it shows to you (S736), with the ask of its
+  /// agent's that waited on you then, by when it asked (A199), null for
+  /// none: another ask tells it again, as does its showing again, you back
+  /// in front of it, the server reached again, or its next build after a
+  /// tell that failed. Null while none is told.
+  ({({DateTime? since})? asked})? _toldOpened;
 
   /// What it tells the server as it shows, as it last built: the ask that
   /// waits on you, the review, whether a chat's preview follows it, and
@@ -918,23 +920,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// comes on show ([OnShow]) or to be seen ([OnShow.seenNow]), which builds
   /// nothing else of it (A280), while it's seen, with you in front (A450).
   /// You opened it once it shows to you, its review read, outside a chat's
-  /// preview, while its agent's ask waits on you; and again as another ask
-  /// comes, as it shows again, or as the server is reached again (A199).
-  /// Following it alone, as a preview or its card does, isn't your open.
+  /// preview, its agent's ask waiting on you or none, as the server looks at
+  /// its folders then (S736); and again as another ask comes, as it shows
+  /// again, as you come back in front of it, from the editor you changed it
+  /// in, say, or as the server is reached again (A199). Following it alone,
+  /// as a preview or its card does, isn't your open.
   /// The first look is seen as it shows (A101's answer 3); a closed
   /// review's has no code to have seen (S291).
   void _tellShown() {
     final told = _told;
     if (told == null || !mounted) return;
     final (:asked, :review, :previewed, :lost) = told;
-    final active = OnShow.now(context);
     // Seen, with you in front as well (A450): what came while you were away
-    // is told as you come back, as an open it had told already isn't.
+    // is told as you come back.
     final seen = OnShow.seenNow(context);
-    if (asked == null || review == null || !active || previewed || lost) {
-      _toldOpenedFor = null;
-    } else if (seen && asked != _toldOpenedFor) {
-      _toldOpenedFor = asked;
+    final open = (asked: asked);
+    if (review == null || !seen || previewed || lost) {
+      _toldOpened = null;
+    } else if (asked == null && _toldOpened != null) {
+      // The ask it told of is taken: the next one tells it again.
+      _toldOpened = open;
+    } else if (open != _toldOpened) {
+      _toldOpened = open;
       unawaited(
         _quietly(
           ref.read(backendProvider).openedReview(widget.page).onError<Object>((
@@ -942,7 +949,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             stack,
           ) {
             // Told again at its next build.
-            if (_toldOpenedFor == asked) _toldOpenedFor = null;
+            if (_toldOpened == open) _toldOpened = null;
             Error.throwWithStackTrace(error, stack);
           }),
           'while saying a review was opened',
@@ -4682,10 +4689,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // (A213).
     _closeIfGone();
     // You opened it once it shows to you, its review read, outside a
-    // chat's preview, while its agent's ask waits on you; and again as
-    // another ask comes, as it shows again, or as the server is reached
-    // again (A199). Following it alone, as a preview or its card does,
-    // isn't your open.
+    // chat's preview (S736); and again as an ask of its agent's comes, as
+    // it shows again, as you come back in front of it, or as the server is
+    // reached again (A199). Following it alone, as a preview or its card
+    // does, isn't your open.
     _told = (
       asked: page?.waitsOnYou == WorkWaits.ask
           ? (since: page?.waitsOnYouSince)

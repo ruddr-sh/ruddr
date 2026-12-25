@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/sizes.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
+import 'package:ruddr_flutter/src/widgets/layout_table.dart';
 import 'package:ruddr_flutter/src/widgets/line_box.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -150,7 +151,7 @@ void main() {
         final words = tester.getRect(
           find.descendant(
             of: rowOf('Search · Larch'),
-            matching: find.byType(Table),
+            matching: find.byType(LayoutTable),
           ),
         );
         expect(words.top - row.top, phone.rowPadding.top);
@@ -206,7 +207,7 @@ void main() {
           find.descendant(of: row, matching: find.byType(ChatAvatar)),
         );
         final words = tester.getRect(
-          find.descendant(of: row, matching: find.byType(Table)),
+          find.descendant(of: row, matching: find.byType(LayoutTable)),
         );
         expect(avatar.width, moreOrLessEquals(phone.avatar));
         expect(avatar.height, moreOrLessEquals(phone.avatar));

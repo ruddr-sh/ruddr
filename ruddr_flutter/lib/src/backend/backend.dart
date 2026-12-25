@@ -1382,10 +1382,11 @@ abstract interface class Backend {
   Future<void> reopenReview(PageId page);
 
   /// You opened review [page] (A199's `reviews.opened`), as its pane shows
-  /// to you: its agent's ask waits on you no longer, on its page
-  /// ([AgentPage.waitsOnYou]) and in Code's Work. Following it
-  /// ([watchReview]) isn't, so a chat's preview, or its card reading it
-  /// ahead, leaves the ask waiting.
+  /// to you: its agent's ask, if any, waits on you no longer, on its page
+  /// ([AgentPage.waitsOnYou]) and in Code's Work, and its code is read
+  /// again where its folders moved since, as by your own edit (S736).
+  /// Following it ([watchReview]) isn't, so a chat's preview, or its card
+  /// reading it ahead, leaves the ask waiting.
   Future<void> openedReview(PageId page);
 
   /// The changes of review [page]'s file at [path], with their lines

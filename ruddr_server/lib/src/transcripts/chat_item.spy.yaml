@@ -190,7 +190,11 @@ fields:
   ### its card showed it, what became of it, and when it went.
   approval: ApprovalRequest?
   approvalEnd: ApprovalEnd?
+  ### When its Allow? went, or its stop was over.
   wentAt: DateTime?
+  ### A stop's line ([ChatItemKind.stopped], S747): why it stopped, and
+  ### which agent.
+  stop: StopLine?
   ### A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
   ### model by its name.
   runsOn: RunsOn?

@@ -283,6 +283,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   // A lost connection's line stands where its turn stopped, as a limit's
   // does: the turn goes on under it (S244).
   ChatItemKind.lostConnection ||
+  // So does a stop's, once it's over (S747).
+  ChatItemKind.stopped ||
   ChatItemKind.runsOn ||
   ChatItemKind.newVersion ||
   ChatItemKind.threadLine ||
@@ -670,6 +672,7 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
     item.decisionId == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.pageCard => item.pageId == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.approval => item.approval == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.stopped => item.stop == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.threadLine => item.threadId == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.runRest => _Drawn.line,
   ChatItemKind.thinking ||

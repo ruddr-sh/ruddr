@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' show sha256;
 
 import '../process_end.dart';
 import '../shell_word.dart';
@@ -1416,6 +1419,59 @@ final class ReviewGit {
       // Each path as written, never a pattern.
       adding: {'GIT_LITERAL_PATHSPECS': '1'},
     );
+  }
+
+  /// How [folder], a working tree's top, stands now, to tell apart from how
+  /// it stood (S736): its branch and its head, and each file that differs
+  /// from them, staged or not, or that git doesn't track nor ignore, with
+  /// its size and its times, as one `git status` names them, whatever
+  /// wrote them. Two looks are the same only where nothing moved between
+  /// them; one that moved may still hold the same words, as a file written
+  /// again as it was, which a read of the folder tells ([notCommitted]).
+  /// Nothing is written.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<String> lookAt(String folder) async {
+    final listed = await _out(folder, [
+      'status',
+      '--porcelain=v2',
+      '-z',
+      '--branch',
+      '--no-ahead-behind',
+      '--no-renames',
+      '--untracked-files=all',
+      '--ignore-submodules=dirty',
+    ]);
+    // Off the server's own isolate: thousands of files are as many stats.
+    return Isolate.run(() => _lookOf(folder, listed));
+  }
+
+  /// [lookAt]'s look at [folder], of what git's status [listed] there.
+  static String _lookOf(String folder, String listed) {
+    final look = StringBuffer();
+    for (final record in listed.split('\x00')) {
+      final fields = record.split(' ');
+      // The fields before its path, by git's porcelain format, version 2.
+      final before = switch (fields.first) {
+        '1' => 8,
+        'u' => 10,
+        '?' => 1,
+        _ => null,
+      };
+      if (before != null) {
+        final file = FileStat.statSync(
+          '$folder/${fields.skip(before).join(' ')}',
+        );
+        look.writeln(
+          '$record ${file.size} ${file.modified.microsecondsSinceEpoch} '
+          '${file.changed.microsecondsSinceEpoch}',
+        );
+      } else if (record.startsWith('# branch.oid ') ||
+          record.startsWith('# branch.head ')) {
+        look.writeln(record);
+      }
+    }
+    return '${sha256.convert(utf8.encode('$look'))}';
   }
 
   /// Whether [folder]'s working tree ignores [path], a path in it (S130),

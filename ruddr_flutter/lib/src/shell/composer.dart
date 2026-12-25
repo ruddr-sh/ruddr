@@ -1185,6 +1185,7 @@ class MessageBox extends HookConsumerWidget {
     super.key,
     required this.draft,
     required this.hint,
+    this.label,
     this.look = BoxLook.chat,
     this.words,
     this.onSend,
@@ -1227,6 +1228,10 @@ class MessageBox extends HookConsumerWidget {
 
   /// What the empty field says.
   final String hint;
+
+  /// What screen readers hear the field is for, where its [hint] doesn't say
+  /// it.
+  final String? label;
 
   final BoxLook look;
 
@@ -1938,116 +1943,122 @@ class MessageBox extends HookConsumerWidget {
             child: _FieldRoom(
               words: fit,
               round: look.words.vertical,
-              child: TextField(
-                controller: controller,
-                focusNode: focus,
-                autofocus: autofocus,
-                // A key, a paste or a cut of yours, never a write of the
-                // app's to the controller.
-                onChanged: (_) => edited(),
-                // Its menu's Copy, Cut and Paste, a long press's on the
-                // phone, carry the images' tokens as the keys do.
-                contextMenuBuilder: (context, field) {
-                  final items = [
-                    for (final item in field.contextMenuButtonItems)
-                      switch (item.type) {
-                        ContextMenuButtonType.copy ||
-                        ContextMenuButtonType.cut => item.copyWith(
-                          onPressed: () {
-                            clip(cut: item.type == ContextMenuButtonType.cut);
-                            field.hideToolbar();
-                          },
-                        ),
-                        ContextMenuButtonType.paste => item.copyWith(
-                          onPressed: () async {
-                            field.hideToolbar();
-                            if (!await pasteTokens()) {
-                              field.pasteText(SelectionChangedCause.toolbar);
-                            }
-                          },
-                        ),
-                        _ => item,
-                      },
-                  ];
-                  // Search for the words selected (L119): beside Copy on
-                  // the desktop, after the app's other items on the phone.
-                  final selected = mentions.writtenOut(
-                    withoutImageMarks(
-                      field.textEditingValue.selection.textInside(
-                        field.textEditingValue.text,
-                      ),
-                    ),
-                  );
-                  void search() {
-                    field.hideToolbar();
-                    searchSelected(
-                      ref,
-                      mentions.writtenOut(
-                        withoutImageMarks(
-                          controller.selection.textInside(controller.text),
-                        ),
-                      ),
-                      chat: ref.read(openChatProvider)?.id,
-                    );
-                  }
-
-                  return AdaptiveTextSelectionToolbar.buttonItems(
-                    anchors: field.contextMenuAnchors,
-                    buttonItems: ref.read(onPhoneProvider)
-                        ? ownMenuItems(
-                            items,
-                            last: [
-                              ?searchItem(selected: selected, onSearch: search),
-                            ],
-                          )
-                        : withSearch(
-                            items,
-                            selected: selected,
-                            onSearch: search,
+              child: Semantics(
+                label: label,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focus,
+                  autofocus: autofocus,
+                  // A key, a paste or a cut of yours, never a write of the
+                  // app's to the controller.
+                  onChanged: (_) => edited(),
+                  // Its menu's Copy, Cut and Paste, a long press's on the
+                  // phone, carry the images' tokens as the keys do.
+                  contextMenuBuilder: (context, field) {
+                    final items = [
+                      for (final item in field.contextMenuButtonItems)
+                        switch (item.type) {
+                          ContextMenuButtonType.copy ||
+                          ContextMenuButtonType.cut => item.copyWith(
+                            onPressed: () {
+                              clip(cut: item.type == ContextMenuButtonType.cut);
+                              field.hideToolbar();
+                            },
                           ),
-                  );
-                },
-                scrollController: scroll,
-                minLines: 1,
-                // As many as its room holds ([_FieldRoom]).
-                maxLines: null,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                contentInsertionConfiguration: takesImages
-                    ? ContentInsertionConfiguration(
-                        onContentInserted: inserted,
-                        allowedMimeTypes: keyboardImageTypes,
-                      )
-                    : null,
-                cursorColor: palette.ink,
-                cursorWidth: 1.5,
-                // A selection paints the text it holds on each line, its
-                // line's end included, as a bubble's does, never on to the
-                // widest line or the box's edge: Flutter's own on the
-                // desktop paints a line out to the widest (L367).
-                selectionWidthStyle: BoxWidthStyle.tight,
-                cursorHeight: look.cursorHeight,
-                mouseCursor: cursor,
-                // Material's field starts from its own type, so the window's
-                // is set again in full.
-                style: wordsStyle,
-                // No label, so nothing floats as it takes the focus, and the
-                // hint goes as a page's placeholder does, at the first key.
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  contentPadding: look.words,
-                  border: InputBorder.none,
-                  floatingLabelBehavior: FloatingLabelBehavior.never,
-                  hintText: hint,
-                  // A hint longer than a thread's field is cut short on one
-                  // line, but where the phone's text is larger.
-                  hintMaxLines: look.rows || TextSize.larger(context)
-                      ? null
-                      : 1,
-                  hintStyle: TextStyle(
-                    color: look.muted ? palette.ink4 : palette.ink3,
+                          ContextMenuButtonType.paste => item.copyWith(
+                            onPressed: () async {
+                              field.hideToolbar();
+                              if (!await pasteTokens()) {
+                                field.pasteText(SelectionChangedCause.toolbar);
+                              }
+                            },
+                          ),
+                          _ => item,
+                        },
+                    ];
+                    // Search for the words selected (L119): beside Copy on
+                    // the desktop, after the app's other items on the phone.
+                    final selected = mentions.writtenOut(
+                      withoutImageMarks(
+                        field.textEditingValue.selection.textInside(
+                          field.textEditingValue.text,
+                        ),
+                      ),
+                    );
+                    void search() {
+                      field.hideToolbar();
+                      searchSelected(
+                        ref,
+                        mentions.writtenOut(
+                          withoutImageMarks(
+                            controller.selection.textInside(controller.text),
+                          ),
+                        ),
+                        chat: ref.read(openChatProvider)?.id,
+                      );
+                    }
+
+                    return AdaptiveTextSelectionToolbar.buttonItems(
+                      anchors: field.contextMenuAnchors,
+                      buttonItems: ref.read(onPhoneProvider)
+                          ? ownMenuItems(
+                              items,
+                              last: [
+                                ?searchItem(
+                                  selected: selected,
+                                  onSearch: search,
+                                ),
+                              ],
+                            )
+                          : withSearch(
+                              items,
+                              selected: selected,
+                              onSearch: search,
+                            ),
+                    );
+                  },
+                  scrollController: scroll,
+                  minLines: 1,
+                  // As many as its room holds ([_FieldRoom]).
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  contentInsertionConfiguration: takesImages
+                      ? ContentInsertionConfiguration(
+                          onContentInserted: inserted,
+                          allowedMimeTypes: keyboardImageTypes,
+                        )
+                      : null,
+                  cursorColor: palette.ink,
+                  cursorWidth: 1.5,
+                  // A selection paints the text it holds on each line, its
+                  // line's end included, as a bubble's does, never on to the
+                  // widest line or the box's edge: Flutter's own on the
+                  // desktop paints a line out to the widest (L367).
+                  selectionWidthStyle: BoxWidthStyle.tight,
+                  cursorHeight: look.cursorHeight,
+                  mouseCursor: cursor,
+                  // Material's field starts from its own type, so the window's
+                  // is set again in full.
+                  style: wordsStyle,
+                  // No label, so nothing floats as it takes the focus, and the
+                  // hint goes as a page's placeholder does, at the first key.
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    contentPadding: look.words,
+                    border: InputBorder.none,
+                    floatingLabelBehavior: FloatingLabelBehavior.never,
+                    hintText: hint,
+                    // A hint longer than a thread's field is cut short on one
+                    // line, but where the phone's text is larger.
+                    hintMaxLines: look.rows || TextSize.larger(context)
+                        ? null
+                        : 1,
+                    hintStyle: TextStyle(
+                      color: look.muted ? palette.ink4 : palette.ink3,
+                    ),
+                    hintFadeDuration: Duration.zero,
                   ),
-                  hintFadeDuration: Duration.zero,
                 ),
               ),
             ),

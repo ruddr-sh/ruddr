@@ -1049,8 +1049,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
 
   /// [model] with [change], as the server's model takes it (S154): each
   /// item in its turn replacing the one with its id, or after the rest but
-  /// the messages queued now, which stay last; those that went leaving it;
-  /// and its draft, its map's change and its history's expiry.
+  /// the messages queued now, which stay last, one placed by its time before
+  /// what came after it ([isPlacedByTime]); those that went leaving it; and
+  /// its draft, its map's change and its history's expiry.
   static ChatModel _changed(ChatModel model, ThreadChange change) {
     final turn = model.turn;
     final went = {...change.gone, ...change.pulled};
@@ -1068,7 +1069,17 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       final foot = items.lastIndexWhere(
         (each) => !(each is YourMessage && each.queued),
       );
-      items.insert(queued ? items.length : foot + 1, item);
+      final later = isPlacedByTime(item)
+          ? items.indexWhere((each) => each.at.isAfter(item.at))
+          : -1;
+      items.insert(
+        queued
+            ? items.length
+            : later < 0
+            ? foot + 1
+            : math.min(later, foot + 1),
+        item,
+      );
     }
     // A decision or a page the items hold newly comes after them (S523),
     // and none is let go here: only a turn that moved on lets them go

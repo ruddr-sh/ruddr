@@ -282,6 +282,25 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when Pause all is held, '
+      "then a screen reader hears of the Allow?'s row what it asks, its chat, then since when.",
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.blocked);
+
+        await pullHold(tester, holdButton('Pause all'));
+
+        final asks = find.descendant(
+          of: find.byType(NeedRow),
+          matching: find.text('git push origin fix/sync-retry'),
+        );
+        expect(
+          tester.getSemantics(asks).label,
+          'git push origin fix/sync-retry\nAllow? · Retry fix\n4 h',
+        );
+      },
+    );
+
     testWidgets("when Pause all is held and the Allow?'s row clicked, "
         'then Retry fix opens, and what blocks Pause all folds away.', (
       tester,
