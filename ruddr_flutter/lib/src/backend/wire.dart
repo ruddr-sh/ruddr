@@ -2250,6 +2250,7 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
     text: entry.text,
     images: List.unmodifiable(entry.images ?? const <String>[]),
     at: entry.at,
+    sendId: entry.sendId,
   );
 }
 
