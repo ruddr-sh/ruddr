@@ -1,6 +1,7 @@
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
 import '../agents/agent_programs.dart' show programOf;
+import '../agents/send_once.dart';
 import '../generated/protocol.dart';
 
 /// An agent's answer you report to Ruddr's makers (S581; feedback.md, An
@@ -11,14 +12,16 @@ import '../generated/protocol.dart';
 /// in or not, it carries none, so nothing ties it to your account or to
 /// this machine.
 ///
-/// It keeps nothing: no store, no try again by itself, and no line it logs
-/// holds the quote, your words or the agent's name. What came of it is its
-/// answer, for the form to say; one that couldn't reach ruddr.sh is yours
-/// to send again.
+/// It keeps nothing of a report: no store, no try again by itself, and no
+/// line it logs holds the quote, your words or the agent's name. The id the
+/// app gave one that went is all that stays, a day ([SendOnce.call]; S714).
+/// What came of it is its answer, for the form to say; one that couldn't
+/// reach ruddr.sh is yours to send again.
 final class AnswerReports {
   AnswerReports({
     required this.client,
     required this.version,
+    required this.sendOnce,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -30,6 +33,9 @@ final class AnswerReports {
   /// (BakedChanges.version): empty for a build that names none, as one
   /// from a checkout.
   final Future<String> Function() version;
+
+  /// The ids the app gave the reports that went.
+  final SendOnce sendOnce;
 
   final void Function(String message) _log;
 
@@ -51,7 +57,18 @@ final class AnswerReports {
   /// past [quoteMost] or words past [wordsMost], and for an agent with no
   /// program; and when ruddr.sh refused it as too long, as for a model
   /// whose id is past its 100 characters.
-  Future<AnswerReportOutcome> report(AnsweredWrong answer) async {
+  ///
+  /// With the app's [sendId], it's sent once (S714): the same again, once
+  /// it went, is answered sent, and nothing leaves. One that didn't go
+  /// goes again as a first.
+  Future<AnswerReportOutcome> report(AnsweredWrong answer, {String? sendId}) =>
+      sendOnce.call(sendId, (taken) async {
+        final outcome = await _report(answer);
+        if (outcome == AnswerReportOutcome.sent) await taken();
+        return outcome;
+      }, again: (_) => AnswerReportOutcome.sent);
+
+  Future<AnswerReportOutcome> _report(AnsweredWrong answer) async {
     if (answer.quote.length > quoteMost || answer.words.length > wordsMost) {
       throw AgentException(
         kind: AgentErrorKind.invalid,

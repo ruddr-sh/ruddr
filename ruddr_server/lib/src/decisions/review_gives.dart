@@ -29,8 +29,9 @@ final class _ReviewGives {
 
   PageService get _pages => _reviews._pages;
 
-  /// Each review's starts of a reviewer, one after another: the same start
-  /// again while the first is under way finds the chat it made (S591).
+  /// Each review's gives and starts of a reviewer, one after another: the
+  /// same start again while the first is under way finds the chat it made
+  /// (S591), and the same give its message (S714).
   final _starts = KeyedSerial<int>('reviewer starts');
 
   /// The line on changes, after the notes that go with an ask: which of
@@ -154,10 +155,16 @@ final class _ReviewGives {
   /// the chat gets one message of yours, as `agents.sendToChat` sends one
   /// for a note (L156), its draft kept: [ask], the PR's URL, those notes
   /// as a watch prints them, with their images' paths, then
-  /// [changesLine] when notes go. A message that doesn't go gives the
-  /// review back, as Undo does. With [keepAsk] false, as an ask about one
-  /// of its checks, the review's own ask stays as it was (S698). Returns
-  /// its page.
+  /// [changesLine] when notes go. A message that went nowhere gives the
+  /// review back, as Undo does; one that may have gone in, its answer lost,
+  /// or that the server's next start types, leaves it given ([_send]).
+  /// With [keepAsk] false, as an ask about one of its checks, the review's
+  /// own ask stays as it was (S698). Returns its page.
+  ///
+  /// With the app's [sendId], it's given once (S714): the same give again,
+  /// as after an answer lost on the way, or a restart, whose message went
+  /// already, gives nothing more, and answers with the page as it stands.
+  /// A note you wrote between the two is still owed to its chat.
   ///
   /// Throws [AgentException]: `notFound` for no review [pageId], or no
   /// chat [chatId]; `invalid` for a review of no PR, a chat of another
@@ -168,8 +175,39 @@ final class _ReviewGives {
     int chatId,
     String ask, {
     bool keepAsk = true,
+    String? sendId,
+  }) => _starts.run(
+    pageId,
+    () => _giveTo(pageId, chatId, ask, keepAsk: keepAsk, sendId: sendId),
+  );
+
+  /// [giveTo], in review [pageId]'s turn of [_starts].
+  Future<Page> _giveTo(
+    int pageId,
+    int chatId,
+    String ask, {
+    required bool keepAsk,
+    required String? sendId,
   }) async {
     await _pullReviewOf(pageId);
+    final agents = _decisions.agents;
+    if (agents == null) throw DecisionService._notFound('no chat $chatId');
+    return agents.sendOnce.send(
+      sendId,
+      chatId,
+      (attempt) => _giveOnce(pageId, chatId, ask, attempt, keepAsk: keepAsk),
+      again: (_) => _pages._rows[pageId]!,
+    );
+  }
+
+  /// [_giveTo]'s give, the first of its id, its message sent as [attempt].
+  Future<Page> _giveOnce(
+    int pageId,
+    int chatId,
+    String ask,
+    SendAttempt attempt, {
+    required bool keepAsk,
+  }) async {
     _checkTaker(pageId, chatId);
     final message = await _decisions._write(() async {
       final page = _pages._rows[pageId]!;
@@ -182,7 +220,7 @@ final class _ReviewGives {
       return _given(pageId, chatId, ask, reviewer: false);
     });
     if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
-    await _send(pageId, chatId, message);
+    await _send(pageId, chatId, message, attempt);
     return _pages._rows[pageId]!;
   }
 
@@ -193,7 +231,7 @@ final class _ReviewGives {
   /// ask, kept as the review's own unless [keepAsk] is false: that message
   /// is the new chat's first. Its agent starts at once,
   /// and the message goes in once it's ready. Undo stops and deletes it
-  /// ([takeBack]); so does a message that doesn't go. Returns the new
+  /// ([takeBack]); so does a message that went nowhere. Returns the new
   /// chat's agent.
   ///
   /// With the app's [sendId], it starts once (S591), its chat's row keeping
@@ -282,8 +320,8 @@ final class _ReviewGives {
       rethrow;
     }
     if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
-    // One that doesn't go gives the review back, which deletes it.
-    await _send(pageId, chatId, message);
+    // One that went nowhere gives the review back, which deletes it.
+    await _send(pageId, chatId, message, SendAttempt());
     return started;
   }
 
@@ -371,13 +409,26 @@ final class _ReviewGives {
   }
 
   /// Sends [message] to chat [chatId] as yours, its draft kept, as the
-  /// app sends a note's (L156); one that doesn't go gives review [pageId]
-  /// back to you, as Undo does, and is rethrown.
-  Future<void> _send(int pageId, int chatId, String message) async {
+  /// app sends a note's (L156), as [attempt]. One that fails is rethrown,
+  /// and where it went nowhere, it gives review [pageId] back to you, as
+  /// Undo does. One whose answer was lost may have gone in, and one the
+  /// server's stop broke off goes in as it starts: the review stays that
+  /// chat's, as a thread stays yours in ([SendAttempt.wentNowhere]).
+  Future<void> _send(
+    int pageId,
+    int chatId,
+    String message,
+    SendAttempt attempt,
+  ) async {
     try {
-      await _decisions.agents!.sendToChat(chatId, message, keepsDraft: true);
+      await _decisions.agents!.sendToChat(
+        chatId,
+        message,
+        keepsDraft: true,
+        attempt: attempt,
+      );
     } on Object {
-      await takeBack(pageId);
+      if (attempt.wentNowhere) await takeBack(pageId);
       rethrow;
     }
   }

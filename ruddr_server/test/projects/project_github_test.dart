@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:serverpod/serverpod.dart' show Uuid;
 import 'package:test/test.dart';
 
 import '../github/support/fake_github.dart' show FakeGh, FakeGitHub, clientOf;
+import '../github/support/pull_shapes.dart' show issueShape;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
@@ -649,6 +653,164 @@ void main() {
                 0,
               ],
             );
+          },
+        );
+      },
+    );
+    group(
+      'Given a note "Flaky CI" in a project on acme/rocket-sled, not posted yet, and an issue of yours there from November, "CI is flaky" with "Seen",',
+      () {
+        const url = 'https://github.com/acme/rocket-sled/issues/1';
+        late FakeGitHub fake;
+        late GitHubClient client;
+        late ProjectService projects;
+        late int projectId;
+        late String noteId;
+
+        /// "CI is flaky" with "Seen", the note's issue, posted by [projects]
+        /// under the app's id [sendId], or its failure.
+        Future<Object> post(ProjectService projects, {String? sendId}) async {
+          try {
+            return await projects.postIssue(
+              noteId,
+              'CI is flaky',
+              'Seen',
+              sendId: sendId,
+            );
+          } on AgentException catch (failure) {
+            return failure;
+          }
+        }
+
+        /// The url each of [answers] names its issue by, a failure its words.
+        List<String> said(List<Object> answers) => [
+          for (final answer in answers)
+            switch (answer) {
+              PostedIssue(:final url) => url,
+              AgentException(:final message) => message,
+              _ => '$answer',
+            },
+        ];
+
+        setUp(() async {
+          (github: fake, :client) = await gitHubAs('you');
+          fake.putRepoIssue(
+            'acme/rocket-sled',
+            issueShape(
+              repository: 'acme/rocket-sled',
+              number: 40,
+              title: 'CI is flaky',
+              author: 'you',
+              at: DateTime.utc(2026, 11, 2),
+              body: 'Seen',
+            ),
+          );
+          final repository = await gitRepository(name: 'sled-once');
+          await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
+          projects = await projectsOn(builder, gitHub: client);
+          projectId = (await projects.projectFor(repository))!;
+          noteId = const Uuid().v4();
+          await projects.save(
+            NoteView(
+              id: noteId,
+              projectId: projectId,
+              title: 'Flaky CI',
+              text: 'Seen on Monday',
+            ),
+          );
+        });
+
+        group(
+          'when you post it under one id, and again under it once the server restarted,',
+          () {
+            late List<Object> answers;
+
+            setUp(() async {
+              final first = await post(projects, sendId: 'post-$noteId');
+              final restarted = await projectsOn(builder, gitHub: client);
+              answers = [
+                first,
+                await post(restarted, sendId: 'post-$noteId'),
+              ];
+            });
+
+            test('then GitHub gets one issue.', () {
+              expect(fake.issues, hasLength(1));
+            });
+
+            test('then both answers name it.', () {
+              expect(said(answers), [url, url]);
+            });
+          },
+        );
+
+        group(
+          'when GitHub takes its issue but its answer is lost, and you post it again,',
+          () {
+            late List<Object> answers;
+            late List<NoteView> notes;
+
+            setUp(() async {
+              fake.loseNextAnswer(
+                '/repos/acme/rocket-sled/issues',
+                taken: true,
+              );
+              answers = [await post(projects), await post(projects)];
+              notes = await projects.notes(projectId);
+            });
+
+            test(
+              'then the first says GitHub may have taken it, and the second names its issue.',
+              () {
+                expect(said(answers), [
+                  'GitHub didn\'t answer, so it may have taken the issue. '
+                      'Your next Post looks for it first',
+                  url,
+                ]);
+              },
+            );
+
+            test('then GitHub has one issue of it.', () {
+              expect(fake.issues, hasLength(1));
+            });
+
+            test('then the note is gone.', () {
+              expect(notes, isEmpty);
+            });
+          },
+        );
+
+        test(
+          'when the connection drops before GitHub takes its issue, and you post it again, '
+          'then its issue is a new one, never November\'s.',
+          () async {
+            fake.loseNextAnswer('/repos/acme/rocket-sled/issues', taken: false);
+            await post(projects);
+            final again = await post(projects);
+
+            expect((said([again]).single, fake.issues.length), (url, 1));
+          },
+        );
+
+        test(
+          'when GitHub refuses its issue under one id, and you post it again under it, '
+          'then its issue is made.',
+          () async {
+            fake.answerNext(
+              HttpStatus.gone,
+              body: {'message': 'Issues are disabled for this repo'},
+              path: '/repos/acme/rocket-sled/issues',
+            );
+            final answers = [
+              await post(projects, sendId: 'refused-$noteId'),
+              await post(projects, sendId: 'refused-$noteId'),
+            ];
+
+            expect(said(answers), [
+              'GitHub didn\'t take the issue: GitHub answered 410: '
+                  'Issues are disabled for this repo',
+              url,
+            ]);
           },
         );
       },

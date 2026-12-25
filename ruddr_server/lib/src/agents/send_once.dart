@@ -8,6 +8,13 @@ import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
 import '../transcripts/goal_book.dart' show goalNotice;
 import 'agent_service.dart' show WithSession;
 
+/// Keeps the call of yours under way as taken by its id, with its [answer]
+/// as JSON, null where the same id again needs none ([SendOnce.call]): in
+/// [db]'s transaction [tx], with what the call itself writes there, or by
+/// itself, once the call is done.
+typedef KeepsCall =
+    Future<void> Function({String? answer, Session? db, Transaction? tx});
+
 /// Each message of yours the app sends with its id, typed once, and its
 /// fate the server's to say (S301, S307; startup.md, *A message is on its
 /// way until a caught-up server confirms or refuses it*). The ids are kept
@@ -135,6 +142,7 @@ final class SendOnce {
   Future<void> start() async {
     final before = now().toUtc().subtract(keep);
     final kept = await withSession((session) async {
+      await TakenCall.db.deleteWhere(session, where: (t) => t.at < before);
       await SentMessage.db.deleteWhere(
         session,
         where: (t) =>
@@ -423,13 +431,7 @@ final class SendOnce {
           where: (t) => t.sendId.equals(sendId),
         ),
       );
-      // Taken before: saved, typed, or, from before S307, kept as it went.
-      if (kept != null &&
-          kept.refused == null &&
-          !kept.canceled &&
-          !kept.leftInBox) {
-        return await again(kept);
-      }
+      if (kept != null && _wasTaken(kept)) return await again(kept);
       return _sendSaved(
         kept ??
             SentMessage(
@@ -442,6 +444,51 @@ final class SendOnce {
         stored: kept != null,
         waitsOf: waitsOf,
       );
+    });
+  }
+
+  /// Whether [kept], a send's record, says it was taken: saved, typed, or,
+  /// from before S307, kept as it went. A send of its id again types
+  /// nothing.
+  static bool _wasTaken(SentMessage kept) =>
+      kept.refused == null && !kept.canceled && !kept.leftInBox;
+
+  /// Does [first], a call of yours that gives no agent a message, once for
+  /// [sendId] (S714; [TakenCall]): a call of an id taken before does
+  /// nothing, and is answered by [again], given what the first kept. [first]
+  /// keeps the id once it's done, by [KeepsCall]: one that throws before,
+  /// or never does, leaves the next of its id to go as a first. With no id,
+  /// it's done as ever.
+  Future<T> call<T>(
+    String? sendId,
+    Future<T> Function(KeepsCall taken) first, {
+    required FutureOr<T> Function(String? answer) again,
+  }) {
+    if (sendId == null) return first(({answer, db, tx}) async {});
+    return once(sendId, () async {
+      final kept = await withSession(
+        (session) => TakenCall.db.findFirstRow(
+          session,
+          where: (t) => t.sendId.equals(sendId),
+        ),
+      );
+      if (kept != null) return await again(kept.answer);
+      return first(({answer, db, tx}) async {
+        final row = TakenCall(
+          sendId: sendId,
+          at: now().toUtc(),
+          answer: answer,
+        );
+        if (db != null) {
+          await TakenCall.db.insertRow(db, row, transaction: tx);
+          return;
+        }
+        try {
+          await withSession((session) => TakenCall.db.insertRow(session, row));
+        } on Object {
+          // It's done all the same: unkept, the next of its id goes too.
+        }
+      });
     });
   }
 

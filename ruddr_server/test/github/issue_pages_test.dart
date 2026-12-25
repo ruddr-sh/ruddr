@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_pages.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/sends.dart' show answerLost, stoppedBeforeTyped;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -645,6 +646,108 @@ void main() {
           },
         );
 
+        group(
+          'when you start #5 in the coordinator under one id, hc types it and loses its connection before it answers, and the same Start goes again under that id once hc is back,',
+          () {
+            late AgentErrorKind? lost;
+            late List<String> typed;
+            late int? holder;
+
+            setUp(() async {
+              Future<void> start() => harbor.world.reviews.giveIssueTo(
+                harbor.projectId,
+                5,
+                coordinator.chatId,
+                'Work on it.',
+                sendId: 'lost-${harbor.projectId}',
+              );
+              lost = await answerLost(
+                harbor.world.chats,
+                'Work on it.',
+                start,
+              );
+              await start();
+              typed = aboutFive(harbor, coordinator.agent.id);
+              holder = harbor.world.pages.rowOf(page.id!)!.holder;
+            });
+
+            test('then the first Start fails, hc out of reach.', () {
+              expect(lost, AgentErrorKind.unavailable);
+            });
+
+            test('then the coordinator gets #5 once.', () {
+              expect(typed, hasLength(1));
+            });
+
+            test('then #5\'s page is the coordinator\'s.', () {
+              expect(holder, coordinator.chatId);
+            });
+          },
+        );
+
+        test(
+          'when you start #5 in the coordinator under one id, and the server stops before hc types it, '
+          'then #5\'s page is still the coordinator\'s, for the message its next start types.',
+          () async {
+            await stoppedBeforeTyped(
+              harbor.world.chats,
+              coordinator.agent,
+              () => harbor.world.reviews.giveIssueTo(
+                harbor.projectId,
+                5,
+                coordinator.chatId,
+                'Work on it.',
+                sendId: 'stopped-${harbor.projectId}',
+              ),
+            );
+
+            expect(
+              harbor.world.pages.rowOf(page.id!)!.holder,
+              coordinator.chatId,
+            );
+          },
+        );
+
+        test(
+          'when you start #5 in the coordinator under one id, note "Is it May?", then "Which tide?" as the first goes into its agent, and the same Start goes again under that id, '
+          'then the coordinator gets #5 once, and each note after it.',
+          () async {
+            Future<void> start() => harbor.world.reviews.giveIssueTo(
+              harbor.projectId,
+              5,
+              coordinator.chatId,
+              'Work on it.',
+              sendId: 'again-${harbor.projectId}',
+            );
+            final agentId = coordinator.agent.id;
+            await start();
+            await typedAboutFive(harbor, agentId, count: 1);
+            final release = harbor.world.holdTypingInto(coordinator);
+            await noteOn(harbor, page, 'issue', 'Is it May?');
+            await typedAboutFive(harbor, agentId, count: 2);
+            await noteOn(harbor, page, 'issue', 'Which tide?');
+            await start();
+            release.complete();
+            final notes = [
+              await harbor.world.nextWatch(coordinator),
+              await harbor.world.nextWatch(coordinator),
+            ];
+
+            expect(
+              [
+                for (final text in aboutFive(harbor, agentId))
+                  if (text.contains(url)) text.split(typedBlank).first,
+                ...notes,
+              ],
+              [
+                'Work on it.',
+                'issue-harbor-5 page note n3 on the issue · “Is it May?”',
+                'issue-harbor-5 page note n4 on the issue · “Which tide?”',
+              ],
+            );
+          },
+        );
+
         test(
           'when you delete the first and start #5 in the coordinator, '
           'then its message holds the second alone.',
@@ -897,6 +1000,60 @@ void main() {
               ['note', 'delete'],
             ],
           );
+        },
+      );
+
+      group(
+        'when you start a new coordinator on it with your first note, "Why May?", under one id, hc types its message and loses its connection before it answers, and the same Start goes again under that id once hc is back,',
+        () {
+          late AgentErrorKind? lost;
+          late Page page;
+          late int? holder;
+          late AgentView started;
+
+          setUp(() async {
+            page = await harbor.world.reviews.openIssue(harbor.projectId, 5);
+            Future<AgentView> start() =>
+                harbor.world.reviews.startIssueCoordinator(
+                  harbor.projectId,
+                  5,
+                  LaunchRequest(
+                    kind: AgentKind.claude,
+                    cwd: '',
+                    task: 'Work on it.',
+                  ),
+                  note: const FirstNote(element: 'issue', text: 'Why May?'),
+                  sendId: 'lost-start-${harbor.projectId}',
+                );
+            lost = await answerLost(
+              harbor.world.chats,
+              'Work on it.',
+              start,
+            );
+            holder = harbor.world.pages.rowOf(page.id!)!.holder;
+            started = await start();
+          });
+
+          test('then the first Start fails, hc out of reach.', () {
+            expect(lost, AgentErrorKind.unavailable);
+          });
+
+          test(
+            'then the second answers with the coordinator the first started, which held #5\'s page meanwhile.',
+            () {
+              expect(holder, started.chatId);
+            },
+          );
+
+          test('then your first note stands once.', () {
+            expect(
+              [
+                for (final entry in harbor.world.threadAt(page.folder))
+                  entry['text'],
+              ],
+              ['Why May?'],
+            );
+          });
         },
       );
 

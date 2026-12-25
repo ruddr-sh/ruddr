@@ -1726,6 +1726,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1735,6 +1740,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['text'],
+                sendId: params['sendId'],
               ),
         ),
         'bringBack': _is.MethodConnector(
@@ -2871,6 +2877,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_ig2bro0f.AnsweredWrong>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2880,6 +2891,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['feedback'] as _i3n4p88h.FeedbackEndpoint).answer(
                     session,
                     params['answer'],
+                    sendId: params['sendId'],
                   ),
         ),
       },
@@ -5428,6 +5440,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5438,6 +5455,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['note'],
+                    sendId: params['sendId'],
                   ),
         ),
         'image': _is.MethodConnector(
@@ -6313,6 +6331,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6324,6 +6347,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['noteId'],
                     params['title'],
                     params['body'],
+                    sendId: params['sendId'],
                   ),
         ),
         'image': _is.MethodConnector(
@@ -6850,6 +6874,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6862,6 +6891,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                     params['ask'],
                     keepAsk: params['keepAsk'],
+                    sendId: params['sendId'],
                   ),
         ),
         'startReviewer': _is.MethodConnector(
@@ -7816,6 +7846,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7826,6 +7861,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['text'],
+                    sendId: params['sendId'],
                   ),
         ),
         'editDraft': _is.MethodConnector(
@@ -8106,6 +8142,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8116,6 +8157,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['thread'],
+                    sendId: params['sendId'],
                   ),
         ),
         'discardDraft': _is.MethodConnector(

@@ -121,6 +121,7 @@ import 'agents/shortcut_kind.dart' as _imtaw5iu;
 import 'agents/shortcut_source.dart' as _iwv41k9o;
 import 'agents/shortcuts_event.dart' as _ib99fkpd;
 import 'agents/shortcuts_event_kind.dart' as _iqeuq346;
+import 'agents/taken_call.dart' as _i4ot0f9d;
 import 'agents/terminal_event.dart' as _isqvmmse;
 import 'agents/terminal_event_kind.dart' as _ita8ab23;
 import 'agents/terminal_view.dart' as _i1klqora;
@@ -568,6 +569,7 @@ export 'agents/shortcut_kind.dart';
 export 'agents/shortcut_source.dart';
 export 'agents/shortcuts_event.dart';
 export 'agents/shortcuts_event_kind.dart';
+export 'agents/taken_call.dart';
 export 'agents/terminal_event.dart';
 export 'agents/terminal_event_kind.dart';
 export 'agents/terminal_view.dart';
@@ -1027,6 +1029,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iwv41k9o.ShortcutSource>,
           _is.getType<_ib99fkpd.ShortcutsEvent>,
           _is.getType<_iqeuq346.ShortcutsEventKind>,
+          _is.getType<_i4ot0f9d.TakenCall>,
           _is.getType<_isqvmmse.TerminalEvent>,
           _is.getType<_ita8ab23.TerminalEventKind>,
           _is.getType<_i1klqora.TerminalView>,
@@ -1473,6 +1476,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iwv41k9o.ShortcutSource?>,
           _is.getType<_ib99fkpd.ShortcutsEvent?>,
           _is.getType<_iqeuq346.ShortcutsEventKind?>,
+          _is.getType<_i4ot0f9d.TakenCall?>,
           _is.getType<_isqvmmse.TerminalEvent?>,
           _is.getType<_ita8ab23.TerminalEventKind?>,
           _is.getType<_i1klqora.TerminalView?>,
@@ -2153,6 +2157,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ShortcutSource',
           'ShortcutsEvent',
           'ShortcutsEventKind',
+          'TakenCall',
           'TerminalEvent',
           'TerminalEventKind',
           'TerminalView',
@@ -8583,6 +8588,69 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'taken_call',
+      dartName: 'TakenCall',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sendId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'answer',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'taken_call_send_id_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'sendId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'taken_call_at_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'at',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'team_unit',
       dartName: 'TeamUnit',
       schema: 'public',
@@ -10295,6 +10363,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iqeuq346.ShortcutsEventKind) {
       return _iqeuq346.ShortcutsEventKind.fromJson(data) as T;
     }
+    if (t == _i4ot0f9d.TakenCall) {
+      return _i4ot0f9d.TakenCall.fromJson(data) as T;
+    }
     if (t == _isqvmmse.TerminalEvent) {
       return _isqvmmse.TerminalEvent.fromJson(data) as T;
     }
@@ -11655,6 +11726,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iqeuq346.ShortcutsEventKind?>()) {
       return (data != null ? _iqeuq346.ShortcutsEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_i4ot0f9d.TakenCall?>()) {
+      return (data != null ? _i4ot0f9d.TakenCall.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_isqvmmse.TerminalEvent?>()) {
       return (data != null ? _isqvmmse.TerminalEvent.fromJson(data) : null)
@@ -14594,6 +14668,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iwv41k9o.ShortcutSource => 'ShortcutSource',
       _ib99fkpd.ShortcutsEvent => 'ShortcutsEvent',
       _iqeuq346.ShortcutsEventKind => 'ShortcutsEventKind',
+      _i4ot0f9d.TakenCall => 'TakenCall',
       _isqvmmse.TerminalEvent => 'TerminalEvent',
       _ita8ab23.TerminalEventKind => 'TerminalEventKind',
       _i1klqora.TerminalView => 'TerminalView',
@@ -15120,6 +15195,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ShortcutsEvent';
       case _iqeuq346.ShortcutsEventKind():
         return 'ShortcutsEventKind';
+      case _i4ot0f9d.TakenCall():
+        return 'TakenCall';
       case _isqvmmse.TerminalEvent():
         return 'TerminalEvent';
       case _ita8ab23.TerminalEventKind():
@@ -16095,6 +16172,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ShortcutsEventKind') {
       return deserialize<_iqeuq346.ShortcutsEventKind>(data['data']);
+    }
+    if (dataClassName == 'TakenCall') {
+      return deserialize<_i4ot0f9d.TakenCall>(data['data']);
     }
     if (dataClassName == 'TerminalEvent') {
       return deserialize<_isqvmmse.TerminalEvent>(data['data']);
@@ -17300,6 +17380,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i74gh3uf.SentMessage.t;
       case _igpz21nt.SessionDefault:
         return _igpz21nt.SessionDefault.t;
+      case _i4ot0f9d.TakenCall:
+        return _i4ot0f9d.TakenCall.t;
       case _iwng0ffk.VersionMove:
         return _iwng0ffk.VersionMove.t;
       case _i8sno6ia.ApprovalLine:

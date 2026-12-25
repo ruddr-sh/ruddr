@@ -20,6 +20,7 @@ import '../agents/agent_service.dart'
     show AgentService, ChatChange, WithSession;
 import '../agents/message_chips.dart';
 import '../agents/owner_voice.dart';
+import '../agents/send_once.dart' show SendAttempt;
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';

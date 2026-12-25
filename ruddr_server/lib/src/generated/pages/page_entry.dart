@@ -294,10 +294,10 @@ abstract class PageEntry
   /// agent published.
   List<_i721k7ri.MarkdownChange>? changes;
 
-  /// Your note or write's, sent with the app's id for it (S491): that id, so
-  /// the app knows the entry its send took. A send of an id taken before
-  /// writes nothing and is answered with it, as a chat's send is (S301).
-  /// Null for any other entry.
+  /// Your note or write's, or your resolve's (S714), sent with the app's id
+  /// for it (S491): that id, so the app knows the entry its send took. A
+  /// send of an id taken before writes nothing and is answered with it, as
+  /// a chat's send is (S301). Null for any other entry.
   String? sendId;
 
   /// A note's on an issue's words (S591): where they start now in their

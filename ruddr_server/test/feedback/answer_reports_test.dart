@@ -304,6 +304,89 @@ void main() {
   );
 
   group(
+    'Given the compiled server signed out, and Ruddr\'s cloud a stand-in that took no answer yet,',
+    () {
+      late StandInCloud cloud;
+      late StartedServer server;
+      late String token;
+
+      /// Claude's answer "The build passed." as your app reports it to
+      /// [server] with [sendId].
+      Future<Object?> report(String sendId) => outcomeOf(
+        () => appOn(server, token).feedback.answer(
+          AnsweredWrong(
+            quote: 'The build passed.',
+            words: 'It never ran.',
+            agent: AgentKind.claude,
+          ),
+          sendId: sendId,
+        ),
+      );
+
+      setUp(() async {
+        cloud = await StandInCloud.start(now: DateTime.now);
+        server = await StartedServer.start(
+          environment: {'RUDDR_CLOUD': cloud.address},
+        );
+        // The server the test holds at its end: one restarts it.
+        addTearDown(() => server.stop());
+        token = await server.appToken;
+      });
+
+      group(
+        'when your app reports an answer under one id, and again under it once the server restarted,',
+        () {
+          late List<Object?> outcomes;
+
+          setUp(() async {
+            final first = await report('report-1');
+            server = await server.restarted();
+            outcomes = [first, await report('report-1')];
+          });
+
+          test('then each answers sent.', () {
+            expect(outcomes, [
+              AnswerReportOutcome.sent,
+              AnswerReportOutcome.sent,
+            ]);
+          });
+
+          test('then ruddr.sh was asked it once.', () {
+            expect(quotesAsked(cloud), ['The build passed.']);
+          });
+        },
+      );
+
+      test(
+        'when ruddr.sh is out of reach as your app reports an answer under one id, and back as it goes again under it, '
+        'then ruddr.sh takes it.',
+        () async {
+          cloud.reachable = false;
+          final lost = await report('report-1');
+          cloud.reachable = true;
+          final again = await report('report-1');
+
+          expect(
+            (lost, again, cloud.answers.length),
+            (AnswerReportOutcome.unreachable, AnswerReportOutcome.sent, 1),
+          );
+        },
+      );
+
+      test(
+        'when your app reports an answer under one id, then the same under another, '
+        'then ruddr.sh takes both.',
+        () async {
+          await report('report-1');
+          await report('report-2');
+
+          expect(cloud.answers, hasLength(2));
+        },
+      );
+    },
+  );
+
+  group(
     'Given the compiled server signed out, and Ruddr\'s cloud a stand-in that took 10 answers from it today, as your app reported them,',
     () {
       late StandInCloud cloud;

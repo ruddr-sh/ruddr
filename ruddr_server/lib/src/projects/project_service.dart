@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart' show Column, ColumnOrderingOperations;
 
 import '../agents/agent_service.dart';
+import '../agents/send_once.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
+import '../github/unanswered.dart';
 import '../server_clock.dart';
 import 'repositories.dart';
 import 'ruddr_folder.dart';
@@ -105,6 +108,10 @@ final class ProjectService {
   /// (S150): the rail's, set as the server starts; none, and none is
   /// named.
   String? Function(int chatId)? chatName;
+
+  /// The ids the app gave its Posts as an issue (S714): the agents', set as
+  /// the server starts; none, and a Post's id says nothing.
+  SendOnce? sendOnce;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -1543,16 +1550,38 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// it, the note goes as [delete] takes it, a flag's out of its chat's
   /// state too. Returns the issue's number and page. A Post of a note
   /// while one of it is under way answers as that one does, so it makes
-  /// one issue.
+  /// one issue. So does one with the [sendId] of one that made its issue,
+  /// the app's id for it, across a restart too (S714; [SendOnce.call]).
   ///
   /// Throws [AgentException]: `notFound` for no such note, or one deleted;
   /// `invalid` for a blank [title], or a project with no repository on
   /// GitHub; `unavailable` with GitHub off on this server; `failed` with
-  /// GitHub's reason when it didn't take the issue, the note kept.
-  Future<PostedIssue> postIssue(String noteId, String title, String body) {
+  /// GitHub's reason when it didn't take the issue, or when its answer was
+  /// lost, as it may have taken it, which the note's next Post looks for
+  /// first ([_unanswered]); the note kept.
+  Future<PostedIssue> postIssue(
+    String noteId,
+    String title,
+    String body, {
+    String? sendId,
+  }) {
     final id = noteId.toLowerCase();
     if (_posting[id] case final under?) return under;
-    final posting = _posting[id] = _post(id, title, body);
+    Future<PostedIssue> post(KeepsCall taken) async {
+      final issue = await _post(id, title, body);
+      await taken(answer: jsonEncode(issue.toJson()));
+      return issue;
+    }
+
+    final posting = _posting[id] =
+        sendOnce?.call(
+          sendId,
+          post,
+          again: (answer) => PostedIssue.fromJson(
+            jsonDecode(answer!) as Map<String, Object?>,
+          ),
+        ) ??
+        _post(id, title, body);
     return posting.whenComplete(() {
       if (identical(_posting[id], posting)) _posting.remove(id);
     });
@@ -1560,6 +1589,74 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
 
   /// The Posts as an issue under way, by their note's id.
   final _posting = <String, Future<PostedIssue>>{};
+
+  /// Each Post as an issue whose answer GitHub lost, by its note's id (S714):
+  /// its repository, its words, and when it went. GitHub may have taken it,
+  /// so the note's next Post looks for it first ([_tookBefore]), as an
+  /// issue's reply does (S569).
+  final _unanswered =
+      UnansweredWrites<
+        String,
+        ({String repository, String title, String body, DateTime at}),
+        int
+      >();
+
+  /// How much later than GitHub's clock this one may run and still know an
+  /// issue made by a Post from one made before it.
+  static const _clocksApart = Duration(minutes: 10);
+
+  /// The issue GitHub made of note [noteId] by a Post whose answer was lost,
+  /// if [title] and [body] are its words still: the one of yours with them,
+  /// made since that Post went. Null for none found, or none lost; one found
+  /// with other words than these went before you wrote these, which go as an
+  /// issue of their own.
+  ///
+  /// Throws [GitHubException] for issues that can't be read now.
+  Future<PostedIssue?> _tookBefore(
+    String noteId,
+    GitHubClient client, {
+    required String title,
+    required String body,
+  }) async {
+    PostedIssue? made;
+    await _unanswered.settle<PostedIssue>(
+      noteId,
+      find: (lost, wrote) async {
+        final login = await client.login();
+        final read = await client.read(
+          '/repos/${lost.repository}/issues?state=all'
+          '&creator=${Uri.encodeQueryComponent(login)}'
+          '&sort=created&direction=desc&per_page=100',
+        );
+        final since = lost.at.subtract(_clocksApart);
+        for (final issue in read.json! as List<Object?>) {
+          if (issue
+              case {
+                'number': final int number,
+                'html_url': final String url,
+                'title': final Object? named,
+                'body': final Object? said,
+                'created_at': final String at,
+                'user': {'login': final String by},
+              }
+              when !issue.containsKey('pull_request') &&
+                  !wrote.contains(number) &&
+                  by.toLowerCase() == login.toLowerCase() &&
+                  named == lost.title &&
+                  (said ?? '') == lost.body &&
+                  !DateTime.parse(at).isBefore(since)) {
+            return PostedIssue(number: number, url: url);
+          }
+        }
+        return null;
+      },
+      wroteOf: (_, found) => found.number,
+      confirmed: (lost, found) async {
+        if (lost.title == title && lost.body == body) made = found;
+      },
+    );
+    return made;
+  }
 
   Future<PostedIssue> _post(String noteId, String title, String body) async {
     await _read.future;
@@ -1593,13 +1690,72 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           kind: AgentErrorKind.unavailable,
           message: 'GitHub is off on this server',
         ));
+    final PostedIssue? took;
+    try {
+      took = await _tookBefore(note.uuid, client, title: named, body: body);
+    } on GitHubException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            'GitHub can\'t say now whether it took the issue before: '
+            '${error.message}',
+      );
+    }
+    final issue =
+        took ??
+        await _postNow(
+          note.uuid,
+          client,
+          repository: repository,
+          title: named,
+          body: body,
+        );
+    _log('note ${note.uuid} is $repository#${issue.number}');
+    try {
+      await delete(note.uuid);
+    } on Object catch (error) {
+      // The issue is GitHub's now: its note stays, said here.
+      _log('could not delete note ${note.uuid}, posted: $error');
+    }
+    return issue;
+  }
+
+  /// Posts note [noteId]'s issue in [repository], in place of any whose
+  /// answer was lost ([_unanswered]).
+  Future<PostedIssue> _postNow(
+    String noteId,
+    GitHubClient client, {
+    required String repository,
+    required String title,
+    required String body,
+  }) async {
+    _unanswered.resent(noteId, (_) => true);
+    final at = _now();
     final Object? answer;
     try {
       answer = await client.post('/repos/$repository/issues', {
-        'title': named,
+        'title': title,
         'body': body,
       });
     } on GitHubException catch (error) {
+      if (error.failure == GitHubFailure.unreachable) {
+        _unanswered.lost(noteId, (
+          repository: repository,
+          title: title,
+          body: body,
+          at: at,
+        ));
+        _log(
+          'GitHub didn\'t answer whether it took note $noteId as an issue: '
+          '${error.message}',
+        );
+        throw AgentException(
+          kind: AgentErrorKind.failed,
+          message:
+              'GitHub didn\'t answer, so it may have taken the issue. Your '
+              'next Post looks for it first',
+        );
+      }
       throw AgentException(
         kind: AgentErrorKind.failed,
         message: 'GitHub didn\'t take the issue: ${error.message}',
@@ -1609,13 +1765,6 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       'number': final int number,
       'html_url': final String url,
     }) {
-      _log('note ${note.uuid} is $repository#$number');
-      try {
-        await delete(note.uuid);
-      } on Object catch (error) {
-        // The issue is GitHub's now: its note stays, said here.
-        _log('could not delete note ${note.uuid}, posted: $error');
-      }
       return PostedIssue(number: number, url: url);
     }
     throw AgentException(

@@ -801,29 +801,38 @@ query($ids: [ID!]!) {
   /// [noteOnThread] begins one. That note gives its agent nothing
   /// ([PageService._givesNothing]): no agent is woken or told, Send notes
   /// never sends it, and GitHub gets nothing. Returns the resolve's entry.
+  /// Its [sendId] is taken once, as [noteOnThread]'s is (S714).
   ///
   /// Throws [AgentException]: `notFound` for no such review, or no such
   /// GitHub thread of it as last read; `invalid` for a review of no PR, a
   /// note there resolved already, or a page its agent dropped.
-  Future<PageEntry> resolveHere(int pageId, int thread) async {
+  Future<PageEntry> resolveHere(
+    int pageId,
+    int thread, {
+    String? sendId,
+  }) async {
     await _decisions._read.future;
     _pullReviewOf(pageId);
-    final on = _threadRead(pageId, thread);
     return _decisions._write(() async {
-      final row = PageService._undropped(await _pages._pageById(pageId));
-      final threadNow = await _pages._threadOf(row);
+      final page = await _pages._pageById(pageId);
+      final threadNow = await _pages._threadOf(page);
+      if (DecisionService._sentIn(threadNow, sendId) case final sent?) {
+        return PageService._entryOf(sent);
+      }
+      final row = PageService._undropped(page);
+      final on = _threadRead(pageId, thread);
       if (_standingIn(threadNow, thread) case final note?) {
-        return _pages._addToThread(
-          row,
-          PageService._yourResolveOf(row, threadNow, note),
-        );
+        return _pages._addToThread(row, {
+          ...PageService._yourResolveOf(row, threadNow, note),
+          'sendId': ?sendId,
+        });
       }
       final id = 'n${PageService._nextNumber(threadNow)}';
       final begun = {..._begun(on, id), 'text': ''};
-      final resolve = PageService._yourResolveOf(row, [
-        ...threadNow,
-        begun,
-      ], id);
+      final resolve = {
+        ...PageService._yourResolveOf(row, [...threadNow, begun], id),
+        'sendId': ?sendId,
+      };
       return (await _pages._addAllToThread(row, [begun, resolve])).last;
     });
   }
@@ -904,16 +913,25 @@ query($ids: [ID!]!) {
   /// waits at its foot, its summary drafted by the coordinator"): your
   /// [text], which may be none, asking the agent for its summary, in your
   /// review's summary's thread of review [pageId], begun with it when
-  /// there's none ([reviewSummaryPath]). Returns its entry.
+  /// there's none ([reviewSummaryPath]). Returns its entry. Its [sendId] is
+  /// taken once (S714), as [askDraft]'s is.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a review of no PR, or a page its agent dropped.
-  Future<PageEntry> askSummary(int pageId, String text) async {
+  Future<PageEntry> askSummary(
+    int pageId,
+    String text, {
+    String? sendId,
+  }) async {
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
-      final row = PageService._undropped(await _pages._pageById(pageId));
-      final thread = await _pages._threadOf(row);
+      final page = await _pages._pageById(pageId);
+      final thread = await _pages._threadOf(page);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return PageService._entryOf(sent);
+      }
+      final row = PageService._undropped(page);
       final standing = _summaryNoteIn(thread);
       final yours = _pages._yours(row, text, const []);
       final id = 'n${PageService._nextNumber(thread)}';
@@ -923,6 +941,7 @@ query($ids: [ID!]!) {
         if (standing == null) 'path': reviewSummaryPath else 'note': standing,
         'draft': true,
         ...yours,
+        'sendId': ?sendId,
       });
     });
   }
