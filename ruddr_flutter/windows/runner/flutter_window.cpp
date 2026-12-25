@@ -31,6 +31,8 @@ bool FlutterWindow::OnCreate() {
       NetworkMarksChannel(flutter_controller_->engine()->messenger());
   call_notifications_ =
       CallNotificationsChannel(flutter_controller_->engine()->messenger());
+  window_place_ =
+      WindowPlaceChannel(flutter_controller_->engine()->messenger(), this);
   store_updates_ = std::make_unique<StoreUpdates>(
       flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -44,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   store_updates_ = nullptr;
+  window_place_ = nullptr;
   call_notifications_ = nullptr;
   network_marks_ = nullptr;
   if (flutter_controller_) {

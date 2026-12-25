@@ -10,6 +10,7 @@
 
 #include "store_updates.h"
 #include "win32_window.h"
+#include "window_place.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -39,6 +40,10 @@ class FlutterWindow : public Win32Window {
   // The calls' Windows notifications (call_notifications.h).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       call_notifications_;
+
+  // The screens and the window's place on them (window_place.h).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      window_place_;
 
   // The Microsoft Store, for the app's next version (store_updates.h).
   std::unique_ptr<StoreUpdates> store_updates_;
