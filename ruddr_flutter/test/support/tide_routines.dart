@@ -37,6 +37,19 @@ abstract final class TideRoutines {
     nextAt: DateTime(2026, 11, 9, 9),
   );
 
+  /// Ship 2.1's of a name as long as the server takes, 80 characters, whose
+  /// sentence takes lines more of Delete's question on both devices.
+  static final longNamed = Routine(
+    id: const RoutineId(77),
+    chat: MadeUp.ship.id,
+    name:
+        'What moved in the tide tables and the harbor lights since the last '
+        'release of it',
+    instructions: 'Read the tables, and say what moved.',
+    runs: 'Mondays at 08:00',
+    nextAt: DateTime(2026, 11, 9, 8),
+  );
+
   /// A chat's of the same project, on its own.
   static final lamps = Routine(
     id: const RoutineId(74),
@@ -45,6 +58,11 @@ abstract final class TideRoutines {
     instructions: 'Say which lamps are out.',
     runs: 'Every day at 20:00',
     nextAt: DateTime(2026, 11, 6, 20),
+  );
+
+  /// Ship 2.1, archived this morning, its routines stopped with it.
+  static final archivedShip = MadeUp.ship.copyWith(
+    archivedAt: DateTime(2026, 11, 6, 9),
   );
 
   /// Ship 2.1 as the coordinator of a team of one, [tester].

@@ -67,19 +67,13 @@ final class ChatDeletes {
   /// nothing is deleted.
   Future<List<int>> delete(int chatId) async {
     await agents.untilRead();
-    final chat = agents.chat(chatId);
-    if (chat == null) {
+    final ids = agents.goingWith(chatId);
+    if (ids.isEmpty) {
       throw AgentException(
         kind: AgentErrorKind.notFound,
         message: 'no chat $chatId',
       );
     }
-    final ids = [
-      if (chat.coordinatorChatId == null)
-        for (final member in agents.chats.values)
-          if (member.coordinatorChatId == chatId) member.id!,
-      chatId,
-    ];
     await agents.forget(
       ids,
       keepImages: {for (final id in ids) id: await decisions.imagesOf(id)},

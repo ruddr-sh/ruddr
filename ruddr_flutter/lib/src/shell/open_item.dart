@@ -12,6 +12,7 @@ import 'open_chat.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'side_panel.dart';
+import 'trail.dart';
 
 /// Where a window shows a decision you open: on the phone, on its own
 /// screen (A39's answers); on a desktop's, in the side panel, beside the
@@ -108,6 +109,32 @@ void openItem(
   }
 }
 
+/// Opens decision [id] from where [context] stands ([PlaceHere]), as its
+/// card's Open decision or its row does: on the phone on its own screen over
+/// that place (decisions-app.md, A39's answers), and in the side panel on
+/// the desktop, going back there either way ([trailProvider]); or [from]
+/// another place, as the band of one your answer passed on from opens it
+/// where that one was. A page's question opens its page (L56). [atThread],
+/// it brings its thread's newest reply into sight, wherever it shows
+/// already, as a chip of the chat's answers does (A236;
+/// [SidePanelNotifier.open]).
+void openDecisionHere(
+  BuildContext context,
+  WidgetRef ref,
+  DecisionId id, {
+  Place? from,
+  bool atThread = false,
+}) {
+  final place = from ?? PlaceHere.of(context, ref);
+  if (FormFactor.of(context) != FormFactor.phone) {
+    return ref
+        .read(sidePanelProvider.notifier)
+        .open(id, from: place, atThread: atThread);
+  }
+  if (atThread) ref.read(footAsksProvider.notifier).ask(decisionThread(id));
+  openOnPhoneWith(ref.read, id, how: Opened(place));
+}
+
 /// Opens decision [id] on the phone, on its own screen (A39's answers), over
 /// the screen it was opened from, which Back goes back to (A79, L175): the
 /// chat's decisions, a page, a project's view or the chat; a
@@ -121,11 +148,13 @@ void openOnPhone(WidgetRef ref, DecisionId id, {ChatId? chat}) =>
     openOnPhoneWith(ref.read, id, chat: chat);
 
 /// [openOnPhone], reading with [read], as a container's once what asked for
-/// it has gone, as a sheet that closed.
+/// it has gone, as a sheet that closed; open as [how] says ([Opened]), or
+/// from what the chat area shows.
 void openOnPhoneWith(
   T Function<T>(ProviderListenable<T> provider) read,
   DecisionId id, {
   ChatId? chat,
+  Opened? how,
 }) {
   final screen = read(phoneDecisionProvider.notifier);
   final decision = read(
@@ -149,5 +178,9 @@ void openOnPhoneWith(
   if (chat != null) {
     read(openChatIdProvider.notifier).open(chat, fromRail: true);
   }
+  read(trailProvider.notifier).opened((
+    holder: ownScreen,
+    id: id,
+  ), how ?? Opened(AreaPlace(read(panelOwnerProvider))));
   screen.open(id);
 }

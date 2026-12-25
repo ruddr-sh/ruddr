@@ -3406,6 +3406,18 @@ final class AgentService {
   List<Chat> membersOf(int coordinatorChatId) =>
       _chats.membersOf(coordinatorChatId);
 
+  /// The chats that go as chat [chatId] is deleted (S101; agents.md,
+  /// Delete), archived or not: a coordinator's members first, then itself;
+  /// none for one this server doesn't have.
+  List<int> goingWith(int chatId) => switch (_chats[chatId]) {
+    null => const [],
+    final chat => [
+      if (chat.coordinatorChatId == null)
+        for (final member in membersOf(chatId)) member.id!,
+      chatId,
+    ],
+  };
+
   /// Those of [membersOf] named [name] (S711).
   List<Chat> membersNamed(int coordinatorChatId, String name) =>
       _chats.membersNamed(coordinatorChatId, name);

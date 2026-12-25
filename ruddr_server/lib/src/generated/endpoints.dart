@@ -8666,6 +8666,28 @@ class Endpoints extends _is.EndpointDispatch {
                 params['projectId'],
               ),
         ),
+        'watchWith': _is.MethodStreamConnector(
+          name: 'watchWith',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['routines'] as _ityg3r93.RoutinesEndpoint)
+                  .watchWith(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
       },
     );
     connectors['rows'] = _is.EndpointConnector(

@@ -11159,6 +11159,39 @@ class _RoutinesEndpoint {
     return _localTestStreamManager.outputStreamController.stream;
   }
 
+  _ida.Stream<_i3xorash.RoutinesEvent> watchWith(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i3xorash.RoutinesEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'routines',
+              method: 'watchWith',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'routines',
+              methodName: 'watchWith',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
   _ida.Future<void> setActive(
     _ist.TestSessionBuilder sessionBuilder,
     int id,

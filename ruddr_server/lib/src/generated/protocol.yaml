@@ -312,6 +312,7 @@ roles:
   - saveTeamFrom:
 routines:
   - watch:
+  - watchWith:
   - setActive:
   - delete:
   - undelete:

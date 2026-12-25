@@ -28,6 +28,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/room_to_come.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
@@ -1239,6 +1240,7 @@ class DeleteSheetPopover extends ConsumerWidget {
     return AskOnce(
       title: asks.title,
       words: asks.forgets,
+      room: asks.room,
       more: asks.stays,
       yes: 'Delete',
       openOn: asked,
@@ -1266,11 +1268,18 @@ class DeleteSheet extends ConsumerWidget {
   /// How wide it is over the window, as drawn.
   static const width = 520.0;
 
+  /// A name a little longer than the longest a routine takes, the server's
+  /// 80 characters, for the room its words keep.
+  static final _longestName = List.filled(6, 'a routine name').join(' ');
+
   /// What it asks of [id], here and at the phone's centre: its title by
   /// the chat's name, what Ruddr forgets, the routines that go with it
   /// (L620) and what stays with its project, and that its sessions stay
-  /// their agents'; none once the chat is gone.
-  static ({String title, String forgets, String stays})? asksOf(
+  /// their agents'; none once the chat is gone. It never waits for its
+  /// routines (S745): while the server hasn't said which go, it asks without
+  /// them, in the [room] they'd take at their longest, but for a chat with
+  /// none to come: open, as its members are, with none on its row.
+  static ({String title, String forgets, String stays, String? room})? asksOf(
     WidgetRef ref,
     ChatId id,
   ) {
@@ -1291,29 +1300,40 @@ class DeleteSheet extends ConsumerWidget {
         : 'Its pages and decisions stay with ${chat.project}.';
     // Its routines, and its members', which go with it: one by its name,
     // more by their count.
-    final goes = switch ((ref.watch(routinesWithProvider(id)), members)) {
+    String goesOf(List<String> routines) => switch ((routines, members)) {
       ([], _) => '',
-      ([final one], []) => 'Its routine, ${one.name}, goes with it. ',
-      ([final one], _) => 'Their routine, ${one.name}, goes with them. ',
+      ([final one], []) => 'Its routine, $one, goes with it. ',
+      ([final one], _) => 'Their routine, $one, goes with them. ',
       (final all, []) => 'Its ${all.length} routines go with it. ',
       (final all, _) => 'Their ${all.length} routines go with them. ',
     };
-    final (forgets, stays) = members.isEmpty
-        ? (
-            'Ruddr forgets the chat: its messages here, its name and its '
-                'avatar. $goes$kept',
-            'Its session stays $whose, where it ran, and Bring in can find '
-                'it again.',
-          )
-        : (
-            'Ruddr forgets the chat and '
-                '${members.length == 1 ? 'its member' : 'its ${members.length} members'}: '
-                'their messages here, their names and their avatars. '
-                '${goes}Their pages and decisions stay with ${chat.project}.',
-            'Their sessions stay $whose, where they ran, and Bring in can '
+    String forgetsWith(List<String> routines) => members.isEmpty
+        ? 'Ruddr forgets the chat: its messages here, its name and its '
+              'avatar. ${goesOf(routines)}$kept'
+        : 'Ruddr forgets the chat and '
+              '${members.length == 1 ? 'its member' : 'its ${members.length} members'}: '
+              'their messages here, their names and their avatars. '
+              '${goesOf(routines)}Their pages and decisions stay with '
+              '${chat.project}.';
+    final routines = ref.watch(routinesWithProvider(id));
+    final mayCome = [
+      chat,
+      ...members,
+    ].any((each) => each.hasRoutines || each.archived);
+    return (
+      title: 'Delete ${chat.name}?',
+      forgets: forgetsWith([
+        for (final routine in routines.value ?? const <Routine>[]) routine.name,
+      ]),
+      stays: members.isEmpty
+          ? 'Its session stays $whose, where it ran, and Bring in can find '
+                'it again.'
+          : 'Their sessions stay $whose, where they ran, and Bring in can '
                 'find them again.',
-          );
-    return (title: 'Delete ${chat.name}?', forgets: forgets, stays: stays);
+      room: routines is AsyncLoading && mayCome
+          ? forgetsWith([_longestName])
+          : null,
+    );
   }
 
   @override
@@ -1321,7 +1341,7 @@ class DeleteSheet extends ConsumerWidget {
     final palette = Palette.of(context);
     final asks = asksOf(ref, chat);
     if (asks == null) return const SizedBox.shrink();
-    final (:title, :forgets, :stays) = asks;
+    final (:title, :forgets, :stays, :room) = asks;
     final phone = Popover.inSheet(context);
     final lead = TextStyle(
       fontSize: FontSizes.s,
@@ -1337,7 +1357,7 @@ class DeleteSheet extends ConsumerWidget {
         spacing: 12,
         children: [
           SheetHead(glyph: Glyphs.trash, title: title),
-          Text(forgets, style: lead),
+          RoomToCome(forgets, room: room, style: lead),
           Text(stays, style: lead),
           Padding(
             padding: const EdgeInsets.only(top: 4),

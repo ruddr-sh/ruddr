@@ -5672,11 +5672,12 @@ class EndpointRoles extends _isc.EndpointRef {
 }
 
 /// The routines agents set (S682; routines.md): the app follows a
-/// project's, switches one off and on, and deletes it, with its Undo; the
-/// agents' CLI, `ruddr routine`, sets, lists, switches and drops its own
-/// chat's, each call carrying the calling agent's token, from its
-/// RUDDR_TOKEN, and returning the CLI's lines. Nothing in the app sets one.
-/// Errors are [AgentException]s; a token of no live chat is `unauthorized`.
+/// project's, and those that go with a chat, switches one off and on, and
+/// deletes it, with its Undo; the agents' CLI, `ruddr routine`, sets,
+/// lists, switches and drops its own chat's, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and returning the CLI's lines.
+/// Nothing in the app sets one. Errors are [AgentException]s; a token of no
+/// live chat is `unauthorized`.
 /// {@category Endpoint}
 class EndpointRoutines extends _isc.EndpointRef {
   EndpointRoutines(_isc.EndpointCaller caller) : super(caller);
@@ -5694,6 +5695,20 @@ class EndpointRoutines extends _isc.EndpointRef {
         'routines',
         'watch',
         {'projectId': projectId},
+        {},
+      );
+
+  /// The routines that go with chat [chatId] as it's deleted, its members'
+  /// and an archived one's too: all of them first, then each that changed
+  /// ([Routines.watchWith]; S745).
+  _ida.Stream<_inof49xz.RoutinesEvent> watchWith(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_inof49xz.RoutinesEvent>,
+        _inof49xz.RoutinesEvent
+      >(
+        'routines',
+        'watchWith',
+        {'chatId': chatId},
         {},
       );
 

@@ -50,17 +50,20 @@ final shownRoutinesProvider = Provider.autoDispose
       final asks = ref.watch(routineAsksProvider);
       return ref
           .watch(projectRoutinesProvider(project))
-          .whenData(
-            (listed) => List.unmodifiable([
-              for (final routine in listed)
-                ...switch (asks[routine.id]) {
-                  null => [routine],
-                  RoutineAsk(gone: true) => const <Routine>[],
-                  RoutineAsk(:final active) => [routine.turned(active: active)],
-                },
-            ]),
-          );
+          .whenData((listed) => _asAsked(listed, asks));
     });
+
+/// [listed] as you [asks]: each as your switch last left it, and one you
+/// deleted gone.
+List<Routine> _asAsked(List<Routine> listed, Map<RoutineId, RoutineAsk> asks) =>
+    List.unmodifiable([
+      for (final routine in listed)
+        ...switch (asks[routine.id]) {
+          null => [routine],
+          RoutineAsk(gone: true) => const <Routine>[],
+          RoutineAsk(:final active) => [routine.turned(active: active)],
+        },
+    ]);
 
 /// Chat [ChatId]'s routines of [shownRoutinesProvider]'s, on and off; on
 /// their way until the server says.
@@ -87,27 +90,27 @@ final chatRoutinesProvider = Provider.autoDispose
           );
     });
 
-/// The routines that go with chat [ChatId] as it's deleted (L620;
+/// What the server says goes with chat [ChatId] as it's deleted (S745),
+/// asked anew at each question, none of an earlier one's kept: null, once,
+/// from a server from before it.
+final _routinesWithProvider = StreamProvider.autoDispose
+    .family<List<Routine>?, ChatId>(
+      (ref, chat) => ref.watch(backendProvider).watchRoutinesWith(chat),
+      retry: (_, _) => null,
+    );
+
+/// The routines that go with chat [ChatId] as it's deleted (L620; S745;
 /// routines.md, *When its chat goes*): its own and, a coordinator's, its
-/// members' with them, on and off, as far as the server told them. It asks
-/// only for those of the chats whose rows say they have one.
-final routinesWithProvider = Provider.autoDispose.family<List<Routine>, ChatId>(
-  (ref, chat) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final going = {
-      for (final row in chats)
-        if (row.id == chat) ...[
-          chat,
-          for (final member in row.members) member.chat,
-        ],
-    };
-    return List.unmodifiable([
-      for (final row in chats)
-        if (row.hasRoutines && going.contains(row.id))
-          ...?ref.watch(chatRoutinesProvider(row.id)).value,
-    ]);
-  },
-);
+/// members' with them, on and off, an archived chat's too, as the server
+/// alone says; one you deleted gone from the click. On their way until it
+/// says, and none from a server from before S745, which can't.
+final routinesWithProvider = Provider.autoDispose
+    .family<AsyncValue<List<Routine>>, ChatId>((ref, chat) {
+      final asks = ref.watch(routineAsksProvider);
+      return ref
+          .watch(_routinesWithProvider(chat))
+          .whenData((told) => _asAsked(told ?? const [], asks));
+    });
 
 /// The routine of [listed], a chat's, that its panel or its sheet opens for
 /// [name]: the one so named, else the chat's only one; none for their list

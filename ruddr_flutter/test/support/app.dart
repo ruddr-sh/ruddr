@@ -35,6 +35,7 @@ import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/trail.dart' show startTrailProvider;
 import 'package:ruddr_flutter/src/shell/view_keeper.dart'
     show startArgsProvider;
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
@@ -521,5 +522,6 @@ List<Override> startedWith(List<String> args) {
     startReviewSpotsProvider.overrideWithValue(start.spots),
     startFilesSpotsProvider.overrideWithValue(start.fileSpots),
     startTerminalsProvider.overrideWithValue(start.terminals),
+    startTrailProvider.overrideWithValue(start.trail),
   ];
 }
