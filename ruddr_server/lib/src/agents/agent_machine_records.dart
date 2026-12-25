@@ -324,6 +324,7 @@ final class TerminalRec extends AgentRec {
     this.owesLine,
     this.holdsFrom,
     this.turnedBefore = false,
+    this.loads = false,
   });
 
   final String address;
@@ -345,6 +346,12 @@ final class TerminalRec extends AgentRec {
   /// terminal's, as the one Undo or a chat's first agent goes back to, or
   /// one that ran outside Ruddr till it was brought in.
   final bool turnedBefore;
+
+  /// Whether its launch brings in a session no agent has had in here yet
+  /// (S693; SPEC §8.5; [AgentRecord.bringsIn]): its agent is in once it has
+  /// loaded that session, which hc's idle alone doesn't tell. False for any
+  /// other, and for one a server before S693 launched.
+  final bool loads;
 
   /// The auto-compact windows its session compacts at (S596;
   /// docs/probes/s596-probe.md), for an agent whose session takes them
@@ -588,6 +595,15 @@ final class TerminalRec extends AgentRec {
   /// hasn't been in yet.
   bool get asksFirst => live && !firstStatus && status == AgentState.blocked;
 
+  /// Whether its agent still loads the session it brings in ([loads]; S693):
+  /// nothing is typed into it till it's in, as one that can't take the
+  /// session shows an empty box of its own.
+  bool get loading => live && loads && !firstStatus;
+
+  /// Whether its program ended with the session it brings in never loaded
+  /// (S693): the session is as it was, for a resume to bring in again.
+  bool get endedLoading => loads && !firstStatus && (ownEnd ?? false);
+
   /// Whether it waits on you, as hc last told it (AgentRecord.atWork, rule
   /// 1): blocked, or with an ask of its open, as your Allow?.
   bool get blockedOnYou => status == AgentState.blocked || asks;
@@ -728,6 +744,7 @@ final class TerminalRec extends AgentRec {
     id,
     holdsFrom: holdsFrom ?? this.holdsFrom,
     turnedBefore: turnedBefore,
+    loads: loads,
     resumedAt: resumedAt ?? this.resumedAt,
     owesLoop: owesLoop ?? this.owesLoop,
     owesGoal: owesGoal ?? this.owesGoal,
@@ -842,6 +859,7 @@ final class TerminalRec extends AgentRec {
         'place': ?place?.toJson(),
       },
     if (turnedBefore) 'turnedBefore': true,
+    if (loads) 'loads': true,
   };
 
   /// With hc's word too.
@@ -928,6 +946,7 @@ final class TerminalRec extends AgentRec {
       _ => null,
     },
     turnedBefore: json['turnedBefore'] == true,
+    loads: json['loads'] == true,
   );
 }
 

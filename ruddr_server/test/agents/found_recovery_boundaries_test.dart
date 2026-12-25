@@ -44,7 +44,7 @@ void main() {
         });
 
         group('when the server restarts and Desktop closes,', () {
-          late bool inFleet;
+          late AgentStop? stopped;
 
           setUpAll(() async {
             final after = await ChatWorld.start(
@@ -62,17 +62,16 @@ void main() {
             };
             Process.killPid(desktop.pid);
             await until(
-              () =>
-                  after.agents.agentOf(chatId) != null ||
-                  after.agents.rowOf(chatId)?.endedAt != null,
+              () => after.list.rowOf(chatId)?.stopped != null,
+              what: 'its stop told',
             );
-            inFleet = after.agents.agentOf(chatId) != null;
+            stopped = after.list.rowOf(chatId)?.stopped;
           });
 
           test(
-            'then no agent that failed to load the session joins the fleet.',
+            'then its chat stays, stopped as the Codex it resumed exited.',
             () {
-              expect(inFleet, isFalse);
+              expect(stopped, AgentStop.exited);
             },
           );
         });

@@ -147,12 +147,12 @@ void main() {
             );
             agent = await world.agentRuns(
               first,
-              labels: _onSession(first.sessionId!, at: 1000),
+              labels: onSession(first.sessionId!, at: 1000),
             );
             await world.agentRuns(
               second,
               script: _leavesOne(program),
-              labels: _onSession(first.sessionId!, at: 2000),
+              labels: onSession(first.sessionId!, at: 2000),
             );
             [left] = await leftIn(second.cwd, ['nohup']);
             addTearDown(() => endStillRunning([left]));
@@ -706,13 +706,6 @@ read line
 [ "\$line" = /exit ] && exit 0
 exec $program
 ''';
-
-/// The labels of an agent's terminal on [session] since [at], in ms since
-/// the epoch, as its session's hook writes them (mechanics only).
-Map<String, String> _onSession(String session, {required int at}) => {
-  'ruddr.session': session,
-  'ruddr.s.$session': jsonEncode({'source': 'resume', 'at': at}),
-};
 
 /// A stand-in agent's script that leaves [program] running under nohup,
 /// writing its pid to [named], and runs on (mechanics only).

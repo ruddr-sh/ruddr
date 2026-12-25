@@ -177,7 +177,6 @@ final class AgentService {
     this.movedPastAfter = defaultMovedPastAfter,
     this.outside,
     this.sessionPoll = const Duration(milliseconds: 500),
-    this.loadWait = const Duration(seconds: 60),
     this.roles,
     this.projectOf,
     this.projectHeld,
@@ -318,12 +317,6 @@ final class AgentService {
 
   /// How often a session coming in is looked at while it runs outside.
   final Duration sessionPoll;
-
-  /// How long a session coming in waits for its agent to load it (§8.5,
-  /// In only once loaded): longer is a resume that failed. Within the
-  /// two minutes the bring-in's caller waits (`ruddr agent start
-  /// --session`).
-  final Duration loadWait;
 
   /// The roles a launch can start in (§19); none without them.
   final Roles? roles;
@@ -471,10 +464,13 @@ final class AgentService {
           .any((it) => !it.over && it.phase == m.LaunchPhase.sent) ??
       false;
 
-  /// The chats bringing a session in whose agent hc runs and has yet to
-  /// load it (§8.5, In only once loaded): out of the fleet until it has,
-  /// so a resume that fails shows nothing, its end ending nothing.
-  final _loading = <int>{};
+  /// The terminals whose agent's load of the session it brings in is
+  /// followed ([_watchLoad]).
+  final _loadsWatched = <String>{};
+
+  /// The terminals this server ended whose end is their agent's own to its
+  /// chat: one that couldn't take its session ([_openElsewhere]).
+  final _endsItsOwn = <String>{};
 
   /// Each chat row as it changes outside the fleet: kept by a launch hc
   /// lost the answer to, given its terminal, or ended; and each chat
@@ -2513,6 +2509,13 @@ final class AgentService {
       _dropEndedOf(chatId);
       _removeOthersOf(chatId);
     }
+    // It brings a session in, its launch's or found after a restart: in once
+    // it has loaded it (S693).
+    if (after.liveTerminal case final own? when own.loading) {
+      if (!(programOf(after.kind)?.labelSaysLoaded ?? false)) {
+        unawaited(_watchLoad(chatId, own.address));
+      }
+    }
     // Its move onto a newer version came back, or was kept failed: its
     // line (S147).
     _versionMoved(chatId, before, after);
@@ -2611,8 +2614,14 @@ final class AgentService {
   /// Chat [chatId]'s agent ended (§12.3): what it held never goes in, its
   /// queue went with it, and what waited for it to be ready waits no more.
   Future<void> _endedNow(int chatId) async {
-    // One a lost launch kept may still get its terminal, and keeps them.
-    if (_moves.recordOf(chatId)?.hadTerminal ?? false) _dropHeld(chatId);
+    // One a lost launch kept may still get its terminal, and keeps them. One
+    // whose agent ended before the session it brings in was in keeps them
+    // too, for the resume that brings it (S693).
+    final record = _moves.recordOf(chatId);
+    if ((record?.hadTerminal ?? false) &&
+        !(record!.latestTerminal?.endedLoading ?? false)) {
+      _dropHeld(chatId);
+    }
     queueLeft(chatId);
     _typeWaitingOn(chatId);
   }
@@ -5983,14 +5992,12 @@ final class AgentService {
   /// idle, before the launch. The chat is named after the session's first
   /// message.
   ///
-  /// A session comes in only once its agent loaded it ([loadWait]), out of
-  /// the fleet until then: Claude once its SessionStart hook labelled the
-  /// terminal with it, Codex once its process holds the thread's writer
-  /// lock. A resume that fails is refused with the agent's last words, its
-  /// chat deleted and its terminal stopped and removed: as `failed` when
-  /// its terminal ended first or the wait ran out, as `running` when
-  /// another process took the Codex thread meanwhile. A chat shown since
-  /// the request stays, ended, saying why.
+  /// A session's launch returns once hc runs its agent, as any does, and the
+  /// chat tells the rest (S693): it's in once its agent loaded the session
+  /// ([_hasLoaded]), however long that takes. One that ends first stays,
+  /// stopped, with its session for a resume, and so does one whose session
+  /// another process took meanwhile ([_openElsewhere]). One hc tells
+  /// nothing of for [m.AgentMachine.noStatusAfter] is called, as any start.
   ///
   /// Only hc's refusal removes the chat row (§12.3). When its answer is
   /// lost, hc may have run the agent: the row stays, and the launch returns
@@ -6330,12 +6337,9 @@ final class AgentService {
         because:
             'chat $chatId\'s session $session can come in now: '
             'launching it',
-        // In only once loaded (§8.5).
-        loads: true,
       );
     } on Object catch (error) {
-      // A lost answer keeps the chat for its agent, as a replay's does;
-      // one that didn't load ended it, saying why.
+      // A lost answer keeps the chat for its agent, as a replay's does.
       _log('chat $chatId\'s session $session didn\'t launch: $error');
     } finally {
       _takingUp.remove(chatId);
@@ -7034,9 +7038,6 @@ final class AgentService {
       }
       throw error;
     }
-    // A session's agent shows once it loaded the session (§8.5): out of the
-    // fleet until then.
-    if (session != null) _loading.add(chatId);
     final HcTerminal terminal;
     try {
       terminal = await gateway.run(
@@ -7055,7 +7056,6 @@ final class AgentService {
         timeout: runTimeout,
       );
     } on Object catch (error) {
-      _loading.remove(chatId);
       if (_refused(error)) {
         await _dropCredential(chatId);
         _dropHeld(chatId);
@@ -7072,15 +7072,6 @@ final class AgentService {
         outcome: BringInOutcome.broughtIn,
         agent: await _lost(chatId, error, attempt: 1),
       );
-    }
-    // In only once loaded (§8.5): a resume that fails takes its chat and
-    // its terminal with it.
-    if (session != null) {
-      final failure = await _loadOf(terminal, request.kind, session);
-      if (failure != null) {
-        await _notLoaded(chat, terminal.address, failure, shown: shown);
-        throw failure;
-      }
     }
     await _joinedAs(chatId, 1, terminal);
     _stopSeconds();
@@ -7131,8 +7122,7 @@ final class AgentService {
 
   /// hc's answer to chat [chatId]'s launch of [attempt], [terminal], as its
   /// record's move (S168): its terminal is the chat's from here, and what
-  /// hc told of it meanwhile, its status or its end, is told again. A
-  /// session's agent held out of the fleet while it loaded joins it now.
+  /// hc told of it meanwhile, its status or its end, is told again.
   /// Completes once its record heard all of it, as its launch's caller
   /// reads it then.
   Future<void> _joinedAs(
@@ -7148,7 +7138,6 @@ final class AgentService {
         resumedAt: _startsAt.remove((chatId, attempt)),
       ),
     );
-    _loading.remove(chatId);
     final now = gateway.terminals[terminal.address] ?? terminal;
     if (!_views.containsKey(now.address)) _update(now);
     _reportTerminal(now);
@@ -7234,137 +7223,126 @@ final class AgentService {
   AgentView _viewFor(HcTerminal terminal, int chatId) =>
       _views[terminal.address] ??
       agentViewOf(
-        terminal,
+        _heard(terminal),
         chatId: chatId,
         now: _now(),
         dialogAfter: dialogAfter,
         movedPastAfter: movedPastAfter,
       );
 
-  /// Waits for [launched]'s agent to load [session] (§8.5, In only once
-  /// loaded): Claude once its SessionStart hook labelled its terminal with
-  /// the session, Codex once a process of its terminal holds the thread's
-  /// writer lock, Grok once a process of its terminal holds the session's
-  /// lease (S388; AgentProgram.labelSaysLoaded), Antigravity once its
-  /// status line labelled its terminal. Null once it has. Else why not, with the agent's last
-  /// words on its screen where it shows any: another process holds the
-  /// thread (`running`, as [_heldElsewhere]), as Codex Desktop's daemon may
-  /// take it after the check before the launch; its terminal ended or went
-  /// first, or [loadWait] passed (`failed`). Throws [AgentException]
-  /// `unavailable` when the server stops meanwhile, leaving the chat to a
-  /// restart, as a lost answer is.
-  Future<AgentException?> _loadOf(
-    HcTerminal launched,
+  /// Whether [terminal]'s agent, of [kind], has loaded [session] (§8.5, In
+  /// only once loaded): Claude once its SessionStart hook labelled its
+  /// terminal with it, and Antigravity once its status line did; Codex once
+  /// a process of its terminal holds the thread's writer lock, and Grok the
+  /// session's lease (S388; AgentProgram.labelSaysLoaded).
+  bool _hasLoaded(HcTerminal terminal, AgentKind kind, String session) {
+    if (programOf(kind)?.labelSaysLoaded ?? false) {
+      return terminal.labels.containsKey('ruddr.s.$session');
+    }
+    final pid = terminal.pid;
+    // Without its process's pid, a holder after the check is its own.
+    return outside
+            ?.holdersOf(kind, session)
+            .any((holder) => pid == null || outside!.runsUnder(holder, pid)) ??
+        true;
+  }
+
+  /// Whether [terminal]'s agent has yet to load the session its chat brings
+  /// in (S693): as its record has it ([m.TerminalRec.loading]), or, before
+  /// hc's answer to its launch, as that launch does.
+  bool _isLoading(HcTerminal terminal) {
+    final chatId = chatIdOf(terminal);
+    final record = chatId == null ? null : _moves.recordOf(chatId);
+    final session = _chats[chatId]?.sessionId;
+    if (record == null || session == null || !terminal.live) return false;
+    final loads = switch (record.liveTerminal) {
+      final own? => own.address == terminal.address && own.loading,
+      null => record.launches.any((it) => it.waits && record.bringsIn(it)),
+    };
+    return loads && !_hasLoaded(terminal, record.kind, session);
+  }
+
+  /// [terminal] as its chat hears hc of it: with no word of its agent while
+  /// that one loads the session it brings in (S693), but what it asks. An
+  /// agent is idle to hc before its session is in, and a Codex that can't
+  /// take its thread is, with none of it.
+  HcTerminal _heard(HcTerminal terminal) =>
+      terminal.word != null &&
+          terminal.word?.state != 'blocked' &&
+          _isLoading(terminal)
+      ? terminal.copyWith(status: null, statusMs: null, records: const {})
+      : terminal;
+
+  /// Follows chat [chatId]'s agent on [address] till it's in, where it's the
+  /// hold of a lock that tells it loaded its session (S693;
+  /// AgentProgram.labelSaysLoaded), which hc tells nothing of: a look every
+  /// [sessionPoll]. Once it holds it, what hc told meanwhile is told; once
+  /// another process does, as Codex Desktop's daemon may after the check
+  /// before the launch, its session isn't its own to load
+  /// ([_openElsewhere]).
+  Future<void> _watchLoad(int chatId, String address) async {
+    if (!_loadsWatched.add(address)) return;
+    try {
+      while (!_closed) {
+        final record = _moves.recordOf(chatId);
+        final own = record?.liveTerminal;
+        final session = _chats[chatId]?.sessionId;
+        if (own == null ||
+            own.address != address ||
+            !own.loading ||
+            session == null) {
+          return;
+        }
+        if (gateway.terminals[address] case final terminal?) {
+          final kind = record!.kind;
+          if (_hasLoaded(terminal, kind, session)) {
+            _update(terminal);
+            _reportTerminal(terminal);
+            return;
+          }
+          final holders = outside!.holdersOf(kind, session);
+          if (holders.isNotEmpty &&
+              await _openElsewhere(chatId, address, kind, session, holders)) {
+            return;
+          }
+        }
+        await _poll();
+      }
+    } finally {
+      _loadsWatched.remove(address);
+    }
+  }
+
+  /// Ends chat [chatId]'s agent at [address], whose session [session] other
+  /// processes, [holders], took before it did (S693; §8.5): it has none of
+  /// it. Its chat stays, stopped, with its session, a line of Ruddr's saying
+  /// why, and a resume tries again. Says whether it ended: one hc couldn't
+  /// end is tried again at the next look.
+  Future<bool> _openElsewhere(
+    int chatId,
+    String address,
     AgentKind kind,
     String session,
+    List<int> holders,
   ) async {
-    final outside = this.outside!;
-    final address = launched.address;
-    final program = programOf(kind);
-    final agent = program?.name ?? 'Its agent';
-    final waited = Stopwatch()..start();
-    var seen = false;
-    // A look at each change hc tells, and every [_loadPoll]: no process
-    // tells its hold of a lock.
-    var changed = Completer<void>();
-    final changes = gateway.changes.listen((_) {
-      if (!changed.isCompleted) changed.complete();
-    });
+    final why = _heldElsewhere(kind, session, holders).message;
+    _endsItsOwn.add(address);
     try {
-      while (true) {
-        final mirrored = gateway.terminals[address];
-        seen = seen || mirrored != null;
-        final terminal = mirrored ?? launched;
-        if (!(program?.labelSaysLoaded ?? false)) {
-          final holders = outside.holdersOf(kind, session);
-          final pid = terminal.pid;
-          // Without its process's pid, a holder after the check is its own.
-          if (holders.any(
-            (holder) => pid == null || outside.runsUnder(holder, pid),
-          )) {
-            return null;
-          }
-          if (holders.isNotEmpty) {
-            return _heldElsewhere(kind, session, holders);
-          }
-        } else if (terminal.labels.containsKey('ruddr.s.$session')) {
-          return null;
-        }
-        if (_closed) {
-          throw AgentException(
-            kind: AgentErrorKind.unavailable,
-            message: 'the server stopped while $agent loaded session $session',
-          );
-        }
-        final ended = !terminal.live || (seen && mirrored == null);
-        if (ended || waited.elapsed >= loadWait) {
-          final words = await _lastWords(address);
-          return AgentException(
-            kind: AgentErrorKind.failed,
-            message: [
-              ended
-                  ? '$agent ended before it loaded session $session'
-                  : '$agent didn\'t load session $session within '
-                        '${loadWait.inSeconds} s',
-              ?words,
-            ].join(': '),
-          );
-        }
-        await changed.future.timeout(_loadPoll, onTimeout: () {});
-        changed = Completer<void>();
-      }
-    } finally {
-      await changes.cancel();
-    }
-  }
-
-  /// How often a Codex agent's hold of its thread is read while it loads.
-  static const _loadPoll = Duration(milliseconds: 100);
-
-  /// The last line [address]'s screen shows, as the agent's own words for
-  /// why it stopped short of its session; null when it shows none, or its
-  /// screen can't be read.
-  Future<String?> _lastWords(String address) async {
-    try {
-      final screen = await gateway.read(address);
-      final last = screen.text
-          .split('\n')
-          .map((line) => line.trim())
-          .lastWhere((line) => line.isNotEmpty, orElse: () => '');
-      return last.isEmpty ? null : last;
+      await gateway.kill(address);
     } on Object catch (error) {
-      _log('could not read $address\'s screen: $error');
-      return null;
-    }
-  }
-
-  /// Undoes [chat]'s bring-in, whose agent at [address] didn't load its
-  /// session for [why] (§8.5): stops and removes that terminal, the one it
-  /// started alone, and deletes the chat. One [shown] since the request,
-  /// its session stopped outside, stays ended instead, saying why, as when
-  /// hc refuses its launch.
-  Future<void> _notLoaded(
-    Chat chat,
-    String address,
-    AgentException why, {
-    required bool shown,
-  }) async {
-    final chatId = chat.id!;
-    _log('chat $chatId\'s agent didn\'t load its session: ${why.message}');
-    try {
-      await gateway.closeTerminal(address, within: stopWait);
-    } on Object catch (error) {
-      _log('could not stop $address: $error');
-    }
-    try {
-      if (shown) {
-        await _didNotComeIn(chatId, why);
-      } else {
-        await _forgetNew(chat);
+      // One hc told ended has, whatever its answer leaves open (S753).
+      if (!mayHaveDone(error) || (gateway.terminals[address]?.live ?? false)) {
+        _endsItsOwn.remove(address);
+        _log('could not stop $address: $error');
+        return false;
       }
-    } finally {
-      _loading.remove(chatId);
     }
+    await keepHouseLine(
+      chatId,
+      ChatItemKind.notice,
+      text: 'The session didn\'t come in: $why',
+    );
+    return true;
   }
 
   /// Refuses [kind]'s session [session] while a process holds it, as
@@ -7634,7 +7612,9 @@ final class AgentService {
           chat.id!,
           m.TakeIn(
             running.address,
-            status: AgentState.fromJson(running.status?.state ?? 'unknown'),
+            status: AgentState.fromJson(
+              _heard(running).word?.state ?? 'unknown',
+            ),
           ),
           kind: AgentErrorKind.running,
         );
@@ -7680,11 +7660,6 @@ final class AgentService {
   /// refusal leaves the chat as it was, since its first launch may still
   /// run; a lost answer keeps it as [launch] does. Returns the agent hc ran.
   ///
-  /// With [loads], as a session coming in after its wait (S100), its agent
-  /// stays out of the fleet until it loaded the session (§8.5, In only once
-  /// loaded); one that doesn't ends the chat, saying why, its terminal
-  /// stopped and removed, as a launch's that doesn't load, and throws why.
-  ///
   /// With no [session], a new chat's launch that never ran, sent again
   /// (S629; [_launchedBefore]): what it holds for its agent, its first
   /// message among it, goes in once it's ready, as a first launch's does.
@@ -7693,34 +7668,7 @@ final class AgentService {
     LaunchRequest request,
     String? session, {
     String? because,
-    bool loads = false,
   }) async {
-    final chatId = chat.id!;
-    if (loads) _loading.add(chatId);
-    try {
-      return await _replayed(chat, request, session, because, loads);
-    } on _NotLoaded catch (failed) {
-      await _notLoaded(
-        _chats[chatId] ?? chat,
-        failed.address,
-        failed.why,
-        shown: true,
-      );
-      throw failed.why;
-    } finally {
-      if (loads) _loading.remove(chatId);
-    }
-  }
-
-  /// [_replay]'s launch, its agent loading [session] first with [loads]:
-  /// its first launch's attempt again, whose terminal its record awaits.
-  Future<AgentView> _replayed(
-    Chat chat,
-    LaunchRequest request,
-    String? session,
-    String? because,
-    bool loads,
-  ) async {
     final chatId = chat.id!;
     // A stuck chat's, ended once its wait ran out: its lost launch runs
     // again, Starting as it was (S168).
@@ -7755,6 +7703,8 @@ final class AgentService {
     if (session != null) {
       await _startsAfter(chatId, attempt, chat.agentKind, chat.cwd, session);
     }
+    // It waits where it ran no more (S100): hc runs it now.
+    await _setComing(chatId, session == null ? null : ComingIn.loading);
     // A member's, as a child of its coordinator's terminal (S54).
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
@@ -7782,13 +7732,6 @@ final class AgentService {
       await _keepToken(chatId, token);
       return _lost(chatId, error, attempt: attempt);
     }
-    // In only once loaded (§8.5), out of the fleet until then, its row
-    // saying so.
-    if (loads && session != null) {
-      await _setComing(chatId, ComingIn.loading);
-      final failure = await _loadOf(terminal, chat.agentKind, session);
-      if (failure != null) throw _NotLoaded(terminal.address, failure);
-    }
     // Its hash is of what it left out (S121, S124), in its terminal's own
     // write.
     _launchRows[(chatId, attempt)] = (
@@ -7804,7 +7747,7 @@ final class AgentService {
   }
 
   /// What runs [chat] again for its launch of [session], or its new chat's
-  /// for none ([_replayed]), with the token it gives its agent and what it
+  /// for none ([_replay]), with the token it gives its agent and what it
   /// leaves out. Its rules' folder and its token's file are written by then.
   Future<({LaunchRecipe recipe, String token, _Leaving leaving})> _recipeAgain(
     Chat chat,
@@ -8083,7 +8026,7 @@ final class AgentService {
   /// not in yet; a Claude session [run] names running, which stops there;
   /// a Codex thread another process holds, [open].
   ComingIn? _waitOf({_Member? member, SessionRun? run, bool open = false}) {
-    if (member != null && _liveAgentOf(member.coordinatorChatId) == null) {
+    if (member != null && !_isIn(member.coordinatorChatId)) {
       return ComingIn.afterCoordinator;
     }
     if (run != null) {
@@ -8111,7 +8054,7 @@ final class AgentService {
     SessionRun? run,
     bool open = false,
   }) async {
-    if (member != null && _liveAgentOf(member.coordinatorChatId) == null) {
+    if (member != null && !_isIn(member.coordinatorChatId)) {
       await _untilCoordinator(chatId, member);
       final now = await _runsNow(kind, session);
       run = now.run;
@@ -8204,7 +8147,7 @@ final class AgentService {
   /// coming in to [chatId] meanwhile.
   Future<void> _untilCoordinator(int chatId, _Member member) async {
     final coordinator = member.coordinatorChatId;
-    if (_liveAgentOf(coordinator) != null) return;
+    if (_isIn(coordinator)) return;
     await _setComing(chatId, ComingIn.afterCoordinator);
     _waiting[chatId] = _tell(
       chatId,
@@ -8212,7 +8155,7 @@ final class AgentService {
       'This session comes in as a member once its coordinator is in',
     );
     try {
-      while (_liveAgentOf(coordinator) == null) {
+      while (!_isIn(coordinator)) {
         if (_closed) {
           throw AgentException(
             kind: AgentErrorKind.unavailable,
@@ -9487,6 +9430,16 @@ final class AgentService {
   AgentView? _liveAgentOf(int chatId) => switch (agentOf(chatId)) {
     final view? when view.live => view,
     _ => null,
+  };
+
+  /// Whether chat [chatId]'s agent is live, and in: one that brings a session
+  /// in isn't till it has loaded it (S693).
+  bool _isIn(int chatId) => switch (_liveAgentOf(chatId)) {
+    final agent? => switch (gateway.terminals[agent.id]) {
+      final terminal? => !_isLoading(terminal),
+      null => true,
+    },
+    null => false,
   };
 
   /// The agent's screen as text, and when it was read, for the screen view
@@ -13580,6 +13533,14 @@ final class AgentService {
       rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
+    // Bringing a session in still, its agent before it ended with it never
+    // loaded (S693), its chat has no transcript of its own to ask: where the
+    // session's ends, as its first launch noted it.
+    final record = _moves.recordOf(chatId);
+    if (record?.launchOf(attempt) case final it?
+        when session != null && record!.bringsIn(it)) {
+      await _startsAfter(chatId, attempt, chat.agentKind, chat.cwd, session);
+    }
     // Where its session's transcript ends before its agent writes a line:
     // what it runs on is read from there on (L274), and a stop before it is
     // an earlier process's (S701), a session's its agent never made too,
@@ -14438,6 +14399,7 @@ final class AgentService {
         _strays.remove(terminal.address);
         _ownEnds.remove(terminal.address);
         _reportTerminal(terminal, removed: true);
+        _endsItsOwn.remove(terminal.address);
     }
   }
 
@@ -14525,6 +14487,7 @@ final class AgentService {
     bool removed = false,
     bool status = false,
   }) {
+    terminal = _heard(terminal);
     final chatId = chatIdOf(terminal);
     final record = chatId == null ? null : _moves.recordOf(chatId);
     if (record == null) return;
@@ -14532,12 +14495,9 @@ final class AgentService {
     final live = record.liveTerminal;
     if (live?.address != address) {
       final attempt = int.tryParse(terminal.labels['ruddr.attempt'] ?? '');
-      // A session's agent loading it: its end ends nothing, and its
-      // load's wait tells the record what came of it (§8.5).
       if ((removed || !terminal.live) &&
           attempt != null &&
-          live?.label != attempt &&
-          !_loading.contains(chatId)) {
+          live?.label != attempt) {
         _report(
           chatId,
           m.AttemptEnded(
@@ -14550,7 +14510,6 @@ final class AgentService {
         );
       } else if (terminal.live &&
           !removed &&
-          !_loading.contains(chatId) &&
           // A second beside its chat's own, or its session's, is stopped
           // as before ([_keep]).
           _secondFor(terminal) == null &&
@@ -14582,7 +14541,10 @@ final class AgentService {
             : m.ProcessEnded(
                 address,
                 exitCode: terminal.exitCode,
-                killed: removed || terminal.reason == 'killed',
+                killed:
+                    removed ||
+                    (terminal.reason == 'killed' &&
+                        !_endsItsOwn.contains(address)),
               ),
       );
       return;
@@ -14623,6 +14585,7 @@ final class AgentService {
 
   /// [terminal] as the machine reads hc's snapshot of it.
   m.HcTerminal _snapshotOf(HcTerminal terminal) {
+    terminal = _heard(terminal);
     final view = _views[terminal.address];
     return m.HcTerminal(
       terminal.address,
@@ -14811,6 +14774,7 @@ final class AgentService {
     _strangers.removeWhere(unlisted);
     _trustLooked.removeWhere(unlisted);
     _ownEnds.removeWhere((address, _) => unlisted(address));
+    _endsItsOwn.removeWhere(unlisted);
     _approvals.removeWhere((address, _) => unlisted(address));
     _answered.removeWhere((address, _) => unlisted(address));
     for (final address in _dialogs.keys.where(unlisted).toList()) {
@@ -14819,12 +14783,9 @@ final class AgentService {
   }
 
   /// Whether [terminal] is its chat's agent, or may be: the chat's row
-  /// names it, or no terminal yet. A second one ending ends nothing, nor
-  /// does the agent of a session coming in before it loaded it: its
-  /// bring-in undoes a resume that fails (§8.5).
+  /// names it, or no terminal yet. A second one ending ends nothing.
   bool _isTheChats(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
-    if (_loading.contains(chatId)) return false;
     return chatId == null || isAgentOf(chatId, terminal.address);
   }
 
@@ -15010,16 +14971,13 @@ final class AgentService {
   }
 
   /// Whether [terminal] joins the fleet later, so nothing shows it yet, new
-  /// to the fleet as it is: the agent of a session coming in, live or not,
-  /// until it loaded the session (§8.5, In only once loaded); or the live
-  /// agent a relaunch's resume runs, which joins once its chat's row has it
-  /// back (§8.6), while the row still marks the relaunch: its chat paused,
-  /// or Pause all waiting to stop it as it's up (S696), relaunching, with
-  /// its resume under way.
+  /// to the fleet as it is: the live agent a relaunch's resume runs, which
+  /// joins once its chat's row has it back (§8.6), while the row still marks
+  /// the relaunch: its chat paused, or Pause all waiting to stop it as it's
+  /// up (S696), relaunching, with its resume under way.
   bool _joinsLater(HcTerminal terminal) {
     if (_views.containsKey(terminal.address)) return false;
     final chatId = chatIdOf(terminal);
-    if (_loading.contains(chatId)) return true;
     if (!terminal.live) return false;
     final state = _stateOf(chatId);
     return _chats[chatId] != null &&
@@ -16731,6 +16689,7 @@ final class AgentService {
   final _endsAgain = <String, Timer>{};
 
   AgentView? _viewOf(HcTerminal terminal) {
+    terminal = _heard(terminal);
     // A subscription's read with no message (S223, TokenReads), or a new
     // one's sign-in (S351, SignIns): the server's own, of no chat. A
     // terminal of yours a chat started (S378, ChatTerminals): no agent.
@@ -17110,15 +17069,6 @@ final class _Stuck extends _BringIn {
   _Stuck(this.chat);
 
   final Chat chat;
-}
-
-/// A replay's agent at [address] that didn't load its session, for [why]
-/// (AgentService._replay, S100).
-final class _NotLoaded implements Exception {
-  _NotLoaded(this.address, this.why);
-
-  final String address;
-  final AgentException why;
 }
 
 /// A turn ask's text as its line reads, digested (S207): what its record

@@ -63,7 +63,6 @@ void main() {
         core: after?.core,
         terminals: after?.terminals,
         sessionPoll: const Duration(milliseconds: 20),
-        loadWait: const Duration(seconds: 10),
       );
       world.terminals.nextLoads = outside == null;
       if (takes) {
@@ -292,8 +291,8 @@ void main() {
               status: 'idle',
             );
             await until(
-              () => world.agents.agentOf(chatId)?.live ?? false,
-              what: 'the session in',
+              () => world.terminals.pressed.isNotEmpty,
+              what: 'its question answered',
             );
 
             expect(world.terminals.pressed, [
@@ -350,8 +349,8 @@ void main() {
               status: 'idle',
             );
             await until(
-              () => after.agents.agentOf(chatId)?.live ?? false,
-              what: 'the session in',
+              () => after.terminals.pressed.isNotEmpty,
+              what: 'its question answered',
             );
 
             expect(after.terminals.pressed, [

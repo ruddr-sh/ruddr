@@ -578,7 +578,7 @@ abstract final class _Commands {
   /// interruption, as a rule, and any that opens under it. One of a start
   /// that told nothing, or asks something, has no turn to wait for (S604,
   /// S677): its terminal ends at once, and with no session to come back on,
-  /// it is Ended.
+  /// it is Ended. One bringing a session in has that one (S693).
   static void _pausing(
     _Step s,
     PauseCause why, {
@@ -589,7 +589,8 @@ abstract final class _Commands {
   }) {
     final live = s.record.liveTerminal!;
     final terminal = live.address;
-    final silent = s.record.silentMove != null;
+    final silent =
+        s.record.silentMove != null || (live.loading && s.stand is Stopped);
     final attempt = s.pass();
     final session = s.record.hasSession;
     final left = sessionLeft ?? s.world.waits.noSession;
@@ -1097,6 +1098,10 @@ abstract final class _Commands {
       case Stopped(why: StopWhy.asks):
         // Nor a first launch's (S677).
         hold(s, yours: true);
+      case Starting() || Stopped() when live?.loading ?? false:
+        // Nor into an agent that hasn't loaded the session it brings in
+        // (S693): it goes in once the session is in.
+        hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held > 0:
         // Behind what's held for it, in its line (§22).
@@ -1364,6 +1369,10 @@ abstract final class _Commands {
       // Nor into the question its start may stand at (S604), as yours.
       case Stopped() when record.silentMove != null:
       case Stopped(why: StopWhy.asks):
+        hold(s, yours: false);
+      // Nor into an agent that hasn't loaded the session it brings in
+      // (S693), as yours.
+      case Starting() || Stopped() when live?.loading ?? false:
         hold(s, yours: false);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held == 0:

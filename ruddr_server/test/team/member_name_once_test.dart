@@ -844,23 +844,24 @@ void main() {
                   ),
                 )).chatId;
                 await until(
-                  () => world.agents.chat(brought) == null,
-                  what: 'the chat whose session never loaded gone',
+                  () => world.list.rowOf(brought)?.stopped != null,
+                  what: 'the chat whose session never loaded stopped',
                 );
+                await untilOutOfTeam(world.list, ended.chatId);
                 endedChat = world.agents.chat(ended.chatId)!;
                 endedRow = world.list.rowOf(ended.chatId);
               });
 
               test(
-                'then the ended member stays in its team, not archived.',
+                'then the ended member gives its name up, archived, as to any that starts under it.',
                 () {
                   expect(
                     (
                       endedChat.coordinatorChatId,
                       endedChat.memberName,
-                      endedRow?.archivedAt,
+                      endedRow?.archivedAt != null,
                     ),
-                    (coordinator.chatId, 'server-implementer', null),
+                    (null, null, true),
                   );
                 },
               );

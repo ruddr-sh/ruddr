@@ -214,11 +214,14 @@ const commandHelps = [
       and context, and no first message. With --stop, a Claude session that
       runs is stopped there once it's idle, then comes in; a Codex session
       open elsewhere, as in Codex Desktop, is refused: close it there first.
-      It's in once its agent loaded the session: a resume that fails is
-      refused with the agent's words, and its chat goes. Prints
-      `brought in <name>, chat <id>`; a session it brought in already prints
-      `<name> is in already, chat <id>`. A chat of the owner's own, which
-      you don't coordinate, comes in with `agent bring`.''',
+      It answers as its agent starts, `starting <name>, chat <id>`, and is
+      in once that one loaded the session, however long it takes: what you
+      send it meanwhile waits for it. One whose agent ends first, or hc
+      tells nothing of for 5 minutes, calls you as any member's stop does,
+      and its chat keeps the session, for the owner to resume. A session it
+      brought in already prints `<name> is in already, chat <id>`. A chat of
+      the owner's own, which you don't coordinate, comes in with
+      `agent bring`.''',
   ),
   CommandHelp(
     'agent',

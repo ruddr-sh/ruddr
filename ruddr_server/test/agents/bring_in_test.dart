@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
-import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
@@ -35,15 +33,13 @@ void main() {
 
     /// The services on a new fake core, reading scratch homes; [beforeWrite]
     /// runs before each of the service's database calls, and can hold it,
-    /// [log] gets what the service logs, and [loadWait] is how long a
-    /// session's agent has to load it. It returns once the rail's rows are
+    /// and [log] gets what the service logs. It returns once the rail's rows are
     /// ready, as a rail watched before then gets them all in its first
     /// snapshot, a chat brought in meanwhile among them, and no change of
     /// them (S427).
     Future<_World> start({
       Duration stopWait = const Duration(seconds: 10),
       Duration sessionPoll = const Duration(milliseconds: 20),
-      Duration loadWait = const Duration(seconds: 60),
       DateTime Function()? now,
       Future<void> Function()? beforeWrite,
       void Function(String message)? log,
@@ -72,7 +68,6 @@ void main() {
         ),
         sessionPoll: sessionPoll,
         stopWait: stopWait,
-        loadWait: loadWait,
         log: log,
         now: now,
       );
@@ -1430,276 +1425,11 @@ void main() {
     );
 
     group(
-      'Given a Claude session of a folder whose resume fails, Claude ending with its words on the screen,',
+      'Given a Claude session "Sort the imports" of a folder, whose agent has yet to load it as hc runs it,',
       () {
         late _World world;
         late String folder;
         late String session;
-        String? ran;
-
-        setUpAll(() async {
-          world = await start();
-          folder = await world.homes.folder('failed-claude');
-          session = newSession();
-          await world.homes.claudeSession(
-            session,
-            cwd: folder,
-            firstMessage: 'Rename the flags',
-          );
-          world.terminals
-            ..nextLoads = false
-            ..onRun = (terminal) {
-              ran = terminal;
-              world.terminals.screens[terminal] =
-                  'No conversation found with session ID: $session\n\n';
-              world.terminals.exit(terminal);
-            };
-        });
-
-        group('when it is brought in,', () {
-          late Object? failure;
-          late List<ChatListEvent> rail;
-          late List<Chat> rows;
-          late List<AgentSession> listedAfter;
-
-          setUpAll(() async {
-            rail = [];
-            final watching = world.list.watchList().listen(rail.add);
-            addTearDown(watching.cancel);
-            failure = await failureOf(
-              () => world.agents.bringIn(
-                LaunchRequest(
-                  kind: AgentKind.claude,
-                  cwd: folder,
-                  session: session,
-                ),
-              ),
-            );
-            rows = await Chat.db.find(
-              sessionBuilder.build(),
-              where: (t) => t.sessionId.equals(session),
-            );
-            listedAfter = await world.agents.sessions(AgentKind.claude, folder);
-          });
-
-          test('then it is refused as failed, with Claude\'s words.', () {
-            expect(
-              failure,
-              isA<AgentException>()
-                  .having((error) => error.kind, 'kind', AgentErrorKind.failed)
-                  .having(
-                    (error) => error.message,
-                    'message',
-                    'Claude ended before it loaded session $session: '
-                        'No conversation found with session ID: $session',
-                  ),
-            );
-          });
-
-          test('then the chat it made is gone.', () {
-            expect(rows, isEmpty);
-            expect(
-              world.agents.chats.values.where(
-                (chat) => chat.sessionId == session,
-              ),
-              isEmpty,
-            );
-          });
-
-          test('then the terminal it started, that one alone, leaves hc.', () {
-            expect(
-              [
-                for (final call in world.core.calls)
-                  if (call.$1 == 'terminal.rm') call.$2['terminal'],
-              ],
-              [ran],
-            );
-          });
-
-          test('then the rail never lists it.', () {
-            expect(
-              rail.where((event) => event.kind == ChatListEventKind.added),
-              isEmpty,
-            );
-          });
-
-          test('then the session can be brought in again.', () {
-            expect(listedAfter.map((listed) => listed.id), [session]);
-          });
-        });
-      },
-    );
-
-    group(
-      'Given a Codex rollout of a folder whose agent runs on without loading it, a sign-in on its screen, and a second\'s wait for it,',
-      () {
-        late _World world;
-        late String folder;
-        late String thread;
-        String? ran;
-
-        setUpAll(() async {
-          world = await start(loadWait: const Duration(seconds: 1));
-          folder = await world.homes.folder('stalled-codex');
-          thread = newSession();
-          await world.homes.codexRollout(thread, cwd: folder);
-          world.terminals
-            ..nextLoads = false
-            ..onRun = (terminal) {
-              ran = terminal;
-              world.terminals.screens[terminal] =
-                  '  Sign in with ChatGPT to use Codex\n';
-            };
-        });
-
-        group('when it is brought in,', () {
-          late Object? failure;
-
-          setUpAll(() async {
-            failure = await failureOf(
-              () => world.agents.bringIn(
-                LaunchRequest(
-                  kind: AgentKind.codex,
-                  cwd: folder,
-                  session: thread,
-                ),
-              ),
-            );
-          });
-
-          test(
-            'then it is refused as failed, saying Codex didn\'t load it, with its screen\'s last words.',
-            () {
-              expect(
-                failure,
-                isA<AgentException>()
-                    .having(
-                      (error) => error.kind,
-                      'kind',
-                      AgentErrorKind.failed,
-                    )
-                    .having(
-                      (error) => error.message,
-                      'message',
-                      'Codex didn\'t load session $thread within 1 s: '
-                          'Sign in with ChatGPT to use Codex',
-                    ),
-              );
-            },
-          );
-
-          test('then the terminal it started is stopped and removed.', () {
-            expect(
-              [
-                for (final call in world.core.calls)
-                  if (call.$1 == 'terminal.kill' || call.$1 == 'terminal.rm')
-                    (call.$1, call.$2['terminal']),
-              ],
-              [('terminal.kill', ran), ('terminal.rm', ran)],
-            );
-          });
-
-          test('then no chat is left.', () {
-            expect(
-              world.agents.chats.values.where(
-                (chat) => chat.sessionId == thread,
-              ),
-              isEmpty,
-            );
-          });
-        });
-      },
-    );
-
-    group(
-      'Given a Codex rollout of a folder that another process takes as its agent starts, after the check,',
-      () {
-        late _World world;
-        late String folder;
-        late String thread;
-        String? ran;
-        RandomAccessFile? held;
-
-        setUpAll(() async {
-          world = await start();
-          folder = await world.homes.folder('taken-codex');
-          thread = newSession();
-          await world.homes.codexRollout(thread, cwd: folder);
-          world.terminals.nextLoads = false;
-          final normal = world.core.onCall;
-          // This test's process stands for Codex Desktop's daemon, taking
-          // the thread's writer lock before hc answers the run.
-          world.core.onCall = (method, params) {
-            final answer = normal(method, params);
-            if (method == 'terminal.run') {
-              ran = (answer! as Map)['address'] as String;
-              held = (File(
-                '${world.homes.codex}/thread-writer-locks/$thread.lock',
-              )..createSync(recursive: true)).openSync(mode: FileMode.append);
-            }
-            return answer;
-          };
-          addTearDown(() => held?.closeSync());
-        });
-
-        group('when it is brought in,', () {
-          late Object? failure;
-
-          setUpAll(() async {
-            failure = await failureOf(
-              () => world.agents.bringIn(
-                LaunchRequest(
-                  kind: AgentKind.codex,
-                  cwd: folder,
-                  session: thread,
-                ),
-              ),
-            );
-          });
-
-          test('then it is refused as running: it\'s open elsewhere.', () {
-            expect(
-              failure,
-              isA<AgentException>()
-                  .having((error) => error.kind, 'kind', AgentErrorKind.running)
-                  .having(
-                    (error) => error.message,
-                    'message',
-                    'it\'s open elsewhere: close it there first',
-                  ),
-            );
-          });
-
-          test('then the terminal it started is stopped and removed.', () {
-            expect(
-              [
-                for (final call in world.core.calls)
-                  if (call.$1 == 'terminal.kill' || call.$1 == 'terminal.rm')
-                    (call.$1, call.$2['terminal']),
-              ],
-              [('terminal.kill', ran), ('terminal.rm', ran)],
-            );
-          });
-
-          test('then no chat is left.', () {
-            expect(
-              world.agents.chats.values.where(
-                (chat) => chat.sessionId == thread,
-              ),
-              isEmpty,
-            );
-          });
-        });
-      },
-    );
-
-    group(
-      'Given a Claude session of a folder whose agent loads it a moment after hc runs it,',
-      () {
-        late _World world;
-        late String folder;
-        late String session;
-        String? ran;
 
         setUpAll(() async {
           world = await start();
@@ -1710,196 +1440,57 @@ void main() {
             cwd: folder,
             firstMessage: 'Sort the imports',
           );
-          world.terminals
-            ..nextLoads = false
-            ..onRun = (terminal) => ran = terminal;
+          world.terminals.nextLoads = false;
         });
 
-        group(
-          'when it is brought in, its SessionStart hook labelling the terminal with the session once hc ran it,',
-          () {
-            late List<ChatListEvent> rail;
-            late List<ChatListEvent> railBeforeLoad;
-            late BringInResult result;
+        group('when it is brought in,', () {
+          late List<ChatListEvent> rail;
+          late BringInResult result;
 
-            setUpAll(() async {
-              rail = [];
-              final watching = world.list.watchList().listen(rail.add);
-              addTearDown(watching.cancel);
-              final bringing = world.agents.bringIn(
-                LaunchRequest(
-                  kind: AgentKind.claude,
-                  cwd: folder,
-                  session: session,
-                ),
-              );
-              await hcHolds(
-                world.agents.gateway,
-                shows: (terminal) => terminal.address == ran,
-              );
-              await pumpEventQueue();
-              railBeforeLoad = List.of(rail);
-              world.terminals.label(ran!, {
-                'ruddr.s.$session': jsonEncode({
-                  'path':
-                      '${world.homes.claude}/projects/'
-                      '${ClaudeSessions.projectOf(folder)}/'
-                      '$session.jsonl',
-                  'source': 'resume',
-                  'at': DateTime.now().millisecondsSinceEpoch,
-                }),
-              });
-              result = await bringing;
-              await until(
-                () => rail.any(
-                  (event) =>
-                      event.kind == ChatListEventKind.added &&
-                      event.row?.chatId == result.agent.chatId,
-                ),
-              );
-            });
+          setUpAll(() async {
+            rail = [];
+            final watching = world.list.watchList().listen(rail.add);
+            addTearDown(watching.cancel);
+            result = await world.agents.bringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+              ),
+            );
+            await until(
+              () => rail.any((event) => event.kind == ChatListEventKind.added),
+              what: 'the rail to list a chat',
+            );
+          });
 
-            test('then it is brought in, with the agent hc ran.', () {
+          test(
+            'then it is answered with the agent hc runs, its session not loaded yet.',
+            () {
               expect(
-                (result.outcome, result.agent.id),
-                (BringInOutcome.broughtIn, ran),
+                (
+                  result.outcome,
+                  result.agent.live,
+                  (world.terminals.records[result.agent.id]!['labels'] as Map)
+                      .containsKey('ruddr.s.$session'),
+                ),
+                (BringInOutcome.broughtIn, true, false),
               );
-            });
-
-            test(
-              'then the rail lists no chat before its agent loaded the session.',
-              () {
-                expect(
-                  railBeforeLoad.where(
-                    (event) => event.kind == ChatListEventKind.added,
-                  ),
-                  isEmpty,
-                );
-              },
-            );
-
-            test(
-              'then the rail lists the chat once loaded, named after the session.',
-              () {
-                expect(
-                  rail
-                      .where(
-                        (event) =>
-                            event.kind == ChatListEventKind.added &&
-                            event.row?.chatId == result.agent.chatId,
-                      )
-                      .single
-                      .row
-                      ?.name,
-                  'Sort the imports',
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-
-    group(
-      'Given a Codex rollout of a folder whose agent, this test\'s process, loads it a moment after hc runs it,',
-      () {
-        late _World world;
-        late String folder;
-        late String thread;
-        String? ran;
-
-        setUpAll(() async {
-          world = await start();
-          folder = await world.homes.folder('slow-codex');
-          thread = newSession();
-          await world.homes.codexRollout(
-            thread,
-            cwd: folder,
-            firstMessage: 'Trim the logs',
+            },
           );
-          world.terminals
-            ..nextLoads = false
-            ..nextPid = pid
-            ..onRun = (terminal) => ran = terminal;
+
+          test('then the rail lists its chat, named after the session.', () {
+            final listed = rail
+                .where((event) => event.kind == ChatListEventKind.added)
+                .single
+                .row;
+
+            expect(
+              (listed?.chatId, listed?.name),
+              (result.agent.chatId, 'Sort the imports'),
+            );
+          });
         });
-
-        group(
-          'when it is brought in, its process taking the thread\'s writer lock once hc ran it,',
-          () {
-            late List<ChatListEvent> rail;
-            late List<ChatListEvent> railBeforeLoad;
-            late BringInResult result;
-
-            setUpAll(() async {
-              rail = [];
-              final watching = world.list.watchList().listen(rail.add);
-              addTearDown(watching.cancel);
-              final bringing = world.agents.bringIn(
-                LaunchRequest(
-                  kind: AgentKind.codex,
-                  cwd: folder,
-                  session: thread,
-                ),
-              );
-              await hcHolds(
-                world.agents.gateway,
-                shows: (terminal) => terminal.address == ran,
-              );
-              await pumpEventQueue();
-              railBeforeLoad = List.of(rail);
-              final lock = File(
-                '${world.homes.codex}/thread-writer-locks/$thread.lock',
-              )..createSync(recursive: true);
-              final held = lock.openSync(mode: FileMode.append);
-              addTearDown(held.closeSync);
-              result = await bringing;
-              await until(
-                () => rail.any(
-                  (event) =>
-                      event.kind == ChatListEventKind.added &&
-                      event.row?.chatId == result.agent.chatId,
-                ),
-              );
-            });
-
-            test('then it is brought in, with the agent hc ran.', () {
-              expect(
-                (result.outcome, result.agent.id),
-                (BringInOutcome.broughtIn, ran),
-              );
-            });
-
-            test(
-              'then the rail lists no chat before its agent loaded the thread.',
-              () {
-                expect(
-                  railBeforeLoad.where(
-                    (event) => event.kind == ChatListEventKind.added,
-                  ),
-                  isEmpty,
-                );
-              },
-            );
-
-            test(
-              'then the rail lists the chat once loaded, named after the thread.',
-              () {
-                expect(
-                  rail
-                      .where(
-                        (event) =>
-                            event.kind == ChatListEventKind.added &&
-                            event.row?.chatId == result.agent.chatId,
-                      )
-                      .single
-                      .row
-                      ?.name,
-                  'Trim the logs',
-                );
-              },
-            );
-          },
-        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

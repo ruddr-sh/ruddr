@@ -60,6 +60,7 @@ void main() {
           );
           agent = await world.agentRuns(
             first,
+            labels: onSession(first.sessionId!, at: 1000),
             script:
                 '''
 $_ownSession $program own-session </dev/null >/dev/null 2>&1
@@ -72,6 +73,7 @@ exec $program
           );
           secondAgent = await world.agentRuns(
             second,
+            labels: onSession(second.sessionId!, at: 1000),
             script:
                 '''
 $_ownSession $program own-session </dev/null >/dev/null 2>&1
