@@ -3832,9 +3832,14 @@ class FakeApi implements ServerApi {
 
   /// What each `pairing.claimWithKeys` answers, in order: a token, as a
   /// server that holds no EndpointId gives it, a [wire.PairingToken], a
-  /// future of a token the test answers later, or the
-  /// [wire.AgentException] it's refused with.
+  /// future of a token the test answers later, the
+  /// [wire.AgentException] it's refused with, or any other exception, as its
+  /// answer lost on the way.
   final claimAnswers = <Object>[];
+
+  /// The secret each `pairing.claimWithKeys` and `pairing.claimInstead`
+  /// named, in order (A537).
+  final claimedSecrets = <String?>[];
 
   /// The model each `pairing.claimWithKeys` named, in order; none for a
   /// desktop's, or a phone's that can't say.
@@ -3846,9 +3851,21 @@ class FakeApi implements ServerApi {
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) async {
     claimedModels.add(model);
+    claimedSecrets.add(secret);
     calls.add(['claimPairing', platform, code, endpointId]);
+    return _claimAnswer();
+  }
+
+  @override
+  Future<wire.PairingToken> claimPairingInstead(
+    wire.DevicePlatform platform, {
+    String? secret,
+  }) async {
+    claimedSecrets.add(secret);
+    calls.add(['claimPairingInstead', platform]);
     return _claimAnswer();
   }
 
@@ -3856,7 +3873,7 @@ class FakeApi implements ServerApi {
   Future<wire.PairingToken> _claimAnswer() async {
     final answer = claimAnswers.removeAt(0);
     return switch (answer) {
-      wire.AgentException() => throw answer,
+      Exception() => throw answer,
       // One the test answers later, as a server slow to.
       Future<String>() => wire.PairingToken(token: await answer),
       String() => wire.PairingToken(token: answer),
@@ -3887,8 +3904,10 @@ class FakeApi implements ServerApi {
     String code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) async {
     claimedModels.add(model);
+    claimedSecrets.add(secret);
     calls.add(['claimPairingAt', address, platform, code, endpointId]);
     return _claimAnswer();
   }

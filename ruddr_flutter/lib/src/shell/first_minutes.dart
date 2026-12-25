@@ -12,6 +12,7 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
+import '../model/pairing.dart';
 import '../model/phone_platform.dart';
 import '../phone/pair_with_pc.dart' show tryDemoProvider;
 import '../theme/motion.dart';
@@ -30,6 +31,8 @@ import 'message_text.dart' show launchLinkProvider;
 import 'new_chat.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
+import 'out_of_reach.dart' show serverReachProvider;
+import 'pairing_state.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'startup.dart';
@@ -107,6 +110,26 @@ final class WslGoingIn extends FirstStep {
 /// nothing to press.
 final class RuddrSettingUp extends FirstStep {
   const RuddrSettingUp();
+}
+
+/// Another app holds this computer's pairing, as after Ruddr is put in again
+/// on it (A537): Pair this app pairs this one in its place, [pairing] once
+/// pressed, or says why the server [refused] it, and the chats that were
+/// there come.
+final class PairRuddr extends FirstStep {
+  const PairRuddr({this.pairing = false, this.refused});
+
+  final bool pairing;
+  final String? refused;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PairRuddr &&
+      other.pairing == pairing &&
+      other.refused == refused;
+
+  @override
+  int get hashCode => Object.hash(pairing, refused);
 }
 
 /// What of Ruddr's stop failed: WSL's start, as a first start makes it
@@ -280,6 +303,9 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// Whether it showed this run, which it goes on from by itself once done.
   var _showed = false;
 
+  /// Whether it showed Pair this app this run (A537).
+  var _paired = false;
+
   /// Whether it's over for this run: gone on from, or, as what it reads
   /// was all known, never to show.
   var _over = false;
@@ -380,6 +406,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     }
     final shown = _shown(
       awaitsServer: known.awaitsServer,
+      pairs: _pairs(),
       machine: machine,
       chats: chats,
       startup: startup,
@@ -387,11 +414,16 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     );
     if (shown != null) {
       _showed = true;
+      if (shown.step is PairRuddr) _paired = true;
     } else if (_settled(machine, chats, agents)) {
       _over = true;
       ref.read(startupProvider.notifier).firstMinutesOver();
-      // A server that tells no logins leaves the start as it was before.
-      if (machine?.signedOut != null && (_showed || _opensNew(chats))) {
+      // A server that tells no logins leaves the start as it was before, and
+      // one paired by Pair this app opens on the chats it went on with
+      // (A537).
+      final onChats = _paired && (chats?.isNotEmpty ?? false);
+      final goesOn = _showed ? !onChats : _opensNew(chats);
+      if (machine?.signedOut != null && goesOn) {
         _goesOn = Future.microtask(_goOn).whenComplete(() => _goesOn = null);
       }
     }
@@ -422,8 +454,24 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     FirstStop.firstChat,
   ];
 
+  /// What Ruddr's stop shows while its server answers and another app holds
+  /// this computer's pairing (A537); null while none does.
+  PairRuddr? _pairs() {
+    final held = ref.watch(appPairingProvider) == AppPairing.heldHere;
+    final pressed = ref.watch(pairHereProvider);
+    if (!held || ref.watch(serverReachProvider.select((it) => it.lost))) {
+      return null;
+    }
+    return switch (pressed) {
+      null => const PairRuddr(),
+      (refused: null) => const PairRuddr(pairing: true),
+      (:final refused) => PairRuddr(refused: refused),
+    };
+  }
+
   FirstMinutes? _shown({
     required bool awaitsServer,
+    required PairRuddr? pairs,
     required Machine? machine,
     required List<Chat>? chats,
     required Startup startup,
@@ -440,6 +488,18 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       );
     }
 
+    // The server answers, and tells an app that isn't paired nothing more.
+    if (machine == null && pairs != null) {
+      final stands = ref.read(startupProvider.notifier).firstMinutes;
+      return awaitsServer || _showed || stands
+          ? FirstMinutes(
+              stops: stops,
+              at: FirstStop.ruddr,
+              step: pairs,
+              underWay: pairs.pairing,
+            )
+          : null;
+    }
     if (machine == null) {
       final stands = ref.read(startupProvider.notifier).firstMinutes;
       return awaitsServer || _showed || stands ? ruddr() : null;
@@ -825,6 +885,7 @@ class FirstMinutesView extends HookConsumerWidget {
       final stop => stop,
     },
     RuddrSettingUp() || RuddrFailed() => FirstStop.ruddr,
+    PairRuddr() => #pair,
     AgentPick() => FirstStop.agent,
     AgentSignIn(:final agent) => (FirstStop.agent, agent.kind),
   };
@@ -837,8 +898,9 @@ class FirstMinutesView extends HookConsumerWidget {
     WslStop.armProcessor => 0,
     WslStop() => 1,
     FirstStop.ruddr => 2,
-    FirstStop.agent => 3,
-    _ => 4,
+    #pair => 3,
+    FirstStop.agent => 4,
+    _ => 5,
   };
 }
 
@@ -863,6 +925,12 @@ class _StepView extends ConsumerWidget {
       WslGoingIn(:final at) => (at.heading, at.sentence),
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
       final RuddrFailed failed => ('Setting up Ruddr', failed.sentence),
+      PairRuddr(:final refused) => (
+        defaultTargetPlatform == TargetPlatform.macOS
+            ? 'Ruddr is on this Mac already'
+            : 'Ruddr is on this PC already',
+        refused ?? 'Pair this app to go on with your chats.',
+      ),
       AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
         _pickHeading,
         "${tiles.firstWhere((tile) => tile.agent.kind == agent).agent.program} "
@@ -889,7 +957,7 @@ class _StepView extends ConsumerWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: room.maxHeight),
           child: IntrinsicHeight(
-            child: _words(context, first, heading, sentence, tryDemo),
+            child: _words(context, first, heading, sentence, tryDemo, ref),
           ),
         ),
       ),
@@ -906,6 +974,7 @@ class _StepView extends ConsumerWidget {
     String heading,
     String sentence,
     VoidCallback? tryDemo,
+    WidgetRef ref,
   ) => Column(
     children: [
       Flexible(
@@ -963,6 +1032,19 @@ class _StepView extends ConsumerWidget {
         ]),
         WslGoingIn(at: WslStopped(stop: WslStop(:final waits?))) => _Buttons([
           _Waits(underWay(waits)),
+          ?_tryDemo(tryDemo),
+        ]),
+        PairRuddr(pairing: true) => _Buttons([
+          _Waits(underWay('Pairing')),
+          ?_tryDemo(tryDemo),
+        ]),
+        PairRuddr() => _Buttons([
+          Button(
+            label: PairHere.label,
+            look: ButtonLook.primary,
+            onPressed: () =>
+                unawaited(ref.read(pairHereProvider.notifier).pair()),
+          ),
           ?_tryDemo(tryDemo),
         ]),
         RuddrFailed() || AgentPick(failed: _?) => _Buttons([

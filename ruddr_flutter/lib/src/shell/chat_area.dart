@@ -61,6 +61,7 @@ import 'screen_view.dart';
 import 'staged_tab.dart';
 import 'state_panel.dart';
 import 'state_strip.dart';
+import 'system_drops.dart' show DropArea;
 import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
@@ -446,41 +447,48 @@ class _ChatView extends HookConsumerWidget {
     // thread name with an @ is for its agent, the open chat or a preview.
     final view = InputWhileShown(
       shows: (ref) => chatAreaShows(ref, known),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OwnLayer(
-            child: WindowDrag(
-              child: _ChatHead(chat: chat, draft: draft),
+      // What's dropped anywhere on it goes in its box (A541).
+      child: DropArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OwnLayer(
+              child: WindowDrag(
+                child: _ChatHead(chat: chat, draft: draft),
+              ),
             ),
-          ),
-          Expanded(
-            child: CustomMultiChildLayout(
-              delegate: _UnderHead(box),
-              children: [
-                // It slides down from under the header, and back up as it
-                // closes (motion.md, The state and the team strip).
-                LayoutId(
-                  id: _Under.team,
-                  child: Fold(
-                    slides: true,
-                    child: strip
-                        ? OwnLayer(child: TeamStrip(coordinator: chat))
-                        : null,
-                  ),
-                ),
-                // The chat's state, which gives its place to the team's
-                // strip while that shows.
-                if (draft == null)
+            Expanded(
+              child: CustomMultiChildLayout(
+                delegate: _UnderHead(box),
+                children: [
+                  // It slides down from under the header, and back up as it
+                  // closes (motion.md, The state and the team strip).
                   LayoutId(
-                    id: _Under.state,
-                    child: StateStrip(chat: chat, team: inTeam, folded: strip),
+                    id: _Under.team,
+                    child: Fold(
+                      slides: true,
+                      child: strip
+                          ? OwnLayer(child: TeamStrip(coordinator: chat))
+                          : null,
+                    ),
                   ),
-                LayoutId(id: _Under.body, child: body),
-              ],
+                  // The chat's state, which gives its place to the team's
+                  // strip while that shows.
+                  if (draft == null)
+                    LayoutId(
+                      id: _Under.state,
+                      child: StateStrip(
+                        chat: chat,
+                        team: inTeam,
+                        folded: strip,
+                      ),
+                    ),
+                  LayoutId(id: _Under.body, child: body),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     // A new chat's names no team until its agent starts; its view stays one

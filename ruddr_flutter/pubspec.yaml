@@ -55,6 +55,8 @@ dependencies:
   # Pinned, as each brings you what you send.
   file_picker: 13.3.2
   pasteboard: 0.6.0
+  # What's dropped on a chat from another app (A541), as the app forks it.
+  desktop_drop: 0.8.0
   # A page in the app (decisions.md, *A page in the app*; pages.md, K4):
   # WebView2 on Windows, Android's WebView on the phone (L56), WKWebView on
   # macOS (A123) and on an iPhone (S548), and the WPE WebKit the app carries
@@ -134,6 +136,10 @@ dependency_overrides:
   # app asks, with the WebKit it carries.
   flutter_inappwebview_linux:
     path: third_party/flutter_inappwebview_linux
+  # What's dragged from another app, as the app forks it (A541; its FORK.md): a
+  # browser's picture on Windows too, and no word of it from its own Dart.
+  desktop_drop:
+    path: third_party/desktop_drop
   # The notifications' Linux part as the app forks it (A405; its FORK.md):
   # nothing of it, as the app asks the desktop itself.
   flutter_local_notifications_linux:

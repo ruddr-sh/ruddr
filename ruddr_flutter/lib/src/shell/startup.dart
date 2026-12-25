@@ -10,7 +10,7 @@ import '../widgets/buttons.dart';
 import '../widgets/tip.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
-import 'first_minutes.dart' show FirstStop, firstMinutesProvider;
+import 'first_minutes.dart' show FirstStop, PairRuddr, firstMinutesProvider;
 import 'mac_install.dart' show installOfferProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart';
@@ -928,11 +928,15 @@ final class FootCoreMissing extends FootLine {
   bool get detailed => true;
 }
 
-/// Another holds this app's claim (S269; the pairing page, 12): the words
-/// name `ruddr pairing reset`, which you run in your own terminal, with
-/// nothing to click. The figures are as current as ever.
+/// Another holds this app's claim (S269; the pairing page, 12). On its
+/// server's own computer, [here], the words stand beside Pair this app,
+/// which pairs it in that one's place (A537); elsewhere they name `ruddr
+/// pairing reset`, which you run in your own terminal, with nothing to
+/// click. The figures are as current as ever.
 final class FootUnpaired extends FootLine {
-  const FootUnpaired();
+  const FootUnpaired({this.here = false});
+
+  final bool here;
 
   @override
   bool get painted => true;
@@ -942,6 +946,26 @@ final class FootUnpaired extends FootLine {
 
   @override
   String get words => unpairedWords;
+
+  @override
+  bool get detailed => !here;
+}
+
+/// The server refused to pair this app in another's place, and [why], in its
+/// words: the words try again (A537).
+final class FootPairFailed extends FootLine {
+  const FootPairFailed(this.why);
+
+  final String why;
+
+  @override
+  bool get painted => true;
+
+  @override
+  bool get dimmed => false;
+
+  @override
+  String get words => "Couldn't pair this app";
 
   @override
   bool get detailed => true;
@@ -985,7 +1009,9 @@ final startLineProvider = NotifierProvider<StartLine, FootLine?>(StartLine.new);
 /// it's said ([FootTheme]), only where none of these does: what's out of
 /// reach, and its button, stand whole (loading.md, *Out of reach*). What a
 /// first start's Ruddr stop says in the chat's place, the line doesn't
-/// (design page 104, *The first minutes*): WSL's stays its own.
+/// (design page 104, *The first minutes*): WSL's stays its own, and Pair
+/// this app's its stop's (A537). While another app holds this one's pairing,
+/// the machine is read by neither, so a wait for its reading says that.
 class StartLine extends Notifier<FootLine?> {
   /// The waits on their way, a step's and the ask's, each shown once it
   /// has held for [onItsWayAfter], until it ends.
@@ -1005,9 +1031,12 @@ class StartLine extends Notifier<FootLine?> {
         again,
       )
       ..listen(appPairingProvider, again)
+      ..listen<PairingHere?>(pairHereProvider, again)
       ..listen<ThemeChoice?>(themeSaidProvider, again)
-      ..listen<bool>(
-        firstMinutesProvider.select((first) => first?.at == FirstStop.ruddr),
+      ..listen<(bool, bool)>(
+        firstMinutesProvider.select(
+          (first) => (first?.at == FirstStop.ruddr, first?.step is PairRuddr),
+        ),
         again,
       )
       ..onDispose(_step.end)
@@ -1019,12 +1048,21 @@ class StartLine extends Notifier<FootLine?> {
     final reach = ref.read(serverReachProvider);
     final startup = ref.read(startupProvider);
     final core = ref.read(machineProvider).value?.coreAnswers;
-    final unpaired = ref.read(appPairingProvider) == AppPairing.held;
+    final unpaired = switch (ref.read(appPairingProvider)) {
+      _ when reach.lost => null,
+      AppPairing.held => const FootUnpaired(),
+      AppPairing.heldHere => switch (ref.read(pairHereProvider)) {
+        (:final refused?) => FootPairFailed(refused),
+        _ => const FootUnpaired(here: true),
+      },
+      _ => null,
+    };
     void shown() => state = _said();
     final step = _step.holds(startup is StartupOnItsWay, onShown: shown);
     final asked = _asked.holds(startup is StartupChecking, onShown: shown);
     final theme = ref.read(themeSaidProvider);
-    final firstAtRuddr = ref.read(firstMinutesProvider)?.at == FirstStop.ruddr;
+    final first = ref.read(firstMinutesProvider);
+    final firstAtRuddr = first?.at == FirstStop.ruddr;
     final line = switch (startup) {
       StartupWslOff() => const FootWslOff(),
       StartupWslFailed(:final why) => FootWslFailed(why),
@@ -1032,21 +1070,19 @@ class StartLine extends Notifier<FootLine?> {
         why,
         update: update,
       ),
+      StartupOnItsWay(step: StartStep.core) when unpaired != null => unpaired,
       StartupOnItsWay(step: final on) => step ? FootOnItsWay(on) : null,
       StartupChecking() => asked && reach.lost ? FootUnreached(reach) : null,
       StartupSwitchedOff() => reach.lost ? const FootSwitchedOff() : null,
       // Said in the chat's place, at WSL's own stop.
-      StartupWslSetUp() || StartupReading() => null,
+      StartupWslSetUp() => null,
+      StartupReading() => unpaired,
       StartupCoreRefused(:final why) =>
         reach.lost ? FootUnreached(reach) : FootCoreMissing(why),
       StartupIdle() =>
         reach.lost
             ? FootUnreached(reach)
-            : unpaired
-            ? const FootUnpaired()
-            : core == false
-            ? const FootCoreMissing()
-            : null,
+            : unpaired ?? (core == false ? const FootCoreMissing() : null),
     };
     final saidThere =
         firstAtRuddr &&
@@ -1059,6 +1095,7 @@ class StartLine extends Notifier<FootLine?> {
           FootWslFailed() ||
           FootSetupFailed(update: false) ||
           FootCoreMissing() => true,
+          FootUnpaired() || FootPairFailed() => first?.step is PairRuddr,
           _ => false,
         };
     final said = saidThere ? null : line;
@@ -1128,20 +1165,65 @@ class FootLineView extends ConsumerWidget {
       FootWords.leastOf(context, line.words, detailed: line.detailed) +
       _buttonWidth(context, line);
 
+  /// What [line]'s button says; none where it has none.
+  static String? _buttonOf(FootLine line) => switch (line) {
+    FootWslOff() => _startWsl,
+    FootUnpaired(here: true) => PairHere.label,
+    _ => null,
+  };
+
   /// How wide [line]'s button stands, the room before it included; none
   /// where it has none.
   static double _buttonWidth(BuildContext context, FootLine line) =>
-      switch (line) {
-        FootWslOff() =>
-          _apart +
-              Button.widthOf(context, _startWsl, small: true).ceilToDouble(),
-        _ => 0,
+      switch (_buttonOf(line)) {
+        final label? =>
+          _apart + Button.widthOf(context, label, small: true).ceilToDouble(),
+        null => 0,
       };
+
+  /// [words] with [line]'s button, which does [onPressed], beside them while
+  /// it fits there, else, where the line [wraps], under them. On the bar's
+  /// one line, with no room for any of its words, they're the button's tip.
+  Widget _withButton(
+    BuildContext context,
+    Widget words,
+    VoidCallback onPressed,
+  ) {
+    final button = Button(
+      label: _buttonOf(line)!,
+      look: ButtonLook.primary,
+      small: true,
+      onPressed: onPressed,
+    );
+    if (wraps) {
+      return Wrap(
+        spacing: _apart,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [words, button],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, room) =>
+          room.maxWidth <
+              FootWords.widthOf(context, 'm…') + _buttonWidth(context, line)
+          ? Tip(tip: line.words, child: button)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: _apart,
+              children: [
+                Flexible(child: words),
+                button,
+              ],
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final startup = ref.read(startupProvider.notifier);
     Widget says(FootWords words) => wraps ? words : FootSays(line: words);
+    void pairHere() => unawaited(ref.read(pairHereProvider.notifier).pair());
     return switch (line) {
       FootUnreached(:final reach) => UnreachedButton(
         reach: reach,
@@ -1155,38 +1237,11 @@ class FootLineView extends ConsumerWidget {
         onTap: startup.openSwitch,
         wraps: wraps,
       ),
-      FootWslOff() => switch ((
+      FootWslOff() => _withButton(
+        context,
         says(FootWords(words: line.words, wraps: wraps)),
-        Button(
-          label: _startWsl,
-          look: ButtonLook.primary,
-          small: true,
-          onPressed: startup.startWsl,
-        ),
-      )) {
-        // Beside its words while it fits there, else under them.
-        (final words, final button) when wraps => Wrap(
-          spacing: _apart,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [words, button],
-        ),
-        // With no room for any of its words, they're the button's tip.
-        (final words, final button) => LayoutBuilder(
-          builder: (context, room) =>
-              room.maxWidth <
-                  FootWords.widthOf(context, 'm…') + _buttonWidth(context, line)
-              ? Tip(tip: line.words, child: button)
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: _apart,
-                  children: [
-                    Flexible(child: words),
-                    button,
-                  ],
-                ),
-        ),
-      },
+        startup.startWsl,
+      ),
       FootOnItsWay() => says(
         FootWords(words: line.words, going: true, wraps: wraps),
       ),
@@ -1209,6 +1264,18 @@ class FootLineView extends ConsumerWidget {
         detail: why ?? 'start it',
         tip: "Start hc's core",
         onTap: startup.startCore,
+        wraps: wraps,
+      ),
+      FootUnpaired(here: true) => _withButton(
+        context,
+        says(FootWords(words: line.words, wraps: wraps)),
+        pairHere,
+      ),
+      FootPairFailed(:final why) => FootButton(
+        words: line.words,
+        detail: why,
+        tip: 'Try again',
+        onTap: pairHere,
         wraps: wraps,
       ),
       FootUnpaired() => says(

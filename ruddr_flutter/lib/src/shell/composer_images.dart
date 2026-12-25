@@ -23,6 +23,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show RefusalUnder;
 import 'image_marks.dart';
 import 'message_images.dart';
+import 'system_drops.dart' show fetched, isAddress;
 import 'wsl.dart' show firstLineOf;
 
 /// The images waiting in each chat's composer to go with its next message
@@ -228,6 +229,10 @@ abstract interface class ImageSources {
   /// The image files you pick, each by its name, as ones the server takes:
   /// none when you pick none.
   Future<List<YourImage>> picked();
+
+  /// What you dropped, [what], a file's path or an address ([isAddress]), as
+  /// a picture the server takes; null when it isn't one (A541).
+  Future<YourImage?> dropped(String what);
 }
 
 /// The system's clipboard and file picker: Windows' clipboard through
@@ -262,6 +267,30 @@ class SystemImageSources implements ImageSources {
       for (final path in await Pasteboard.files())
         ?await _pictureAt(File(path)),
     ];
+  }
+
+  @override
+  Future<YourImage?> dropped(String what) async {
+    if (!isAddress(what)) return _pictureAt(File(what));
+    final address = Uri.tryParse(what);
+    final inline = address?.data;
+    final came =
+        inline?.contentAsBytes() ??
+        switch (address?.scheme) {
+          'http' || 'https' => await fetched(address!),
+          _ => null,
+        };
+    final bytes = came == null ? null : await sendableImage(came);
+    // An inline one's address is all of its bytes, and no words to send.
+    if (bytes == null && inline != null) {
+      throw const FormatException("It isn't a picture");
+    }
+    if (bytes == null) return null;
+    final name = inline == null ? address!.pathSegments.lastOrNull ?? '' : '';
+    return YourImage(
+      name: imageNameAs(name.isEmpty ? 'dropped' : name, bytes),
+      bytes: bytes,
+    );
   }
 
   /// [file] as a picture, null for any that isn't one, read only where its
@@ -375,6 +404,7 @@ String notAttached(Object error) {
     PlatformException(:final message?) => message,
     FileSystemException(:final osError, :final message) =>
       osError?.message ?? message,
+    FormatException(:final message) => message,
     _ => '$error',
   });
   return why == null

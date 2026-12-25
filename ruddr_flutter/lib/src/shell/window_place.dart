@@ -114,10 +114,24 @@ File? keptFileHere(String name) {
 }
 
 /// Writes [contents] to [file], whole or not at all: beside it, then in its
-/// place.
-Future<void> writeWhole(File file, String contents) async {
+/// place. With [yoursAlone], on a Mac or on Linux, you alone can read it,
+/// from before it holds anything (A537).
+///
+/// Throws [FileSystemException] for what failed.
+Future<void> writeWhole(
+  File file,
+  String contents, {
+  bool yoursAlone = false,
+}) async {
   await file.parent.create(recursive: true);
   final next = File('${file.path}.new');
+  if (yoursAlone) {
+    await next.writeAsString('');
+    final chmod = await Process.run('chmod', ['600', next.path]);
+    if (chmod.exitCode != 0) {
+      throw FileSystemException('chmod 600: ${chmod.stderr}', next.path);
+    }
+  }
   await next.writeAsString(contents, flush: true);
   await next.rename(file.path);
 }

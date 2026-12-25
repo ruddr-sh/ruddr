@@ -58,6 +58,7 @@ import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
+import 'src/shell/system_drops.dart';
 import 'src/shell/system_notifications.dart';
 import 'src/shell/theme_choice.dart';
 import 'src/shell/view_keeper.dart' show startArgsProvider;
@@ -312,7 +313,15 @@ Future<void> main(List<String> args) async {
       keeps: offer == null,
     ),
   );
-  final keep = KeychainTokens();
+  // On Linux, where a desktop's keyring may be none, or locked, a file you
+  // alone can read stands in for it (A537).
+  final keep = switch (defaultTargetPlatform) {
+    TargetPlatform.linux => switch (keptFileHere('pairing.json')) {
+      final file? => KeychainTokens.onLinux(file),
+      null => KeychainTokens(),
+    },
+    _ => KeychainTokens(),
+  };
   // What the launch read and keeps, which every root takes but the demo's,
   // which starts from none of it, its values at their defaults, and writes
   // none of the device's files, which [kept] gives the others (A382's map,
@@ -472,6 +481,8 @@ Future<void> main(List<String> args) async {
           ? const MacAppearance()
           : null,
     ),
+    // What's dragged from another app over a desktop's window (A541).
+    systemDropsProvider.overrideWithValue(desktop ? ChannelDrops() : null),
   ];
   final desktopKept = runtimes == null ? await kept.read() : null;
   runApp(

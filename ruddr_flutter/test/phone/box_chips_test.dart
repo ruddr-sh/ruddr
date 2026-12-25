@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
+import 'package:ruddr_flutter/src/shell/image_marks.dart' show ImageMarker;
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 
 import '../shell/notes_test.dart' show noteCard, textField;
@@ -126,6 +128,30 @@ void main() {
         expect(
           (wordAtCaret(value), withCaret(value)),
           ('this', 'Compare this| <1> '),
+        );
+      },
+    );
+
+    testWidgets(
+      "when 'Compare this ' is written in its composer, the keyboard inserts a GIF after it, and the end of the GIF's chip is tapped, "
+      'then the caret stays after the chip.',
+      (tester) async {
+        await pushIt(tester);
+
+        await writeThenInsertGif(tester, 'Compare this ');
+        await settle(tester);
+        final marker = tester.getRect(
+          find.descendant(
+            of: composerField,
+            matching: find.byType(ImageMarker),
+          ),
+        );
+        await tester.tapAt(marker.centerRight + const Offset(1, 0));
+        await tester.pump(kDoubleTapTimeout);
+
+        expect(
+          withCaret(fieldValueOf(tester, composerField)),
+          'Compare this <1> |',
         );
       },
     );
