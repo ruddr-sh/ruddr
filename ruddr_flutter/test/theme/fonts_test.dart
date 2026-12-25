@@ -11,6 +11,26 @@ import '../support/fonts.dart';
 /// its spinner's frames.
 const claudeGlyphs = '❯⏺⎿⏵✻✽✶✳✢';
 
+/// Signs Unicode shows as text by itself, which the system's fonts for emoji
+/// hold too, and a screen needs one cell wide.
+const textSigns = '✔✖⚠❤⏺✳☀★●■';
+
+/// The signs of JuliaMono's that Unicode 17 shows as an emoji by itself
+/// (`Emoji_Presentation`).
+const emojiSigns =
+    '⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕'
+    '🀄🃏🆎🆑🆒🆓🆔🆕🆖🆗🆘🆙🆚🈁💬🛜🟰🪝';
+
+/// Those of [signs] that [font] draws, as its character map says.
+List<String> drawnBy(ByteData font, String signs) => [
+  for (final sign in signs.runes)
+    if (glyphOf(font, sign) != 0) String.fromCharCode(sign),
+];
+
+/// The font the app bundles as [family], which is one file.
+Future<ByteData> bundled(String family) async =>
+    rootBundle.load((await fontAssetsOf(family)).single);
+
 /// The width [text] takes in [style].
 double widthOf(String text, TextStyle style) {
   final painter = TextPainter(
@@ -94,9 +114,7 @@ void main() {
       'when the fallback\'s character map is read, '
       'then it has a glyph for each of Claude\'s ❯ ⏺ ⎿ ⏵ and its spinner\'s ✻ ✽ ✶ ✳ ✢.',
       () async {
-        final fallback = await rootBundle.load(
-          (await fontAssetsOf(Fonts.fallback.single)).single,
-        );
+        final fallback = await bundled(Fonts.signs);
 
         final missing = [
           for (final glyph in claudeGlyphs.runes)
@@ -104,6 +122,66 @@ void main() {
         ];
 
         expect(missing, isEmpty);
+      },
+    );
+
+    test(
+      'when the fallback\'s character map is read, '
+      'then it has no glyph for a sign that is an emoji by itself, such as ✅ ❌ ⭐ ⏳ (L631).',
+      () async {
+        final fallback = await bundled(Fonts.signs);
+
+        expect(drawnBy(fallback, emojiSigns), isEmpty);
+      },
+    );
+
+    test(
+      'when the code\'s character map is read, '
+      'then it has no glyph for ⚡, nor for any other sign that is an emoji by itself (L631).',
+      () async {
+        final code = await bundled(Fonts.code);
+
+        expect(drawnBy(code, emojiSigns), isEmpty);
+      },
+    );
+
+    test(
+      'when the fallback\'s character map is read, '
+      'then it still has a glyph for each sign that is text by itself, such as ✔ ⚠ ⏺ (L631).',
+      () async {
+        final fallback = await bundled(Fonts.signs);
+
+        expect(drawnBy(fallback, textSigns).join(), textSigns);
+      },
+    );
+
+    test(
+      'when the fallback\'s character map is read for an emoji followed by U+FE0E, '
+      'then it has a glyph for each as text (L631).',
+      () async {
+        final fallback = await bundled(Fonts.signs);
+
+        final missing = [
+          for (final sign in emojiSigns.runes)
+            if (textGlyphOf(fallback, sign) == 0) String.fromCharCode(sign),
+        ];
+
+        expect(missing, isEmpty);
+      },
+    );
+
+    test(
+      'when the window\'s style is asked where it finds what Geist lacks, '
+      'then it names the bundled signs, then each system\'s own emoji (L631).',
+      () {
+        final style = AppTheme.light.textTheme.bodyMedium!;
+
+        expect(style.fontFamilyFallback, [
+          'Ruddr Signs',
+          'Apple Color Emoji',
+          'Segoe UI Emoji',
+          'Noto Color Emoji',
+        ]);
       },
     );
 
