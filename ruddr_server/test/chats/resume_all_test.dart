@@ -194,6 +194,7 @@ void main() {
           late Completer<void> letEnd;
 
           setUpAll(() async {
+            await noEarlierChats(builder);
             final before = await PauseWorld.start(builder);
             (agent, _) = await idleChat(before, 'ra-marked');
             final answer = before.core.onCall;

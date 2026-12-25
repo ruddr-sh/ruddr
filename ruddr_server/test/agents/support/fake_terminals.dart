@@ -301,6 +301,16 @@ final class FakeTerminals {
     _letGo(terminal);
   }
 
+  /// Ends every terminal that runs, as this PC's restart does, for a server
+  /// that starts after it ([finishedAway]; S700).
+  void restartedPc() {
+    for (final MapEntry(key: terminal, value: record)
+        in records.entries.toList()) {
+      if (record['state'] == 'finished') continue;
+      finishedAway(terminal, reason: 'stopped_by_restart');
+    }
+  }
+
   /// Ends [terminal] while the server listens, as a core started again
   /// does: [finishedAway], and hc's event of it.
   void stoppedByRestart(String terminal) {

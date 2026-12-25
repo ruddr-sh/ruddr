@@ -69,12 +69,14 @@ abstract class PauseAllTold
   /// others; one you paused, archived or deleted meanwhile leaves it.
   List<int> returning;
 
-  /// While a restart's return is under way, when the machine restarted, in
-  /// UTC; null after a Resume all.
+  /// While [returning] holds any that a restart of the machine brought back
+  /// (S700), when it restarted, in UTC; null after a Resume all.
   DateTime? restartedAt;
 
-  /// Whether they resume by themselves once the machine restarted. Null
-  /// from a server that doesn't bring them back.
+  /// Whether they resume by themselves once the machine has restarted
+  /// (S700; agents.setResumesAfterRestart): your switch, on until you turn
+  /// it off, whether a pause stands or not. Null from a server before S700,
+  /// which brings none back.
   bool? resumesAfterRestart;
 
   /// Whether Pause all was pulled with Compact large contexts first (S708;

@@ -8,6 +8,8 @@ import 'package:test/test.dart' show addTearDown;
 
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../transcripts/support/held_reads.dart' show HeldReads;
+import 'boots.dart';
 import 'fake_clock.dart';
 import 'pause_chats.dart' show holdNoChat;
 import 'resume_world.dart';
@@ -20,9 +22,10 @@ typedef PulledAgent = ({String agentId, int chatId, String path});
 /// started and its rows' reads kept, as the server has them: mechanics
 /// alone, each scenario's times, lines and screens its own.
 final class PullWorld {
-  PullWorld._(this._builder, this._world);
+  PullWorld._(this._builder, this._boots, this._world);
 
   final TestSessionBuilder _builder;
+  final Boots _boots;
   ResumeWorld _world;
 
   /// A server at [at], its pauses started, no chat of an earlier scenario
@@ -32,26 +35,61 @@ final class PullWorld {
     required DateTime at,
   }) async {
     await holdNoChat(builder);
+    final clock = FakeClock(at);
+    final boots = await Boots.on(clock);
+    final restart = boots.start();
+    await restart.begin();
     final world = await ResumeWorld.start(
       builder,
-      clock: FakeClock(at),
+      clock: clock,
+      restart: restart,
       keepsReads: true,
     );
     world
       ..chats.terminals.createdAt = at
       ..startCompactor();
     await world.pauses.start();
-    return PullWorld._(builder, world);
+    return PullWorld._(builder, boots, world);
   }
 
   /// Stops the server and starts it again on the same core and clock.
   Future<void> restart() async {
     await _world.close();
+    await _startAgain();
+  }
+
+  /// This PC restarts at [at], every terminal gone with it, and its server
+  /// starts again (S700): what each agent of [last] wrote in its transcript
+  /// once the server had stopped, before its terminal went. With [reads],
+  /// the server's reads of that transcript wait as it says, its pauses
+  /// starting beside them, as `run` starts them.
+  Future<void> restartPc({
+    required DateTime at,
+    Map<PulledAgent, List<String>> last = const {},
+    HeldReads? reads,
+  }) async {
+    await _world.close();
+    for (final MapEntry(key: agent, value: lines) in last.entries) {
+      await _world.writes(agent.path, lines);
+    }
+    _world.chats.terminals.restartedPc();
+    moveTo(at);
+    _boots.restarted(at: at);
+    await (reads == null
+        ? _startAgain()
+        : reads.run(() => _startAgain(waitsForHc: false)));
+  }
+
+  Future<void> _startAgain({bool waitsForHc = true}) async {
+    final restart = _boots.start();
+    await restart.begin();
     _world = await ResumeWorld.start(
       _builder,
       clock: _world.clock,
       core: _world.chats.core,
       terminals: _world.chats.terminals,
+      restart: restart,
+      waitsForHc: waitsForHc,
       keepsReads: true,
     );
     _world.startCompactor();
@@ -85,24 +123,29 @@ final class PullWorld {
   );
 
   /// A [kind] chat of [session] at work in the turn [lines] opens, its
-  /// screen reading [screen], and its own words to hc [words] when given.
+  /// screen reading [screen], and its own words to hc [words] when given,
+  /// with as many commands left running as [leftRunning].
   Future<PulledAgent> inTurn(
     String session, {
     required List<String> lines,
     AgentKind kind = AgentKind.claude,
     String screen = '',
     String? words,
+    int leftRunning = 0,
   }) async {
     final agent = await _world.idleAgent(session, kind: kind);
     _world.chats.terminals.screens[agent.agentId] = screen;
     await _world.writes(agent.path, lines);
     await _world.status(agent.agentId, 'working', msg: words);
+    await _world.readThrough(agent.chatId, agent.path);
     await _recordReads(
       agent,
-      (record) => record.liveTerminal?.inTurn ?? false,
+      (record) => switch (record.liveTerminal) {
+        final it? => it.tasks.length == leftRunning && it.inTurn,
+        null => false,
+      },
       what: 'its turn in its record',
     );
-    await _world.readThrough(agent.chatId, agent.path);
     return agent;
   }
 
@@ -322,17 +365,21 @@ final class PullWorld {
     what: 'what goes in',
   );
 
-  /// What [agent]'s next terminal is told as it rests there, at least
-  /// [count] of it, Ruddr's line as its words.
-  Future<List<String>> toldBack(PulledAgent agent, {required int count}) async {
-    final back = await backUp(agent);
+  /// What [agent]'s next terminal, its [runs]th, is told as it rests there,
+  /// at least [count] of it, Ruddr's line as its words.
+  Future<List<String>> toldBack(
+    PulledAgent agent, {
+    required int count,
+    int runs = 2,
+  }) async {
+    final back = await backUp(agent, runs: runs);
     return told(back, count: count);
   }
 
-  /// [agent] on its next terminal, up and at rest there.
-  Future<PulledAgent> backUp(PulledAgent agent) async {
+  /// [agent] on its next terminal, its [runs]th, up and at rest there.
+  Future<PulledAgent> backUp(PulledAgent agent, {int runs = 2}) async {
     await until(
-      () => _world.runsFor(agent.chatId).length == 2,
+      () => _world.runsFor(agent.chatId).length == runs,
       what: 'its resume',
     );
     final back = _world.latestTerminalOf(agent.chatId);
@@ -364,6 +411,26 @@ final class PullWorld {
     );
     return [for (final row in rows) row.cause];
   }
+
+  /// What was typed into [agent]'s latest terminal so far, Ruddr's line as
+  /// its words.
+  List<String> typedBack(PulledAgent agent) => [
+    for (final text in _world.typedInto(_world.latestTerminalOf(agent.chatId)))
+      resumeLineIn(text) ?? text,
+  ];
+
+  /// Waits until [agent] has its next terminal, which tells nothing yet
+  /// (S700).
+  Future<void> untilJoining(PulledAgent agent) => _recordReads(
+    agent,
+    (record) => record.stand is m.Moving && record.liveTerminal != null,
+    what: 'its new terminal',
+  );
+
+  /// Waits until [agent] runs in its latest terminal, its way back over
+  /// (S700).
+  Future<void> untilBack(PulledAgent agent) =>
+      until(() => standOf(agent) is m.Running, what: 'its agent back');
 
   /// A move of the rules alone, through [agent]'s record's own queue:
   /// whatever it was told before is taken by then.

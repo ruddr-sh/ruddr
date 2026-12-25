@@ -176,6 +176,7 @@ import 'chats/model/chat_turn.dart' as _i8xqkqti;
 import 'chats/model/chat_view.dart' as _iaxv24bf;
 import 'chats/model/goal_action.dart' as _itjlei9x;
 import 'chats/model/held_chat.dart' as _indnx6qs;
+import 'chats/pause_all_choice.dart' as _i4jwxyjx;
 import 'chats/pause_all_told.dart' as _i3ex02kt;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
@@ -620,6 +621,7 @@ export 'chats/model/chat_turn.dart';
 export 'chats/model/chat_view.dart';
 export 'chats/model/goal_action.dart';
 export 'chats/model/held_chat.dart';
+export 'chats/pause_all_choice.dart';
 export 'chats/pause_all_told.dart';
 export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
@@ -1076,6 +1078,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iaxv24bf.ChatView>,
           _is.getType<_itjlei9x.GoalAction>,
           _is.getType<_indnx6qs.HeldChat>,
+          _is.getType<_i4jwxyjx.PauseAllChoice>,
           _is.getType<_i3ex02kt.PauseAllTold>,
           _is.getType<_i1pnxl6t.PickPhase>,
           _is.getType<_iqgrgmcy.StagedMessage>,
@@ -1519,6 +1522,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iaxv24bf.ChatView?>,
           _is.getType<_itjlei9x.GoalAction?>,
           _is.getType<_indnx6qs.HeldChat?>,
+          _is.getType<_i4jwxyjx.PauseAllChoice?>,
           _is.getType<_i3ex02kt.PauseAllTold?>,
           _is.getType<_i1pnxl6t.PickPhase?>,
           _is.getType<_iqgrgmcy.StagedMessage?>,
@@ -2196,6 +2200,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatView',
           'GoalAction',
           'HeldChat',
+          'PauseAllChoice',
           'PauseAllTold',
           'PickPhase',
           'StagedMessage',
@@ -6438,6 +6443,30 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'pause_all_choice',
+      dartName: 'PauseAllChoice',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resumesAfterRestart',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'project',
       dartName: 'Project',
       schema: 'public',
@@ -10330,6 +10359,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _indnx6qs.HeldChat) {
       return _indnx6qs.HeldChat.fromJson(data) as T;
     }
+    if (t == _i4jwxyjx.PauseAllChoice) {
+      return _i4jwxyjx.PauseAllChoice.fromJson(data) as T;
+    }
     if (t == _i3ex02kt.PauseAllTold) {
       return _i3ex02kt.PauseAllTold.fromJson(data) as T;
     }
@@ -11699,6 +11731,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_indnx6qs.HeldChat?>()) {
       return (data != null ? _indnx6qs.HeldChat.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i4jwxyjx.PauseAllChoice?>()) {
+      return (data != null ? _i4jwxyjx.PauseAllChoice.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_i3ex02kt.PauseAllTold?>()) {
       return (data != null ? _i3ex02kt.PauseAllTold.fromJson(data) : null) as T;
@@ -14500,6 +14536,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iaxv24bf.ChatView => 'ChatView',
       _itjlei9x.GoalAction => 'GoalAction',
       _indnx6qs.HeldChat => 'HeldChat',
+      _i4jwxyjx.PauseAllChoice => 'PauseAllChoice',
       _i3ex02kt.PauseAllTold => 'PauseAllTold',
       _i1pnxl6t.PickPhase => 'PickPhase',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
@@ -15078,6 +15115,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'GoalAction';
       case _indnx6qs.HeldChat():
         return 'HeldChat';
+      case _i4jwxyjx.PauseAllChoice():
+        return 'PauseAllChoice';
       case _i3ex02kt.PauseAllTold():
         return 'PauseAllTold';
       case _i1pnxl6t.PickPhase():
@@ -16102,6 +16141,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'HeldChat') {
       return deserialize<_indnx6qs.HeldChat>(data['data']);
+    }
+    if (dataClassName == 'PauseAllChoice') {
+      return deserialize<_i4jwxyjx.PauseAllChoice>(data['data']);
     }
     if (dataClassName == 'PauseAllTold') {
       return deserialize<_i3ex02kt.PauseAllTold>(data['data']);
@@ -17147,6 +17189,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i3s4ensb.ChatRowRead.t;
       case _iyntk669.Compaction:
         return _iyntk669.Compaction.t;
+      case _i4jwxyjx.PauseAllChoice:
+        return _i4jwxyjx.PauseAllChoice.t;
       case _ismbzuvx.Decision:
         return _ismbzuvx.Decision.t;
       case _i1cnl8b1.CollaboratorLogin:

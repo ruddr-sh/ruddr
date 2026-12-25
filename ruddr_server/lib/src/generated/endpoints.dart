@@ -803,6 +803,25 @@ class Endpoints extends _is.EndpointDispatch {
                     compactFirst: params['compactFirst'],
                   ),
         ),
+        'setResumesAfterRestart': _is.MethodConnector(
+          name: 'setResumesAfterRestart',
+          params: {
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .setResumesAfterRestart(
+                    session,
+                    params['on'],
+                  ),
+        ),
         'resumeAll': _is.MethodConnector(
           name: 'resumeAll',
           params: {},

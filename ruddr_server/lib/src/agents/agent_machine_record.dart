@@ -974,6 +974,14 @@ final class AgentRecord {
       !archived &&
       (donePause?.letGo ?? false);
 
+  /// Whether Resume all, or a restart, let go of it and its new terminal has
+  /// yet to report (S700): one that went with hc while no server ran
+  /// launches again as the server starts ([_Recovery._lost]).
+  bool get joinsLetGo =>
+      openMove?.step == MoveStep.joining &&
+      !archived &&
+      (donePause?.letGo ?? false);
+
   /// Whether its session, coming in, is paused where it waits to (S696):
   /// whatever becomes of that wait, it's taken up again as it's resumed.
   bool get comingPaused =>

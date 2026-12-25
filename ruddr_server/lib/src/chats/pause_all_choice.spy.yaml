@@ -1,0 +1,9 @@
+### Whether the agents a Pause all holds resume by themselves once this PC
+### has restarted, as you last left the sheet's switch (S700; shell.md, A
+### handbrake, not a button; handbrake/p3 A): its one row, written as you
+### turn it; none while you haven't, on.
+class: PauseAllChoice
+serverOnly: true
+table: pause_all_choice
+fields:
+  resumesAfterRestart: bool
