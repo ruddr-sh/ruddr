@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
+import 'package:ruddr_client/word_edits.dart' show diffOf;
 
 import '../backend/backend.dart';
 import '../model/code_grammar.dart';
@@ -55,35 +57,25 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   ref.onDispose(read.close);
   var reading = Future<void>.value();
   Review? latest;
-  // While a card of it is open, a reading of a new version, a commit in
-  // any of its folders, waits, and goes in once none is (review/p5 D;
+  // While its card open is on screen, a reading of a new version, a commit
+  // in any of its folders, waits, and goes in once it isn't (review/p5 D;
   // [reviewHoldProvider]); one of the version shown, as its places or its
-  // lines read, goes in. Read again after it stopped while hidden, it
-  // shows what it showed while one is open, what it reads waiting.
+  // lines read, goes in.
   final hold = ref.read(reviewHoldProvider(page).notifier);
   // The version shown last, whose files each next one keeps where they're
   // the same, so that what the window holds of a file, as its colours,
   // stands for it (A211); and the review it was made from, as sent.
   Review? shown;
   Review? shownFrom;
-  var fresh = true;
-  void showing(Review version, Review sent) {
-    fresh = false;
+  void letIn(Review version, Review sent) {
+    if (read.isClosed) return;
     shown = version;
     shownFrom = sent;
     read.add(version);
   }
 
   void show(Review version, Review sent) {
-    if (read.isClosed) return;
-    final shows = hold._shows(version, sent, fresh: fresh);
-    if (shows == null) return;
-    showing(shows.review, shows.sent);
-  }
-
-  void letIn(Review version, Review sent) {
-    if (read.isClosed) return;
-    showing(version, sent);
+    if (!read.isClosed && hold._shows(version, sent)) letIn(version, sent);
   }
 
   hold._letIn = letIn;
@@ -164,16 +156,60 @@ final class ReviewThreadCard extends ReviewCard {
 }
 
 /// The box of a new note while it's written: on [lines], begun at the head
-/// [at] of their file, or, with none, on the review itself (S206). Each box
-/// is its own, as its Send knows it by.
+/// [at] of their file, which read [text] there, or, with none, on the
+/// review itself (S206). Each box is its own, as its Send knows it by, and
+/// its note goes on its lines at [at], wherever a commit since moved them.
 final class ReviewNoteBox extends ReviewCard {
-  ReviewNoteBox({this.lines, this.at});
+  ReviewNoteBox({this.lines, this.at, this.text});
 
   final CodeLines? lines;
   final String? at;
 
+  /// The text of its lines' file where it was begun, each of its lines, as
+  /// the review held it; null while it didn't.
+  final List<String>? text;
+
   /// Whether it's on the review itself, on no lines.
   bool get onItself => lines == null;
+
+  /// Its lines where the code draws them once their file reads [now]
+  /// (A513), as a commit came in with the box open: moved by what changed
+  /// above them, or, where it rewrote them, the last of what stands in
+  /// their place, or the line over it. The server places a note once it's
+  /// sent, from its lines at [at]; as written while either text isn't here.
+  CodeLines? linesIn(List<String>? now) {
+    final lines = this.lines;
+    final text = this.text;
+    if (lines == null || text == null || now == null) return lines;
+    if (identical(text, now)) return lines;
+    final diff = diffOf(text, now);
+    if (diff == null) return lines;
+    final deleted = diff.deleted.toSet();
+    final inserted = diff.inserted.toSet();
+    // The number now of the last line passed that still stands, and of the
+    // first of its own.
+    var last = 0;
+    int? first;
+    for (var at = 0; at < math.min(lines.last, text.length); at++) {
+      if (deleted.contains(at)) continue;
+      do {
+        last++;
+      } while (inserted.contains(last - 1));
+      if (at + 1 >= lines.first) first ??= last;
+    }
+    if (first == null) {
+      while (inserted.contains(last)) {
+        last++;
+      }
+      last = math.max(1, last);
+    }
+    return (
+      file: lines.file,
+      first: first ?? last,
+      last: last,
+      side: lines.side,
+    );
+  }
 }
 
 /// How review [page] stands closed (S291; review/p7 A), as its page's
@@ -222,9 +258,9 @@ final reviewScopedProvider = Provider.autoDispose
 /// thread you're in holds still*): a thread's, from your pick of it, or a
 /// new note's box, from your start of it, until your hand closes it or its
 /// note leaves the review. Every pane of the review draws it, given the
-/// window, docked or on the phone, and its head holds while it's open
-/// ([reviewHoldProvider]); kept while the window runs, as where you stand
-/// is, whatever shows the review or doesn't.
+/// window, docked or on the phone, and its head holds while it's on screen
+/// in one ([reviewHoldProvider]); kept while the window runs, as where you
+/// stand is, whatever shows the review or doesn't.
 final reviewCardProvider =
     NotifierProvider.family<ReviewCardOpen, ReviewCard?, PageId>(
       ReviewCardOpen.new,
@@ -250,34 +286,35 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
 }
 
 /// What of review [PageId]'s readings waits (A213; review/p5 D, "The
-/// thread you're in holds still until you leave it"): while one of its
-/// cards is open ([reviewCardProvider]), a reading of a new version, a
+/// thread you're in holds still until you leave it"): while its card open
+/// ([reviewCardProvider]) is on screen, a reading of a new version, a
 /// commit in any of its folders ([Review.version]), waits, nothing on
-/// screen moving; the latest goes in once none is ([reviewProvider]). It
-/// holds the version of the one that waits, none while none does, for the
-/// review's head to say a commit waits; kept while the window runs, as
-/// where you stand is.
+/// screen moving; the latest goes in once it isn't, or as you ask
+/// ([ReviewHold.letIn]). It holds the version of the one that waits, none
+/// while none does, for the review's head to say a commit waits.
 final reviewHoldProvider = NotifierProvider.family<ReviewHold, String?, PageId>(
   ReviewHold.new,
 );
 
-/// Holds what comes of review [page] while one of its cards is open, and
-/// lets it go in once none is ([reviewHoldProvider]): the hold is read as
-/// each reading comes and as what waits would go in, never kept apart from
-/// the card.
+/// Holds what comes of review [page] while its card open is on screen, and
+/// lets it go in once it isn't ([reviewHoldProvider]): the hold is asked of
+/// the card and of the panes that draw it as each reading comes and as what
+/// waits would go in, never kept apart from them.
 class ReviewHold extends Notifier<String?> {
   ReviewHold(this.page);
 
   final PageId page;
 
-  /// The reading the review shows, the version it stands at, with what
-  /// the server sent of it: the stream's own while it runs, and, once it
-  /// stopped, kept only while a card is open, for the review read again to
-  /// show it ([_stopped]).
-  ({Review review, Review sent})? _shown;
+  /// The panes that draw the review now, each asked whether it has the
+  /// review's card open on screen ([shownIn]).
+  final _panes = <bool Function()>{};
 
-  /// The latest reading of another version that came while a card was
-  /// open, the one to go in, while the review's stream runs, with what the
+  /// The version the review shows, while its stream runs; null before its
+  /// first reading, which goes in whatever holds.
+  String? _shown;
+
+  /// The latest reading of another version that came while the review held,
+  /// the one to go in, while the review's stream runs, with what the
   /// server sent of it.
   ({Review review, Review sent})? _waiting;
 
@@ -292,15 +329,31 @@ class ReviewHold extends Notifier<String?> {
 
   @override
   String? build() {
-    ref.listen(reviewCardProvider(page), (_, open) {
-      if (open == null) _letInSoon();
-    });
+    ref.listen(reviewCardProvider(page), (_, _) => looksAgain());
     return null;
   }
 
-  /// Whether a card of the review is open, so that a new head waits; never
-  /// while it's closed, as it shows no code to hold still.
-  bool get _holds => !_closed && ref.read(reviewCardProvider(page)) != null;
+  /// Whether the card open is on screen, so that a new head waits (A513;
+  /// the owner's "if the comment was on screen", review.md, *The thread
+  /// you're in holds still*): open under the docked panel's list, behind
+  /// Conversation, or in a panel or a chat that isn't shown, it holds
+  /// nothing, as no code can move beneath you; never while the review is
+  /// closed, as it shows no code to hold still.
+  bool get _holds =>
+      !_closed &&
+      ref.read(reviewCardProvider(page)) != null &&
+      _panes.any((showsCard) => showsCard());
+
+  /// Asks a pane that draws the review, by [showsCard], whether it has the
+  /// review's card open on screen, from now until the pane goes and calls
+  /// what this returns.
+  VoidCallback shownIn(bool Function() showsCard) {
+    _panes.add(showsCard);
+    return () {
+      _panes.remove(showsCard);
+      looksAgain();
+    };
+  }
 
   /// The review closed, or came back (S334): no version of its code stands
   /// shown from then on, so the first reading that comes goes in, whatever
@@ -312,57 +365,49 @@ class ReviewHold extends Notifier<String?> {
     _shown = null;
   }
 
-  /// What the review shows of [review], read now: [review] itself while no
-  /// card is open, or one of the version shown, whatever waited cleared;
-  /// else none, [review] waiting in place of what waited before it, or,
-  /// the review [fresh], read again after it stopped while hidden, the one
-  /// it showed last.
-  ({Review review, Review sent})? _shows(
-    Review review,
-    Review sent, {
-    required bool fresh,
-  }) {
+  /// Whether the review shows [review], read now from [sent]: while nothing
+  /// holds, or as one of the version shown, whatever waited cleared; else
+  /// it waits, in place of what waited before it.
+  bool _shows(Review review, Review sent) {
     final shown = _shown;
-    final reading = (review: review, sent: sent);
-    if (shown == null || !_holds || review.version == shown.review.version) {
-      _shown = reading;
-      _waits(null);
-      return reading;
-    }
-    _waits(reading);
-    return fresh ? shown : null;
+    final waits = shown != null && review.version != shown && _holds;
+    if (!waits) _shown = review.version;
+    _waits(waits ? (review: review, sent: sent) : null);
+    return !waits;
   }
 
-  /// What waits goes in once the frame that closed the card is drawn,
-  /// unless a card opened again meanwhile; with the review's stream
-  /// stopped, nothing's kept, the review read again showing what it reads.
-  void _letInSoon() {
+  /// What waits goes in once the frame now is drawn, unless the card open
+  /// is on screen in it: as a card closes or a pane that drew it goes, and
+  /// as a pane shows something else.
+  void looksAgain() {
+    if (_waiting == null) return;
     SchedulerBinding.instance
       ..addPostFrameCallback((_) {
-        if (!ref.mounted || _holds) return;
-        final letIn = _letIn;
-        if (letIn == null) {
-          _shown = null;
-          return _waits(null);
-        }
-        final waiting = _waiting;
-        if (waiting == null) return;
-        _shown = waiting;
-        _waits(null);
-        letIn(waiting.review, waiting.sent);
+        if (ref.mounted && !_holds) letIn();
       })
       ..ensureVisualUpdate();
   }
 
-  /// The review's stream stopped, as nothing shows it: what waited is read
-  /// again as it starts, its head still saying a commit waits meanwhile;
-  /// what it showed is kept only while a card is open, as the stream's
-  /// end can't read it.
+  /// What waits goes in now, whatever card is open: as you ask, by a click
+  /// on *A commit waits* (A513), or as nothing holds it ([looksAgain]).
+  void letIn() {
+    final waiting = _waiting;
+    final letIn = _letIn;
+    if (waiting == null || letIn == null) return;
+    _shown = waiting.review.version;
+    _waits(null);
+    letIn(waiting.review, waiting.sent);
+  }
+
+  /// The review's stream stopped, as nothing shows it, or it's read anew:
+  /// what it showed and what waited go with it, and the first reading as it
+  /// starts goes in.
   void _stopped() {
     _letIn = null;
+    _shown = null;
     _waiting = null;
     scheduleMicrotask(() {
-      if (ref.mounted && _letIn == null && !_holds) _shown = null;
+      if (ref.mounted && _waiting == null) _waits(null);
     });
   }
 

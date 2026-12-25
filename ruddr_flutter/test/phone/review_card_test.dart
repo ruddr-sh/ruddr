@@ -61,7 +61,48 @@ void main() {
           );
           await settle(tester);
 
-          expect(find.textContaining('a commit waits'), findsNothing);
+          expect(commitWaits, findsNothing);
+        },
+      );
+
+      testWidgets(
+        "when And here? is typed in its box, an agent's third commit pushes its lines down to 44, and A commit waits is tapped, "
+        'then the sheet still shows its thread, on picker.dart 44, with your words in its box, no commit waiting (A513).',
+        (tester) async {
+          await openRowOnPhone(tester, backend, 'Line 41  picker.dart');
+          await tester.enterText(
+            inReviewSheet(find.byType(EditableText)),
+            'And here?',
+          );
+          backend.tellReview(
+            ReviewPage.atThird(
+              places: {
+                'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head),
+              },
+            ),
+          );
+          await settle(tester);
+
+          await tester.tap(commitWaits);
+          await settle(tester);
+
+          expect(
+            (
+              on44: find
+                  .descendant(
+                    of: sheetThread,
+                    matching: find.textContaining(
+                      'On “picker.dart 44”',
+                      findRichText: true,
+                    ),
+                  )
+                  .evaluate()
+                  .length,
+              words: inReviewSheet(find.text('And here?')).evaluate().length,
+              waits: commitWaits.evaluate().length,
+            ),
+            (on44: 1, words: 1, waits: 0),
+          );
         },
       );
 
@@ -84,7 +125,7 @@ void main() {
 
           expect(
             (
-              waits: find.textContaining('a commit waits').evaluate().length,
+              waits: commitWaits.evaluate().length,
               bar: built.whereType<PagePhoneBar>().isNotEmpty,
               review: built.whereType<ReviewPane>().length,
               code: built.whereType<ReviewPhoneCode>().length,
@@ -112,7 +153,7 @@ void main() {
         backend.tellReview(ReviewPage.atThird());
         await settle(tester);
 
-        expect(find.textContaining('a commit waits'), findsOneWidget);
+        expect(commitWaits, findsOneWidget);
       },
     );
 
@@ -132,7 +173,7 @@ void main() {
         expect(
           (
             box: boxInSheet.evaluate().length,
-            waits: find.textContaining('a commit waits').evaluate().length,
+            waits: commitWaits.evaluate().length,
           ),
           (box: 0, waits: 0),
         );
@@ -156,7 +197,7 @@ void main() {
         expect(
           (
             box: boxInSheet.evaluate().length,
-            waits: find.textContaining('a commit waits').evaluate().length,
+            waits: commitWaits.evaluate().length,
           ),
           (box: 0, waits: 0),
         );
@@ -185,7 +226,7 @@ void main() {
         expect(
           (
             thread: sheetThread.evaluate().length,
-            waits: find.textContaining('a commit waits').evaluate().length,
+            waits: commitWaits.evaluate().length,
           ),
           (thread: 1, waits: 1),
         );

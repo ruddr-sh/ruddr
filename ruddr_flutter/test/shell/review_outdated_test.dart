@@ -254,7 +254,7 @@ void main() {
         backend.tellReview(pushedTo44());
         await settle(tester);
 
-        expect(find.textContaining('a commit waits'), findsOneWidget);
+        expect(commitWaits, findsOneWidget);
       });
 
       testWidgets(
@@ -344,7 +344,7 @@ void main() {
           await pressKey(tester, LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
-          expect(find.textContaining('a commit waits'), findsNothing);
+          expect(commitWaits, findsNothing);
         },
       );
     },
@@ -390,7 +390,7 @@ void main() {
       );
       await settle(tester);
 
-      expect(find.textContaining('a commit waits'), findsOneWidget);
+      expect(commitWaits, findsOneWidget);
     },
   );
 
@@ -431,7 +431,7 @@ void main() {
         );
         await settle(tester);
 
-        expect(find.text('A commit waits'), findsOneWidget);
+        expect(commitWaits, findsOneWidget);
       });
 
       testWidgets(
@@ -558,7 +558,7 @@ void main() {
               settings: inReview(
                 find.text('settings_picker.dart'),
               ).evaluate().length,
-              waits: find.textContaining('a commit waits').evaluate().length,
+              waits: commitWaits.evaluate().length,
             ),
             (inPile: true, settings: 0, waits: 1),
           );
