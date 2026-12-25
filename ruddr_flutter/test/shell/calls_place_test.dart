@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart';
@@ -312,7 +312,7 @@ void main() {
 
     containerOf(
       tester,
-    ).read(phoneDecisionProvider.notifier).open(DecisionsPage.search.id);
+    ).read(sidePanelProvider.notifier).open(DecisionsPage.search.id);
     await deliver(tester);
 
     expect(

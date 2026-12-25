@@ -898,7 +898,9 @@ class LivePagesNotifier extends Notifier<LivePages> {
       if (id != null) {
         _seen[id] = ++_seenCount;
         _away.remove(id)?.cancel();
-        _lives[id]?.resume();
+        _lives[id]
+          ?..resume()
+          ..stays();
       }
       next = next.copyWith(onScreen: () => id);
     }

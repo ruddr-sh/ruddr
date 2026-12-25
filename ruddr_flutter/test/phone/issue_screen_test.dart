@@ -456,7 +456,7 @@ void main() {
       });
 
       testWidgets("when you tap Release notes' face at its foot, "
-          'then Release notes opens.', (tester) async {
+          'then Release notes opens, over the issue.', (tester) async {
         await openLocalDatabaseOnPhone(tester, backend);
 
         await tester.tap(find.bySemanticsLabel('Open Release notes'));
@@ -469,7 +469,7 @@ void main() {
           },
           {
             'open': HarborAsk.releaseNotes.id,
-            'stack': ['Home', 'ChatScreen'],
+            'stack': ['Home', 'ProjectScreen', 'IssueScreen', 'ChatScreen'],
           },
         );
       });

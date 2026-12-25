@@ -12,9 +12,7 @@ import '../shell/decision_seen.dart';
 import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
-import '../shell/open_item.dart';
-import '../shell/phone_decision.dart';
-import '../shell/trail.dart' show ownScreen;
+import '../shell/phone_line.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -60,7 +58,7 @@ class DecisionScreen extends HookConsumerWidget {
     final seenAtOpen = useRef<int?>(null);
     seenAtOpen.value ??= decision?.seenVersion;
     // Once Back takes it off, it sees nothing as it slides out.
-    final showing = ref.watch(phoneDecisionProvider) == id;
+    final showing = PanelHere.showsIn(context);
     useDecisionSeen(ref, id, showing: showing);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
@@ -146,7 +144,7 @@ class _More extends ConsumerWidget {
           label: 'History',
           onTap: () {
             close();
-            ref.read(phoneHistoryProvider.notifier).open(decision.id);
+            ref.read(sidePanelProvider.notifier).history();
           },
         ),
         MenuItem(
@@ -163,25 +161,14 @@ class _More extends ConsumerWidget {
 }
 
 /// Passes on from [answered]'s screen in [navigator], the one it shows in,
-/// once the server took your answer [answer] to it (design page 2's round
-/// 2, the phone's You answer): to the next one on you where you opened it,
-/// Not blocking ones included, as the desktop's panel passes ([placeOf],
-/// [nextOnYou]; navigation.md, *Your answer passes on where you opened
-/// it*), which slides in over it with a line for what you answered; with
-/// none left there, a lone one too, back to the screen it came from, with
-/// the slide ← gives, as the desktop's panel goes back (the owner,
-/// 2026-11-20; L180). A question of the page full screen beneath passes on
-/// over its page, as the desktop's panel does (rpage): back to the page,
-/// with the slide ← gives, which goes to its next question on you, or with
-/// none left, to the sheet's list. It goes as the server takes the answer,
-/// never waiting on its agent's reply, from an option's page too, but not
-/// once the screen no longer shows that decision, as after ←. What stands
-/// over [screen], the screen's route, as its More's menu, closes first, so
-/// the screen is the one ← would close, and its slide shows: taken off the
-/// shell's pages with a menu still over it, it would leave at once.
-/// Whether it passed on: with none to pass to, it stays until the server
-/// takes it, unless it [leaves], so that a refusal is said where you are
-/// (A425).
+/// as you give it [answer], or once the server took it where it [leaves],
+/// as the desktop's panel passes ([SidePanelNotifier.passOn]): the next one
+/// slides in over it, with a line for what you answered; with none left, a
+/// lone one too, it goes back to the screen it came from, with the slide ←
+/// gives (the owner, 2026-11-20; L180). It goes from an option's page too,
+/// but not once the screen no longer shows that decision, as after ←. What
+/// stands over [screen], the screen's route, as its More's menu, closes
+/// first, so that its slide shows. Whether it passed on (A425).
 bool _passOn(
   ProviderContainer container,
   NavigatorState navigator,
@@ -190,40 +177,15 @@ bool _passOn(
   String answer, {
   bool leaves = true,
 }) {
-  if (!navigator.mounted ||
-      container.read(phoneDecisionProvider) != answered.id) {
-    return false;
+  final passes =
+      navigator.mounted &&
+      container
+          .read(sidePanelProvider.notifier)
+          .passOn(answered, answer, leaves: leaves);
+  if (passes && screen != null && screen.isActive && !screen.isCurrent) {
+    navigator.popUntil((route) => route == screen);
   }
-  void closesOver() {
-    if (screen != null && screen.isActive && !screen.isCurrent) {
-      navigator.popUntil((route) => route == screen);
-    }
-  }
-
-  final panel = container.read(sidePanelProvider.notifier);
-  if (panel.onPageShown(answered.id)) {
-    if (!leaves && !panel.leftOnPage(answered)) return false;
-    closesOver();
-    // From an option's page too, which Back would take to the question's.
-    navigator.pop();
-    panel.passOnPage(answered, answer);
-    return true;
-  }
-  return passesOn(
-    container.read,
-    answered,
-    answer,
-    holder: ownScreen,
-    leaves: leaves,
-    back: () {
-      closesOver();
-      navigator.pop();
-    },
-    shows: (next, how) {
-      closesOver();
-      openOnPhoneWith(container.read, next, how: how);
-    },
-  );
+  return passes;
 }
 
 /// The app bar's words (`.ab-t`), the decision's head as the phone lays it

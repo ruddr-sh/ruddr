@@ -317,25 +317,17 @@ class LiveAddress extends Notifier<int?> {
 /// chat, and the words or the address typed in its field so far.
 @immutable
 class NewPageAsked {
-  const NewPageAsked(this.chat, [this.typed = '', this.overPages = false]);
+  const NewPageAsked(this.chat, [this.typed = '']);
 
   final ChatId? chat;
   final String typed;
 
-  /// Whether it was asked for over [chat]'s list of pages, as + in their
-  /// head asks: the phone's screen of it stands over that list, and over
-  /// the chat otherwise (A114).
-  final bool overPages;
-
   @override
   bool operator ==(Object other) =>
-      other is NewPageAsked &&
-      other.chat == chat &&
-      other.typed == typed &&
-      other.overPages == overPages;
+      other is NewPageAsked && other.chat == chat && other.typed == typed;
 
   @override
-  int get hashCode => Object.hash(chat, typed, overPages);
+  int get hashCode => Object.hash(chat, typed);
 }
 
 /// The new page asked for, whose field takes the head's title's place, and
@@ -389,7 +381,7 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     final there = head == chat;
     // Its field is there already, with what you typed in it.
     if (there && shown.shows == PanelKind.pages && state?.chat == chat) return;
-    _open(NewPageAsked(chat, '', shown.pagesShown == chat));
+    _open(NewPageAsked(chat));
     if (there) {
       if (shown.shows != PanelKind.pages) {
         ref.read(sidePanelProvider.notifier).choose(PanelKind.pages);
@@ -413,7 +405,7 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   void type(String typed) {
     final asked = state;
     if (asked != null) {
-      state = NewPageAsked(asked.chat, typed, asked.overPages);
+      state = NewPageAsked(asked.chat, typed);
     }
   }
 
@@ -422,6 +414,13 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   void close() {
     state = null;
     _giveBack();
+  }
+
+  /// Leaves it as the phone's Back takes its screen off, what it stood over
+  /// Back's to show ([PhoneLine.back]).
+  void leave() {
+    state = null;
+    _back = null;
   }
 
   /// Gives back the panel a new page asked for alone took the place of.

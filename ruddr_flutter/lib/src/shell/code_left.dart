@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'on_show.dart';
+
 /// Where you left a file's code, [spot], as the view that showed it told it
 /// as it went, or as the window that handed it over had it (shell.md,
 /// *Opens where you left it*); and where it stands [now], which the view
@@ -46,11 +48,17 @@ class CodeStands extends StatefulWidget {
     super.key,
     required this.onComes,
     this.onLeaves,
+    this.rests = false,
     required this.child,
   });
 
   final VoidCallback onComes;
   final VoidCallback? onLeaves;
+
+  /// Whether it goes as another screen stands over it, and comes as it's on
+  /// show again ([OnShow]): the phone's, which is laid out no more there, so
+  /// that what changed in it meanwhile moves no line under you (A521).
+  final bool rests;
   final Widget child;
 
   @override
@@ -58,6 +66,9 @@ class CodeStands extends StatefulWidget {
 }
 
 class _CodeStandsState extends State<CodeStands> {
+  /// Whether it's on screen, as it last said.
+  var _here = true;
+
   @override
   void initState() {
     super.initState();
@@ -65,8 +76,18 @@ class _CodeStandsState extends State<CodeStands> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.rests) return;
+    final shown = OnShow.of(context);
+    if (shown == _here) return;
+    _here = shown;
+    shown ? widget.onComes() : widget.onLeaves?.call();
+  }
+
+  @override
   void deactivate() {
-    widget.onLeaves?.call();
+    if (_here) widget.onLeaves?.call();
     super.deactivate();
   }
 

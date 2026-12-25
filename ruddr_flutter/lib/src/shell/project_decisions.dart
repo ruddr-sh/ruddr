@@ -18,6 +18,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
+import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
@@ -260,9 +261,7 @@ class ProjectDecisions extends HookConsumerWidget {
         },
       ),
     );
-    final selected = ref.watch(
-      sidePanelProvider.select((panel) => panel.decision),
-    );
+    final selected = ref.panelHere((panel) => panel.decision);
     // Each row's time changes at midnight at the most.
     final now = useTime(
       ref.watch(clockProvider),
@@ -429,9 +428,7 @@ class ChatDecisions extends HookConsumerWidget {
         },
       ),
     );
-    final selected = ref.watch(
-      sidePanelProvider.select((panel) => panel.decision),
-    );
+    final selected = ref.panelHere((panel) => panel.decision);
     // Each row's time changes at midnight at the most.
     final now = useTime(
       ref.watch(clockProvider),

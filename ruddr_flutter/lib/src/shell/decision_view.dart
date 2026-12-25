@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart' show Theme, TooltipVisibility;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
@@ -39,7 +41,7 @@ import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
-import 'phone_decision.dart' show phoneHistoryProvider, phoneTicksProvider;
+import 'phone_decision.dart' show phoneTicksProvider;
 import 'side_panel.dart';
 import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
@@ -1090,7 +1092,6 @@ class DecisionHead {
   }) {
     final id = decision.id;
     final shows = DecisionShows.of(context, ref);
-    final phone = shows == DecisionShows.ownScreen;
     final commits = view?.commits ?? const <DecisionCommit>[];
     return DecisionHead._(
       code: decision.codeLabel,
@@ -1103,7 +1104,6 @@ class DecisionHead {
       onAsked: onPage
           ? null
           : () => switch (ref.read(pageQuestionProvider(id))) {
-              true when phone => openOnPhone(ref, id),
               true => ref.read(sidePanelProvider.notifier).open(id),
               false => landOnCard(
                 context,
@@ -1113,11 +1113,7 @@ class DecisionHead {
                 shows: shows,
               ),
             },
-      onVersion: onPage
-          ? null
-          : phone
-          ? () => ref.read(phoneHistoryProvider.notifier).open(id)
-          : ref.read(sidePanelProvider.notifier).history,
+      onVersion: onPage ? null : ref.read(sidePanelProvider.notifier).history,
       onBuiltIn: () =>
           ref.read(footAsksProvider.notifier).ask(decisionCommits(id)),
     );
@@ -2068,7 +2064,7 @@ class _PassedBand extends ConsumerWidget {
         return;
       }
       final here = ref.read(trailProvider.notifier).of((
-        holder: phone ? ownScreen : ref.read(panelOwnerProvider),
+        holder: ref.read(panelOwnerProvider),
         id: passed.to,
       ));
       openDecisionHere(context, ref, answered.id, from: here.from);

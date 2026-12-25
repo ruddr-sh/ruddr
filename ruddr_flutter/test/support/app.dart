@@ -21,8 +21,6 @@ import 'package:ruddr_flutter/src/shell/files_state.dart'
     show startFilesPlacesProvider, startFilesSpotsProvider;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart'
-    show startPhoneDecisionProvider, startPhoneHistoryProvider;
 import 'package:ruddr_flutter/src/shell/project_work.dart'
     show startCodeShowsProvider;
 import 'package:ruddr_flutter/src/shell/rail.dart';
@@ -305,7 +303,10 @@ Future<void> showProject(
 }) async {
   final rail = ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
-  ).read(railProvider.notifier)..openProject(project, overview: page != null);
+  ).read(railProvider.notifier);
+  // Opened on its Overview only for that, which would be a screen of its own
+  // under the page on the phone.
+  rail.openProject(project, overview: page == ProjectPage.overview);
   if (page != null && page != ProjectPage.overview) rail.openPage(page);
   await tester.pump();
   await tester.pump(motionLimit);
@@ -536,8 +537,6 @@ List<Override> startedWith(List<String> args) {
     startChatArchivedProvider.overrideWithValue(start.archived),
     startNewChatProvider.overrideWithValue(start.newChat),
     startRailProvider.overrideWithValue(start.rail),
-    startPhoneDecisionProvider.overrideWithValue(start.decision),
-    startPhoneHistoryProvider.overrideWithValue(start.history),
     startCodeShowsProvider.overrideWithValue(start.code),
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),

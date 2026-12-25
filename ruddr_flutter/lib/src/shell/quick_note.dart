@@ -250,9 +250,9 @@ class QuickNotes extends Notifier<QuickNote> {
   /// and the notification goes.
   void openKept(KeptNote kept) {
     if (state.kept != kept) return;
-    ref.read(railProvider.notifier)
-      ..openProject(kept.project.id)
-      ..openPage(ProjectPage.notes);
+    ref
+        .read(railProvider.notifier)
+        .openProjectPage(kept.project.id, ProjectPage.notes);
     ref.read(notesProvider(kept.project.id).notifier).open(kept.id);
     _drop(kept);
   }

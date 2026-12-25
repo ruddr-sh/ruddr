@@ -66,12 +66,8 @@ class PlaceHere extends InheritedWidget {
 }
 
 /// A decision that's open, by what holds it: the side panel of what
-/// [holder] is ([panelOwnerProvider]), or its own screen on the phone
-/// ([ownScreen]).
+/// [holder] is ([panelOwnerProvider]).
 typedef OpenDecision = ({Object? holder, DecisionId id});
-
-/// What holds a decision on its own screen, on the phone.
-const ownScreen = #ownScreen;
 
 /// How a decision came to be open: the place it was opened [from], and the
 /// one your answers [began] with there, where they passed on to it; null
@@ -115,13 +111,7 @@ class Trail extends Notifier<Map<OpenDecision, Opened>> {
 
   /// How [open] came to be open: from the chat area it stands over, where
   /// the trail doesn't say, as for one an older version handed on.
-  Opened of(OpenDecision open) =>
-      state[open] ??
-      Opened(
-        AreaPlace(
-          open.holder == ownScreen ? ref.read(panelOwnerProvider) : open.holder,
-        ),
-      );
+  Opened of(OpenDecision open) => state[open] ?? Opened(AreaPlace(open.holder));
 
   /// [open] opens as [how] says, in place of how it was open before, so
   /// one you open yourself is the one your answers begin with, open already

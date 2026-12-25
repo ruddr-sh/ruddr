@@ -14,9 +14,9 @@ import '../shell/find_field.dart';
 import '../shell/on_its_way.dart' show ViewReading, WaitsFor;
 import '../shell/on_show.dart';
 import '../shell/page_pane.dart';
-import '../shell/phone_decision.dart';
+import '../shell/phone_line.dart';
 import '../shell/project_decisions.dart';
-import '../shell/web_page_pane.dart' show NewPageAsked, NewPageButton;
+import '../shell/web_page_pane.dart' show NewPageButton;
 import '../theme/motion.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/glyph.dart' show Glyphs;
@@ -29,25 +29,6 @@ import 'app_bar.dart';
 // Decisions (navigation.md, *The phone*). What they show is the side
 // panel's, as on the desktop: the window narrowing to the phone's width
 // shows the page it held, and widening it docks it again.
-
-/// The chat whose pages the phone lists, from its app bar's Pages, or lists
-/// under the page picked from them, as [panel] holds them: none while it
-/// holds a web page by its address. A page or a live page opened anywhere
-/// else stands over its chat's all the same ([pagesBackOf]; A79, A93).
-ChatId? pagesListedOn(SidePanel panel) =>
-    panel.shows == PanelKind.pages && panel.webPage == null
-    ? panel.pagesOf
-    : null;
-
-/// The chat a new page is asked for in alone, as [panel] holds it, whose
-/// screen the phone shows over the chat's pages or the chat
-/// ([SidePanel.newPageOf]; [NewPageAsked.overPages]; A114).
-ChatId? newPageOn(SidePanel panel) =>
-    panel.shows == PanelKind.pages ? panel.newPageOf : null;
-
-/// The chat whose decisions the phone lists, from its app bar's Decisions,
-/// as [panel] holds them (navigation.md, *The phone*).
-ChatId? decisionsListedOn(SidePanel panel) => panel.decisionsShown;
 
 /// A chat's pages on the phone, over its chat ([ListScreen]): the desktop's
 /// list, the chat's own and then its project's others, in the phone's own
@@ -377,15 +358,11 @@ class PageScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.watch(sidePanelProvider);
+    final panel = ref.panelHere((panel) => panel);
     // A review is Code's, on its own screen ([ReviewScreen], A156). On show
-    // while no decision stands over it: only what reads that builds as one
-    // comes or goes (A280).
-    return Consumer(
-      builder: (context, ref, pane) => OnShow(
-        active: ref.watch(phoneDecisionProvider) == null,
-        child: pane!,
-      ),
+    // while nothing stands over it (A280).
+    return OnShow(
+      active: PanelHere.showsIn(context),
       child: PagePane(
         key: ValueKey(page),
         page: page,
@@ -393,7 +370,7 @@ class PageScreen extends ConsumerWidget {
         shows: panel.pageShows,
         goes: panel.pageGoes,
         spot: panel.spot,
-        owner: ref.watch(panelOwnerProvider),
+        owner: ref.ownerHere(),
       ),
     );
   }

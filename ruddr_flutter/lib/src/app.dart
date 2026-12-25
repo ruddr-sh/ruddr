@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,7 +7,6 @@ import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
-import 'shell/issue_linked.dart' show issueLinkedProvider;
 import 'shell/key_layout_reader.dart' show KeyLayoutWatch;
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
@@ -88,16 +85,6 @@ class _Frame extends HookConsumerWidget {
     // What you sent that waited for the server goes on (A515).
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
     final formFactor = FormFactor.of(context);
-    // An issue over its chat is the phone's alone: a window widened shows
-    // the chat, whose pages and reviews go back to its own (A473).
-    useEffect(() {
-      if (formFactor == FormFactor.desktop) {
-        scheduleMicrotask(() {
-          if (context.mounted) ref.read(issueLinkedProvider.notifier).back();
-        });
-      }
-      return null;
-    }, [formFactor]);
     final frame = switch (formFactor) {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),

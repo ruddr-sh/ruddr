@@ -6,9 +6,10 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import 'bring_in.dart';
+import 'decisions_state.dart' show sidePanelProvider;
 import 'first_minutes.dart' show firstMinutesKnownProvider;
-import 'issue_linked.dart' show issueLinkedProvider;
 import 'new_chat.dart';
+import 'phone_line.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'window_frame.dart';
@@ -93,13 +94,16 @@ class OpenChat extends Notifier<ChatId?> {
   }
 
   /// Opens [chat] in the window, leaving a new chat, a screen, a project's
-  /// view, an issue an agent linked, over its chat on the phone, and Bring
-  /// in. The chat opens before the new chat goes, so that a new chat's view
+  /// view and Bring in; on the phone, over the screen that shows, and in
+  /// place of what stands over its own thread ([PhoneLine]). The chat opens before the new chat goes, so that a new chat's view
   /// carries on as its chat's, never for a moment shown by neither. [fromRail], as its row in the list or in Needs you opens it,
   /// and Ctrl+Tab (A370), puts you in its composer on the desktop, to type
   /// at once; on the phone the keyboard would cover the thread (chat.md,
   /// *Opening a chat puts you in its composer*).
-  void open(ChatId chat, {bool fromRail = false}) {
+  void open(ChatId chat, {bool fromRail = false}) =>
+      ref.opening(() => _open(chat, fromRail: fromRail), thread: chat);
+
+  void _open(ChatId chat, {required bool fromRail}) {
     ref.read(comingChatProvider.notifier)._settle();
     state = chat;
     ref
@@ -111,7 +115,6 @@ class OpenChat extends Notifier<ChatId?> {
         );
     ref.read(newChatProvider.notifier).leave();
     ref.read(openScreenProvider.notifier).close();
-    ref.read(issueLinkedProvider.notifier).back();
     ref.read(railProvider.notifier).leavePage();
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
@@ -121,9 +124,16 @@ class OpenChat extends Notifier<ChatId?> {
   void close() {
     ref.read(comingChatProvider.notifier)._settle();
     ref.read(openScreenProvider.notifier).close();
-    ref.read(issueLinkedProvider.notifier).back();
     ref.read(typeInProvider.notifier)._ask(null);
     state = null;
+  }
+
+  /// Shows [chat] again, or none, as the phone's Back goes back to where it
+  /// was open ([PhoneLine.back]), leaving the rest to it.
+  void backTo(ChatId? chat) {
+    ref.read(comingChatProvider.notifier)._settle();
+    ref.read(typeInProvider.notifier)._ask(null);
+    state = chat;
   }
 }
 
@@ -166,8 +176,18 @@ class OpenScreen extends Notifier<ChatId?> {
   @override
   ChatId? build() => null;
 
-  /// Shows [chat]'s agent's screen, as Open screen on its card does.
-  void open(ChatId chat) => state = chat;
+  /// Shows [chat]'s agent's screen, as Open screen on its card does; on the
+  /// phone, over the screen that shows, in place of what its chat held.
+  void open(ChatId chat) => ref.opening(() {
+    if (ref.read(phoneFrameProvider).stands) {
+      ref.read(sidePanelProvider.notifier).close();
+    }
+    state = chat;
+  });
+
+  /// Shows [chat]'s again, or none, as the phone's Back goes back to where
+  /// it was open ([PhoneLine.back]).
+  void backTo(ChatId? chat) => state = chat;
 
   /// Goes back to the chat.
   void close() => state = null;

@@ -1400,6 +1400,7 @@ class PagePhoneBar extends ConsumerWidget {
     this.detail,
     this.kept,
     this.waits,
+    this.onBack,
     this.actions = const [],
     this.noting = false,
     this.onNoting,
@@ -1439,6 +1440,9 @@ class PagePhoneBar extends ConsumerWidget {
   /// What a review says waits, [CommitWaits], after its [detail], which is
   /// cut short before it; null while none does.
   final Widget? waits;
+
+  /// What its ← does: null where it leaves the page's screen.
+  final VoidCallback? onBack;
 
   /// What its [detail] ends with, whole, the detail cut short before it
   /// where both don't fit, as a closed review's close (S291).
@@ -1550,7 +1554,7 @@ class PagePhoneBar extends ConsumerWidget {
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).
-      onBack: () => Navigator.of(context).pop(),
+      onBack: onBack ?? () => Navigator.of(context).pop(),
       title: DefaultTextStyle.merge(
         maxLines: 1,
         softWrap: false,

@@ -24,7 +24,6 @@ import 'handed_view.dart';
 import 'new_chat.dart' show NewChat, NewChatPlace, newChatProvider;
 import 'open_chat.dart';
 import 'pages_state.dart';
-import 'phone_decision.dart';
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'reopen.dart' show reopenArgs;
@@ -108,10 +107,6 @@ List<String> viewArgs(
     chat: chat?.id,
     archived: chat?.archived ?? false,
     newChat: read(newChatProvider.select(_leftOpen)),
-    // The decision on its own screen, as the phone's frame shows one, and
-    // its history and a version over it.
-    decision: read(phoneDecisionProvider),
-    history: read(phoneHistoryProvider),
     panel: panel,
     other: other,
     project: project,

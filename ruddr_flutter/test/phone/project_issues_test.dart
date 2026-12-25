@@ -21,6 +21,8 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/open_item.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart'
+    show ProjectPage, railProvider;
 import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -359,7 +361,7 @@ void main() {
     });
 
     testWidgets("when you press #5921's row long and tap Docs pass, "
-        'then Docs pass opens.', (tester) async {
+        'then Docs pass opens, over the issues.', (tester) async {
       await startOnIssuesPhone(tester, backend);
       await showIssueTab(tester, IssueTab.collaborators);
       await pressIssueLong(tester, 5921);
@@ -373,7 +375,7 @@ void main() {
         },
         {
           'open': MadeUp.docsPass.id,
-          'stack': ['Home', 'ChatScreen'],
+          'stack': ['Home', 'ProjectScreen', 'ChatScreen'],
         },
       );
     });
@@ -747,7 +749,7 @@ void main() {
 
       testWidgets(
         "when you tap #6150's link and a link in its post, widen the window to the desktop's, and leave that page, "
-        "then the chat's pages show, as from any page of its.",
+        "then the project's Issues show at #6150, with no panel beside them (A521).",
         (tester) async {
           backend.tellIssue(MadeUp.harbor.id, linking);
           await start(tester);
@@ -760,8 +762,12 @@ void main() {
           await waitOutMotion(tester);
 
           expect(
-            containerOf(tester).read(sidePanelProvider).pagesShown,
-            HarborAsk.releaseNotes.id,
+            (
+              view: containerOf(tester).read(railProvider).page,
+              issue: issueView.evaluate().length,
+              panel: containerOf(tester).read(sidePanelProvider).open,
+            ),
+            (view: ProjectPage.issues, issue: 1, panel: false),
           );
         },
       );

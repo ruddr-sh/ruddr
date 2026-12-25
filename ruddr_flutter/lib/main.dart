@@ -44,8 +44,6 @@ import 'src/shell/network_marks.dart';
 import 'src/shell/pc_network.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/plan.dart' show PlanToldFile;
-import 'src/shell/phone_decision.dart'
-    show startPhoneDecisionProvider, startPhoneHistoryProvider;
 import 'src/shell/project_work.dart' show startCodeShowsProvider;
 import 'src/shell/rail_choices.dart';
 import 'src/shell/chat_terminals.dart' show startTerminalsProvider;
@@ -331,8 +329,6 @@ Future<void> main(List<String> args) async {
     startChatArchivedProvider.overrideWithValue(start.archived),
     startNewChatProvider.overrideWithValue(start.newChat),
     startRailProvider.overrideWithValue(start.rail),
-    startPhoneDecisionProvider.overrideWithValue(start.decision),
-    startPhoneHistoryProvider.overrideWithValue(start.history),
     startCodeShowsProvider.overrideWithValue(start.code),
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),

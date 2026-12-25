@@ -7,8 +7,8 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
 
@@ -853,7 +853,7 @@ void main() {
         expect(
           ProviderScope.containerOf(
             tester.element(find.byType(PhoneChat)),
-          ).read(phoneDecisionProvider),
+          ).read(sidePanelProvider).decisionShown,
           DecisionsPage.p8.id,
         );
       });
@@ -889,7 +889,7 @@ void main() {
         expect(
           ProviderScope.containerOf(
             tester.element(find.byType(PhoneChat)),
-          ).read(phoneDecisionProvider),
+          ).read(sidePanelProvider).decisionShown,
           DecisionsPage.p8.id,
         );
       });
@@ -911,7 +911,7 @@ void main() {
           expect(
             ProviderScope.containerOf(
               tester.element(find.byType(PhoneChat)),
-            ).read(phoneDecisionProvider),
+            ).read(sidePanelProvider).decisionShown,
             DecisionsPage.p8.id,
           );
         },

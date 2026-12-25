@@ -49,6 +49,7 @@ import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
 import 'decision_thread.dart' show YouDisc;
 import 'draft_sync.dart' show newSendId;
+import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
@@ -165,7 +166,9 @@ class HeldPlaces extends Notifier<Map<ChatThreadId, ListPlace>> {
         (panel) => panel.open && panel.threadsShown == chat,
       ),
     );
-    if (!showing) return const {};
+    // As they stood while it slides out, or another screen of the phone's
+    // slides in over it.
+    if (!showing) return stateOrNull ?? const {};
     ref.listen(chatThreadsProvider(chat), (_, threads) {
       final places = _placesOf(threads, state);
       if (!mapEquals(places, state)) state = places;
@@ -696,19 +699,17 @@ class QuotableWords extends HookConsumerWidget {
     }, [messages, chat, item, held]);
     // What it reads of the panel and of the thread open, its own words and
     // no more, so that nothing else of them builds it again.
-    final shows = ref.watch(
-      sidePanelProvider.select(
-        (panel) => panel.threadsShown != chat
-            ? null
-            : switch (panel.threadShows) {
-                ThreadReply(:final from, :final words) when from == item => (
-                  words: words,
-                  thread: null,
-                ),
-                ThreadFocus(:final thread) => (words: null, thread: thread),
-                _ => null,
-              },
-      ),
+    final shows = ref.panelHere(
+      (panel) => panel.threadsShown != chat
+          ? null
+          : switch (panel.threadShows) {
+              ThreadReply(:final from, :final words) when from == item => (
+                words: words,
+                thread: null,
+              ),
+              ThreadFocus(:final thread) => (words: null, thread: thread),
+              _ => null,
+            },
     );
     final words = switch (shows) {
       (:final QuotedWords words, thread: _) => words,
@@ -851,7 +852,7 @@ class ChatThreads extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final shows = ref.watch(sidePanelProvider.select((p) => p.threadShows));
+    final shows = ref.panelHere((panel) => panel.threadShows);
     final threads = ref.watch(chatThreadsProvider(chat));
     final phone = FormFactor.of(context) == FormFactor.phone;
     // The threads waiting on you are read as the panel opens, and stay
@@ -1176,7 +1177,7 @@ class _ThreadCards extends HookConsumerWidget {
     };
     // The threads whose cards stand whole: the one you're in, and in the side
     // panel those you left open.
-    final left = ref.watch(sidePanelProvider.select((p) => p.threadsOpen));
+    final left = ref.panelHere((panel) => panel.threadsOpen);
     final whole = {if (!phone) ...left, ?focused};
     final parts = _filtered(
       _grouped(threads, places),

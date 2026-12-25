@@ -5,6 +5,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/chat_threads.dart';
 import '../shell/decisions_state.dart';
+import '../shell/phone_line.dart';
 import 'page_screen.dart';
 
 /// A chat's threads on the phone, over its chat (design page 11, *Phone*,
@@ -26,7 +27,7 @@ class ThreadsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final shows = ref.watch(sidePanelProvider.select((p) => p.threadShows));
+    final shows = ref.panelHere((panel) => panel.threadShows);
     final name = ref.watch(
       chatsProvider.select(
         (chats) =>

@@ -5,10 +5,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../widgets/pointer_gate.dart';
 import 'decisions_state.dart';
-import 'issue_view.dart' show phoneIssueProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
-import 'phone_decision.dart';
+import 'phone_line.dart' show phoneTopProvider;
 import 'rail_state.dart';
 import 'roles_view.dart' show rolesViewProvider;
 
@@ -50,8 +49,7 @@ class InputWhileShown extends HookConsumerWidget {
 
   /// Whether the chat area shows the view, from the new chat, the open chat,
   /// its screen, the chats' list and their keys, the project's view open,
-  /// and the decision or the issue the phone shows over them, or the page or
-  /// the chat's pages (L56).
+  /// and the screen the phone shows over them ([phoneTopProvider]).
   final bool Function(WidgetRef ref) shows;
 
   final Widget child;
@@ -80,8 +78,7 @@ class InputWhileShown extends HookConsumerWidget {
       ..listen(chatsProvider, (_, _) => moved())
       ..listen(chatKeysProvider, (_, _) => moved())
       ..listen(openPageProvider, (_, _) => moved())
-      ..listen(phoneDecisionProvider, (_, _) => moved())
-      ..listen(phoneIssueProvider, (_, _) => moved())
+      ..listen(phoneTopProvider, (_, _) => moved())
       ..listen(sidePanelProvider, (_, _) => moved());
     return Focus.withExternalFocusNode(
       focusNode: keyboard,

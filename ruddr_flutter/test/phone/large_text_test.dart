@@ -54,6 +54,7 @@ import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/focus.dart' show lookThrough;
+import '../support/issues.dart' show HarborIssues;
 import '../support/large_text.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
@@ -65,6 +66,8 @@ import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/phone_head_fixtures.dart';
+import '../support/phone_issues.dart'
+    show openLocalDatabaseOnPhone, startOnIssuesPhone;
 import '../support/phone_send_notes.dart' show openPageOnPhone, pageWithNotes;
 import '../support/new_project_fixtures.dart';
 import '../support/picker_fixtures.dart';
@@ -419,6 +422,23 @@ Future<void> showUnpostedReviews(WidgetTester tester) async {
   await startOnHarborPhone(
     tester,
     HarborUnposted.backend(waits: HarborUnposted.reviews),
+  );
+  await chooseTab(tester, 'Unposted');
+}
+
+/// Opens a project's issues.
+Future<void> showIssues(WidgetTester tester) =>
+    startOnIssuesPhone(tester, HarborIssues.backend());
+
+/// Opens an issue, its comments under it.
+Future<void> showIssue(WidgetTester tester) =>
+    openLocalDatabaseOnPhone(tester, HarborIssues.backend());
+
+/// Opens what you haven't posted on a project's issues.
+Future<void> showUnpostedReplies(WidgetTester tester) async {
+  await startOnIssuesPhone(
+    tester,
+    HarborUnposted.backend(waits: HarborUnposted.replies),
   );
   await chooseTab(tester, 'Unposted');
 }
@@ -1087,6 +1107,27 @@ void main() {
       },
     );
 
+    testWidgets("when a project's issues show, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showIssues);
+
+      expect(told, isEmpty);
+    });
+
+    testWidgets("when a project's issue opens, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showIssue);
+
+      expect(told, isEmpty);
+    });
+
+    testWidgets("when what you haven't posted on a project's issues shows, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showUnpostedReplies);
+
+      expect(told, isEmpty);
+    });
+
     testWidgets('when a review opens on its list, '
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showReview);
@@ -1648,6 +1689,27 @@ void main() {
         expect(told, isEmpty);
       },
     );
+
+    testWidgets("when a project's issues show, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showIssues);
+
+      expect(told, isEmpty);
+    });
+
+    testWidgets("when a project's issue opens, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showIssue);
+
+      expect(told, isEmpty);
+    });
+
+    testWidgets("when what you haven't posted on a project's issues shows, "
+        'then all of it can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showUnpostedReplies);
+
+      expect(told, isEmpty);
+    });
 
     testWidgets('when a review opens on its list, '
         'then all of it can be read and used.', (tester) async {

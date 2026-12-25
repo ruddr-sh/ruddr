@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 
 import '../support/app.dart';
@@ -352,7 +351,7 @@ void main() {
     await tester.pump();
 
     expect(
-      containerOf(tester).read(phoneDecisionProvider),
+      containerOf(tester).read(sidePanelProvider).decisionShown,
       DecisionsPage.screenCheck.id,
     );
   });
@@ -379,7 +378,7 @@ void main() {
       await showHomeOnPhone(tester, backend);
       containerOf(
         tester,
-      ).read(phoneDecisionProvider.notifier).open(DecisionsPage.search.id);
+      ).read(sidePanelProvider.notifier).open(DecisionsPage.search.id);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, CallsPage.retryPush);
@@ -392,7 +391,7 @@ void main() {
       expect(
         (
           container.read(openChatIdProvider),
-          container.read(phoneDecisionProvider),
+          container.read(sidePanelProvider).decisionShown,
         ),
         (ChatState.retryFix.id, null),
       );

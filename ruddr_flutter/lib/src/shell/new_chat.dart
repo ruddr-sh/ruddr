@@ -23,6 +23,7 @@ import 'draft_sync.dart';
 import 'goal_box.dart' show boxAimsProvider;
 import 'image_marks.dart' show withoutImageMarks;
 import 'open_chat.dart';
+import 'phone_line.dart' show PhoneLineOf;
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
@@ -589,11 +590,13 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   void _show(NewChat draft) {
     _wrote = null;
     final project = draft.project;
-    state = draft;
-    ref.read(openChatIdProvider.notifier).close();
-    ref.read(railProvider.notifier).leavePage();
-    ref.read(bringInProvider.notifier).leave();
-    ref.read(rolesViewProvider.notifier).leave();
+    ref.opening(() {
+      state = draft;
+      ref.read(openChatIdProvider.notifier).close();
+      ref.read(railProvider.notifier).leavePage();
+      ref.read(bringInProvider.notifier).leave();
+      ref.read(rolesViewProvider.notifier).leave();
+    });
     ref.invalidate(agentModelsProvider);
     _rolesRead = _readRoles(project?.id);
   }

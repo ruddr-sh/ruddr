@@ -4,7 +4,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -19,7 +18,6 @@ import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'find_field.dart';
-import 'phone_decision.dart';
 import 'time.dart';
 import 'on_its_way.dart';
 
@@ -43,7 +41,7 @@ final historyFindProvider = NotifierProvider.autoDispose
 /// type ([HistoryFind]), the question staying. Without its [bar], as on
 /// the phone, whose app bar says what it is and holds its Find, and where
 /// Show opens the version on a screen of its own over it
-/// ([phoneHistoryProvider]; A114).
+/// ([PanelPage.history]; A114).
 class DecisionHistory extends HookConsumerWidget {
   const DecisionHistory({
     super.key,
@@ -713,7 +711,7 @@ class _Diff extends StatelessWidget {
 
 /// Show, under a version's line (the history state's `.hshow`, How it
 /// behaves 3): it opens that version in the panel, read-only, and on the
-/// phone on its screen over the history ([phoneHistoryProvider]).
+/// phone on its screen over the history.
 class _ShowLink extends HookConsumerWidget {
   const _ShowLink(this.version);
 
@@ -723,9 +721,7 @@ class _ShowLink extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    void show() => FormFactor.of(context) == FormFactor.phone
-        ? ref.read(phoneHistoryProvider.notifier).show(version)
-        : ref.read(sidePanelProvider.notifier).show(version);
+    void show() => ref.read(sidePanelProvider.notifier).show(version);
     return Align(
       alignment: Alignment.centerLeft,
       child: TouchTarget(

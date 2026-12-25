@@ -7,7 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
-import '../model/chat.dart' show Chat;
+import '../model/chat.dart' show Chat, ChatId;
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
@@ -28,21 +28,18 @@ import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decision_view.dart' show BackButtonGhost;
-import 'decisions_state.dart'
-    show PageList, PageNoteShows, PageShows, sidePanelProvider;
+import 'decisions_state.dart' show PageList, PageNoteShows, PageShows;
 import 'issue_glance.dart';
-import 'issue_linked.dart';
 import 'issue_phone.dart';
 import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
-import 'new_chat.dart' show newChatProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'page_pane.dart' show IssuePageTools, IssueThreads;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
-import 'phone_decision.dart' show phoneDecisionProvider;
+import 'phone_line.dart';
 import 'project_prs.dart' show pullClosingProvider;
-import 'rail_state.dart' show ProjectPage, openPageProvider;
+import 'rail_state.dart' show ProjectPage, railProvider;
 import 'time.dart';
 import 'window_bar.dart';
 
@@ -93,42 +90,17 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
   /// Opens issue [number] in the place of view [from]'s list, from the badge
   /// of [pull], which closes it, where one opened it.
   void open(int number, {required ProjectPage from, PullRequest? pull}) =>
-      state = IssueOpened(number: number, from: from, pull: pull);
+      ref.opening(
+        () => state = IssueOpened(number: number, from: from, pull: pull),
+      );
+
+  /// Shows [issue] again, as the phone's Back goes back to where it was open
+  /// ([PhoneLine.back]).
+  void backTo(IssueOpened issue) => state = issue;
 
   /// ‹: back to the view it was opened from, as it was.
   void back() => state = null;
 }
-
-/// The issue the phone shows on its own screen (A473): the one its
-/// project's view shows, opened from its list or a pull request's badge, or
-/// the one an agent's link opened over its chat, [linked]; null while none
-/// does.
-typedef PhoneIssue = ({Project project, IssueOpened opened, bool linked});
-
-final phoneIssueProvider = Provider<PhoneIssue?>((ref) {
-  if (ref.watch(openPageProvider) case (final project, final page)) {
-    final opened = ref.watch(issueOpenedProvider(project.id));
-    return opened?.from == page
-        ? (project: project, opened: opened!, linked: false)
-        : null;
-  }
-  final linked = ref.watch(issueOverChatProvider);
-  if (linked == null) return null;
-  final project = ref.watch(
-    projectsProvider.select(
-      (projects) => projects.value
-          ?.where((each) => each.id == linked.project)
-          .firstOrNull,
-    ),
-  );
-  return project == null
-      ? null
-      : (
-          project: project,
-          opened: IssueOpened(number: linked.number, from: ProjectPage.issues),
-          linked: true,
-        );
-});
 
 /// The number of the issue of [repository], as `owner/name`, that [link]
 /// is, on its page on GitHub or at one of its comments; null for any other
@@ -144,40 +116,41 @@ int? issueNumberOf(Uri link, String repository) {
 }
 
 /// Opens [link], tapped in what a chat's agent wrote, as the issue's screen
-/// over that chat, where it's an issue of the chat's own project (A473;
-/// live.md), and says whether it did: on the phone alone, from the chat or
-/// its threads, with no page or review over them. Any other link is a live
-/// page's.
+/// over it, where it's an issue of the chat's own project (A473; live.md),
+/// and says whether it did: on the phone alone, from the chat or its
+/// threads, the issue its project's Issues show, which Back goes past to
+/// where the link was (A521). Any other link is a live page's.
 bool openIssueLinked(BuildContext context, WidgetRef ref, Uri link) {
   if (FormFactor.of(context) != FormFactor.phone) return false;
-  final chat = ref.read(openChatProvider);
+  final chat = switch (ref.read(phoneTopProvider).place) {
+    (PhoneKind.chat || PhoneKind.threads, final ChatId chat) => chat,
+    _ => null,
+  };
+  final of = ref
+      .read(chatsProvider)
+      .value
+      ?.where((each) => each.id == chat)
+      .firstOrNull
+      ?.projectId;
   final project = ref
       .read(projectsProvider)
       .value
-      ?.where((each) => each.id == chat?.projectId)
+      ?.where((each) => each.id == of)
       .firstOrNull;
-  final panel = ref.read(sidePanelProvider);
-  if (chat == null ||
-      project?.gitHub == null ||
-      ref.read(openPageProvider) != null ||
-      ref.read(newChatProvider) != null ||
-      ref.read(phoneDecisionProvider) != null ||
-      ref.read(issueOverChatProvider) != null ||
-      panel.pageShown != null ||
-      panel.webShown != null ||
-      panel.reviewPageShown != null ||
-      panel.codeShown != null) {
-    return false;
+  if (project?.gitHub case final repository?) {
+    final number = issueNumberOf(link, repository);
+    if (number == null) return false;
+    ref.read(phoneLineProvider.notifier).opening(() {
+      ref
+          .read(railProvider.notifier)
+          .openProjectPage(project!.id, ProjectPage.issues);
+      ref
+          .read(issueOpenedProvider(project.id).notifier)
+          .open(number, from: ProjectPage.issues);
+    }, straight: true);
+    return true;
   }
-  final number = issueNumberOf(link, project!.gitHub!);
-  if (number == null) return false;
-  ref.read(issueLinkedProvider.notifier).open((
-    chat: chat.id,
-    project: project.id,
-    number: number,
-    repository: project.gitHub!,
-  ));
-  return true;
+  return false;
 }
 
 /// Project [project]'s issue [opened], in its list's place (design page
