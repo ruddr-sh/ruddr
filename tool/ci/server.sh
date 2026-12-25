@@ -25,6 +25,11 @@
 # over it (L486). Cursor's SDK, which Grok's reader runs on, comes from npm
 # before them all, so no test waits for it: each run fetches its own, as
 # one kept between runs would be ours to hand out (S575).
+#
+# With RUDDR_PROGRAMS_TOKEN, the programs its tests start that take long to
+# build come from the job of its run that builds them (S735;
+# tool/ci/programs.sh); without it, or once one hasn't come, it's built here,
+# as every other. It ends with one line that says where each came from.
 set -euo pipefail
 # The part's tests, in its package's folder: their one list, which
 # ruddr_server/tool/ci_parts.dart reads too, for what they read by path
@@ -46,6 +51,22 @@ fi
 unset RUDDR_TESTS_REPORT
 cd "$(dirname "$0")/../.."
 tool/ci/fetch.sh ruddr_client ruddr_server
+RUDDR_BUILDS_LOG=$(mktemp)
+export RUDDR_BUILDS_LOG
+say_programs() {
+  if [ -s "$RUDDR_BUILDS_LOG" ]; then
+    echo "server.sh: the programs its tests started:" \
+      "$(paste -sd ';' "$RUDDR_BUILDS_LOG" | sed 's/;/; /g')"
+  fi
+  rm -f "$RUDDR_BUILDS_LOG"
+}
+trap say_programs EXIT
+if [ -n "${RUDDR_PROGRAMS_TOKEN:-}" ]; then
+  RUDDR_HANDED_OVER=$(tool/ci/programs.sh names)
+  # One that hasn't come by then is built here.
+  RUDDR_PROGRAMS_BY=$(($(date +%s) + 120))
+  export RUDDR_HANDED_OVER RUDDR_PROGRAMS_BY
+fi
 cd "$package"
 # A download that fails is made once more, as fetch.sh's are: a 502 of npm's
 # says nothing of these tests (L533). One that fails twice ends the job,

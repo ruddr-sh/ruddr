@@ -105,6 +105,70 @@ jobs:
           restore-keys: seconds-
           lookup-only: true
 
+  # The programs the server's tests start that take a minute and a half each
+  # to build, built once, beside the project job, for the server's jobs,
+  # which start as their parts are known and take each by its whole name
+  # (S735; tool/ci/programs.sh). It fails no land: each step goes on past a
+  # failure, and past its own time, which add up to less than the job's, as
+  # GitHub cancels a job past its own, and a land reads that as a failed
+  # check. A server's job builds what it doesn't leave.
+  programs:
+    name: programs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          fetch-depth: 3
+      - uses: ./.github/actions/dart
+        continue-on-error: true
+        timeout-minutes: 2
+      # Two minutes, most times. Past four, the server's jobs, which wait
+      # till two minutes into their tests (tool/ci/server.sh), are about to
+      # build their own.
+      - name: Built, for a change that runs the server's tests
+        id: built
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tool/ci/programs.sh build "$RUNNER_TEMP/programs" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.built.outputs.program_1 != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          name: ${{ steps.built.outputs.program_1 }}
+          path: ${{ runner.temp }}/programs/${{ steps.built.outputs.program_1 }}
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.built.outputs.program_2 != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          name: ${{ steps.built.outputs.program_2 }}
+          path: ${{ runner.temp }}/programs/${{ steps.built.outputs.program_2 }}
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+      # What a server's job that finds no program reads, so it waits no more.
+      - name: No more to come
+        continue-on-error: true
+        timeout-minutes: 1
+        run: date -u > "$RUNNER_TEMP/over.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          name: programs-over
+          path: ${{ runner.temp }}/over.txt
+          retention-days: 1
+          overwrite: true
+
   analysis:
     name: analysis
     needs: project
@@ -182,6 +246,10 @@ jobs:
     if: needs.project.outputs.server_jobs != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # The run's artifacts too, where the programs job leaves its own.
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -198,6 +266,7 @@ jobs:
         run: tool/ci/tests.sh server ${{ matrix.shard }} ${{ needs.project.outputs.server_jobs }}
         env:
           FLAKES_DIR: ${{ runner.temp }}/flakes
+          RUDDR_PROGRAMS_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flakes-server-${{ matrix.shard }}
