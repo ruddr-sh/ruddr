@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
+import 'on_its_way.dart' show whyOf;
 
 /// Where this app stands with its server's pairing (S269; platform.md,
 /// *Answering as you*), as its backend tells it: the feet say when another
@@ -21,6 +22,16 @@ class AppPairingState extends Notifier<AppPairing> {
     return pairing.value;
   }
 }
+
+/// Whether another app holds this one's pairing, so that nothing is read
+/// here: a list then stands blank, saying neither that it's on its way nor
+/// that there's nothing in it, until this app is paired (A537).
+final readsNothingProvider = Provider<bool>(
+  (ref) => switch (ref.watch(appPairingProvider)) {
+    AppPairing.held || AppPairing.heldHere => true,
+    _ => false,
+  },
+);
 
 /// The PC the phone pairs with on the Wi-Fi, as its backend keeps it
 /// (A315): its ways in, its key and the name it calls it; none on the
@@ -60,5 +71,42 @@ class PcAnswers extends Notifier<bool> {
 /// page, 12): its words, and what to do.
 const unpairedWords = "This app isn't paired";
 
-/// [unpairedWords]' detail: the one thing it asks of you.
+/// [unpairedWords]' detail, where a click can't pair this app: the one thing
+/// it asks of you.
 const unpairedDetail = 'in your own terminal, run ruddr pairing reset';
+
+/// Pairing this app in the place of the one that holds its computer's
+/// pairing ([AppPairing.heldHere]; A537), by Pair this app on a first
+/// start's stop or at the window's foot: null until you press it, then where
+/// that press stands.
+final pairHereProvider = NotifierProvider<PairHere, PairingHere?>(PairHere.new);
+
+/// Where a press of Pair this app stands: under way, or [refused], in the
+/// server's words.
+typedef PairingHere = ({String? refused});
+
+class PairHere extends Notifier<PairingHere?> {
+  /// The button's words.
+  static const label = 'Pair this app';
+
+  @override
+  PairingHere? build() {
+    // Paired, or held by another again since: that press is over.
+    ref.watch(appPairingProvider);
+    return null;
+  }
+
+  /// Pairs this app, once at a time.
+  Future<void> pair() async {
+    if (state case (refused: null)) return;
+    const PairingHere asked = (refused: null);
+    state = asked;
+    PairingHere? ended;
+    try {
+      await ref.read(backendProvider).pairThisApp();
+    } on Object catch (error) {
+      ended = (refused: whyOf(error) ?? '$error');
+    }
+    if (ref.mounted && state == asked) state = ended;
+  }
+}

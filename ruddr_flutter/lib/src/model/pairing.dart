@@ -18,6 +18,11 @@ enum AppPairing {
   /// own terminal, clears it, and it pairs again.
   held,
 
+  /// Another app holds the pairing of this desktop's own computer, its
+  /// server's, as after Ruddr is put in again there: Pair this app pairs
+  /// this one in its place, by one click (A537).
+  heldHere,
+
   /// A phone that holds no token and keeps no PC, as a new one: it opens
   /// on Pair with your PC, which pairs it with its PC on the Wi-Fi
   /// (phone.md, *On your own Wi-Fi*; A315). A code its server pushes still
