@@ -655,6 +655,18 @@ final class PrintWaits {
     return _waiting[terminal]!.removeAt(0);
   }
 
+  /// Has [terminal] print: hc answers each wait it holds for its print, all
+  /// at once, but those a call of [next] took.
+  void print(String terminal) {
+    for (final wait in _waiting.remove(terminal) ?? const <PrintWait>[]) {
+      wait.answer('output');
+    }
+  }
+
+  /// The waits hc holds for [terminal]'s print now, but those a call of
+  /// [next] took.
+  List<PrintWait> holding(String terminal) => [...?_waiting[terminal]];
+
   /// The waits hc was asked for of [terminal]'s print, answered or not.
   List<PrintWait> of(String terminal) => [
     for (final wait in asked)
@@ -674,6 +686,12 @@ final class PrintWait {
 
   /// The terminal it waits on.
   String get terminal => params['terminal']! as String;
+
+  /// How long hc is asked to hold it.
+  Duration get heldFor => Duration(
+    microseconds: ((params['timeout']! as num) * Duration.microsecondsPerSecond)
+        .round(),
+  );
 
   /// Answers it as hc does, ending for [reason]: `output` for a print,
   /// `timeout` for none in the time it was held, `exit` for its program's
