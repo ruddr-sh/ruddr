@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PanelKind, sidePanelProvider;
 
@@ -12,6 +11,7 @@ import '../support/focus.dart' show chatRowOf;
 import '../support/motion.dart' show motionLimit, settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_quay.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/threads.dart' show iconNamed;
@@ -21,83 +21,6 @@ import 'review_notes_test.dart' show ctrlClick;
 // A review you come back to stands where you left it (L627; shell.md,
 // *Opens where you left it*): the same file at the same line, found again by
 // the code it's on, a new note's box you were writing in sight.
-
-const _quay = 'lib/quay.dart';
-
-/// Quay's 200 lines, as the second commit added them.
-final _quayLines = [for (var n = 1; n <= 200; n++) 'berth$n'];
-
-/// The review with quay.dart, a file added whole, reading [lines] at its
-/// head, whose text is [blob].
-Review _withQuay(List<String> lines, {required String blob, bool at3 = false}) {
-  final files = [
-    ...ReviewPage.reviewOf().files,
-    ReviewFile(
-      path: _quay,
-      status: ReviewFileStatus.added,
-      newBlob: blob,
-      changes: [
-        ReviewChange(
-          id: _quay,
-          newStart: 1,
-          newCount: lines.length,
-          commits: const [ReviewPage.second],
-          lines: [
-            for (final (at, text) in lines.indexed)
-              ReviewLine(
-                kind: ReviewLineKind.added,
-                newLine: at + 1,
-                text: text,
-                commit: ReviewPage.second,
-              ),
-          ],
-        ),
-      ],
-    ),
-  ];
-  final review = at3
-      ? ReviewPage.atThird(files: files)
-      : ReviewPage.reviewOf(files: files);
-  return review.withTexts({blob: lines.join('\n')});
-}
-
-Review get _atSecond => _withQuay(_quayLines, blob: 'quay-second');
-
-/// The review once a third commit wrote sixty lines over quay.dart's line
-/// [n].
-Review _sixtyOver(int n) => _withQuay(
-  [
-    ..._quayLines.take(n - 1),
-    for (var each = 1; each <= 60; each++) 'crane$each',
-    ..._quayLines.skip(n - 1),
-  ],
-  blob: 'quay-third',
-  at3: true,
-);
-
-/// [review] as the server sends it before quay.dart's lines and its text.
-Review _beforeItsLines(Review review) => ReviewPage.atThird(
-  files: [
-    for (final file in review.files)
-      if (file.path == _quay)
-        file.withChanges([
-          for (final change in file.changes)
-            ReviewChange(
-              id: change.id,
-              newStart: change.newStart,
-              newCount: change.newCount,
-              commits: change.commits,
-              lines: const [],
-            ),
-        ], linesIn: false)
-      else
-        file,
-  ],
-);
-
-/// How far down the window quay.dart's line reading [text] stands.
-double _topOf(WidgetTester tester, String text) =>
-    tester.getTopLeft(codeLine(text)).dy;
 
 /// Opens another chat, and waits out what that moves.
 Future<void> _openAnotherChat(WidgetTester tester) async {
@@ -126,7 +49,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = ReviewPage.backend(review: _atSecond));
+      setUp(() => backend = ReviewPage.backend(review: quayAtSecond));
 
       /// Opens quay.dart in the docked review, and scrolls it to its line
       /// 120: how far down the window that line stands.
@@ -134,7 +57,7 @@ void main() {
         await startWithReview(tester, backend);
         await openReviewDockedOnFile(tester, 'quay.dart');
         await putUnderTheBar(tester, 'berth120');
-        return _topOf(tester, 'berth120');
+        return topOfCode(tester, 'berth120');
       }
 
       testWidgets('when another chat is opened, and Design pages again, '
@@ -144,7 +67,7 @@ void main() {
         await _openAnotherChat(tester);
         await _comeBack(tester);
 
-        expect(_topOf(tester, 'berth120'), moreOrLessEquals(stood));
+        expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
       });
 
       testWidgets(
@@ -164,7 +87,7 @@ void main() {
           ) {
             await tester.pump(frame);
           }
-          final first = _topOf(tester, 'berth120');
+          final first = topOfCode(tester, 'berth120');
           await settle(tester);
 
           expect(first, moreOrLessEquals(stood));
@@ -178,14 +101,14 @@ void main() {
           final stood = await readTo120(tester);
 
           await _openAnotherChat(tester);
-          backend.tellReview(_sixtyOver(1));
+          backend.tellReview(sixtyOverQuay(1));
           await settle(tester);
           await _comeBack(tester);
 
           expect(
             (
-              moved: _topOf(tester, 'berth120').round() - stood.round(),
-              is180: codeLineAt(_quay, 180).evaluate().length,
+              moved: topOfCode(tester, 'berth120').round() - stood.round(),
+              is180: codeLineAt(quayPath, 180).evaluate().length,
             ),
             (moved: 0, is180: 1),
           );
@@ -199,16 +122,16 @@ void main() {
           final stood = await readTo120(tester);
 
           await _openAnotherChat(tester);
-          backend.tellReview(_beforeItsLines(_sixtyOver(1)));
+          backend.tellReview(beforeQuaysLines(sixtyOverQuay(1)));
           await settle(tester);
           await _comeBack(tester);
-          backend.tellReview(_sixtyOver(1));
+          backend.tellReview(sixtyOverQuay(1));
           await settle(tester);
 
           expect(
             (
-              moved: _topOf(tester, 'berth120').round() - stood.round(),
-              is180: codeLineAt(_quay, 180).evaluate().length,
+              moved: topOfCode(tester, 'berth120').round() - stood.round(),
+              is180: codeLineAt(quayPath, 180).evaluate().length,
             ),
             (moved: 0, is180: 1),
           );
@@ -228,7 +151,7 @@ void main() {
           ).read(sidePanelProvider.notifier).choose(PanelKind.code);
           await settle(tester);
 
-          expect(_topOf(tester, 'berth120'), moreOrLessEquals(stood));
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
         },
       );
 
@@ -244,7 +167,7 @@ void main() {
           panel.choose(PanelKind.code);
           await settle(tester);
 
-          expect(_topOf(tester, 'berth120'), moreOrLessEquals(stood));
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
         },
       );
 
@@ -257,7 +180,7 @@ void main() {
         await openReviewDocked(tester);
         await settle(tester);
 
-        expect(_topOf(tester, 'berth120'), moreOrLessEquals(stood));
+        expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
       });
 
       testWidgets(
@@ -270,7 +193,7 @@ void main() {
           await tester.tap(listButton);
           await settle(tester);
 
-          expect(_topOf(tester, 'berth120'), moreOrLessEquals(stood));
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
         },
       );
 
@@ -284,7 +207,7 @@ void main() {
           await _openAnotherChat(tester);
           await _comeBack(tester);
 
-          expect(_topOf(tester, 'berth120'), moreOrLessEquals(stood));
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
         },
       );
 
@@ -315,7 +238,7 @@ void main() {
           await tester.tap(inReviewList(find.text('quay.dart')).first);
           await letPageSettle(tester);
 
-          expect(codeLineAt(_quay, 1), findsOneWidget);
+          expect(codeLineAt(quayPath, 1), findsOneWidget);
         },
       );
     },
@@ -326,7 +249,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = ReviewPage.backend(review: _atSecond));
+      setUp(() => backend = ReviewPage.backend(review: quayAtSecond));
 
       Finder words() =>
           find.descendant(of: boxInCode, matching: find.text('Why here?'));
@@ -369,7 +292,7 @@ void main() {
           await writeOn124(tester);
 
           await _openAnotherChat(tester);
-          backend.tellReview(_sixtyOver(122));
+          backend.tellReview(sixtyOverQuay(122));
           await settle(tester);
           await _comeBack(tester);
 
@@ -416,12 +339,12 @@ void main() {
           await tester.tap(wholeFileButton);
           await letPageSettle(tester);
           await putUnderTheBar(tester, LongReview.pickerLine(150));
-          final stood = _topOf(tester, LongReview.pickerLine(150));
+          final stood = topOfCode(tester, LongReview.pickerLine(150));
           await _openAnotherChat(tester);
           await _comeBack(tester);
 
           expect(
-            _topOf(tester, LongReview.pickerLine(150)),
+            topOfCode(tester, LongReview.pickerLine(150)),
             moreOrLessEquals(stood),
           );
         },
@@ -473,7 +396,7 @@ void main() {
     "when another chat is opened, an agent's third commit writes sixty lines over the file's first, and Design pages is opened again, "
     'then the line it read stands where it stood.',
     (tester) async {
-      final backend = ReviewPage.backend(review: _atSecond);
+      final backend = ReviewPage.backend(review: quayAtSecond);
       await openReviewOnPhone(tester, backend);
       await openOnPhone(tester, 'quay.dart');
       await putAtTopOf(tester, phoneCode, 'berth120');
@@ -481,7 +404,7 @@ void main() {
 
       await showChat(tester, DecisionsPage.brief.id);
       await letPageSettle(tester);
-      backend.tellReview(_sixtyOver(1));
+      backend.tellReview(sixtyOverQuay(1));
       await settle(tester);
       await showChat(tester, ReviewPage.chat.id);
       await settle(tester);
