@@ -113,6 +113,75 @@ void main() {
         },
       );
 
+      test(
+        'Given S79 with no step kept of it, and S80 whose landed step was written twice, as abc1234 and then as def5678, '
+        'when the server starts again, '
+        'then S80 landed as def5678, and S79 as nothing.',
+        () async {
+          final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          final coordinator = await world.coordinator();
+          await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+          await world.member(
+            coordinator,
+            'reviewer',
+            name: 'server-reviewer',
+          );
+          for (final name in ['S79', 'S80']) {
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf(name, 'One of two'),
+              hold: true,
+            );
+          }
+          await world.units.landed(coordinator.chatId, [
+            'S80',
+          ], commit: 'abc1234');
+          final bare = await world.unitOf(coordinator, 'S79');
+          final twice = await world.unitOf(coordinator, 'S80');
+
+          await world.restart(
+            whileDown: () => world.chats.withSession((session) async {
+              await UnitStep.db.deleteWhere(
+                session,
+                where: (t) => t.unitId.equals(bare.id!),
+              );
+              final landed = (await UnitStep.db.find(
+                session,
+                where: (t) =>
+                    t.unitId.equals(twice.id!) &
+                    t.kind.equals(UnitStepKind.landed),
+              )).single;
+              await UnitStep.db.insertRow(
+                session,
+                UnitStep(
+                  unitId: landed.unitId,
+                  at: landed.at,
+                  kind: landed.kind,
+                  by: landed.by,
+                  round: landed.round,
+                  text: 'def5678',
+                ),
+              );
+            }),
+          );
+
+          expect(
+            {
+              for (final name in ['S79', 'S80'])
+                name: world.units.landedAs(
+                  world.units.unitNamed(coordinator.chatId, name),
+                ),
+            },
+            {'S79': null, 'S80': 'def5678'},
+          );
+        },
+      );
+
       group(
         'Given S79 passed while the coordinator\'s wakes gather for 3s,',
         () {

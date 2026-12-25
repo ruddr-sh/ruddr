@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/counts.dart';
@@ -2731,12 +2732,18 @@ final class StateService {
   static Future<List<int>> _versionsIn(String path) async {
     final folder = Directory(path);
     if (!await folder.exists()) return const [];
-    return [
-      await for (final entry in folder.list(followLinks: false))
-        if (_version.firstMatch(_nameOf(entry)) case final match?)
-          int.parse(match.group(1)!),
-    ]..sort();
+    return _numbersOf([
+      await for (final entry in folder.list(followLinks: false)) _nameOf(entry),
+    ]);
   }
+
+  /// The numbers of the versions a folder of [files], their names, holds, in
+  /// order ([_versionsIn]).
+  static List<int> _numbersOf(List<String> files) => [
+    for (final file in files)
+      if (_version.firstMatch(file) case final match?)
+        int.parse(match.group(1)!),
+  ]..sort();
 
   /// Writes [text] to [path] whole, through a part file beside it,
   /// replacing one a version never written left.
@@ -2759,33 +2766,25 @@ final class StateService {
   /// without its row one, and removes a row without its folder: the row
   /// follows the folder. What a removal set aside goes; an item whose
   /// clearing stopped after its row went gets its row back ([_clear]).
+  ///
+  /// The folders are listed together first ([_listed]): a row at the last
+  /// version its folder holds, with none aside, is caught up, and its
+  /// folder isn't read again.
   Future<void> _catchUp() async {
-    final folders = <String, ({int chatId, String block})>{};
-    final state = Directory('$directory/state');
-    if (await state.exists()) {
-      await for (final project in state.list(followLinks: false)) {
-        if (project is! Directory || !_place.hasMatch(_nameOf(project))) {
-          continue;
-        }
-        await for (final chat in project.list(followLinks: false)) {
-          if (chat is! Directory || !_number.hasMatch(_nameOf(chat))) continue;
-          await for (final block in chat.list(followLinks: false)) {
-            final name = _nameOf(block);
-            if (block is! Directory) continue;
-            if (name.startsWith('.') && name.endsWith('.gone')) {
-              await block.delete(recursive: true);
-            } else if (_id.hasMatch(name)) {
-              folders['state/${_nameOf(project)}/${_nameOf(chat)}/$name'] = (
-                chatId: int.parse(_nameOf(chat)),
-                block: name,
-              );
-            }
-          }
-        }
-      }
+    final (:blocks, :gone) = await _listed(directory);
+    for (final folder in gone) {
+      await Directory(folder).delete(recursive: true);
     }
+    final folders = <String, ({int chatId, String block})>{
+      for (final MapEntry(key: folder, :value) in blocks.entries)
+        folder: (chatId: value.chatId, block: value.block),
+    };
     for (final row in [..._rows.values]) {
       folders.remove(row.folder);
+      if (blocks[row.folder] case final held?
+          when !held.aside && held.last == row.latestVersion) {
+        continue;
+      }
       // A unit's version its row holds comes in first (S79).
       await _settled(row);
       final last = await _lastVersionIn(row.folder);
@@ -2857,6 +2856,54 @@ final class StateService {
     waits: last.item.waits,
     readVersion: readVersion,
   );
+
+  /// The blocks' folders under [directory]'s state, by their paths from it,
+  /// each with the last version it holds, null for none, and whether one of
+  /// its files is aside ([_settled]); and those a removal set aside. Listed
+  /// in an isolate of its own (S723): they hold every version there was,
+  /// some 12,500 files, which listed one folder after another on the
+  /// server's took half a second of each start.
+  static Future<
+    ({
+      Map<String, ({int chatId, String block, int? last, bool aside})> blocks,
+      List<String> gone,
+    })
+  >
+  _listed(String directory) => Isolate.run(() {
+    final blocks =
+        <String, ({int chatId, String block, int? last, bool aside})>{};
+    final gone = <String>[];
+    List<Directory> foldersIn(Directory folder) => [
+      for (final entry in folder.listSync(followLinks: false))
+        if (entry is Directory) entry,
+    ];
+    final state = Directory('$directory/state');
+    if (!state.existsSync()) return (blocks: blocks, gone: gone);
+    for (final project in foldersIn(state)) {
+      if (!_place.hasMatch(_nameOf(project))) continue;
+      for (final chat in foldersIn(project)) {
+        if (!_number.hasMatch(_nameOf(chat))) continue;
+        for (final block in foldersIn(chat)) {
+          final name = _nameOf(block);
+          if (name.startsWith('.') && name.endsWith('.gone')) {
+            gone.add(block.path);
+          } else if (_id.hasMatch(name)) {
+            final files = [
+              for (final entry in block.listSync(followLinks: false))
+                _nameOf(entry),
+            ];
+            blocks['state/${_nameOf(project)}/${_nameOf(chat)}/$name'] = (
+              chatId: int.parse(_nameOf(chat)),
+              block: name,
+              last: _numbersOf(files).lastOrNull,
+              aside: files.any((file) => file.endsWith('.md$_aside')),
+            );
+          }
+        }
+      }
+    }
+    return (blocks: blocks, gone: gone);
+  });
 
   /// The last version [folder] holds, from the data directory, with its
   /// record; null for none.

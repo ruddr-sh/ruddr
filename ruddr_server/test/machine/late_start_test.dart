@@ -190,6 +190,65 @@ void main() {
   );
 
   group(
+    'Given an installed server in WSL whose services still start, its journal kept,',
+    () {
+      late LateStart start;
+      late List<String> journal;
+
+      setUp(() {
+        journal = [];
+        start = LateStart.of(
+          installed: true,
+          onWsl: true,
+          dataFolder: folder.path,
+          boot: () async => (id: 'boot-a', uptime: const Duration(minutes: 1)),
+          timer: clock.timer,
+          log: journal.add,
+        );
+      });
+
+      test('when an app connects, '
+          'then its journal says nothing of hc, which nothing asked yet.', () {
+        start.appConnected();
+
+        expect(journal, isEmpty);
+      });
+
+      test(
+        'when they have started, and hc answers its first ask, '
+        'then its journal says hc is asked before its core is looked for, and how long it took once it answered.',
+        () async {
+          await start.reachHc(
+            startCore: () async => journal.add('core'),
+            connect: () => journal.add('gateway'),
+            answered: () async => true,
+          );
+          await pumpEventQueue();
+
+          expect(journal, [
+            'asking hc for its terminals',
+            'core',
+            'gateway',
+            matches(r'^hc answered in \d+ ms$'),
+          ]);
+        },
+      );
+
+      test('when they have started, and hc doesn\'t answer its first ask, '
+          'then its journal says hc is asked, and no answer.', () async {
+        await start.reachHc(
+          startCore: () async => journal.add('core'),
+          connect: () => journal.add('gateway'),
+          answered: () async => false,
+        );
+        await pumpEventQueue();
+
+        expect(journal, ['asking hc for its terminals', 'core', 'gateway']);
+      });
+    },
+  );
+
+  group(
     'Given a development run outside WSL starting for the first time since a boot 1 minute ago,',
     () {
       late LateStart start;

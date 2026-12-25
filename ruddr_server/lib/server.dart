@@ -1703,6 +1703,9 @@ Future<Serverpod> run(
   pod.experimental.shutdownTasks.addTask('Status lines', linesGone.cancel);
   transcripts.start();
   approvals.start();
+  // The decisions' and pages' folders, most of what the services below read
+  // before hc is asked, read beside them (S723).
+  unawaited(decisions.readAhead());
   // Before the gateway starts, so its first snapshot settles the Allow?s
   // that went while the server was down.
   await approvalLines.start();
@@ -1824,6 +1827,7 @@ Future<Serverpod> run(
       }
     },
     connect: agents.connect,
+    answered: () => agents.gateway.firstTry,
   );
   // A member's name is one chat's in its team (S256): each member that
   // comes in takes it, and a team from before that held one twice is left

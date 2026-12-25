@@ -89,6 +89,7 @@ part 'pull_github.dart';
 part 'pull_lanes.dart';
 part 'review_gives.dart';
 part 'reviews.dart';
+part 'start_reads.dart';
 part 'unposted.dart';
 part 'work.dart';
 
@@ -549,6 +550,25 @@ final class DecisionService {
   /// A note's, an answer's or a reply's id: `n` and its number.
   static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
 
+  /// The read [readAhead] began, for [start] to take.
+  Future<_StartReads>? _ahead;
+
+  /// Begins the start's read of the decisions' and pages' folders
+  /// ([_StartReads]; S723), as the server's first services start, so it runs
+  /// beside theirs: [start] takes it, and its error, and reads them itself
+  /// with none begun.
+  Future<void> readAhead() => _ahead ??= _readFolders()..ignore();
+
+  Future<_StartReads> _readFolders() async {
+    final (rows, pageRows) = await withSession(
+      (session) async => (
+        await Decision.db.find(session),
+        await Page.db.find(session),
+      ),
+    );
+    return _StartReads.of(directory, rows, pageRows);
+  }
+
   /// Reads the rows kept, their pages and their reviews. What follows git,
   /// the projects' mains and the reviews' heads, waits for [follow].
   Future<void> start() async {
@@ -579,9 +599,12 @@ final class DecisionService {
       reviews._issueLists._take(issueChats);
       // Where each issue's notes' words stand now (S591).
       reviews._issuePages._take(notePlaces);
+      final read = await (_ahead ?? _StartReads.of(directory, rows, pageRows));
+      _ahead = null;
+      _threads.hold(read.threads);
       // The pages first: whom a page's question waits on reads whether its
       // page's notes go together (S81).
-      await pages._start(pageRows);
+      await pages._start(pageRows, read);
       _rows.clear();
       _serverChecks
         ..clear()
@@ -589,13 +612,18 @@ final class DecisionService {
           for (final row in rows)
             if (row.byServer == true) row.id!,
         ]);
-      // Every decision's standing, read once and held from now on (S527).
-      await _eachRead(rows, _hold);
+      // Every decision's standing, read once and held from now on (S527): as
+      // the folders' read has it, else by its own.
+      await _eachRead([
+        for (final row in rows)
+          if (!_take(row, read)) row,
+      ], _hold);
       for (final row in rows) {
         final thread = await _threadOf(row);
         _answers.decisionRead(row.id!, thread);
         _rows[row.id!] = await _summed(
           await _closedRecovered(await _sentRecovered(row, thread), thread),
+          read: read,
         );
       }
       for (final row in _rows.values.toList()) {
@@ -1308,7 +1336,7 @@ final class DecisionService {
     int version,
     List<DecisionCode> lines,
   ) async {
-    final path = '$folder/v$version.code.json';
+    final path = _codePath(folder, version);
     final part = File('$path.part');
     await part.writeAsString(
       jsonEncode([for (final code in lines) code.toJson()]),
@@ -4019,14 +4047,20 @@ final class DecisionService {
   /// when it waits on you, and your answer while it waits on its agent
   /// ([_turnIn]). A row whose latest
   /// version can't be read, its folder gone from under it, goes without
-  /// them, as a server before S46 sent it.
+  /// them, as a server before S46 sent it. Its version is [read]'s, the
+  /// start's of the folders, where that's the one it's at.
   Future<Decision> _summed(
     Decision row, {
     List<Map<String, Object?>>? thread,
+    _StartReads? read,
   }) async {
     final List<DecisionBlock> blocks;
     try {
-      blocks = await _blocksOf(row, row.latestVersion);
+      blocks = switch (read?.decisions['$directory/${row.folder}']) {
+        // In blocks already, as the start read it (S723).
+        final held? when held.version == row.latestVersion => held.blocks,
+        _ => await _blocksOf(row, row.latestVersion),
+      };
     } on FileSystemException catch (error) {
       _log(
         'decision ${_idOf(row)}: its latest version can\'t be read: '
@@ -4427,6 +4461,30 @@ final class DecisionService {
     Decision row, {
     bool again = false,
   }) async => _linked.of(row.projectId, await _commitsOf(row), again: again);
+
+  /// Holds [row]'s standing as [read] has it (S723), when nothing was
+  /// written in its folder since: it's of the version [row] is at now, and
+  /// its thread was held. Whether it did.
+  bool _take(Decision row, _StartReads read) {
+    final folder = '$directory/${row.folder}';
+    final held = read.decisions[folder];
+    if (held == null ||
+        held.version != row.latestVersion ||
+        !_threads.holds(_threadPathOf(row))) {
+      return false;
+    }
+    _markdowns.putIfAbsent(
+      folder,
+      () => (version: held.version, markdown: held.markdown),
+    );
+    _codes.putIfAbsent(
+      folder,
+      () => (version: held.version, lines: held.code),
+    );
+    _addressed.putIfAbsent(row.folder, () => held.addresses);
+    _captures.putIfAbsent(row.folder, () => List.unmodifiable(held.captures));
+    return true;
+  }
 
   /// Holds [row]'s standing, read from its folder (S527): its thread, its
   /// latest version and its code references, and its captures' names, as
@@ -4989,13 +5047,21 @@ final class DecisionService {
   /// The lines of [row]'s version [version]'s code references, as its
   /// file keeps them; null for none.
   Future<List<DecisionCode>?> _codeRead(Decision row, int version) async {
-    final file = File('$directory/${row.folder}/v$version.code.json');
+    final file = File(_codePath('$directory/${row.folder}', version));
     if (!await file.exists()) return null;
-    return List<DecisionCode>.unmodifiable([
-      for (final code in jsonDecode(await file.readAsString()) as List)
-        DecisionCode.fromJson(code as Map<String, dynamic>),
-    ]);
+    return _codeIn(await file.readAsString());
   }
+
+  /// The path of the code references' lines of version [version] in
+  /// [folder], a decision's by its path.
+  static String _codePath(String folder, int version) =>
+      '$folder/v$version.code.json';
+
+  /// The code references' lines [text] holds, such a file's.
+  static List<DecisionCode> _codeIn(String text) => List.unmodifiable([
+    for (final code in jsonDecode(text) as List)
+      DecisionCode.fromJson(code as Map<String, dynamic>),
+  ]);
 
   /// The names of [row]'s captures, in name order, as held ([_captures]):
   /// listed from its folder the first time, unless a write listed them
