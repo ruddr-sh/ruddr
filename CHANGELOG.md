@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0-44
+<!-- at 954dafa9 -->
+
+- perf: Your chats show sooner after Ruddr restarts. <!-- 20261224190952-S713.md -->
+- perf: The app stays light while many agents work. <!-- 20261224191000-A507.md -->
+- fix: Ruddr's first start goes on from where it stopped when you open it again. <!-- on desktop --> <!-- 20261224211338-A523.md -->
+- feat: Ruddr turns on what it needs in an older Ubuntu of yours, by your click. <!-- on windows --> <!-- 20261224212713-A510.md -->
+- fix: A chat you hand to an agent you never used here starts on the model and effort you pick. <!-- 20261225002711-A526.md -->
+- fix: A pick on the card of a chat that the server refuses says why at the foot of the card. <!-- 20261225002711-A526.md -->
+- fix: A new Antigravity chat keeps an effort you pick with no model. <!-- 20261225002711-A526.md -->
+- fix: A file open beside a chat has the whole panel, its tree behind a button. <!-- on desktop --> <!-- 20261225003202-L623.md -->
+
 ## 1.1.0-43
 <!-- at 0dd1bad1 -->
 
