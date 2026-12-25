@@ -5,6 +5,7 @@ import 'bar_windows.dart';
 import 'changes_state.dart';
 import 'code_wrap.dart';
 import 'handed_view.dart';
+import 'kept_sends.dart';
 import 'live_pages.dart';
 import 'plan.dart'
     show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
@@ -18,7 +19,8 @@ import 'window_place.dart' show KeptWhole;
 /// n3), the list's filter and grouping (L202), what your plan's toasts told
 /// (payments.md, *Your plan, in the app*), the windows taken off the status
 /// bar (other-agents.md, *Usage, read alike*), and what the build brought
-/// that the device hadn't shown ([changes]; design page 13); and, on a
+/// that the device hadn't shown ([changes]; design page 13); what you sent
+/// that waited for the server ([sends]; A515); and, on a
 /// computer, where the window keeps its view ([handedView]; A490), which
 /// `main` reads itself, with what a Reopen passed. Each file is
 /// null where the device has no folder for it. The desktop reads them once,
@@ -43,6 +45,7 @@ final class KeptAtStart {
     this.barWindows,
     this.builds,
     this.handedView,
+    this.sends,
     this.changes,
   });
 
@@ -54,6 +57,7 @@ final class KeptAtStart {
   final BarWindowsFile? barWindows;
   final BuildsFile? builds;
   final HandedView? handedView;
+  final KeptSendsFile? sends;
 
   /// What a root that keeps nothing takes, the demo's (A382's map, §4;
   /// A391): no file to write to, each said so, so that one the device's
@@ -61,7 +65,7 @@ final class KeptAtStart {
   /// values start at their defaults.
   static final keepsNothing = _files();
 
-  /// The providers of [livePages] to [handedView], each the file given, or
+  /// The providers of [livePages] to [sends], each the file given, or
   /// none.
   static List<Override> _files({
     LivePagesFile? livePages,
@@ -72,6 +76,7 @@ final class KeptAtStart {
     BarWindowsFile? barWindows,
     BuildsFile? builds,
     HandedView? handedView,
+    KeptSendsFile? sends,
   }) => [
     livePagesFileProvider.overrideWithValue(livePages),
     searchEngineFileProvider.overrideWithValue(searchEngine),
@@ -81,6 +86,7 @@ final class KeptAtStart {
     barWindowsFileProvider.overrideWithValue(barWindows),
     buildsFileProvider.overrideWithValue(builds),
     handedViewProvider.overrideWithValue(handedView),
+    keptSendsFileProvider.overrideWithValue(sends),
   ];
 
   /// What the build brought that the device hadn't shown, as What's new
@@ -106,6 +112,7 @@ final class KeptAtStart {
     final choices = await now(railChoices);
     final told = await now(planTold);
     final hidden = await now(barWindows);
+    final unsent = await now(sends);
     final known = await (_known ??=
         changes?.call() ?? Future.value(KnownChanges.none));
     final held = _held ??= ValueNotifier(known.started());
@@ -119,6 +126,7 @@ final class KeptAtStart {
         barWindows: barWindows,
         builds: builds,
         handedView: handedView,
+        sends: sends,
       ),
       changesAtStartProvider.overrideWithValue(known),
       changesHeldProvider.overrideWithValue(held),
@@ -132,6 +140,7 @@ final class KeptAtStart {
         told ?? PlanToldFile.nothingTold,
       ),
       barWindowsHiddenAtStartProvider.overrideWithValue(hidden ?? const {}),
+      keptSendsAtStartProvider.overrideWithValue(unsent ?? KeptSends.none),
     ];
   }
 }

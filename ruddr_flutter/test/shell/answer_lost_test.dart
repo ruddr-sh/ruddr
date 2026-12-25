@@ -244,6 +244,47 @@ void main() {
   );
 
   test(
+    'Given a send to a server that takes its id once, whose answer is lost twice as the connection drops, the server not called lost yet, '
+    "when the app's stream opens again at its first try, "
+    'then it goes a third time, under the same id, and answers what the server made.',
+    () async {
+      final reach = Reach();
+      addTearDown(reach.dispose);
+      final stream = Object();
+      final sentUnder = <String>[];
+      String? answer;
+      unawaited(
+        sendUnderId(reach, (sendId) async {
+          sentUnder.add(sendId);
+          if (sentUnder.length <= 2) throw TimeoutException('lost');
+          return 'n5';
+        }, again: () => true).then((made) => answer = made),
+      );
+      reach.waits(
+        stream,
+        after: const Duration(milliseconds: 500),
+        again: false,
+        now: () {},
+      );
+      await pumpEventQueue();
+      final before = (sent: sentUnder.length, lost: reach.value.lost);
+
+      reach.answered(stream);
+      await pumpEventQueue();
+
+      expect(
+        (
+          before: before,
+          sent: sentUnder.length,
+          ids: sentUnder.toSet().length,
+          answer: answer,
+        ),
+        (before: (sent: 2, lost: false), sent: 3, ids: 1, answer: 'n5'),
+      );
+    },
+  );
+
+  test(
     'Given a send to a server that takes its id once, whose first answer is lost, and whose second is lost after the server was lost and reached again while it was on its way, '
     'when nothing more is heard of the server, '
     'then it goes a third time at once, under the same id, and answers what the server made.',

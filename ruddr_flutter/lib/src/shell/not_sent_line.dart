@@ -42,11 +42,6 @@ class NotSentLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final who = TextStyle(
-      fontSize: FontSizes.xs,
-      color: Palette.of(context).ink3,
-    );
-
     void sendAgain() {
       final drafts = ref.read(composerDraftsProvider.notifier);
       // The composer of the chat it is in, whichever is open when it fails,
@@ -81,6 +76,80 @@ class NotSentLine extends ConsumerWidget {
       );
     }
 
+    return _StandsLine(stands: 'Not sent', act: 'Send again', onAct: sendAgain);
+  }
+}
+
+/// What a message of yours says under it while it waits for the server
+/// (A515; chat.md, *Your message shows as you send it*): On its way, then
+/// Cancel, which puts it back in the box it was written in. In one of the
+/// chat's threads ([thread]), that thread's box.
+class OnItsWayLine extends ConsumerWidget {
+  const OnItsWayLine({
+    super.key,
+    required this.chat,
+    this.thread,
+    required this.message,
+  });
+
+  /// The chat whose thread it is in.
+  final ChatId chat;
+
+  /// The chat's thread it is in, if one; null for the chat's own.
+  final ChatThreadId? thread;
+
+  final YourMessage message;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _StandsLine(
+    stands: 'On its way',
+    act: 'Cancel',
+    onAct: () => (switch (thread) {
+      null => ref.read(threadProvider(chat).notifier),
+      final thread => ref.read(
+        chatThreadItemsProvider((chat, thread)).notifier,
+      ),
+    }).cancelSend(message.id),
+  );
+}
+
+/// What a message of yours on its way says under it, in [chat], or in its
+/// [thread] if in one: that it waits for the server, or that it wasn't
+/// sent; null for one that says nothing.
+Widget? sendingLineOf(ChatId chat, Bubble bubble, {ChatThreadId? thread}) =>
+    switch (bubble) {
+      Bubble(
+        sending: Sending(notSent: true),
+        blocks: [final YourMessage message],
+      ) =>
+        NotSentLine(chat: chat, thread: thread, message: message),
+      Bubble(
+        sending: Sending(waits: true),
+        blocks: [final YourMessage message],
+      ) =>
+        OnItsWayLine(chat: chat, thread: thread, message: message),
+      _ => null,
+    };
+
+/// How a message of yours on its way [stands], then what you can do about
+/// it, [act].
+class _StandsLine extends StatelessWidget {
+  const _StandsLine({
+    required this.stands,
+    required this.act,
+    required this.onAct,
+  });
+
+  final String stands;
+  final String act;
+  final VoidCallback onAct;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = TextStyle(
+      fontSize: FontSizes.xs,
+      color: Palette.of(context).ink3,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
       child: LineBox(
@@ -88,16 +157,12 @@ class NotSentLine extends ConsumerWidget {
         alignment: AlignmentDirectional.centerEnd,
         child: Text.rich(
           TextSpan(
-            text: 'Not sent · ',
+            text: '$stands · ',
             children: [
               AmongWords(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
-                child: QueueLink(
-                  label: 'Send again',
-                  style: who,
-                  onTap: sendAgain,
-                ),
+                child: QueueLink(label: act, style: who, onTap: onAct),
               ),
             ],
           ),

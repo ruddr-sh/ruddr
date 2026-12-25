@@ -20,9 +20,10 @@ import 'time.dart';
 
 /// Gives [call] to the server, and answers whether its answer was lost: the
 /// server's refusal throws, as [Refused]; anything else that failed it is
-/// an answer lost on its way, as the server may have taken it. A chat's
-/// message then waits for its copy and asks what became of it (S307);
-/// every other send goes again under its id ([sendOnce]).
+/// an answer lost on its way, as the server may have taken it. Every send
+/// goes again under its id ([sendOnce]); to a server that may take one
+/// twice, a chat's message waits for its copy and asks what became of it
+/// (S307).
 Future<bool> answerLost(Future<void> Function() call) async =>
     await _lostIn(call) != null;
 
@@ -57,12 +58,14 @@ final sendsAgainProvider = Provider<bool>((ref) {
 
 /// Gives [call] to the server until it answers, and answers what it made.
 /// An answer lost on its way ([answerLost]) goes again at once; lost again,
-/// or while the server can't be reached, it goes again once [reach] is
-/// reached after it was lost, at once where that came while it was on its
-/// way. The server's refusal throws, as [Refused]. What it gives must be
-/// made once however often it goes, as the server answers a project of a
-/// folder it holds (L243); a send's id does that for the rest
-/// ([sendUnderId]).
+/// or while the server can't be reached, it goes again once the server is
+/// back, at once where that came while it was on its way: [reach] reached
+/// after it was lost, or a stream that dropped heard again
+/// ([Reach.heardAgain]), as after a gap too short to be a loss, or a
+/// restart the server said it makes. The server's refusal throws, as
+/// [Refused]. What it gives must be made once however often it goes, as
+/// the server answers a project of a folder it holds (L243); a send's id
+/// does that for the rest ([sendUnderId]).
 Future<T> sendOnce<T>(Reach reach, Future<T> Function() call) async =>
     (await _sendOnce(reach, call, Completer<void>().future))!.made;
 
@@ -72,38 +75,54 @@ Future<T> sendOnce<T>(Reach reach, Future<T> Function() call) async =>
 /// answer lost goes again only while it says so, and else throws what lost
 /// it. A server's [Unconfirmed] goes again at once while [again] says so,
 /// as its answer says whether anything went; one again, or one that can't
-/// go again, is the refusal it carries.
+/// go again, is the refusal it carries. With a [turn], it goes each time
+/// only once those before it that wait have gone; and [waits] is told each
+/// time it begins to wait, for them or for the server, and as the server
+/// is lost while its answer is still to come.
 Future<({T made})?> _sendOnce<T>(
   Reach reach,
   Future<T> Function() call,
   Future<void> ended, {
   bool Function()? again,
+  SendTurn? turn,
+  void Function()? waits,
 }) async {
   var ends = false;
   unawaited(ended.then((_) => ends = true));
-  // Each time the server is reached after it was lost, counted, and what
-  // the next one completes.
+  // Each time the server is back, counted, and what the next one completes.
   var lost = reach.value.lost;
-  var reachedAgain = 0;
+  var timesBack = 0;
   var next = Completer<void>();
+  void back() {
+    timesBack++;
+    final was = next;
+    next = Completer<void>();
+    was.complete();
+  }
+
   void heard() {
     if (reach.value.lost) {
       lost = true;
+      waits?.call();
     } else if (lost) {
       lost = false;
-      reachedAgain++;
-      final was = next;
-      next = Completer<void>();
-      was.complete();
+      back();
     }
   }
 
   reach.addListener(heard);
+  reach.heardAgain.addListener(back);
   try {
     var wentAgain = false;
     var unconfirmed = false;
+    if (lost) waits?.call();
     while (!ends) {
-      final from = reachedAgain;
+      for (var ahead = turn?.ahead; ahead != null; ahead = turn?.ahead) {
+        waits?.call();
+        await Future.any([ahead, ended]);
+        if (ends) return null;
+      }
+      final from = timesBack;
       late T answer;
       final heard = await Future.any<Object?>([
         _lostIn(() async => answer = await call()),
@@ -125,10 +144,11 @@ Future<({T made})?> _sendOnce<T>(
         default:
           return (made: answer);
       }
-      // Reached again while it was on its way, and reached now: it goes
-      // again at once.
-      final cameBack = reachedAgain > from && !reach.value.lost;
+      // Back while it was on its way, and reached now: it goes again at
+      // once.
+      final cameBack = timesBack > from && !reach.value.lost;
       if (((wentAgain && !atOnce) || reach.value.lost) && !cameBack && !ends) {
+        waits?.call();
         await Future.any([next.future, ended]);
       }
       wentAgain = true;
@@ -136,6 +156,7 @@ Future<({T made})?> _sendOnce<T>(
     return null;
   } finally {
     reach.removeListener(heard);
+    reach.heardAgain.removeListener(back);
   }
 }
 
@@ -159,6 +180,84 @@ Future<T> sendUnderId<T>(
     Completer<void>().future,
     again: again,
   ))!.made;
+}
+
+/// Gives [call], a message of yours to a chat, to the server until it
+/// answers ([sendUnderId]), in its [turn] among those you wrote there
+/// (A515; chat.md, *Your message shows as you send it*), telling [waits]
+/// each time it waits for them or for the server. Whether the server
+/// answered; false once you took it back ([back]), a call still on its way
+/// included.
+Future<bool> sendInTurn(
+  Reach reach,
+  Future<void> Function() call, {
+  required SendTurn turn,
+  required Future<void> back,
+  required bool Function() again,
+  required void Function() waits,
+}) async {
+  try {
+    return await _sendOnce(
+          reach,
+          call,
+          back,
+          again: again,
+          turn: turn,
+          waits: waits,
+        ) !=
+        null;
+  } finally {
+    turn.end();
+  }
+}
+
+/// Your messages on their way to each chat, in the order you wrote them
+/// (A515): one that waits for the server holds those after it, so that
+/// they reach the agent in that order; with none waiting, each goes at
+/// once.
+final sendTurnsProvider = Provider<SendTurns>((_) => SendTurns._());
+
+class SendTurns {
+  SendTurns._();
+
+  final _of = <Object, List<SendTurn>>{};
+
+  /// The next turn in [place], as a chat, which [waits] from the start
+  /// when what's sent waited for the server already.
+  SendTurn take(Object place, {bool waits = false}) {
+    final turn = SendTurn._(this, place)..waits = waits;
+    (_of[place] ??= []).add(turn);
+    return turn;
+  }
+}
+
+/// One message's turn among those on their way to its chat ([SendTurns]).
+class SendTurn {
+  SendTurn._(this._turns, this._place);
+
+  final SendTurns _turns;
+  final Object _place;
+  final _ended = Completer<void>();
+
+  /// Whether it waits for the server, which those after it then wait for.
+  var waits = false;
+
+  /// Once the first before it that waits has gone; null with none.
+  Future<void>? get ahead {
+    for (final each in _turns._of[_place] ?? const <SendTurn>[]) {
+      if (identical(each, this)) return null;
+      if (each.waits) return each._ended.future;
+    }
+    return null;
+  }
+
+  /// It went, or won't: those after it go on.
+  void end() {
+    if (_ended.isCompleted) return;
+    _ended.complete();
+    final left = _turns._of[_place]?..remove(this);
+    if (left?.isEmpty ?? false) _turns._of.remove(_place);
+  }
 }
 
 /// Words of yours on their way to the server from the box they were written

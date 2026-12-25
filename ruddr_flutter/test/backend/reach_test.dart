@@ -1,8 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show backendProvider;
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
+import 'package:ruddr_flutter/src/shell/out_of_reach.dart'
+    show serverReachProvider;
 
 import 'reconnecting_test.dart' show Server;
 
@@ -209,6 +215,73 @@ void main() {
 
         expect(since, went);
       });
+    },
+  );
+
+  testWidgets(
+    "Given the server out of reach for 10 s, the window saying so, and a screen opened since, its stream the next to try again, "
+    'when the screen closes, '
+    "then nothing fails, and the window names its own stream's next try.",
+    (tester) async {
+      final backend = FakeBackend();
+      final server = Server(tester.binding.clock);
+      final screen = Provider.autoDispose<void>((ref) {
+        final watch = reconnecting(
+          server.open,
+          reach: backend.reach,
+        ).listen((_) {});
+        ref.onDispose(watch.cancel);
+      });
+      final open = ValueNotifier(false);
+      addTearDown(open.dispose);
+      late ServerReach said;
+      final window = Streams([server], backend.reach);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [backendProvider.overrideWithValue(backend)],
+          child: Consumer(
+            builder: (context, ref, _) {
+              said = ref.watch(serverReachProvider);
+              return ValueListenableBuilder(
+                valueListenable: open,
+                builder: (context, open, _) => open
+                    ? Consumer(
+                        builder: (context, ref, _) {
+                          ref.watch(screen);
+                          return const SizedBox();
+                        },
+                      )
+                    : const SizedBox(),
+              );
+            },
+          ),
+        ),
+      );
+      goAway(server);
+      await tester.pump(const Duration(seconds: 10));
+      final windowTries = said.nextTry;
+      open.value = true;
+      await tester.pump();
+      await tester.pump();
+      final screenTries = said.nextTry;
+
+      open.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      final error = tester.takeException();
+      final after = said;
+      await window.close(tester);
+
+      expect(
+        (
+          screenSooner: screenTries?.isBefore(windowTries!),
+          lost: after.lost,
+          tries: after.nextTry,
+          error: error,
+        ),
+        (screenSooner: true, lost: true, tries: windowTries, error: null),
+      );
     },
   );
 }

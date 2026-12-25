@@ -22,6 +22,7 @@ import 'src/shell/decisions_state.dart';
 import 'src/shell/desktop_roots.dart';
 import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
+import 'src/shell/kept_sends.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/mac_install.dart';
 import 'src/shell/mac_next_version.dart';
@@ -269,6 +270,10 @@ Future<void> main(List<String> args) async {
   // show as the window does (design page 13). A Mac's Ruddr that offers to
   // install itself keeps none, and only reads whether one ran here (L561).
   final builds = BuildsFile.here();
+  // What you sent that waits for the server, for the next start to send
+  // where this one ends before it's back (chat.md, *Your message shows as
+  // you send it*).
+  final sends = KeptSendsFile.here();
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
@@ -281,6 +286,7 @@ Future<void> main(List<String> args) async {
     barWindows: barWindows,
     builds: offer == null ? builds : null,
     handedView: handedView,
+    sends: sends,
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
@@ -327,6 +333,7 @@ Future<void> main(List<String> args) async {
           built: server,
           platform: defaultTargetPlatform,
           kept: () async => [...launched, ...await kept.read()],
+          unpaired: () => sends?.forget(),
         )
       : null;
   // What you send in your voice carries the token this app was given at

@@ -316,6 +316,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     this._starts,
     this._kept,
     this._demo,
+    this._forgets,
   );
 
   /// The roots of the phone on [platform] that keeps [keep], with its
@@ -326,7 +327,9 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// outside the phone but the forgetting it still owes Google, where a
   /// pairing ended with no network (L497; [PushStarts.forgetOwed]). The
   /// demo's root runs on what [demo] makes, a
-  /// [DemoBackend] on the clock's time unless given.
+  /// [DemoBackend] on the clock's time unless given. Each unpaired root,
+  /// its phone holding no token, calls [unpaired] as it's made, for what
+  /// goes with a pairing to go, as what you sent that never went (A515).
   static Future<PhoneRuntimes> launch({
     required TokenKeep keep,
     required Uri? built,
@@ -334,6 +337,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     PairedStarts? starts,
     Future<List<Override>> Function()? kept,
     DemoBackend Function()? demo,
+    void Function()? unpaired,
   }) async {
     final runtimes = PhoneRuntimes._(
       keep,
@@ -342,6 +346,7 @@ final class PhoneRuntimes extends ChangeNotifier {
       starts ?? phoneStarts,
       kept ?? () async => const [],
       demo ?? DemoBackend.new,
+      unpaired,
     );
     if (await _holdsToken(keep)) {
       // A phone paired owes Google no forgetting: one a reset wrote before
@@ -388,6 +393,9 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// Makes the demo's backend, fresh for each demo.
   final DemoBackend Function() _demo;
 
+  /// Lets go of what the device keeps with its pairing, once it holds none.
+  final void Function()? _forgets;
+
   /// The demo's port, named while its root shows, for the handler behind
   /// the app ([DemoShows]).
   final _demoShows = DemoShows();
@@ -432,6 +440,11 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// An unpaired phone's root: the PC kept, read on the phone alone, named
   /// on Pair with your PC.
   Future<PhoneRoot> _unpaired() async {
+    try {
+      if (await _keep.read() == null) _forgets?.call();
+    } catch (_) {
+      // A keychain it can't read says nothing of its pairing.
+    }
     PairedPc? kept;
     try {
       kept = await _keep.readPc();
