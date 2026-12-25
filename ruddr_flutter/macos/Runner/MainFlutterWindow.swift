@@ -31,7 +31,9 @@ class MainFlutterWindow: NSWindow {
   /// first use: `take`, whether a page's own view takes ⌘+Enter, read from
   /// the key itself (SendKeyMonitor; L356); `theme`, the window's theme
   /// (A374); `registerServer`, the login item of the server the app carries,
-  /// which the app asks for once it's in its place (ServerLoginItem; S308);
+  /// which the app asks for once it's in its place, and again as that server
+  /// doesn't answer, told how the item stands (ServerLoginItem; S308, A539);
+  /// `openLoginItems`, where you switch it off and on;
   /// and `open` and `quit`, the Ruddr in Applications (InstalledCopy; A408).
   private func hearApp(on messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "ruddr/send_key", binaryMessenger: messenger)
@@ -43,7 +45,9 @@ class MainFlutterWindow: NSWindow {
       case ("theme", let window?):
         window.takeTheme(call.arguments, result: result)
       case ("registerServer", _):
-        ServerLoginItem.atLaunch()
+        result(ServerLoginItem.atLaunch(anew: call.arguments as? Bool ?? false).word)
+      case ("openLoginItems", _):
+        ServerLoginItem.openLoginItems()
         result(nil)
       case ("open", _):
         InstalledCopy.open(call.arguments, result: result)

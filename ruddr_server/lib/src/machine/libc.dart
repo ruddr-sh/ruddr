@@ -66,7 +66,7 @@ void chmod(String path, int mode) {
     throw FileSystemException(
       'chmod ${mode.toRadixString(8)}',
       path,
-      OSError(_text(_strerror(code)), code),
+      OSError(cText(_strerror(code)), code),
     );
   } finally {
     freeC(name);
@@ -74,7 +74,7 @@ void chmod(String path, int mode) {
 }
 
 /// The C string at [pointer], read up to its 0.
-String _text(Pointer<Uint8> pointer) {
+String cText(Pointer<Uint8> pointer) {
   var length = 0;
   while (pointer[length] != 0) {
     length++;

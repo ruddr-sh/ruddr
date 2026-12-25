@@ -348,6 +348,31 @@ final class Pauses {
     );
   }
 
+  /// Stops every agent for a Ruddr that's gone (A539; platform.md, *macOS*):
+  /// as Pause all pauses them, each with its session, so that Resume all
+  /// brings them back once Ruddr is: one that waits for your answer is paused
+  /// with the rest, at the pull's minute ([stopWithin]). [within], past that
+  /// minute, is for a pause that doesn't come through, as while hc doesn't
+  /// answer: that agent's terminal is ended where it stands, its chat ended
+  /// and not held, so that a message brings it back and Resume all doesn't.
+  /// Completes once none runs, or was asked to end.
+  Future<void> stopAll({Duration within = const Duration(minutes: 2)}) async {
+    await pauseAll();
+    List<int> running() => [
+      for (final chat in agents.chats.values)
+        if (_runs(chat.id!)) chat.id!,
+    ];
+    final until = _now().add(within);
+    while (running().isNotEmpty && _now().isBefore(until)) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    await Future.wait([
+      for (final chatId in running())
+        if (agents.agentOf(chatId) case final agent?)
+          _logged(chatId, agents.stop(agent.id)),
+    ]);
+  }
+
   /// A pause of chat [chatId] for [why], its session waited for until
   /// [sessionWithin] after its terminal started, by the pauses' clock, as
   /// before (§21), and its agent stopped by [by], its pull's one deadline

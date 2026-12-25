@@ -40,6 +40,13 @@ abstract final class CarriedServer {
   static String buildOf(String executable) =>
       File(executable).parent.parent.parent.path;
 
+  /// The LaunchAgent's job, as its plist names it.
+  static const job = 'sh.ruddr.server';
+
+  /// The agents' CLI in [home], which [start] puts there and which goes with
+  /// the app (AppGone).
+  static String cliIn(String home) => '$home/.local/bin/ruddr';
+
   /// The log in [home].
   static String logIn(String home) => '$home/Library/Logs/Ruddr/server.log';
 
@@ -72,7 +79,7 @@ abstract final class CarriedServer {
     await DataFill(
       from: buildOf(executable),
       to: folder,
-      cli: '$home/.local/bin/ruddr',
+      cli: cliIn(home),
       log: (message) => log('fill: $message'),
     ).fill();
     return true;

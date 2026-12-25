@@ -11,6 +11,7 @@ final class ServerLoginItemTests: XCTestCase {
   final class StandIn: LoginItemService {
     var status: SMAppService.Status
     var registrations = 0
+    var removals = 0
     let refusal: Error?
 
     init(_ status: SMAppService.Status, refusal: Error? = nil) {
@@ -22,6 +23,11 @@ final class ServerLoginItemTests: XCTestCase {
       registrations += 1
       if let refusal { throw refusal }
       status = .enabled
+    }
+
+    func unregister() throws {
+      removals += 1
+      status = .notRegistered
     }
   }
 
@@ -45,6 +51,26 @@ final class ServerLoginItemTests: XCTestCase {
 
     XCTAssertEqual(outcome, .registered)
     XCTAssertEqual(item.registrations, 1)
+  }
+
+  func test_givenAServerOnWithNoJobInLaunchd_whenTheAppAsksForItAnew_thenItIsTakenOutAndRegisteredOnce() {
+    let item = StandIn(.enabled)
+
+    let outcome = ServerLoginItem.setUp(item, anew: true)
+
+    XCTAssertEqual(outcome, .registered)
+    XCTAssertEqual(item.removals, 1)
+    XCTAssertEqual(item.registrations, 1)
+  }
+
+  func test_givenAServerYouSwitchedOff_whenTheAppAsksForItAnew_thenItStaysOff() {
+    let item = StandIn(.requiresApproval)
+
+    let outcome = ServerLoginItem.setUp(item, anew: true)
+
+    XCTAssertEqual(outcome, .switchedOff)
+    XCTAssertEqual(item.removals, 0)
+    XCTAssertEqual(item.registrations, 0)
   }
 
   func test_givenAStatusThisAppDoesNotKnow_whenTheAppLaunches_thenItLeavesItAsItIs() {

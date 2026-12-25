@@ -16,6 +16,7 @@ import 'machine_state.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
 import 'pairing_state.dart';
+import 'server_service.dart';
 import 'server_setup.dart';
 import 'theme_choice.dart';
 import 'wsl.dart';
@@ -108,6 +109,12 @@ final class StartupWslSetUp extends Startup {
 
   @override
   int get hashCode => at.hashCode;
+}
+
+/// You switched the server off in a Mac's Login Items, where it stays off:
+/// the foot opens them (A539).
+final class StartupSwitchedOff extends Startup {
+  const StartupSwitchedOff();
 }
 
 /// [step] is on its way.
@@ -264,7 +271,12 @@ class StartupState extends Notifier<Startup> {
     }
     if (!_answers && ref.read(serverSetupProvider) != null) {
       _setUpAsked = true;
-      unawaited(_setUpIfNone(++_course, otherwise: _idle));
+      final course = ++_course;
+      unawaited(_setUpIfNone(course, otherwise: () => _startEnded(course)));
+      return const StartupChecking();
+    }
+    if (!_answers && ref.read(serverServiceProvider) != null) {
+      unawaited(_startEnded(++_course));
       return const StartupChecking();
     }
     return const StartupIdle();
@@ -338,7 +350,7 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// The server was lost: unless the way back is on it already, WSL is
-  /// asked whether it runs.
+  /// asked whether it runs, and then the server's service (A539).
   void _lost() {
     _answers = false;
     _readSinceLost = null;
@@ -574,14 +586,58 @@ class StartupState extends Notifier<Startup> {
     ref.read(serverReachProvider.notifier).tryNow();
   }
 
-  /// Asks WSL whether it runs, where there's a WSL to ask.
+  /// Asks WSL whether it runs, where there's a WSL to ask, and the service
+  /// of a server that has ended to start it.
   void _check() {
-    if (ref.read(wslProvider) == null) return _idle();
+    final wsl = ref.read(wslProvider) != null;
+    if (!wsl && ref.read(serverServiceProvider) == null) return _idle();
     final course = ++_course;
     _limit?.cancel();
     state = const StartupChecking();
-    _ask(course);
+    unawaited(wsl ? _ask(course) : _startEnded(course));
   }
+
+  /// Has the service of a server that doesn't answer start it where it has
+  /// ended, whatever ended it (A539), and waits for it as for any start. One
+  /// that runs, as while it starts, stops or is put in anew, is left to it,
+  /// and asked after again in [_asksAgain], should it end meanwhile.
+  Future<void> _startEnded(int course) async {
+    final service = ref.read(serverServiceProvider);
+    if (service == null) return _idle();
+    final stands = await service.startEnded(distro: _distro);
+    if (!ref.mounted || course != _course) return;
+    switch (stands) {
+      case ServerStands.starts:
+        _step(StartStep.server);
+        ref.read(serverReachProvider.notifier).tryNow();
+      case ServerStands.switchedOff:
+        _limit?.cancel();
+        state = const StartupSwitchedOff();
+      case ServerStands.runs:
+        _idle();
+        final idle = _course;
+        _limit = Timer(_asksAgain, () {
+          if (idle != _course || _answers) return;
+          final course = ++_course;
+          unawaited(
+            ref.read(wslProvider) == null
+                ? _startEnded(course)
+                : _askRuns(course),
+          );
+        });
+      case ServerStands.unknown:
+        _idle();
+    }
+  }
+
+  /// How long a server that runs, and doesn't answer, is left before its
+  /// service is asked again.
+  static const _asksAgain = Duration(seconds: 30);
+
+  /// Opens the Mac's Login Items, where you switched the server off.
+  void openSwitch() => unawaited(
+    ref.read(serverServiceProvider)?.openSwitch() ?? Future.value(),
+  );
 
   /// WSL is asked nothing until it's known to be here, with a distro to set
   /// the server up in: until then, it's put in ([WslSetUp]; A465).
@@ -654,11 +710,12 @@ class StartupState extends Notifier<Startup> {
     }
     if (!ref.mounted || course != _course) return;
     if (!off && !_answers && _setsUp()) {
-      return _setUpIfNone(course, otherwise: _idle);
+      return _setUpIfNone(course, otherwise: () => _startEnded(course));
     }
     if (off && _firstMinutes) {
       return _startWsl(wsl, _step(StartStep.wsl, endsItself: true));
     }
+    if (!off && !_answers) return _startEnded(course);
     state = off ? const StartupWslOff() : const StartupIdle();
   }
 
@@ -768,6 +825,21 @@ final class FootUnreached extends FootLine {
 
   @override
   String get words => unreachedWords;
+
+  @override
+  bool get detailed => true;
+}
+
+/// The server can't be reached, as you switched it off in the Mac's Login
+/// Items: it says so, where nothing tries again, and opens them (A539).
+final class FootSwitchedOff extends FootLine {
+  const FootSwitchedOff();
+
+  @override
+  bool get painted => true;
+
+  @override
+  String get words => "Ruddr's server is switched off";
 
   @override
   bool get detailed => true;
@@ -962,6 +1034,7 @@ class StartLine extends Notifier<FootLine?> {
       ),
       StartupOnItsWay(step: final on) => step ? FootOnItsWay(on) : null,
       StartupChecking() => asked && reach.lost ? FootUnreached(reach) : null,
+      StartupSwitchedOff() => reach.lost ? const FootSwitchedOff() : null,
       // Said in the chat's place, at WSL's own stop.
       StartupWslSetUp() || StartupReading() => null,
       StartupCoreRefused(:final why) =>
@@ -1073,6 +1146,13 @@ class FootLineView extends ConsumerWidget {
       FootUnreached(:final reach) => UnreachedButton(
         reach: reach,
         onTap: startup.tryNow,
+        wraps: wraps,
+      ),
+      FootSwitchedOff() => FootButton(
+        words: line.words,
+        detail: "in your Mac's Login Items",
+        tip: 'Open Login Items',
+        onTap: startup.openSwitch,
         wraps: wraps,
       ),
       FootWslOff() => switch ((

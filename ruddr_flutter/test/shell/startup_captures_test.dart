@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/server_service.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart' show FootLineView;
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
@@ -12,14 +13,15 @@ import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart' show settle;
 import '../support/phone.dart' show phoneDrawing;
+import '../support/server_service.dart';
 import '../support/system.dart';
 import '../support/wsl.dart';
 import 'foot_failure_room_test.dart' show reason400;
 
 // Captures of the window's foot on the way back (A179; design page 41, 3),
 // for the coordinator to hold to the page's bars: WSL off, each step, WSL's
-// start failed, and hc's core not answering, at the desktop drawing's size,
-// the foot its last 30 px; and Home's foot on the phone with hc's core not
+// start failed, a Mac's server switched off (A539), and hc's core not
+// answering, at the desktop drawing's size, the foot its last 30 px; and Home's foot on the phone with hc's core not
 // answering, which no page draws.
 
 /// Starts the window on Windows, its server's machine read, with [wsl], and
@@ -174,6 +176,35 @@ void main() {
       await mouse.moveTo(tester.getCenter(find.byType(FootLineView)));
       await settle(tester);
       final size = await captureWindow(tester, 'startup-failed-long.tip');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a Mac whose server you switched off in Login Items, the server lost, in the light theme, '
+    'when the pointer rests on the foot and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = FakeBackend(machine: MachinePage.drawn);
+      await showDesktop(
+        tester,
+        backend,
+        overrides: [
+          serverServiceProvider.overrideWithValue(
+            FakeServerService(ServerStands.switchedOff),
+          ),
+        ],
+      );
+      backend.loseServer(after: const Duration(seconds: 3));
+      await deliver(tester);
+      await tester.pump();
+      final mouse = await mouseIn(tester);
+
+      await mouse.moveTo(tester.getCenter(find.byType(FootLineView)));
+      await settle(tester);
+      final size = await captureWindow(tester, 'startup-switched-off.tip');
 
       expect(size, desktopDrawing);
     },
