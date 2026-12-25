@@ -58,6 +58,7 @@ import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
+import 'src/shell/system_drops.dart';
 import 'src/shell/system_notifications.dart';
 import 'src/shell/theme_choice.dart';
 import 'src/shell/view_keeper.dart' show startArgsProvider;
@@ -480,6 +481,8 @@ Future<void> main(List<String> args) async {
           ? const MacAppearance()
           : null,
     ),
+    // What's dragged from another app over a desktop's window (A541).
+    systemDropsProvider.overrideWithValue(desktop ? ChannelDrops() : null),
   ];
   final desktopKept = runtimes == null ? await kept.read() : null;
   runApp(

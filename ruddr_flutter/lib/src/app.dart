@@ -15,6 +15,7 @@ import 'shell/on_show.dart';
 import 'shell/page_web.dart';
 import 'shell/sends_go_on.dart';
 import 'shell/sign_in_start.dart';
+import 'shell/system_drops.dart';
 import 'shell/theme_choice.dart';
 import 'shell/view_keeper.dart';
 import 'shell/window_frame.dart';
@@ -213,7 +214,9 @@ class AppRoot extends HookConsumerWidget {
                         // one step at a time, over every screen (A79); and the
                         // keyboard's layout, which names the keys (L637).
                         child: KeyLayoutWatch(
-                          child: TipLayer(child: EscapeKeys(child: child)),
+                          child: TipLayer(
+                            child: EscapeKeys(child: DropsHeard(child: child)),
+                          ),
                         ),
                       ),
                     ),

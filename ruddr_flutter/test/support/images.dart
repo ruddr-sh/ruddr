@@ -24,13 +24,23 @@ import 'pngs.dart';
 /// file picker: [clipboard]'s for Ctrl+V, and [files] for the clip's, or
 /// [refusal], what its dialog throws as it's asked for.
 final class GivenImages {
-  GivenImages({this.clipboard, this.files = const [], this.refusal});
+  GivenImages({
+    this.clipboard,
+    this.files = const [],
+    this.refusal,
+    this.dropped = const {},
+  });
 
   /// The image on the clipboard, with no text, if any.
   Uint8List? clipboard;
 
   /// The files the clip's picker picks.
   List<YourImage> files;
+
+  /// The pictures among what's dropped, by the path or the web address each
+  /// is dropped as, one still being read as its future, or why one can't be
+  /// read; anything else is none.
+  final Map<String, Object> dropped;
 
   /// Why the clip's picker doesn't open, if it doesn't.
   Exception? refusal;
@@ -49,6 +59,15 @@ class _GivenSources implements ImageSources {
     if (given.clipboard case final bytes?)
       YourImage(name: pastedImageName(at, bytes), bytes: bytes),
   ];
+
+  @override
+  Future<YourImage?> dropped(String what) async =>
+      switch (given.dropped[what]) {
+        final Exception refusal => throw refusal,
+        final Future<YourImage> later => await later,
+        final YourImage? picture => picture,
+        _ => null,
+      };
 
   @override
   Future<List<YourImage>> picked() async => switch (given.refusal) {
