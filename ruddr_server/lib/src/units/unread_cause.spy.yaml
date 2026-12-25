@@ -1,0 +1,18 @@
+### What kept the code of an agent's review from coming in (S712): which
+### step of bringing it in failed. Its agent is told once for each,
+### whatever git or GitHub said of it, as the same failure can come in new
+### words each time.
+enum: UnreadCause
+serverOnly: true
+serialized: byName
+default: unknown
+values:
+  ### gh couldn't read the PR.
+  - pull
+  ### git couldn't fetch its head and its base branch.
+  - fetch
+  ### Its head shares no commit with its base branch.
+  - apart
+  ### git couldn't make its worktree.
+  - worktree
+  - unknown

@@ -33,7 +33,11 @@ import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/units/team_settings.dart';
 import 'package:ruddr_server/src/units/team_units.dart';
+import 'package:ruddr_server/src/units/unit_files.dart';
+import 'package:ruddr_server/src/units/units.dart';
+import 'package:ruddr_server/src/units/wakes.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -112,7 +116,9 @@ final class DecisionWorld {
   /// warming, once started, waits for [warmingPace] before each chat, as
   /// [ChatWorld.start]'s does. Its decisions follow git once started, as
   /// `run` sets them off once its list is ready (S545); with [follows]
-  /// false, they wait for the test to ([DecisionService.follow]).
+  /// false, they wait for the test to ([DecisionService.follow]). With
+  /// [wakes], the lines the server writes for an agent as a wake's are kept
+  /// and typed in as `run` has them (S712); none without.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -160,6 +166,7 @@ final class DecisionWorld {
     TeamUnits? teamUnits,
     Future<void> Function()? warmingPace,
     bool follows = true,
+    bool wakes = false,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -227,7 +234,8 @@ final class DecisionWorld {
           .._serve = serve
           .._wslDistro = wslDistro
           .._teamUnits = teamUnits
-          .._follows = follows;
+          .._follows = follows
+          .._wakes = wakes;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -289,6 +297,11 @@ final class DecisionWorld {
   final Map<String, String> _gitEnvironment;
   final FolderWatch? _watch;
 
+  /// Whether its decisions type the server's wakes into the agents
+  /// ([start]'s `wakes`), and what closes those of the latest start.
+  var _wakes = false;
+  Future<void> Function()? _wakesClosed;
+
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
 
@@ -303,6 +316,39 @@ final class DecisionWorld {
     decisions: decisions,
   );
 
+  /// The agents' wakes on units of their own, as `run` wires them, until
+  /// the next start of the decisions or the test's end.
+  Future<Wakes> _wakesOn(WithSession withSession) async {
+    final units = Units(
+      withSession: withSession,
+      team: chats.team,
+      files: UnitFiles(directory: directory),
+      settings: TeamSettings(
+        path: '$directory/team.yaml',
+        log: logLines.add,
+      ),
+      now: _now,
+      log: logLines.add,
+    );
+    final wakes = units.wakes = Wakes(
+      withSession: withSession,
+      team: chats.team,
+      units: units,
+      now: _now,
+      log: logLines.add,
+    );
+    await units.start();
+    await wakes.start();
+    addTearDown(
+      _wakesClosed = () async {
+        await wakes.close();
+        await units.close();
+      },
+    );
+    await wakes.follow();
+    return wakes;
+  }
+
   Future<DecisionService> _decisionsOn(WithSession withSession) async {
     final saves = this.saves = SaveLines(
       withSession: withSession,
@@ -312,6 +358,7 @@ final class DecisionWorld {
     await saves.start();
     unawaited(saves.follow());
     addTearDown(saves.close);
+    final wakes = _wakes ? await _wakesOn(withSession) : null;
     final decisions = DecisionService(
       directory: directory,
       withSession: withSession,
@@ -319,6 +366,7 @@ final class DecisionWorld {
       agents: _typesNotes ? chats.agents : null,
       asks: chats.asks,
       saves: saves,
+      wakes: wakes,
       images: images,
       pictures: _pictures?.call(),
       teamUnits: _teamUnits,
@@ -378,6 +426,7 @@ final class DecisionWorld {
     GitHubClient? github,
   }) async {
     await decisions.close();
+    await _wakesClosed?.call();
     if (pictures != null) _pictures = pictures;
     if (github != null) _github = github;
     decisions = await _decisionsOn(

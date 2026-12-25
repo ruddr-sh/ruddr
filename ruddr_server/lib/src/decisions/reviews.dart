@@ -15,7 +15,8 @@ part of 'decision_service.dart';
 /// and commits through gh ([GitHubClient]), its code fetched into a clone
 /// the server keeps under its data directory, one per repository, as
 /// `reviews/github.com/acme/rocket-sled`, with a worktree per review at
-/// its head ([ReviewWorktrees.prepareAt]); or a coordinator's team's work
+/// its head ([ReviewWorktrees.prepareAt]), once it opened, as GitHub says
+/// what the PR is (S712); or a coordinator's team's work
 /// (S131; review.md, Round 3; [_readTeam]): each unit not landed with a
 /// patch, its latest round as a commit over its base in the server's
 /// store, and what landed on the coordinator's branch beyond its default
@@ -253,6 +254,11 @@ final class ReviewService {
   /// as the start sets off what follows git (DecisionService.follow, S545);
   /// done before then.
   Future<void> get leftoversCleared => _cleared;
+
+  /// The PRs' reviews an agent's open brought back, whose PR's next read
+  /// takes its close and closes them no more (S291): that open answers
+  /// before GitHub is read (S712).
+  final _takesClose = <int>{};
 
   /// Each review's last keep of its head's documents, as its head moved
   /// ([_keepHead]): its readers wait for it.
@@ -847,9 +853,10 @@ final class ReviewService {
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` as [openForChat], for a [url] of no PR, a server that
-  /// reads no GitHub, or a PR gh or git can't read; a [url] with a local
-  /// branch's flags, a [base] with neither [branch] nor [repo], and as
-  /// [_openLocal].
+  /// reads no GitHub, or a PR gh can't read, `unavailable` where another go
+  /// may (what git can't read, its agent is told after: [_bringCodeIn]);
+  /// `invalid` too for a [url] with a local branch's flags, a
+  /// [base] with neither [branch] nor [repo], and as [_openLocal].
   Future<String> openFor(
     String token,
     String? url, {
@@ -1065,8 +1072,11 @@ final class ReviewService {
     }
   }
 
-  /// Opens the review of the PR at [url] on [caller]'s chat
-  /// ([_pullReview]).
+  /// Opens the review of the PR at [url] on [caller]'s chat: the one it
+  /// has, brought back as its row stands, with no read of GitHub, which its
+  /// follow reads after; else a new one, once GitHub said what the PR is
+  /// ([_pullReview]). Its code is read after either way (S712;
+  /// [_bringCodeIn]).
   Future<({String topic, String line})> _openPull(
     _Caller caller,
     String url, {
@@ -1080,10 +1090,14 @@ final class ReviewService {
       );
     }
     final topic = _pullTopicOf(address);
+    await _decisions._read.future;
+    final held = _rows[_pages._pageOf(caller.place, topic)?.id];
     return _openOn(
       caller,
       topic,
-      await _pullReview(address, topic),
+      held != null && held.url == address.url
+          ? held
+          : await _pullReview(address),
       asks: asks,
       same: (held) async => held.url == address.url,
     );
@@ -1094,45 +1108,150 @@ final class ReviewService {
   static String _pullTopicOf(_PullAddress address) =>
       'pr-${_slugOf(address.repository)}-${address.number}';
 
-  /// The review of the PR at [address], under [topic], as its row is
-  /// written: read through gh, its code fetched into the server's clone
-  /// of its repository, and its worktree made at its head.
-  Future<Review> _pullReview(_PullAddress address, String topic) async {
+  /// The review of the PR at [address] as its row is first written (S712):
+  /// what GitHub says it is, its title, its branches and its head, with
+  /// the card that draws ([Review.card]), and none of its code, which its
+  /// first read brings in ([_bringCodeIn]).
+  ///
+  /// Throws [AgentException] as [_pullOf] does.
+  Future<Review> _pullReview(_PullAddress address) async {
     final pull = await _pullOf(address);
-    final folder = _cloneOf(address);
-    final head = await _fetched(folder, pull);
-    final base = await _git.mergeBase(folder, _baseRef(address), head);
-    if (base == null) {
-      throw DecisionService._invalid(
-        '${address.url} shares no commit with ${pull.baseRef}',
-      );
-    }
-    final worktree = await _inClone(
-      folder,
-      () => _prepareHead(
-        folder,
-        'review-$topic',
-        head,
-        base: base,
-        what: ReviewWorktrees.reviewOf(const []),
-      ),
-    );
     return Review(
       pageId: 0,
       source: ReviewSource.pr,
-      folder: folder,
+      folder: _cloneOf(address),
       branch: pull.headRef,
       baseBranch: pull.baseRef,
       url: address.url,
       title: pull.title,
       author: pull.description.who,
       avatarUrl: pull.description.avatarUrl,
-      worktree: worktree,
-      base: base,
-      head: head,
+      // Where they meet is git's to say, once its code is in.
+      base: pull.headSha,
+      head: pull.headSha,
       // A PR closed already closes its review no more (S291).
       pullClosedAt: pull.closed?.at,
+      card: switch (pull.holds) {
+        (:final commits, :final files) => ChatReview(
+          source: ReviewSource.pr,
+          title: pull.title,
+          branch: pull.headRef,
+          baseBranch: pull.baseRef,
+          head: pull.headSha,
+          folders: 1,
+          files: files,
+          units: 0,
+          commits: commits,
+        ),
+        null => null,
+      },
     );
+  }
+
+  /// Whether the code of [row]'s PR never came in (S712): its review was
+  /// opened as GitHub said what the PR is, and its first read brings its
+  /// code in ([_bringCodeIn]). A closed one has none to bring.
+  static bool _awaitsCode(Review row) =>
+      row.source == ReviewSource.pr &&
+      row.worktree == null &&
+      row.closed == null;
+
+  /// Brings the code of PR's review [pageId] in, unless it came
+  /// ([_awaitsCode]; S712): the head and base branch of [pull], its PR as gh
+  /// just read it, read now with none, fetched into the server's clone of
+  /// its repository, and its worktree made at its head, which its row takes
+  /// with its base, where the head leaves that branch. Whatever reads the
+  /// review reads it once it's in ([_readNow]); a server that stops halfway
+  /// brings it in as it starts, as it follows its head ([_readHead]). Runs
+  /// in its review's work.
+  ///
+  /// Throws [AgentException] for code that can't come, in the words its
+  /// review shows, once the agent that holds it was told
+  /// ([UnreadReviews.unread]): `invalid` for a head that shares no commit
+  /// with its base branch, which reading again can't change; `unavailable`
+  /// for what gh or git can't read now.
+  Future<void> _bringCodeIn(int pageId, [_Pull? pull]) async {
+    final row = _rows[pageId];
+    final page = _pages._rows[pageId];
+    if (row == null || page == null || !_awaitsCode(row)) return;
+    // The step under way, which is what failed once one throws.
+    var step = UnreadCause.pull;
+    try {
+      final read = pull ?? await _pullOf(_addressOf(row.url!)!);
+      step = UnreadCause.fetch;
+      final head = await _fetched(row.folder, read);
+      step = UnreadCause.apart;
+      final base =
+          await _git.mergeBase(row.folder, _baseRef(read.address), head) ??
+          (throw DecisionService._invalid(
+            '${row.url} shares no commit with ${read.baseRef}',
+          ));
+      step = UnreadCause.worktree;
+      final worktree = await _inClone(
+        row.folder,
+        () => _prepareHead(
+          row.folder,
+          'review-${page.topic}',
+          head,
+          base: base,
+          what: ReviewWorktrees.reviewOf(const []),
+        ),
+      );
+      _rows[pageId] = await _updated(
+        row.copyWith(
+          worktree: worktree,
+          head: head,
+          base: base,
+          baseBranch: read.baseRef,
+        ),
+        (t) => [t.worktree, t.head, t.base, t.baseBranch],
+      );
+    } on Object catch (error) {
+      final unread = switch (error) {
+        AgentException() => error,
+        _ => DecisionService._unavailable('${row.url} can\'t be read: $error'),
+      };
+      await _toldUnread(pageId, step, unread.message);
+      throw unread;
+    }
+    await _holdFor(pageId, row.folder);
+    // Work lists it from now on.
+    _workMoved(pageId);
+  }
+
+  /// Waits for the code of review [pageId], a PR's just opened, to come in,
+  /// as a note on its lines does right after its open (S712): at once for
+  /// any other. Never inside the decisions' writes, nor its review's work,
+  /// as it waits for that.
+  ///
+  /// Throws [AgentException] as [_bringCodeIn] does.
+  Future<void> _codeCame(int pageId) async {
+    final row = _rows[pageId];
+    if (row == null || !_awaitsCode(row)) return;
+    await _inReview(pageId, () => _bringCodeIn(pageId));
+  }
+
+  /// Tells the agent that holds PR's review [pageId] that its code can't be
+  /// read, in the words [why] (S712), once for each [cause] since it last
+  /// asked you to look at it: one dropped, or held by no chat, tells none.
+  /// One that couldn't be told is logged.
+  Future<void> _toldUnread(int pageId, UnreadCause cause, String why) async {
+    final page = _pages._rows[pageId];
+    final chatId = page?.holder;
+    if (_closed || page == null || page.droppedAt != null || chatId == null) {
+      return;
+    }
+    try {
+      await _decisions.wakes?.unread(
+        chatId,
+        page.topic,
+        why,
+        cause: cause,
+        since: _rows[pageId]?.askedAt,
+      );
+    } on Object catch (error) {
+      _decisions._log('review $pageId: its agent not told why: $error');
+    }
   }
 
   /// Opens the review of a local branch on [caller]'s chat (S283;
@@ -1395,10 +1514,11 @@ final class ReviewService {
   /// does ([PageService._openOrTake]): a new page and its row, with a
   /// chat's work's [folders] beside it; else the topic's review, when
   /// [same] says it's this one, brought back or, a PR's, moved here. One
-  /// brought back, dropped or closed, is open again (S291), and takes its
-  /// PR's close as [review] read it, so a PR closed already closes it no
-  /// more, in the write that brings it back ([_openRow]), then is read
-  /// live again ([_readOpenQueued]). Its head is followed, and read once
+  /// brought back, dropped or closed, is open again (S291), in the write
+  /// that brings it back ([_openRow]), then is read live again
+  /// ([_readOpenQueued]); a PR closed already closes it no more, a PR's
+  /// next read of GitHub taking that close (S712; [_takesClose]). Its head
+  /// is followed, and read once
   /// more. The open waits for no read (S606), so it answers once the review
   /// is written. With [asks], as its agent's `ruddr review open` asks you
   /// to look at it (S130; [openFor]), its ask is written once the reads it
@@ -1472,6 +1592,7 @@ final class ReviewService {
       taken: (_) async {},
       brought: (page) async {
         back = true;
+        if (review.source == ReviewSource.pr) _takesClose.add(page.id!);
         await _openRow(page.id!, pullClosedAt: review.pullClosedAt);
       },
     );
@@ -1808,7 +1929,8 @@ final class ReviewService {
   /// whole still where places can't tell its view's move.
   ///
   /// The stream fails with [AgentException] `notFound` for no such review,
-  /// or `invalid` for one git can't read.
+  /// `invalid` for one git can't read, or, for a PR's whose code isn't in,
+  /// `unavailable` for what another read may bring ([_bringCodeIn]; S712).
   Stream<ReviewEvent> get(
     int pageId, {
     bool tellsOpened = false,
@@ -3083,11 +3205,14 @@ final class ReviewService {
   /// Given [held], as its agent's own note asks (S333), the commit is one
   /// the review holds in the file's own folder ([_heldCommits]): one only
   /// another folder holds is refused, naming the same lines there, as the
-  /// review lists them.
+  /// review lists them. A PR's review just opened is waited for till its
+  /// code came in (S712; [_codeCame]), so never inside the decisions'
+  /// writes.
   ///
   /// Throws [AgentException] `invalid` for a [path] of no file's lines, or
   /// of none of its folders', a commit its folder's repository lacks, or
-  /// one not [held] in that folder, or lines its file doesn't have there.
+  /// one not [held] in that folder, or lines its file doesn't have there;
+  /// and as [_codeCame] does.
   Future<Map<String, Object?>> _linesOf(
     Page page, {
     required String path,
@@ -3106,6 +3231,7 @@ final class ReviewService {
       );
     }
     final (path: file, :first, :last) = named;
+    await _codeCame(page.id!);
     final found = _sourceFor(page.id!, file);
     if (found == null) {
       throw DecisionService._invalid(
@@ -3270,6 +3396,8 @@ final class ReviewService {
   Future<void> _cardNow(int pageId) async {
     final row = _rows[pageId];
     if (_closed || row == null || !_follows.containsKey(pageId)) return;
+    // One whose code its head's check couldn't bring in has none to read.
+    if (_awaitsCode(row)) return;
     if (row.cardEnds == _endsOf(_shownOf(pageId))) return;
     await _readAgain(pageId);
   }
@@ -3604,22 +3732,41 @@ final class ReviewService {
     }
     if (row.source == ReviewSource.local) return _readLocal(pageId);
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
-    await _holdFor(pageId, row.folder);
-    final read = await _pullHead(row);
+    final awaits = _awaitsCode(row);
+    if (!awaits) await _holdFor(pageId, row.folder);
+    final now = await _pullNow(row);
+    if (now == null) return;
+    var closed = now.closed;
+    if (_takesClose.remove(pageId) && closed != null) {
+      _rows[pageId] = await _updated(
+        _rows[pageId]!.copyWith(pullClosedAt: closed.at),
+        (t) => [t.pullClosedAt],
+      );
+      closed = null;
+    }
+    if (!awaits) {
+      if (await _pullHead(row, now.pull) case final read?
+          when read.head != row.head ||
+              read.base != row.base ||
+              read.baseBranch != row.baseBranch) {
+        await _headIs(pageId, read.head, baseBranch: read.baseBranch);
+      }
+    } else if (closed == null) {
+      // Its code never came in (S712): it comes at its head as it is now.
+      try {
+        await _bringCodeIn(pageId, now.pull);
+      } on AgentException catch (error) {
+        _decisions._log('review $pageId: ${error.message}');
+      }
+    }
     // Its own parts and its checks too, while a device follows it (S258,
     // S698).
     if (_viewers.containsKey(pageId)) {
       _github.read(pageId);
       _checks.read(pageId);
     }
-    if (read == null) return;
-    if (read.head != row.head ||
-        read.base != row.base ||
-        read.baseBranch != row.baseBranch) {
-      await _headIs(pageId, read.head, baseBranch: read.baseBranch);
-    }
     // Closed at the head it last read (S291).
-    if (read.closed case final closed?) {
+    if (closed != null) {
       await _closeOn(
         pageId,
         closed.how,
@@ -7570,13 +7717,17 @@ final class ReviewService {
   /// what its push took, and its card comes once its sources are read again
   /// ([_cardNow]). Runs in its review's work.
   ///
-  /// Throws [AgentException] as [_compute] does.
+  /// A PR's whose code never came in has it brought in first (S712;
+  /// [_bringCodeIn]).
+  ///
+  /// Throws [AgentException] as [_compute] and [_bringCodeIn] do.
   Future<({_ReadReview read, bool cardMoved})> _readNow(
     int pageId, {
     bool renamed = false,
     Future<List<_Add>> Function(_ReadReview? read)? addsOf,
     Map<String, _Part> keep = const {},
   }) async {
+    await _bringCodeIn(pageId);
     final _ReadReview read;
     try {
       read = await _compute(pageId, keep: keep);
@@ -9977,8 +10128,10 @@ final class ReviewService {
   /// its repository's clone URL, its title, and, once it merged or closed,
   /// how and when (S291).
   ///
-  /// Throws [AgentException] `invalid` with no GitHub, or what GitHub
-  /// said.
+  /// Throws [AgentException] with what GitHub said, `invalid` for what
+  /// reading it again can't change ([_PullLanes._lasting]), as a PR that
+  /// isn't there, or with no GitHub; else `unavailable`, as with GitHub out
+  /// of reach.
   Future<_Pull> _pullOf(_PullAddress address) async {
     final github = _decisions.github;
     if (github == null) {
@@ -10002,6 +10155,13 @@ final class ReviewService {
         baseRef: base['ref'] as String,
         cloneUrl: repository['clone_url'] as String,
         title: pull['title'] as String?,
+        holds: switch (pull) {
+          {'commits': final int commits, 'changed_files': final int files} => (
+            commits: commits,
+            files: files,
+          ),
+          _ => null,
+        },
         closed: switch (pull) {
           {'state': 'closed', 'closed_at': final String at} => (
             how: pull['merged_at'] is String || pull['merged'] == true
@@ -10030,16 +10190,18 @@ final class ReviewService {
         ),
       );
     } on GitHubException catch (error) {
-      throw DecisionService._invalid(
-        'GitHub can\'t read ${address.url}: ${error.message}',
-      );
+      final words = 'GitHub can\'t read ${address.url}: ${error.message}';
+      throw _PullLanes._lasting(error)
+          ? DecisionService._invalid(words)
+          : DecisionService._unavailable(words);
     }
   }
 
   /// Fetches [pull]'s head and base branch into the clone at [folder], made
   /// as it's first needed, and returns the head's commit.
   ///
-  /// Throws [AgentException] `invalid` with what git said.
+  /// Throws [AgentException] `unavailable` with what git said, as it may
+  /// read them another time; `invalid` for a PR with no head.
   Future<String> _fetched(String folder, _Pull pull) => _inClone(
     folder,
     () async {
@@ -10051,7 +10213,7 @@ final class ReviewService {
           '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
         ], gh: _decisions.github?.gh ?? 'gh');
       } on ReviewGitException catch (error) {
-        throw DecisionService._invalid(
+        throw DecisionService._unavailable(
           '${pull.address.url} can\'t be fetched: $error',
         );
       }
@@ -10063,21 +10225,13 @@ final class ReviewService {
     },
   );
 
-  /// [row]'s PR's head as gh reads it now, its base branch and its base,
-  /// where the head leaves that branch, its new title kept; null when
-  /// GitHub can't be read. Its head and base branch are fetched each time
-  /// the PR changed, as a new head or a retarget does, or its base
-  /// branch's tip on GitHub isn't the one fetched last, as when it took
-  /// some of the PR's commits. A PR merged or closed since [row] last took
-  /// a close (S291; [Review.pullClosedAt]) gives that close too, with
-  /// [row]'s own head and base when its head can't be fetched, as once its
-  /// branches are gone.
-  Future<({String head, String baseBranch, String base, _PullClose? closed})?>
-  _pullHead(Review row) async {
-    final address = _addressOf(row.url!)!;
+  /// [row]'s PR as gh reads it now, its new title kept, and its close, once
+  /// it merged or closed since [row] last took one (S291;
+  /// [Review.pullClosedAt]); null when GitHub can't be read, logged.
+  Future<({_Pull pull, _PullClose? closed})?> _pullNow(Review row) async {
     final _Pull pull;
     try {
-      pull = await _pullOf(address);
+      pull = await _pullOf(_addressOf(row.url!)!);
     } on AgentException catch (error) {
       _decisions._log('review ${row.pageId}: ${error.message}');
       return null;
@@ -10095,12 +10249,28 @@ final class ReviewService {
         if (_pages._rows[row.pageId] case final page?) await _pages._told(page);
       });
     }
-    final closed = switch (pull.closed) {
-      final closed?
-          when row.pullClosedAt?.isAtSameMomentAs(closed.at) != true =>
-        closed,
-      _ => null,
-    };
+    return (
+      pull: pull,
+      closed: switch (pull.closed) {
+        final closed?
+            when row.pullClosedAt?.isAtSameMomentAs(closed.at) != true =>
+          closed,
+        _ => null,
+      },
+    );
+  }
+
+  /// The head of [pull], [row]'s PR as gh just read it, its base branch and
+  /// its base, where the head leaves that branch. Its head and base branch
+  /// are fetched each time the PR changed, as a new head or a retarget does,
+  /// or its base branch's tip on GitHub isn't the one fetched last, as when
+  /// it took some of the PR's commits. Null when they can't be fetched, as
+  /// once its branches are gone, logged.
+  Future<({String head, String baseBranch, String base})?> _pullHead(
+    Review row,
+    _Pull pull,
+  ) async {
+    final address = pull.address;
     // A PR's own read leaves its base branch's moves out: its tip is read
     // too, as GitHub has it now.
     final tip = await _branchTipOf(address, pull.baseRef);
@@ -10110,34 +10280,22 @@ final class ReviewService {
         (tip == null ||
             tip == await _git.commitOf(row.folder, _baseRef(address)))) {
       // Nothing to fetch: its base where the base branch fetched last
-      // leaves the head, as a reopen's fetch may have moved it.
+      // leaves the head.
       final base =
           await _git.mergeBase(row.folder, _baseRef(address), row.head) ??
           row.base;
-      return (
-        head: row.head,
-        baseBranch: row.baseBranch,
-        base: base,
-        closed: closed,
-      );
+      return (head: row.head, baseBranch: row.baseBranch, base: base);
     }
     final String head;
     try {
       head = await _fetched(row.folder, pull);
     } on AgentException catch (error) {
       _decisions._log('review ${row.pageId}: ${error.message}');
-      return closed == null
-          ? null
-          : (
-              head: row.head,
-              baseBranch: row.baseBranch,
-              base: row.base,
-              closed: closed,
-            );
+      return null;
     }
     final base =
         await _git.mergeBase(row.folder, _baseRef(address), head) ?? row.base;
-    return (head: head, baseBranch: pull.baseRef, base: base, closed: closed);
+    return (head: head, baseBranch: pull.baseRef, base: base);
   }
 
   /// The commit [address]'s repository's branch [branch] is at, as gh
@@ -10636,7 +10794,9 @@ typedef _PullAddress = ({
 });
 
 /// A PR as gh reads it, and whether it changed since gh's last read of it;
-/// its description as its Conversation starts with it (S258).
+/// how many commits it holds and files it changes, which its card draws
+/// before its code is in (S712), null where GitHub counts none; its
+/// description as its Conversation starts with it (S258).
 typedef _Pull = ({
   _PullAddress address,
   String headSha,
@@ -10644,6 +10804,7 @@ typedef _Pull = ({
   String baseRef,
   String cloneUrl,
   String? title,
+  ({int commits, int files})? holds,
   _PullClose? closed,
   bool changed,
   _PullDescription description,
