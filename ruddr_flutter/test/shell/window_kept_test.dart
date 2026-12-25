@@ -2,7 +2,6 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/shell/window_place.dart';
 
 import '../support/system_window.dart';
@@ -12,22 +11,6 @@ import 'window_frame_test.dart' show reportWindow;
 // (A540): by your drag, a window tool, or the system's own tiling, on every
 // system. One nobody moved keeps the place it was left at, and so does one in
 // full screen, or back from it.
-
-/// Opens Ruddr's window, which the system has as [window], where [places]
-/// has it left, and lets it rest.
-Future<void> _opens(
-  WidgetTester tester,
-  SystemWindow window,
-  KeptPlaces places,
-) async {
-  window.answers(tester);
-  addTearDown(tester.view.reset);
-  final frame = await DesktopFrame.start(places: places);
-  addTearDown(frame.dispose);
-  await tester.pumpWidget(const SizedBox());
-  await frame.show();
-  await tester.pump(const Duration(seconds: 1));
-}
 
 /// Has the system give [window] these [bounds], with no word but its view's
 /// new size.
@@ -42,7 +25,12 @@ void main() {
     late KeptPlaces places;
 
     setUp(() {
-      window = SystemWindow();
+      window = SystemWindow(
+        screens: const [
+          SystemScreen('first', Rect.fromLTWH(0, 0, 1920, 1080)),
+          SystemScreen('second', Rect.fromLTWH(1920, 0, 1920, 1080)),
+        ],
+      );
       places = KeptPlaces(
         const WindowPlace(Rect.fromLTWH(100, 100, 1280, 800)),
       );
@@ -52,13 +40,16 @@ void main() {
       'when a window tool makes it 960 by 640 where it stands, and it rests a second, '
       'then it is kept at that size.',
       (tester) async {
-        await _opens(tester, window, places);
+        await openWindow(tester, window, places);
 
         _gives(tester, window, const Rect.fromLTWH(100, 100, 960, 640));
         await tester.pump(const Duration(seconds: 1));
 
-        expect(places.written, const [
-          WindowPlace(Rect.fromLTWH(100, 100, 960, 640)),
+        expect(places.written, [
+          WindowPlace(
+            const Rect.fromLTWH(100, 100, 960, 640),
+            screen: window.screen.mark,
+          ),
         ]);
       },
       variant: TargetPlatformVariant.desktop(),
@@ -68,7 +59,7 @@ void main() {
       'when a drag of its edge takes it through 1200 and 1100 to 1000 wide, and it rests a second, '
       'then the last size alone is kept.',
       (tester) async {
-        await _opens(tester, window, places);
+        await openWindow(tester, window, places);
 
         _gives(tester, window, const Rect.fromLTWH(100, 100, 1200, 800));
         await tester.pump(const Duration(milliseconds: 16));
@@ -77,8 +68,11 @@ void main() {
         _gives(tester, window, const Rect.fromLTWH(100, 100, 1000, 800));
         await tester.pump(const Duration(seconds: 1));
 
-        expect(places.written, const [
-          WindowPlace(Rect.fromLTWH(100, 100, 1000, 800)),
+        expect(places.written, [
+          WindowPlace(
+            const Rect.fromLTWH(100, 100, 1000, 800),
+            screen: window.screen.mark,
+          ),
         ]);
       },
       variant: TargetPlatformVariant.desktop(),
@@ -88,7 +82,7 @@ void main() {
       'when Linux moves it to 300, 200, telling each step of the move, and it rests a second, '
       'then it is kept there.',
       (tester) async {
-        await _opens(tester, window, places);
+        await openWindow(tester, window, places);
 
         window.bounds = const Rect.fromLTWH(200, 150, 1280, 800);
         await reportWindow(tester, 'move');
@@ -105,7 +99,7 @@ void main() {
 
     testWidgets('when it takes the whole screen, and rests a second, '
         'then its place stays as it was.', (tester) async {
-      await _opens(tester, window, places);
+      await openWindow(tester, window, places);
 
       window.fullScreen = true;
       _gives(tester, window, const Rect.fromLTWH(0, 0, 1920, 1080));
@@ -117,7 +111,7 @@ void main() {
 
     testWidgets('when it takes the whole screen, and Ruddr quits in it, '
         'then its place stays as it was.', (tester) async {
-      await _opens(tester, window, places);
+      await openWindow(tester, window, places);
 
       window.fullScreen = true;
       _gives(tester, window, const Rect.fromLTWH(0, 0, 1920, 1080));
@@ -130,7 +124,7 @@ void main() {
       'when it takes the whole screen, comes back where it stood, and rests a second, '
       'then its place stays as it was.',
       (tester) async {
-        await _opens(tester, window, places);
+        await openWindow(tester, window, places);
 
         window.fullScreen = true;
         _gives(tester, window, const Rect.fromLTWH(0, 0, 1920, 1080));
@@ -149,7 +143,7 @@ void main() {
       'when it leaves the whole screen for 40, 60, 960 by 640, a second after it took that size, '
       'then it is kept there.',
       (tester) async {
-        await _opens(tester, window, places);
+        await openWindow(tester, window, places);
 
         window.fullScreen = true;
         _gives(tester, window, const Rect.fromLTWH(0, 0, 1920, 1080));
@@ -160,8 +154,11 @@ void main() {
         await reportWindow(tester, 'leave-full-screen');
         await tester.pump(const Duration(seconds: 1));
 
-        expect(places.written, const [
-          WindowPlace(Rect.fromLTWH(40, 60, 960, 640)),
+        expect(places.written, [
+          WindowPlace(
+            const Rect.fromLTWH(40, 60, 960, 640),
+            screen: window.screen.mark,
+          ),
         ]);
       },
       variant: TargetPlatformVariant.desktop(),
@@ -171,13 +168,16 @@ void main() {
       "when Windows' keys put it on another screen at its own size, and Ruddr quits, "
       'then it is kept there before Ruddr ends.',
       (tester) async {
-        await _opens(tester, window, places);
+        await openWindow(tester, window, places);
 
         window.bounds = const Rect.fromLTWH(2020, 100, 1280, 800);
         final ends = await tester.binding.handleRequestAppExit();
 
-        expect(places.written, const [
-          WindowPlace(Rect.fromLTWH(2020, 100, 1280, 800)),
+        expect(places.written, [
+          WindowPlace(
+            const Rect.fromLTWH(2020, 100, 1280, 800),
+            screen: window.screen.mark,
+          ),
         ]);
         expect(ends, AppExitResponse.exit);
       },
@@ -193,7 +193,7 @@ void main() {
       final places = KeptPlaces(
         const WindowPlace(Rect.fromLTWH(2020, 101, 1280, 800)),
       );
-      await _opens(tester, SystemWindow(), places);
+      await openWindow(tester, SystemWindow(), places);
 
       await tester.binding.handleRequestAppExit();
 
@@ -210,76 +210,13 @@ void main() {
       final places = KeptPlaces(
         const WindowPlace(Rect.fromLTWH(2020, 101, 1280, 800)),
       );
-      await _opens(tester, SystemWindow(lowersAsItShows: 30), places);
+      await openWindow(tester, SystemWindow(lowersAsItShows: 30), places);
 
       await tester.binding.handleRequestAppExit();
 
       expect(places.written, isEmpty);
     },
     variant: TargetPlatformVariant.desktop(),
-  );
-
-  group(
-    'Given a window left on a second screen that is away now, so that it opens on the first at 150%, on whole pixels of it,',
-    () {
-      late SystemWindow window;
-      late KeptPlaces places;
-
-      setUp(() {
-        window = SystemWindow(scale: 1.5);
-        places = KeptPlaces(
-          const WindowPlace(Rect.fromLTWH(2020, 101, 1280, 800)),
-        );
-      });
-
-      testWidgets('when Ruddr quits with the window untouched, '
-          'then its place on the second screen stays kept.', (tester) async {
-        await _opens(tester, window, places);
-
-        await tester.binding.handleRequestAppExit();
-
-        expect(places.written, isEmpty);
-      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
-
-      testWidgets('when you drag it to 300, 200, '
-          'then it is kept there.', (tester) async {
-        await _opens(tester, window, places);
-
-        window.bounds = const Rect.fromLTWH(300, 200, 1280, 800);
-        await reportWindow(tester, 'moved');
-        await tester.pump();
-
-        expect(places.written, const [
-          WindowPlace(Rect.fromLTWH(300, 200, 1280, 800)),
-        ]);
-      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
-    },
-  );
-
-  testWidgets(
-    'Given a window left at 100, 101 on a screen at 150%, and opened there, on whole pixels of it, '
-    'when it is maximized, then restored where it stood, '
-    'then the place it was left at is the one it restores to and opens at.',
-    (tester) async {
-      final window = SystemWindow(scale: 1.5);
-      final places = KeptPlaces(
-        const WindowPlace(Rect.fromLTWH(100, 101, 1280, 800)),
-      );
-      await _opens(tester, window, places);
-
-      window.maximized = true;
-      await reportWindow(tester, 'maximize');
-      await tester.pump();
-      window.maximized = false;
-      await reportWindow(tester, 'unmaximize');
-      await tester.pump();
-
-      expect(places.written, const [
-        WindowPlace(Rect.fromLTWH(100, 101, 1280, 800), maximized: true),
-        WindowPlace(Rect.fromLTWH(100, 101, 1280, 800)),
-      ]);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets(
@@ -291,15 +228,18 @@ void main() {
       final places = KeptPlaces(
         const WindowPlace(Rect.fromLTWH(100, 100, 1280, 800), maximized: true),
       );
-      await _opens(tester, window, places);
+      await openWindow(tester, window, places);
 
-      window.maximized = false;
+      window.restore();
       _gives(tester, window, const Rect.fromLTWH(0, 48, 960, 1032));
       await reportWindow(tester, 'unmaximize');
       await tester.pump(const Duration(seconds: 1));
 
-      expect(places.written, const [
-        WindowPlace(Rect.fromLTWH(0, 48, 960, 1032)),
+      expect(places.written, [
+        WindowPlace(
+          const Rect.fromLTWH(0, 48, 960, 1032),
+          screen: window.screen.mark,
+        ),
       ]);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

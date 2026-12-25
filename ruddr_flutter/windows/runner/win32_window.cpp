@@ -111,7 +111,20 @@ void WindowClassRegistrar::UnregisterWindowClass() {
   class_registered_ = false;
 }
 
-Win32Window::Win32Window() {
+Win32Window::Win32Window()
+    : put_({
+          [this](const Edges& edges) {
+            SetWindowPos(window_handle_, nullptr, edges.left, edges.top,
+                         edges.right - edges.left, edges.bottom - edges.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+          },
+          [this] {
+            return FlutterDesktopGetDpiForHWND(window_handle_) ==
+                   FlutterDesktopGetDpiForMonitor(MonitorFromWindow(
+                       window_handle_, MONITOR_DEFAULTTONEAREST));
+          },
+          [this] { return IsZoomed(window_handle_) != FALSE; },
+      }) {
   ++g_active_window_count;
 }
 
@@ -153,6 +166,10 @@ bool Win32Window::Show() {
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 
+void Win32Window::PutAt(const RECT& place) {
+  put_.Put({place.left, place.top, place.right, place.bottom});
+}
+
 // static
 LRESULT CALLBACK Win32Window::WndProc(HWND const window,
                                       UINT const message,
@@ -188,13 +205,9 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DPICHANGED: {
-      auto newRectSize = reinterpret_cast<RECT*>(lparam);
-      LONG newWidth = newRectSize->right - newRectSize->left;
-      LONG newHeight = newRectSize->bottom - newRectSize->top;
-
-      SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
-                   newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
-
+      const auto suggested = reinterpret_cast<RECT*>(lparam);
+      put_.Rescaled({suggested->left, suggested->top, suggested->right,
+                     suggested->bottom});
       return 0;
     }
     case WM_SIZE: {

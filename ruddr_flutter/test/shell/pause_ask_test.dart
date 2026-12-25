@@ -17,8 +17,8 @@ import 'pause_test.dart' show pauseButton;
 // first*; design page 118's `#menu-pause` and `#phone-pause`): from a
 // chat's head's Pause, its row's Pause… and the phone's ⋮, it asks how
 // many it stops while any of them works, a command one left running
-// too, that each stops once its turn ends, with what still runs in its
-// terminal, and that their sessions stay; Pause in ink, Cancel. One with
+// too, that each finishes its current step, then stops with what still runs
+// in its terminal, and that their sessions stay; Pause in ink, Cancel. One with
 // nothing at work pauses at once, and Resume asks nothing.
 
 /// Starts the app on page 118's [backend] on the desktop, at its 10:16,
@@ -80,7 +80,7 @@ void main() {
 
       testWidgets(
         "when its head's Pause is clicked, "
-        'then it asks to pause Ruddr Coordinator and its team, saying 21 of its 27 agents are at work, that each stops once its turn ends, with what still runs in its terminal, and that their sessions stay, with Cancel and Pause (small-r4/p2 A).',
+        'then it asks to pause Ruddr Coordinator and its team, saying 21 of its 27 agents are at work, that each finishes its current step, then stops with what still runs in its terminal, and that their sessions stay, with Cancel and Pause (small-r4/p2 A, handbrake/p1 A).',
         (tester) async {
           await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
 
@@ -88,8 +88,8 @@ void main() {
 
           expect(questionWords(tester), [
             'Pause Ruddr Coordinator and its team?',
-            '21 of its 27 agents are at work. Each stops once its turn ends, '
-                'with what still runs in its terminal.',
+            '21 of its 27 agents are at work. Each finishes its current '
+                'step, then stops with what still runs in its terminal.',
             'Their sessions stay, and Resume goes on from there.',
             'Cancel',
             'Pause',
@@ -236,7 +236,7 @@ void main() {
 
       testWidgets(
         "when Marketing's row is right-clicked and Pause… chosen, "
-        "then it asks to pause Marketing, saying it's at work, that it stops once its turn ends, with what still runs in its terminal, and that its session stays (small-r4/p2 A).",
+        "then it asks to pause Marketing, saying it's at work, that it finishes its current step, then stops with what still runs in its terminal, and that its session stays (small-r4/p2 A, handbrake/p1 A).",
         (tester) async {
           await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
 
@@ -244,8 +244,8 @@ void main() {
 
           expect(questionWords(tester), [
             'Pause Marketing?',
-            "It's at work. It stops once its turn ends, with what still runs "
-                'in its terminal.',
+            "It's at work. It finishes its current step, then stops with what "
+                'still runs in its terminal.',
             'Its session stays, and Resume goes on from there.',
             'Cancel',
             'Pause',
@@ -263,8 +263,8 @@ void main() {
 
           expect(questionWords(tester).take(2), [
             'Pause Payments?',
-            "It's at work. It stops once its turn ends, with what still runs "
-                'in its terminal.',
+            "It's at work. It finishes its current step, then stops with what "
+                'still runs in its terminal.',
           ]);
         },
       );
@@ -306,11 +306,29 @@ void main() {
 
           expect(questionWords(tester).take(2), [
             'Pause app-implementer?',
-            "It's at work. It stops once its turn ends, with what still runs "
-                'in its terminal.',
+            "It's at work. It finishes its current step, then stops with what "
+                'still runs in its terminal.',
           ]);
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given design page 118's chats on the desktop, Marketing open, at work alone, on a server that waits for each turn's end, "
+    "when its head's Pause is clicked, "
+    'then it asks as before, saying it stops once its turn ends.',
+    (tester) async {
+      final backend = ShortMenuPage.backend(told: null);
+      await showOnDesktop(tester, backend, ShortMenuPage.marketing.id);
+
+      await clickHeadsPause(tester);
+
+      expect(questionWords(tester).take(2), [
+        'Pause Marketing?',
+        "It's at work. It stops once its turn ends, with what still runs in "
+            'its terminal.',
+      ]);
     },
   );
 
@@ -379,8 +397,8 @@ void main() {
 
           expect(questionWords(tester), [
             'Pause Ruddr Coordinator and its team?',
-            '21 of its 27 agents are at work. Each stops once its turn ends, '
-                'with what still runs in its terminal.',
+            '21 of its 27 agents are at work. Each finishes its current '
+                'step, then stops with what still runs in its terminal.',
             'Their sessions stay, and Resume goes on from there.',
             'Cancel',
             'Pause',

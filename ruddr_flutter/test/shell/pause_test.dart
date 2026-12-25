@@ -5,6 +5,8 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentAvatar;
+import 'package:ruddr_flutter/src/model/pause_all.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectRenaming;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
@@ -99,7 +101,7 @@ class AnsweringLater extends FakeBackend {
 /// pause can't finish, which leaves the row as it was. A resume answers at
 /// once too, the row saying resuming until the test lets a terminal join.
 class TurnsGoOn extends FakeBackend {
-  TurnsGoOn({super.chats, super.threads, super.clock});
+  TurnsGoOn({super.chats, super.threads, super.clock, super.pauseAllTold});
 
   @override
   Future<void> pause(ChatId chat) async =>
@@ -345,6 +347,69 @@ void main() {
 
         expect(find.text('Pausing Search once its turn ends'), findsOneWidget);
       });
+
+      testWidgets(
+        'when Pause is clicked on a server that stops an agent at its step, and the pointer rests on it, '
+        'then its tip says Search pauses once its step ends (handbrake/p1 A).',
+        (tester) async {
+          await openAt(
+            tester,
+            TurnsGoOn(
+              chats: PauseOneState.atRest,
+              clock: drawingClock(now),
+              pauseAllTold: const PauseAllTold(),
+            ),
+            now: now,
+            chat: PauseOneState.search.id,
+          );
+
+          await tester.tap(pauseButton);
+          await deliver(tester);
+          await settle(tester);
+          await restOn(tester, pauseButton);
+
+          expect(
+            find.text('Pausing Search once its step ends'),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when its project's rename pauses it, on a server that stops your own pauses at a step, and the pointer rests on Pause, "
+        'then its tip says Search pauses once its turn ends (SPEC §21, One agent, 1).',
+        (tester) async {
+          final backend = TurnsGoOn(
+            chats: PauseOneState.atRest,
+            clock: drawingClock(now),
+            pauseAllTold: const PauseAllTold(),
+          );
+          await openAt(
+            tester,
+            backend,
+            now: now,
+            chat: PauseOneState.search.id,
+          );
+
+          backend.projects = [
+            for (final project in Projects.all)
+              project.id == PauseOneState.search.projectId
+                  ? project.renamed(
+                      renaming: const ProjectRenaming(name: 'kite'),
+                    )
+                  : project,
+          ];
+          await backend.pause(PauseOneState.search.id);
+          await deliver(tester);
+          await settle(tester);
+          await restOn(tester, pauseButton);
+
+          expect(
+            find.text('Pausing Search once its turn ends'),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets('when Pause is clicked and its turn ends, '
           'then Resume takes its place.', (tester) async {

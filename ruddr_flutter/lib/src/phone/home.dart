@@ -11,6 +11,7 @@ import '../model/chat.dart';
 import '../model/project.dart';
 import '../shell/chat_draws.dart' show placedChats;
 import '../shell/chat_filter.dart';
+import '../shell/chat_find.dart';
 import '../shell/chat_list.dart';
 import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
@@ -18,13 +19,15 @@ import '../shell/find_field.dart';
 import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
+import '../shell/needs_you.dart' show chatWaitsProvider;
 import '../shell/new_chat.dart' show draftRowsProvider;
 import '../shell/project_numbers.dart' show openNumbersProvider;
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_choices.dart';
 import '../shell/rail_state.dart';
-import '../shell/team.dart' show teamsFound;
+import '../shell/team.dart' show listedChats;
+import '../shell/time.dart';
 import '../shell/whats_new.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -214,25 +217,13 @@ final homeProjectsFindProvider = NotifierProvider<FindText, String>(
   FindText.new,
 );
 
-/// [chats] as Home's Find in Chats narrows them to those looking for [find]
-/// (L391): those whose name, name in their team, or row's latest words hold
-/// it, each with its team around it ([teamsFound]); all of them while it
-/// looks for nothing.
-List<Chat> homeChatsFound(List<Chat> chats, String find) => find.trim().isEmpty
-    ? chats
-    : teamsFound(chats, (chat) => _holds(chat, find));
-
-/// Whether [chat]'s name, its name in its team, or its latest words hold
-/// what [find] looks for.
-bool _holds(Chat chat, String find) =>
-    findsIn(find, [chat.name, ?chat.memberName, ?chat.latest]);
-
 /// Home's Find, in its app bar after Chats and Projects (navigation.md,
 /// *Doors, menus and keys*, the phone: every list Find; L391): "Find",
 /// whole at rest beside them, which already say what it finds: in Chats,
 /// among the chats the list shows; in Projects, among the projects at its
-/// foot; and how many it found while it looks.
-class HomeFind extends ConsumerWidget {
+/// foot; and how many show for it while it looks: in Chats, the rows its
+/// list shows, those under Archived too (L642).
+class HomeFind extends HookConsumerWidget {
   const HomeFind({super.key, required this.projects});
 
   /// Whether it finds in Projects.
@@ -245,6 +236,12 @@ class HomeFind extends ConsumerWidget {
         : homeChatsFindProvider;
     final find = ref.watch(provider);
     final looks = find.trim().isNotEmpty;
+    final chats = looks && !projects ? _chatsShown(ref, find) : null;
+    // In Focus, a chat you wrote in leaves its part in a while.
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => chats?.parts?.ends(now),
+    );
     final int? found;
     if (!looks) {
       found = null;
@@ -257,17 +254,11 @@ class HomeFind extends ConsumerWidget {
         ),
       );
     } else {
-      final choices = ref.watch(railChoicesProvider);
-      found = ref.watch(
-        chatsProvider.select(
-          (chats) => listedIn(
-            chats.value ?? const <Chat>[],
-            projects: false,
-            project: null,
-            choices: choices,
-          ).where((chat) => _holds(chat, find)).length,
-        ),
-      );
+      found = switch (chats!) {
+        (rows: _, parts: final parts?) =>
+          parts.at(now).fold<int>(0, (rows, part) => rows + part.length),
+        (:final rows, parts: null) => rows,
+      };
     }
     // Each view's own field, with its own words.
     return FindField(
@@ -278,6 +269,38 @@ class HomeFind extends ConsumerWidget {
       found: found,
       maxWidth: double.infinity,
     );
+  }
+
+  /// How many rows Chats' list shows for [find], those under its Archived
+  /// too; and in Focus, which shows no Archived, the parts it shows.
+  static ({int rows, FocusParts? parts}) _chatsShown(
+    WidgetRef ref,
+    String find,
+  ) {
+    final choices = ref.watch(railChoicesProvider);
+    final focus = choices.lens == ChatsLens.focus;
+    final drafts = ref.watch(draftRowsProvider);
+    final chats = chatsFound(
+      ref,
+      listedIn(
+        [...ref.watch(drawnChats).chats, ...drafts],
+        projects: false,
+        project: null,
+        choices: choices,
+      ),
+      find,
+    );
+    final (:listed, :parts) = rowsListed(
+      ref,
+      chats,
+      waits: ref.watch(
+        chatWaitsProvider.select((all) => ListedWaits.of(all, focus: focus)),
+      ),
+      focus: focus,
+      isDraft: (chat) => drafts.any((draft) => draft.id == chat.id),
+    );
+    final archived = listedChats(chats).where((chat) => chat.archived);
+    return (rows: listed.length + archived.length, parts: parts);
   }
 }
 
@@ -341,7 +364,7 @@ class _HomeList extends HookConsumerWidget {
   final RailChoices choices;
 
   /// What Find looks for in Chats, the chats it narrows the list to alone
-  /// showing ([homeChatsFound]).
+  /// showing ([chatsFound]).
   final String find;
 
   /// Where a swipe across it holds the lens's raised ground, from All to
@@ -365,7 +388,8 @@ class _HomeList extends HookConsumerWidget {
           : ref.watch(drawnChats).chats,
       ...drafts,
     ];
-    final listed = homeChatsFound(
+    final listed = chatsFound(
+      ref,
       listedIn(chats, projects: projects, project: project, choices: choices),
       find,
     );
@@ -438,6 +462,7 @@ class _HomeList extends HookConsumerWidget {
                       : ArchivedChats(
                           chats: listed,
                           project: projects ? project?.id : null,
+                          finding: find.trim().isNotEmpty,
                         ),
                 ),
               ),

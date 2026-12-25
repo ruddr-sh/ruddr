@@ -44,7 +44,7 @@ class RefusingPauseAll extends FakeBackend {
     : super(chats: chats, projects: Projects.all, clock: clock);
 
   @override
-  Future<void> pauseAll({bool now = false}) async {
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     pauseAlls.add(now);
     throw const Refused('nothing paused: answer it first · chat 31 is blocked');
   }
@@ -61,7 +61,7 @@ class LosingPauseAll extends FakeBackend {
     : super(chats: chats, projects: Projects.all, clock: clock);
 
   @override
-  Future<void> pauseAll({bool now = false}) async {
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     await super.pauseAll(now: now);
     throw const LostAnswer();
   }
@@ -73,7 +73,7 @@ class LatePauseNow extends FakeBackend {
     : super(chats: chats, projects: Projects.all, clock: clock);
 
   @override
-  Future<void> pauseAll({bool now = false}) async {
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     if (now) {
       pauseAlls.add(now);
       return;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/shell/window_system.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,11 +21,28 @@ const _screen = {
   'scaleFactor': 1.0,
 };
 
-/// Answers screen_retriever with [_screen] alone until the test ends: a
-/// channel nobody answers in a test never answers, and the window waits
-/// for its screens before it opens.
+/// [_screen] as Windows' runner has it.
+const _screenOnWindows = {
+  'id': '1',
+  'x': 0,
+  'y': 0,
+  'scale': 1.0,
+  'room': [-8, 48, 1928, 1088],
+  'primary': true,
+};
+
+/// Answers screen_retriever, and Windows' runner, with [_screen] alone until
+/// the test ends: a channel nobody answers in a test never answers, and the
+/// window waits for its screens before it opens.
 void answerScreens(WidgetTester tester) {
   final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    WindowsWindow.channel,
+    (call) async => switch (call.method) {
+      'screens' => [_screenOnWindows],
+      _ => null,
+    },
+  );
   messenger.setMockMethodCallHandler(
     screenChannel,
     (call) async => switch (call.method) {
@@ -35,7 +53,11 @@ void answerScreens(WidgetTester tester) {
       _ => null,
     },
   );
-  addTearDown(() => messenger.setMockMethodCallHandler(screenChannel, null));
+  addTearDown(
+    () => messenger
+      ..setMockMethodCallHandler(WindowsWindow.channel, null)
+      ..setMockMethodCallHandler(screenChannel, null),
+  );
 }
 
 /// Answers window_manager as a window at rest would, no to whatever it is

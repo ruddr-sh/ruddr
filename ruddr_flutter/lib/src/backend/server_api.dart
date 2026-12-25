@@ -125,8 +125,8 @@ abstract interface class ServerApi {
   /// `agents.bringInFound(request)`.
   Future<wire.BringInStart> bringInFound(wire.LaunchRequest request);
 
-  /// `agents.pauseAll(now)`.
-  Future<void> pauseAll({required bool now});
+  /// `agents.pauseAll(now, compactFirst)`.
+  Future<void> pauseAll({required bool now, required bool compactFirst});
 
   /// `agents.resumeAll()`.
   Future<List<int>> resumeAll();
@@ -2061,8 +2061,8 @@ class ClientApi implements ServerApi {
       client.agents.bringInFound(request);
 
   @override
-  Future<void> pauseAll({required bool now}) =>
-      client.agents.pauseAll(now: now);
+  Future<void> pauseAll({required bool now, required bool compactFirst}) =>
+      client.agents.pauseAll(now: now, compactFirst: compactFirst);
 
   @override
   Future<List<int>> resumeAll() => client.agents.resumeAll();

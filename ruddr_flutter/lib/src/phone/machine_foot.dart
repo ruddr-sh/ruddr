@@ -442,8 +442,9 @@ class _RenderEvenLine extends RenderBox
       defaultHitTestChildren(result, position: position);
 }
 
-/// Pause all at the machine's sheet's foot (design page 21's `.hold`):
-/// held for a second, it says the agents it pauses, members and resting
+/// Pause all at the machine's sheet's foot (design page 21's `.hold`): held
+/// for a second, or tapped to ask first where its server can
+/// ([PauseAllPulls.ask]), it says the agents it pauses, members and resting
 /// ones too, and those of them working, as `· 8 agents (3 working)`
 /// (L137); once paused Resume all takes its place, saying the agents it
 /// holds; nothing while it pauses or resumes. Once pulled, the sheet goes, and what Pause all opens rises
@@ -467,7 +468,7 @@ class _MachineHold extends ConsumerWidget {
     final working = live.where((chat) => chat.atWork && !chat.pausing).length;
     return switch (all.step) {
       PauseAllStep.none => HoldButton(
-        label: 'Hold to pause all',
+        label: pulls.ask == null ? 'Hold to pause all' : 'Pause all',
         hint: 'Hold to pause',
         tip: 'Hold for a second to pause every agent',
         glyph: Glyphs.pause,
@@ -479,6 +480,13 @@ class _MachineHold extends ConsumerWidget {
         onHeld: () {
           close();
           pulls.pause();
+        },
+        onTap: switch (pulls.ask) {
+          final ask? => () {
+            close();
+            ask();
+          },
+          null => null,
         },
       ),
       PauseAllStep.paused => HoldButton(

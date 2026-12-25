@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/pause_steps.dart';
 
 import '../support/app.dart';
@@ -35,10 +36,29 @@ Future<T> pullOnPhone<T extends FakeBackend>(
   await openMachineSheet(tester);
   await pullHold(
     tester,
-    inMachinePanel(holdButton('Hold to pause all')),
+    inMachinePanel(holdButton('Pause all')),
     kind: PointerDeviceKind.touch,
   );
   return made;
+}
+
+/// Starts the phone's app at [size], five of sixteen agents at work on a
+/// server that can compact first, and taps Pause all at the machine's sheet's
+/// foot.
+Future<FakeBackend> tapPauseAll(
+  WidgetTester tester, {
+  required Size size,
+}) async {
+  setWindowSize(tester, size);
+  final backend = await showSteps(
+    tester,
+    PauseStepsPage.running,
+    backend: PauseStepsPage.compacting,
+  );
+  await openMachineSheet(tester);
+  await tester.tap(inMachinePanel(holdButton('Pause all')));
+  await settle(tester);
+  return backend;
 }
 
 /// Whether what reads [words] on the sheet stands whole on one line.
@@ -206,6 +226,67 @@ void main() {
         expect(resumesReadsOn(tester), isFalse);
         expect(backend.resumesAfterRestartAsks, [false]);
       });
+    },
+  );
+
+  group(
+    'Given the narrowest phone, five of sixteen agents at work, on a server that can compact first,',
+    () {
+      testWidgets(
+        "when Pause all is tapped at the machine's sheet's foot, "
+        "then that sheet goes, and its own asks in the desktop's words, nothing paused (handbrake/p2 C).",
+        (tester) async {
+          final backend = await tapPauseAll(tester, size: narrowPhone);
+
+          expect(find.byType(MachinePanel), findsNothing);
+          expect(sheetWords(tester), [
+            'Pause all',
+            '16 agents in 8 chats',
+            '5 are at work. Each finishes its current step, within a minute.',
+            'Resume automatically after a restart',
+            'When off, they wait for Resume all.',
+            'Compact large contexts first',
+            'For a pause of over an hour. Adds up to 2 minutes.',
+            'Cancel',
+            'Pause all',
+          ]);
+          expect(backend.pauseAlls, isEmpty);
+        },
+      );
+
+      testWidgets(
+        "when Pause all is tapped at the machine's sheet's foot, "
+        "then each switch's name and its legend stand whole on one line (handbrake/p3).",
+        (tester) async {
+          await tapPauseAll(tester, size: narrowPhone);
+
+          expect([
+            for (final words in [
+              ResumesAfterRestart.label,
+              ResumesAfterRestart.note,
+              CompactsFirst.label,
+              CompactsFirst.note,
+            ])
+              if (!onOneLine(tester, words)) words,
+          ], isEmpty);
+        },
+      );
+
+      testWidgets(
+        "when Pause all is tapped, compacting first turned on and the sheet's Pause all tapped, "
+        'then the server is asked once, to compact first, and the sheet has Pause now.',
+        (tester) async {
+          final backend = await tapPauseAll(tester, size: narrowPhone);
+
+          await tester.tap(compactsSwitch);
+          await tester.pump(motionLimit);
+          await tester.tap(sheetButton('Pause all'));
+          await settle(tester);
+
+          expect(backend.pauseAllsCompactFirst, [true]);
+          expect(sheetButton('Pause now'), findsOneWidget);
+        },
+      );
     },
   );
 
