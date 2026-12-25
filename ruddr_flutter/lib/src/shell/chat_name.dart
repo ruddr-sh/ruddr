@@ -380,9 +380,19 @@ class NameInPlace extends HookWidget {
 /// into it as they go, null, as menus and popovers do (motion.md); words
 /// that change show in place.
 class RefusalUnder extends HookWidget {
-  const RefusalUnder({super.key, required this.words, required this.child});
+  const RefusalUnder({
+    super.key,
+    required this.words,
+    this.pressesPass = false,
+    required this.child,
+  });
 
   final String? words;
+
+  /// Whether a press on its words is one on what they stand over, as on a
+  /// box's field, which they cover as they say to paste in it.
+  final bool pressesPass;
+
   final Widget child;
 
   /// How wide its words run at the most.
@@ -449,20 +459,23 @@ class RefusalUnder extends HookWidget {
       floating: (context) => Semantics(
         liveRegion: true,
         // Its words wrap, whatever the name's place cuts to one line.
-        child: DefaultTextStyle(
-          style: DefaultTextStyle.of(context).style,
-          child: PopPanel(
-            width: RefusalUnder.width,
-            children: [
-              Text(
-                shown.value ?? '',
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  height: 1.4,
-                  color: palette.negative,
+        child: IgnorePointer(
+          ignoring: pressesPass,
+          child: DefaultTextStyle(
+            style: DefaultTextStyle.of(context).style,
+            child: PopPanel(
+              width: RefusalUnder.width,
+              children: [
+                Text(
+                  shown.value ?? '',
+                  style: TextStyle(
+                    fontSize: FontSizes.xs,
+                    height: 1.4,
+                    color: palette.negative,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
