@@ -27,6 +27,7 @@ import '../chats/chat_place.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
+import '../github/github_words.dart';
 import '../github/notified.dart';
 import '../github/pull_facts.dart';
 import '../github/pull_questions.dart';
@@ -317,6 +318,15 @@ final class DecisionService {
   /// of a project takes it from them, so a folder that became one's top
   /// is adopted as Work reads it (S106), and the app told so.
   final ProjectService? projects;
+
+  /// Words as GitHub gets them in a post for project [projectId]
+  /// ([ProjectService.gitHubWords]; L645): a draft for GitHub is kept so
+  /// as it's written, and goes through the same again as it's posted.
+  GitHubWords _gitHubWordsOf(int projectId) =>
+      (words) async => switch (projects) {
+        final projects? => await projects.gitHubWords(projectId, words),
+        null => words,
+      };
 
   /// The language servers the reviews ask, and Files with them (S161):
   /// one pool, stopped as the reviews close; [languages]' own unless given,

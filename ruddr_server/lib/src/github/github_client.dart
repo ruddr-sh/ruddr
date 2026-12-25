@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOClient;
 
 import '../server_clock.dart';
+import 'github_words.dart';
 
 /// Why a read of GitHub failed.
 enum GitHubFailure {
@@ -430,10 +431,37 @@ final class GitHubClient {
   /// again, since GitHub may have taken one it never answered. REST's hour
   /// and a secondary limit hold it as they hold a read.
   ///
+  /// It's the one way words leave for GitHub, a [put] having none and
+  /// [graphql] only asking, so each of them, a `title` or a `body` of
+  /// [body]'s, or of its comments', goes as [words] gives it, which names
+  /// the files in it by their paths in their projects and the chats by
+  /// their names alone (L645): whoever wrote it, and whenever. What shows words before they're posted, or
+  /// looks for them after, takes them from [words] too.
+  ///
   /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
   /// any answer but a 2xx.
-  Future<Object?> post(String path, Map<String, Object?> body) =>
-      _postJson(path, body);
+  Future<Object?> post(
+    String path,
+    Map<String, Object?> body, {
+    required GitHubWords words,
+  }) async => _postJson(path, await _worded(body, words));
+
+  /// [body], a post's or one of its comments', its words as [words] gives
+  /// them.
+  static Future<Map<String, Object?>> _worded(
+    Map<String, Object?> body,
+    GitHubWords words,
+  ) async => {
+    for (final MapEntry(:key, :value) in body.entries)
+      key: switch ((key, value)) {
+        ('title' || 'body', final String said) => await words(said),
+        ('comments', final List<Object?> comments) => [
+          for (final comment in comments)
+            await _worded(comment! as Map<String, Object?>, words),
+        ],
+        _ => value,
+      },
+  };
 
   /// Puts [path], a path of the API, with no body, as your gh login (S642):
   /// a star. It goes, and throws, as a [post] does.

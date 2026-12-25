@@ -59,6 +59,9 @@ import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/chats/draft_image.dart' as _i5ew5i9o;
+import 'package:ruddr_client/src/protocol/chats/draft_place.dart' as _isp1h15t;
+import 'package:ruddr_client/src/protocol/chats/drafts_event.dart' as _iy2zgbu6;
 import 'package:ruddr_client/src/protocol/chats/model/chat_history.dart'
     as _ie7vgn7o;
 import 'package:ruddr_client/src/protocol/chats/model/chat_model.dart'
@@ -69,6 +72,8 @@ import 'package:ruddr_client/src/protocol/chats/model/chat_view.dart'
     as _isamarns;
 import 'package:ruddr_client/src/protocol/chats/model/held_chat.dart'
     as _i3znyyex;
+import 'package:ruddr_client/src/protocol/chats/new_chat_draft.dart'
+    as _ieus4ktc;
 import 'package:ruddr_client/src/protocol/chats/pause_all_told.dart'
     as _i83wyyvn;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
@@ -379,7 +384,8 @@ class EndpointAgents extends _isc.EndpointRef {
   /// process (§20, Only the app speaks for you). With the app's [sendId]
   /// for it, it launches once, through a restart (S629): a launch of an id
   /// sent before returns its chat's agent, and the chat's row carries the
-  /// id, on every event of it.
+  /// id, on every event of it. The box of that new chat's draft, kept by the
+  /// same id (S748; `drafts.set`), is its chat's from then on.
   _ida.Future<_igaqg2b9.AgentView> launch(
     _i0ppx3sh.LaunchRequest request, {
     String? sendId,
@@ -1333,27 +1339,38 @@ class EndpointChat extends _isc.EndpointRef {
         {},
       );
 
-  /// Replaces chat [chatId]'s draft with [text], empty text clearing it:
-  /// the last write wins, from any device. Answers with the draft stored
-  /// and its number, which the chat's watchers get as a `draft` event.
+  /// Replaces chat [chatId]'s draft with [text], and its [images] in their
+  /// places, its [chips] and what the app keeps beside them, [extra], as
+  /// `drafts.set` takes them (S748); with no words and no picture, it's
+  /// cleared: the last write wins, from any device. An app from before gives
+  /// none of the three, and what the draft held of them stays. Answers with
+  /// the draft stored and its number, which the chat's watchers get as a
+  /// `draft` event; `notFound` for a picture the server keeps no more.
   _ida.Future<_igtg7tjd.ChatDraft> setDraft(
     int chatId,
-    String text,
-  ) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    String text, {
+    List<_i5ew5i9o.DraftImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    String? extra,
+  }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'chat',
     'setDraft',
     {
       'chatId': chatId,
       'text': text,
+      'images': images,
+      'chips': chips,
+      'extra': extra,
     },
   );
 
-  /// Stages [text], the words of chat [chatId]'s box, on top of its staged
+  /// Stages [text], the words of chat [chatId]'s box, with its [images],
+  /// [chips] and [extra] as [setDraft] takes them, on top of its staged
   /// messages, and clears its draft as a send does (S118; chat.md, Stage a
   /// message, send another, bring it back): one change, numbered as a
   /// draft's write is, whose number is the staged message's id. Answers
   /// with the draft stored, its staged messages with it, which the chat's
-  /// watchers get as a `draft` event. `invalid` for text with no words.
+  /// watchers get as a `draft` event. `invalid` for no words and no picture.
   ///
   /// With [sendId], the app's id for it, it's staged once (S714): a call of
   /// an id staged before stages nothing, once it was brought back or
@@ -1363,6 +1380,9 @@ class EndpointChat extends _isc.EndpointRef {
   _ida.Future<_igtg7tjd.ChatDraft> stage(
     int chatId,
     String text, {
+    List<_i5ew5i9o.DraftImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    String? extra,
     String? sendId,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'chat',
@@ -1370,6 +1390,9 @@ class EndpointChat extends _isc.EndpointRef {
     {
       'chatId': chatId,
       'text': text,
+      'images': images,
+      'chips': chips,
+      'extra': extra,
       'sendId': sendId,
     },
   );
@@ -1629,6 +1652,92 @@ class EndpointChats extends _isc.EndpointRef {
         'chats',
         'listByAgent',
         {'token': token},
+      );
+}
+
+/// What you're writing in every box of Ruddr's but a chat's own, whose words
+/// go by `chat.setDraft`, and an issue's, by `issues.setDraft` (S748;
+/// chat.md, *Your draft follows you*): each by its place, the same on each of
+/// your devices. Each call refuses an agent's process (§20, Only the app
+/// speaks for you). Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointDrafts extends _isc.EndpointRef {
+  EndpointDrafts(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'drafts';
+
+  /// Every box that holds something, then each as it changes.
+  _ida.Stream<_iy2zgbu6.DraftsEvent> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iy2zgbu6.DraftsEvent>,
+        _iy2zgbu6.DraftsEvent
+      >(
+        'drafts',
+        'watch',
+        {},
+        {},
+      );
+
+  /// Replaces what the box at [place] holds, as you typed it on a device:
+  /// its [text], its [images] in their places, its [chips], a new thread's
+  /// [title], what a new chat is set to, [newChat], and what the app keeps
+  /// beside them, [extra]. The last write wins, whichever device it came
+  /// from. With no words, pictures, title or [newChat] it holds nothing: a
+  /// new chat you haven't begun keeps what it's set to with no words too, and
+  /// goes once [newChat] is null. Returns the draft stored, numbered, which
+  /// [watch] tells every device.
+  ///
+  /// A new chat's box whose chat started is that chat's own: a write that
+  /// comes late, as from your other device, is its chat's draft
+  /// (`chat.setDraft`), and is answered as one, its number past any the box
+  /// had.
+  ///
+  /// Throws `notFound` for a chat or a thread that's gone, or a picture the
+  /// server keeps no more, by its id: put it up again; `invalid` for a kind
+  /// of place it doesn't know.
+  _ida.Future<_igtg7tjd.ChatDraft> set(
+    _isp1h15t.DraftPlace place,
+    String text, {
+    List<_i5ew5i9o.DraftImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    String? title,
+    _ieus4ktc.NewChatDraft? newChat,
+    String? extra,
+  }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    'drafts',
+    'set',
+    {
+      'place': place,
+      'text': text,
+      'images': images,
+      'chips': chips,
+      'title': title,
+      'newChat': newChat,
+      'extra': extra,
+    },
+  );
+
+  /// Keeps [image], as you paste it into any box, a chat's and an issue's
+  /// too, and returns its id: what a draft names it by ([DraftImage]), and
+  /// what a message takes it by in place of its bytes ([ChatImage.id]). One
+  /// over 20 MB, or not a PNG, JPEG, GIF or WebP by its bytes, is `invalid`.
+  /// One that no draft and no staged message has held for a day goes.
+  _ida.Future<String> putUp(_invvmr0o.ChatImage image) =>
+      caller.callServerEndpoint<String>(
+        'drafts',
+        'putUp',
+        {'image': image},
+      );
+
+  /// The bytes of the picture [id] ([putUp]), for your other devices.
+  ///
+  /// Throws `notFound` for one the server keeps no more.
+  _ida.Future<_idt.ByteData> image(String id) =>
+      caller.callServerEndpoint<_idt.ByteData>(
+        'drafts',
+        'image',
+        {'id': id},
       );
 }
 
@@ -1946,6 +2055,7 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// entry, as a chat's send is (S301); an app built before S491 calls
   /// without. An agent's process is refused (§20, Only the app speaks for
   /// you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ieyncbfw.DecisionEntry> note(
     int decisionId,
     int version,
@@ -1958,6 +2068,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     _ix4mayzx.QuotedWords? words,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'note',
@@ -1973,6 +2084,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'images': images,
       'words': words,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -1986,6 +2098,7 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// goes at once. With [sendId], it's taken once, as [this.note] is
   /// (S491). An agent's process is refused (§20, Only the app speaks for
   /// you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ieyncbfw.DecisionEntry> answer(
     int decisionId,
     int version,
@@ -1994,6 +2107,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     bool? withNotes,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'answer',
@@ -2005,6 +2119,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'images': images,
       'withNotes': withNotes,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -2032,12 +2147,14 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// with the edit that one made, as [this.note]'s is (S491); an app built
   /// before S497 calls without. An agent's process is refused (§20, Only
   /// the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ieyncbfw.DecisionEntry> edit(
     int decisionId,
     String note,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'edit',
@@ -2047,6 +2164,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -2498,6 +2616,7 @@ class EndpointFiles extends _isc.EndpointRef {
   /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
   /// the app speaks for you). With the app's [sendId] for it, it starts its
   /// thread once, as `threads.start` does (S629).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_imjp6pcz.ChatThread> note(
     int projectId,
     String worktree,
@@ -2510,6 +2629,7 @@ class EndpointFiles extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'files',
     'note',
@@ -2525,6 +2645,7 @@ class EndpointFiles extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -2836,12 +2957,14 @@ class EndpointIssues extends _isc.EndpointRef {
   /// linked to another chat is refused (`invalid`, naming that chat). With
   /// the app's [sendId] for it, its message goes once: the same Start again
   /// answers as the first did. An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<void> giveTo(
     int projectId,
     int number,
     int chatId,
     String ask, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<void>(
     'issues',
     'giveTo',
@@ -2851,6 +2974,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'chatId': chatId,
       'ask': ask,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -2868,6 +2992,7 @@ class EndpointIssues extends _isc.EndpointRef {
   /// together, or none is. With the app's [sendId] for it, it starts once,
   /// and the new chat's row carries that id, as `agents.launch`'s does: the
   /// same Start again starts nothing.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<void> startCoordinator(
     int projectId,
     int number,
@@ -2879,6 +3004,7 @@ class EndpointIssues extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     bool? draft,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<void>(
     'issues',
     'startCoordinator',
@@ -2893,6 +3019,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'chips': chips,
       'draft': draft,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -2940,6 +3067,7 @@ class EndpointIssues extends _isc.EndpointRef {
   /// [askDraft]'s. With the app's [sendId] for it, it's taken once. Refused
   /// (`invalid`) once a chat holds the page: `pages.note` takes it then.
   /// Returns the note's entry. An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> noteTo(
     int projectId,
     int number,
@@ -2951,6 +3079,7 @@ class EndpointIssues extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     bool? draft,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'issues',
     'noteTo',
@@ -2965,6 +3094,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'chips': chips,
       'draft': draft,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -2975,6 +3105,7 @@ class EndpointIssues extends _isc.EndpointRef {
   /// waits, which the ask names: there's never a second. With the app's
   /// [sendId] for it, it's taken once. Returns its entry. An agent's
   /// process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> askDraft(
     int projectId,
     int number,
@@ -2982,6 +3113,7 @@ class EndpointIssues extends _isc.EndpointRef {
     String text, {
     String? repository,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'issues',
     'askDraft',
@@ -2992,6 +3124,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'text': text,
       'repository': repository,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -3018,14 +3151,19 @@ class EndpointIssues extends _isc.EndpointRef {
   /// [text] (S591), as `chats.setDraft` does a chat's: kept for every
   /// device and through a restart, the last write winning, empty text
   /// clearing it. [note] says their side: true for the box's Note, to your
-  /// agent, false for its Comment, on GitHub. Returns the draft stored,
-  /// numbered, which each glance is told. An agent's process is refused.
+  /// agent, false for its Comment, on GitHub. Its [images], [chips] and
+  /// [extra] are as `chat.setDraft` takes them (S748). Returns the draft
+  /// stored, numbered, which each glance is told. An agent's process is
+  /// refused.
   _ida.Future<_igtg7tjd.ChatDraft> setDraft(
     int projectId,
     int number,
     String text, {
     bool? note,
     String? repository,
+    List<_i5ew5i9o.DraftImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    String? extra,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'issues',
     'setDraft',
@@ -3035,6 +3173,9 @@ class EndpointIssues extends _isc.EndpointRef {
       'text': text,
       'note': note,
       'repository': repository,
+      'images': images,
+      'chips': chips,
+      'extra': extra,
     },
   );
 }
@@ -3961,6 +4102,7 @@ class EndpointPages extends _isc.EndpointRef {
   /// taken before writes nothing, and is answered with that one's entry, as
   /// a chat's send is (S301); an app built before S491 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -3972,6 +4114,7 @@ class EndpointPages extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     _ix4mayzx.QuotedWords? words,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
@@ -3986,6 +4129,7 @@ class EndpointPages extends _isc.EndpointRef {
       'chips': chips,
       'words': words,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -3993,6 +4137,7 @@ class EndpointPages extends _isc.EndpointRef {
   /// (S84), its [chips] (S230) and its [sendId] (S491), as [note] takes
   /// them. Returns its entry. An agent's process is refused (§20, Only the
   /// app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> write(
     int pageId,
     String note,
@@ -4000,6 +4145,7 @@ class EndpointPages extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'write',
@@ -4010,6 +4156,7 @@ class EndpointPages extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -4061,6 +4208,7 @@ class EndpointPages extends _isc.EndpointRef {
   /// nothing, and is answered with the edit that one made, as
   /// [this.note]'s is (S491); an app built before S497 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> edit(
     int pageId,
     String note,
@@ -4068,6 +4216,7 @@ class EndpointPages extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'edit',
@@ -4078,6 +4227,7 @@ class EndpointPages extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -4305,15 +4455,18 @@ class EndpointNotes extends _isc.EndpointRef {
   /// the last save wins. A note deleted since is refused as `gone`. Its
   /// new [images] go with it (L114), one for each empty id it names, as a
   /// message's do (S72); an app built before L114 calls without them.
+  /// Saved, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_i0459iad.NoteView> save(
     _i0459iad.NoteView note, {
     List<_invvmr0o.ChatImage>? images,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_i0459iad.NoteView>(
     'notes',
     'save',
     {
       'note': note,
       'images': images,
+      'box': box,
     },
   );
 
@@ -4447,6 +4600,24 @@ class EndpointProjects extends _isc.EndpointRef {
         },
         {},
       );
+
+  /// [words] as GitHub gets them in a post for project [projectId] (L645),
+  /// for the box that writes them and for what shows them before Post: each
+  /// file picked in them, `#` and its whole path, as code by its path from
+  /// its project's top, another project's after that project's name, and
+  /// one in no project by its own name alone; each chat mentioned in them,
+  /// `@` and its number, by its name alone; anything else as it is.
+  _ida.Future<String> gitHubWords(
+    int projectId,
+    String words,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'gitHubWords',
+    {
+      'projectId': projectId,
+      'words': words,
+    },
+  );
 
   /// Project [projectId]'s numbers, as its views show them in the rail
   /// (S621): how many of its pages, of its decisions and of its work's rows
@@ -4740,12 +4911,14 @@ class EndpointReviews extends _isc.EndpointRef {
   /// of an id whose message went tells its chat nothing more, and answers
   /// with the page as it stands; an app built before S714 calls without.
   /// An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_i2vynv2w.Page> giveTo(
     int pageId,
     int chatId,
     String ask, {
     bool? keepAsk,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_i2vynv2w.Page>(
     'reviews',
     'giveTo',
@@ -4755,6 +4928,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'ask': ask,
       'keepAsk': keepAsk,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -4766,11 +4940,13 @@ class EndpointReviews extends _isc.EndpointRef {
   /// chat's agent. With the app's [sendId] for it, it starts once (S591):
   /// the same start again answers as the first did. An agent's process is
   /// refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_igaqg2b9.AgentView> startReviewer(
     int pageId,
     _i0ppx3sh.LaunchRequest request, {
     bool? keepAsk,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
     'reviews',
     'startReviewer',
@@ -4779,6 +4955,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'request': request,
       'keepAsk': keepAsk,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5317,6 +5494,7 @@ class EndpointReviews extends _isc.EndpointRef {
   /// one's entry, as a chat's send is (S301); an app built before S491
   /// calls without. An agent's process is refused (§20, Only the app
   /// speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> noteOnGitHub(
     int pageId,
     int thread,
@@ -5325,6 +5503,7 @@ class EndpointReviews extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'noteOnGitHub',
@@ -5336,6 +5515,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5345,11 +5525,13 @@ class EndpointReviews extends _isc.EndpointRef {
   /// summary's. Returns its entry. With [sendId], the app's id for it, it's
   /// taken once (S491), as [noteOnGitHub]'s is. An agent's process is
   /// refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> askDraft(
     int pageId,
     String note,
     String text, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'askDraft',
@@ -5358,6 +5540,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'note': note,
       'text': text,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5367,10 +5550,12 @@ class EndpointReviews extends _isc.EndpointRef {
   /// a call of an id taken before writes nothing, and is answered with the
   /// entry that one made; an app built before S714 calls without. An
   /// agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> askSummary(
     int pageId,
     String text, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'askSummary',
@@ -5378,6 +5563,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'pageId': pageId,
       'text': text,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5387,11 +5573,13 @@ class EndpointReviews extends _isc.EndpointRef {
   /// changes nothing, and is answered with the draft that one made, as
   /// [noteOnGitHub]'s is; an app built before S497 calls without. An
   /// agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> editDraft(
     int pageId,
     String note,
     String text, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'editDraft',
@@ -5400,6 +5588,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'note': note,
       'text': text,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5411,11 +5600,13 @@ class EndpointReviews extends _isc.EndpointRef {
   /// [editDraft]'s is (S497): a call of an id taken before changes
   /// nothing, and is answered with the draft that one made. An agent's
   /// process is refused (§20, Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> commentOnGitHub(
     int pageId,
     int thread,
     String text, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'commentOnGitHub',
@@ -5424,6 +5615,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'thread': thread,
       'text': text,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5435,12 +5627,14 @@ class EndpointReviews extends _isc.EndpointRef {
   /// Pending, yours to edit or discard, and its agent hears nothing of it.
   /// Returns the draft's entry. With [sendId], the app's id for it, it's
   /// taken once, as [commentOnGitHub]'s is. An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> commentOnLines(
     int pageId,
     String path,
     String? address,
     String text, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'commentOnLines',
@@ -5450,6 +5644,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'address': address,
       'text': text,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5463,12 +5658,14 @@ class EndpointReviews extends _isc.EndpointRef {
   /// failing in GitHub's words. With [sendId], the app's id for it, it's
   /// taken once: sent again, it posts nothing. An agent's process is
   /// refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> commentOnLinesNow(
     int pageId,
     String path,
     String? address,
     String text, {
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'commentOnLinesNow',
@@ -5478,6 +5675,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'address': address,
       'text': text,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5489,6 +5687,7 @@ class EndpointReviews extends _isc.EndpointRef {
   /// stands as the lines' draft until Post review. Returns its entry. With
   /// [sendId], the app's id for it, it's taken once (S491). An agent's
   /// process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_ie1o6zhp.PageEntry> draftOnLines(
     int pageId,
     String path,
@@ -5497,6 +5696,7 @@ class EndpointReviews extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'draftOnLines',
@@ -5508,6 +5708,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -5593,12 +5794,15 @@ class EndpointReviews extends _isc.EndpointRef {
   /// on your click on its sheet, with your [verdict] and [summary]: its
   /// sheet read again, nothing sent when it moved since [stamp]. Returns
   /// what it sent. An agent's process is refused.
+  /// Posted, it empties the [box] its summary was written in (S748;
+  /// `drafts.set`).
   _ida.Future<_iwiefbt8.ReviewPosted> post(
     int pageId,
     _icv3t28p.ReviewVerdict verdict,
     String summary,
-    String stamp,
-  ) => caller.callServerEndpoint<_iwiefbt8.ReviewPosted>(
+    String stamp, {
+    _isp1h15t.DraftPlace? box,
+  }) => caller.callServerEndpoint<_iwiefbt8.ReviewPosted>(
     'reviews',
     'post',
     {
@@ -5606,6 +5810,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'verdict': verdict,
       'summary': summary,
       'stamp': stamp,
+      'box': box,
     },
   );
 }
@@ -6181,12 +6386,14 @@ class EndpointState extends _isc.EndpointRef {
   /// and is answered with that one's entry, as a note's is (S491); an app
   /// built before S497 calls without. An agent's process is refused (§20,
   /// Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_iyz7kafe.StateEntry> ask(
     int chatId,
     String block,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_iyz7kafe.StateEntry>(
     'state',
     'ask',
@@ -6196,6 +6403,7 @@ class EndpointState extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -6770,6 +6978,7 @@ class EndpointThreads extends _isc.EndpointRef {
   /// [sendId] for it, it starts once, through a restart (S629): a start of
   /// an id sent before returns its thread, and the thread carries the id,
   /// on every event of it.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_imjp6pcz.ChatThread> start(
     int chatId,
     String text, {
@@ -6779,6 +6988,7 @@ class EndpointThreads extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     _ix4mayzx.QuotedWords? words,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'start',
@@ -6791,6 +7001,7 @@ class EndpointThreads extends _isc.EndpointRef {
       'chips': chips,
       'words': words,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -6800,12 +7011,14 @@ class EndpointThreads extends _isc.EndpointRef {
   /// reach the agent in its own form (S230), as a message's do. With the
   /// app's [sendId] for it, it's typed once, through a restart (S301): a
   /// write of an id sent before types nothing, and returns the thread.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_imjp6pcz.ChatThread> write(
     int threadId,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    _isp1h15t.DraftPlace? box,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'write',
@@ -6815,6 +7028,7 @@ class EndpointThreads extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'sendId': sendId,
+      'box': box,
     },
   );
 
@@ -7377,6 +7591,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointChats chats = EndpointChats(this);
 
+  late final EndpointDrafts drafts = EndpointDrafts(this);
+
   late final EndpointDecisions decisions = EndpointDecisions(this);
 
   late final EndpointFeedback feedback = EndpointFeedback(this);
@@ -7438,6 +7654,7 @@ class Client extends _isc.ServerpodClientShared {
     'changes': changes,
     'chat': chat,
     'chats': chats,
+    'drafts': drafts,
     'decisions': decisions,
     'feedback': feedback,
     'reportedAnswers': reportedAnswers,

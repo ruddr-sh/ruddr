@@ -879,7 +879,6 @@ void main() {
     },
   );
 
-  // Its words go to GitHub, where no agent reads them.
   group(
     "Given Post review's sheet open on a PR's review, whose agent lists simplify, and lib/greeting.dart in its project,",
     () {
@@ -897,16 +896,22 @@ void main() {
         holdFile(backend, Projects.kestrel, greeting);
       });
 
-      testWidgets('when #greet is written in its summary, '
-          'then no list opens.', (tester) async {
-        await startWithReview(tester, backend, frame: FakeFrame());
-        await openReviewExpanded(tester);
-        await openPostSheet(tester);
+      testWidgets(
+        'when #greet is written in its summary and Enter pressed, '
+        'then the file is picked, by the path GitHub gets, and no review goes.',
+        (tester) async {
+          await startWithReview(tester, backend, frame: FakeFrame());
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+          final field = inPostSheet(find.byType(EditableText));
 
-        await typeIn(tester, inPostSheet(find.byType(EditableText)), '#greet');
+          await typeIn(tester, field, '#greet');
+          await pressIn(tester, LogicalKeyboardKey.enter);
 
-        expect(mentionList, findsNothing);
-      });
+          expect(picksIn(tester, field), [greeting]);
+          expect(backend.reviewsPosted, isEmpty);
+        },
+      );
 
       testWidgets('when @Sear is written in its summary, '
           'then its list shows Search.', (tester) async {

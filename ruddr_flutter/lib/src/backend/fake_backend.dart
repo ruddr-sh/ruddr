@@ -40,7 +40,7 @@ import 'package:flutter/foundation.dart'
         protected,
         setEquals;
 import 'package:ruddr_client/message_words.dart'
-    show startedNameOf, titleTextsOf;
+    show startedNameOf, titleTextsOf, writtenMentions;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -6273,6 +6273,26 @@ class FakeBackend implements Backend {
       ),
     );
   }
+
+  /// The files and folders the server finds in the projects, by their whole
+  /// paths, each as a post for its own project names it, `lib/greeting.dart`
+  /// of kestrel, which [gitHubWords] answers from, beside those of each
+  /// worktree told ([tellWorktrees]).
+  @override
+  Future<String> gitHubWords(ProjectId project, String words) async => words
+      .replaceAllMapped(writtenMentions, (match) => match[1]!)
+      .replaceAllMapped(RegExp(r'#(?:"(/[^"]+)"|(/\S+))'), (match) {
+        final path = match[1] ?? match[2]!;
+        for (final MapEntry(key: of, value: worktrees) in _worktrees.entries) {
+          for (final worktree in worktrees) {
+            if (!path.startsWith('${worktree.path}/')) continue;
+            final within = path.substring(worktree.path.length + 1);
+            final name = _projects.firstWhere((each) => each.id == of).name;
+            return of == project ? '`$within`' : '`$name/$within`';
+          }
+        }
+        return '`${path.split('/').last}`';
+      });
 
   /// Each issue Post as an issue asked for, in order: the note, its title
   /// and its body.
