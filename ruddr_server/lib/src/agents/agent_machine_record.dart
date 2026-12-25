@@ -119,7 +119,7 @@ final class Running extends AgentStand {
 /// role's holds what comes meanwhile behind it, and its coordinator's
 /// ([member]) what comes once its `/compact` is typed ([Compacting.holds];
 /// S296, R2).
-enum CompactCause { you, idle, role, member, unit, pick }
+enum CompactCause { you, idle, role, member, unit, pick, resume }
 
 /// A `/compact` the server types, or waits to type.
 final class Compacting extends AgentStand {
@@ -1308,6 +1308,7 @@ final class AgentRecord {
               CompactionFor.member => CompactCause.member,
               CompactionFor.unit => CompactCause.unit,
               CompactionFor.pick => CompactCause.pick,
+              CompactionFor.resume => CompactCause.resume,
               CompactionFor.role || CompactionFor.pause => CompactCause.role,
             },
             typedAt: it.typedAt,
@@ -1616,6 +1617,18 @@ final class AgentRecord {
     }
     final (typed, ended) = (done?.typedAt, live.endedAt);
     return typed != null && (ended == null || ended.isBefore(typed));
+  }
+
+  /// Whether a `/compact` typed at its rest is under way (S708), with no
+  /// turn open beside it: Pause now ends its terminal there, its context as
+  /// it was.
+  bool get compactsAtRest {
+    final live = liveTerminal;
+    return live != null &&
+        !live.turnOpen &&
+        compactions.any(
+          (it) => it.open && it.wentIn && it.terminal == live.address,
+        );
   }
 
   /// Whether hc says it rests while its transcript has its turn open still

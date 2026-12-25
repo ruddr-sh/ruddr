@@ -556,6 +556,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
               routineRunIn(text) != null ||
               joined != null && !yours,
           taskNotice: task,
+          beginsNoTurn: task && _killedTask.hasMatch(text),
           // One whose notes carried images holds their placeholders first
           // (S84's probe).
           typedNote: !yours && typed.isNotEmpty,
@@ -726,6 +727,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
     r'^<task-notification>'
     r'(?:(?!</?task-notification>)[\s\S])*'
     r'</task-notification>$',
+  );
+
+  /// A task's notice that says it was killed, before the line it shows.
+  static final _killedTask = RegExp(
+    r'^<task-notification>(?:(?!<summary>)[\s\S])*<status>killed</status>',
   );
 
   /// A background sub-agent's hand-back, the whole message, as its enqueue

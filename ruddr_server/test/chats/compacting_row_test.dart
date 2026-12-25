@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart';
+import 'support/pause_chats.dart' show holdNoChat;
 import 'support/pause_world.dart';
 
 /// A chat's row carries when a `/compact` the server typed went in,
@@ -424,6 +425,8 @@ void main() {
           late AgentView agent;
 
           setUpAll(() async {
+            await holdNoChat(builder);
+            addTearDown(() => holdNoChat(builder));
             world = await PauseWorld.start(builder);
             (agent, _) = await idlePausable(
               world,
@@ -432,48 +435,53 @@ void main() {
             );
           });
 
-          group('when you pause it, and its pause\'s /compact goes in,', () {
-            late ChatListRow row;
+          group(
+            'when a Pause all that compacts large contexts first takes it, and its /compact goes in,',
+            () {
+              late ChatListRow row;
 
-            setUpAll(() async {
-              unawaited(
-                world.pauses.pause(agent.chatId).catchError((Object _) {}),
-              );
-              await goneIn(
-                world.agents,
-                () => world.typedInto(agent.id),
-                agent.id,
-              );
-              await until(
-                () => world.list.rowOf(agent.chatId)?.compactingSince != null,
-              );
-              row = world.list.rowOf(agent.chatId)!;
-            });
+              setUpAll(() async {
+                await world.pauses.pauseAll(compactFirst: true);
+                await goneIn(
+                  world.agents,
+                  () => world.typedInto(agent.id),
+                  agent.id,
+                );
+                await until(
+                  () => world.list.rowOf(agent.chatId)?.compactingSince != null,
+                  what: 'its row to say it compacts',
+                );
+                row = world.list.rowOf(agent.chatId)!;
+              });
 
-            test('then its row says it pauses and compacts.', () {
-              expect((row.pausing, row.compactingSince != null), (true, true));
-            });
-          });
+              test('then its row says it pauses and compacts.', () {
+                expect(
+                  (row.pausing, row.compactingSince != null),
+                  (true, true),
+                );
+              });
+            },
+          );
         },
       );
 
       group(
-        'Given an idle Claude chat at 160000 tokens reporting session "s-full", whose pause\'s /compact went in, and hc telling it working,',
+        'Given an idle Claude chat at 160000 tokens reporting session "s-full", whose /compact went in by a Pause all that compacts large contexts first, and hc telling it working,',
         () {
           late PauseWorld world;
           late AgentView agent;
           late String path;
 
           setUpAll(() async {
+            await holdNoChat(builder);
+            addTearDown(() => holdNoChat(builder));
             world = await PauseWorld.start(builder);
             (agent, path) = await idlePausable(
               world,
               session: 's-full',
               tokens: 160000,
             );
-            unawaited(
-              world.pauses.pause(agent.chatId).catchError((Object _) {}),
-            );
+            await world.pauses.pauseAll(compactFirst: true);
             await goneIn(
               world.agents,
               () => world.typedInto(agent.id),

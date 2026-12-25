@@ -1597,6 +1597,7 @@ class _AgentsEndpoint {
   _ida.Future<void> pauseAll(
     _ist.TestSessionBuilder sessionBuilder, {
     bool? now,
+    bool? compactFirst,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1609,7 +1610,10 @@ class _AgentsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'agents',
           methodName: 'pauseAll',
-          parameters: _ist.testObjectToJson({'now': now}),
+          parameters: _ist.testObjectToJson({
+            'now': now,
+            'compactFirst': compactFirst,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

@@ -51,6 +51,14 @@ String grokTurn(
   'model': ?model,
 });
 
+/// Its context, [tokens] at [at], as the server tells it at its rest.
+String grokContext(String session, int tokens, DateTime at) => jsonEncode({
+  'grok': 'context',
+  'id': 'grok:$session:context:$tokens',
+  'at': at.toUtc().toIso8601String(),
+  'tokens': tokens,
+});
+
 /// Its call of [tool] with [args], at [at], as its store writes a call
 /// once it ended.
 String grokCall(

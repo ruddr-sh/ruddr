@@ -79,6 +79,12 @@ void main() {
     expect(compactionLabel(CompactionCause.role), 'Compacted for its role');
   });
 
+  test('Given a compaction of an agent back after more than an hour, '
+      'when its line says why, '
+      'then it says Compacted to resume.', () {
+    expect(compactionLabel(CompactionCause.resume), 'Compacted to resume');
+  });
+
   test("Given a compaction of the agent's own, at its full window, "
       'when its line says why, '
       'then it says Compacted as the window filled.', () {
