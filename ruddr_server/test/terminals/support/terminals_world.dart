@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
@@ -258,6 +259,13 @@ final class TerminalsWorld {
   Future<void> types(String address, String line) =>
       agents.gateway.send(address, line);
 }
+
+/// The labels of an agent's terminal on [session] since [at], in ms since
+/// the epoch, as its session's hook writes them (mechanics only).
+Map<String, String> onSession(String session, {required int at}) => {
+  'ruddr.session': session,
+  'ruddr.s.$session': jsonEncode({'source': 'resume', 'at': at}),
+};
 
 /// What a stream of a chat's or a project's terminals brought, as it
 /// came.

@@ -50,7 +50,6 @@ void main() {
           'when its turn ends outside and the new agent exits without loading its session,',
           () {
             late List<String> listed;
-            late bool inFleet;
             late AgentStop? stopped;
 
             setUpAll(() async {
@@ -79,22 +78,17 @@ void main() {
                 ))
                   found.id,
               ];
-              inFleet = after.agents.agentOf(chatId) != null;
               stopped = after.list.rowOf(chatId)!.stopped;
             });
 
-            test(
-              'then the rail says the import stopped, with no agent in its fleet.',
-              () {
-                expect(inFleet, isFalse);
-                expect(stopped, AgentStop.noStatus);
-              },
-            );
+            test('then the rail says its program exited.', () {
+              expect(stopped, AgentStop.exited);
+            });
 
             test(
-              'then the session can be found to bring in again.',
+              'then its chat keeps the session, which Bring in lists no more.',
               () {
-                expect(listed, [session]);
+                expect(listed, isEmpty);
               },
             );
           },

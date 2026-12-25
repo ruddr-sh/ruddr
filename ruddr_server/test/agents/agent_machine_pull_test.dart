@@ -816,6 +816,103 @@ void main() {
     );
   });
 
+  group(
+    'Given a session you brought in, its agent on "t1" yet to load it (S693),',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.broughtIn(ComingIn.loading)
+          ..ask(const Launched(1, 't1'));
+      });
+
+      test(
+        'when your message comes, you pause it, and it loads the session, '
+        'then your message goes in.',
+        () {
+          run
+            ..ask(const YourMessage())
+            ..ask(const Pause())
+            ..ask(const Reported('t1', AgentState.idle));
+
+          expect(typingsOf(run, 't1'), [Typing.held]);
+        },
+      );
+
+      test(
+        'when another agent\'s message comes, you pause it, and it loads the session, '
+        'then the message waits, nothing typed.',
+        () {
+          run
+            ..ask(const TheirMessage())
+            ..ask(const Pause())
+            ..ask(const Reported('t1', AgentState.idle));
+
+          expect([typingsOf(run, 't1'), run.record.held], [<Typing>[], 1]);
+        },
+      );
+
+      test(
+        'when your message comes, you pause it, and it hasn\'t loaded the session within a pause\'s wait for one, its terminal ending, '
+        'then it\'s paused by you, the message waiting for its resume.',
+        () {
+          run
+            ..ask(const YourMessage())
+            ..ask(const Pause());
+          run
+            ..ask(NoSession(run.attempt))
+            ..ask(const ProcessEnded('t1', killed: true));
+
+          expect(
+            [ends(run, 't1'), run.record.stand, run.record.held],
+            [true, const Paused(PauseCause.you), 1],
+          );
+        },
+      );
+
+      test(
+        'when it asks something of its own first, and you pause it, '
+        'then its terminal is ended at once.',
+        () {
+          run
+            ..ask(const Reported('t1', AgentState.blocked, ownBlock: true))
+            ..ask(const Pause());
+
+          expect(ends(run, 't1'), isTrue);
+        },
+      );
+
+      test(
+        'when hc tells nothing of it for as long as a start is given, and you pause it, '
+        'then its terminal is ended at once.',
+        () {
+          run
+            ..ask(const NoStatus(1))
+            ..ask(const Pause());
+
+          expect(ends(run, 't1'), isTrue);
+        },
+      );
+
+      test(
+        'when hc tells nothing of it for as long as a start is given, you pause it, its terminal ends, and you resume it on "t2", which loads the session, '
+        'then it rests there.',
+        () {
+          run
+            ..ask(const NoStatus(1))
+            ..ask(const Pause())
+            ..ask(const ProcessEnded('t1', killed: true))
+            ..ask(const Resume());
+          run
+            ..ask(Launched(run.attempt, 't2'))
+            ..ask(const Reported('t2', AgentState.idle));
+
+          expect(run.phase, AgentPhase.resting);
+        },
+      );
+    },
+  );
+
   test(
     'Given a Claude resting on "t1", two messages of yours held for it and not gone in, which you pause, '
     'when they are counted anew, one of them waiting for a member since, '

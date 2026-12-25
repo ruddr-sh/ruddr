@@ -1425,7 +1425,9 @@ abstract final class _Rules {
 
   /// A pause found no session: its agent's terminal ends, as Stop ends
   /// one, and it is Ended once its process ends, as before (S168, today's
-  /// behaviour: the stop done before the chat reads ended).
+  /// behaviour: the stop done before the chat reads ended). One that brings
+  /// a session in, and hasn't loaded it by then, comes back on that one: it
+  /// is Paused, what it holds waiting (S693).
   static void _ended(_Step s) {
     final pause = s.record.pauses.lastOrNull;
     final live = s.record.liveTerminal;
@@ -1433,6 +1435,10 @@ abstract final class _Rules {
         pause.phase == PausePhase.ended &&
         pause.step != PauseStep.stop &&
         live != null) {
+      if (live.loading) {
+        _Commands.mark(s, pause.copyWith(phase: PausePhase.open));
+        return;
+      }
       s.pause(pause.copyWith(step: PauseStep.stop));
       // Its end is the stop's, never its own (S213).
       s.terminal(live.copyWith(endAsked: true));

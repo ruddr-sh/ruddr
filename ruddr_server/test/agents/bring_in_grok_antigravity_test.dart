@@ -45,12 +45,10 @@ void main() {
 
       /// The sessions [homes]' Grok and Antigravity keep, read through the
       /// system's processes as [system] reads them, this machine's for none,
-      /// Antigravity's titles read from its home, a session brought in
-      /// having [loadWait] for its agent to load it.
+      /// Antigravity's titles read from its home.
       Future<({ChatWorld world, OutsideSessions outside})> worldOn(
         OutsideHomes homes, {
         SystemReader? system,
-        Duration loadWait = const Duration(seconds: 60),
       }) async {
         final titles = SessionTitles({
           AgentKind.antigravity: AntigravityTitles(homes.antigravity),
@@ -68,7 +66,6 @@ void main() {
           sessionBuilder,
           outside: outside,
           sessionPoll: const Duration(milliseconds: 20),
-          loadWait: loadWait,
         );
         return (world: world, outside: outside);
       }
@@ -342,7 +339,7 @@ void main() {
 
       group(
         'Given Grok\'s session titled "Count the files" run in notes, open in another Grok, which holds its lease, brought in and waiting for you to close it there, '
-        'and the server\'s mirrors labelling each Grok terminal with the session its command line names, as `run` has them, and a second\'s wait for its agent to load it,',
+        'and the server\'s mirrors labelling each Grok terminal with the session its command line names, as `run` has them,',
         () {
           late ChatWorld world;
           late OutsideProcess grok;
@@ -360,10 +357,7 @@ void main() {
               holding:
                   '${homes.grok}/agent-host/session-leases/$signedOut.lock',
             );
-            (:world, outside: _) = await worldOn(
-              homes,
-              loadWait: const Duration(seconds: 1),
-            );
+            (:world, outside: _) = await worldOn(homes);
             final mirrors = TranscriptMirrors(
               gateway: world.agents.gateway,
               folder: await homes.folder('mirrors'),
@@ -385,42 +379,31 @@ void main() {
           group(
             'when you close it there, and the Grok it resumes stops at its sign-in, taking no lease,',
             () {
-              late String ran;
-              late bool cameIn;
-
               setUpAll(() async {
                 String? started;
                 world.terminals
                   ..nextLoads = false
                   ..onRun = (terminal) => started = terminal;
                 Process.killPid(grok.pid);
-                bool removed() => world.core.calls.any(
-                  (call) =>
-                      call.$1 == 'terminal.rm' &&
-                      call.$2['terminal'] == started,
-                );
+                await until(() => started != null, what: 'its Grok run');
+                world.terminals.status(started!, 'blocked', kind: 'auth');
                 await until(
-                  () => started != null && (inNow(world, chatId) || removed()),
-                  what: 'its agent in, or its terminal removed',
+                  () => world.list.rowOf(chatId)?.stopped != null,
+                  what: 'its sign-in told',
                 );
-                ran = started!;
-                cameIn = inNow(world, chatId);
               });
 
-              test('then its chat\'s agent never comes in.', () {
-                expect(cameIn, isFalse);
-              });
+              test('then its chat says it waits at its sign-in.', () {
+                final row = world.list.rowOf(chatId)!;
 
-              test('then the terminal it started is stopped and removed.', () {
                 expect(
-                  [
-                    for (final call in world.core.calls)
-                      if (call.$1 == 'terminal.kill' ||
-                          call.$1 == 'terminal.rm')
-                        (call.$1, call.$2['terminal']),
-                  ],
-                  [('terminal.kill', ran), ('terminal.rm', ran)],
+                  (row.stopped, row.status?.blockKind),
+                  (AgentStop.ownDialog, 'auth'),
                 );
+              });
+
+              test('then its Grok runs on, for you to sign in.', () {
+                expect(inNow(world, chatId), isTrue);
               });
             },
           );
@@ -511,8 +494,8 @@ void main() {
           group(
             'when you close it there, and the agy it resumes names the conversation on its status line only later,',
             () {
-              late (ComingIn?, bool) before;
-              late ComingIn? after;
+              late ChatListRow before;
+              late ChatListRow after;
 
               setUpAll(() async {
                 String? ran;
@@ -520,11 +503,17 @@ void main() {
                   ..nextLoads = false
                   ..onRun = (terminal) => ran = terminal;
                 Process.killPid(agy.pid);
-                await until(() => ran != null, what: 'the agy it resumes');
-                before = (
-                  world.list.rowOf(chatId)?.comingIn,
-                  inNow(world, chatId),
+                await until(
+                  () => world.list.rowOf(chatId)?.startingSince != null,
+                  what: 'the agy it resumes',
                 );
+                world.terminals.status(ran!, 'idle');
+                await hcHolds(
+                  world.agents.gateway,
+                  address: ran,
+                  shows: (terminal) => terminal.status?.state == 'idle',
+                );
+                before = world.list.rowOf(chatId)!;
                 world.terminals.label(ran!, {
                   'ruddr.s.$resumed': jsonEncode({
                     'session_id': resumed,
@@ -536,22 +525,34 @@ void main() {
                   }),
                   'ruddr.started': resumed,
                 });
-                await until(() => inNow(world, chatId), what: 'its agent in');
-                await until(() => world.list.rowOf(chatId)?.comingIn == null);
-                after = world.list.rowOf(chatId)?.comingIn;
+                await until(
+                  () => world.list.rowOf(chatId)?.startingSince == null,
+                  what: 'its agent in',
+                );
+                after = world.list.rowOf(chatId)!;
               });
 
               test(
-                'then before its status line names it, its chat is still coming in, out of the fleet.',
+                'then before its status line names it, its chat starts, with no word of its agent.',
                 () {
-                  expect([before.$1, before.$2], [isNotNull, false]);
+                  expect(
+                    (
+                      before.comingIn,
+                      before.startingSince != null,
+                      before.status,
+                    ),
+                    (null, true, null),
+                  );
                 },
               );
 
               test(
-                'then once it names it, its chat\'s agent is in, its row coming no longer.',
+                'then once it names it, its chat rests.',
                 () {
-                  expect(after, isNull);
+                  expect(
+                    (after.status?.state, after.startingSince),
+                    (AgentState.idle, null),
+                  );
                 },
               );
             },

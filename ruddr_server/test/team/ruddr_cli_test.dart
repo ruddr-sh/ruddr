@@ -2149,7 +2149,7 @@ void main() {
 
       test(
         'when its agent runs `agent start implementer --name server-implementer --session <id>`, '
-        'then it prints that it brought in server-implementer, with its chat, and exits 0.',
+        'then it prints that server-implementer is starting, with its chat, and exits 0.',
         () async {
           final brought = await ruddr([
             'agent',
@@ -2163,7 +2163,86 @@ void main() {
 
           expect(
             (brought.stdout, brought.exitCode),
-            ('brought in server-implementer, chat ${lastLaunchedChat()}\n', 0),
+            ('starting server-implementer, chat ${lastLaunchedChat()}\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent brings the session in, and the member\'s agent has yet to load it, '
+        'then it prints that server-implementer is starting, with its chat, and exits 0.',
+        () async {
+          terminals
+            ..nextLoads = false
+            ..onRun = (terminal) => terminals.status(terminal, 'idle');
+          addTearDown(() => terminals.onRun = null);
+
+          final brought = await ruddr([
+            'agent',
+            'start',
+            'implementer',
+            '--name',
+            'server-implementer',
+            '--session',
+            session,
+          ], token: token);
+
+          expect(
+            (brought.stdout, brought.exitCode),
+            ('starting server-implementer, chat ${lastLaunchedChat()}\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent brings the session in, and the member\'s agent asks whether you trust its folder, '
+        'then it prints that server-implementer is starting, with its chat, and exits 0.',
+        () async {
+          terminals
+            ..nextLoads = false
+            ..onRun = (terminal) =>
+                terminals.status(terminal, 'blocked', kind: 'permission');
+          addTearDown(() => terminals.onRun = null);
+
+          final brought = await ruddr([
+            'agent',
+            'start',
+            'implementer',
+            '--name',
+            'server-implementer',
+            '--session',
+            session,
+          ], token: token);
+
+          expect(
+            (brought.stdout, brought.exitCode),
+            ('starting server-implementer, chat ${lastLaunchedChat()}\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent brings the session in, and the member\'s agent ends as it loads it, '
+        'then it prints that server-implementer is starting, with its chat, and exits 0.',
+        () async {
+          terminals
+            ..nextLoads = false
+            ..onRun = terminals.exit;
+          addTearDown(() => terminals.onRun = null);
+
+          final brought = await ruddr([
+            'agent',
+            'start',
+            'implementer',
+            '--name',
+            'server-implementer',
+            '--session',
+            session,
+          ], token: token);
+
+          expect(
+            (brought.stdout, brought.exitCode),
+            ('starting server-implementer, chat ${lastLaunchedChat()}\n', 0),
           );
         },
       );

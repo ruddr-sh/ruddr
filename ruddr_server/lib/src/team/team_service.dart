@@ -1345,11 +1345,11 @@ final class TeamService {
 
   /// Keeps each name of each team one chat's (S256): a member takes its
   /// name from the members that ended under it ([_leaveName]) once a
-  /// launch of its record joins, hc's answer taken after its session
-  /// loaded (SPEC §8.5; [Launched]), whichever way it came: a start, a
-  /// bring-in or a drop, a launch whose answer hc lost and later told, or
-  /// a bring-in a restart took up. One whose agent never joined, as one
-  /// starting, refused, failed or waiting where it runs, takes nothing, and
+  /// launch of its record joins, as hc answers it (SPEC §8.5; [Launched]),
+  /// whichever way it came: a start, a bring-in or a drop, a launch whose
+  /// answer hc lost and later told, or a bring-in a restart took up. One
+  /// whose agent never joined, as one refused, one that ended before hc's
+  /// answer or one waiting where it runs, takes nothing, and
   /// the member that held the name keeps its place. And once, as the
   /// server starts, a team from before that holds a name twice keeps it
   /// with the member [_memberNamed] finds among those that ran ([_ran]).
@@ -1382,7 +1382,7 @@ final class TeamService {
 
   /// A launch of a member's record joined, its terminal live where it had
   /// none: the member takes its name ([settleNames]). hc's report of a
-  /// terminal alone, as while its session loads, never does.
+  /// terminal alone never does.
   void _onMoved(AgentMovedEvent event) {
     if (event.move is! Launched ||
         event.before.liveTerminal != null ||

@@ -1392,6 +1392,20 @@ final class AgentRecord {
     );
   }
 
+  /// Whether [launch] brings in a session no agent has had in here yet
+  /// (S693; [TerminalRec.loads]): its first launch on one, or a resume after
+  /// a terminal that never loaded it.
+  bool bringsIn(LaunchRec launch) =>
+      launch.session &&
+      switch (launch.kind) {
+        LaunchKind.first => true,
+        LaunchKind.resume => switch (latestTerminal) {
+          final t? => t.loads && !t.firstStatus,
+          null => false,
+        },
+        LaunchKind.fresh || LaunchKind.undo || LaunchKind.handover => false,
+      };
+
   /// Whether it has a session to resume: its latest terminal named one, or
   /// runs on the one it had.
   bool get hasSession => latestTerminal?.session ?? false;

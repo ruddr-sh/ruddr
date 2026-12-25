@@ -1030,6 +1030,7 @@ abstract final class _Reports {
             owesLine: _owesLine(record, launch),
             holdsFrom: _holdsFrom(record, launch, o.now),
             turnedBefore: _turnedBefore(record, launch),
+            loads: record.bringsIn(launch),
           ),
         ],
       );
@@ -1059,6 +1060,7 @@ abstract final class _Reports {
           owesLine: _owesLine(record, launch),
           holdsFrom: _holdsFrom(record, launch, o.now),
           turnedBefore: _turnedBefore(record, launch),
+          loads: record.bringsIn(launch),
         ),
       ],
     );
@@ -1228,6 +1230,7 @@ abstract final class _Reports {
         owesLoop: _owesLoop(record, it),
         owesGoal: _owesGoal(record, it),
         owesLine: _owesLine(record, it),
+        loads: record.bringsIn(it),
       ),
     );
   }
@@ -1722,6 +1725,7 @@ abstract final class _Handle {
     EndedWork? owesLine,
     HoldsFrom? holdsFrom,
     bool turnedBefore = false,
+    bool loads = false,
   }) {
     opens.open(
       TerminalRec(
@@ -1737,6 +1741,7 @@ abstract final class _Handle {
         owesLine: owesLine,
         holdsFrom: holdsFrom,
         turnedBefore: turnedBefore,
+        loads: loads,
       ),
     );
     return launch.copyWith(
@@ -1781,7 +1786,8 @@ abstract final class _Handle {
   /// [address], when known, recorded ended, with its [exitCode] and
   /// whether its program ended it itself ([own]; S213), and the loop it
   /// owed still owed ([owesLoop]; S532), its goal's resume ([owesGoal];
-  /// S541), and its line ([owesLine]; S683).
+  /// S541), and its line ([owesLine]; S683); one that was to bring a
+  /// session in ([loads]; S693) never loaded it.
   static LaunchRec endedOn(
     LaunchRec it,
     String? address,
@@ -1791,6 +1797,7 @@ abstract final class _Handle {
     bool owesLoop = false,
     bool owesGoal = false,
     EndedWork? owesLine,
+    bool loads = false,
   }) {
     if (address != null) {
       opens.open(
@@ -1807,6 +1814,7 @@ abstract final class _Handle {
           owesLoop: owesLoop,
           owesGoal: owesGoal,
           owesLine: owesLine,
+          loads: loads,
         ),
       );
     }

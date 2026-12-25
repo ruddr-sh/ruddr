@@ -669,7 +669,8 @@ abstract class ChatListRow
   List<_iogibpsd.AnsweredThread>? answeredThreads;
 
   /// How its session, brought in, is coming (S100; Chat.comingIn): it
-  /// waits where it runs; null once it's in, and for every other chat.
+  /// waits where it runs; null once hc runs its agent here, and for every
+  /// other chat.
   _i9s76aw9.ComingIn? comingIn;
 
   /// When you archived it (S101; Chat.archivedAt): it waits at the list's

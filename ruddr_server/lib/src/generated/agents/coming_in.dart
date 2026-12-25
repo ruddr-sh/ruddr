@@ -14,9 +14,10 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// How a session brought in is coming (S100; docs/features/agents.md, No
 /// form; SPEC §8.5): where it runs, it waits until it can come in, then
-/// it resumes here. A chat's row says it until its agent is in.
+/// it resumes here. A chat's row says it until hc runs its agent here,
+/// which starts from then as any does (S693).
 enum ComingIn implements _is.SerializableModel {
-  /// Resuming here: in once its agent has loaded the session.
+  /// Resuming here: hc is about to run its agent.
   loading,
 
   /// An idle Claude session: stopped where it runs, then resumed here.

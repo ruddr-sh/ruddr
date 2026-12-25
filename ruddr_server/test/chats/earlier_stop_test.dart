@@ -496,6 +496,56 @@ void main() {
       );
 
       test(
+        'Given a Claude session that ended on its five hours outside Ruddr, that limit dated an hour from now as a clock stepped back since dates it, which you brought in and whose agent ended before it loaded it (S693), '
+        'when you resume it, it loads the session, and hc says its process is in error, '
+        'then its chat reads that error, and no limit.',
+        () async {
+          const session = '5701b000-0000-4a1a-8a1a-000000000005';
+          final folder = await homes.folder('s701-in-unloaded');
+          final path = await outsideSession(
+            AgentKind.claude,
+            session,
+            folder: folder,
+            stop: [
+              claudeApiError(
+                'limit',
+                'You\'ve hit your session limit · resets 7pm',
+                DateTime.now().toUtc().add(const Duration(hours: 1)),
+                error: 'rate_limit',
+                apiError: 'usage_limit_reached',
+                resetsAt: DateTime.utc(2026, 11, 7, 19),
+                rateLimitType: 'five_hour',
+              ),
+            ],
+          );
+          world.chats.terminals.nextLoads = false;
+          final came = await world.chats.agents.bringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+          );
+          final chatId = came.agent.chatId;
+          world.chats.terminals.exit(came.agent.id);
+          await until(
+            () => world.chats.list.rowOf(chatId)?.stopped == AgentStop.exited,
+            what: 'its agent\'s end',
+          );
+
+          await world.chats.agents.resume(chatId);
+          await until(
+            () => world.runsFor(chatId).length == 2,
+            what: 'its resume',
+          );
+          await namedThenInError(chatId, session: session, path: path);
+          final read = await readOf(chatId);
+
+          expect(read, (stopped: AgentStop.error, cause: null));
+        },
+      );
+
+      test(
         'Given a Claude session that ended on its five hours outside Ruddr, brought in by a server from before S701, whose record keeps no place its process started after, '
         'when the server starts again with hc saying its process is in error, '
         'then its chat reads that error, and no limit.',

@@ -445,8 +445,8 @@ void main() {
               procStart: process.procStart,
             );
             await until(
-              () => world.chats.agents.agentOf(chatId)?.live ?? false,
-              what: 'its agent in',
+              () => world.chats.list.rowOf(chatId)?.comingIn == null,
+              what: 'its agent run here',
             );
             await until(() => !process.running, what: 'its process ended');
             inNow = world.chats.agents.agentOf(chatId)!.live;

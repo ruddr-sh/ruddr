@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -18,12 +16,11 @@ void main() {
         late OutsideProcess process;
         late ChatWorld before;
         late int chatId;
-        late String path;
 
         setUpAll(() async {
           homes = await OutsideHomes.create();
           final folder = await homes.folder('recovered-loading-row');
-          path = await homes.claudeSession(session, cwd: folder);
+          await homes.claudeSession(session, cwd: folder);
           process = await OutsideProcess.start();
           await homes.record(
             process.pid,
@@ -49,14 +46,12 @@ void main() {
         });
 
         group(
-          'when its outside turn ends and its new agent has yet to load the session,',
+          'when its outside turn ends, and hc runs its new agent, which has yet to load the session,',
           () {
-            late ComingIn? during;
-            late bool inFleet;
-            late ComingIn? loaded;
+            late ChatWorld after;
 
             setUpAll(() async {
-              final after = await ChatWorld.start(
+              after = await ChatWorld.start(
                 db,
                 outside: homes.sessions,
                 core: before.core,
@@ -64,40 +59,27 @@ void main() {
                 sessionPoll: const Duration(milliseconds: 20),
               );
               await until(() => after.agents.bringLine(chatId) != null);
-              String? ran;
-              after.terminals.onRun = (address) => ran = address;
+              after.terminals.onRun = (address) =>
+                  after.terminals.status(address, 'idle');
               await homes.record(
                 process.pid,
                 sessionId: session,
                 procStart: process.procStart,
               );
-              // hc ran its new agent, which loads the session (S168).
               await until(
-                () =>
-                    ran != null &&
-                    after.list.rowOf(chatId)?.comingIn == ComingIn.loading,
+                () => after.list.rowOf(chatId)?.startingSince != null,
+                what: 'its new agent run',
               );
-              during = after.list.rowOf(chatId)!.comingIn;
-              inFleet = after.agents.agentOf(chatId) != null;
-              after.terminals.label(ran!, {
-                'ruddr.s.$session': jsonEncode({
-                  'path': path,
-                  'source': 'resume',
-                  'at': DateTime.now().millisecondsSinceEpoch,
-                }),
-              });
-              await until(() => after.agents.agentOf(chatId)?.live ?? false);
-              loaded = after.list.rowOf(chatId)!.comingIn;
             });
 
-            test(
-              'then its row still says it is coming in until its session loads.',
-              () {
-                expect(inFleet, isFalse);
-                expect(during, isNotNull);
-                expect(loaded, isNull);
-              },
-            );
+            test('then its row says it waits no more, and starts.', () {
+              final row = after.list.rowOf(chatId)!;
+
+              expect(
+                (row.comingIn, row.startingSince != null, row.status),
+                (null, true, null),
+              );
+            });
           },
         );
       },
