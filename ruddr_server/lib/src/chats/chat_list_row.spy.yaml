@@ -187,6 +187,12 @@ fields:
   ### moves it, and goes once its agent is in. Null with none waiting, and
   ### from a server before it.
   nextAgent: NextAgent?
+  ### Whether it moves to another agent now (S650; A525): from the message
+  ### that moves it, while the agent it had ends its turn, until the next
+  ### one is in, or its move failed. What's held for it waits for the next
+  ### one, and [nextAgent] may have gone, as it does once that one's launch
+  ### begins. Null from a server before it.
+  handsOver: bool?
   ### The thread whose news the row's line names until you read it (S94;
   ### threads.md, The list's dot): the latest with a message of its
   ### agent's you haven't read, in a thread you wrote in or one its agent

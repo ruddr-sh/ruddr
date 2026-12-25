@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/project.dart' show ProjectId;
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -19,6 +20,8 @@ import '../widgets/line_box.dart';
 import 'chat_acts.dart' show pausedWith;
 import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
+import 'pause_all.dart' show stopsAtStepProvider;
+import 'project_rename.dart' show projectRenamingProvider;
 import 'queue_link.dart';
 import 'team.dart';
 import 'thread_state.dart';
@@ -78,8 +81,10 @@ String? pauseDetail(Pause pause) => switch (pause.why) {
 /// pausing or paused, which it is until a terminal joins as it resumes;
 /// Queued while it starts, with no terminal or no word from hc yet, as a
 /// new chat's first message waits; and that it waits to go in once the
-/// agent is up, behind others.
+/// agent is up, behind others, or once another agent has the chat, which
+/// moves to it: nothing resumes (A525).
 String heldLabel(Chat? agent) => switch (agent) {
+  Chat(handsOver: true) => 'Waiting to go in',
   Chat(paused: true) || Chat(pausing: true) =>
     "Resuming ${teamNameOf(agent)}; this goes in once it's up",
   null || Chat(agentId: null) || Chat(word: null) => 'Queued',
@@ -118,9 +123,25 @@ PauseOffer pauseOfferOf(Chat chat) => switch (chat) {
   _ => PauseOffer.none,
 };
 
+/// Whether the pause a chat's agent is at stops it at its step (handbrake/p1
+/// A), as yours and Pause all's do on a server that stops agents so
+/// ([stopsAtStepProvider]). Its [project]'s rename and its own archive wait
+/// for its turn's end (SPEC §21, *One agent*, 1).
+bool pauseStopsAtStep(
+  WidgetRef ref, {
+  required ProjectId? project,
+  required bool archived,
+  bool inPauseAll = false,
+}) {
+  final renames =
+      project != null && ref.watch(projectRenamingProvider(project)) != null;
+  return ref.watch(stopsAtStepProvider) &&
+      (inPauseAll || !archived && !renames);
+}
+
 /// Pause in a chat's header, right after its name, which becomes Resume in
 /// its place once its agent paused (the shell page, pauseone, note 1; L68):
-/// once its turn ends, it
+/// once its turn ends, or its step ([pauseStopsAtStep]), it
 /// compacts when over 150k, its terminal ends and its session stays, a
 /// coordinator's members first. Pressed, it shows off until the server
 /// answers, and then while its row says pausing, from any device's asking;
@@ -142,21 +163,26 @@ class PauseButton extends HookConsumerWidget {
     final pauses = ref.read(chatActionsProvider);
     // What it offers of its chat, by the name its head has ([headOf]), and
     // whether it leads a team, which pauses with it.
-    final (:offer, :leads) =
+    final (:offer, :leads, :project, :archived) =
         useDrawn(
           ref,
           drawnOf(
             chat,
-            (chat) =>
-                (offer: pauseOfferOf(chat), leads: chat.members.isNotEmpty),
+            (chat) => (
+              offer: pauseOfferOf(chat),
+              leads: chat.members.isNotEmpty,
+              project: chat.projectId,
+              archived: chat.archived,
+            ),
           ),
         ) ??
-        (offer: PauseOffer.none, leads: false);
+        (offer: PauseOffer.none, leads: false, project: null, archived: false);
     final name = useDrawn(ref, headOf(chat).select((head) => head?.name)) ?? '';
+    final atStep = pauseStopsAtStep(ref, project: project, archived: archived);
     final pausing = (
       Glyphs.pause,
       'Pausing $name',
-      'Pausing $name once its turn ends',
+      'Pausing $name once its ${atStep ? 'step' : 'turn'} ends',
       null,
     );
     final resuming = (Glyphs.resume, 'Resuming $name', 'Resuming $name', null);
@@ -223,15 +249,17 @@ class PauseButton extends HookConsumerWidget {
 /// it takes ([pausedWith]): its title by its name as its head has it
 /// ([teamNameOf]), "and its team" for a coordinator that takes members;
 /// how many of them work, as their rows say ([Chat.works]), a command one
-/// left running too, and that each stops once its turn ends, with what
-/// still runs in its terminal; and that their sessions stay. Once none
-/// works, as one that came to rest while it asks, it says so. [works] says
-/// whether any does: with none, nothing is interrupted, and it pauses at
-/// once ([pauseOrAsk]).
+/// left running too, and that each finishes its current step, then stops
+/// with what still runs in its terminal (handbrake/p1 A), or, on a server
+/// that doesn't stop it [atStep], once its turn ends; and that their
+/// sessions stay. Once none works, as one that came to rest while it asks,
+/// it says so. [works] says whether any does: with none, nothing is
+/// interrupted, and it pauses at once ([pauseOrAsk]).
 ({String title, String words, String more, bool works}) pauseAskOf(
   Chat chat,
-  List<Chat> chats,
-) {
+  List<Chat> chats, {
+  required bool atStep,
+}) {
   final coordinator = switch (chat.coordinator) {
     final id? => chats.where((each) => each.id == id).firstOrNull,
     null => null,
@@ -239,9 +267,10 @@ class PauseButton extends HookConsumerWidget {
   final name = teamNameOf(chat, coordinator);
   final members = pausedWith(chat.id, chats);
   final working = [chat, ...members].where((each) => each.works).length;
-  const stops =
-      'stops once its turn ends, with what still runs in its '
-      'terminal.';
+  final stops = atStep
+      ? 'finishes its current step, then stops with what still runs in its '
+            'terminal.'
+      : 'stops once its turn ends, with what still runs in its terminal.';
   if (members.isEmpty) {
     return (
       title: 'Pause $name?',
@@ -270,7 +299,7 @@ void pauseOrAsk(WidgetRef ref, ChatId chat, VoidCallback ask) {
   final chats = ref.read(chatsProvider).value ?? const <Chat>[];
   final row = chats.where((each) => each.id == chat).firstOrNull;
   if (row == null) return;
-  if (pauseAskOf(row, chats).works) return ask();
+  if (pauseAskOf(row, chats, atStep: true).works) return ask();
   ref.read(chatActionsProvider).pause(chat);
 }
 
@@ -305,11 +334,12 @@ class PauseAsk extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final atStep = ref.watch(stopsAtStepProvider);
     final asks = ref.watch(
       chatsProvider.select((chats) {
         final all = chats.value ?? const <Chat>[];
         return switch (all.where((each) => each.id == chat).firstOrNull) {
-          final row? => pauseAskOf(row, all),
+          final row? => pauseAskOf(row, all, atStep: atStep),
           null => null,
         };
       }),

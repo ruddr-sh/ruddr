@@ -277,6 +277,8 @@ Chat chatOf(
     // Another agent picked to take it over with your next message (S650,
     // S656; A458), all of it as the server filled it in.
     nextAgent: nextAgentOf(row.nextAgent),
+    // Whether it moves to another one now, its message come (A525).
+    handsOver: row.handsOver ?? false,
     // Where it stands as it applies (S237): compacting, then switching.
     pickStep: switch (row.pickStep) {
       wire.PickPhase.compacting => PickStep.compacting,
@@ -3241,6 +3243,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
         final chat? => ChatId(chat),
         null => null,
       },
+      held: item.held,
     ),
     wire.ChatItemKind.compaction => Compaction(
       id: id,

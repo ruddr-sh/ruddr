@@ -41,6 +41,7 @@ import 'package:ruddr_flutter/src/shell/theme_choice.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../../ruddr_client/test/support/free_ports.dart';
 import '../test/support/page_fixtures.dart' show PagesPage;
 
 void _say(String what, Object? came) => stdout.writeln('A485 $what: $came');
@@ -240,7 +241,10 @@ Future<void> main() async {
   // Why a page didn't come.
   for (final (name, url) in [
     ('no such name', Uri.parse('http://nowhere.invalid/')),
-    ('nobody there', Uri.parse('http://127.0.0.1:${await _closed()}/')),
+    (
+      'nobody there',
+      Uri.parse('http://127.0.0.1:${(await freePorts(1)).single}/'),
+    ),
     ('its certificate', Uri.parse('https://127.0.0.1:${await _signed()}/')),
   ]) {
     open(url);
@@ -268,14 +272,6 @@ Future<int> _signed() async {
   // A browser that takes none of it closes each as it comes.
   site.listen((request) => request.response.close(), onError: (_) {});
   return site.port;
-}
-
-/// A port that nobody listens on.
-Future<int> _closed() async {
-  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = server.port;
-  await server.close();
-  return port;
 }
 
 /// Where the web view stands in the window.

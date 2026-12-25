@@ -196,9 +196,9 @@ void main() {
       late List<int> ports;
 
       setUp(() async {
-        ports = await freePorts(3);
-        await otherServer(ports[0], name: 'weather');
-        await fakeRuddr(ports[1]);
+        final weather = await otherServer(0, name: 'weather');
+        final ruddr = await fakeRuddr(0);
+        ports = [weather.port, ruddr.server.port, ...await freePorts(1)];
       });
 
       test(
@@ -223,9 +223,13 @@ void main() {
       late List<int> ports;
 
       setUp(() async {
-        ports = await freePorts(3);
-        final second = await fakeRuddr(ports[1]);
-        await fakeRuddr(ports[0], answersAfter: second.identified);
+        final second = await fakeRuddr(0);
+        final first = await fakeRuddr(0, answersAfter: second.identified);
+        ports = [
+          first.server.port,
+          second.server.port,
+          ...await freePorts(1),
+        ];
       });
 
       test(

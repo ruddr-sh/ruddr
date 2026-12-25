@@ -16,10 +16,9 @@ void main() {
   setUpAll(reachLoopback);
 
   setUp(() async {
-    final [port] = await freePorts(1);
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
-    api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
+    api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
     addTearDown(api.close);
     carried = [];
     registered = [];

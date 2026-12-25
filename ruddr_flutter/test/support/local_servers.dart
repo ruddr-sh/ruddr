@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+export '../../../ruddr_client/test/support/free_ports.dart';
+
 // Servers on scratch loopback ports for the app's search for this machine's
 // Ruddr server (A121), each closed when the test or group that started it
 // ends. The owner's own ports are never asked.
@@ -18,28 +20,8 @@ void reachLoopback() {
   addTearDown(() => HttpOverrides.global = before);
 }
 
-/// [count] loopback ports nothing listens on: none of Serverpod's defaults,
-/// 8080 to 8082, which other projects hold, nor Ruddr's, 8740 to 8742,
-/// which the owner's server holds.
-Future<List<int>> freePorts(int count) async {
-  const taken = {8080, 8081, 8082, 8740, 8741, 8742};
-  final held = <ServerSocket>[];
-  try {
-    while (held.length < count) {
-      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      if (taken.contains(socket.port)) {
-        await socket.close();
-      } else {
-        held.add(socket);
-      }
-    }
-    return [for (final socket in held) socket.port];
-  } finally {
-    for (final socket in held) {
-      await socket.close();
-    }
-  }
-}
+/// A stand-in server: the port it listens on, and its stop.
+typedef FakeServer = ({int port, Future<void> Function() stop});
 
 /// A stream the app opened on a [fakeRuddr], and the `Authorization` it
 /// opened with: none for none.
@@ -49,7 +31,8 @@ typedef OpenedStream = ({String endpoint, String method, String? key});
 /// `/pairing/claim`, and the `Authorization` it carried: none for none.
 typedef MadeCall = ({String path, String? key});
 
-/// A server on [port] that answers as Ruddr's: each call whose path
+/// A server on [port], or with 0 on one the system gives it as it binds,
+/// that answers as Ruddr's: each call whose path
 /// [calls] holds, as `/pairing/claim`, with what it gives for the call's
 /// arguments, once that comes; else `ruddr.identify` with `ruddr`,
 /// `changes.list` with [build] and no changes, and every other call with
@@ -77,7 +60,7 @@ typedef MadeCall = ({String path, String? key});
 /// in as they close, or one whose answer waited for what [opens] gives,
 /// goes unanswered, never into a socket it closed, and one upgraded
 /// meanwhile is closed at once (L527).
-Future<Future<void> Function()> fakeRuddr(
+Future<FakeServer> fakeRuddr(
   int port, {
   String build = '',
   wire.PairingStand? pairing,
@@ -169,7 +152,7 @@ Future<Future<void> Function()> fakeRuddr(
     }
     await request.response.close();
   });
-  return stop;
+  return (port: server.port, stop: stop);
 }
 
 /// What [fakeRuddr] answers on its WebSocket: a pong to each ping, and to
@@ -258,10 +241,11 @@ Future<void> _answerStreams(
   }
 }
 
-/// A server on [port] that isn't Ruddr's: it answers every call, whatever
+/// A server on [port], or with 0 on one the system gives it as it binds,
+/// that isn't Ruddr's: it answers every call, whatever
 /// its path, with 200 and [name], as another server that names itself
 /// would.
-Future<void> otherServer(int port, {required String name}) async {
+Future<HttpServer> otherServer(int port, {required String name}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   addTearDown(() => server.close(force: true));
   server.listen((request) async {
@@ -270,13 +254,15 @@ Future<void> otherServer(int port, {required String name}) async {
     request.response.write(jsonEncode(name));
     await request.response.close();
   });
+  return server;
 }
 
-/// A server on [port] that takes each connection and never answers on it,
+/// A server on [port], or with 0 on one the system gives it as it binds,
+/// that takes each connection and never answers on it,
 /// neither a call nor a WebSocket's upgrade, as a network that isn't up
 /// yet holds an app's connections. Its stop, which takes no more and drops
 /// those it took, as when it closes once the test or group ends.
-Future<Future<void> Function()> stalledServer(int port) async {
+Future<FakeServer> stalledServer(int port) async {
   final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
   final taken = <Socket>[];
   server.listen(taken.add);
@@ -291,5 +277,5 @@ Future<Future<void> Function()> stalledServer(int port) async {
   }
 
   addTearDown(stop);
-  return stop;
+  return (port: server.port, stop: stop);
 }

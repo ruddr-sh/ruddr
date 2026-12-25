@@ -25,8 +25,7 @@ Future<Uri> scratchServer({
   required String answer,
   required List<TakenCall> taken,
 }) async {
-  final [port] = await freePorts(1);
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
   server.listen((request) async {
     taken.add((
@@ -40,7 +39,7 @@ Future<Uri> scratchServer({
       ..write(answer);
     await request.response.close();
   });
-  return Uri.parse('http://127.0.0.1:$port/');
+  return Uri.parse('http://127.0.0.1:${server.port}/');
 }
 
 /// Has every connection an [HttpClient] made on this thread from now on

@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 
+import '../../../ruddr_client/test/support/free_ports.dart';
 import '../hc/support/waits.dart' show until, untilDone;
 import '../pairing/support/anywhere_phones.dart'
     show anywhereBound, anywhereEnvironment, signedInWithAnywhere;
@@ -143,12 +144,7 @@ void main() {
           late String latestMigration;
 
           setUpAll(() async {
-            final socket = await ServerSocket.bind(
-              InternetAddress.loopbackIPv4,
-              0,
-            );
-            port = socket.port;
-            await socket.close();
+            [port] = await freePorts(1);
             final runtime = await Directory('${root.path}/run').create();
             await Process.run('chmod', ['700', runtime.path]);
             final command = unit['ExecStart']!;

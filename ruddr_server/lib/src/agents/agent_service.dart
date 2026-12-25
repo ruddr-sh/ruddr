@@ -10586,6 +10586,15 @@ final class AgentService {
     );
   }
 
+  /// Whether chat [chatId] moves to another agent now (S650; A525): from the
+  /// message that moves it until the next one is in ([ChatListRow]'s
+  /// `handsOver`).
+  bool handsOverOf(int chatId) => switch (_moves.recordOf(chatId)) {
+    final record? =>
+      record.handsOver || record.openMove?.kind == m.MoveKind.handover,
+    null => false,
+  };
+
   /// What [next] starts on as far as it's known: what it names, its model
   /// by its name in its agent's list and by its id; with no model named, its
   /// agent's own default's, and its effort where [next] names none either.
@@ -16541,8 +16550,13 @@ final class AgentService {
     );
   }
 
-  /// The id of [message]'s item while it waits.
-  static String heldId(HeldMessage message) => 'held:${message.id}';
+  /// The id of [message]'s item while it waits: no other's, before or after
+  /// it. Its row goes as it goes in, and the database gives that row's
+  /// number to a later one, which its time tells apart (A525); an app that
+  /// took the first as gone took the second for it, and showed neither its
+  /// words nor its Cancel.
+  static String heldId(HeldMessage message) =>
+      'held:${message.id}:${message.at.millisecondsSinceEpoch}';
 
   /// What [chatId] holds for its agent now, as its chat shows it: queued
   /// items marked held, oldest first (§21), a new chat's first message

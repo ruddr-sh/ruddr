@@ -11,6 +11,8 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 
+import '../../../ruddr_client/test/support/free_ports.dart';
+
 // Anywhere's pieces as the phone's tests run them (A332), each the server's
 // tests' own, which the app's tests can't import, mechanics only: iroh's
 // library and iroh-relay as this machine built them, a relay's gate, a
@@ -132,9 +134,7 @@ final class LocalRelay {
   static Future<LocalRelay> start(RelayGate gate) async {
     final folder = await Directory.systemTemp.createTemp('iroh-relay.');
     addTearDown(() => folder.delete(recursive: true));
-    final free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = free.port;
-    await free.close();
+    final [port] = await freePorts(1);
     final url = 'http://127.0.0.1:$port/';
     final config = File('${folder.path}/relay.toml');
     await config.writeAsString('''

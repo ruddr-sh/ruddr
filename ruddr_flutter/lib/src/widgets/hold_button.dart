@@ -14,8 +14,10 @@ import 'tip.dart';
 /// the pointer or a touch, filling under its words as it is held, linearly
 /// (motion.md, *Pause all and Resume all*), and at once under reduced
 /// motion. Let go early, it does nothing, its fill goes, and its words say
-/// [hint] for [hintFor]; a plain click says it too. On the desktop its tip
-/// says [tip].
+/// [hint] for [hintFor]; a plain click says it too. With an [onTap], a click,
+/// as a press let go early is, does that instead, and nothing is said, as
+/// Pause all's asks first (handbrake/p2 C). On the desktop its tip says
+/// [tip].
 class HoldButton extends HookWidget {
   const HoldButton({
     super.key,
@@ -23,6 +25,7 @@ class HoldButton extends HookWidget {
     required this.hint,
     required this.tip,
     required this.onHeld,
+    this.onTap,
     this.glyph,
     this.look = ButtonLook.plain,
     this.small = false,
@@ -41,6 +44,10 @@ class HoldButton extends HookWidget {
 
   /// What it does once held long enough.
   final VoidCallback onHeld;
+
+  /// What a click does, a screen reader's too; null for one that only a hold
+  /// does anything of, whose click says [hint].
+  final VoidCallback? onTap;
 
   final GlyphData? glyph;
   final ButtonLook look;
@@ -64,6 +71,8 @@ class HoldButton extends HookWidget {
     final hinting = useState(false);
     final pull = useRef<Timer?>(null);
     final hinted = useRef<Timer?>(null);
+    // Whether the press that lifts did what a hold does, and so is no click.
+    final held = useRef(false);
     useEffect(
       () => () {
         pull.value?.cancel();
@@ -76,21 +85,26 @@ class HoldButton extends HookWidget {
       if (holding.value) return;
       hinted.value?.cancel();
       hinting.value = false;
+      held.value = false;
       holding.value = true;
       unawaited(filling.forward(from: 0));
       pull.value = Timer(Motion.holdFor, () {
         if (!context.mounted) return;
         holding.value = false;
         filling.value = 0;
+        held.value = true;
         onHeld();
       });
     }
 
     void letGo() {
+      // The click this press may make is told before the next event.
+      if (held.value) scheduleMicrotask(() => held.value = false);
       if (!holding.value) return;
       pull.value?.cancel();
       holding.value = false;
       filling.value = 0;
+      if (onTap != null) return;
       hinting.value = true;
       hinted.value?.cancel();
       hinted.value = Timer(hintFor, () {
@@ -109,8 +123,10 @@ class HoldButton extends HookWidget {
       fill: holding.value ? fill : 0,
       // Held anywhere it takes a touch, its touch room on the phone too.
       onPress: (down) => down ? start() : letGo(),
-      // A click alone does nothing but say how: the hold does it.
-      onPressed: () {},
+      // Without a click of its own, one does nothing but say how.
+      onPressed: () {
+        if (!held.value) onTap?.call();
+      },
     );
     return FormFactor.of(context) == FormFactor.phone
         ? button
