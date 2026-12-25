@@ -2353,6 +2353,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   wslHolds: machine.wslHolds,
   diskTotal: machine.diskTotal,
   diskFree: machine.diskFree,
+  diskName: machine.diskName,
   wslDiskHolds: machine.wslDiskHolds,
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
@@ -3780,6 +3781,7 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   goal: chatGoalOf(model.goal),
   loop: chatLoopOf(model.loop),
   follows: modelPartsOf(model.follows),
+  answerKey: model.answerKey,
 );
 
 /// [goal], a chat's goal as the server reads it from its agent (S531), as

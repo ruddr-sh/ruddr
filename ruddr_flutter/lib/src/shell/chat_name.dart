@@ -370,9 +370,12 @@ class NameInPlace extends HookWidget {
   }
 }
 
-/// [child], a field, with [words] floating under it, the server's on what
-/// was kept in it last, in the negative's ink (agents.md, *Rename*): on the
-/// one placer for what floats from an anchor ([Floating]). They grow from
+/// [child] with [words] floating under it, why what you asked of it last
+/// didn't go, in the negative's ink: the server's on a name you kept in a
+/// field (agents.md, *Rename*), or why a clip attached nothing. Where there's
+/// no room under it, as at a composer's foot or over the phone's keyboard,
+/// they float over it. They're on
+/// the one placer for what floats from an anchor ([Floating]). They grow from
 /// it from the frame after they come, once it's laid out, and fold back
 /// into it as they go, null, as menus and popovers do (motion.md); words
 /// that change show in place.
@@ -440,7 +443,8 @@ class RefusalUnder extends HookWidget {
     }, [coming]);
     return Floating(
       controller: portal,
-      place: (_) => const FloatBelow(gap: 6),
+      place: (floated) =>
+          FloatBelow(gap: 6, foot: floatingFootOf(floated), orAbove: true),
       growth: growing,
       floating: (context) => Semantics(
         liveRegion: true,

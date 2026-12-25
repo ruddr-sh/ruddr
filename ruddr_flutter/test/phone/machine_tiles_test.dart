@@ -341,6 +341,89 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given the phone paired with this PC, Windows 11 with WSL, its disk measured, '
+    "when you tap Home's foot and Disk, "
+    'then the rest of its disk reads Windows, on C:, and Other in WSL.',
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(
+          projects: Projects.all,
+          machine: MachineDrawn.pc,
+          disk: MachineDrawn.pcDisk,
+        ),
+      );
+      await openMachineSheet(tester);
+
+      await tapInMachine(tester, find.text('Disk'));
+
+      expect(machineWordsFrom(tester, 'OTHER').take(8), [
+        'OTHER',
+        '582 GB',
+        'Windows',
+        'C:',
+        '398 GB',
+        'Other in WSL',
+        'WSL',
+        '184 GB',
+      ]);
+    },
+  );
+
+  testWidgets('Given the phone paired with a Mac, macOS 27, its disk measured, '
+      "when you tap Home's foot and Disk, "
+      'then the rest of its disk reads Other, with macOS as its fact.', (
+    tester,
+  ) async {
+    await showPhone(
+      tester,
+      FakeBackend(
+        projects: Projects.all,
+        machine: MachineDrawn.mac,
+        disk: MachineDrawn.macDisk,
+      ),
+    );
+    await openMachineSheet(tester);
+
+    await tapInMachine(tester, find.text('Disk'));
+
+    expect(machineWordsFrom(tester, 'OTHER').take(5), [
+      'OTHER',
+      '532 GB',
+      'Other',
+      'macOS',
+      '532 GB',
+    ]);
+  });
+
+  testWidgets(
+    'Given the phone paired with a Linux machine, Ubuntu 24.04, its disk measured, '
+    "when you tap Home's foot and Disk, "
+    'then the rest of its disk reads Other, with Ubuntu as its fact.',
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(
+          projects: Projects.all,
+          machine: MachineDrawn.linux,
+          disk: MachineDrawn.macDisk,
+        ),
+      );
+      await openMachineSheet(tester);
+
+      await tapInMachine(tester, find.text('Disk'));
+
+      expect(machineWordsFrom(tester, 'OTHER').take(5), [
+        'OTHER',
+        '532 GB',
+        'Other',
+        'Ubuntu',
+        '532 GB',
+      ]);
+    },
+  );
+
   testWidgets('Given the phone and no reading yet, '
       "when you tap Home's foot, "
       "then each tile's share reads –.", (tester) async {

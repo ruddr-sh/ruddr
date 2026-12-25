@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
+import 'package:ruddr_flutter/src/shell/composer_images.dart';
+import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/shell/decision_text.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/among_words.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/whole_line.dart';
 
+import '../support/images.dart';
+import '../support/large_text.dart';
 import '../support/phone.dart';
 
 // The pieces the phone's screens are made of, at larger text (A496): each
@@ -222,6 +233,150 @@ void main() {
       tester.getRect(find.text(asks)).right,
       lessThan(groundOf(tester, 'Send').left),
     );
+  });
+
+  testWidgets("Given Ctrl+C's question on the phone, over the agent's screen, "
+      'when it shows at 200 %, its buttons leaving it less than two lines, '
+      'then it says all its words, over its buttons.', (tester) async {
+    await draw(tester, AskCtrlCBox(onAnswer: (_) {}), scale: largestText);
+
+    expect(
+      (
+        told: unreadable(tester).join('; '),
+        over:
+            tester.getRect(find.text('Send Ctrl+C to the agent?')).bottom <
+            groundOf(tester, 'Send').top,
+      ),
+      (told: '', over: true),
+    );
+  });
+
+  testWidgets("Given a note's pin on the phone, its text at 200 %, "
+      'when it shows, '
+      'then its words stand whole in it.', (tester) async {
+    await draw(
+      tester,
+      const Align(child: PinChip(label: 'Option A', pinned: true)),
+      scale: largestText,
+    );
+
+    expect(unreadable(tester), isEmpty);
+  });
+
+  testWidgets(
+    'Given a picture waiting in a message on the phone, its text at 200 %, '
+    'when its chip shows, '
+    'then its number stands whole in it.',
+    (tester) async {
+      await draw(
+        tester,
+        Align(
+          child: ImageChip(
+            image: YourImage(name: 'today.png', bytes: gifDot),
+            number: 1,
+            onDrop: () {},
+          ),
+        ),
+        scale: largestText,
+      );
+
+      expect(unreadable(tester), isEmpty);
+    },
+  );
+
+  testWidgets("Given a question on a page's card on the phone, at 200 %, "
+      'when it shows with its three options, '
+      "then its words and its options' letters stand whole.", (tester) async {
+    await draw(
+      tester,
+      const PageCardQuestion(
+        code: 'P9',
+        text: 'Which corner?',
+        letters: ['A', 'B', 'C'],
+      ),
+      scale: largestText,
+    );
+
+    expect(unreadable(tester), isEmpty);
+  });
+
+  testWidgets("Given a decision's table on the phone, its text at 200 %, "
+      'when it shows, '
+      "then each cell's words stand whole in it.", (tester) async {
+    await draw(
+      tester,
+      const DecisionTable(
+        TablePart(
+          head: ['', 'Today'],
+          rows: [
+            ['In use', '53 GB'],
+          ],
+        ),
+      ),
+      scale: largestText,
+    );
+
+    expect(unreadable(tester), isEmpty);
+  });
+
+  testWidgets(
+    'Given an option the agent recommends on the phone, its text at 200 %, '
+    'when RECOMMENDED shows on a line narrower than the word, '
+    'then it stands whole on it.',
+    (tester) async {
+      const line = 100.0;
+
+      await draw(
+        tester,
+        const Align(
+          child: SizedBox(width: line, child: Recommended()),
+        ),
+        scale: largestText,
+      );
+
+      expect(
+        (
+          told: unreadable(tester).join('; '),
+          within: within(
+            tester.getRect(find.text('RECOMMENDED')),
+            tester.getRect(find.byType(Recommended)),
+          ),
+        ),
+        (told: '', within: true),
+      );
+    },
+  );
+
+  testWidgets('Given a menu over words picked on the phone, in no sheet, '
+      'when it shows at 200 %, '
+      "then its item's words stand whole.", (tester) async {
+    await draw(
+      tester,
+      Align(
+        child: MenuItem(label: 'Copy', onTap: () {}),
+      ),
+      scale: largestText,
+    );
+
+    expect(unreadable(tester), isEmpty);
+  });
+
+  testWidgets("Given a command's mark on the phone at 100 %, "
+      'when its text grows to 200 %, '
+      "then the mark stays as large, as the icons it stands among do.", (
+    tester,
+  ) async {
+    final mark = Builder(
+      builder: (context) => Align(
+        child: CodeMark(CodeMark.command, color: Palette.of(context).ink2),
+      ),
+    );
+    await draw(tester, mark, scale: 1);
+    final before = tester.getSize(find.text(CodeMark.command));
+
+    await draw(tester, mark, scale: largestText);
+
+    expect(tester.getSize(find.text(CodeMark.command)), before);
   });
 
   testWidgets("Given two buttons at a sheet's foot on the phone, "

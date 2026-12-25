@@ -1945,6 +1945,8 @@ class CodeMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     mark,
+    // As large as the icon it stands for, which no text's size grows.
+    textScaler: TextScaler.noScaling,
     style: TextStyle(
       fontFamily: Fonts.code,
       fontSize: 12,

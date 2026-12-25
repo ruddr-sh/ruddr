@@ -60,6 +60,22 @@ void main() {
       expect(machines.said.single.wslDiskHolds, 486 * gb);
     });
 
+    test("when a reading comes with a Mac's disk, Macintosh HD, "
+        'then the machine names its disk Macintosh HD.', () async {
+      await api.tellMachine(
+        reading(
+          wire.Machine(
+            diskTotal: 1000 * gb,
+            diskFree: 430 * gb,
+            diskName: 'Macintosh HD',
+            os: 'macOS 27',
+          ),
+        ),
+      );
+
+      expect(machines.said.single.diskName, 'Macintosh HD');
+    });
+
     test('when a reading comes before Windows has any figure, '
         'then none of its figures is there, rather than 0.', () async {
       await api.tellMachine(reading(wire.Machine(remaining: [])));

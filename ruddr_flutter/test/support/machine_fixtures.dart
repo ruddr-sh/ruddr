@@ -653,6 +653,7 @@ abstract final class MachineDrawn {
     wslHolds: 41 * gb,
     diskTotal: 1000 * gb,
     diskFree: 106 * gb,
+    diskName: 'C:',
     wslDiskHolds: 496 * gb,
     remaining: MachinePage.drawn.remaining,
     host: 'desk',
@@ -769,6 +770,7 @@ abstract final class MachineDrawn {
     ramUsed: 22 * gb,
     diskTotal: 1000 * gb,
     diskFree: 430 * gb,
+    diskName: 'Macintosh HD',
     remaining: MachinePage.drawn.remaining,
     host: 'studio',
     os: 'macOS 27',
@@ -822,6 +824,21 @@ abstract final class MachineDrawn {
         cpu: 3,
       ),
     ],
+  );
+
+  /// A Linux machine, bench, on Ubuntu 24.04, its server on the machine
+  /// itself: the Mac's figures and agents, its disk `/`.
+  static final linux = Machine(
+    cpu: mac.cpu,
+    ramTotal: mac.ramTotal,
+    ramUsed: mac.ramUsed,
+    diskTotal: mac.diskTotal,
+    diskFree: mac.diskFree,
+    diskName: '/',
+    remaining: mac.remaining,
+    host: 'bench',
+    os: 'Ubuntu 24.04',
+    holders: mac.holders,
   );
 
   /// Where the Mac's disk goes: kestrel's 18.2 GB, field_notebook's 9.4 and

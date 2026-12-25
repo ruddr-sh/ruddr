@@ -819,9 +819,14 @@ class _Runs extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
+    final over = sheet ? _sheetOver : 0.0;
+    // As tall as its lines with the phone's text larger, which stand one
+    // subscription each (A497).
+    final grows = TextSize.larger(context);
     return Container(
-      height: _height + (sheet ? _sheetOver : 0),
-      padding: EdgeInsets.only(top: sheet ? _sheetOver : 0),
+      height: grows ? null : _height + over,
+      constraints: grows ? BoxConstraints(minHeight: _height + over) : null,
+      padding: EdgeInsets.only(top: over),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Wrap(

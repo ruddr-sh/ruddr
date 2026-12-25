@@ -707,6 +707,31 @@ class NewTeamSheet extends ConsumerWidget {
     );
     if (phone) {
       const side = EdgeInsets.symmetric(horizontal: SheetSizes.side);
+      // What it starts from scrolls with its rows where the phone's text is
+      // larger, which on a phone on its side leaves them no room (A497).
+      final larger = TextSize.larger(context);
+      final from = [
+        Padding(
+          padding: side.copyWith(top: 14),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: SheetSizes.words, color: palette.ink3),
+            child: Row(
+              spacing: 12,
+              children: [
+                const Text('From'),
+                Flexible(child: chip),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: side.copyWith(top: 8, bottom: 8),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: FontSizes.m, color: palette.ink3),
+            child: says,
+          ),
+        ),
+      ];
       return SheetPanel(
         width: width,
         padding: EdgeInsets.zero,
@@ -720,29 +745,7 @@ class NewTeamSheet extends ConsumerWidget {
               padding: side,
               child: SheetHead(glyph: Glyphs.team, title: 'New team'),
             ),
-            Padding(
-              padding: side.copyWith(top: 14),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(
-                  fontSize: SheetSizes.words,
-                  color: palette.ink3,
-                ),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    const Text('From'),
-                    Flexible(child: chip),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: side.copyWith(top: 8, bottom: 8),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(fontSize: FontSizes.m, color: palette.ink3),
-                child: says,
-              ),
-            ),
+            if (!larger) ...from,
             // Its rows scroll in the sheet once it stands at the screen's
             // top and still holds no more ([Popover.toTop]), a pull past
             // their top taking the sheet down ([Popover.scrollOf]), fading
@@ -752,7 +755,13 @@ class NewTeamSheet extends ConsumerWidget {
                 child: GlideScrollView(
                   bars: BarsAt.none,
                   controller: Popover.scrollOf(context),
-                  child: rows,
+                  child: larger
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [...from, rows],
+                        )
+                      : rows,
                 ),
               ),
             ),

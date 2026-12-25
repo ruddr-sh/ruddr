@@ -98,6 +98,7 @@ class EmergencyScreen extends HookConsumerWidget {
     final stagedRoom = useStagedRoom(context, ref, chat.id);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final margin = Sizes.of(context).composerMargin;
+    final larger = TextSize.larger(context);
     // How tall it is at the least: its app bar, the keys and the box, with
     // the room between them and what's staged on the box's edge, the
     // screen's text then having none.
@@ -186,11 +187,12 @@ class EmergencyScreen extends HookConsumerWidget {
                             10,
                             0,
                           ),
-                          // The keys wait while Ctrl+C asks.
+                          // The keys wait while Ctrl+C asks, out of sight
+                          // where its question takes their room (A497).
                           child: StateFade(
                             on: asking.value,
                             builder: (context, t, row) => Opacity(
-                              opacity: 1 - (1 - _waiting) * t,
+                              opacity: 1 - (1 - (larger ? 0 : _waiting)) * t,
                               child: IgnorePointer(
                                 ignoring: asking.value,
                                 child: row,
@@ -241,8 +243,16 @@ class EmergencyScreen extends HookConsumerWidget {
                                             padding: EdgeInsets.only(
                                               bottom: margin.bottom,
                                             ),
-                                            child: Align(
+                                            // Taller than the box with the
+                                            // phone's text larger, it stands
+                                            // up over the keys' room.
+                                            child: OverflowBox(
                                               alignment: Alignment.bottomCenter,
+                                              minWidth: 0,
+                                              minHeight: 0,
+                                              maxHeight: larger
+                                                  ? double.infinity
+                                                  : null,
                                               child: ComposerColumn(
                                                 child: AskCtrlCBox(
                                                   onAnswer: answered,

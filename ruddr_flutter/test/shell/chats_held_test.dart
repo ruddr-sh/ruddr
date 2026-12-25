@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/thread_state.dart' hide boxOf;
 
 import '../backend/threads_test.dart' show contextRow;
 import '../support/fake_api.dart';
+import '../support/messages_first.dart';
 import 'chat_ahead_test.dart'
     show
         boxOf,
@@ -557,17 +558,20 @@ void main() {
   });
 
   group(
-    "Given chat 1 marked one, and chat 2 open before its model came, read by itself with the replies Reading. and Halfway.,",
+    "Given chat 1 marked one, and chat 2 open before its model came, sent first with the replies Reading. and Halfway.,",
     () {
       late FakeApi api;
       late ProviderContainer window;
 
       setUp(() async {
         api = FakeApi()
-          ..wholeModels[2] = modelWith(2, [
-            reply('Reading.', minute: 1),
-            reply('Halfway.', minute: 2),
-          ]);
+          ..wholeModels[2] = messagesFirst(
+            modelWith(2, [
+              reply('Reading.', minute: 1),
+              reply('Halfway.', minute: 2),
+            ]),
+            key: 'first',
+          );
         window = windowOver(api);
         await pumpEventQueue();
         await tell(api, [
@@ -585,7 +589,7 @@ void main() {
       });
 
       test(
-        "when the stream brings chat 2's model, marked two, with both replies, and it comes back, "
+        "when the stream brings chat 2's model, marked two, with both replies, and says that it caught up, and it comes back, "
         'then it names chat 2 by its mark.',
         () async {
           await tell(api, [
@@ -598,6 +602,7 @@ void main() {
               ),
               'two',
             ),
+            caughtUpWith(2, key: 'first'),
           ]);
           await comesBack(api);
 

@@ -738,10 +738,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       margin: widget.over ? 0 : 8,
       rises: widget.rises,
       place: (floated) {
-        final foot =
-            MediaQuery.sizeOf(floated).height -
-            MediaQuery.viewInsetsOf(floated).bottom -
-            MediaQuery.paddingOf(floated).bottom;
+        final foot = floatingFootOf(floated);
         if (widget.over) {
           return FloatOver(
             gap: widget.gap,
@@ -2515,8 +2512,9 @@ class MenuItem extends StatefulWidget {
   /// How tall an item with no [detail] is: a sheet's row in the phone's
   /// sheet (L128), as tall as its words need where its text is larger
   /// ([TextSize]).
-  static double heightOf(BuildContext context) =>
-      Popover.inSheet(context) ? SheetSizes.rowIn(context) : 28;
+  static double heightOf(BuildContext context) => Popover.inSheet(context)
+      ? SheetSizes.rowIn(context)
+      : TextSize.box(context, 28, fontSize: FontSizes.m);
 
   /// How big its glyph is, and the room between it and its words.
   static double _glyphOf({required bool sheet}) =>

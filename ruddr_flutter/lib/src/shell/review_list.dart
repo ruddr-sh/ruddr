@@ -1690,7 +1690,7 @@ class ReviewKeptFolder extends StatelessWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     return PathTreeRow(
-      height: folder.height,
+      height: TextSize.box(context, folder.height),
       label: folder.path,
       onTap: onTap,
       lead: Glyph(Glyphs.folder, size: 12, color: palette.ink4),
@@ -2129,35 +2129,43 @@ class ReviewInReview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final tall = TextSize.box(context, 28);
-    return Container(
-      height: tall,
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-      child: Row(
-        spacing: 6,
-        children: [
-          Expanded(
-            child: Text(
-              'In the review',
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: palette.ink3),
-            ),
-          ),
-          ChangedLines(
-            files: files,
-            added: added,
-            removed: removed,
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: 10.5,
-              color: palette.ink3,
-            ),
-          ),
-        ],
+    final words = Text(
+      'In the review',
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, color: palette.ink3),
+    );
+    final counts = ChangedLines(
+      files: files,
+      added: added,
+      removed: removed,
+      style: TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: 10.5,
+        color: palette.ink3,
       ),
+    );
+    // Its counts under it with the phone's text larger, which leaves it too
+    // little beside them (A497).
+    final under = TextSize.larger(context);
+    return Container(
+      height: under ? null : 28,
+      margin: const EdgeInsets.only(top: 6),
+      padding: EdgeInsets.fromLTRB(10, under ? 6 : 0, 8, under ? 6 : 0),
+      child: under
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [words, counts],
+            )
+          : Row(
+              spacing: 6,
+              children: [
+                Expanded(child: words),
+                counts,
+              ],
+            ),
     );
   }
 }

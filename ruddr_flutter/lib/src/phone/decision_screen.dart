@@ -17,10 +17,12 @@ import '../shell/pages_state.dart' show answersWithNotes;
 import '../shell/phone_decision.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/least_height.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/state_fade.dart';
@@ -413,27 +415,55 @@ class _Pages extends HookConsumerWidget {
       },
     );
     final at = page.value.clamp(0, options.length);
+    final track = Expanded(
+      // Over a keyboard that leaves its foot no more, as with the phone's
+      // largest text, its dots go out of sight (A497).
+      child: LeastHeight(
+        least: options.isEmpty ? 0 : _Dots.height,
+        alignment: Alignment.topCenter,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: PageView(
+                controller: controller,
+                physics: _Settling(instant: motion.medium == Duration.zero),
+                children: [
+                  for (var at = 0; at <= options.length; at++)
+                    pages.page(at, go),
+                ],
+              ),
+            ),
+            if (options.isNotEmpty) _Dots(options: options, at: at, onTap: go),
+          ],
+        ),
+      ),
+    );
+    final foot = pages.foot(at);
     return PopScope(
       canPop: at == 0,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) go(0);
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: PageView(
-              controller: controller,
-              physics: _Settling(instant: motion.medium == Duration.zero),
-              children: [
-                for (var at = 0; at <= options.length; at++) pages.page(at, go),
-              ],
+      // With the phone's text larger, a foot taller than the keyboard leaves
+      // scrolls in that room, its buttons in reach (A497).
+      child: TextSize.larger(context)
+          ? LayoutBuilder(
+              builder: (context, room) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  track,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: room.maxHeight),
+                    child: SingleChildScrollView(reverse: true, child: foot),
+                  ),
+                ],
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [track, foot],
             ),
-          ),
-          if (options.isNotEmpty) _Dots(options: options, at: at, onTap: go),
-          pages.foot(at),
-        ],
-      ),
     );
   }
 }
@@ -472,6 +502,9 @@ class _Dots extends StatelessWidget {
 
   final ValueChanged<int> onTap;
 
+  /// How tall they stand, with their room to tap.
+  static const height = 19.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -494,7 +527,7 @@ class _Dots extends StatelessWidget {
                 // under it, as its own to tap.
                 child: SizedBox(
                   width: 14,
-                  height: 19,
+                  height: height,
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 4),
