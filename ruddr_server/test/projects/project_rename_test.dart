@@ -1608,12 +1608,13 @@ void main() {
                     world.chats.resumedAgentOf(one) != null,
               );
               final resumed = world.chats.resumedAgentOf(one)!;
-              await world.chats.labelSession(
+              // Both in one report, as hc may tell them: the pause that either
+              // lets go may end its terminal at once.
+              world.chats.reportSession(
                 resumed.id,
                 sessionId: 's129-one',
                 path: '${world.claudeFolderOf(renamed)}/s129-one.jsonl',
               );
-              // As hc tells it: the pause it lets go may end it at once.
               world.chats.terminals.status(resumed.id, 'idle');
               error = await renaming;
               oneRan = world.foldersRunFor(one.chatId);
@@ -1872,7 +1873,7 @@ void main() {
               );
               await world.chats.status(resumed.id, 'working');
               // The pause it lets go ends its terminal at once.
-              world.chats.reportSession(
+              await world.chats.labelSession(
                 resumed.id,
                 sessionId: 's129-late',
                 path: '${world.claudeFolderOf(renamed)}/s129-late.jsonl',
