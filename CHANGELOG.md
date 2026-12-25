@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0-46
+<!-- at 088f58e3 -->
+
+- feat: On the phone, a page's threads have Open, Resolved and All, and a review's stand in one list. <!-- on phone --> <!-- 20261224180152-A500.md -->
+- fix: A review shows what its agent changed with a command, as it does with its editing tool. <!-- 20261224232929-S736.md -->
+- fix: Ruddr opens on a new chat when you had begun none, in place of an empty window. <!-- on desktop --> <!-- 20261225074910-L633.md -->
+- fix: On a Mac, leaving full screen gives the window back as it stood. <!-- on macOS --> <!-- 20261225075208-A540.md -->
+- fix: On a Mac, Ruddr's window opens at the size and the place a window tool, or macOS's own tiling, left it. <!-- on macOS --> <!-- 20261225075208-A540.md -->
+- fix: On Windows, Ruddr's window opens at the size and the place Win and the arrows, or a window tool, left it. <!-- on windows --> <!-- 20261225075208-A540.md -->
+- fix: On Linux, Ruddr's window opens at the size you left it. <!-- on linux --> <!-- 20261225075208-A540.md -->
+- fix: Where an agent stopped shows in its chat on every device, and after you open Ruddr again. <!-- 20261225081122-S747.md -->
+- feat: Shortcuts are named by your own keyboard's keys, on German, French and Brazilian ones too. <!-- on desktop --> <!-- 20261225085155-L637.md -->
+- fix: Keeps a thread's Resolve in sight as you scroll its messages on the phone, and gives a review's thread its colour there. <!-- on phone --> <!-- 20261225085430-A534.md -->
+- fix: A screen reader tells you each chat's name, and what the window's buttons do. <!-- 20261225092520-L635.md -->
+
 ## 1.1.0-45
 <!-- at 7692738e -->
 
