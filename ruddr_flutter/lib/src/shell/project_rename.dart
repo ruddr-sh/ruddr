@@ -419,22 +419,30 @@ String renamingWords(FolderWork? waitsFor) {
 /// after its name on the desktop and under it on the phone: while the
 /// project renames, the name it takes, then Renaming… ([RenamingAfter]).
 class ChatProjectName extends ConsumerWidget {
-  const ChatProjectName({super.key, required this.chat, required this.style});
+  const ChatProjectName({
+    super.key,
+    required this.project,
+    required this.name,
+    required this.style,
+  });
 
-  final Chat chat;
+  /// Its project, and its [name], or its folder's before the server placed
+  /// it in one.
+  final ProjectId? project;
+  final String name;
   final TextStyle style;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final project = chat.projectId;
+    final project = this.project;
     final renaming = project == null
         ? null
         : ref.watch(projectRenamingProvider(project));
     return RenamingAfter(
-      chat: chat,
+      project: project,
       style: style,
       child: Text(
-        renaming ?? chat.project,
+        renaming ?? name,
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
@@ -451,18 +459,18 @@ class ChatProjectName extends ConsumerWidget {
 class RenamingAfter extends ConsumerWidget {
   const RenamingAfter({
     super.key,
-    required this.chat,
+    required this.project,
     required this.style,
     required this.child,
   });
 
-  final Chat chat;
+  final ProjectId? project;
   final TextStyle style;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final project = chat.projectId;
+    final project = this.project;
     if (project == null ||
         ref.watch(projectRenamingProvider(project)) == null) {
       return child;

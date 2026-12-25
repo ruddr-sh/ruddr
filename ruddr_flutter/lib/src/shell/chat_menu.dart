@@ -36,6 +36,7 @@ import 'agent_card.dart' show pickRefusalProvider;
 import 'call_toast.dart';
 import 'attention.dart' show stopRefusalsProvider;
 import 'chat_acts.dart';
+import 'chat_draws.dart';
 import 'chat_list.dart';
 import 'chat_models.dart' show chatModelsProvider;
 import 'chat_threads.dart' show newThreadAskProvider;
@@ -1370,25 +1371,29 @@ class FreshToastLayer extends ConsumerWidget {
     final palette = Palette.of(context);
     final sizes = Sizes.of(context);
     final fresh = ref.watch(freshToastProvider);
-    final chats = ref.watch(chatsProvider).value;
-    final chat = fresh == null ? null : _chatIn(chats, fresh.chat);
-    final coordinator = switch (chat?.coordinator) {
-      final id? => _chatIn(chats, id),
+    // What it says of its chat, by the name its head has.
+    final chat = switch (fresh?.chat) {
+      final id? => (
+        name: ref.watch(headOf(id).select((head) => head?.name)),
+        kind: ref.watch(drawnOf(id, (chat) => chat.kind)),
+      ),
       null => null,
     };
-    final showing = chat == null ? null : ValueKey(('fresh', fresh!.shown));
+    final showing = chat?.kind == null
+        ? null
+        : ValueKey(('fresh', fresh!.shown));
     final toast = ToastSwitcher(
       showing: showing,
       alignment: Alignment.bottomRight,
       child: switch (chat) {
-        final chat? => ToastStay(
+        (:final name?, :final kind?) => ToastStay(
           key: showing,
           shown: fresh!.shown,
-          onGone: () => ref.read(freshToastProvider.notifier).hide(chat.id),
+          onGone: () => ref.read(freshToastProvider.notifier).hide(fresh.chat),
           child: ToastFrame(
             child: ToastBody(
               head: Text(
-                '${teamNameOf(chat, coordinator)} started fresh',
+                '$name started fresh',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1399,17 +1404,17 @@ class FreshToastLayer extends ConsumerWidget {
               ),
               line: Text(
                 "Its earlier session stays "
-                "${ref.watch(agentProvider(chat.kind)).name}'s.",
+                "${ref.watch(agentProvider(kind)).name}'s.",
                 maxLines: TextSize.larger(context) ? 3 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
               ),
               action: 'Undo',
-              onOpen: () => ref.read(chatActionsProvider).undoFresh(chat.id),
+              onOpen: () => ref.read(chatActionsProvider).undoFresh(fresh.chat),
             ),
           ),
         ),
-        null => const SizedBox.shrink(),
+        _ => const SizedBox.shrink(),
       },
     );
     return placedAtFoot(context, ref, toast);
@@ -1563,9 +1568,9 @@ class ArchivedChats extends HookConsumerWidget {
                               selection: const RowSelection(),
                               children: [
                                 for (final chat in archived)
-                                  ChatRow(
+                                  ListedRow(
                                     key: ValueKey(chat.id),
-                                    chat: chat,
+                                    chat: chat.id,
                                     selected: chat.id == selected?.id,
                                   ),
                               ],

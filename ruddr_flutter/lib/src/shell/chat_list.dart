@@ -41,6 +41,7 @@ import 'answered_bar.dart' show answeredNameOf;
 import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart';
 import 'chat_acts.dart' show chatActLateProvider;
 import 'chat_menu.dart';
 import 'info_run.dart'
@@ -113,6 +114,8 @@ class ChatList extends HookConsumerWidget {
     this.focus = false,
   });
 
+  /// The chats it lists, as they're placed ([PlacedChats]): each row reads
+  /// what it draws itself.
   final List<Chat> chats;
 
   /// The chats whose rows it keeps built once they leave it, shut where
@@ -194,28 +197,26 @@ class ChatList extends HookConsumerWidget {
                 final chat? => listedChatOf(chat, chats),
                 null => null,
               };
-    // Each row as it was last built comes again while what it draws from
-    // is the same, so that opening a chat builds the rows whose selection
-    // moves, and no other (A131).
-    final built = useRef(<Key, ChatRow>{});
-    final made = <Key, ChatRow>{};
+    // Each row as it was last built comes again while the list hands it the
+    // same, so that opening a chat builds the rows whose selection moves,
+    // and no other (A131).
+    final built = useRef(<Key, ListedRow>{});
+    final made = <Key, ListedRow>{};
     final news = teamNewsOf(chats);
-    ChatRow rowOf(Chat chat, [RowReads reads = RowReads.news]) {
+    ListedRow rowOf(Chat chat, [RowReads reads = RowReads.news]) {
       final key = keyOf(chat);
-      final row = ChatRow(
+      final left = drafts[chat.id];
+      final row = ListedRow(
         key: key,
-        chat: chat,
-        left: drafts[chat.id],
+        chat: chat.id,
+        draft: left != null || chat.id == NewChat.id ? chat : null,
+        left: left,
         newsAt: news[chat.id],
         reads: reads,
         selected: identical(chat, selected),
-        working: [
-          for (final member in membersOf(chat, chats))
-            if (member.works) member,
-        ],
       );
       return made[key] = switch (built.value[key]) {
-        final last? when last.drawsAs(row) => last,
+        final last? when last.handedAs(row) => last,
         _ => row,
       };
     }
@@ -1081,6 +1082,108 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// each ([ChatRow]; the owner, 2026-12-01).
 enum RowReads { news, needs, notBlocking }
 
+/// A chat's row as its list places it, which reads what it draws itself. So a
+/// list builds as its rows come, go or move, a row as what it draws of its
+/// chat changes, and its team's faces as theirs do (A507).
+class ListedRow extends StatelessWidget {
+  const ListedRow({
+    super.key,
+    required this.chat,
+    this.draft,
+    this.left,
+    this.newsAt,
+    this.selected = false,
+    this.reads = RowReads.news,
+  });
+
+  final ChatId chat;
+
+  /// The chat a new one's row stands for, which the window doesn't list.
+  final Chat? draft;
+
+  /// As [ChatRow]'s.
+  final NewChat? left;
+  final DateTime? newsAt;
+  final bool selected;
+  final RowReads reads;
+
+  /// Whether its list hands it what it handed [other].
+  bool handedAs(ListedRow other) =>
+      chat == other.chat &&
+      switch ((draft, other.draft)) {
+        (null, null) => true,
+        (final one?, final two?) => one.drawsAs(two),
+        _ => false,
+      } &&
+      left?.key == other.left?.key &&
+      newsAt == other.newsAt &&
+      reads == other.reads &&
+      selected == other.selected;
+
+  @override
+  Widget build(BuildContext context) {
+    // Made here, over the row, so that the row builds none of them.
+    final faces = _RowFaces(chat: chat);
+    return OfChat(
+      chat: chat,
+      draft: draft,
+      builder: (context, chat) => ChatRow(
+        chat: chat,
+        left: left,
+        newsAt: newsAt,
+        reads: reads,
+        selected: selected,
+        faces: faces,
+      ),
+    );
+  }
+}
+
+/// The faces of [chat]'s team's members that work ([Chat.works]), a command
+/// left running included, on its row (app.css's `.lrow .lm`): up to nine of
+/// them, then eight and a ball for the rest (shell.md, *A row shows up to
+/// nine working members' faces*), ringed as the row says ([_FacesRing]).
+class _RowFaces extends HookConsumerWidget {
+  const _RowFaces({required this.chat});
+
+  final ChatId chat;
+
+  /// How many it shows at most, the ball among them.
+  static const _most = 9;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = useDrawn(
+      ref,
+      drawnOf(chat, (chat) => (palette: chat.palette)),
+    );
+    final working = useDrawn(ref, workingOf(chat)) ?? ChatIds.none;
+    return TeamAvatars(
+      members: working.ids,
+      ring: _FacesRing.of(context),
+      dimRest: false,
+      most: _most,
+      ball: switch (palette) {
+        (:final palette) => AvatarPalettes.dotOf(palette),
+        null => null,
+      },
+    );
+  }
+}
+
+/// What a row rings its team's faces with, on the ground it has now.
+class _FacesRing extends InheritedWidget {
+  const _FacesRing({required this.ring, required super.child});
+
+  final Color ring;
+
+  static Color of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FacesRing>()!.ring;
+
+  @override
+  bool updateShouldNotify(_FacesRing oldWidget) => ring != oldWidget.ring;
+}
+
 /// A chat in the list: its avatar, its name with its project muted, what
 /// waits on you there counted (needs-you/p2 E): what needs you on gold, what
 /// goes on without you in a ring, gold first; then when its team last had
@@ -1130,7 +1233,7 @@ class ChatRow extends HookConsumerWidget {
     this.left,
     this.newsAt,
     this.selected = false,
-    this.working = const [],
+    this.faces,
     this.reads = RowReads.news,
   });
 
@@ -1143,11 +1246,6 @@ class ChatRow extends HookConsumerWidget {
   /// How its time reads, in Focus's parts.
   final RowReads reads;
 
-  /// How many working members' faces it shows at most, the ball that
-  /// holds the rest among them (shell.md, *A row shows up to nine working
-  /// members' faces*).
-  static const mostFaces = 9;
-
   /// From the row's right edge to its card: the rail's room beside its
   /// rows, its line and the gap past it (round2.html's `.hq`).
   static const cardGap = 8.0 + 1 + 8;
@@ -1159,20 +1257,8 @@ class ChatRow extends HookConsumerWidget {
 
   final bool selected;
 
-  /// Its team's members that work ([Chat.works]), a command left running
-  /// included.
-  final List<Chat> working;
-
-  /// Whether it draws as [other] does: the same chat, and the same members
-  /// working, each as it stands but for when you saw it ([Chat.drawsAs],
-  /// [DrawnChats]).
-  bool drawsAs(ChatRow other) =>
-      chat.drawsAs(other.chat) &&
-      left?.key == other.left?.key &&
-      newsAt == other.newsAt &&
-      reads == other.reads &&
-      selected == other.selected &&
-      DrawnChats(working) == DrawnChats(other.working);
+  /// Its team's working members' faces, which read their own.
+  final Widget? faces;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1636,18 +1722,12 @@ class ChatRow extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    // Its working members (app.css's `.lrow .lm`),
-                    // up to nine of them, then eight and a ball for
-                    // the rest (shell.md, *A row shows up to nine
-                    // working members' faces*).
+                    // Its working members.
                     Align(
                       alignment: Alignment.centerRight,
-                      child: TeamAvatars(
-                        members: working,
+                      child: _FacesRing(
                         ring: ring,
-                        dimRest: false,
-                        most: ChatRow.mostFaces,
-                        ball: AvatarPalettes.dotOf(chat.palette),
+                        child: faces ?? const SizedBox.shrink(),
                       ),
                     ),
                   ],

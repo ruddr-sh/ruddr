@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/agent_card.dart';
 import '../shell/chat_area.dart';
 import '../shell/chat_name.dart';
 import '../shell/chat_doors.dart';
+import '../shell/chat_draws.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
 import '../shell/new_chat_face.dart';
@@ -17,6 +17,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
+import '../widgets/own_layer.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/popover.dart';
 import 'app_bar.dart';
@@ -47,7 +48,10 @@ import 'app_bar.dart';
 /// bar, the strip and the composer gone and the phone's bars hidden, until
 /// its button again, Back, or the window narrowing brings it back
 /// (state.md, *Today and Next on the phone*; L148).
-class ChatScreen extends ConsumerWidget {
+///
+/// Its app bar, its team's faces and its thread each read the chat, and
+/// paint in a layer of their own, as on the desktop (A507).
+class ChatScreen extends HookConsumerWidget {
   const ChatScreen({
     super.key,
     required this.known,
@@ -58,7 +62,7 @@ class ChatScreen extends ConsumerWidget {
   /// What the chat is known by, as [ChatBody.known].
   final Object? known;
 
-  final Chat chat;
+  final ChatId chat;
 
   /// The new chat it is, until its agent starts.
   final NewChat? draft;
@@ -70,14 +74,14 @@ class ChatScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = this.draft;
-    final chats = draft == null
-        ? ref.watch(chatsProvider).value ?? const <Chat>[]
-        : const <Chat>[];
-    final coordinator = switch (chat.coordinator) {
-      final id? => chats.where((each) => each.id == id).firstOrNull,
-      null => null,
-    };
-    final members = membersOf(chat, chats);
+    // A new chat's app bar is its draft's, until the window lists its chat.
+    final listed = useDrawn(ref, headOf(chat));
+    final head = draft == null ? listed : null;
+    final theirs = useDrawn(ref, teamProvider(chat));
+    final members = draft == null ? theirs ?? ChatIds.none : ChatIds.none;
+    final inTeam =
+        useDrawn(ref, drawnOf(chat, (chat) => (inTeam: chat.inTeam)))?.inTeam ??
+        false;
     // The app bar's first line, and the muted one under it (`.ab-t`).
     const title = TextStyle(
       fontSize: _titleSize,
@@ -89,9 +93,11 @@ class ChatScreen extends ConsumerWidget {
       height: 1.25,
       color: palette.ink3,
     );
-    final stateOpen = ref.watch(openStateProvider) == chat.id;
+    final stateOpen = ref.watch(
+      openStateProvider.select((open) => open == chat),
+    );
     final doors = draft == null
-        ? chatDoorsOf(ref, chat.id, phone: true)
+        ? chatDoorsOf(ref, chat, phone: true)
         : const <Widget>[];
     // From the desktop's width its doors and team stand on its app bar's
     // line, whatever its height; only the frame goes by its height too
@@ -99,7 +105,9 @@ class ChatScreen extends ConsumerWidget {
     final oneLine = FormFactor.wideOf(context);
     // Its state full screen, from the desktop's width alone: narrower, it
     // comes back, and stays back as the window widens again.
-    final fullState = ref.watch(fullStateProvider) == chat.id;
+    final fullState = ref.watch(
+      fullStateProvider.select((full) => full == chat),
+    );
     final full = oneLine && fullState;
     if (fullState && !oneLine) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -110,9 +118,9 @@ class ChatScreen extends ConsumerWidget {
     final team = draft == null && members.isNotEmpty
         ? Popover(
             anchor: (context, toggle) =>
-                TeamButton(members: members, onTap: toggle, doors: true),
+                TeamButton(members: members.ids, onTap: toggle, doors: true),
             panel: (context, close) =>
-                _TeamSheet(coordinator: chat.id, onOpened: close),
+                _TeamSheet(coordinator: chat, onOpened: close),
           )
         : null;
     // A chat with neither a team nor a door has no doors row, and one on a
@@ -134,7 +142,7 @@ class ChatScreen extends ConsumerWidget {
         if (oneLine && team != null) team,
         // Its menu, Pause among its items, none beside it (page
         // 21, phone/p1 A).
-        if (draft == null) ChatMenuButton(chat: chat.id, appBar: true),
+        if (draft == null) ChatMenuButton(chat: chat, appBar: true),
       ],
       title: Row(
         children: [
@@ -156,9 +164,10 @@ class ChatScreen extends ConsumerWidget {
                   // The chat's name renames it; a member's name in its
                   // team stays, alone: its first prompt or its
                   // transcript's title names nothing (L232).
-                  if (draft == null && coordinator == null)
+                  if (head != null && head.coordinator == null)
                     ChatNameWithIssues(
                       chat: chat,
+                      head: head,
                       style: title.copyWith(color: palette.ink),
                       // Muted until its agent titles it.
                       untitled: palette.ink3,
@@ -170,14 +179,14 @@ class ChatScreen extends ConsumerWidget {
                       style: title.copyWith(color: palette.ink),
                       untitled: palette.ink3,
                     )
-                  else if (coordinator != null)
+                  else if (head != null)
                     // While its project renames, Renaming… after it, as
                     // after a chat's project.
                     RenamingAfter(
-                      chat: chat,
+                      project: head.projectId,
                       style: under,
                       child: Text(
-                        teamNameOf(chat, coordinator),
+                        head.name,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -187,10 +196,16 @@ class ChatScreen extends ConsumerWidget {
                   // A new chat's project chip takes a row of its own
                   // under it (design page 21, New chat); a chat in no
                   // project names none (design page 64, pin 6).
-                  if (draft == null && coordinator == null && !chat.inNoProject)
+                  if (head != null &&
+                      head.coordinator == null &&
+                      !head.inNoProject)
                     // While its project renames, the name it takes, then
                     // Renaming….
-                    ChatProjectName(chat: chat, style: under),
+                    ChatProjectName(
+                      project: head.projectId,
+                      name: head.project,
+                      style: under,
+                    ),
                 ],
               ),
             ),
@@ -214,7 +229,7 @@ class ChatScreen extends ConsumerWidget {
           // strip with it, and the state glides up to the screen's top;
           // they slide back down as the state comes back (motion.md, *The
           // state and the team strip*; L148).
-          Fold(slides: true, child: full ? null : appBar),
+          Fold(slides: true, child: full ? null : OwnLayer(child: appBar)),
           // Its doors in a row of their own: the team's faces at its
           // start, which open its team as a sheet, and Pages, Decisions and
           // Threads at its end, their icons (L436). It opens as a chat
@@ -267,13 +282,20 @@ class ChatScreen extends ConsumerWidget {
                 slides: true,
                 child: full
                     ? null
-                    : StateStrip(chat: chat.id, team: chat.inTeam, rule: true),
+                    : StateStrip(chat: chat, team: inTeam, rule: true),
               ),
             )
           else
             Container(height: 1, color: palette.line),
           Expanded(
-            child: ChatBody(known: known, chat: chat, draft: draft),
+            child: OwnLayer(
+              child: OfChat(
+                chat: chat,
+                draft: draft?.chat,
+                builder: (context, chat) =>
+                    ChatBody(known: known, chat: chat, draft: draft),
+              ),
+            ),
           ),
         ],
       ),
@@ -281,10 +303,11 @@ class ChatScreen extends ConsumerWidget {
   }
 }
 
-/// The team's strip as the phone's sheet: a row per member, which opens its
-/// chat over its coordinator's and closes the sheet. It reads the team
-/// itself, so the rows follow it while it's open.
-class _TeamSheet extends ConsumerWidget {
+/// The team's strip as the phone's sheet: a row per member, which says of it
+/// what the desktop's strip does, but its units' dots, opens its chat over its
+/// coordinator's and closes the sheet. It reads who the members are, and each
+/// row its own, so the rows follow the team while it's open.
+class _TeamSheet extends HookConsumerWidget {
   const _TeamSheet({required this.coordinator, required this.onOpened});
 
   final ChatId coordinator;
@@ -292,53 +315,25 @@ class _TeamSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final chat = chats.where((each) => each.id == coordinator).firstOrNull;
-    return chat == null
-        ? const MenuPanel(children: [])
-        : _TeamSheetRows(
-            coordinator: chat,
-            members: membersOf(chat, chats),
-            onOpened: onOpened,
-          );
-  }
-}
-
-/// The rows of [_TeamSheet], which say of each of [members] what the desktop's
-/// strip does, but its units' dots ([useTeamRows]).
-class _TeamSheetRows extends HookConsumerWidget {
-  const _TeamSheetRows({
-    required this.coordinator,
-    required this.members,
-    required this.onOpened,
-  });
-
-  final Chat coordinator;
-  final List<Chat> members;
-  final VoidCallback onOpened;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final rows = useTeamRows(
-      context,
-      ref,
+    final members = useDrawn(ref, teamProvider(coordinator)) ?? ChatIds.none;
+    return TeamWordsColumn(
       coordinator: coordinator,
-      members: members,
-    );
-    return MenuPanel(
-      children: [
-        for (final member in members)
-          StripRow(
-            key: ValueKey(member.id),
-            member: member,
-            name: teamNameOf(member, coordinator),
-            ground: palette.surface,
-            waits: rows.waitsOf(teamNameOf(member, coordinator)),
-            word: rows.word,
-            onOpened: onOpened,
-          ),
-      ],
+      child: MenuPanel(
+        children: [
+          for (final member in members.ids)
+            // A layer of its own, so that one that changes paints alone.
+            OwnLayer(
+              key: ValueKey(member),
+              child: StripRow(
+                member: member,
+                coordinator: coordinator,
+                ground: palette.surface,
+                onOpened: onOpened,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -67,7 +67,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await settle(tester);
 
-      expect(opened.id, ChatState.retryFix.id);
+      expect(opened, ChatState.retryFix.id);
       expect(find.byType(ChatScreen), findsNothing);
       expect(find.byType(Home), findsOneWidget);
       expect(tester.takeException(), isNull);

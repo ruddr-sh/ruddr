@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart' show Subscription;
+import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -30,6 +31,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart';
 import 'chat_name.dart' show NameInPlace;
 import 'find_field.dart';
 import 'chat_menu.dart' show chatActionsProvider;
@@ -121,6 +123,37 @@ class PickRefusal extends Notifier<String?> {
 String takesOverFoot(AgentDescriptor next, AgentDescriptor own) =>
     '${next.name} takes this chat over with your next message. '
     "${own.name}'s session stays, for when you go back.";
+
+/// What a chat's agent's avatar draws of it, as the door to its card
+/// ([AgentAvatar]): its [face], how it stands, and what its [tip] says; and
+/// what its card offers, by its [project] and its [kind].
+typedef AgentAvatarDraws = ({
+  ChatFaceDraws face,
+  String tip,
+  ProjectId? project,
+  AgentKind kind,
+});
+
+/// What chat [id]'s agent's avatar draws, told only as that changes; null
+/// while the window has no such chat.
+final agentAvatarProvider = Provider.autoDispose
+    .family<AgentAvatarDraws?, ChatId>((ref, id) {
+      final chat = ref.watch(drawnChatOf(id)).chats.firstOrNull;
+      if (chat == null) return null;
+      return (
+        face: chatFaceOf(chat),
+        tip: agentTip(
+          chat,
+          ref.watch(agentProvider(chat.kind)),
+          next: switch (chat.nextAgent) {
+            final next? => ref.watch(agentProvider(next.kind)),
+            null => null,
+          },
+        ),
+        project: chat.projectId,
+        kind: chat.kind,
+      );
+    });
 
 /// The agent's models and efforts the server lists for [chat]'s agent, if
 /// any.
@@ -248,7 +281,7 @@ String pickFoot(
 /// opens while the server lists none of its agent's models, or its row says
 /// nothing of what it runs on, too: its Agent and Role rows alone then
 /// ([AgentCard]).
-class AgentAvatar extends ConsumerWidget {
+class AgentAvatar extends HookConsumerWidget {
   const AgentAvatar({
     super.key,
     required this.chat,
@@ -256,7 +289,7 @@ class AgentAvatar extends ConsumerWidget {
     this.size = 24,
   });
 
-  final Chat chat;
+  final ChatId chat;
 
   /// The ground it sits on.
   final Color ring;
@@ -265,35 +298,29 @@ class AgentAvatar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final avatar = ChatAvatar(
-      chat: chat,
-      size: size,
-      dot: false,
-      waits: true,
-      ring: ring,
-    );
+    final draws = useDrawn(ref, agentAvatarProvider(chat));
+    if (draws == null) return SizedBox.square(dimension: size);
     // The roles, the models and the efforts its card offers, read while
     // its avatar shows, so that its card opens with them whole (L215).
-    ref.watch(rolesToTakeProvider(chat.projectId));
-    _listsOf(ref, chat.kind);
+    ref.watch(rolesToTakeProvider(draws.project));
+    _listsOf(ref, draws.kind);
     return CardDoor(
-      label: agentTip(
-        chat,
-        ref.watch(agentProvider(chat.kind)),
-        next: switch (chat.nextAgent) {
-          final next? => ref.watch(agentProvider(next.kind)),
-          null => null,
-        },
-      ),
-      openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat.id])),
+      label: draws.tip,
+      openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat])),
       // Its models read again as it opens, as its agent's list may have
       // moved a tab on to a newer model since (L428), what it showed
       // standing until they come.
       onOpen: (open) {
         if (open) ref.invalidate(agentModelsProvider);
       },
-      card: (context, close) => AgentCard(chat: chat.id, close: close),
-      child: avatar,
+      card: (context, close) => AgentCard(chat: chat, close: close),
+      child: ChatFace(
+        draws.face,
+        size: size,
+        quiet: ref.watch(chatQuietProvider(chat)),
+        waits: true,
+        ring: ring,
+      ),
     );
   }
 }

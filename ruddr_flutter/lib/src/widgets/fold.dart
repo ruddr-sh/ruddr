@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'leaving.dart';
 import 'out_of_sight.dart';
 
 /// What arrives opens in place, and what leaves folds away in place, while
@@ -14,7 +15,8 @@ import 'out_of_sight.dart';
 /// fades it in as it opens and out as it folds. Open, it cuts what it shows
 /// at its edges, unless it [cutsOpen] not. One that [keeps] what it folded
 /// away holds it built, still and out of sight, until it opens again. One
-/// that [glides] not opens or folds at once.
+/// that [glides] not opens or folds at once. What it shows stands as it stood
+/// while it folds away ([Leaving]).
 class Fold extends StatefulWidget {
   const Fold({
     super.key,
@@ -143,7 +145,11 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final kept = switch (_shown) {
+    final stands = switch (_shown) {
+      final shown? => Leaving(leaves: widget.child == null, child: shown),
+      null => null,
+    };
+    final kept = switch (stands) {
       // Folded, still and out of sight: around it either way, so that it is
       // never built anew.
       final shown? when widget.keeps => OutOfSight(

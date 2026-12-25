@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../shell/chat_draws.dart' show placedChats;
 import '../shell/chat_filter.dart';
 import '../shell/chat_list.dart';
 import '../shell/empty_states.dart';
@@ -63,8 +64,7 @@ class Home extends HookConsumerWidget {
     // The first list shows at once; only what changes after it moves.
     // Until it's in, Ruddr's face once it has been on its way a while
     // (loading.md).
-    final listed = ref.watch(chatsProvider);
-    final chats = listed.value;
+    final listed = ref.watch(chatsProvider.select(readingOf));
     final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
     final projects =
         ref.watch(railProvider.select((rail) => rail.view)) ==
@@ -123,7 +123,7 @@ class Home extends HookConsumerWidget {
           builder: (context) => _HomeList(
             // The new chats you left with words in their boxes keep their
             // rows among the chats, as on the desktop (A206).
-            chats: [...chats!, ...ref.watch(draftRowsProvider)],
+            drafts: ref.watch(draftRowsProvider),
             projects: projects,
             project: project,
             choices: ref.watch(railChoicesProvider),
@@ -318,9 +318,9 @@ class _WhatsNewOnce extends HookConsumerWidget {
 /// views as the others fold away, its views fade in and the lenses fold up,
 /// fading, and coming back, the reverse; the list scrolls back to its top.
 /// The archived wait at All's foot alone.
-class _HomeList extends HookWidget {
+class _HomeList extends HookConsumerWidget {
   const _HomeList({
-    required this.chats,
+    required this.drafts,
     required this.projects,
     required this.project,
     required this.choices,
@@ -328,7 +328,8 @@ class _HomeList extends HookWidget {
     required this.toFocus,
   });
 
-  final List<Chat> chats;
+  /// The rows of the new chats you left with words in their boxes.
+  final List<Chat> drafts;
 
   /// Whether it shows Projects.
   final bool projects;
@@ -352,10 +353,18 @@ class _HomeList extends HookWidget {
   static const _fade = 28.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final palette = Palette.of(context);
     final project = this.project;
+    // As they're placed, each row reading its own (A507); while Find looks,
+    // as they draw, since it looks in what their rows say.
+    final chats = [
+      ...find.trim().isEmpty
+          ? ref.watch(placedChats).chats
+          : ref.watch(drawnChats).chats,
+      ...drafts,
+    ];
     final listed = homeChatsFound(
       listedIn(chats, projects: projects, project: project, choices: choices),
       find,

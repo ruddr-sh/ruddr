@@ -122,13 +122,7 @@ void main() {
         await pumpApp(tester, backend: FakeBackend(chats: chats));
 
         expect(
-          [
-            for (final member
-                in tester
-                    .widget<TeamAvatars>(minisOf(TeamState.search.id))
-                    .members)
-              member.id,
-          ],
+          tester.widget<TeamAvatars>(minisOf(TeamState.search.id)).members,
           [reviewer.id],
         );
       });

@@ -255,7 +255,7 @@ void main() {
 
         expect(
           (
-            screen: _shownScreen(tester).chat.id,
+            screen: _shownScreen(tester).chat,
             doors: [
               for (final door in tester.widgetList<ChatDoor>(
                 find.descendant(
@@ -328,7 +328,7 @@ void main() {
       );
       expect(
         (
-          screen: _shownScreen(tester).chat.id,
+          screen: _shownScreen(tester).chat,
           cards: card.evaluate().length,
           inView:
               tester.getRect(card).bottom <=

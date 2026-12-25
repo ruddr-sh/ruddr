@@ -17,6 +17,7 @@ import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/team_rows.dart';
 
 /// The chat screen on top, whose chat is the one shown.
 ChatScreen shownScreen(WidgetTester tester) =>
@@ -28,7 +29,7 @@ List<ChatId> stackedChats(WidgetTester tester) => [
   for (final screen in find.byType(ChatScreen, skipOffstage: false).evaluate())
     // Not those kept hidden as you left their chats (A131).
     if (ModalRoute.of(screen)?.settings case PhonePage(hidden: false))
-      (screen.widget as ChatScreen).chat.id,
+      (screen.widget as ChatScreen).chat,
 ];
 
 /// Opens the chat of Home's row [row] on the phone, with [chats], and taps
@@ -131,17 +132,7 @@ void main() {
     await tester.tap(find.byType(TeamButton));
     await settle(tester);
 
-    expect(
-      tester
-          .widgetList<StripRow>(
-            find.descendant(
-              of: find.byType(MenuPanel),
-              matching: find.byType(StripRow),
-            ),
-          )
-          .map((row) => row.name),
-      ['prototyper', 'implementer', 'reviewer'],
-    );
+    expect(teamRowNames(tester), ['prototyper', 'implementer', 'reviewer']);
   });
 
   testWidgets("Given Search's team sheet open on the phone, "

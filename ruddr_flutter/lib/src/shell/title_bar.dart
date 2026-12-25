@@ -46,8 +46,16 @@ class TitleBar extends ConsumerWidget {
     final draft = ref.watch(newChatProvider);
     final page = ref.watch(openPageProvider);
     final keys = ref.watch(chatKeysProvider);
-    final chat =
-        draft?.chat ?? (page == null ? ref.watch(openChatProvider) : null);
+    // What it says of the chat, which its agent's news doesn't change.
+    ({ChatId id, String name, String project}) titled(Chat chat) =>
+        (id: chat.id, name: chat.name, project: chat.project);
+    final chat = switch (draft?.chat) {
+      final chat? => titled(chat),
+      null when page == null => ref.watch(
+        openChatProvider.select((chat) => chat == null ? null : titled(chat)),
+      ),
+      null => null,
+    };
     final line = PixelBorder.of(
       context,
       bottom: BorderSide(color: palette.line),

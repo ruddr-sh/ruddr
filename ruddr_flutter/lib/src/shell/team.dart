@@ -1,7 +1,8 @@
 import 'chat_menu.dart' show chatActionsProvider;
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/foundation.dart'
+    show precisionErrorTolerance, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -9,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/project.dart' show ProjectPalette;
 import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -18,7 +20,9 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/fold.dart';
+import '../widgets/leaving.dart';
 import '../widgets/middle_cut.dart';
+import '../widgets/own_layer.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_list.dart';
@@ -27,6 +31,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import 'attention.dart';
+import 'chat_draws.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart' show ContextFigure, tokensLabel;
 import 'interrupted.dart';
@@ -241,7 +246,8 @@ class TeamAvatars extends StatefulWidget {
     this.ball,
   });
 
-  final List<Chat> members;
+  /// Its members' chats, whose faces each read their own ([_Face]).
+  final List<ChatId> members;
 
   /// How many faces it shows at most, the ball among them, if it has a
   /// most.
@@ -265,7 +271,7 @@ class TeamAvatars extends StatefulWidget {
   final bool dimRest;
 
   /// What a click on a member does, if anything.
-  final void Function(Chat member)? onTap;
+  final void Function(ChatId member)? onTap;
 
   @override
   State<TeamAvatars> createState() => _TeamAvatarsState();
@@ -278,14 +284,14 @@ final class _Mini {
     : controller = AnimationController(vsync: vsync, value: open);
 
   /// Its member; null for the ball.
-  Chat? member;
+  final ChatId? member;
 
-  /// What the ball holds, as of the last members it held, which it keeps
-  /// as it folds away.
-  ({String label, bool working}) rest = (label: '', working: false);
+  /// The members the ball holds, as of the last it held, which it keeps as
+  /// it folds away.
+  List<ChatId> rest = const [];
 
-  /// What tells it from the others: its member's id, or the ball's.
-  Object? get id => member?.id ?? #rest;
+  /// What tells it from the others: its member, or the ball.
+  Object? get id => member ?? #rest;
   final AnimationController controller;
   late final CurvedAnimation open = Motion.curved(controller);
 
@@ -307,24 +313,17 @@ class _TeamAvatarsState extends State<TeamAvatars>
 
   /// The members whose faces show, then null for the ball, when there are
   /// more of them than [TeamAvatars.most].
-  List<Chat?> get _shown {
+  List<ChatId?> get _shown {
     final most = widget.most;
     final members = widget.members;
     if (most == null || members.length <= most) return members;
     return [...members.take(most - 1), null];
   }
 
-  /// What the ball holds: how many it stands for, and whether any of them
-  /// works.
-  ({String label, bool working}) get _rest {
-    final rest = widget.members.skip((widget.most ?? 1) - 1);
-    return (
-      label: '+${rest.length}',
-      working: rest.any((member) => member.works),
-    );
-  }
+  /// The members the ball holds.
+  List<ChatId> get _rest => [...widget.members.skip((widget.most ?? 1) - 1)];
 
-  _Mini _mini(Chat? member, {required double open}) {
+  _Mini _mini(ChatId? member, {required double open}) {
     final mini = _Mini(member, vsync: this, open: open);
     mini.controller.addStatusListener((status) {
       if (status.isDismissed && mini.leaving && mounted) {
@@ -346,12 +345,12 @@ class _TeamAvatarsState extends State<TeamAvatars>
     super.didUpdateWidget(oldWidget);
     final had = {for (final mini in _minis) mini.id: mini};
     final shown = _shown;
-    final stays = {for (final member in shown) member?.id ?? #rest};
+    final stays = {for (final member in shown) member ?? #rest};
     // Each member in its order, and each that left where it was: after the
     // one it came after.
     final next = [
       for (final member in shown)
-        (had[member?.id ?? #rest] ?? _mini(member, open: 0))..member = member,
+        had[member ?? #rest] ?? _mini(member, open: 0),
     ];
     if (shown.contains(null)) {
       for (final mini in next) {
@@ -435,18 +434,14 @@ class _TeamAvatarsState extends State<TeamAvatars>
         for (final mini in _minis) {
           final open = mini.open.value;
           final member = mini.member;
-          final ball = widget.ball ?? Palette.of(context).ink3;
           final Widget avatar = member == null
-              ? Avatar(
-                  seed: '${mini.rest.label} more',
-                  colors: [ball],
-                  size: size,
-                  working: mini.rest.working,
+              ? _RestBall(
+                  members: mini.rest,
+                  colour: widget.ball ?? Palette.of(context).ink3,
                   ring: widget.ring,
-                  ringed: true,
-                  ball: (label: mini.rest.label, colour: ball),
+                  size: size,
                 )
-              : MemberAvatar(
+              : _Face(
                   member: member,
                   ring: widget.ring,
                   dim: widget.dimRest,
@@ -462,16 +457,20 @@ class _TeamAvatarsState extends State<TeamAvatars>
                 child: Align(
                   alignment: Alignment.centerLeft,
                   widthFactor: open,
-                  child: onTap == null || member == null
-                      ? avatar
-                      : GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => onTap(member),
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: avatar,
+                  // It folds away as it stood.
+                  child: Leaving(
+                    leaves: mini.leaving,
+                    child: onTap == null || member == null
+                        ? avatar
+                        : GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onTap(member),
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: avatar,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ),
@@ -488,37 +487,118 @@ class _TeamAvatarsState extends State<TeamAvatars>
   }
 }
 
-/// A member's avatar [size] across, 16 px unless given, ringed by its
-/// ground (app.css's `.av.xs`): moving while it works, with its dot while
-/// it stopped or waits on an Allow?, and faded, with [dim] or while it is
-/// paused, while neither.
+/// What a member's face draws of its chat.
+typedef FaceDraws = ({
+  String seed,
+  ProjectPalette palette,
+  AvatarMark? mark,
+  bool works,
+  bool paused,
+});
+
+/// What [member]'s face draws.
+FaceDraws faceOf(Chat member) => (
+  seed: member.avatarSeed,
+  palette: member.palette,
+  mark: teamMarkOf(member, const []),
+  works: member.works,
+  paused: member.paused,
+);
+
+/// One of a team's faces, [member]'s, which reads its own chat, and builds
+/// for no other.
+class _Face extends HookConsumerWidget {
+  const _Face({
+    required this.member,
+    required this.ring,
+    required this.dim,
+    required this.size,
+  });
+
+  final ChatId member;
+  final Color ring;
+  final bool dim;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (useDrawn(
+    ref,
+    drawnOf(member, faceOf),
+  )) {
+    final face? => MemberAvatar(face: face, ring: ring, dim: dim, size: size),
+    null => SizedBox.square(dimension: size),
+  };
+}
+
+/// The ball that holds the rest of a team's faces, [members], how many as
+/// +N, moving while any of them works.
+class _RestBall extends HookConsumerWidget {
+  const _RestBall({
+    required this.members,
+    required this.colour,
+    required this.ring,
+    required this.size,
+  });
+
+  final List<ChatId> members;
+  final Color colour;
+  final Color ring;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final held = {...members};
+    final works = useDrawn(
+      ref,
+      chatsProvider.select(
+        (chats) => (chats.value ?? const <Chat>[]).any(
+          (chat) => chat.works && held.contains(chat.id),
+        ),
+      ),
+    );
+    final label = '+${members.length}';
+    return Avatar(
+      seed: '$label more',
+      colors: [colour],
+      size: size,
+      working: works ?? false,
+      ring: ring,
+      ringed: true,
+      ball: (label: label, colour: colour),
+    );
+  }
+}
+
+/// A member's avatar, as [face] has it, [size] across, 16 px unless given,
+/// ringed by its ground (app.css's `.av.xs`): moving while it works, with
+/// its dot while it stopped or waits on an Allow?, and faded, with [dim] or
+/// while it is paused, while neither.
 class MemberAvatar extends StatelessWidget {
   const MemberAvatar({
     super.key,
-    required this.member,
+    required this.face,
     required this.ring,
     this.dim = false,
     this.size = 16,
   });
 
-  final Chat member;
+  final FaceDraws face;
   final Color ring;
   final bool dim;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final mark = teamMarkOf(member, const []);
-    final working = member.works;
+    final (:seed, :palette, :mark, :works, :paused) = face;
     return Avatar(
-      seed: member.avatarSeed,
-      colors: AvatarPalettes.of(member.palette),
+      seed: seed,
+      colors: AvatarPalettes.of(palette),
       size: size,
       mark: mark,
-      working: working,
+      working: works,
       ring: ring,
       ringed: true,
-      dim: (dim || member.paused) && !working && mark == null,
+      dim: (dim || paused) && !works && mark == null,
     );
   }
 }
@@ -537,7 +617,7 @@ class TeamButton extends StatefulWidget {
     this.doors = false,
   });
 
-  final List<Chat> members;
+  final List<ChatId> members;
   final VoidCallback onTap;
   final bool doors;
 
@@ -606,90 +686,267 @@ class _TeamButtonState extends State<TeamButton> {
   }
 }
 
-/// What [useTeamRows] reads for a team's rows: its units, by member; the time
-/// it was read at; the item a unit goes under; what of a member's waits on
-/// you, by its name in the team, with its item's question when that waits on
-/// a decision; and the widest word of the rows ([StripRow.word]).
-typedef TeamRows = ({
-  TodayTeam team,
-  DateTime now,
-  StateBlock? Function(StateUnit unit) itemOf,
-  ({String title, String? question})? Function(String name) waitsOf,
-  double word,
+/// What a coordinator's state holds of its team's units, by member, read once
+/// a state (A244); as with no state yet, one still to come.
+final teamUnitsProvider = Provider.autoDispose.family<TodayTeam, ChatId>(
+  (ref, coordinator) => TodayTeam.of(
+    ref.watch(stateViewProvider(coordinator)) ?? const StateView(),
+  ),
+);
+
+/// The item of [state] that [unit] goes under, if any.
+StateBlock? _itemOf(StateView? state, StateUnit unit) => switch (unit.item) {
+  final id? => state?.blockOf(id),
+  null => null,
+};
+
+/// One of a member's units that waits on you: its title, and its item's
+/// question when the item waits on a decision.
+typedef UnitWaits = ({String title, String? question});
+
+/// What of [name]'s waits on you, the first of its dots in the accent.
+UnitWaits? _waitsOf(TodayTeam team, StateView? state, String name) {
+  final unit = [
+    ...?team.inHand[name],
+    ...?team.next[name],
+  ].where((unit) => team.waitOnYou.contains(unit.name)).firstOrNull;
+  if (unit == null) return null;
+  return (title: unit.title, question: _itemOf(state, unit)?.waits?.question);
+}
+
+/// How a row's step reads.
+enum _StepIs {
+  /// Its words as they are.
+  plain,
+
+  /// Its words as a message's, with their code.
+  message,
+
+  /// Since when it is paused.
+  paused,
+
+  /// The command it runs, and for how long.
+  runs,
+}
+
+/// What a member's row in its team draws ([StripRow]): its [name] in the
+/// team; its [face]; whether its chat [ended]; its [word], none while it was
+/// just started, whether that says a unit of its [waits] on you, and what it
+/// [runs] while it says running; what it [runsOn], or what [comes] once what
+/// you picked is in, its tip then what it runs [until]; its [step]; and its
+/// [context].
+typedef StripDraws = ({
+  String name,
+  FaceDraws face,
+  bool ended,
+  WordDraws? word,
+  bool waits,
+  ({String command, DateTime? since})? runs,
+  String runsOn,
+  String? comes,
+  String until,
+  ({_StepIs reads, String words, DateTime? since})? step,
+  AgentContext? context,
 });
 
-/// Reads what the rows of [members] say beside each member's own, from the
-/// state of their [coordinator]: the team's strip and the phone's sheet say
-/// the same, and differ by their layout alone.
-TeamRows useTeamRows(
-  BuildContext context,
-  WidgetRef ref, {
-  required Chat coordinator,
-  required List<Chat> members,
-}) {
-  final state = ref.watch(stateViewProvider(coordinator.id));
-  // A unit's card says its times as today's, or another day's.
-  final now = useTime(
-    ref.watch(clockProvider),
-    (now) => DateTime(now.year, now.month, now.day + 1),
-  );
-  // Its units' column stands from the strip's first frame, while the
-  // state is still to come too, so that the first unit to come opens in
-  // at its place, as each after it does.
-  final team = useMemoized(() => TodayTeam.of(state ?? const StateView()), [
-    state,
-  ]);
-  StateBlock? itemOf(StateUnit unit) => switch (unit.item) {
-    final id? => state?.blockOf(id),
-    null => null,
-  };
-  // What of [name]'s waits on you, the first of its dots in the accent:
-  // its title, and its item's question when the item waits on a decision.
-  ({String title, String? question})? waitsOf(String name) {
-    final unit = [
-      ...?team.inHand[name],
-      ...?team.next[name],
-    ].where((unit) => team.waitOnYou.contains(unit.name)).firstOrNull;
-    if (unit == null) return null;
-    return (title: unit.title, question: itemOf(unit)?.waits?.question);
-  }
-
-  // Its rows' words stand in one column, as wide as the widest of them.
-  final word = [
-    for (final member in members)
-      if (!isStarting(member))
-        StatusWord.widthOf(
-          context,
-          member,
-          ended: hasEnded(member),
-          waits:
-              waitsOf(teamNameOf(member, coordinator)) != null &&
-              StatusWord.waitsShow(member, ended: hasEnded(member)),
-          now: now,
+/// What the row of a [member] in its [coordinator]'s team draws, told again
+/// only as that changes; null while the window has no such chat.
+final stripDrawsProvider = Provider.autoDispose
+    .family<StripDraws?, ({ChatId member, ChatId coordinator})>((ref, of) {
+      final member = ref.watch(drawnChatOf(of.member)).chats.firstOrNull;
+      if (member == null) return null;
+      final name = ref.watch(
+        chatsProvider.select(
+          (chats) => teamNameOf(
+            member,
+            chats.value?.where((chat) => chat.id == of.coordinator).firstOrNull,
+          ),
         ),
-  ].fold(0.0, math.max);
-  return (team: team, now: now, itemOf: itemOf, waitsOf: waitsOf, word: word);
+      );
+      final ended = hasEnded(member);
+      // What waits on you, while its word says so.
+      final waits = StatusWord.waitsShow(member, ended: ended)
+          ? _waitsOf(
+              ref.watch(teamUnitsProvider(of.coordinator)),
+              ref.watch(stateViewProvider(of.coordinator)),
+              name,
+            )
+          : null;
+      // What you picked for it that waits, its role and what it runs on, as
+      // the row names it until it runs on it (polish.md, *9*; L253).
+      final agent = ref.watch(agentProvider(member.kind));
+      // Another agent that waits to take it over, by its name (A458).
+      final next = switch (member.nextAgent) {
+        final next? when next.kind != member.kind =>
+          ref.watch(agentProvider(next.kind)).name,
+        _ => null,
+      };
+      final comes = comesOf(member, next: next);
+      final wait = member.atWork ? null : member.limitWait;
+      ({_StepIs reads, String words, DateTime? since}) says(
+        String words, {
+        _StepIs reads = _StepIs.message,
+        DateTime? since,
+      }) => (reads: reads, words: words, since: since);
+      return (
+        name: name,
+        face: faceOf(member),
+        ended: ended,
+        word: isStarting(member) ? null : StatusWord.read(member, ended: ended),
+        waits: waits != null,
+        runs: switch (member) {
+          Chat(runsInBackground: true, :final command?, :final commandSince) =>
+            (command: command, since: commandSince),
+          _ => null,
+        },
+        runsOn: member.runsOn?.label ?? agent.name,
+        comes: comes,
+        until: comes == null ? '' : waitsTip(member, agent.name, next: next),
+        step: switch (member) {
+          // An act of yours on it on its way past its wait says so in its
+          // step's place (A426's answer 1).
+          _ when ref.watch(chatActLateProvider(member.id)) => says(
+            'On its way',
+            reads: _StepIs.plain,
+          ),
+          Chat(state: AgentState.stopped, stop: _?) => says(
+            stopReasonOf(member, agent),
+            reads: _StepIs.plain,
+          ),
+          // Its start, once it shows, but one that switches it to what you
+          // picked, whose step names what comes.
+          Chat(starting: true, :final pickStep)
+              when pickStep != PickStep.switching =>
+            says(underWay(startingLabel), reads: _StepIs.plain),
+          Chat(:final pausedAt?) => says(
+            '',
+            reads: _StepIs.paused,
+            since: pausedAt,
+          ),
+          // What a usage limit holds it for, as its row in Chats says it
+          // (A165).
+          _ when wait != null => says(limitWaitWords(wait)),
+          // What waits on you: its unit, and its item's question.
+          _ when waits?.question != null => says(
+            '${waits!.title}: ${waits.question}',
+          ),
+          // A call in its turn, or a command it left running in the
+          // background (the shell page, failed, note 1).
+          Chat(running: true, :final command?, :final commandSince) => says(
+            command,
+            reads: _StepIs.runs,
+            since: commandSince,
+          ),
+          // What it picked as it applies (polish.md, *9*; L253): its
+          // compaction first, then the switch, each naming what comes.
+          Chat(pickStep: PickStep.compacting) => says(
+            'Compacting${switch (member.context) {
+              final context? => ' ${tokensLabel(context.tokens)}',
+              null => '',
+            }}, then switching',
+            reads: _StepIs.plain,
+          ),
+          Chat(pickStep: PickStep.switching) when comes != null => says(
+            'Switching to $comes',
+            reads: _StepIs.plain,
+          ),
+          // What it says it does, as its bubble reads it (A69).
+          Chat(:final status?) when status.isNotEmpty => says(status),
+          _ => null,
+        },
+        context: member.context,
+      );
+    });
+
+/// The words of a team's rows, each with whether it says a unit waits on you.
+@immutable
+class _TeamWords {
+  const _TeamWords(this.words);
+
+  final Set<(WordDraws, bool)> words;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _TeamWords && setEquals(other.words, words);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(words);
 }
+
+final _teamWordsProvider = Provider.autoDispose.family<_TeamWords, ChatId>(
+  (ref, coordinator) => _TeamWords({
+    for (final member
+        in (ref.watch(teamProvider(coordinator)) ?? ChatIds.none).ids)
+      if (ref.watch(
+            stripDrawsProvider((
+              member: member,
+              coordinator: coordinator,
+            )).select((draws) => (draws?.word, draws?.waits ?? false)),
+          )
+          case (final word?, final waits))
+        (word, waits),
+  }),
+);
+
+/// Has the words of the rows in [child], [coordinator]'s team's, stand in one
+/// column, as wide as the widest of them ([StatusWord.widthOf]): only a width
+/// that changes builds the rows, and never [child].
+class TeamWordsColumn extends HookConsumerWidget {
+  const TeamWordsColumn({
+    super.key,
+    required this.coordinator,
+    required this.child,
+  });
+
+  final ChatId coordinator;
+  final Widget child;
+
+  /// How wide the column of the rows' words at [context] is at least.
+  static double _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_WordsWidth>()?.width ?? 0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final team = useDrawn(ref, _teamWordsProvider(coordinator));
+    final now = useTime(ref.watch(clockProvider), _nextDay);
+    return _WordsWidth(
+      width: [
+        for (final (word, waits) in team?.words ?? const <(WordDraws, bool)>{})
+          StatusWord.widthOf(context, word, waits: waits, now: now),
+      ].fold(0, math.max),
+      child: child,
+    );
+  }
+}
+
+class _WordsWidth extends InheritedWidget {
+  const _WordsWidth({required this.width, required super.child});
+
+  final double width;
+
+  @override
+  bool updateShouldNotify(_WordsWidth oldWidget) => width != oldWidget.width;
+}
+
+/// When the day after [now] begins, as what says a time as today's, or
+/// another day's, changes.
+DateTime _nextDay(DateTime now) => DateTime(now.year, now.month, now.day + 1);
 
 /// The team's strip (app.css's `.strip`), read-only: a row per member, ended
 /// ones too, the oldest first. A row opens its member's chat in place. Each
 /// row carries a dot a unit queued for its member, in a column of its own
 /// that stands before its coordinator's state comes (state.md, *The team's
 /// strip*; design page 8, A dot a unit), and says what waits on you; a click
-/// on a dot opens its unit's item in the state, its history showing.
+/// on a dot opens its unit's item in the state, its history showing. It reads
+/// who its members are, and each row its own.
 ///
 /// Given less room than its rows take, it scrolls them, from its first ones:
 /// what you scrolled to stays where it stands as rows come and go above it,
 /// and it fades at its foot while more of them follow (L599).
 class TeamStrip extends HookConsumerWidget {
-  const TeamStrip({
-    super.key,
-    required this.coordinator,
-    required this.members,
-  });
+  const TeamStrip({super.key, required this.coordinator});
 
-  final Chat coordinator;
-  final List<Chat> members;
+  final ChatId coordinator;
 
   /// The room around its rows, which scrolls with them.
   static const _around = EdgeInsets.fromLTRB(20, 6, 20, 8);
@@ -697,52 +954,31 @@ class TeamStrip extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final (:team, :now, :itemOf, :waitsOf, :word) = useTeamRows(
-      context,
-      ref,
+    final members = useDrawn(ref, teamProvider(coordinator)) ?? ChatIds.none;
+    final rows = TeamWordsColumn(
       coordinator: coordinator,
-      members: members,
-    );
-    // As a click on its bar or block does, it reads the item it opens.
-    void open(StateUnit unit) {
-      final block = itemOf(unit);
-      if (block == null) return;
-      ref.read(stateReadsProvider(coordinator.id).notifier).read(block);
-      ref.read(openStateProvider.notifier).openAt(coordinator.id, block.id);
-    }
-
-    final rows = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, member) in members.indexed)
-          StillItem(
-            key: ValueKey(member.id),
-            id: ValueKey(member.id),
-            child: Padding(
-              padding: EdgeInsets.only(top: index == 0 ? 0 : 1),
-              child: StripRow(
-                member: member,
-                name: teamNameOf(member, coordinator),
-                ground: palette.surface,
-                waits: waitsOf(teamNameOf(member, coordinator)),
-                word: word,
-                queue: UnitDots(
-                  team: team,
-                  member: teamNameOf(member, coordinator),
-                  now: now,
-                  onOpen: open,
-                  onReview: (unit) => ref
-                      .read(chatActionsProvider)
-                      .reviewUnit(
-                        coordinator.id,
-                        unit.name,
-                        phone: FormFactor.of(context) == FormFactor.phone,
-                      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, member) in members.ids.indexed)
+            StillItem(
+              key: ValueKey(member),
+              id: ValueKey(member),
+              child: Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 1),
+                // A layer of its own, so that one that changes paints alone.
+                child: OwnLayer(
+                  child: StripRow(
+                    member: member,
+                    coordinator: coordinator,
+                    ground: palette.surface,
+                    units: true,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
     return Container(
       decoration: BoxDecoration(
@@ -754,24 +990,52 @@ class TeamStrip extends HookConsumerWidget {
       ),
       // The header's line and its own stand at its ends, so its scroll draws
       // none (polish.md, *13*).
-      child: LayoutBuilder(
-        builder: (context, room) => SheetFade(
-          child: GlideScrollView(
+      child: SheetFade(
+        child: GlideScrollView(
+          padding: _around,
+          child: StillList(
+            open: null,
+            whole: const {},
+            cards: {for (final member in members.ids) ValueKey(member)},
+            of: ValueKey(coordinator),
             padding: _around,
-            child: StillList(
-              open: null,
-              whole: const {},
-              cards: {for (final member in members) ValueKey(member.id)},
-              of: ValueKey(coordinator.id),
-              view: room.maxHeight,
-              padding: _around,
-              child: rows,
-            ),
+            child: rows,
           ),
         ),
       ),
     );
   }
+}
+
+/// The units of the member called [name] in [coordinator]'s team, a dot each
+/// ([UnitDots]).
+class _RowUnits extends HookConsumerWidget {
+  const _RowUnits({required this.name, required this.coordinator});
+
+  final String name;
+  final ChatId coordinator;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => UnitDots(
+    team: ref.watch(teamUnitsProvider(coordinator)),
+    member: name,
+    // A unit's card says its times as today's, or another day's.
+    now: useTime(ref.watch(clockProvider), _nextDay),
+    // As a click on its bar or block does, it reads the item it opens.
+    onOpen: (unit) {
+      final block = _itemOf(ref.read(stateViewProvider(coordinator)), unit);
+      if (block == null) return;
+      ref.read(stateReadsProvider(coordinator).notifier).read(block);
+      ref.read(openStateProvider.notifier).openAt(coordinator, block.id);
+    },
+    onReview: (unit) => ref
+        .read(chatActionsProvider)
+        .reviewUnit(
+          coordinator,
+          unit.name,
+          phone: FormFactor.of(context) == FormFactor.phone,
+        ),
+  );
 }
 
 /// [child], which takes the room it's given, saying it is [width] wide,
@@ -815,46 +1079,39 @@ class _RenderWidest extends RenderProxyBox {
 /// why it stopped, or what a usage limit holds it for, its word then
 /// "waits · 11:00" (A165), and its context at the row's end (design page 1's
 /// `.ctxv`). One whose chat ended is faded,
-/// and one just started has no word yet. While one of its units waits on you
-/// ([waits]), its word says so, in an Allow?'s look, and its step says what,
-/// unless it stopped, waits on an Allow?, ended or is paused. Its units'
-/// dots ([queue]) come before its context. Tapping it opens its chat in place.
+/// and one just started has no word yet. While one of its units waits on you,
+/// its word says so, in an Allow?'s look, and its step says what, unless it
+/// stopped, waits on an Allow?, ended or is paused. Its units' dots, where it
+/// has them ([units]), come before its context. Tapping it opens its chat in
+/// place.
 ///
 /// In the phone's team sheet, its step stands on a line of its own under its
 /// name, as wide as the row, for want of room beside the rest (shell.md, *One
 /// list by activity*; L578). With no step it has no second line, which opens
 /// in as a step comes and folds away as it goes.
+///
+/// It reads what it draws of [member] itself ([stripDrawsProvider]), and
+/// builds as that changes alone (A507).
 class StripRow extends HookConsumerWidget {
   const StripRow({
     super.key,
     required this.member,
-    required this.name,
+    required this.coordinator,
     required this.ground,
-    this.waits,
-    this.queue,
+    this.units = false,
     this.onOpened,
-    this.word = 0,
   });
 
-  final Chat member;
+  final ChatId member;
 
-  /// Its name in its team.
-  final String name;
-
-  /// The widest word of its strip's rows ([StatusWord.widthOf]), which its
-  /// word's column is at least as wide as, so that the rows' columns stand
-  /// in line.
-  final double word;
+  /// The chat of its team's coordinator, whose state holds its units.
+  final ChatId coordinator;
 
   /// The ground the row is on, which rings its avatar until it is hovered.
   final Color ground;
 
-  /// One of its units that waits on you, while one does: its title, and its
-  /// item's question when the item waits on a decision.
-  final ({String title, String? question})? waits;
-
-  /// Its units, after its step, as the team's strip draws them.
-  final Widget? queue;
+  /// Whether its units stand after its step, as the team's strip has them.
+  final bool units;
 
   /// What else its tap does, after it opens the member's chat, as closing the
   /// phone's sheet.
@@ -870,82 +1127,52 @@ class StripRow extends HookConsumerWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final sheet = Popover.inSheet(context);
-    final ended = hasEnded(member);
-    // What waits on you, while its word says so.
-    final waits = StatusWord.waitsShow(member, ended: ended)
-        ? this.waits
-        : null;
-    final pausedAt = member.pausedAt;
-    final commandSince = member.commandSince;
-    // What you picked for it that waits, its role and what it runs on, as
-    // the row names it until it runs on it (polish.md, *9*; L253).
-    final agent = ref.watch(agentProvider(member.kind)).name;
-    // Another agent that waits to take it over, by its name (A458).
-    final next = switch (member.nextAgent) {
-      final next? when next.kind != member.kind =>
-        ref.watch(agentProvider(next.kind)).name,
-      _ => null,
-    };
-    final comes = comesOf(member, next: next);
-    // A paused member's step says since when, which changes at midnight,
-    // and one running a command how long it has run.
-    // A usage limit's wait says when it goes on in its word, which changes
-    // at midnight (A165).
-    final wait = member.atWork ? null : member.limitWait;
+    final draws = useDrawn(
+      ref,
+      stripDrawsProvider((member: member, coordinator: coordinator)),
+    );
+    // A paused member's step says since when, which changes at midnight, one
+    // running a command how long it has run, there or in its word's tip, and
+    // a usage limit's wait when it goes on, in its word, which changes at
+    // midnight (A165).
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => pausedAt != null
-          ? stampLabelChanges(pausedAt, now)
-          : commandSince != null && member.running
-          ? waitLabelChanges(commandSince, now)
-          : limitWaitChange(wait, now),
+      (now) => switch ((draws?.step, draws?.runs?.since)) {
+        ((reads: _StepIs.paused, words: _, :final since?), _) =>
+          stampLabelChanges(since, now),
+        ((reads: _StepIs.runs, words: _, :final since?), _) ||
+        (_, final since?) => waitLabelChanges(since, now),
+        _ => limitWaitChange(draws?.word?.wait, now),
+      },
     );
-    // An act of yours on it on its way past its wait says so in its step's
-    // place (A426's answer 1).
-    final late = ref.watch(chatActLateProvider(member.id));
-    final ran = commandSince == null
-        ? null
-        : spanLabel(now.difference(commandSince));
-    final step = switch (member) {
-      _ when late => const Text('On its way'),
-      Chat(state: AgentState.stopped, stop: _?, :final kind) => Text(
-        stopReasonOf(member, ref.watch(agentProvider(kind))),
+    if (draws == null) return const SizedBox.shrink();
+    final (:name, :ended, :comes) = (
+      name: draws.name,
+      ended: draws.ended,
+      comes: draws.comes,
+    );
+    final step = switch (draws.step) {
+      null => null,
+      (reads: _StepIs.plain, :final words, since: _) => Text(words),
+      (reads: _StepIs.message, :final words, since: _) => MessageLine(words),
+      (reads: _StepIs.paused, words: _, :final since) => Text(
+        sinceLabel(since!, now),
       ),
-      // Its start, once it shows, but one that switches it to what you
-      // picked, whose step names what comes.
-      Chat(starting: true, :final pickStep)
-          when pickStep != PickStep.switching =>
-        Text(underWay(startingLabel)),
-      _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
-      // What a usage limit holds it for, as its row in Chats says it (A165).
-      _ when wait != null => MessageLine(limitWaitWords(wait)),
-      // What waits on you: its unit, and its item's question.
-      _ when waits?.question != null => MessageLine(
-        '${waits!.title}: ${waits.question}',
-      ),
-      // A call in its turn, or a command it left running in the background
-      // (the shell page, failed, note 1). In the phone's sheet, where no tip
-      // says it, how long it has run stays whole, the command cut short
-      // before it, as on its row in Chats (L386).
-      Chat(running: true, :final command?) when sheet && ran != null => EndCut(
-        command,
-        kept: ' \u00b7 $ran',
-      ),
-      Chat(running: true, :final command?) => Text(runningLabel(command, ran)),
-      // What it picked as it applies (polish.md, *9*; L253): its
-      // compaction first, then the switch, each naming what comes.
-      Chat(pickStep: PickStep.compacting) => Text(
-        'Compacting${switch (member.context) {
-          final context? => ' ${tokensLabel(context.tokens)}',
-          null => '',
-        }}, then switching',
-      ),
-      Chat(pickStep: PickStep.switching) when comes != null => Text(
-        'Switching to $comes',
-      ),
-      // What it says it does, as its bubble reads it (A69).
-      Chat(:final status?) when status.isNotEmpty => MessageLine(status),
-      _ => null,
+      // In the phone's sheet, where no tip says it, how long it has run stays
+      // whole, the command cut short before it, as on its row in Chats
+      // (L386).
+      (reads: _StepIs.runs, :final words, :final since) => switch (since) {
+        final since? when sheet => EndCut(
+          words,
+          kept: ' \u00b7 ${spanLabel(now.difference(since))}',
+        ),
+        _ => Text(
+          runningLabel(
+            words,
+            since == null ? null : spanLabel(now.difference(since)),
+          ),
+        ),
+      },
     };
     // The sheet's second line, at the size of an item's detail there.
     final under = Fold(
@@ -967,7 +1194,7 @@ class StripRow extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            ref.read(openChatIdProvider.notifier).open(member.id);
+            ref.read(openChatIdProvider.notifier).open(member);
             onOpened?.call();
           },
           child: StateFade(
@@ -979,7 +1206,7 @@ class StripRow extends HookConsumerWidget {
                   // One whose chat ended fades, as the team's
                   // avatars fade those that aren't working.
                   MemberAvatar(
-                    member: member,
+                    face: draws.face,
                     ring: ring,
                     dim: ended,
                     size: _face,
@@ -1020,9 +1247,9 @@ class StripRow extends HookConsumerWidget {
                   ),
                   Flexible(
                     child: comes == null
-                        ? Text(member.runsOn?.label ?? agent)
+                        ? Text(draws.runsOn)
                         : Tip(
-                            tip: waitsTip(member, agent, next: next),
+                            tip: draws.until,
                             child: Text(
                               comes,
                               style: TextStyle(
@@ -1035,14 +1262,15 @@ class StripRow extends HookConsumerWidget {
                 ],
               );
               // One just started has no word until it has its terminal.
-              final says = isStarting(member)
-                  ? null
-                  : StatusWord(
-                      member: member,
-                      ended: ended,
-                      waits: waits != null,
-                      now: now,
-                    );
+              final says = switch (draws.word) {
+                final word? => StatusWord(
+                  word,
+                  waits: draws.waits,
+                  runs: draws.runs,
+                  now: now,
+                ),
+                null => null,
+              };
               // Where the phone's text is larger, what it runs on and its
               // word stand under its name, the word whole (A496).
               final columns = sheet && TextSize.larger(context)
@@ -1066,8 +1294,8 @@ class StripRow extends HookConsumerWidget {
                       ],
                     )
                   : _StripColumns(
-                      trailing: queue == null ? 0 : UnitDots.width,
-                      word: word,
+                      trailing: units ? UnitDots.width : 0,
+                      word: TeamWordsColumn._of(context),
                       wordWhole: sheet,
                       children: [
                         named,
@@ -1078,8 +1306,9 @@ class StripRow extends HookConsumerWidget {
                           const SizedBox.shrink()
                         else
                           step ?? const MessageLine(''),
-                        ?queue,
-                        ContextFigure(member.context),
+                        if (units)
+                          _RowUnits(name: name, coordinator: coordinator),
+                        ContextFigure(draws.context),
                       ],
                     );
               // In the phone's team sheet, a sheet's row (L128), taller as
@@ -1497,18 +1726,25 @@ String waitsTip(Chat member, String agent, {String? next}) {
   ].join(' ');
 }
 
+/// What a member's word draws of its chat ([StatusWord]): the [word] and its
+/// [look], and the usage limit's [wait] it says, which names when it goes on
+/// ([limitWaitWord]).
+typedef WordDraws = ({String word, WordLook look, Interruption? wait});
+
 class StatusWord extends StatelessWidget {
-  const StatusWord({
+  const StatusWord(
+    this.draws, {
     super.key,
-    required this.member,
-    required this.ended,
     this.waits = false,
+    this.runs,
     this.now,
   });
 
-  final Chat member;
-  final bool ended;
+  final WordDraws draws;
   final bool waits;
+
+  /// The command it runs, and since when, which running's tip names.
+  final ({String command, DateTime? since})? runs;
 
   /// The time a usage limit's wait is read at, which names when it goes on
   /// ([limitWaitWord]), and running's tip how long its command has run.
@@ -1540,14 +1776,28 @@ class StatusWord extends StatelessWidget {
     bool waits = false,
     DateTime? now,
   }) {
-    if (waits && waitsShow(member, ended: ended)) {
-      return ('waits on you', WordLook.asking);
-    }
+    return _at(
+      read(member, ended: ended),
+      waits: waits && waitsShow(member, ended: ended),
+      now: now,
+    );
+  }
+
+  /// The word [draws] has and its look, as [of] says them.
+  static (String, WordLook) _at(
+    WordDraws draws, {
+    required bool waits,
+    required DateTime? now,
+  }) => switch (draws.wait) {
+    _ when waits => ('waits on you', WordLook.asking),
+    final wait? when now != null => (limitWaitWord(wait, now), draws.look),
+    _ => (draws.word, draws.look),
+  };
+
+  /// What [member]'s word draws of it, whatever its units and the time.
+  static WordDraws read(Chat member, {required bool ended}) {
     if (member.limitWait case final wait? when !ended && !member.atWork) {
-      return switch (now) {
-        final now? => (limitWaitWord(wait, now), WordLook.waiting),
-        null => ('waits', WordLook.waiting),
-      };
+      return (word: 'waits', look: WordLook.waiting, wait: wait);
     }
     // What its machine says it does at rest, when it says (team-words/p1
     // A): a compaction the server typed, or a switch at a limit. Another
@@ -1607,7 +1857,7 @@ class StatusWord extends StatelessWidget {
                 _ when member.machineWaitsOnYou ?? false => 'blocked',
                 _ => 'idle',
               };
-    return (word, look);
+    return (word: word, look: look, wait: null);
   }
 
   /// The type its words are set in, but for their ink.
@@ -1638,17 +1888,16 @@ class StatusWord extends StatelessWidget {
   static Border _outline(BuildContext context, Color color) =>
       PixelBorder.allOf(context, color: color);
 
-  /// How wide [member]'s word stands whole, as [of] says it: its words in
+  /// How wide [draws]' word stands whole, as [of] says it: its words in
   /// their type, as the text around it sets them, its dot, its room and
   /// its outline (A165).
   static double widthOf(
     BuildContext context,
-    Chat member, {
-    required bool ended,
+    WordDraws draws, {
     bool waits = false,
     DateTime? now,
   }) {
-    final (word, look) = of(member, ended: ended, waits: waits, now: now);
+    final (word, look) = _at(draws, waits: waits, now: now);
     final painter = TextPainter(
       text: TextSpan(
         text: word,
@@ -1672,7 +1921,7 @@ class StatusWord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (word, look) = of(member, ended: ended, waits: waits, now: now);
+    final (word, look) = _at(draws, waits: waits, now: now);
     final (ground, ink, dot) = switch (look) {
       WordLook.working => (palette.hoverRaised, palette.ink2, null),
       WordLook.running => (null, palette.ink2, null),
@@ -1717,15 +1966,18 @@ class StatusWord extends StatelessWidget {
     );
     // Running's tip names the command and how long it has run, on the word
     // itself, since its step gives way on a narrow strip (team-words/p1 A).
-    final command = member.command;
-    if (look != WordLook.running || command == null) return box;
-    final (since, at) = (member.commandSince, now);
-    return Tip(
-      tip: runningLabel(
-        command,
-        since == null || at == null ? null : spanLabel(at.difference(since)),
+    if (look != WordLook.running) return box;
+    return switch ((runs, now)) {
+      ((:final command, :final since), final now) => Tip(
+        tip: runningLabel(
+          command,
+          since == null || now == null
+              ? null
+              : spanLabel(now.difference(since)),
+        ),
+        child: box,
       ),
-      child: box,
-    );
+      _ => box,
+    };
   }
 }

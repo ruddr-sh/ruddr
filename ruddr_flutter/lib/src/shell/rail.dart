@@ -22,6 +22,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'bring_in.dart';
 import 'chat_filter.dart';
+import 'chat_draws.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
 import 'empty_states.dart';
@@ -430,7 +431,7 @@ class _Views extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wait = waitOf(
-      ref.watch(chatsProvider),
+      ref.watch(chatsProvider.select(readingOf)),
       reading: 'Reading your chats',
       failed: "Couldn't read your chats",
       again: () => ref.invalidate(chatsProvider),
@@ -457,9 +458,10 @@ class _ViewsOf extends HookConsumerWidget {
     final scroll = useViewsScroll(rail.view);
     // The first list shows at once; only what changes after it moves. The
     // new chats you left with words in their boxes keep their rows among
-    // the chats, which the list filters alike (A206).
+    // the chats, which the list filters alike (A206). It reads them as
+    // they're placed, and each row reads its own (A507).
     final chats = [
-      ...?ref.watch(chatsProvider).value,
+      ...ref.watch(placedChats).chats,
       ...ref.watch(draftRowsProvider),
     ];
     final project = ref.watch(openProjectProvider);

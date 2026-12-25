@@ -60,7 +60,7 @@ void main() {
       await settle(tester);
 
       expect(
-        tester.widget<ChatScreen>(find.byType(ChatScreen).last).chat.id,
+        tester.widget<ChatScreen>(find.byType(ChatScreen).last).chat,
         ChatNumbers.payments.id,
       );
     },

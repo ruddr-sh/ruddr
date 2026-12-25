@@ -22,6 +22,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/least_height.dart';
+import '../widgets/own_layer.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
@@ -35,6 +36,7 @@ import 'answered_bar.dart';
 import 'chat_composer.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
+import 'chat_draws.dart';
 import 'chat_menu.dart';
 import 'chat_models.dart';
 import 'composer.dart';
@@ -109,7 +111,16 @@ class ChatArea extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = ref.watch(newChatProvider);
     final page = ref.watch(openPageProvider);
-    final chat = page == null ? ref.watch(openChatProvider) : null;
+    // Which chat is open, and whose member it is: its view reads the rest.
+    final chat = page == null
+        ? ref.watch(
+            openChatProvider.select(
+              (chat) => chat == null
+                  ? null
+                  : (id: chat.id, coordinator: chat.coordinator),
+            ),
+          )
+        : null;
     final keys = ref.watch(chatKeysProvider);
     // A chat that warmed as the pointer rested on its row comes in as it
     // stood, its view known by its key while it stays open; one kept from
@@ -130,20 +141,18 @@ class ChatArea extends HookConsumerWidget {
     if (opened != null) {
       previewKeys.value[keys[opened.chat] ?? opened.chat] = opened.view;
     }
-    // Each chat's view as it was built last comes again while its chat
-    // draws as it did, so that none of it is built anew as the chat area
-    // builds, or as it comes back (A131), nor as it's told you saw it
-    // ([Chat.drawsAs]; A181).
+    // Each chat's view as it was built last comes again, so that none of it
+    // is built anew as the chat area builds, or as it comes back (A131).
     final built = useRef(<Object?, _ChatOrScreen>{});
     // A project's view as it was built last comes again while its project
     // and page stand as they did, so that going back to Projects builds
     // none of it anew (A181).
     final pageView = useRef<ProjectPageView?>(null);
-    _ChatOrScreen viewOf(Chat chat) {
-      final known = keys[chat.id] ?? chat.id;
+    _ChatOrScreen viewOf(ChatId chat) {
+      final known = keys[chat] ?? chat;
       final key = previewKeys.value[known] ?? ValueKey<Object?>(known);
       return switch (built.value[known]) {
-        final last? when last.chat.drawsAs(chat) && last.key == key => last,
+        final last? when last.chat == chat && last.key == key => last,
         _ => built.value[known] = _ChatOrScreen(
           key: key,
           known: known,
@@ -185,7 +194,7 @@ class ChatArea extends HookConsumerWidget {
       (final draft?, _) => _ChatOrScreen(
         key: ValueKey<Object?>(draft.key),
         known: draft.key,
-        chat: draft.chat,
+        chat: draft.chat.id,
         draft: draft,
       ),
       _ when page != null => pageView.value = switch (pageView.value) {
@@ -204,7 +213,7 @@ class ChatArea extends HookConsumerWidget {
         key: const ValueKey(FirstMinutesView),
         minutes: first,
       ),
-      (null, final chat?) => viewOf(chat),
+      (null, final chat?) => viewOf(chat.id),
       (null, null) => KeyedSubtree(
         key: const ValueKey<ChatId?>(null),
         child: EmptyStates.chat(context),
@@ -239,11 +248,11 @@ class ChatArea extends HookConsumerWidget {
   }
 }
 
-/// [warm]'s view of [chat], known by [known] as the chat area knows it, out
+/// [warm]'s view of its chat, known by [known] as the chat area knows it, out
 /// of sight or in its preview (A65): the view the chat area shows once the
 /// chat opens, which moves into it by its key, as it stood.
-Widget warmChatView(Warm warm, Chat chat, {required Object? known}) =>
-    _ChatOrScreen(key: warm.view, known: known, chat: chat);
+Widget warmChatView(Warm warm, {required Object? known}) =>
+    _ChatOrScreen(key: warm.view, known: known, chat: warm.chat);
 
 /// What the chat area shows, as far as where the next view comes from: a
 /// chat, with its coordinator when it is a member's, or one of a project's
@@ -287,7 +296,7 @@ class _ChatOrScreen extends HookConsumerWidget {
   /// What the chat is known by, as [_ChatView.known].
   final Object? known;
 
-  final Chat chat;
+  final ChatId chat;
 
   /// The new chat it is, until its agent starts, which has no screen yet.
   final NewChat? draft;
@@ -297,14 +306,20 @@ class _ChatOrScreen extends HookConsumerWidget {
     // The chat's thread holds while its screen shows in its place, so the
     // lines that come only to whoever watches then (SPEC §12.3) are in it
     // when you come back.
-    if (draft == null) ref.listen(threadProvider(chat.id), (_, _) {});
-    final screen = draft == null && ref.watch(openScreenProvider) == chat.id;
+    if (draft == null) ref.listen(threadProvider(chat), (_, _) {});
+    final screen =
+        draft == null &&
+        ref.watch(openScreenProvider.select((open) => open == chat));
     // How tall its message box last stood, held here so that the chat comes
     // back from its agent's screen with its team's strip as it stood, from
     // its first frame.
     final box = useValueNotifier(0.0);
     final Widget view = screen
-        ? ScreenView(key: const ValueKey(ScreenView), known: known, chat: chat)
+        ? OfChat(
+            key: const ValueKey(ScreenView),
+            chat: chat,
+            builder: (context, chat) => ScreenView(known: known, chat: chat),
+          )
         : _ChatView(
             key: const ValueKey(_ChatView),
             known: known,
@@ -359,6 +374,10 @@ class _ChatOrScreen extends HookConsumerWidget {
 /// its coordinator's chat, named after it, then its own avatar, its name in
 /// the team and its title, muted. Pause follows the name, apart from Pages
 /// and the team at the row's end.
+///
+/// Its head, its team's strip and its thread each read the chat, and paint in
+/// a layer of their own, so that one that changes builds and paints alone
+/// (A507).
 class _ChatView extends HookConsumerWidget {
   const _ChatView({
     super.key,
@@ -371,7 +390,7 @@ class _ChatView extends HookConsumerWidget {
   /// What the chat is known by, as [ChatBody.known].
   final Object? known;
 
-  final Chat chat;
+  final ChatId chat;
   final NewChat? draft;
 
   /// How tall its message box stands, which its team's strip leaves its
@@ -384,17 +403,17 @@ class _ChatView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = this.draft;
-    // Its coordinator and members as they draw, so that a change in the
-    // list that draws none of them, or that tells you saw one, builds
-    // nothing of it (A181).
-    final _Team(:coordinator, :members) = draft == null
-        ? ref.watch(
-            chatsProvider.select(
-              (chats) => _Team.of(chat, chats.value ?? const <Chat>[]),
-            ),
-          )
-        : const _Team(null, []);
-    final strip = ref.watch(openTeamStripProvider) == chat.id;
+    // Whether its team's strip shows in place of its state.
+    final team = useDrawn(
+      ref,
+      teamProvider(chat).select((team) => team?.isNotEmpty),
+    );
+    final strip =
+        draft == null &&
+        ref.watch(openTeamStripProvider.select((open) => open == chat)) &&
+        (team ?? false);
+    final row = useDrawn(ref, drawnOf(chat, (chat) => (inTeam: chat.inTeam)));
+    final inTeam = draft == null && (row?.inTeam ?? false);
     void boxStands(Size size) {
       if (size.height == box.value) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -405,11 +424,17 @@ class _ChatView extends HookConsumerWidget {
     // Its body draws none of its team, and stays as it was built as the
     // team or its strip changes (A181).
     final body = useMemoized(
-      () => ChatBody(
-        known: known,
-        chat: chat,
-        draft: draft,
-        onBoxLaidOut: boxStands,
+      () => OwnLayer(
+        child: OfChat(
+          chat: chat,
+          draft: draft?.chat,
+          builder: (context, chat) => ChatBody(
+            known: known,
+            chat: chat,
+            draft: draft,
+            onBoxLaidOut: boxStands,
+          ),
+        ),
       ),
       [known, chat, draft],
     );
@@ -422,12 +447,9 @@ class _ChatView extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WindowDrag(
-            child: _ChatHead(
-              chat: chat,
-              draft: draft,
-              coordinator: coordinator,
-              members: members,
+          OwnLayer(
+            child: WindowDrag(
+              child: _ChatHead(chat: chat, draft: draft),
             ),
           ),
           Expanded(
@@ -440,8 +462,8 @@ class _ChatView extends HookConsumerWidget {
                   id: _Under.team,
                   child: Fold(
                     slides: true,
-                    child: strip && members.isNotEmpty
-                        ? TeamStrip(coordinator: chat, members: members)
+                    child: strip
+                        ? OwnLayer(child: TeamStrip(coordinator: chat))
                         : null,
                   ),
                 ),
@@ -450,11 +472,7 @@ class _ChatView extends HookConsumerWidget {
                 if (draft == null)
                   LayoutId(
                     id: _Under.state,
-                    child: StateStrip(
-                      chat: chat.id,
-                      team: chat.inTeam,
-                      folded: strip && members.isNotEmpty,
-                    ),
+                    child: StateStrip(chat: chat, team: inTeam, folded: strip),
                   ),
                 LayoutId(id: _Under.body, child: body),
               ],
@@ -465,10 +483,7 @@ class _ChatView extends HookConsumerWidget {
     );
     // A new chat's names no team until its agent starts; its view stays one
     // as it does, so that its composer keeps the keyboard.
-    return MentionsFor(
-      chat: draft == null ? chat.id : draft.started,
-      child: view,
-    );
+    return MentionsFor(chat: draft == null ? chat : draft.started, child: view);
   }
 }
 
@@ -515,37 +530,6 @@ class _UnderHead extends MultiChildLayoutDelegate {
   bool shouldRelayout(_UnderHead oldDelegate) => box != oldDelegate.box;
 }
 
-/// A chat's coordinator and members, as its view draws them: the same while
-/// each draws as it did ([Chat.drawsAs]), whenever you saw it.
-@immutable
-class _Team {
-  const _Team(this.coordinator, this.members);
-
-  /// [chat]'s, among [chats].
-  _Team.of(Chat chat, List<Chat> chats)
-    : coordinator = switch (chat.coordinator) {
-        final id? => chats.where((each) => each.id == id).firstOrNull,
-        null => null,
-      },
-      members = membersOf(chat, chats);
-
-  final Chat? coordinator;
-  final List<Chat> members;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Team &&
-      switch ((coordinator, other.coordinator)) {
-        (null, null) => true,
-        (final one?, final two?) => one.drawsAs(two),
-        _ => false,
-      } &&
-      DrawnChats(members) == DrawnChats(other.members);
-
-  @override
-  int get hashCode => Object.hash(coordinator?.id, DrawnChats(members));
-}
-
 /// A chat's head on the desktop, under the window's drag: its agent's
 /// avatar, its name and project, Pause, its doors, its team's faces and ⋯
 /// on one line; or, where one line would cut its name short of the whole
@@ -560,17 +544,10 @@ class _Team {
 /// layout. A chat
 /// with neither a team nor a door, and a new chat, keep one line.
 class _ChatHead extends ConsumerStatefulWidget {
-  const _ChatHead({
-    required this.chat,
-    required this.draft,
-    required this.coordinator,
-    required this.members,
-  });
+  const _ChatHead({required this.chat, required this.draft});
 
-  final Chat chat;
+  final ChatId chat;
   final NewChat? draft;
-  final Chat? coordinator;
-  final List<Chat> members;
 
   /// How many of a long name's characters one line must show.
   static const _nameRoom = 26;
@@ -607,6 +584,11 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
   /// the first row's room for its name, with Pause and the team's faces
   /// put back onto the line.
   var _room = 0.0;
+
+  /// What it drew of its chat last, and of its team, which it keeps as it
+  /// leaves once its chat is gone.
+  HeadDraws? _head;
+  var _members = ChatIds.none;
 
   /// What its name needs whole, and whether it has the second row's team
   /// or doors.
@@ -648,28 +630,29 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final _ChatHead(:chat, :draft, :coordinator, :members) = widget;
-    final paused = draft == null && !chat.archived;
+    final _ChatHead(:chat, :draft) = widget;
+    final head = draft == null
+        ? _head = ref.watch(headOf(chat)) ?? _head
+        : null;
+    final members = draft == null
+        ? _members = ref.watch(teamProvider(chat)) ?? _members
+        : ChatIds.none;
+    final coordinator = head?.coordinator;
+    final paused = head != null && !head.archived;
     if (!paused) _pause = 0;
     if (members.isEmpty) _team = 0;
-    final doors = [if (draft == null) ...chatDoorsOf(ref, chat.id)];
+    final doors = [if (draft == null) ...chatDoorsOf(ref, chat)];
     _rows = draft == null && (members.isNotEmpty || doors.isNotEmpty);
-    _needs = switch ((draft, coordinator)) {
-      (_?, _) => 0,
-      (null, final coordinator?) => _needsOf(
-        context,
-        teamNameOf(chat, coordinator),
-      ),
-      (null, null) => _needsOf(context, chat.name),
-    };
+    _needs = head == null ? 0 : _needsOf(context, head.name);
 
-    Widget nameOf({required bool over}) => switch ((draft, coordinator)) {
+    Widget nameOf({required bool over}) => switch ((draft, head)) {
       (final draft?, _) => _NewChatHeader(draft: draft),
-      (null, final coordinator?) => _MemberName(
-        name: teamNameOf(chat, coordinator),
-        member: chat,
+      (null, final head?) when head.coordinator != null => _MemberName(
+        name: head.name,
+        project: head.projectId,
       ),
-      (null, null) => _Name(chat: chat, over: over),
+      (null, final head?) => _Name(chat: chat, head: head, over: over),
+      (null, null) => const SizedBox.shrink(),
     };
     final lead = [
       if (coordinator != null) ...[
@@ -679,7 +662,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
           look: ButtonLook.ghost,
           small: true,
           onPressed: () =>
-              ref.read(openChatIdProvider.notifier).open(coordinator.id),
+              ref.read(openChatIdProvider.notifier).open(coordinator.chat),
         ),
         const SizedBox(width: 8),
       ],
@@ -707,15 +690,15 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     final pause = paused
         ? LaidOut(
             onLaidOut: (size) => _pause = size.width,
-            child: PauseButton(chat: chat, coordinator: coordinator, gap: 10),
+            child: PauseButton(chat: chat, gap: 10),
           )
         : null;
     Widget team() => LaidOut(
       onLaidOut: (size) => _team = size.width,
       child: TeamButton(
-        members: members,
+        members: members.ids,
         onTap: () {
-          ref.read(openTeamStripProvider.notifier).toggle(chat.id);
+          ref.read(openTeamStripProvider.notifier).toggle(chat);
           // The team's strip and the chat's state share the place under
           // the header (quiet.md, One under the header at a time).
           ref.read(openStateProvider.notifier).close();
@@ -727,7 +710,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     final menu = [
       if (draft == null) ...[
         const SizedBox(width: 6),
-        ChatMenuButton(chat: chat.id, pauses: false),
+        ChatMenuButton(chat: chat, pauses: false),
       ],
     ];
     final decoration = BoxDecoration(
@@ -1362,9 +1345,10 @@ class _PreviewTag extends StatelessWidget {
 /// under it in the head's two rows ([over]; L188): none for a chat in no
 /// project, which names none (design page 64, pin 6).
 class _Name extends StatelessWidget {
-  const _Name({required this.chat, this.over = false});
+  const _Name({required this.chat, required this.head, this.over = false});
 
-  final Chat chat;
+  final ChatId chat;
+  final HeadDraws head;
   final bool over;
 
   @override
@@ -1374,11 +1358,14 @@ class _Name extends StatelessWidget {
       over: over,
       name: ChatNameWithIssues(
         chat: chat,
+        head: head,
         style: _ChatHead._nameStyle.copyWith(color: palette.ink),
         // Muted until its agent titles it.
         untitled: palette.ink3,
       ),
-      under: chat.inNoProject ? null : ProjectLink(chat: chat),
+      under: head.inNoProject
+          ? null
+          : ProjectLink(project: head.projectId, name: head.project),
     );
   }
 }
@@ -1439,25 +1426,29 @@ class _NameAndUnder extends StatelessWidget {
 /// yet names its folder, which opens nothing. While its project renames,
 /// it names the name it takes, then Renaming… ([ChatProjectName]).
 class ProjectLink extends HookConsumerWidget {
-  const ProjectLink({super.key, required this.chat});
+  const ProjectLink({super.key, required this.project, required this.name});
 
-  final Chat chat;
+  /// Its project once the server placed it in one, and its [name], or its
+  /// folder's before.
+  final ProjectId? project;
+  final String name;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final project = chat.projectId;
+    final project = this.project;
     // While its project renames, the name it takes, then Renaming….
-    Widget name(Color? color) => ChatProjectName(
-      chat: chat,
+    Widget named(Color? color) => ChatProjectName(
+      project: project,
+      name: name,
       style: TextStyle(fontSize: FontSizes.s, color: color),
     );
-    if (project == null) return name(palette.ink3);
+    if (project == null) return named(palette.ink3);
     void open() => ref.read(railProvider.notifier).openProject(project);
     return Semantics(
       link: true,
-      label: chat.project,
+      label: name,
       onTap: open,
       excludeSemantics: true,
       child: MouseRegion(
@@ -1470,7 +1461,7 @@ class ProjectLink extends HookConsumerWidget {
           child: StateFade(
             on: hovered.value,
             builder: (context, t, _) =>
-                name(Color.lerp(palette.ink3, palette.ink, t)),
+                named(Color.lerp(palette.ink3, palette.ink, t)),
           ),
         ),
       ),
@@ -1483,14 +1474,14 @@ class ProjectLink extends HookConsumerWidget {
 /// app's to change, so no field renames it (L232). While its project
 /// renames, Renaming… after it, as after a chat's project.
 class _MemberName extends StatelessWidget {
-  const _MemberName({required this.name, required this.member});
+  const _MemberName({required this.name, required this.project});
 
   final String name;
-  final Chat member;
+  final ProjectId? project;
 
   @override
   Widget build(BuildContext context) => RenamingAfter(
-    chat: member,
+    project: project,
     style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3),
     child: Text(
       name,

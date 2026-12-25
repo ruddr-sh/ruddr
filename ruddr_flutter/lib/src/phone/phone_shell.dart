@@ -13,6 +13,7 @@ import '../model/decision.dart';
 import '../model/pairing.dart';
 import '../shell.dart' show Shell;
 import '../shell/bring_in.dart';
+import '../shell/chat_draws.dart' show OfChat;
 import '../shell/chat_area.dart' show viewRise;
 import '../shell/chat_models.dart';
 import '../shell/decisions_state.dart';
@@ -220,12 +221,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   final _kept = KeptChats();
   final _keptPages = <Object?, PhonePage>{};
 
-  /// Each chat's screen as it was built last, which comes again while its
-  /// chat stands as it did, so that none of it is built anew (A131).
+  /// Each chat's screen as it was built last, which comes again, so that
+  /// none of it is built anew (A131).
   final _screens = <Object?, ChatScreen>{};
 
-  ChatScreen _screenOf(Object? known, Chat chat) => switch (_screens[known]) {
-    final last? when identical(last.chat, chat) && last.draft == null => last,
+  ChatScreen _screenOf(Object? known, ChatId chat) => switch (_screens[known]) {
+    final last? when last.chat == chat && last.draft == null => last,
     _ => _screens[known] = ChatScreen(known: known, chat: chat),
   };
 
@@ -401,7 +402,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     });
     final pairing = ref.watch(pairScreenProvider);
     final draft = ref.watch(newChatProvider);
-    final chat = ref.watch(openChatProvider);
+    // Which chat is open, and whose member it is: its screen reads the rest.
+    final chat = ref.watch(
+      openChatProvider.select(
+        (chat) =>
+            chat == null ? null : (id: chat.id, coordinator: chat.coordinator),
+      ),
+    );
     final keys = ref.watch(chatKeysProvider);
     final screen = ref.watch(openScreenProvider);
     final decision = ref.watch(phoneDecisionProvider);
@@ -499,11 +506,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final open = switch ((draft, chat)) {
       (final draft?, _) => (
         known: draft.key,
-        screen: ChatScreen(known: draft.key, chat: draft.chat, draft: draft),
+        screen: ChatScreen(known: draft.key, chat: draft.chat.id, draft: draft),
       ),
       (null, final chat?) => (
         known: keys[chat.id] ?? chat.id,
-        screen: _screenOf(keys[chat.id] ?? chat.id, chat),
+        screen: _screenOf(keys[chat.id] ?? chat.id, chat.id),
       ),
       (null, null) => null,
     };
@@ -529,24 +536,26 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         decision != null;
     // A member's chat comes over its coordinator's, when the window has it.
     final under = switch ((draft, chat?.coordinator)) {
-      (null, final coordinator?) =>
-        ref
-            .watch(chatsProvider)
-            .value
-            ?.where((each) => each.id == coordinator)
-            .firstOrNull,
+      (null, final coordinator?)
+          when ref.watch(
+            chatsProvider.select(
+              (chats) =>
+                  chats.value?.any((each) => each.id == coordinator) ?? false,
+            ),
+          ) =>
+        coordinator,
       _ => null,
     };
     // The chats shown, by what each is known by, the one on top last.
     final showing = <Object?, ChatId>{
-      if (under != null) keys[under.id] ?? under.id: under.id,
+      keys[under] ?? under: ?under,
       if (open != null && draft == null && chat != null) open.known: chat.id,
     };
     _comeBack(showing);
     final underPage = under == null
         ? null
         : PhonePage(
-            key: _pageKey(keys[under.id] ?? under.id),
+            key: _pageKey(keys[under] ?? under),
             duration: Motion.of(context).long,
             onBack: _closed,
             child: BetweenBars(
@@ -554,14 +563,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
               // much as any chat once Back shows it.
               child: InputWhileShown(
                 shows: (ref) =>
-                    uncovered(ref) &&
-                    chatAreaShows(ref, keys[under.id] ?? under.id),
+                    uncovered(ref) && chatAreaShows(ref, keys[under] ?? under),
                 child: _KeyboardBack(
                   child: ThreadCover(
                     covered: true,
                     child: _visiting(
-                      keys[under.id] ?? under.id,
-                      _screenOf(keys[under.id] ?? under.id, under),
+                      keys[under] ?? under,
+                      _screenOf(keys[under] ?? under, under),
                     ),
                   ),
                 ),
@@ -594,8 +602,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           );
     _keep(
       {
-        if (under != null && underPage != null)
-          keys[under.id] ?? under.id: underPage,
+        if (under != null && underPage != null) keys[under] ?? under: underPage,
         if (open != null && openPage != null && draft == null)
           open.known: openPage,
       },
@@ -721,9 +728,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                                   keys[chat.id] ?? chat.id,
                                   screen: true,
                                 ),
-                            child: EmergencyScreen(
-                              known: keys[chat.id] ?? chat.id,
-                              chat: chat,
+                            child: OfChat(
+                              chat: chat.id,
+                              builder: (context, chat) => EmergencyScreen(
+                                known: keys[chat.id] ?? chat.id,
+                                chat: chat,
+                              ),
                             ),
                           ),
                         ),

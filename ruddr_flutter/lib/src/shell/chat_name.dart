@@ -23,6 +23,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/tip.dart';
 import 'chat_acts.dart' show naming;
+import 'chat_draws.dart' show HeadDraws, HeadIssues;
 import 'chat_menu.dart';
 import 'new_chat.dart';
 import 'warm_chat.dart';
@@ -43,11 +44,17 @@ class ChatName extends ConsumerWidget {
   const ChatName({
     super.key,
     required this.chat,
+    required this.name,
+    required this.titled,
     required this.style,
     this.untitled,
   });
 
-  final Chat chat;
+  final ChatId chat;
+  final String name;
+
+  /// Whether its agent has titled it, or you named it ([Chat.titled]).
+  final bool titled;
 
   /// The name's type, which the field keeps.
   final TextStyle style;
@@ -58,49 +65,36 @@ class ChatName extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final id = chat.id;
+    final id = chat;
     return NameInPlace(
-      name: chat.name,
+      name: name,
       // Nothing for a chat its agent hasn't titled, whose name stands in
       // for one.
-      opening: chat.titled ? chat.name : '',
+      opening: titled ? name : '',
       style: style,
-      shownStyle: !chat.titled ? style.copyWith(color: untitled) : null,
+      shownStyle: !titled ? style.copyWith(color: untitled) : null,
       onKeep: (typed) => ref.read(chatActionsProvider).rename(id, typed),
-      asked: ref.watch(renameAskProvider.select((ask) => ask == chat.id)),
+      asked: ref.watch(renameAskProvider.select((ask) => ask == id)),
       onAskTaken: () => ref.read(renameAskProvider.notifier).taken(id),
     );
   }
 }
 
-/// What a chat's head says of the issues Start gave it after its name
-/// ([Chat.issues]; github.md: "its head names the number"; A400's answer
-/// 4): each by its number, the oldest first, muted; none for none.
-String? chatIssuesLabel(Chat chat) => chat.issues.isEmpty
-    ? null
-    : chat.issues.map((number) => '#$number').join(', ');
-
-/// [chatIssuesLabel] short of room: the oldest of its issues, and how many
-/// more it was given, `#5921 +4`.
-String? _chatIssuesShort(Chat chat) => switch (chat.issues) {
-  [] => null,
-  [final only] => '#$only',
-  [final oldest, ...final more] => '#$oldest +${more.length}',
-};
-
 /// A chat's name in its head, [ChatName], the issues Start gave it after
-/// it, muted ([chatIssuesLabel]). Where the head doesn't hold them all, they
+/// it, muted ([HeadIssues]). Where the head doesn't hold them all, they
 /// give way before the name does, to the oldest and how many more, which
 /// screen readers hear whole still; then the name is cut short.
 class ChatNameWithIssues extends StatelessWidget {
   const ChatNameWithIssues({
     super.key,
     required this.chat,
+    required this.head,
     required this.style,
     this.untitled,
   });
 
-  final Chat chat;
+  final ChatId chat;
+  final HeadDraws head;
   final TextStyle style;
   final Color? untitled;
 
@@ -109,10 +103,16 @@ class ChatNameWithIssues extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = ChatName(chat: chat, style: style, untitled: untitled);
-    final all = chatIssuesLabel(chat);
-    final short = _chatIssuesShort(chat);
-    if (all == null || short == null) return name;
+    final name = ChatName(
+      chat: chat,
+      name: head.name,
+      titled: head.titled,
+      style: style,
+      untitled: untitled,
+    );
+    final given = head.issues;
+    if (given == null) return name;
+    final (:all, :short) = given;
     final muted = style.copyWith(
       fontWeight: FontWeight.w400,
       color: Palette.of(context).ink3,

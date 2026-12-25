@@ -8,6 +8,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
+import 'leaving.dart';
 import 'out_of_sight.dart';
 import 'selection_lines.dart';
 
@@ -316,11 +317,14 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
               alignment: alignment,
               child: Padding(
                 padding: EdgeInsets.only(top: widget.gap),
-                child: _held(
-                  item,
-                  selecting
-                      ? SelectionLines(row: true, child: item.child)
-                      : item.child,
+                child: Leaving(
+                  leaves: item.leaving,
+                  child: _held(
+                    item,
+                    selecting
+                        ? SelectionLines(row: true, child: item.child)
+                        : item.child,
+                  ),
                 ),
               ),
             ),

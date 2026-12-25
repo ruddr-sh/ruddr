@@ -1007,10 +1007,9 @@ class _WarmPlace extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chat = ref.watch(
+    final listed = ref.watch(
       chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == warm.chat).firstOrNull,
+        (chats) => chats.value?.any((each) => each.id == warm.chat) ?? false,
       ),
     );
     final known = ref.watch(
@@ -1036,7 +1035,7 @@ class _WarmPlace extends HookConsumerWidget {
     final wholeWidth = useValueNotifier(0.0);
     final dockedWidth = useValueNotifier(0.0);
     final overhang = useValueNotifier(0.0);
-    if (chat == null) return const SizedBox.shrink();
+    if (!listed) return const SizedBox.shrink();
     final shown = this.shown ?? kAlwaysCompleteAnimation;
     final docked = panel != null && !panel.expanded;
     // How far its panel has come in: all the way while yours has one, which
@@ -1046,7 +1045,7 @@ class _WarmPlace extends HookConsumerWidget {
         : yours
         ? kAlwaysCompleteAnimation
         : shown;
-    Widget view = warmChatView(warm, chat, known: known);
+    Widget view = warmChatView(warm, known: known);
     if (frame case final frame?) {
       view = WindowCorner(
         drawn: frame.lights == null,
