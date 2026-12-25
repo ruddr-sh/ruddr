@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-42
+<!-- at 4ca2b791 -->
+
+- fix: The phone's screens hold when your phone's text is larger. <!-- on phone --> <!-- 20261224161811-A496.md -->
+- feat: A decision's thread looks like every other: your words plain, what they're on and when over them. <!-- 20261224192448-A516.md -->
+- fix: A note on a file's last lines opens whole in sight. <!-- 20261224231134-L617.md -->
+- fix: New project takes the folder you typed, and its field takes your keys as it opens. <!-- 20261224232327-L615.md -->
+- fix: An agent that gets its chat back is told which of its own commands ended as it left. <!-- 20261224233742-S717.md -->
+
 ## 1.1.0-41
 <!-- at fed110c2 -->
 
