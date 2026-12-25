@@ -280,10 +280,18 @@ class AgentsEndpoint extends Endpoint {
 
   /// What Pause all's sheet reads beside the chats' rows (S699), now, then
   /// at each change: by when the last agent stops, while it pauses, whether
-  /// it compacts large contexts first, and the chats brought back, until all
-  /// are.
+  /// it compacts large contexts first, the chats brought back, until all
+  /// are, by a restart of the machine too, and whether one brings them back
+  /// (S700).
   Stream<PauseAllTold> watchPauseAll(Session session) =>
       RuddrServices.pauses.watchAll();
+
+  /// Whether the agents a Pause all holds resume by themselves once the
+  /// machine has restarted (S700; shell.md, A handbrake, not a button): the
+  /// sheet's switch, [on] until you turn it off, before the pull or while it
+  /// stands, and kept for the next. Every app is told ([watchPauseAll]).
+  Future<void> setResumesAfterRestart(Session session, bool on) =>
+      RuddrServices.pauses.setResumesAfterRestart(on);
 
   /// Resume all, and Pause all's Cancel (§21): ends the Pause all, calling
   /// off each pause short of its mark, and resumes every agent it stopped,

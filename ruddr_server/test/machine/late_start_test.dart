@@ -15,7 +15,9 @@ import '../support/sessions.dart';
 /// installed server outside WSL reaches for hc, its core, then the
 /// gateway's connection to it, and all that follows, on its first start
 /// since a boot only once the machine has been up 3 minutes, or once an
-/// app connects; a later start in that boot never waits.
+/// app connects; a later start in that boot never waits. Its record tells
+/// the machine's restart from the server's own too, in WSL as elsewhere,
+/// until what goes by it is done (S700).
 void main() {
   late Directory folder;
   late FakeClock clock;
@@ -269,6 +271,108 @@ void main() {
 
         expect(reached, ['core', 'gateway']);
       });
+    },
+  );
+
+  test(
+    'Given an installed server in WSL that keeps no boot yet, '
+    'when it starts, '
+    'then it tells of no restart, as an install\'s own start is none.',
+    () async {
+      final start = LateStart.of(
+        installed: true,
+        onWsl: true,
+        dataFolder: folder.path,
+        boot: () async => (id: 'boot-a', uptime: const Duration(minutes: 1)),
+      );
+      await start.begin();
+
+      expect(start.restartedAt, isNull);
+    },
+  );
+
+  group(
+    'Given an installed server in WSL whose last start was in boot-a, and WSL up since 08:59 in boot-b,',
+    () {
+      /// The server's start at 09:00 and after, by the clock.
+      LateStart startNow() => LateStart(
+        waits: false,
+        boot: () async => (
+          id: 'boot-b',
+          uptime: clock.now().difference(DateTime.utc(2026, 12, 2, 8, 59)),
+        ),
+        record: '${folder.path}/boot',
+        now: clock.now,
+        timer: clock.timer,
+      );
+
+      setUp(() async {
+        await File('${folder.path}/boot').writeAsString('boot-a\n');
+      });
+
+      test(
+        'when it starts at 09:00, '
+        'then it tells that the machine restarted at 08:59.',
+        () async {
+          final start = startNow();
+          await start.begin();
+
+          expect(start.restartedAt, DateTime.utc(2026, 12, 2, 8, 59));
+        },
+      );
+
+      test(
+        'when it starts at 09:00 and again at 09:05, what goes by the restart not done, '
+        'then the second tells of 08:59\'s restart still.',
+        () async {
+          await startNow().begin();
+          clock.moveTo(DateTime.utc(2026, 12, 2, 9, 5));
+          final again = startNow();
+          await again.begin();
+
+          expect(again.restartedAt, DateTime.utc(2026, 12, 2, 8, 59));
+        },
+      );
+
+      test(
+        'when it starts, what goes by the restart is done, and it starts again, '
+        'then the second tells of no restart.',
+        () async {
+          final first = startNow();
+          await first.begin();
+          await first.restartOver();
+          final again = startNow();
+          await again.begin();
+
+          expect(again.restartedAt, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a development run whose last start was in another boot,',
+    () {
+      setUp(() async {
+        await File('${folder.path}/boot').writeAsString('boot-a\n');
+      });
+
+      test(
+        'when it starts, '
+        'then it tells of no restart.',
+        () async {
+          final start = LateStart.of(
+            installed: false,
+            onWsl: true,
+            dataFolder: folder.path,
+            boot: () async =>
+                (id: 'boot-b', uptime: const Duration(minutes: 1)),
+          );
+          await start.begin();
+
+          expect(start.restartedAt, isNull);
+        },
+      );
     },
   );
 

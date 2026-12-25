@@ -14316,13 +14316,19 @@ final class AgentService {
           }
         }
         // Each record squares with what hc runs now (S168): an end while
-        // the server was away first, then the snapshot.
+        // the server was away first, then the snapshot. One let go of, still
+        // joining as hc lost it while no server ran, is told it by its
+        // restart, which launches it again (S700).
         _reportEach(start: !_recoveredOnce, {
           for (final MapEntry(key: chatId, value: record)
               in _moves.records.entries)
             if (record.liveTerminal case final live?)
               if (terminals[live.address] case final terminal?
-                  when !terminal.live)
+                  when !terminal.live &&
+                      !(terminal.lost &&
+                          !_recoveredOnce &&
+                          _restored.contains(chatId) &&
+                          record.joinsLetGo))
                 chatId: terminal.lost
                     ? m.TerminalLost(live.address)
                     : m.ProcessEnded(

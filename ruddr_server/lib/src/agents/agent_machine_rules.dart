@@ -373,7 +373,9 @@ abstract final class _Rules {
             // Gone before its first report, its process's end or hc's loss
             // of it alike: its move failed, as before (S168, the
             // coordinator's ruling: a terminal gone before its first
-            // report ends, today's behaviour over the model's replay).
+            // report ends, today's behaviour over the model's replay). One
+            // let go of, which went with hc while no server ran, launched
+            // again before this ([_Recovery._lost]; S700).
             s.launch(launch.copyWith(phase: LaunchPhase.ended, deadline: null));
             if (move != null && move.step == MoveStep.joining) {
               moveFailed(s, move, refused: false);

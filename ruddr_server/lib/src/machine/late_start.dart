@@ -26,6 +26,14 @@ typedef Boot = ({String id, Duration uptime});
 /// never waits, nor a server in WSL, where Windows' sign-in start waited
 /// already ([waits]), nor one whose boot it can't read.
 ///
+/// That one record tells the machine's restart from the server's own too
+/// (S700; startup.md, The agents after a restart), in WSL as elsewhere,
+/// where the boot is WSL's: [restartedAt] is when the machine restarted,
+/// from the server's first start since until what goes by it is done
+/// ([restartOver]), however often the server starts meanwhile, as after a
+/// crash. The first start that keeps a boot tells of no restart, nor does a
+/// development run's, which reads none.
+///
 /// The wait is the machine's time up as the server starts, then its time
 /// awake: a machine that sleeps in its first minutes waits the rest once it
 /// wakes, or until an app connects.
@@ -35,14 +43,17 @@ final class LateStart {
     required this.boot,
     required this.record,
     this.wait = defaultWait,
+    DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
     void Function(String message)? log,
-  }) : _timer = timer ?? Timer.new,
+  }) : _now = now ?? serverNow,
+       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 
   /// The late start of a server [installed] or not, in WSL or not, which
   /// keeps its boots in [dataFolder]: this machine's [boot], read as its OS
-  /// gives it unless another is given ([bootOf]).
+  /// gives it unless another is given ([bootOf]), and none for a
+  /// development run.
   factory LateStart.of({
     required bool installed,
     required bool onWsl,
@@ -52,7 +63,7 @@ final class LateStart {
     void Function(String message)? log,
   }) => LateStart(
     waits: installed && !onWsl,
-    boot: boot,
+    boot: installed ? boot : () async => null,
     record: '$dataFolder/boot',
     timer: timer,
     log: log,
@@ -69,13 +80,22 @@ final class LateStart {
   /// The machine's boot, as it's read at the server's start.
   final Future<Boot?> Function() boot;
 
-  /// The file that keeps the boot of the server's last start.
+  /// The file that keeps the boot of the server's last start, and, on a
+  /// line of its own until it's over, when the machine restarted into it
+  /// ([restartedAt]).
   final String record;
   final Duration wait;
+  final DateTime Function() _now;
   final Timer Function(Duration after, void Function() then) _timer;
   final void Function(String message) _log;
   final _ready = Completer<void>();
   Timer? _waiting;
+  Boot? _boot;
+  DateTime? _restartedAt;
+
+  /// When the machine restarted, in UTC, until what goes by it is done
+  /// ([restartOver]; S700): null before [begin], and with no restart since.
+  DateTime? get restartedAt => _restartedAt;
 
   /// Whether the server may reach for hc.
   bool get isReady => _ready.isCompleted;
@@ -84,9 +104,9 @@ final class LateStart {
   Future<void> get ready => _ready.future;
 
   /// Decides, at the server's start, whether its work waits, and for how
-  /// long: the rest of [wait] on its first start since a boot.
+  /// long: the rest of [wait] on its first start since a boot. Reads
+  /// whether the machine restarted since its last start ([restartedAt]).
   Future<void> begin() async {
-    if (!waits) return _go(null);
     final Boot? now;
     try {
       now = await boot();
@@ -95,10 +115,17 @@ final class LateStart {
       return _go(null);
     }
     if (now == null) return _go(null);
-    final last = await _lastBoot();
+    _boot = now;
+    final last = await _lastStart();
+    final again = last?.boot == now.id;
+    _restartedAt = switch (last) {
+      null => null,
+      _ when again => last.restartedAt,
+      _ => _now().subtract(now.uptime).toUtc(),
+    };
     // Kept whatever comes, so that a crash's start in this boot never waits.
     await _keep(now.id);
-    if (isReady || last == now.id) return _go(null);
+    if (!waits || isReady || again) return _go(null);
     final left = wait - now.uptime;
     if (left <= Duration.zero) return _go(null);
     _log(
@@ -156,19 +183,41 @@ final class LateStart {
     _ready.complete();
   }
 
-  Future<String?> _lastBoot() async {
+  /// What goes by the machine's restart is done: no later start in this
+  /// boot tells of it ([restartedAt]). Done once that's kept.
+  Future<void> restartOver() async {
+    final boot = _boot;
+    if (boot == null || _restartedAt == null) return;
+    _restartedAt = null;
+    await _keep(boot.id);
+  }
+
+  /// The boot the server last started in, and when the machine restarted
+  /// into it, while that isn't over; null for none kept.
+  Future<({String boot, DateTime? restartedAt})?> _lastStart() async {
     try {
-      return (await File(record).readAsString()).trim();
+      final [boot, ...rest] = (await File(
+        record,
+      ).readAsString()).trim().split('\n');
+      if (boot.isEmpty) return null;
+      return (
+        boot: boot.trim(),
+        restartedAt: DateTime.tryParse(rest.firstOrNull?.trim() ?? ''),
+      );
     } on FileSystemException {
       return null;
     }
   }
 
-  /// Keeps [boot] as the boot of this start, whole or not at all.
+  /// Keeps [boot] as the boot of this start, with [restartedAt], whole or
+  /// not at all.
   Future<void> _keep(String boot) async {
     final part = File('$record.part');
     try {
-      await part.writeAsString('$boot\n', flush: true);
+      await part.writeAsString(
+        [boot, ?_restartedAt?.toIso8601String(), ''].join('\n'),
+        flush: true,
+      );
       await part.rename(record);
     } on FileSystemException catch (error) {
       _log("this start's boot couldn't be kept: ${error.message}");

@@ -128,7 +128,8 @@ final class PauseWorld {
   /// before it opens, when given (S301; ChatList.tailPace). With
   /// [lateStart], the reach for hc waits for it, as `run`'s does after a
   /// boot (S278): the gateway's connection, and all that follows hc's first
-  /// snapshot; without, it reaches at once. An agent that reads its rules
+  /// snapshot; and its pauses read the machine's restart from it (S700).
+  /// Without, it reaches at once. An agent that reads its rules
   /// in a folder of its chat's own (S337) has it in [rulesFolders], else in
   /// a scratch folder of the world's. [home] is the server's home, where a
   /// chat in no project has its folder (S353), the user's unless given.
@@ -334,6 +335,7 @@ final class PauseWorld {
       list: list,
       compactor: compactor,
       team: team,
+      restart: lateStart,
       sessionWithin: sessionWithin,
       autoAfter: autoAfter,
       autoEvery: autoEvery,

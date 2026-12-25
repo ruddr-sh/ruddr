@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/picks.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/late_start.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
     show LoginStatus;
 import 'package:ruddr_server/src/machine/subscription_room.dart';
@@ -48,6 +49,7 @@ final class ResumeWorld {
     this.picks,
     this.threads,
     this._compactor,
+    this._restart,
   );
 
   /// Starts the services, on a new fake core, or on [core] and its
@@ -82,7 +84,8 @@ final class ResumeWorld {
   /// under its login file or its token (S371). With [picksWithin], your
   /// picks go into its agents as the server types them (Picks), each
   /// taken within it (S506). With [threads], its chats' threads run as
-  /// `run` wires them (S94), their lines in its chats' pages.
+  /// `run` wires them (S94), their lines in its chats' pages. Its pauses
+  /// read the machine's restart from [restart] when given (S700).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -120,6 +123,7 @@ final class ResumeWorld {
     OutsideSessions? outside,
     Duration runTimeout = const Duration(seconds: 60),
     Duration attentionAfter = const Duration(seconds: 20),
+    LateStart? restart,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -331,10 +335,12 @@ final class ResumeWorld {
       picks,
       threading,
       compactor,
+      restart,
     );
   }
 
   final Compactor _compactor;
+  final LateStart? _restart;
 
   /// Starts its idle rule, and its rows saying since when each compacts, as
   /// `run` does, until it's stopped.
@@ -351,6 +357,7 @@ final class ResumeWorld {
     list: chats.list,
     compactor: _compactor,
     team: chats.team,
+    restart: _restart,
     now: clock.now,
     timer: clock.timer,
     logLine: logLines.add,

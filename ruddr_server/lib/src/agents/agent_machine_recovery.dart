@@ -302,9 +302,16 @@ abstract final class _Recovery {
   /// as hc's report says. One a move was joining on went before its first
   /// report, which ends the move, nothing launched again, at a restart too
   /// (S168, today's behaviour: the coordinator's ruling, a terminal gone
-  /// before its first report is Ended).
+  /// before its first report is Ended). But one that Resume all, or the
+  /// machine's restart, let go of, whose terminal went with hc while no
+  /// server ran, launches again, as one whose launch hc hadn't answered
+  /// does: this machine restarted before it was back (S700, the
+  /// coordinator's ruling). One whose session a process holds still isn't
+  /// run twice.
   static void _lost(_Step s, TerminalRec live, Recovered move) {
+    final again = move.restart && !move.sessionHeld && s.record.joinsLetGo;
     _Reports.report(s, TerminalLost(live.address));
+    if (again) _Commands.launch(s);
   }
 
   /// No terminal: a launch still waiting for hc's answer finds its

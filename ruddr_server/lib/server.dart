@@ -1451,6 +1451,8 @@ Future<Serverpod> run(
     list: chatList,
     compactor: compactor,
     team: team,
+    // The machine's restart lifts a Pause all that stands (S700).
+    restart: lateStart,
     logLine: (message) => stderr.writeln('pause: $message'),
   );
   // Pause all stops every language server, and none starts until its hold

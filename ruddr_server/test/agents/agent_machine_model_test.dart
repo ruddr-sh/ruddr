@@ -712,7 +712,8 @@ void main() {
 
     // Today's behaviour (S168, the blanket rule; detach_test): a terminal
     // gone before its first report is Ended, at a restart too, nothing
-    // launched again.
+    // launched again. Your resume of it alone is; one Resume all let go of
+    // launches again (S700; machine_restart_lift_test).
     test(
       'when its new terminal "t2" comes, and the server starts again with hc running nothing of it before "t2" reports, '
       'then nothing launches again, and it is Ended.',

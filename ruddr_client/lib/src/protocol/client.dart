@@ -735,8 +735,9 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// What Pause all's sheet reads beside the chats' rows (S699), now, then
   /// at each change: by when the last agent stops, while it pauses, whether
-  /// it compacts large contexts first, and the chats brought back, until all
-  /// are.
+  /// it compacts large contexts first, the chats brought back, until all
+  /// are, by a restart of the machine too, and whether one brings them back
+  /// (S700).
   _ida.Stream<_i83wyyvn.PauseAllTold> watchPauseAll() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_i83wyyvn.PauseAllTold>,
@@ -746,6 +747,17 @@ class EndpointAgents extends _isc.EndpointRef {
         'watchPauseAll',
         {},
         {},
+      );
+
+  /// Whether the agents a Pause all holds resume by themselves once the
+  /// machine has restarted (S700; shell.md, A handbrake, not a button): the
+  /// sheet's switch, [on] until you turn it off, before the pull or while it
+  /// stands, and kept for the next. Every app is told ([watchPauseAll]).
+  _ida.Future<void> setResumesAfterRestart(bool on) =>
+      caller.callServerEndpoint<void>(
+        'agents',
+        'setResumesAfterRestart',
+        {'on': on},
       );
 
   /// Resume all, and Pause all's Cancel (§21): ends the Pause all, calling

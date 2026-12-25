@@ -1511,4 +1511,62 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given an agent Pause all held on "t1", which Resume all let go of, its new terminal "t2" up and silent yet,',
+    () {
+      late AgentRun run;
+      late int mark;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)
+          ..ask(const LetGo())
+          ..ask(const Resume(why: ResumeCause.all));
+        run.ask(Launched(run.attempt, 't2'));
+        mark = run.effects.length;
+      });
+
+      test(
+        'when the server starts again with hc running nothing of it, '
+        'then it launches again, once, on its way still (S700).',
+        () {
+          run.restart(const []);
+
+          expect(
+            [
+              run.effects.sublist(mark).whereType<Launch>().length,
+              run.record.stand,
+            ],
+            [1, isA<Moving>()],
+          );
+        },
+      );
+
+      test(
+        'when the server starts again with hc running nothing of it, and a process holds its session, '
+        'then nothing launches, and it is Ended (S168).',
+        () {
+          run.restart(const [], sessionHeld: true);
+
+          expect(
+            [run.effects.sublist(mark).whereType<Launch>(), run.phase],
+            [isEmpty, AgentPhase.ended],
+          );
+        },
+      );
+
+      test(
+        'when hc loses "t2" while the server runs, '
+        'then nothing launches, and it is Ended (S168).',
+        () {
+          run.ask(const TerminalLost('t2'));
+
+          expect(
+            [run.effects.sublist(mark).whereType<Launch>(), run.phase],
+            [isEmpty, AgentPhase.ended],
+          );
+        },
+      );
+    },
+  );
 }

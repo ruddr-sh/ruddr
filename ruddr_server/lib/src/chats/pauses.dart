@@ -4,6 +4,9 @@ import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../kept_then_told.dart';
+import '../machine/late_start.dart';
+import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import 'chat_list.dart';
@@ -48,13 +51,17 @@ import 'pause_steps.dart';
 ///
 /// Pause all (S95; shell.md, A handbrake, not a button) pauses every
 /// running agent so, all at once, and Resume all, or its Cancel, brings
-/// back what it holds.
+/// back what it holds. So does the machine's restart (S700; startup.md, The
+/// agents after a restart), told by its boot and never by the server's own
+/// start ([LateStart.restartedAt]), unless you turned that off
+/// ([setResumesAfterRestart]).
 final class Pauses {
   Pauses({
     required this.agents,
     required this.list,
     required this.compactor,
     required this.team,
+    this.restart,
     this.sessionWithin = const Duration(minutes: 1),
     this.stopWithin = const Duration(minutes: 1),
     this.autoAfter = const Duration(days: 7),
@@ -79,6 +86,10 @@ final class Pauses {
   final ChatList list;
   final Compactor compactor;
   final TeamService team;
+
+  /// The server's record of the machine's boots, which tells its restart
+  /// (S700); with none, no restart lifts a Pause all.
+  final LateStart? restart;
 
   /// How long after its terminal started an agent may report its session.
   final Duration sessionWithin;
@@ -112,6 +123,17 @@ final class Pauses {
   /// Those of [_returning] that came back.
   final _cameBack = <int>{};
 
+  /// When the machine restarted, which [watchAll] tells while [_returning]
+  /// holds what that brought back (S700); null once you pulled Pause all
+  /// since ([_restartOver]).
+  DateTime? _restartedAt;
+
+  /// Your switch, whether a restart of the machine lifts a Pause all (S700),
+  /// read once ([_choiceRead]), and its writes, one after another.
+  var _resumesAfterRestart = true;
+  late final Future<void> _choiceRead = _readChoice();
+  final _choices = Serial('pause choice');
+
   /// What [watchAll] told last, and each change of it.
   var _told = PauseAllTold(returning: const [], compactFirst: false);
   final _tells = StreamController<PauseAllTold>.broadcast(sync: true);
@@ -132,11 +154,13 @@ final class Pauses {
   /// records squared with hc's first snapshot, and the choices a resume
   /// runs on kept. Each pause a restart cut short goes on as its record
   /// stood (S156, After a restart), and one Pause all holds stays paused,
-  /// whatever waits for it (S696).
+  /// whatever waits for it (S696), but for the machine's restart, which
+  /// lifts it ([_liftForRestart]).
   Future<void> start() async {
     if (_closed) return;
     _moved = agents.followWhole(agents.moved, _onMoved);
     try {
+      await _choiceRead;
       await agents.ready;
     } on AgentException catch (error) {
       _logLine('could not look at the paused chats: ${error.message}');
@@ -145,18 +169,29 @@ final class Pauses {
     if (_closed) return;
     _auto = Timer.periodic(autoEvery, (_) => _autoPause());
     // The minute of each pull under way ends as it was to, and what Resume
-    // all let go of still comes back (S699).
+    // all let go of still comes back (S699), one whose launch the server's
+    // stop, or the machine's, cut short among it (S700).
     _armCut();
     _tell();
     final letGo = [
       for (final chat in agents.chats.values)
-        if (agents.recordOf(chat.id!)?.comingBack ?? false) chat.id!,
+        if (agents.recordOf(chat.id!) case final record?
+            when record.comingBack || _launchesAgain(record))
+          chat.id!,
     ];
-    if (letGo.isNotEmpty) _bringBack(letGo);
+    if (restart?.restartedAt case final restartedAt?) {
+      await _liftForRestart(restartedAt, letGo: letGo);
+      if (_closed) return;
+    } else if (letGo.isNotEmpty) {
+      _bringBack(letGo);
+    }
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
+      // One on its way back waits for its turn there, a member for its
+      // coordinator, whatever message waits for it.
       if (agents.recordOf(chatId)?.stand is m.Paused &&
           !agents.heldByAll(chatId) &&
+          !_returning.contains(chatId) &&
           agents.wakingHeld(chatId)) {
         unawaited(
           _logged(chatId, agents.resume(chatId, why: m.ResumeCause.restart)),
@@ -174,26 +209,97 @@ final class Pauses {
     await _tells.close();
   }
 
+  /// Lifts a Pause all that stands once the machine has restarted, at
+  /// [restartedAt] (S700; handbrake/p3 A), as Resume all lifts it: one the
+  /// restart cut while it still paused is held by now too. Those of [letGo],
+  /// on their way back as it restarted, come back with them. With your
+  /// switch off, what it holds waits for Resume all. A server that stops
+  /// before each is back finds the restart again as it starts.
+  Future<void> _liftForRestart(
+    DateTime restartedAt, {
+    required List<int> letGo,
+  }) async {
+    final lifts = _resumesAfterRestart && agents.pauseAllStands;
+    if (!lifts && letGo.isEmpty) return _restartOver();
+    _restartedAt = restartedAt;
+    if (!lifts) return _bringBack(letGo, afterStart: true);
+    _logLine('this machine restarted at $restartedAt: Pause all is lifted');
+    await _lift(letGo: letGo, afterStart: true);
+  }
+
+  /// Whether [record]'s launch, of one Resume all let go of, was under way as
+  /// the server stopped (S700): it runs again by itself, no terminal of it
+  /// in yet.
+  static bool _launchesAgain(m.AgentRecord record) =>
+      record.stand is m.Moving &&
+      record.liveTerminal == null &&
+      !record.archived &&
+      (record.donePause?.letGo ?? false);
+
+  /// The machine's restart brings nobody back, or you pulled Pause all since
+  /// (S700): no later start goes by it.
+  Future<void> _restartOver() async {
+    _restartedAt = null;
+    await restart?.restartOver();
+  }
+
   /// What Pause all's sheet reads beside the chats' rows (S699; §21), now,
-  /// then at each change: by when its last agent stops, while it pauses, and
-  /// the chats Resume all brings back, until all are.
-  Stream<PauseAllTold> watchAll() => Stream.multi((listener) {
-    listener.add(_told);
-    final changes = _tells.stream.listen(
-      listener.addSync,
-      onDone: listener.closeSync,
+  /// then at each change: by when its last agent stops, while it pauses, the
+  /// chats brought back, until all are, with when the machine restarted
+  /// where that brought them, and your switch (S700).
+  Stream<PauseAllTold> watchAll() => keptThenTold(
+    before: () => _choiceRead,
+    snapshot: () => _told,
+    told: [_tells.stream],
+  );
+
+  /// Your switch (S700; shell.md, A handbrake, not a button): whether a
+  /// Pause all that stands is lifted once the machine has restarted. It
+  /// holds for the one that stands and for each after it, and [watchAll]
+  /// tells it.
+  Future<void> setResumesAfterRestart(bool on) async {
+    await _choiceRead;
+    await _choices.run(() async {
+      await agents.withSession((session) async {
+        final kept = await PauseAllChoice.db.findFirstRow(session);
+        if (kept == null) {
+          await PauseAllChoice.db.insertRow(
+            session,
+            PauseAllChoice(resumesAfterRestart: on),
+          );
+        } else {
+          await PauseAllChoice.db.updateRow(
+            session,
+            kept.copyWith(resumesAfterRestart: on),
+          );
+        }
+      });
+      _resumesAfterRestart = on;
+      _tell();
+    });
+  }
+
+  /// Reads your switch as it's kept: on while you haven't turned it.
+  Future<void> _readChoice() async {
+    final kept = await agents.withSession(
+      (session) => PauseAllChoice.db.findFirstRow(session),
     );
-    listener.onCancel = changes.cancel;
-  });
+    _resumesAfterRestart = kept?.resumesAfterRestart ?? true;
+    _tell();
+  }
 
   void _tell() {
     final now = PauseAllTold(
       stopsBy: _stopsBy(),
       returning: _returning,
       compactFirst: _compactsFirst(),
+      restartedAt: _returning.isEmpty ? null : _restartedAt,
+      resumesAfterRestart: _resumesAfterRestart,
     );
     if (now.stopsBy == _told.stopsBy &&
         now.compactFirst == _told.compactFirst &&
+        now.restartedAt == _told.restartedAt &&
+        now.resumesAfterRestart == _told.resumesAfterRestart &&
         now.returning.length == _told.returning.length &&
         now.returning.every(_told.returning.contains)) {
       return;
@@ -263,14 +369,20 @@ final class Pauses {
 
   /// Brings back [chatIds], which Resume all let go of, a coordinator before
   /// its members (S161), and tells [watchAll] of them until each is back or
-  /// can't be (S699). [also] come back with them, untold.
-  void _bringBack(List<int> chatIds, {List<int> also = const []}) {
+  /// can't be (S699). [also] come back with them, untold. [afterStart] is
+  /// [_resumeInOrder]'s.
+  void _bringBack(
+    List<int> chatIds, {
+    List<int> also = const [],
+    bool afterStart = false,
+  }) {
     _returning = List.unmodifiable({..._returning, ...chatIds});
     _readReturning();
     unawaited(
       _resumeInOrder(
         [...chatIds, ...also],
         m.ResumeCause.all,
+        afterStart: afterStart,
         // The pauses it let go of: a newer Pause all's it never takes.
         takes: (record) => switch (record.stand) {
           m.Paused(cause: m.PauseCause.pauseAll) =>
@@ -328,6 +440,8 @@ final class Pauses {
   /// or resume yourself waits meanwhile.
   Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     await agents.untilRead();
+    // Yours now, which no restart from before it lifts (S700).
+    await _restartOver();
     final by = _now().add(stopWithin);
     await agents.pullingAll(
       holds: true,
@@ -471,21 +585,33 @@ final class Pauses {
 
   /// Resumes each of [chatIds] for [why], once its pause has ended, a
   /// coordinator before its members, as [resumeEach] does, and those of a
-  /// team yet to start one after the other.
+  /// team yet to start one after the other. [afterStart], as the server
+  /// starts, each waits for what its last terminal ended to be read, which
+  /// it's told as it's back (S683): the reads begin as this does, and end
+  /// within their own bound (AutoResume.lossReadWithin).
   Future<Map<int, String>> _resumeInOrder(
     List<int> chatIds,
     m.ResumeCause why, {
     bool Function(m.AgentRecord record) takes = _isPaused,
+    bool afterStart = false,
   }) async {
     final failed = <int, String>{};
     Future<void> back(int chatId) async {
       final record = await agents.until(
         chatId,
-        (record) => record.stand is! m.Pausing,
+        (record) =>
+            record.stand is! m.Pausing &&
+            !(afterStart && (record.latestTerminal?.lossUnread ?? false)),
       );
-      if (record == null || !takes(record)) return;
+      if (record == null) return;
+      final again = _launchesAgain(record);
+      if (!again && !takes(record)) return;
       try {
-        await agents.resume(chatId, why: why);
+        if (again) {
+          await agents.untilBack(chatId);
+        } else {
+          await agents.resume(chatId, why: why);
+        }
       } on Object catch (error) {
         // Ruddr's own resume, as a rename's: it waits for Resume all.
         if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
@@ -560,13 +686,26 @@ final class Pauses {
   /// reopen their panels; the resumes go on, each failure logged.
   Future<List<int>> resumeAll() async {
     await agents.untilRead();
+    return _lift(
+      also: [
+        for (final chat in agents.chats.values)
+          if (agents.recordOf(chat.id!)?.stand is m.Interrupted) chat.id!,
+      ],
+    );
+  }
+
+  /// Resume all's lift, and a restart's (S700): each chat Pause all holds is
+  /// let go of at once, then comes back in its order, with those of [letGo]
+  /// already and [also], as [_bringBack] has them. Returns the chats it
+  /// held, paused or past their marks, as they stood.
+  Future<List<int>> _lift({
+    List<int> letGo = const [],
+    List<int> also = const [],
+    bool afterStart = false,
+  }) async {
     final held = [
       for (final chat in agents.chats.values)
         if (agents.rowOf(chat.id!)?.inPauseAll ?? false) chat.id!,
-    ];
-    final interrupted = [
-      for (final chat in agents.chats.values)
-        if (agents.recordOf(chat.id!)?.stand is m.Interrupted) chat.id!,
     ];
     // It answers the paused ones, past their marks too: one pausing short
     // of its mark is called off.
@@ -589,7 +728,7 @@ final class Pauses {
             _ask(chatId, const m.LetGo()),
       ]),
     );
-    _bringBack(held, also: interrupted);
+    _bringBack([...letGo, ...held], also: also, afterStart: afterStart);
     return shown;
   }
 
