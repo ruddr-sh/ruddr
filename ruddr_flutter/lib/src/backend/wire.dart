@@ -2353,6 +2353,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   wslHolds: machine.wslHolds,
   diskTotal: machine.diskTotal,
   diskFree: machine.diskFree,
+  diskName: machine.diskName,
   wslDiskHolds: machine.wslDiskHolds,
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])

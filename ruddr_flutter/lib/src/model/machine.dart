@@ -16,6 +16,7 @@ class Machine {
     this.wslHolds,
     this.diskTotal,
     this.diskFree,
+    this.diskName,
     this.wslDiskHolds,
     this.remaining = const [],
     this.providers = const [],
@@ -37,11 +38,11 @@ class Machine {
     this.signInWays = const [],
   });
 
-  /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
-  /// it.
+  /// Its CPU in use, in percent, Windows' where WSL runs inside it: busy
+  /// time, as Process Explorer shows it.
   final double? cpu;
 
-  /// Windows' RAM, in bytes.
+  /// Its RAM, in bytes, Windows' where WSL runs inside it.
   final int? ramTotal;
 
   /// RAM really used: Windows' figure less the cache WSL's VM holds and
@@ -51,11 +52,18 @@ class Machine {
   /// What WSL's VM holds of Windows' RAM, in bytes.
   final int? wslHolds;
 
-  /// C:'s size, in bytes.
+  /// The main disk's size, in bytes: C:'s where WSL runs inside Windows,
+  /// else the machine's own.
   final int? diskTotal;
 
-  /// C:'s free space, in bytes.
+  /// The main disk's free space, in bytes.
   final int? diskFree;
+
+  /// The main disk's name, as its system names it (S271; platform.md,
+  /// *macOS*): "C:" where WSL runs inside Windows, the Mac's volume, such
+  /// as "Macintosh HD", or "/" on Linux; null while its figures aren't
+  /// read.
+  final String? diskName;
 
   /// What WSL's disk image holds of C:, the file's size, in bytes (S65).
   /// Freeing space inside never shrinks it; only compacting it from Windows
@@ -202,6 +210,7 @@ class Machine {
       wslHolds: kept(wslHolds, last.wslHolds, windowsOwn: true),
       diskTotal: kept(diskTotal, last.diskTotal, windowsOwn: true),
       diskFree: kept(diskFree, last.diskFree, windowsOwn: true),
+      diskName: kept(diskName, last.diskName, windowsOwn: true),
       wslDiskHolds: kept(wslDiskHolds, last.wslDiskHolds, windowsOwn: true),
       // An agent's windows not read now stand as last read while they're
       // of the subscription its new chats start on now: one new chats
@@ -299,6 +308,7 @@ class Machine {
     wslHolds: wslHolds,
     diskTotal: diskTotal,
     diskFree: diskFree,
+    diskName: diskName,
     wslDiskHolds: wslDiskHolds,
     remaining: remaining ?? this.remaining,
     providers: providers ?? this.providers,

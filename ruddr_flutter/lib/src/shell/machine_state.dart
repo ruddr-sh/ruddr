@@ -1126,9 +1126,13 @@ bool nothingUsed(Machine machine, AgentKind vendor) {
       windows.every((window) => leftOf(window).shown == 100);
 }
 
-/// What the status bar's CPU says of itself, as its tip.
+/// What the status bar's CPU says of itself, as its tip: "CPU: 6% in use",
+/// and whose it is only where a VM runs inside the machine, as "CPU:
+/// Windows, 6% in use" with WSL (L628).
 String cpuTip(Machine machine) => switch (cpuOf(machine).shown) {
-  final shown? => 'CPU: Windows, $shown% in use',
+  final shown? when machine.vm != null =>
+    'CPU: ${sideOf(machine, inVm: false)}, $shown% in use',
+  final shown? => 'CPU: $shown% in use',
   null => _unread('CPU', machine),
 };
 
@@ -1140,12 +1144,15 @@ String ramTip(Machine machine) =>
       _ => _unread('RAM', machine),
     };
 
-/// What the status bar's Disk says of itself, as its tip.
+/// What the status bar's Disk says of itself, as its tip, by the disk's own
+/// name ([mainDiskOf]) once it's known, as "Disk: Macintosh HD, 57% in
+/// use, 430 GB free of 1000 GB".
 String diskTip(Machine machine) =>
     switch ((machine.diskFree, machine.diskTotal, diskOf(machine).shown)) {
-      (final free?, final total?, final shown?) =>
-        'Disk: C:, $shown% in use, ${gigabytes(free)} GB free of '
-            '${gigabytes(total)} GB',
+      (final free?, final total?, final shown?) => [
+        'Disk: ${[?mainDiskOf(machine), '$shown% in use'].join(', ')}',
+        '${gigabytes(free)} GB free of ${gigabytes(total)} GB',
+      ].join(', '),
       _ => _unread('Disk', machine),
     };
 
@@ -1485,11 +1492,24 @@ String? machineSystem(Machine machine) =>
     };
 
 /// Where something runs, as a row's fact says it: in the VM, by its name,
-/// or on the machine itself, by its system's name, as Windows or macOS.
+/// or on the machine itself, by its system's own name without its version,
+/// as Windows, macOS, Ubuntu or Linux Mint; before it's read, Windows
+/// around a VM, as only WSL's is one, and none on a machine of its own.
 String sideOf(Machine machine, {required bool inVm}) => switch (inVm) {
   true => machine.vm ?? '',
-  false => machine.os?.split(' ').first ?? '',
+  false =>
+    machine.os?.replaceFirst(_version, '') ??
+        (machine.vm == null ? '' : 'Windows'),
 };
+
+/// The version a system's name ends in, as "Ubuntu 24.04"'s.
+final _version = RegExp(r' \d\S*$');
+
+/// The machine's main disk, by its own name ([Machine.diskName]): C:
+/// around a VM before it's read, as only WSL's is one; null where it isn't
+/// known.
+String? mainDiskOf(Machine machine) =>
+    machine.diskName ?? (machine.vm == null ? null : 'C:');
 
 /// [bytes] as the Machine panel's lists write a size: MB under a GB, GB
 /// with a tenth under 100, whole GB from there, as Windows counts them

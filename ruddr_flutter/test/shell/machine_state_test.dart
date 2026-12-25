@@ -265,22 +265,9 @@ void main() {
   group("Given the page's machine,", () {
     final now = MachinePage.readAt;
 
-    test("when CPU's tip is read, "
-        'then it reads CPU: Windows, 48% in use.', () {
-      expect(cpuTip(MachinePage.drawn), 'CPU: Windows, 48% in use');
-    });
-
     test("when RAM's tip is read, "
         'then it reads RAM: 44 of 80 GB really in use.', () {
       expect(ramTip(MachinePage.drawn), 'RAM: 44 of 80 GB really in use');
-    });
-
-    test("when Disk's tip is read, "
-        'then it reads Disk: C:, 87% in use, 124 GB free of 930 GB.', () {
-      expect(
-        diskTip(MachinePage.drawn),
-        'Disk: C:, 87% in use, 124 GB free of 930 GB',
-      );
     });
 
     test(
@@ -304,6 +291,99 @@ void main() {
         );
       },
     );
+  });
+
+  group('Given this PC, Windows 11 with WSL in it, its disk C:,', () {
+    test("when CPU's tip is read, "
+        'then it reads CPU: Windows, 23% in use.', () {
+      expect(cpuTip(MachineDrawn.pc), 'CPU: Windows, 23% in use');
+    });
+
+    test("when Disk's tip is read, "
+        'then it reads Disk: C:, 89% in use, 106 GB free of 1000 GB.', () {
+      expect(
+        diskTip(MachineDrawn.pc),
+        'Disk: C:, 89% in use, 106 GB free of 1000 GB',
+      );
+    });
+  });
+
+  group('Given This Mac, macOS 27, its disk Macintosh HD,', () {
+    test("when CPU's tip is read, "
+        'then it reads CPU: 12% in use.', () {
+      expect(cpuTip(MachineDrawn.mac), 'CPU: 12% in use');
+    });
+
+    test(
+      "when Disk's tip is read, "
+      'then it reads Disk: Macintosh HD, 57% in use, 430 GB free of 1000 GB.',
+      () {
+        expect(
+          diskTip(MachineDrawn.mac),
+          'Disk: Macintosh HD, 57% in use, 430 GB free of 1000 GB',
+        );
+      },
+    );
+  });
+
+  group('Given a Linux machine, Ubuntu 24.04, its disk /,', () {
+    test("when CPU's tip is read, "
+        'then it reads CPU: 12% in use.', () {
+      expect(cpuTip(MachineDrawn.linux), 'CPU: 12% in use');
+    });
+
+    test("when Disk's tip is read, "
+        'then it reads Disk: /, 57% in use, 430 GB free of 1000 GB.', () {
+      expect(
+        diskTip(MachineDrawn.linux),
+        'Disk: /, 57% in use, 430 GB free of 1000 GB',
+      );
+    });
+  });
+
+  test(
+    'Given a machine of its own whose disk has no name read, '
+    "when Disk's tip is read, "
+    'then it reads its figures alone, Disk: 57% in use, 430 GB free of 1000 GB.',
+    () {
+      const machine = Machine(
+        diskTotal: 1000 * gb,
+        diskFree: 430 * gb,
+        os: 'macOS 27',
+      );
+
+      expect(diskTip(machine), 'Disk: 57% in use, 430 GB free of 1000 GB');
+    },
+  );
+
+  test(
+    "Given This Mac, its disk Macintosh HD, and a reading after it with none of its disk's figures, "
+    "when Disk's tip is read, "
+    'then it still names Macintosh HD.',
+    () {
+      final machine = const Machine(os: 'macOS 27').over(MachineDrawn.mac);
+
+      expect(
+        diskTip(machine),
+        'Disk: Macintosh HD, 57% in use, 430 GB free of 1000 GB',
+      );
+    },
+  );
+
+  test('Given a machine on Linux Mint 22.1, '
+      "when a row says its server's side, "
+      'then it reads Linux Mint, whole and without its version.', () {
+    const machine = Machine(os: 'Linux Mint 22.1');
+
+    expect(sideOf(machine, inVm: false), 'Linux Mint');
+  });
+
+  test('Given a machine on Arch Linux, whose system has no version, '
+      "when a row says its server's side, "
+      'then it reads Arch Linux.', () {
+    const machine = Machine(os: 'Arch Linux');
+
+    expect(sideOf(machine, inVm: false), 'Arch Linux');
   });
 
   group(

@@ -912,7 +912,7 @@ class _Detail extends HookConsumerWidget {
           disk.hostOther,
           mark: const _Dot(MachineGroup.other),
           name: sideOf(machine, inVm: false),
-          fact: 'C:',
+          fact: mainDiskOf(machine) ?? '',
           group: MachineGroup.other,
         ),
         line(
