@@ -972,6 +972,23 @@ void main() {
       expect(inIssue(find.text('It happens once in ten.')), findsOneWidget);
     });
 
+    testWidgets('when its row is clicked, PR #5602 closing it, '
+        'then its head says Closed by #5602 (A473).', (tester) async {
+      backend.tellPullRequests(
+        MadeUp.harbor.id,
+        HarborIssues.pullsClosing(HarborIssues.testBerths),
+      );
+      await show(tester);
+
+      await tester.tap(unpostedRow(5921));
+      await settle(tester);
+
+      expect(
+        inIssue(find.text('Closed by #5602', findRichText: true)),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('when its row is clicked, then ‹, '
         'then Unposted shows again as you left it.', (tester) async {
       await show(tester);

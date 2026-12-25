@@ -75,7 +75,7 @@ void main() {
     setUp(() => backend = HarborPulls.backend(HarborPulls.all));
 
     testWidgets("when harbor's views show in Projects on the phone, "
-        'then PRs stands between Notes and Code.', (tester) async {
+        'then PRs stands between Issues and Code (A473).', (tester) async {
       await startOnHarborPhone(tester, backend, page: null);
 
       expect(viewsRead(tester), [
@@ -83,6 +83,7 @@ void main() {
         'Decisions',
         'Pages',
         'Notes',
+        'Issues',
         'PRs',
         'Code',
         'Terminals',
@@ -378,16 +379,6 @@ void main() {
         expect(left, greaterThan(0));
       },
     );
-
-    testWidgets("when you tap the badge of #4007 on #5602's row, "
-        "then #5602's review opens, as from its row.", (tester) async {
-      await startOnHarborPhone(tester, backend);
-
-      await tester.tap(issueBadge(4007));
-      await waitOutMotion(tester);
-
-      expect(phoneStack(tester).last, 'ReviewScreen');
-    });
 
     testWidgets(
       "when you press #5602's row long, "

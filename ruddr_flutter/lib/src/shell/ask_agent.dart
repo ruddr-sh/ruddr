@@ -22,6 +22,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
+import 'chat_avatar.dart' show ChatAvatar;
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart' show draftSyncProvider, newSendId;
@@ -856,7 +857,9 @@ class AskAgentButton extends ConsumerWidget {
 /// [openOn] changes, [title] over what stands [under] it: what the desktop's
 /// row shows on a hover, Ask an agent, then its own [items], then GitHub's
 /// door (github.md, *Pull requests on the phone*; design page 116), on a PR's
-/// row in its lane and on a check's in its review. Ask an agent opens its own
+/// row in its lane and on a check's in its review; and on an issue's
+/// (*Issues on the phone*; design page 120), whose [asks] is Start, or, once
+/// a chat [works] on it, that one in its place. What it asks opens its own
 /// sheet as this one goes.
 class AskRowMenu extends HookWidget {
   const AskRowMenu({
@@ -867,7 +870,9 @@ class AskRowMenu extends HookWidget {
     this.onOpen,
     this.items = const [],
     this.onGitHub,
+    this.asks = (glyph: Glyphs.agent, label: AskAgentSheet.title),
     this.ask,
+    this.works,
   });
 
   final String title;
@@ -877,8 +882,14 @@ class AskRowMenu extends HookWidget {
   final List<({GlyphData glyph, String label, VoidCallback onTap})> items;
   final VoidCallback? onGitHub;
 
-  /// Ask an agent's sheet, given what it opens on.
+  /// What gives the row to an agent, and its sheet, given what it opens on;
+  /// none for null.
+  final ({GlyphData glyph, String label}) asks;
   final Widget Function(Object openOn)? ask;
+
+  /// The chat that works on what the row says, by its face and name, and
+  /// what opens it.
+  final ({Chat chat, VoidCallback onOpen})? works;
 
   @override
   Widget build(BuildContext context) {
@@ -899,10 +910,17 @@ class AskRowMenu extends HookWidget {
             return MenuPanel(
               sheetTitle: SheetTitle(title: Text(title), under: under),
               children: [
+                if (works case (:final chat, :final onOpen))
+                  MenuItem(
+                    lead: (size) =>
+                        ChatAvatar(chat: chat, size: size, dot: false),
+                    label: chat.name,
+                    onTap: then(onOpen),
+                  ),
                 if (ask != null)
                   MenuItem(
-                    glyph: Glyphs.agent,
-                    label: AskAgentSheet.title,
+                    glyph: asks.glyph,
+                    label: asks.label,
                     onTap: then(() => asked.value++),
                   ),
                 for (final (:glyph, :label, :onTap) in items)
@@ -1306,7 +1324,13 @@ class StartIssueButton extends StatelessWidget {
     this.openOn,
     this.first,
     this.onGone,
+    this.button,
   });
+
+  /// What opens its sheet, given what toggles it: a ghost [Button] unless
+  /// given, as the phone's issue's foot gives its own, and its row's menu
+  /// none (A473).
+  final Widget Function(VoidCallback toggle)? button;
 
   final ProjectId project;
   final int number;
@@ -1332,13 +1356,15 @@ class StartIssueButton extends StatelessWidget {
     onOpen: onOpen,
     onGone: onGone,
     openOn: openOn,
-    anchor: (context, toggle) => Button(
-      label: StartIssueSheet.head,
-      glyph: Glyphs.start,
-      small: true,
-      look: ButtonLook.edged,
-      onPressed: toggle,
-    ),
+    anchor: (context, toggle) =>
+        button?.call(toggle) ??
+        Button(
+          label: StartIssueSheet.head,
+          glyph: Glyphs.start,
+          small: true,
+          look: ButtonLook.edged,
+          onPressed: toggle,
+        ),
     panel: (context, close) => StartIssueSheet(
       project: project,
       number: number,

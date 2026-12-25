@@ -114,6 +114,7 @@ class ListScreen extends StatelessWidget {
     required this.detail,
     this.leading,
     this.find,
+    this.findAsGlass = false,
     this.actions = const [],
     this.named,
     this.detailed,
@@ -140,6 +141,11 @@ class ListScreen extends StatelessWidget {
   /// and all of it while it holds words or has the keyboard, the title going
   /// as it widens and coming back as it narrows (L155).
   final Widget? find;
+
+  /// Whether its [find] stands as its glass beside its title until a tap
+  /// opens it, as Issues', whose detail names a repository (design page
+  /// 120; [FindBesideTitle.keepsWidth]).
+  final bool findAsGlass;
 
   final List<Widget> actions;
   final Widget child;
@@ -172,7 +178,11 @@ class ListScreen extends StatelessWidget {
             onBack: () => Navigator.of(context).maybePop(),
             title: switch (find) {
               null => title,
-              final find => FindBesideTitle(title: title, find: find),
+              final find => FindBesideTitle(
+                title: title,
+                find: find,
+                keepsWidth: findAsGlass,
+              ),
             },
             actions: actions,
           ),

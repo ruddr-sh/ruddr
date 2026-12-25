@@ -13,8 +13,10 @@ import '../model/issues.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/unposted.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
@@ -23,13 +25,14 @@ import '../widgets/buttons.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
 import '../widgets/shown_fade.dart';
 import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/width_builder.dart';
-import 'ask_agent.dart' show StartIssueButton;
+import 'ask_agent.dart' show AskRowMenu, StartIssueButton, StartIssueSheet;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'issue_glance.dart';
 import 'issue_view.dart' show issueOpenedProvider;
@@ -39,11 +42,12 @@ import 'github_row.dart';
 import 'issues_state.dart';
 import 'list_spots.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
 import 'project_decisions.dart' show NoneFound;
-import 'project_prs.dart' show ColumnName, projectPullRequestsProvider;
+import 'project_prs.dart'
+    show ColumnName, PullRequestTile, projectPullRequestsProvider;
 import 'chat_area.dart' show viewRise;
 import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
@@ -115,18 +119,25 @@ abstract final class IssueColumns {
 /// Project [project]'s Issues view's tabs, beside its heading (design page
 /// 106's `.tabs.prt`): Yours, Collaborators and Community, each with how
 /// many it holds, the rail's tabs (look.md, *Tabs*); then Unposted, with how
-/// many wait there, while something does ([unposted]; page 122; A398).
+/// many wait there, while something does ([unposted]; page 122; A398). On
+/// the phone they take the whole width ([fill]), each as wide as its words
+/// need (design page 120).
 class IssueTabSwitch extends ConsumerWidget {
   const IssueTabSwitch({
     super.key,
     required this.project,
     this.unposted = UnpostedTab.none,
+    this.fill = false,
   });
 
   final ProjectId project;
 
   /// Unposted after its tabs ([useUnpostedTab]).
   final UnpostedTab unposted;
+
+  /// Whether its tabs take the whole width they're given
+  /// ([Tabs.fillsByWords]).
+  final bool fill;
 
   /// How wide project [project]'s switch stands in [context]'s type, as a
   /// head lays out what stands beside it ([PullRequestLaneSwitch.widthsIn]).
@@ -179,7 +190,9 @@ class IssueTabSwitch extends ConsumerWidget {
     UnpostedTab unposted,
     IssueTab? chosen, {
     required ValueChanged<IssueTab?> onChosen,
+    bool fill = false,
   }) => Tabs<IssueTab?>(
+    fillsByWords: fill,
     values: [...IssueTab.values, if (unposted.stands) null],
     chosen: chosen,
     labelOf: (tab) => tab?.label ?? UnpostedTab.label,
@@ -210,6 +223,7 @@ class IssueTabSwitch extends ConsumerWidget {
       chosen.leave();
       ref.read(issueTabProvider(project).notifier).show(tab);
     },
+    fill: fill,
   );
 }
 
@@ -232,14 +246,14 @@ class IssuesFinding extends Notifier<String> {
 }
 
 /// Find, in a project's Issues view's head (github.md, *Find narrows the
-/// tab as you type*): it narrows the tab shown, with no count of what it
-/// found, which a [FindField] this narrow doesn't draw; Escape or × clears
-/// it. Where the head can't hold it at its width, as beside a review that
-/// takes the window, and while Unposted, a fourth tab, takes its room
-/// ([asGlass]; design page 122; A398), it rests as its glass. A click on
-/// that opens the field in its place, with the keys in it, as Ctrl+F does,
-/// the rest of the head giving way, and it folds back once the keys leave
-/// it empty.
+/// tab as you type*): it narrows the tab shown; Escape or × clears it. A
+/// [FindField] this narrow draws no count of what it found. Where the head
+/// can't hold it at its width, as beside a review that takes the window, and
+/// while Unposted, a fourth tab, takes its room ([asGlass]; design page 122;
+/// A398), it rests as its glass. A click on that opens the field in its
+/// place, with the keys in it, as Ctrl+F does, the rest of the head giving
+/// way, and it folds back once the keys leave it empty. The phone's app bar
+/// has its own ([IssuesBarFind]).
 class IssuesFind extends HookConsumerWidget {
   const IssuesFind({super.key, required this.project, this.asGlass = false});
 
@@ -307,6 +321,44 @@ class IssuesFind extends HookConsumerWidget {
   }
 }
 
+/// [IssuesFind] in the phone's app bar, as wide as the bar gives it, which
+/// stands it as its glass until a tap opens it, with how many it found in
+/// the tab on show, Unposted too (design pages 120 and 122).
+class IssuesBarFind extends ConsumerWidget {
+  const IssuesBarFind({super.key, required this.project});
+
+  final ProjectId project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(issuesFindProvider(project));
+    final asked = find.trim();
+    final unposted = (project, UnpostedKind.reply);
+    final found = asked.isEmpty
+        ? null
+        : ref.watch(unpostedShownProvider(unposted))
+        ? ref
+              .watch(unpostedProvider(unposted))
+              ?.where((row) => unpostedHolds(row, asked))
+              .length
+        : ref.watch(
+            issuesFoundProvider((
+              project: project,
+              repository: ref.watch(projectGitHubProvider(project)),
+              tab: ref.watch(issueTabProvider(project)),
+              words: asked,
+            )).select((found) => found.value?.length),
+          );
+    return FindField(
+      hint: IssuesFind.hint,
+      text: find,
+      onChanged: ref.read(issuesFindProvider(project).notifier).look,
+      found: found,
+      maxWidth: double.infinity,
+    );
+  }
+}
+
 /// What Find found in a project's tab, by the project, the repository it
 /// reads, the tab and the words, as the server's copy of that repository
 /// answers it (S579): one's answer never narrows another's rows (A493).
@@ -352,11 +404,20 @@ class ProjectIssuesList extends HookConsumerWidget {
 
   /// Whether its tabs stand over it, in a band of their own
   /// ([SwitchBand]), where its view's head can't hold them beside its
-  /// heading, as the PRs' lanes' switch does.
+  /// heading, as the PRs' lanes' switch does, and on the phone, whose app
+  /// bar holds none (A473).
   final bool switchOver;
 
   /// The room at the list's sides.
   static const sides = 12.0;
+
+  /// The room at the list's sides in [context], which on the phone stands
+  /// its rows' faces where every list there stands its own, as the PRs'
+  /// lanes do (design page 120).
+  static double sidesOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone
+      ? Sizes.phone.rowPadding.left - IssueColumns.side
+      : sides;
 
   /// Its line for [count] issues that came in since the tab opened.
   static String cameInLabel(int count) => '$count new since you opened it';
@@ -409,7 +470,7 @@ class ProjectIssuesList extends HookConsumerWidget {
                       key: const ValueKey(#unposted),
                       project: project,
                       kind: UnpostedKind.reply,
-                      sides: sides,
+                      sides: sidesOf(context),
                       find: ref.watch(issuesFindProvider(id)),
                       onPost: post,
                     )
@@ -435,8 +496,12 @@ class ProjectIssuesList extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchBand(
-          side: sides + IssueColumns.side,
-          child: IssueTabSwitch(project: id, unposted: unpostedTab),
+          side: sidesOf(context) + IssueColumns.side,
+          child: IssueTabSwitch(
+            project: id,
+            unposted: unpostedTab,
+            fill: FormFactor.of(context) == FormFactor.phone,
+          ),
         ),
         Expanded(child: list),
       ],
@@ -573,9 +638,9 @@ class IssuesTabList extends HookConsumerWidget {
     final wait = empty.value && finding == null
         ? ViewNone(ProjectIssuesList.noneLabel, where: project.gitHub)
         : reading;
-    final pulls =
-        ref.watch(projectPullRequestsProvider(id)).value?.rows ??
-        const <PullRequest>[];
+    // The PRs' list, read with the issues, so that one opened from its row
+    // says which closes it from its first frame ([pullClosingProvider]).
+    ref.listen(projectPullRequestsProvider(id), (_, _) {});
     Widget tile(ProjectIssue row) => IssueTile(
       key: ValueKey(('issue', row.number)),
       project: project,
@@ -586,29 +651,19 @@ class IssuesTabList extends HookConsumerWidget {
         null => null,
       },
       // In the list's place, which ‹ brings back as it was (A432), or at
-      // a glance over the list with Shift, the PR that closes it under its
-      // head where the PRs' list holds it (github.md, *An issue, opened*).
+      // a glance over the list with Shift.
       onOpen: (at, {required atGlance}) => atGlance
           ? ref
                 .read(issueGlanceProvider(id).notifier)
-                .open(
-                  row.number,
-                  pulls
-                      .where((pull) => row.pulls.contains(pull.number))
-                      .firstOrNull,
-                  at: at,
-                  fromIssues: true,
-                )
+                .open(row.number, null, at: at, fromIssues: true)
           : ref
                 .read(issueOpenedProvider(id).notifier)
                 .open(row.number, from: ProjectPage.issues),
     );
-    const padding = EdgeInsets.fromLTRB(
-      ProjectIssuesList.sides,
-      6,
-      ProjectIssuesList.sides,
-      24,
-    );
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final sides = ProjectIssuesList.sidesOf(context);
+    // Under the phone's tabs, which keep their own room.
+    final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
     return WaitsFor(
       wait: wait,
       frame: (face) => UnderGitHubReach(
@@ -630,7 +685,8 @@ class IssuesTabList extends HookConsumerWidget {
                 )),
           padding: padding,
           slivers: [
-            const SliverToBoxAdapter(child: IssueColumnsHead()),
+            // No column is named on the phone, whose rows stand in lines.
+            if (!phone) const SliverToBoxAdapter(child: IssueColumnsHead()),
             GlideList(
               children: [
                 if (issues?.outOfReachSince case final since?)
@@ -739,6 +795,12 @@ class _CameIn extends StatelessWidget {
 /// hover holds Start where its work will stand, none with a chat on it,
 /// and GitHub's door over its time. A click elsewhere on it is [onOpen],
 /// from where it was clicked, at a glance when Shift is held.
+///
+/// On the phone it says the same in lines (design page 120; github.md,
+/// *Issues on the phone*): its title and its time; its number and its
+/// author, and its Last word; and its Work on a line of its own, only where
+/// there is any. A long press opens what its hover holds, in a sheet
+/// ([AskRowMenu]).
 class IssueTile extends HookConsumerWidget {
   const IssueTile({
     super.key,
@@ -759,6 +821,14 @@ class IssueTile extends HookConsumerWidget {
   static String labelOf(ProjectIssue row) =>
       'Issue #${row.number}, ${titleWordsOf(row.title)}';
 
+  /// GitHub's door's words.
+  static const gitHubLabel = 'Open on GitHub';
+
+  /// The room above and under its lines on the phone (page 120's
+  /// `.ppr.is`), and between them.
+  static const _phoneRoom = 9.0;
+  static const _linesGap = 5.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -773,7 +843,145 @@ class IssueTile extends HookConsumerWidget {
       ),
       null => null,
     };
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final repository = project.gitHub;
+    final onGitHub = repository == null
+        ? null
+        : () => unawaited(
+            ref.read(launchLinkProvider)(
+              issueOnGitHub(repository, row.number),
+              mode: LaunchMode.externalApplication,
+            ),
+          );
+    final bylineSize = GitHubRowByline.sizeOn(context);
+    final title = GitHubRowTitle(row.title);
+    final byline = GitHubRowByline(
+      number: row.number,
+      by: row.byYou ? 'you' : row.author,
+      found: found,
+    );
+    final time = GitHubRowTime(spanLabel(now.difference(row.at)));
+    final lastWord = switch (row.lastWord) {
+      final word? => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 7,
+        children: [
+          GitHubFace(login: word.login, url: word.avatarUrl, size: 16),
+          Flexible(
+            child: Text(
+              word.byYou ? 'you' : word.login,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: bylineSize, color: palette.ink2),
+            ),
+          ),
+        ],
+      ),
+      null => Text(
+        'No reply yet',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: bylineSize, color: palette.ink4),
+      ),
+    };
+    void opened() => onOpen(
+      tapped.value,
+      atGlance: !phone && HardwareKeyboard.instance.isShiftPressed,
+    );
+    if (phone) {
+      return Semantics(
+        label: labelOf(row),
+        child: RightClickMenu(
+          // What the desktop's row shows on a hover, Start, or the chat that
+          // works on it in its place, then GitHub's door (github.md, *Issues
+          // on the phone*; design page 120).
+          menu: (context, asked) => AskRowMenu(
+            openOn: asked,
+            title: '#${row.number} · ${row.byYou ? 'you' : row.author}',
+            under: TextSpan(
+              children: gitHubTitleSpans(
+                row.title,
+                palette: palette,
+                fontSize: SheetTitle.underSize,
+              ),
+            ),
+            works: switch (chat) {
+              final chat? => (
+                chat: chat,
+                onOpen: () =>
+                    ref.read(openChatIdProvider.notifier).open(chat.id),
+              ),
+              null => null,
+            },
+            asks: (glyph: Glyphs.start, label: StartIssueSheet.head),
+            ask: row.chat != null
+                ? null
+                : (asked) => StartIssueButton(
+                    project: project.id,
+                    number: row.number,
+                    title: row.title,
+                    openOn: asked,
+                    button: (_) => const SizedBox.shrink(),
+                  ),
+            onGitHub: onGitHub,
+          ),
+          child: ListRowGround(
+            padding: const EdgeInsets.symmetric(
+              horizontal: IssueColumns.side,
+              vertical: _phoneRoom,
+            ),
+            onTap: opened,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: IssueColumns.gap,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: GitHubFace(
+                    login: row.author,
+                    url: row.avatarUrl,
+                    size: PullRequestTile.phoneFace,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: _linesGap,
+                    children: [
+                      Row(
+                        spacing: 10,
+                        children: [
+                          Expanded(child: title),
+                          time,
+                        ],
+                      ),
+                      // Short of room, who spoke last gives way at half the
+                      // line, its number and its author taking the rest.
+                      WidthBuilder(
+                        builder: (context, width) => Row(
+                          spacing: 10,
+                          children: [
+                            Expanded(child: byline),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: width / 2),
+                              child: lastWord,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (chat != null || row.pulls.isNotEmpty)
+                        _Work(project: project, row: row, chat: chat),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final showsHover = hovered.value || starting.value;
     return Semantics(
       label: labelOf(row),
@@ -783,10 +991,7 @@ class IssueTile extends HookConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: IssueColumns.side),
           minHeight: IssueColumns.height,
           onHover: (over) => hovered.value = over,
-          onTap: () => onOpen(
-            tapped.value,
-            atGlance: HardwareKeyboard.instance.isShiftPressed,
-          ),
+          onTap: opened,
           child: IssueColumns.row(
             face: Center(
               child: GitHubFace(
@@ -799,52 +1004,30 @@ class IssueTile extends HookConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 3.5,
-              children: [
-                GitHubRowTitle(row.title),
-                GitHubRowByline(
-                  number: row.number,
-                  by: row.byYou ? 'you' : row.author,
-                  found: found,
-                ),
-              ],
+              children: [title, byline],
             ),
             work: _Work(
               project: project,
               row: row,
               chat: chat,
-              hovered: showsHover,
-              onStarting: (open) => starting.value = open,
+              start: ShownFade(
+                shown: showsHover,
+                rest: const SizedBox.shrink(),
+                child: StartIssueButton(
+                  project: project.id,
+                  number: row.number,
+                  title: row.title,
+                  onOpen: (open) => starting.value = open,
+                ),
+              ),
             ),
-            lastWord: switch (row.lastWord) {
-              final word? => Row(
-                spacing: 7,
-                children: [
-                  GitHubFace(login: word.login, url: word.avatarUrl, size: 16),
-                  Flexible(
-                    child: Text(
-                      word.byYou ? 'you' : word.login,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.7, color: palette.ink2),
-                    ),
-                  ),
-                ],
-              ),
-              null => Text(
-                'No reply yet',
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.7, color: palette.ink4),
-              ),
-            },
+            lastWord: lastWord,
             // GitHub's door over the time, on its hover.
             time: Stack(
               alignment: Alignment.centerRight,
               children: [
-                GitHubRowTime(spanLabel(now.difference(row.at))),
-                if (repository != null)
+                time,
+                if (onGitHub != null)
                   ShownFade(
                     shown: showsHover,
                     rest: const SizedBox.shrink(),
@@ -852,13 +1035,8 @@ class IssueTile extends HookConsumerWidget {
                       color: Color.alphaBlend(palette.hover, palette.page),
                       child: IconButtonGhost(
                         glyph: Glyphs.external,
-                        label: 'Open on GitHub',
-                        onPressed: () => unawaited(
-                          ref.read(launchLinkProvider)(
-                            issueOnGitHub(repository, row.number),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                        ),
+                        label: gitHubLabel,
+                        onPressed: onGitHub,
                       ),
                     ),
                   ),
@@ -873,22 +1051,20 @@ class IssueTile extends HookConsumerWidget {
 
 /// An issue row's Work (page 106's `.wk`): the chat it was started in, by
 /// its face and name, a click opening it; then a badge for each PR that
-/// closes it, a click opening its review here; on its hover with no chat,
-/// Start, where the work will stand.
+/// closes it, a click opening its review here; with no chat, [start], where
+/// the work will stand, as the desktop's row has it on its hover.
 class _Work extends ConsumerWidget {
   const _Work({
     required this.project,
     required this.row,
     required this.chat,
-    required this.hovered,
-    required this.onStarting,
+    this.start,
   });
 
   final Project project;
   final ProjectIssue row;
   final Chat? chat;
-  final bool hovered;
-  final ValueChanged<bool> onStarting;
+  final Widget? start;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -952,17 +1128,7 @@ class _Work extends ConsumerWidget {
               ),
             ),
           ),
-        if (chat == null && row.chat == null)
-          ShownFade(
-            shown: hovered,
-            rest: const SizedBox.shrink(),
-            child: StartIssueButton(
-              project: project.id,
-              number: row.number,
-              title: row.title,
-              onOpen: onStarting,
-            ),
-          ),
+        if (chat == null && row.chat == null) ?start,
       ],
     );
   }

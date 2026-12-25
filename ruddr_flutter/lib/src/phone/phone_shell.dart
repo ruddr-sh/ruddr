@@ -21,6 +21,8 @@ import '../shell/files_state.dart';
 import '../shell/first_minutes.dart'
     show FirstMinutesView, firstMinutesProvider;
 import '../shell/input_while_shown.dart';
+import '../shell/issue_linked.dart' show issueLinkedProvider;
+import '../shell/issue_view.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
 import '../shell/new_chat.dart';
@@ -53,6 +55,7 @@ import 'file_screen.dart';
 import 'home.dart';
 import '../shell/web_page_pane.dart' show NewPageAsked, liveNewPageProvider;
 import 'decision_history_screen.dart';
+import 'issue_screen.dart';
 import 'live_page_screen.dart';
 import 'code_screen.dart';
 import 'page_screen.dart';
@@ -203,6 +206,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// A file of its Code's Files, over the tree it was picked from (A118).
   static const _file = ValueKey(FilesFileScreen);
+
+  /// An issue, over its project's view, or over the chat whose agent linked
+  /// it, its threads too (A473).
+  static const _issue = ValueKey(IssueScreen);
 
   /// A decision's history over it, from History in its ⋮, and a version
   /// over that, from Show (A114).
@@ -439,11 +446,18 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final panel = ref.watch(sidePanelProvider);
     final page = panel.pageShown;
     final web = panel.webShown;
+    // An issue, over its project's view, or, where its agent linked it, over
+    // its chat: what opens over that one goes back to it alone (A473).
+    final issue = ref.watch(phoneIssueProvider);
+    final linked = issue?.linked ?? false;
     // A review, or one the server is opening, where it will stand (A132),
-    // over its chat's code, as Code holds them (A156).
+    // over its chat's code, as Code holds them (A156), or over the issue its
+    // agent linked.
     final review = panel.reviewPageShown;
     final reviewing = panel.reviewAsked;
-    final coded = panel.shows == PanelKind.code ? panel.code.of : null;
+    final coded = panel.shows == PanelKind.code && !linked
+        ? panel.code.of
+        : null;
     // The chat's own Files, whose file stands over its Code door's tree as
     // the project's stands over Code's (A156).
     final codeFiles = coded == null
@@ -466,12 +480,15 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // A page, or a live page, stands over its chat's pages, which Back goes
     // up to however it opened (navigation.md, *‹ goes up one level*; A79):
     // the list it was picked from, or else the chat's ([pagesBackOf]); over
-    // a project's Pages, picked from them, over those alone.
+    // a project's Pages, picked from them, or an issue the chat's agent
+    // linked, over those alone (A473).
     final owner = ref.watch(panelOwnerProvider);
     final pages = newPage != null
         ? (newOverPages ? newPage : null)
         : page == null && web == null
         ? pagesListedOn(panel)
+        : linked
+        ? null
         : _overProjectPages(panel, owner)
         ? null
         : pagesBackOf(
@@ -482,14 +499,17 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                 : ref.watch(agentPageProvider(page))?.chat,
           );
     final listed = decisionsListedOn(panel);
-    final threaded = panel.threadsShown;
+    // The chat's threads stay under the issue opened from a link in them,
+    // whatever opens over it.
+    final threaded = linked ? panel.threadsOf : panel.threadsShown;
     final palette = Palette.of(context);
     // What's under a decision takes nothing while it shows, nor what's
-    // under a page or a chat's lists.
+    // under an issue, a page or a chat's lists.
     bool undecided(WidgetRef ref) => ref.read(phoneDecisionProvider) == null;
     bool uncovered(WidgetRef ref) {
       final panel = ref.read(sidePanelProvider);
       return undecided(ref) &&
+          ref.read(phoneIssueProvider) == null &&
           pagesListedOn(panel) == null &&
           decisionsListedOn(panel) == null &&
           panel.threadsShown == null &&
@@ -519,12 +539,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // What stands over the open chat as a screen of its own covers its
     // thread, which you don't see then (round 2 of design page 2, rlist 4
     // and 5; A67b's review): its agent's screen, a project's view, its
-    // pages, a page or a decision. A member's chat covers its
+    // pages, a page, an issue or a decision. A member's chat covers its
     // coordinator's.
     final chatCovered =
         roles != null ||
         screenOver ||
         view != null ||
+        issue != null ||
         pages != null ||
         listed != null ||
         page != null ||
@@ -829,13 +850,45 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         // full as Back takes the screen off.
                         opaque: false,
                         child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back.
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while an issue its agent linked is over it.
                           child: InputWhileShown(
                             shows: (ref) =>
                                 undecided(ref) &&
+                                ref.read(phoneIssueProvider) == null &&
                                 ref.read(sidePanelProvider).threadsShown ==
                                     threaded,
                             child: ThreadsScreen(chat: threaded),
+                          ),
+                        ),
+                      ),
+                    if (issue case (:final project, :final opened, linked: _))
+                      PhonePage(
+                        key: _issue,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a decision, a review or a live page is
+                          // over it.
+                          child: InputWhileShown(
+                            shows: (ref) {
+                              final panel = ref.read(sidePanelProvider);
+                              final shown = ref.read(phoneIssueProvider);
+                              return undecided(ref) &&
+                                  shown?.project.id == project.id &&
+                                  shown?.opened.number == opened.number &&
+                                  panel.pageShown == null &&
+                                  panel.webShown == null &&
+                                  panel.codeShown == null &&
+                                  panel.reviewAsked == null &&
+                                  panel.reviewPageShown == null;
+                            },
+                            child: IssueScreen(
+                              key: ValueKey((project.id, opened.number)),
+                              project: project,
+                              opened: opened,
+                              onBack: _closeIssue,
+                            ),
                           ),
                         ),
                       ),
@@ -1069,14 +1122,26 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     ref.read(sidePanelProvider.notifier).close();
   }
 
+  /// Closes the issue that shows, back to its project's view or to the chat
+  /// whose agent linked it (A473).
+  void _closeIssue() {
+    switch (ref.read(phoneIssueProvider)) {
+      case (project: _, opened: _, linked: true):
+        ref.read(issueLinkedProvider.notifier).back();
+      case (:final project, opened: _, linked: false):
+        ref.read(issueOpenedProvider(project.id).notifier).back();
+      case null:
+    }
+  }
+
   /// Back took [page] off, up one level (navigation.md, *‹ goes up one
   /// level*; A79): what it showed closes, the agent's screen back to its
-  /// chat, a new page back to what it stood over, as Escape puts it away,
-  /// a decision's version back to its history and its history back to it,
+  /// chat, an issue back to its list or its chat, a new page back to what it
+  /// stood over, as Escape puts it away, a decision's version back to its history and its history back to it,
   /// a member's chat back to its coordinator's under it, a decision
   /// back to the chat's decisions under it, a page or a live page back to
-  /// the chat's pages ([pagesBackOf]), or else to what opened it, a
-  /// project's Pages among them ([_overProjectPages]), as the chat's pages
+  /// the chat's pages ([pagesBackOf]), or else to what opened it, an issue
+  /// the chat's agent linked or a project's Pages among them ([_overProjectPages]), as the chat's pages
   /// and its decisions go back to their chat, and a chat so that Home holds
   /// none open.
   void _closed(Page<Object?> page) {
@@ -1136,6 +1201,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(railProvider.notifier).leavePage();
       return;
     }
+    if (page.key == _issue) return _closeIssue();
     if (page.key == _file) {
       if (ref.read(openPageProvider) case (final project, _)) {
         ref

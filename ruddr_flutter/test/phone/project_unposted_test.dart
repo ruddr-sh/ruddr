@@ -2,18 +2,23 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
+import 'package:ruddr_flutter/src/shell/project_issues.dart' show IssuesBarFind;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
+import '../support/phone.dart' show phoneStack;
+import '../support/phone_issues.dart' show startOnIssuesPhone;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/unposted.dart';
 
-// What you haven't posted on GitHub, under Unposted in a project's PRs on
-// the phone (A398; github.md, *What you haven't posted*; design page 122):
+// What you haven't posted on GitHub, under Unposted in a project's PRs and
+// Issues on the phone (A398, A473; github.md, *What you haven't posted*; design page 122):
 // the desktop's tab and rows, in lines, a long press holding what a hover
 // does there.
 
@@ -39,6 +44,8 @@ List<String> menuRead(WidgetTester tester) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given your reviews of three of harbor's PRs wait for Post, on the phone,",
     () {
@@ -172,6 +179,101 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given your replies to two of harbor's issues wait for Post, on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborUnposted.backend(waits: HarborUnposted.replies),
+      );
+
+      testWidgets('when Unposted is tapped among its Issues, '
+          "then #5921's row says what the desktop's says (A473).", (
+        tester,
+      ) async {
+        await startOnIssuesPhone(tester, backend);
+
+        await chooseTab(tester, 'Unposted');
+
+        expect(unpostedRead(tester, 5921), [
+          'Embedded test berths keep running after dart test exits and hold port 9090',
+          '2 d',
+          '#5921 · you',
+          'Your reply',
+          "“It also happens with the analyzer's own runs, once in ten.”",
+        ]);
+      });
+
+      testWidgets('when its Issues show on a screen 360 wide, '
+          'then its four tabs stand inside it (A473).', (tester) async {
+        await startOnIssuesPhone(tester, backend, size: const Size(360, 740));
+
+        final tabs = tester.getRect(viewTabs);
+
+        expect(
+          (
+            last: viewTabsRead(tester).last,
+            tabs: viewTabsRead(tester).length,
+            inside: tabs.left >= 0 && tabs.right <= 360,
+            overflowed: tester.takeException(),
+          ),
+          (last: 'Unposted 2', tabs: 4, inside: true, overflowed: null),
+        );
+      });
+
+      testWidgets("when #5921's row is tapped, "
+          'then the issue opens on its own screen (A473).', (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await chooseTab(tester, 'Unposted');
+
+        await tester.tap(unpostedRow(5921));
+        await waitOutMotion(tester);
+
+        expect(phoneStack(tester), ['Home', 'ProjectScreen', 'IssueScreen']);
+      });
+
+      testWidgets("when #5921's row is pressed long, "
+          'then its sheet holds Post reply… and Delete (A473).', (
+        tester,
+      ) async {
+        await startOnIssuesPhone(tester, backend);
+        await chooseTab(tester, 'Unposted');
+
+        await pressUnpostedLong(tester, 5921);
+
+        expect(menuRead(tester), ['Post reply…', 'Delete']);
+      });
+
+      testWidgets('when Find holds analyzer under Unposted, '
+          'then #5921 stands alone, and Find says it found one (A473).', (
+        tester,
+      ) async {
+        await startOnIssuesPhone(tester, backend);
+        await chooseTab(tester, 'Unposted');
+        await tester.tap(find.bySemanticsLabel('Find'));
+        await waitOutMotion(tester);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(IssuesBarFind),
+            matching: find.byType(EditableText),
+          ),
+          'analyzer',
+        );
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            listed: unpostedListed(tester),
+            found: tester.widget<FindField>(find.byType(FindField)).found,
+          ).toString(),
+          (listed: [5921], found: 1).toString(),
+        );
+      });
     },
   );
 }

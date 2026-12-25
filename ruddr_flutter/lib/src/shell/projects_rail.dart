@@ -124,11 +124,8 @@ class ProjectViews extends ConsumerWidget {
           ),
           // A project on GitHub has its issues, over its PRs, with no count
           // and no dot: what needs you calls through the inbox (A400;
-          // github.md, *Nothing here calls you*). On the desktop alone until
-          // the phone's list comes (A473; github.md, *Issues on the phone*).
-          if (project.gitHub != null &&
-              !ref.watch(onPhoneProvider) &&
-              FormFactor.of(context) != FormFactor.phone)
+          // github.md, *Nothing here calls you*), on the phone too (A473).
+          if (project.gitHub != null)
             ProjectViewRow(
               key: const ValueKey(ProjectPage.issues),
               glyph: Glyphs.issue,

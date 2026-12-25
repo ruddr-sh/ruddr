@@ -110,9 +110,10 @@ abstract final class HarborAsk {
 /// The review that stands where the lane was.
 Finder get pullReview => find.byType(ReviewPane);
 
-/// Clicks PR [number]'s row, and lets its review open where the lane was.
+/// Clicks PR [number]'s row, on its author's face, as an issue's badge on
+/// it is its own click, and lets its review open where the lane was.
 Future<void> openPullFromRow(WidgetTester tester, int number) async {
-  await tester.tap(prRow(number));
+  await tester.tap(faceIn(prRow(number)));
   await settle(tester);
 }
 

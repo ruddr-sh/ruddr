@@ -1496,7 +1496,7 @@ void main() {
 
     testWidgets(
       "when harbor's Overview shows on a phone whose screen is as wide as the desktop's window, "
-      "then its views hold PRs between Notes and Code, as on every device (github-issues/p2 B; A472).",
+      "then its views hold Issues, then PRs, between Notes and Code, as on every device (github-issues/p2 B; A472, A473).",
       (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(tester, backend: backend, onPhone: true);
@@ -1509,6 +1509,7 @@ void main() {
           'Decisions',
           'Pages',
           'Notes',
+          'Issues',
           'PRs',
           'Code',
           'Terminals',

@@ -215,7 +215,7 @@ class ReadSelection extends HookConsumerWidget {
               final words = quotedIn(messages, selected.value);
               final thread = switch (words) {
                 (final quotable, _)? => ContextMenuButtonItem(
-                  label: quotable.label,
+                  label: quotable.onPhone,
                   onPressed: () => quote(area, words),
                 ),
                 null => null,
@@ -501,17 +501,22 @@ class _LetGoState extends State<_LetGo> {
 /// reads the selection they hold, [held], and what quotes it, by its
 /// [label] and [glyph], as the selection's bar, menu and toolbar offer it:
 /// Start a thread for a chat's message's, Note on these words for an
-/// issue's post's or comment's (A429).
+/// issue's post's or comment's (A429), which the phone's toolbar, whose
+/// acts are a word each, calls Note ([onPhone]; A473).
 class Quotable {
   Quotable({
     required this.held,
     required this.label,
+    String? onPhone,
     required this.glyph,
     required this.onQuote,
-  });
+  }) : onPhone = onPhone ?? label;
 
   final SelectionHeld held;
   final String label;
+
+  /// What the phone's toolbar calls it: [label] unless given.
+  final String onPhone;
   final GlyphData glyph;
   final ValueChanged<QuotedWords> onQuote;
 }
