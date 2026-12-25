@@ -193,6 +193,7 @@ final class CompactionLog {
     m.CompactionFor.unit => CompactionCause.unit,
     m.CompactionFor.pick => CompactionCause.pick,
     m.CompactionFor.role => CompactionCause.role,
+    m.CompactionFor.resume => CompactionCause.resume,
   };
 
   static Compaction _rowOf(

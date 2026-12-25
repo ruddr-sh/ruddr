@@ -22,8 +22,8 @@ import '../widgets/wheel_glide.dart' show GlideScrollView;
 import 'chat_composer.dart' show useStagedRoom;
 import 'chat_models.dart';
 import 'composer.dart' show ComposerColumn;
-import 'decision_card.dart' show openDecisionFromChat;
 import 'decisions_state.dart';
+import 'open_item.dart' show openDecisionHere;
 import 'pages_state.dart' show agentPageProvider;
 
 /// What [thread] is on, as your note's line in the chat names it (S356;
@@ -65,7 +65,7 @@ void openAnswered(BuildContext context, WidgetRef ref, AnsweredThread thread) {
           .read(sidePanelProvider.notifier)
           .openPage(page, shows: PageNoteShows(thread.note));
     case AnsweredThread(decision: final decision?):
-      openDecisionFromChat(context, ref, decision, atThread: true);
+      openDecisionHere(context, ref, decision, atThread: true);
     case AnsweredThread():
   }
 }

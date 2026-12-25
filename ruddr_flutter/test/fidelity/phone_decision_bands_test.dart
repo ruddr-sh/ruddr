@@ -349,7 +349,6 @@ void main() {
         answered: DecisionsPage.p8,
         answer: 'A',
         to: PhoneDecisionPage.p13.id,
-        from: DecisionsPage.p8,
         left: 1,
       );
       await settle(tester);
@@ -375,7 +374,6 @@ void main() {
         answered: DecisionsPage.p8,
         answer: 'A',
         to: PhoneDecisionPage.p13.id,
-        from: DecisionsPage.p8,
         left: 1,
       );
       await settle(tester);

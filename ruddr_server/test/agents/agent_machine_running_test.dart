@@ -923,7 +923,7 @@ void main() {
 
     test(
       'when you pause it and hc, coming back, has its session named, '
-      'then its pause goes on past its turn\'s end, to its compaction check.',
+      'then its pause goes on past its turn\'s end, its terminal ended.',
       () {
         run
           ..ask(const Pause())
@@ -938,7 +938,7 @@ void main() {
 
         expect(
           [(run.record.stand as Pausing).step, run.effects.last],
-          [PauseStep.compaction, CheckPauseCompaction(run.attempt)],
+          [PauseStep.stop, const EndTerminal('t1')],
         );
       },
     );
@@ -1576,7 +1576,7 @@ void main() {
 
       test(
         'when Pause all takes it and the dialog is answered, '
-        'then its pause goes on to ask whether it compacts.',
+        'then its pause ends its terminal.',
         () {
           run.askAll([
             const Pause(why: PauseCause.pauseAll),
@@ -1585,7 +1585,7 @@ void main() {
 
           expect(
             [(run.record.stand as Pausing).step, run.effects.last],
-            [PauseStep.compaction, CheckPauseCompaction(run.attempt)],
+            [PauseStep.stop, const EndTerminal('t1')],
           );
         },
       );
@@ -1750,9 +1750,22 @@ void main() {
 
     test(
       'when you pause it, '
-      'then its pause asks at once whether it compacts.',
+      'then its terminal is ended at once.',
       () {
         run.ask(const Pause());
+
+        expect(
+          [(run.record.stand as Pausing).step, run.effects.last],
+          [PauseStep.stop, const EndTerminal('t1')],
+        );
+      },
+    );
+
+    test(
+      'when Pause all takes it, compacting large contexts first, '
+      'then its pause asks at once whether it compacts.',
+      () {
+        run.ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
 
         expect(
           [(run.record.stand as Pausing).step, run.effects.last],
@@ -2170,7 +2183,7 @@ void main() {
 
         expect(
           [waiting, (run.record.stand as Pausing).step],
-          [PauseStep.turnEnd, PauseStep.compaction],
+          [PauseStep.turnEnd, PauseStep.stop],
         );
       },
     );

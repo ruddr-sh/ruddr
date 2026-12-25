@@ -25,6 +25,7 @@ abstract final class _Commands {
       now: move.now,
       sessionLeft: move.sessionLeft,
       by: move.by,
+      compactsFirst: move.compactsFirst,
     ),
     final CancelPause _ => _cancel(s),
     final Resume move => _resume(s, move),
@@ -35,6 +36,7 @@ abstract final class _Commands {
     final YourNote move => _yourNote(s, move),
     final TheirMessage move => _theirMessage(s, move),
     final Held move => _held(s, move),
+    final HeldAnew move => _heldAnew(s, move),
     final CompactNow move when move.by != Asker.you => _compact(
       s,
       CompactionAsk(CompactionFor.member, focus: move.focus.trim()),
@@ -346,11 +348,20 @@ abstract final class _Commands {
     bool now = false,
     Duration? sessionLeft,
     DateTime? by,
+    bool compactsFirst = false,
   }) {
     final record = s.record;
     final stand = s.stand;
     if (stand is Pausing) {
       final met = record.openPause!;
+      // Pause now ends the wait of one that compacts first (S708): within a
+      // minute of it, however long that pause has gone on.
+      final hurries =
+          why == PauseCause.pauseAll &&
+          now &&
+          by != null &&
+          met.compactsFirst &&
+          met.hurriedAt == null;
       // Pause all's minute is every agent's (S699): one whose pause under
       // way has none, as a rename's or an archive's, or a later one's, stops
       // by it too.
@@ -358,10 +369,25 @@ abstract final class _Commands {
           why == PauseCause.pauseAll &&
           by != null &&
           (met.by == null || by.isBefore(met.by!));
-      if (sooner) s.pause(met.copyWith(by: by));
+      if (sooner || hurries) s.pause(met.copyWith(by: by));
       final open = s.record.openPause!;
       if (open.onItsWay && !open.marked) {
-        if (sooner) return null;
+        // One reopened on its way, to come back once it stopped, is held.
+        final holds =
+            why == PauseCause.pauseAll && open.goal == PauseGoal.resume;
+        if (holds) {
+          s.pause(
+            open.copyWith(
+              cause: PauseCause.pauseAll,
+              goal: PauseGoal.paused,
+              compactsFirst: compactsFirst,
+            ),
+          );
+        }
+        if (hurries) {
+          s.pause(s.record.openPause!.copyWith(hurriedAt: 0));
+        }
+        if (sooner || hurries || holds) return null;
         return const Refused('it stops as it\'s up', kind: Refusal.shares);
       }
       // Pause all takes the hold of a pause under way to Paused, as its row
@@ -382,6 +408,7 @@ abstract final class _Commands {
               : open.copyWith(
                   cause: PauseCause.pauseAll,
                   goal: PauseGoal.paused,
+                  compactsFirst: compactsFirst,
                 ),
         );
       }
@@ -408,13 +435,23 @@ abstract final class _Commands {
     ) when live != null) {
       return const Refused('it ends: it reported no session to pause on');
     }
-    if (why == PauseCause.pauseAll && _holdsBack(s, by: by)) return null;
+    if (why == PauseCause.pauseAll &&
+        _holdsBack(s, by: by, compactsFirst: compactsFirst)) {
+      return null;
+    }
     switch (stand) {
       case Starting() when live == null:
         return const Refused('no agent running to pause yet');
       case Starting() || Running() || Compacting() || Stopped() || Interrupted()
           when live != null:
-        _pausing(s, why, now: now, sessionLeft: sessionLeft, by: by);
+        _pausing(
+          s,
+          why,
+          now: now,
+          sessionLeft: sessionLeft,
+          by: by,
+          compactsFirst: compactsFirst,
+        );
         return null;
       case Interrupted() || Stopped():
         // Its terminal went: there's nothing to stop.
@@ -426,6 +463,7 @@ abstract final class _Commands {
             cause: why,
             goal: PauseGoal.paused,
             phase: PausePhase.done,
+            compactsFirst: compactsFirst,
           ),
         );
         return null;
@@ -434,7 +472,14 @@ abstract final class _Commands {
       case Moving(step: MoveStep.joining || MoveStep.typing):
         // It takes over from the move.
         s.moveRec(record.openMove!.copyWith(phase: MovePhase.over));
-        _pausing(s, why, now: now, sessionLeft: sessionLeft, by: by);
+        _pausing(
+          s,
+          why,
+          now: now,
+          sessionLeft: sessionLeft,
+          by: by,
+          compactsFirst: compactsFirst,
+        );
         return null;
       case Moving():
         return const Refused('on its way: no process of it runs yet');
@@ -458,7 +503,11 @@ abstract final class _Commands {
   ///   is, and so is a session coming in, where it waits to.
   ///
   /// False for any other, which pauses as ever.
-  static bool _holdsBack(_Step s, {DateTime? by}) {
+  static bool _holdsBack(
+    _Step s, {
+    DateTime? by,
+    bool compactsFirst = false,
+  }) {
     final record = s.record;
     void onItsWay({PauseStep step = PauseStep.turnEnd}) => s.pause(
       PauseRec(
@@ -470,14 +519,15 @@ abstract final class _Commands {
         at: s.now,
         by: by,
         onItsWay: true,
+        compactsFirst: compactsFirst,
       ),
     );
     switch (s.stand) {
       case Paused() || Interrupted() || Stopped() when record.comesBack:
-        holdForAll(s);
+        holdForAll(s, compactsFirst: compactsFirst);
       case Starting(comingIn: final wait?)
           when wait != ComingIn.loading && record.liveTerminal == null:
-        holdForAll(s);
+        holdForAll(s, compactsFirst: compactsFirst);
       case Starting():
         onItsWay();
       case Moving(step: MoveStep.stopping):
@@ -494,7 +544,7 @@ abstract final class _Commands {
   /// Holds one with nothing of it up for Pause all (S696), paused as it is,
   /// an ended one's end its pause, until its resume: its interruption, its
   /// choices and what's held for it stay.
-  static void holdForAll(_Step s) {
+  static void holdForAll(_Step s, {bool compactsFirst = false}) {
     s.pause(
       PauseRec(
         s.id(),
@@ -503,6 +553,7 @@ abstract final class _Commands {
         goal: PauseGoal.paused,
         step: PauseStep.stop,
         phase: PausePhase.done,
+        compactsFirst: compactsFirst,
       ),
     );
     s.record = s.record.copyWith(
@@ -534,6 +585,7 @@ abstract final class _Commands {
     required bool now,
     Duration? sessionLeft,
     DateTime? by,
+    bool compactsFirst = false,
   }) {
     final live = s.record.liveTerminal!;
     final terminal = live.address;
@@ -552,6 +604,7 @@ abstract final class _Commands {
         at: s.now,
         pulledIn: s.place(),
         by: by,
+        compactsFirst: compactsFirst,
         // Until its agent names its session, a resume's too, as before.
         deadline: s.record.liveTerminal!.named || silent
             ? null
@@ -561,41 +614,54 @@ abstract final class _Commands {
     if (silent) {
       if (session) mark(s, s.record.openPause!);
     } else if (now) {
-      s.effect(Interrupt(terminal));
+      // A compaction under way ends with it, its context as it was (S708).
+      if (s.record.compactsAtRest) {
+        mark(s, s.record.openPause!);
+      } else {
+        s.effect(Interrupt(terminal));
+      }
     }
   }
 
-  /// Pause now on a pause under way.
+  /// Pause now on a pause under way. A compaction under way ends with its
+  /// terminal, its context as it was (S708): an interrupt would leave it
+  /// reading as done.
   static void _hurry(_Step s, PauseRec pause) {
     final live = s.record.liveTerminal!;
+    final hurried = pause.copyWith(hurriedAt: live.reports);
     switch (pause.step) {
-      case PauseStep.turnEnd:
-        s.pause(pause.copyWith(hurriedAt: live.reports));
+      case PauseStep.turnEnd when !s.record.compactsAtRest:
+        s.pause(hurried);
         s.effect(Interrupt(live.address));
-      case PauseStep.compaction:
-        mark(s, pause);
+      case PauseStep.turnEnd || PauseStep.compaction:
+        mark(s, hurried);
       case PauseStep.stop:
-        break;
+        if (pause.compactsFirst) s.pause(hurried);
     }
   }
 
   /// Its mark: nothing more is typed, its terminal ends, cutting the turn
   /// under way, if any: the one it was pulled in, at its step's end or its
   /// minute (S699), or one that began since (S685; [PauseRec.cuts]). One
-  /// stopped as it's up began none ([PauseRec.onItsWay]).
+  /// stopped as it's up began none ([PauseRec.onItsWay]), and one it stopped
+  /// before a compaction stays cut (S708; [PauseRec.cut]).
   static void mark(_Step s, PauseRec pause) {
     final record = s.record;
     s.pause(
       pause.copyWith(
         step: PauseStep.stop,
         compacts: null,
-        cuts:
-            (pause.turnOver || (pause.by != null && !pause.onItsWay)) &&
-            !record.turnOver,
+        cuts: pause.cut || cutsTurn(record, pause),
       ),
     );
     s.effect(EndTerminal(s.record.liveTerminal!.address));
   }
+
+  /// Whether the end of [record]'s terminal cuts a turn of its agent for
+  /// [pause] now ([mark]).
+  static bool cutsTurn(AgentRecord record, PauseRec pause) =>
+      (pause.turnOver || (pause.by != null && !pause.onItsWay)) &&
+      !record.turnOver;
 
   static Refused? _cancel(_Step s) {
     final pause = s.record.openPause;
@@ -614,10 +680,13 @@ abstract final class _Commands {
 
   /// Cancel, Resume or Reopen during a pause: back where it was before its
   /// mark, one on its way going on; after it, a resume after the stop (rule
-  /// 4).
+  /// 4). One whose turn it stopped to compact it (S708) stops at once and
+  /// comes back so too, told to go on: that turn doesn't by itself.
   static void _unpause(_Step s, PauseRec pause) {
     if (pause.marked) {
       s.pause(pause.copyWith(goal: PauseGoal.resume));
+    } else if (pause.cut) {
+      mark(s, pause.copyWith(goal: PauseGoal.resume));
     } else {
       s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
     }
@@ -1404,6 +1473,20 @@ abstract final class _Commands {
     return null;
   }
 
+  /// What's held for it, counted anew ([HeldAnew]): Ended keeps none.
+  static Refused? _heldAnew(_Step s, HeldAnew move) {
+    for (final batch in s.record.batches.toList()) {
+      if (batch.open && move.gone.contains(batch.id)) {
+        s.batch(batch.copyWith(phase: BatchPhase.gone));
+      }
+    }
+    if (s.stand is Ended) return null;
+    for (final yours in move.yours) {
+      hold(s, yours: yours, kept: true);
+    }
+    return null;
+  }
+
   static Refused? _startFresh(_Step s, StartFresh move) {
     if (move.forRoutine) {
       if (!s.record.restsForLaunch ||
@@ -1414,11 +1497,12 @@ abstract final class _Commands {
         );
       }
     } else if (move.by != Asker.you &&
-        s.world.allPaused &&
+        (s.world.allPaused || s.record.heldByAll) &&
         (s.stand is Paused || s.stand is Ended) &&
         !s.record.archived) {
       // Its coordinator's, of one with nothing of it up, waits while Pause
-      // all stands: Resume all, or your own resume, starts it fresh (S696).
+      // all stands, and until Resume all lets go of it: that, or your own
+      // resume, starts it fresh (S696).
       if (!s.record.heldByAll) holdForAll(s);
       s.record = s.record.copyWith(
         choices: s.record.choices.copyWith(fresh: true),

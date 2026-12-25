@@ -578,6 +578,11 @@ abstract interface class ServerApi {
   /// none those of the chats in none, whole, then each that changes.
   Stream<wire.RoutinesEvent> watchRoutines(int? projectId);
 
+  /// `routines.watchWith(chatId)` (S745): the routines that go with the
+  /// chat as it's deleted, whole, then each that changes. A server from
+  /// before it has none: its stream says null, and ends.
+  Stream<wire.RoutinesEvent?> watchRoutinesWith(int chatId);
+
   /// `routines.setActive(id, active)` (S682).
   Future<void> setRoutineActive(int id, bool active);
 
@@ -2606,6 +2611,12 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.RoutinesEvent> watchRoutines(int? projectId) =>
       _watched(() => streams.routines.watch(projectId));
+
+  @override
+  Stream<wire.RoutinesEvent?> watchRoutinesWith(int chatId) =>
+      _watched<wire.RoutinesEvent>(
+        () => streams.routines.watchWith(chatId),
+      ).transform(_orNone());
 
   @override
   Future<void> setRoutineActive(int id, bool active) =>

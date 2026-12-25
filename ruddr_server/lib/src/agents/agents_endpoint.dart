@@ -203,8 +203,8 @@ class AgentsEndpoint extends Endpoint {
   Future<void> stop(Session session, String agentId) =>
       RuddrServices.agents.stop(agentId);
 
-  /// Pauses chat [chatId]'s agent (§21): once its turn ends, compacted when
-  /// its context is over 150k, its terminal ends and its session stays. A
+  /// Pauses chat [chatId]'s agent (§21): once its step ends, a minute from
+  /// now at the latest, its terminal ends and its session stays. A
   /// coordinator's members pause first. With [now], it doesn't wait for the
   /// turn's end, and joins a pause that does. Answers once the pause is
   /// under way, its refusals at once (The calls answer at once); the
@@ -268,14 +268,20 @@ class AgentsEndpoint extends Endpoint {
   /// naming each; else every running agent pauses at once, each as [pause]
   /// pauses one, a coordinator beside its members, its chat's row holding
   /// `inPauseAll` and telling its steps. With [now], each turn is
-  /// interrupted, and a Pause all that waits joins in. Answers once the
+  /// interrupted, and a Pause all that waits joins in. With [compactFirst]
+  /// (S708), each whose context is over 150k compacts once its step ends,
+  /// then stops, with no limit but a [now] after it. Answers once the
   /// pauses are under way.
-  Future<void> pauseAll(Session session, {bool? now}) =>
-      RuddrServices.pauses.pauseAll(now: now ?? false);
+  Future<void> pauseAll(Session session, {bool? now, bool? compactFirst}) =>
+      RuddrServices.pauses.pauseAll(
+        now: now ?? false,
+        compactFirst: compactFirst ?? false,
+      );
 
   /// What Pause all's sheet reads beside the chats' rows (S699), now, then
-  /// at each change: by when the last agent stops, while it pauses, and the
-  /// chats brought back, until all are.
+  /// at each change: by when the last agent stops, while it pauses, whether
+  /// it compacts large contexts first, and the chats brought back, until all
+  /// are.
   Stream<PauseAllTold> watchPauseAll(Session session) =>
       RuddrServices.pauses.watchAll();
 

@@ -617,8 +617,8 @@ class EndpointAgents extends _isc.EndpointRef {
     {'agentId': agentId},
   );
 
-  /// Pauses chat [chatId]'s agent (§21): once its turn ends, compacted when
-  /// its context is over 150k, its terminal ends and its session stays. A
+  /// Pauses chat [chatId]'s agent (§21): once its step ends, a minute from
+  /// now at the latest, its terminal ends and its session stays. A
   /// coordinator's members pause first. With [now], it doesn't wait for the
   /// turn's end, and joins a pause that does. Answers once the pause is
   /// under way, its refusals at once (The calls answer at once); the
@@ -715,17 +715,26 @@ class EndpointAgents extends _isc.EndpointRef {
   /// naming each; else every running agent pauses at once, each as [pause]
   /// pauses one, a coordinator beside its members, its chat's row holding
   /// `inPauseAll` and telling its steps. With [now], each turn is
-  /// interrupted, and a Pause all that waits joins in. Answers once the
+  /// interrupted, and a Pause all that waits joins in. With [compactFirst]
+  /// (S708), each whose context is over 150k compacts once its step ends,
+  /// then stops, with no limit but a [now] after it. Answers once the
   /// pauses are under way.
-  _ida.Future<void> pauseAll({bool? now}) => caller.callServerEndpoint<void>(
+  _ida.Future<void> pauseAll({
+    bool? now,
+    bool? compactFirst,
+  }) => caller.callServerEndpoint<void>(
     'agents',
     'pauseAll',
-    {'now': now},
+    {
+      'now': now,
+      'compactFirst': compactFirst,
+    },
   );
 
   /// What Pause all's sheet reads beside the chats' rows (S699), now, then
-  /// at each change: by when the last agent stops, while it pauses, and the
-  /// chats brought back, until all are.
+  /// at each change: by when the last agent stops, while it pauses, whether
+  /// it compacts large contexts first, and the chats brought back, until all
+  /// are.
   _ida.Stream<_i83wyyvn.PauseAllTold> watchPauseAll() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_i83wyyvn.PauseAllTold>,
@@ -5672,11 +5681,12 @@ class EndpointRoles extends _isc.EndpointRef {
 }
 
 /// The routines agents set (S682; routines.md): the app follows a
-/// project's, switches one off and on, and deletes it, with its Undo; the
-/// agents' CLI, `ruddr routine`, sets, lists, switches and drops its own
-/// chat's, each call carrying the calling agent's token, from its
-/// RUDDR_TOKEN, and returning the CLI's lines. Nothing in the app sets one.
-/// Errors are [AgentException]s; a token of no live chat is `unauthorized`.
+/// project's, and those that go with a chat, switches one off and on, and
+/// deletes it, with its Undo; the agents' CLI, `ruddr routine`, sets,
+/// lists, switches and drops its own chat's, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and returning the CLI's lines.
+/// Nothing in the app sets one. Errors are [AgentException]s; a token of no
+/// live chat is `unauthorized`.
 /// {@category Endpoint}
 class EndpointRoutines extends _isc.EndpointRef {
   EndpointRoutines(_isc.EndpointCaller caller) : super(caller);
@@ -5694,6 +5704,20 @@ class EndpointRoutines extends _isc.EndpointRef {
         'routines',
         'watch',
         {'projectId': projectId},
+        {},
+      );
+
+  /// The routines that go with chat [chatId] as it's deleted, its members'
+  /// and an archived one's too: all of them first, then each that changed
+  /// ([Routines.watchWith]; S745).
+  _ida.Stream<_inof49xz.RoutinesEvent> watchWith(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_inof49xz.RoutinesEvent>,
+        _inof49xz.RoutinesEvent
+      >(
+        'routines',
+        'watchWith',
+        {'chatId': chatId},
         {},
       );
 

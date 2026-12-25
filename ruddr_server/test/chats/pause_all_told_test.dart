@@ -21,6 +21,8 @@ import 'support/pause_world.dart';
 /// already too, until all are, one that can't come back holding it no
 /// longer than the others. Each chat it lets go of says on its row that it
 /// resumes from that moment, a member's that waits for its coordinator too.
+/// Pulled with Compact large contexts first, it says so, and names no time
+/// until Pause now (S708; handbrake/p2 C).
 void main() {
   final pulledAt = DateTime.utc(2026, 12, 24, 18, 42);
   final minuteAt = DateTime.utc(2026, 12, 24, 18, 43);
@@ -73,7 +75,10 @@ void main() {
             'what the watch tells at once',
           );
 
-          expect([told.stopsBy, told.returning], [null, isEmpty]);
+          expect(
+            [told.stopsBy, told.returning, told.compactFirst],
+            [null, isEmpty, false],
+          );
         },
       );
 
@@ -130,6 +135,69 @@ void main() {
             final told = await toldNow();
 
             expect(told.stopsBy, minuteAt.add(const Duration(seconds: 30)));
+          },
+        );
+
+        test(
+          'when Pause all is pulled compacting large contexts first, '
+          'then the watch says so, and names no time.',
+          () async {
+            await world.pauses.pauseAll(compactFirst: true);
+            final told = await toldNow();
+
+            expect([told.compactFirst, told.stopsBy], [true, null]);
+          },
+        );
+
+        test(
+          'when Pause all is held, compacting nobody, '
+          'then the watch says that it compacts nobody.',
+          () async {
+            await world.pauses.pauseAll();
+            final told = await toldNow();
+
+            expect(told.compactFirst, false);
+          },
+        );
+
+        test(
+          'when Pause all is pulled compacting large contexts first, and Pause now is pressed at 18:45, '
+          'then the watch says it stops by 18:46, on that same Pause all.',
+          () async {
+            await world.pauses.pauseAll(compactFirst: true);
+            clock.moveTo(DateTime.utc(2026, 12, 24, 18, 45));
+            await world.pauses.pauseAll(now: true);
+            final told = await toldNow();
+
+            expect(
+              [told.compactFirst, told.stopsBy],
+              [true, DateTime.utc(2026, 12, 24, 18, 46)],
+            );
+          },
+        );
+
+        test(
+          'when Pause all is pulled compacting large contexts first, and it has stopped, its context under the threshold, '
+          'then the watch says so still, and names no time.',
+          () async {
+            await world.pauses.pauseAll(compactFirst: true);
+            clock.moveTo(minuteAt);
+            await untilPaused([chat]);
+            final told = await toldNow();
+
+            expect([told.compactFirst, told.stopsBy], [true, null]);
+          },
+        );
+
+        test(
+          'when Pause all is pulled compacting large contexts first, and Resume all lets go of it, '
+          'then the watch says it no more.',
+          () async {
+            await world.pauses.pauseAll(compactFirst: true);
+            await world.pauses.resumeAll();
+            final told = await toldNow();
+
+            expect(told.compactFirst, false);
           },
         );
       });

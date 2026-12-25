@@ -16,7 +16,8 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// rule, you (Compact now, or `/compact` typed in the terminal), Pause, its
 /// coordinator's ask (`ruddr agent compact`, S165), the agent's own at its
 /// full window (Claude's `trigger: auto`), a unit before it's handed, a
-/// pick before its commands, or a Codex role.
+/// pick before its commands, a Codex role, or a resume after more than an
+/// hour, before its agent's first turn (S708).
 enum CompactionCause implements _isc.SerializableModel {
   idle,
   you,
@@ -26,7 +27,8 @@ enum CompactionCause implements _isc.SerializableModel {
   unknown,
   unit,
   pick,
-  role;
+  role,
+  resume;
 
   static CompactionCause fromJson(String name) {
     switch (name) {
@@ -48,6 +50,8 @@ enum CompactionCause implements _isc.SerializableModel {
         return CompactionCause.pick;
       case 'role':
         return CompactionCause.role;
+      case 'resume':
+        return CompactionCause.resume;
       default:
         return CompactionCause.unknown;
     }

@@ -549,6 +549,38 @@ void main() {
   );
 
   group(
+    'Given a paused agent you resumed, hc not having answered, Pause all pulled, and you archived it then reopened it,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1')
+          ..ask(const Resume())
+          ..ask(const Pause(why: PauseCause.pauseAll))
+          ..ask(const Archive())
+          ..ask(const Reopen());
+      });
+
+      test(
+        'when you pull Pause all again, and hc answers with "t2", which ends, '
+        'then it\'s paused by Pause all, no other launched.',
+        () {
+          final launched = launchesOf(run).length;
+          run
+            ..ask(const Pause(why: PauseCause.pauseAll))
+            ..ask(Launched(run.attempt, 't2'))
+            ..ask(const ProcessEnded('t2', killed: true));
+
+          expect(
+            [standsAs(run), launchesOf(run).length],
+            ['paused by Pause all', launched],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given an agent on its way onto a new version, its old terminal "t1" ending, and Pause all pulled,',
     () {
       late AgentRun run;
@@ -1255,6 +1287,23 @@ void main() {
       });
 
       test(
+        'when hc says nothing of it in time, you archive it, and words typed in its terminal begin a turn as that ends, '
+        'then it\'s ended, with nothing to resume.',
+        () {
+          run
+            ..ask(NoStatus(run.attempt))
+            ..ask(const Archive())
+            ..ask(Typed('t1', at: run.now))
+            ..ask(const ProcessEnded('t1', killed: true));
+
+          expect(
+            [run.record.stand, run.record.archived],
+            [isA<Ended>(), true],
+          );
+        },
+      );
+
+      test(
         'when you pull Pause all, and Resume all starts it on "t2", at rest, '
         'then its task goes in there alone.',
         () {
@@ -1409,6 +1458,34 @@ void main() {
           ..ask(LaunchRefused(run.attempt, 'no room'));
 
         expect(standsAs(run), 'paused by Pause all');
+      },
+    );
+
+    test(
+      'when Resume all is on its way to it, its coordinator starts it fresh, and Resume all comes, '
+      'then it starts fresh only then.',
+      () {
+        run.allPaused = false;
+        // Resume all was pressed: nothing stands, and this one is held yet.
+        final asked = AgentMachine.ask(
+          run.record,
+          const StartFresh(by: Asker.agent),
+          AgentWorld(now: run.now, hadTurn: true),
+        );
+        final launched = switch (asked) {
+          Moved(:final record, :final effects) => () {
+            run.record = record;
+            return effects.whereType<Launch>().length;
+          }(),
+          Refused() => null,
+        };
+        final held = (standsAs(run), launched);
+        run.ask(const Resume(why: ResumeCause.all));
+
+        expect(
+          [held, launchesOf(run).last.kind],
+          [('paused by Pause all', 0), LaunchKind.fresh],
+        );
       },
     );
 

@@ -222,17 +222,21 @@ void main() {
     );
 
     test(
-      'when words you typed in its own terminal begin its next turn, '
-      'then its terminal stays up for them.',
+      'when words you typed in its own terminal begin its next turn as its terminal ends, '
+      'then that turn is told as it\'s back.',
       () {
         turnEnds(run, 't1');
-        final checked = run.attempt;
         run
           ..pass(const Duration(milliseconds: 5))
           ..ask(TurnBegan('t1', at: run.now, yours: true))
-          ..ask(PauseCompacts(checked, compacts: false));
+          ..ask(const ProcessEnded('t1', killed: true))
+          ..ask(
+            const TranscriptsRead(lost: 't1', atRest: false, forLoss: true),
+          )
+          ..ask(const Resume());
+        run.ask(Launched(run.attempt, 't2'));
 
-        expect(ends(run, 't1'), isFalse);
+        expect(run.record.liveTerminal?.owesLine?.turn, isTrue);
       },
     );
 
@@ -391,14 +395,14 @@ void main() {
   );
 
   group(
-    'Given a Claude in a turn on "t1", over its threshold, Codex picked to take it over with your next message, which you pause,',
+    'Given a Claude in a turn on "t1", over its threshold, Codex picked to take it over with your next message, which Pause all takes, compacting large contexts first,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = inTurn(AgentRun.restingOn('t1'), 't1')
           ..ask(const PickAgent(NextChoice(AgentKind.codex)))
-          ..ask(const Pause());
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
       });
 
       test(
@@ -433,23 +437,21 @@ void main() {
       });
 
       test(
-        'when you pause it and its check answers, '
+        'when you pause it, '
         'then its terminal is ended, the command never waited for.',
         () {
-          run
-            ..ask(const Pause())
-            ..ask(PauseCompacts(run.attempt, compacts: false));
+          run.ask(const Pause());
 
           expect(ends(run, 't1'), isTrue);
         },
       );
 
       test(
-        'when Pause all takes it, over its threshold, '
+        'when Pause all takes it, compacting large contexts first, over its threshold, '
         'then its `/compact` goes in at once, beside the command.',
         () {
           run
-            ..ask(const Pause(why: PauseCause.pauseAll))
+            ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true))
             ..ask(PauseCompacts(run.attempt, compacts: true));
 
           expect(typingsOf(run, 't1'), [Typing.compact]);
@@ -457,26 +459,30 @@ void main() {
       );
 
       test(
-        'when you pause it, and the command reports back before its check answers, '
-        'then its terminal is ended with no `/compact` first, its notice\'s turn cut.',
+        'when Pause all takes it, compacting large contexts first, and the command reports back before its check answers, '
+        'then its notice\'s turn is stopped for its `/compact`, its terminal up.',
         () {
-          run.ask(const Pause());
+          run.ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
           noticeBeginsTurn(run, 't1');
           run.ask(PauseCompacts(run.attempt, compacts: true));
 
           expect(
-            [ends(run, 't1'), typingsOf(run, 't1')],
-            [true, <Typing>[]],
+            [
+              run.effects.whereType<CutTurn>().length,
+              ends(run, 't1'),
+              typingsOf(run, 't1'),
+            ],
+            [1, false, <Typing>[]],
           );
         },
       );
 
       test(
-        'when you pause it, another agent\'s message coming before its check answers, '
+        'when Pause all takes it, compacting large contexts first, another agent\'s message coming before its check answers, '
         'then its terminal is ended, the message waiting.',
         () {
           run
-            ..ask(const Pause())
+            ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true))
             ..ask(const TheirMessage())
             ..ask(PauseCompacts(run.attempt, compacts: false));
 
@@ -488,11 +494,11 @@ void main() {
       );
 
       test(
-        'when you pause it, your message coming before its check answers, '
+        'when Pause all takes it, compacting large contexts first, your message coming before its check answers, '
         'then it goes in, its terminal up for its turn.',
         () {
           run
-            ..ask(const Pause())
+            ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true))
             ..ask(const YourMessage())
             ..ask(PauseCompacts(run.attempt, compacts: false));
 
@@ -509,7 +515,7 @@ void main() {
   );
 
   group(
-    'Given a Codex whose turn on "t1" ended with `sleep 300` running, hc calling it work still, its `/compact` in for Pause all,',
+    'Given a Codex whose turn on "t1" ended with `sleep 300` running, hc calling it work still, its `/compact` in for a Pause all that compacts first,',
     () {
       late AgentRun run;
 
@@ -519,7 +525,7 @@ void main() {
         turnEnds(run, 't1');
         run
           ..pass(const Duration(minutes: 1))
-          ..ask(const Pause(why: PauseCause.pauseAll))
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true))
           ..ask(PauseCompacts(run.attempt, compacts: true))
           ..ask(Handed('t1', ask: run.lastAsk, at: run.now))
           ..ask(LaneAnswered('t1', ask: run.lastAsk))
@@ -635,13 +641,13 @@ void main() {
   );
 
   group(
-    'Given a Claude at rest on "t1", over its threshold, paused by Pause all, its `/compact` in,',
+    'Given a Claude at rest on "t1", over its threshold, paused by a Pause all that compacts first, its `/compact` in,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.restingOn('t1')
-          ..ask(const Pause(why: PauseCause.pauseAll));
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run
           ..ask(PauseCompacts(run.attempt, compacts: true))
           ..ask(Handed('t1', ask: run.lastAsk, at: run.now))
@@ -809,6 +815,40 @@ void main() {
       },
     );
   });
+
+  test(
+    'Given a Claude resting on "t1", two messages of yours held for it and not gone in, which you pause, '
+    'when they are counted anew, one of them waiting for a member since, '
+    'then its terminal stays up, and the other goes in.',
+    () {
+      final run = AgentRun.restingOn('t1');
+      run
+        ..ask(const Held())
+        ..ask(NotTyped('t1', ask: run.lastAsk))
+        ..ask(const Held())
+        ..ask(NotTyped('t1', ask: run.lastAsk))
+        ..ask(const Pause());
+      final typed = typingsOf(run, 't1').length;
+
+      run.ask(
+        HeldAnew(
+          gone: [
+            for (final it in run.record.batches)
+              if (it.open) it.id,
+          ],
+          yours: const [false, true],
+        ),
+      );
+
+      expect(
+        [ends(run, 't1'), typingsOf(run, 't1').skip(typed)],
+        [
+          false,
+          [Typing.held],
+        ],
+      );
+    },
+  );
 
   test(
     'Given an agent resting on "t1" that the weekly pause takes, '

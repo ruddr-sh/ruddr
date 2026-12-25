@@ -937,6 +937,10 @@ final class ChatList {
   /// with none.
   bool runsCall(int chatId) => _tails[chatId]?.running.isNotEmpty ?? false;
 
+  /// Whether chat [chatId]'s agent took a step of its own in its turn under
+  /// way (S708; [ChatTail.tookStep]): false with no live tail.
+  bool tookStep(int chatId) => _tails[chatId]?.tookStep ?? false;
+
   /// Whether the server is caught up with chat [chatId] (S301; startup.md,
   /// *A message is on its way until a caught-up server confirms or refuses
   /// it*): its live agent's tail follows its transcript ([follows]), or it
@@ -2391,7 +2395,7 @@ final class ChatList {
     final program = programOf(row.agentKind);
     final life = program?.cacheLife;
     final ended = context?.lastTurnEndedAt;
-    final request = context?.at ?? ended;
+    final request = lastRequestAt(chatId);
     return row.copyWith(
       contextTokens: context?.tokens,
       contextWindow: _windowOf(chatId, row.agentKind),
@@ -2403,6 +2407,13 @@ final class ChatList {
       autoCompact: chat?.autoCompact ?? (program?.compactsWhenIdle ?? false),
     );
   }
+
+  /// When [chatId]'s agent last asked its model anything, as its newest
+  /// reading tells it, one of a turn cut short too, or its turn's end when
+  /// none was read (§22): what its cache's life counts from, and the hour
+  /// after which its resume compacts first (S708). Null for none known.
+  DateTime? lastRequestAt(int chatId) =>
+      _context[chatId]?.at ?? _context[chatId]?.lastTurnEndedAt;
 
   /// When [chatId]'s agent's newest turn was over, however it ended (A480):
   /// the later, by their places (S674), of its last own end, as its

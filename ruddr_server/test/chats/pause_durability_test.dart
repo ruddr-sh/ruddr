@@ -8,8 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
-import 'support/compaction_world.dart'
-    show claudeReply, claudeTurnEnd, claudeCompaction;
+import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
 import 'support/pause_chats.dart' show stopsAtTheKey, typedTurn;
 import 'support/pause_world.dart';
 
@@ -165,22 +164,6 @@ void main() {
           );
           await typedTurn(world, agent, path, 'Continue');
           stopsAtTheKey(world, path);
-          final answer = world.core.onCall;
-          world.core.onCall = (method, params) async {
-            final result = answer(method, params);
-            if (method == 'terminal.send' && params['text'] == '/compact') {
-              await appendLines(path, [
-                claudeCompaction(
-                  'compacted',
-                  DateTime.now().toUtc(),
-                  trigger: 'manual',
-                  before: 160000,
-                  after: 12000,
-                ),
-              ]);
-            }
-            return result;
-          };
         });
 
         group(
@@ -195,8 +178,8 @@ void main() {
               paused = world.stateOf(agent.chatId).pausedAt != null;
             });
 
-            test('then it compacts before ending its terminal.', () {
-              expect(typed, ['Continue', '/compact']);
+            test('then its terminal ends, uncompacted.', () {
+              expect(typed, ['Continue']);
               expect(paused, isTrue);
             });
           },

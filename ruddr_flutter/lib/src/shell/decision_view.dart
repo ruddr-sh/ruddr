@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart' show Theme, TooltipVisibility;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
@@ -51,6 +49,7 @@ import '../widgets/unselected.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
+import 'trail.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
 /// several, embeds, thread, goes, settled and built states): its header,
@@ -635,7 +634,7 @@ class _Decision extends HookConsumerWidget {
         ? DecisionHeader(
             head: DecisionHead.older(decision, version),
             expanded: expanded,
-            back: decisionBackOf(ref, owner),
+            back: decisionBackOf(ref, owner, id),
           )
         : DecisionHeader(
             head: DecisionHead.of(
@@ -649,7 +648,7 @@ class _Decision extends HookConsumerWidget {
             // It goes back to where it was opened (navigation.md, *‹ goes
             // up one level*; A79, L175); on its page, the margin's head
             // goes back (A78).
-            back: onPage ? null : decisionBackOf(ref, owner),
+            back: onPage ? null : decisionBackOf(ref, owner, id),
             actions: [
               if (expanded && !onPage)
                 Button(
@@ -1576,18 +1575,23 @@ class BackButtonGhost extends ConsumerWidget {
 /// A decision's ‹ in the side panel, in its header, its history's or a
 /// version's, which leaves it from any of them for where it was opened
 /// (navigation.md, *‹ goes up one level*; A79, L115, L175), its tip saying
-/// where ([decisionBackProvider]): the chat's decisions it was picked from,
-/// or else the chat or the project's view, the panel closing. Escape goes
-/// up one level at a time. Given the window, it first brings the panel
-/// back to its width, the decision still showing (L167). It says where the
-/// panel of what [owner] is goes back to.
-Widget decisionBackOf(WidgetRef ref, Object? owner) => BackButtonGhost(
-  label: ref.watch(decisionBackProvider(owner)),
-  onPressed: () {
-    final panel = ref.read(sidePanelProvider.notifier);
-    panel.collapseOr(panel.leave);
-  },
-);
+/// where ([backToProvider]): the chat's decisions it was picked from, or
+/// else the chat or the project's view, the panel closing. Escape goes up
+/// one level at a time. Given the window, it first brings the panel back to
+/// its width, the decision still showing (L167). It says where decision
+/// [id] in the panel of what [owner] is goes back to ([trailProvider]).
+Widget decisionBackOf(WidgetRef ref, Object? owner, DecisionId id) {
+  final from = ref.watch(
+    trailProvider.select((trail) => trail[(holder: owner, id: id)]?.from),
+  );
+  return BackButtonGhost(
+    label: ref.watch(backToProvider(from ?? AreaPlace(owner))),
+    onPressed: () {
+      final panel = ref.read(sidePanelProvider.notifier);
+      panel.collapseOr(panel.leave);
+    },
+  );
+}
 
 /// Where a page's [question] stands, as its card in the page's margin and
 /// its row in the page's list say it beside its title (design page 2's
@@ -2056,16 +2060,18 @@ class _PassedBand extends ConsumerWidget {
     // back where it would have (L175).
     // On the phone, its own screen; on a page, its question there (A425).
     void openAnswered() {
-      if (FormFactor.of(context) == FormFactor.phone) {
-        openOnPhone(ref, answered.id);
+      final phone = FormFactor.of(context) == FormFactor.phone;
+      if (passed.onPage && !phone) {
+        ref
+            .read(sidePanelProvider.notifier)
+            .showOnPage(PageQuestionShows(answered.id));
         return;
       }
-      final panel = ref.read(sidePanelProvider.notifier);
-      if (passed.onPage) {
-        panel.showOnPage(PageQuestionShows(answered.id));
-      } else {
-        panel.open(answered.id, keepList: true);
-      }
+      final here = ref.read(trailProvider.notifier).of((
+        holder: phone ? ownScreen : ref.read(panelOwnerProvider),
+        id: passed.to,
+      ));
+      openDecisionHere(context, ref, answered.id, from: here.from);
     }
 
     return Container(

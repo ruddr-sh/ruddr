@@ -612,6 +612,7 @@ final class Enqueued extends TranscriptEntry {
     this.fromAgent = false,
     this.notice = false,
     this.taskNotice = false,
+    this.beginsNoTurn = false,
     this.typedNote = false,
     this.boxLines = 1,
     this.yourWords,
@@ -646,6 +647,11 @@ final class Enqueued extends TranscriptEntry {
   /// Whether it is Claude Code's notice of a background task's end, which
   /// Up never pulls back into the input (S57's probe).
   final bool taskNotice;
+
+  /// Whether it's the notice of a command that an interrupt killed with its
+  /// turn (S708's probe, on 2.1.358): Claude keeps it for your next message,
+  /// and starts no turn for it, as it does for one that finished.
+  final bool beginsNoTurn;
 
   /// The lines it takes in Claude's input box once Up pulls it back: each
   /// of its lines, and each paste one, as `[Pasted text #1 +5 lines]`

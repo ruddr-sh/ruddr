@@ -234,6 +234,15 @@ abstract interface class Backend {
   /// server refuses ends it as [Refused].
   Stream<List<Routine>> watchRoutines(ProjectId? project);
 
+  /// The routines that go with chat [chat] as it's deleted (S745;
+  /// routines.md, *When its chat goes*): its own and, a coordinator's, its
+  /// members', on and off, an archived chat's among them, though they
+  /// stopped with it. The list now, then again each time it changes, and
+  /// again from the server's after a drop of its connection; null, once,
+  /// from a server from before it, which can't say. One the server refuses
+  /// ends it as [Refused].
+  Stream<List<Routine>?> watchRoutinesWith(ChatId chat);
+
   /// The switch of the routine [routine]: turned on, [active], it runs from
   /// its next time on; off, it doesn't, and keeps its times. One the server
   /// refuses is [Refused].

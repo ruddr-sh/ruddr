@@ -23,6 +23,7 @@ abstract class PauseAllTold
     required this.returning,
     this.restartedAt,
     this.resumesAfterRestart,
+    this.compactFirst,
   });
 
   factory PauseAllTold({
@@ -30,6 +31,7 @@ abstract class PauseAllTold
     required List<int> returning,
     DateTime? restartedAt,
     bool? resumesAfterRestart,
+    bool? compactFirst,
   }) = _PauseAllToldImpl;
 
   factory PauseAllTold.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -50,12 +52,16 @@ abstract class PauseAllTold
           : _is.BoolJsonExtension.fromJson(
               jsonSerialization['resumesAfterRestart'],
             ),
+      compactFirst: jsonSerialization['compactFirst'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['compactFirst']),
     );
   }
 
   /// While it pauses, when its last agent stops at the latest, in UTC: a
   /// minute after its pull, new at each. Null once all have stopped, and
-  /// with no Pause all.
+  /// with no Pause all; and for one that compacts first (compactFirst),
+  /// which nobody can say the end of, until Pause now: a minute after that.
   DateTime? stopsBy;
 
   /// The chats being brought back, those already back too, until all are;
@@ -71,6 +77,12 @@ abstract class PauseAllTold
   /// from a server that doesn't bring them back.
   bool? resumesAfterRestart;
 
+  /// Whether Pause all was pulled with Compact large contexts first (S708;
+  /// handbrake/p2 C): those over 150k compact before they stop. True from
+  /// its pull until none is held, Pause now included; false with no Pause
+  /// all, and for one that compacts nobody. Null from a server before it.
+  bool? compactFirst;
+
   /// Returns a shallow copy of this [PauseAllTold]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -79,6 +91,7 @@ abstract class PauseAllTold
     List<int>? returning,
     DateTime? restartedAt = const _is.$UndefinedDateTime(),
     bool? resumesAfterRestart,
+    bool? compactFirst,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -89,6 +102,7 @@ abstract class PauseAllTold
       if (restartedAt != null) 'restartedAt': restartedAt?.toJson(),
       if (resumesAfterRestart != null)
         'resumesAfterRestart': resumesAfterRestart,
+      if (compactFirst != null) 'compactFirst': compactFirst,
     };
   }
 
@@ -101,6 +115,7 @@ abstract class PauseAllTold
       if (restartedAt != null) 'restartedAt': restartedAt?.toJson(),
       if (resumesAfterRestart != null)
         'resumesAfterRestart': resumesAfterRestart,
+      if (compactFirst != null) 'compactFirst': compactFirst,
     };
   }
 
@@ -118,11 +133,13 @@ class _PauseAllToldImpl extends PauseAllTold {
     required List<int> returning,
     DateTime? restartedAt,
     bool? resumesAfterRestart,
+    bool? compactFirst,
   }) : super._(
          stopsBy: stopsBy,
          returning: returning,
          restartedAt: restartedAt,
          resumesAfterRestart: resumesAfterRestart,
+         compactFirst: compactFirst,
        );
 
   /// Returns a shallow copy of this [PauseAllTold]
@@ -134,6 +151,7 @@ class _PauseAllToldImpl extends PauseAllTold {
     List<int>? returning,
     DateTime? restartedAt = const _is.$UndefinedDateTime(),
     Object? resumesAfterRestart = _Undefined,
+    Object? compactFirst = _Undefined,
   }) {
     return PauseAllTold(
       stopsBy: stopsBy is _is.UndefinedSentinel ? this.stopsBy : stopsBy,
@@ -144,6 +162,7 @@ class _PauseAllToldImpl extends PauseAllTold {
       resumesAfterRestart: resumesAfterRestart is bool?
           ? resumesAfterRestart
           : this.resumesAfterRestart,
+      compactFirst: compactFirst is bool? ? compactFirst : this.compactFirst,
     );
   }
 }
