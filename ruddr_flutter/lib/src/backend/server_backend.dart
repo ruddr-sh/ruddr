@@ -3091,34 +3091,50 @@ final class ServerBackend implements Backend {
       _keyedRows(
         _watched(() => _api.watchRoutines(project?.value)),
         keyOf: (Routine routine) => routine.id,
-        moveOf: (event) => switch (event) {
-          wire.RoutinesEvent(
-            kind: wire.RoutinesEventKind.snapshot,
-            :final routines?,
-          ) =>
-            _RowsSnapshot([
-              for (final routine in routines) ?routineOf(routine),
-            ]),
-          wire.RoutinesEvent(
-            kind: wire.RoutinesEventKind.changed,
-            :final routine?,
-          ) =>
-            switch (routineOf(routine)) {
-              final changed? => _RowChanged(changed),
-              null => null,
-            },
-          wire.RoutinesEvent(
-            kind: wire.RoutinesEventKind.removed,
-            :final routineId?,
-          ) =>
-            _RowRemoved(RoutineId(routineId)),
-          _ => null,
-        },
+        moveOf: _routineMoveOf,
         told: (rows, {required read, repository}) => rows,
       ).handleError(
         (Object error) => throw refusedOf(error as wire.AgentException),
         test: (error) => error is wire.AgentException,
       );
+
+  /// The server's `routines.watchWith` (S745), opened again as it drops;
+  /// null once from a server from before it.
+  @override
+  Stream<List<Routine>?> watchRoutinesWith(ChatId chat) => _keyedRows(
+    _watched(
+      () => _api.watchRoutinesWith(chat.value),
+      last: (event) => event == null,
+    ),
+    keyOf: (Routine routine) => routine.id,
+    moveOf: (event) =>
+        event == null ? const _RowsUntold() : _routineMoveOf(event),
+    told: (rows, {required read, repository}) => rows,
+    untold: () => null,
+  );
+
+  /// What [event] moved of the routines it tells of, by their ids; null for
+  /// one with no id, or of a kind the app doesn't know.
+  static _RowsMove<RoutineId, Routine>? _routineMoveOf(
+    wire.RoutinesEvent event,
+  ) => switch (event) {
+    wire.RoutinesEvent(
+      kind: wire.RoutinesEventKind.snapshot,
+      :final routines?,
+    ) =>
+      _RowsSnapshot([for (final routine in routines) ?routineOf(routine)]),
+    wire.RoutinesEvent(kind: wire.RoutinesEventKind.changed, :final routine?) =>
+      switch (routineOf(routine)) {
+        final changed? => _RowChanged(changed),
+        null => null,
+      },
+    wire.RoutinesEvent(
+      kind: wire.RoutinesEventKind.removed,
+      :final routineId?,
+    ) =>
+      _RowRemoved(RoutineId(routineId)),
+    _ => null,
+  };
 
   @override
   Future<void> setRoutineActive(RoutineId routine, {required bool active}) =>
@@ -3434,7 +3450,8 @@ final class ServerBackend implements Backend {
   /// of the repository it names, where it names one (S673); an event
   /// [moveOf] reads as
   /// none, of a kind or a row the app doesn't know, changes nothing. A
-  /// move beside them ([_RowsBeside]) tells them again as they stand. Each
+  /// move beside them ([_RowsBeside]) tells them again as they stand, and
+  /// a server that can't tell them ([_RowsUntold]) gives [untold]. Each
   /// move that changed them is told whole ([told]), its list unmodifiable;
   /// the server's error is the stream's.
   static Stream<T> _keyedRows<E, K, R, T>(
@@ -3443,6 +3460,7 @@ final class ServerBackend implements Backend {
     required _RowsMove<K, R>? Function(E event) moveOf,
     required T Function(List<R> rows, {required bool read, String? repository})
     told,
+    T Function()? untold,
   }) => Stream.multi((listener) {
     final rows = <K, R>{};
     var read = false;
@@ -3468,6 +3486,9 @@ final class ServerBackend implements Backend {
           read = true;
         case _RowsBeside(read: final ends):
           if (ends) read = true;
+        case _RowsUntold():
+          if (untold != null) listener.add(untold());
+          return;
         case null:
           return;
       }
@@ -5485,4 +5506,9 @@ final class _RowsBeside<K, R> extends _RowsMove<K, R> {
   const _RowsBeside({this.read = false});
 
   final bool read;
+}
+
+/// The server can't tell them, as one from before their stream (S745).
+final class _RowsUntold<K, R> extends _RowsMove<K, R> {
+  const _RowsUntold();
 }

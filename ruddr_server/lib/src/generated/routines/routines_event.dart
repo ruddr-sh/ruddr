@@ -16,7 +16,8 @@ import '../routines/routine.dart' as _ice3xqjp;
 import '../routines/routines_event_kind.dart' as _irpp025r;
 
 /// What `routines.watch` streams of a project's routines (S682; SPEC
-/// §12.1): all of them first, then each one that changed.
+/// §12.1), and `routines.watchWith` of those that go with a chat (S745):
+/// all of them first, then each one that changed.
 abstract class RoutinesEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   RoutinesEvent._({
@@ -55,7 +56,8 @@ abstract class RoutinesEvent
   _irpp025r.RoutinesEventKind kind;
 
   /// A snapshot's: every routine of the project's chats, in the order they
-  /// were set, but those of its archived chats, which stop while they are.
+  /// were set, but those of its archived chats, which stop while they are;
+  /// or every one that goes with the chat, an archived one's among them.
   List<_ice3xqjp.Routine>? routines;
 
   /// A change's: the routine as it is now, a new one and one that's back

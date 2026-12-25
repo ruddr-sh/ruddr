@@ -3684,6 +3684,48 @@ class FakeBackend implements Backend {
         listener.onCancel = changes.cancel;
       });
 
+  /// What the next watches of the routines that go with a chat wait for,
+  /// one each in turn, before the server tells them.
+  final routinesWithWait = <Future<void>>[];
+
+  /// Whether the server says which routines go with a chat, or is one from
+  /// before S745, which can't.
+  var tellsRoutinesWith = true;
+
+  /// Lists the routines of chat [chat] and of its members, an archived
+  /// chat's among them, now and as each changes.
+  @override
+  Stream<List<Routine>?> watchRoutinesWith(ChatId chat) => Stream.multi((
+    listener,
+  ) {
+    List<Routine>? listed() => tellsRoutinesWith
+        ? List.unmodifiable([
+            for (final each in _routines)
+              if (_chats.any(
+                (row) =>
+                    row.id == each.chat &&
+                    (row.id == chat || row.coordinator == chat),
+              ))
+                each,
+          ])
+        : null;
+
+    StreamSubscription<void>? changes;
+    var cancelled = false;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes?.cancel();
+    };
+    void start() {
+      if (cancelled) return;
+      listener.add(listed());
+      changes = _routinesChanged.stream.listen((_) => listener.add(listed()));
+    }
+
+    if (routinesWithWait.isEmpty) return start();
+    unawaited(routinesWithWait.removeAt(0).then((_) => start()));
+  });
+
   /// Sets [routine] as its agent does: in its own place, or last when it's
   /// new, its chat's row saying it has one.
   void tellRoutine(Routine routine) {

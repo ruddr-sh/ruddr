@@ -4,11 +4,12 @@ import '../generated/protocol.dart';
 import '../services.dart';
 
 /// The routines agents set (S682; routines.md): the app follows a
-/// project's, switches one off and on, and deletes it, with its Undo; the
-/// agents' CLI, `ruddr routine`, sets, lists, switches and drops its own
-/// chat's, each call carrying the calling agent's token, from its
-/// RUDDR_TOKEN, and returning the CLI's lines. Nothing in the app sets one.
-/// Errors are [AgentException]s; a token of no live chat is `unauthorized`.
+/// project's, and those that go with a chat, switches one off and on, and
+/// deletes it, with its Undo; the agents' CLI, `ruddr routine`, sets,
+/// lists, switches and drops its own chat's, each call carrying the calling
+/// agent's token, from its RUDDR_TOKEN, and returning the CLI's lines.
+/// Nothing in the app sets one. Errors are [AgentException]s; a token of no
+/// live chat is `unauthorized`.
 class RoutinesEndpoint extends Endpoint {
   /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
   /// checks it: yours, a paired app's, which each of yours checks
@@ -22,6 +23,15 @@ class RoutinesEndpoint extends Endpoint {
       RuddrServices.ownerVoice.checkedStream(
         session,
         () => RuddrServices.routines.watch(projectId),
+      );
+
+  /// The routines that go with chat [chatId] as it's deleted, its members'
+  /// and an archived one's too: all of them first, then each that changed
+  /// ([Routines.watchWith]; S745).
+  Stream<RoutinesEvent> watchWith(Session session, int chatId) =>
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.routines.watchWith(chatId),
       );
 
   /// Its switch: turns routine [id] on, from its next time on, or off
