@@ -38,6 +38,7 @@ import '../widgets/width_builder.dart';
 import '../phone/phone_shell.dart' show PhoneShell;
 import 'attention.dart';
 import 'chat_avatar.dart';
+import 'chat_find.dart' show namesOf;
 import 'chat_menu.dart';
 import 'chat_pages.dart';
 import 'collaborators_list.dart' show CollaboratorsButton;
@@ -1871,12 +1872,8 @@ List<Chat> overviewFound(List<Chat> chats, String find) {
 
 /// Whether [chat]'s name, its name in its team, or its role holds what
 /// [find] looks for.
-bool _overviewHolds(Chat chat, List<Chat> chats, String find) {
-  final coordinator = chats
-      .where((each) => each.id == chat.coordinator)
-      .firstOrNull;
-  return findsIn(find, [chat.name, teamNameOf(chat, coordinator), ?chat.role]);
-}
+bool _overviewHolds(Chat chat, List<Chat> chats, String find) =>
+    findsIn(find, namesOf(chat, chats));
 
 /// The Overview's Find, in the phone's app bar over it (L391; navigation.md,
 /// *Doors, menus and keys*, the phone: every list Find): "Find", whole at

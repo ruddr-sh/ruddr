@@ -1566,8 +1566,8 @@ final class ServerBackend implements Backend {
   /// held by it (S95); the server's refusal while an agent is blocked, as
   /// [Refused], in its words.
   @override
-  Future<void> pauseAll({bool now = false}) =>
-      _refusedIn(() => _api.pauseAll(now: now));
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) =>
+      _refusedIn(() => _api.pauseAll(now: now, compactFirst: compactFirst));
 
   @override
   Future<List<ChatId>> resumeAll() async => [

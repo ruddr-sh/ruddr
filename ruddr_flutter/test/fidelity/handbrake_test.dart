@@ -1,11 +1,13 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/fixtures.dart' show ChatState;
 import '../support/machine.dart' show inMachinePanel, openMachineSheet;
 import '../support/motion.dart';
 import '../support/pause_all.dart';
@@ -14,10 +16,11 @@ import '../support/pause_steps_fixtures.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
-// Design page 119's states of Pause all's sheet (A489; handbrake/p1 A, p3
-// A): `#desk-a`, `#desk-many`, `#desk-go` and `#desk-back` on the desktop,
-// `#phone-a` and `#phone-go` on the phone, each in both themes, beside the
-// page's drawings.
+// Design page 119's states of Pause all's sheet (A489, A494; handbrake/p1 A,
+// p2 C, p3 A): `#desk-ask`, `#desk-a`, `#desk-compact`, `#desk-many`,
+// `#desk-go` and `#desk-back` on the desktop, `#phone-ask`, `#phone-a` and
+// `#phone-go` on the phone, and what the narrowest phone asks, each in both
+// themes, beside the page's drawings.
 
 /// Holds [button] for its whole second with [kind] of pointer and takes the
 /// pointer away, so that no hover stays over what it leaves.
@@ -47,6 +50,53 @@ Future<LateReturn> showPausing(WidgetTester tester, List<Chat> chats) async {
           as LateReturn;
   await pull(tester, holdButton('Pause all'));
   return backend;
+}
+
+/// `#desk-ask`: Pause all just clicked, on a server that can compact first.
+Future<FakeBackend> showAsking(WidgetTester tester) async {
+  setDesktopDrawingSize(tester);
+  final backend = await showPauseAll(
+    tester,
+    PauseStepsPage.twoLarge(PauseStepsPage.running),
+    backend: PauseStepsPage.compacting,
+    frame: FakeFrame(),
+  );
+  await tester.tap(holdButton('Pause all'));
+  await opens(tester);
+  return backend;
+}
+
+/// `#desk-compact`: pulled from there to compact first, Search's coordinator
+/// 22 s into its compaction and Retry fix's tester 29 s into its own.
+Future<void> showCompacting(WidgetTester tester) async {
+  final backend = await showAsking(tester);
+  await tester.tap(compactsSwitch);
+  await opens(tester);
+  await tester.tap(sheetButton('Pause all'));
+  await opens(tester);
+  for (final (id, ran) in [(ChatState.search.id, 22), (const ChatId(31), 29)]) {
+    await tellRow(
+      tester,
+      backend,
+      id,
+      (chat) => chat.copyWith(compactingSince: PauseStepsPage.reads(ran)),
+    );
+  }
+  await settle(tester);
+}
+
+/// `#phone-ask`, on a screen of [size]: Pause all just tapped at the
+/// machine's sheet's foot.
+Future<void> showAskingOnPhone(WidgetTester tester, Size size) async {
+  setWindowSize(tester, size);
+  await showSteps(
+    tester,
+    PauseStepsPage.running,
+    backend: PauseStepsPage.compacting,
+  );
+  await openMachineSheet(tester);
+  await tester.tap(inMachinePanel(holdButton('Pause all')));
+  await opens(tester);
 }
 
 /// `#desk-go`: every agent has stopped, the sheet still open.
@@ -80,7 +130,7 @@ Future<LateReturn> showPausingOnPhone(WidgetTester tester) async {
   await openMachineSheet(tester);
   await pull(
     tester,
-    inMachinePanel(holdButton('Hold to pause all')),
+    inMachinePanel(holdButton('Pause all')),
     kind: PointerDeviceKind.touch,
   );
   return backend;
@@ -101,12 +151,124 @@ Future<void> showManyOnPhone(WidgetTester tester) async {
   await openMachineSheet(tester);
   await pull(
     tester,
-    inMachinePanel(holdButton('Hold to pause all')),
+    inMachinePanel(holdButton('Pause all')),
     kind: PointerDeviceKind.touch,
   );
 }
 
 void main() {
+  testWidgets(
+    'Given Pause all asking, five of sixteen at work, in the light theme, '
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAsking(tester);
+
+      final size = await captureWindow(tester, 'handbrake-ask.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pause all asking, five of sixteen at work, in the dark theme, '
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showAsking(tester);
+
+      final size = await captureWindow(tester, 'handbrake-ask.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pausing all to compact first, two compacting, in the light theme, '
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showCompacting(tester);
+
+      final size = await captureWindow(tester, 'handbrake-compact.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pausing all to compact first, two compacting, in the dark theme, '
+    'when the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showCompacting(tester);
+
+      final size = await captureWindow(tester, 'handbrake-compact.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pause all asking on the phone, five of sixteen at work, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAskingOnPhone(tester, phoneDrawing);
+
+      final size = await captureWindow(tester, 'handbrake-phone-ask.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pause all asking on the phone, five of sixteen at work, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showAskingOnPhone(tester, phoneDrawing);
+
+      final size = await captureWindow(tester, 'handbrake-phone-ask.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pause all asking on the narrowest phone, five of sixteen at work, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of that phone's screen.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAskingOnPhone(tester, narrowPhone);
+
+      final size = await captureWindow(tester, 'handbrake-phone-ask-360.light');
+
+      expect(size, narrowPhone);
+    },
+  );
+
+  testWidgets(
+    'Given Pause all asking on the narrowest phone, five of sixteen at work, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of that phone's screen.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showAskingOnPhone(tester, narrowPhone);
+
+      final size = await captureWindow(tester, 'handbrake-phone-ask-360.dark');
+
+      expect(size, narrowPhone);
+    },
+  );
+
   testWidgets(
     'Given Pausing all with eleven of sixteen stopped, in the light theme, '
     'when the window is captured, '

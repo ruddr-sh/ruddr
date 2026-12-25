@@ -101,7 +101,7 @@ import 'not_in_plan_test.dart' as stopped show showPhone;
 import 'page_notes_test.dart' show n1OnPhone, n4OnPhone;
 import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
 import 'page_screen_test.dart' show openAtQuestion, openFromCard, risingLineOf;
-import 'pause_steps_test.dart' show pullOnPhone;
+import 'pause_steps_test.dart' show pullOnPhone, tapPauseAll;
 import 'review_list_test.dart' show withFiveFiles;
 import 'review_phone_captures_test.dart' show phoneBackend, showCommits;
 import 'review_phone_test.dart' show line42, phoneThreads;
@@ -262,6 +262,10 @@ Future<void> showPausing(WidgetTester tester) => pullOnPhone(
   size: phoneDrawing,
   backend: PauseStepsPage.backend,
 );
+
+/// Opens what Pause all asks first, five of sixteen agents at work.
+Future<void> showPauseAsks(WidgetTester tester) =>
+    tapPauseAll(tester, size: phoneDrawing);
 
 /// Opens a chat's menu.
 Future<void> showChatMenu(WidgetTester tester) async {
@@ -913,6 +917,13 @@ void main() {
       expect(told, isEmpty);
     });
 
+    testWidgets('when Pause all is tapped, '
+        'then all of what it asks can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showPauseAsks);
+
+      expect(told, isEmpty);
+    });
+
     testWidgets('when Pause all is held, '
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showPausing);
@@ -1464,6 +1475,13 @@ void main() {
     testWidgets("when a chat's team opens, one of it held until Saturday, "
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showTeam);
+
+      expect(told, isEmpty);
+    });
+
+    testWidgets('when Pause all is tapped, '
+        'then all of what it asks can be read and used.', (tester) async {
+      final told = await unreadableByWidth(tester, showPauseAsks);
 
       expect(told, isEmpty);
     });

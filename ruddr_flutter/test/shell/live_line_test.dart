@@ -1,5 +1,7 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/pause_all.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectRenaming;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
@@ -103,6 +105,14 @@ List<ThreadItem> messages(int count) => [
       at: DateTime(2026, 11, 6, 12).add(Duration(minutes: n)),
       text: 'Message $n',
     ),
+];
+
+/// Every project, kestrel's rename under way.
+final _kestrelRenaming = [
+  for (final project in Projects.all)
+    project.id == Projects.kestrel.id
+        ? project.renamed(renaming: const ProjectRenaming(name: 'kite'))
+        : project,
 ];
 
 void main() {
@@ -1939,6 +1949,77 @@ void main() {
 
       expect(onLine('Ending its turn, then pausing…'), findsOneWidget);
     });
+
+    testWidgets(
+      'when its row says pausing, its turn still running, on a server that stops it at its step, '
+      'then the line says Ending its step, then pausing (handbrake/p1 A).',
+      (tester) async {
+        backend.pauseAllTold = const PauseAllTold();
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(drawing.copyWith(pausing: true));
+        await deliver(tester);
+
+        expect(onLine('Ending its step, then pausing…'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when its project's rename pauses it, its turn still running, on a server that stops your own pauses at a step, "
+      'then the line says Ending its turn, then pausing (SPEC §21, One agent, 1).',
+      (tester) async {
+        backend.pauseAllTold = const PauseAllTold();
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend
+          ..projects = _kestrelRenaming
+          ..chats = chatsWith(drawing.copyWith(pausing: true));
+        await deliver(tester);
+
+        expect(onLine('Ending its turn, then pausing…'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when its archive pauses it, its turn still running, on a server that stops your own pauses at a step, '
+      'then the line says Ending its turn, then pausing (SPEC §21, One agent, 1).',
+      (tester) async {
+        backend.pauseAllTold = const PauseAllTold();
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(
+          drawing.copyWith(
+            pausing: true,
+            archivedAt: DateTime(2026, 11, 6, 14, 31),
+          ),
+        );
+        await deliver(tester);
+
+        expect(onLine('Ending its turn, then pausing…'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when Pause all pauses it as its project is renamed, its turn still running, on a server that stops it at its step, '
+      'then the line says Ending its step, then pausing (handbrake/p1 A).',
+      (tester) async {
+        backend.pauseAllTold = const PauseAllTold();
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend
+          ..projects = _kestrelRenaming
+          ..chats = chatsWith(
+            drawing.copyWith(pausing: true, inPauseAll: true),
+          );
+        await deliver(tester);
+
+        expect(onLine('Ending its step, then pausing…'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'when its row says pausing, its turn open as its machine tells it, at rest though, and hc reports it idle before its transcript ends that turn, '

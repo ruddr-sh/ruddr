@@ -1621,7 +1621,12 @@ class ArchivedBar extends HookConsumerWidget {
 /// as the list's are, and folds back up as another project opens, or Chats
 /// does (the owner, 2026-11-15, L143).
 class ArchivedChats extends HookConsumerWidget {
-  const ArchivedChats({super.key, required this.chats, this.project});
+  const ArchivedChats({
+    super.key,
+    required this.chats,
+    this.project,
+    this.finding = false,
+  });
 
   /// The chats the list shows, members among them: every one in Chats, the
   /// open project's in Projects.
@@ -1630,11 +1635,17 @@ class ArchivedChats extends HookConsumerWidget {
   /// The project open in Projects, whose chats [chats] are; null in Chats.
   final ProjectId? project;
 
+  /// Whether a Find narrows [chats]: those archived it found show then,
+  /// open, with nothing to fold, and fold back as it's cleared, unless you
+  /// had them open (L642).
+  final bool finding;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The list it was opened in, so that another's starts folded.
     final openIn = useState<({ProjectId? project})?>(null);
-    final open = openIn.value == (project: project);
+    final opened = openIn.value == (project: project);
+    final open = finding || opened;
     final openChat = ref.watch(openChatIdProvider);
     final archived = [
       for (final chat in listedChats(chats))
@@ -1653,8 +1664,10 @@ class ArchivedChats extends HookConsumerWidget {
                   ArchivedFoot(
                     count: archived.length,
                     open: open,
-                    onTap: () =>
-                        openIn.value = open ? null : (project: project),
+                    onTap: finding
+                        ? null
+                        : () =>
+                              openIn.value = opened ? null : (project: project),
                   ),
                   Fold(
                     child: open
@@ -1688,7 +1701,8 @@ class ArchivedChats extends HookConsumerWidget {
 /// The archived chats' foot (design page 17's `.lfoot`): the archive's
 /// icon, Archived, and how many at its end, or beside it where
 /// [countBeside], then a chevron down while it is [open], its words in the
-/// second ink then; on the hover's ground under the pointer.
+/// second ink then; on the hover's ground under the pointer. With no
+/// [onTap], nothing to press, and no chevron.
 class ArchivedFoot extends HookWidget {
   const ArchivedFoot({
     super.key,
@@ -1700,7 +1714,7 @@ class ArchivedFoot extends HookWidget {
 
   final int count;
   final bool open;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// Whether how many stands beside Archived, its chevron after it, as in
   /// a project's Overview, as wide as the window (L362), rather than at the
@@ -1714,18 +1728,19 @@ class ArchivedFoot extends HookWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: TouchTarget(
+        active: onTap != null,
         child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+          cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
           onEnter: (_) => hovered.value = true,
           onExit: (_) => hovered.value = false,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Semantics(
-              button: true,
+              button: onTap != null,
               expanded: open,
               child: StateFade(
-                on: hovered.value,
+                on: hovered.value && onTap != null,
                 builder: (context, t, row) => Container(
                   height: 36,
                   padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
@@ -1789,7 +1804,7 @@ class ArchivedFoot extends HookWidget {
                     Fold(
                       axis: Axis.horizontal,
                       fades: true,
-                      child: open
+                      child: open && onTap != null
                           ? Padding(
                               padding: const EdgeInsets.only(left: 12),
                               child: Glyph(
