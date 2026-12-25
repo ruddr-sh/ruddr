@@ -7,6 +7,7 @@ import '../backend/backend.dart';
 import '../backend/reach.dart';
 import '../model/pairing.dart';
 import '../widgets/buttons.dart';
+import '../widgets/tip.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
 import 'first_minutes.dart' show FirstStop, firstMinutesProvider;
@@ -747,14 +748,14 @@ sealed class FootLine {
 
   bool get dimmed => true;
 
-  /// What went wrong, in few words, and why, for one that failed: the bar
-  /// keeps the first whole, and cuts the second to the room its figures leave
-  /// (A523). None for any other, which stands as wide as it is.
-  FootFailure? get failure => null;
-}
+  /// What it says, in few words, which the bar's figures give way to, but
+  /// for the one whose panel is open (A523; L629).
+  String get words;
 
-/// What the start line says of a failure, and why.
-typedef FootFailure = ({String words, String why});
+  /// Whether it says more after its [words], which the bar cuts to the room
+  /// its figures leave.
+  bool get detailed;
+}
 
 /// The server can't be reached: today's words, which try again.
 final class FootUnreached extends FootLine {
@@ -764,6 +765,12 @@ final class FootUnreached extends FootLine {
 
   @override
   bool get painted => true;
+
+  @override
+  String get words => unreachedWords;
+
+  @override
+  bool get detailed => true;
 }
 
 /// WSL doesn't run, beside Start the WSL: nothing is wrong.
@@ -772,6 +779,12 @@ final class FootWslOff extends FootLine {
 
   @override
   bool get painted => false;
+
+  @override
+  String get words => "WSL isn't running";
+
+  @override
+  bool get detailed => false;
 }
 
 /// [step] is on its way, beside Ruddr's moving face.
@@ -782,6 +795,12 @@ final class FootOnItsWay extends FootLine {
 
   @override
   bool get painted => false;
+
+  @override
+  String get words => underWay(step.words);
+
+  @override
+  bool get detailed => false;
 }
 
 /// WSL didn't start, and [why]: the words try again.
@@ -794,7 +813,10 @@ final class FootWslFailed extends FootLine {
   bool get painted => true;
 
   @override
-  FootFailure get failure => (words: "Couldn't start WSL", why: why);
+  String get words => "Couldn't start WSL";
+
+  @override
+  bool get detailed => true;
 }
 
 /// install.sh didn't set the server up, or, when [update], didn't update
@@ -809,10 +831,11 @@ final class FootSetupFailed extends FootLine {
   bool get painted => true;
 
   @override
-  FootFailure get failure => (
-    words: update ? "Couldn't update the server" : "Couldn't set up the server",
-    why: why,
-  );
+  String get words =>
+      update ? "Couldn't update the server" : "Couldn't set up the server";
+
+  @override
+  bool get detailed => true;
 }
 
 /// No core answers the server; [why] its start was refused, else none
@@ -827,12 +850,10 @@ final class FootCoreMissing extends FootLine {
   bool get painted => true;
 
   @override
-  FootFailure? get failure => switch (why) {
-    final why? => (words: _words, why: why),
-    null => null,
-  };
+  String get words => "hc's core isn't running";
 
-  static const _words = "hc's core isn't running";
+  @override
+  bool get detailed => true;
 }
 
 /// Another holds this app's claim (S269; the pairing page, 12): the words
@@ -846,6 +867,12 @@ final class FootUnpaired extends FootLine {
 
   @override
   bool get dimmed => false;
+
+  @override
+  String get words => unpairedWords;
+
+  @override
+  bool get detailed => true;
 }
 
 /// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
@@ -861,6 +888,12 @@ final class FootTheme extends FootLine {
 
   @override
   bool get dimmed => false;
+
+  @override
+  String get words => choice.words;
+
+  @override
+  bool get detailed => false;
 }
 
 /// The window's start line (startup.md; loading.md, *Out of reach*): one
@@ -1001,79 +1034,112 @@ class _HeldWait {
 /// One that [wraps], as the narrow frame's foot draws it ([StartLineFoot]),
 /// takes as many lines as its words need, and a button stands under them
 /// where it doesn't fit beside them (A401's round 5 ruling): a failure's
-/// reason is read whole however narrow the window.
+/// reason is read whole however narrow the window. One that doesn't is cut
+/// with … in less room than it needs, and whole in its tip; its button stands
+/// whole beside it (A523; L629).
 class FootLineView extends ConsumerWidget {
   const FootLineView(this.line, {super.key, this.wraps = false});
 
   final FootLine line;
   final bool wraps;
 
+  static const _startWsl = 'Start the WSL';
+
+  /// The room between its words and the button beside them.
+  static const _apart = 12.0;
+
+  /// The least room [line] takes on the bar's one line while the figures
+  /// after it can give it: its words whole ([FootWords.leastOf]), and its
+  /// button.
+  static double leastOf(BuildContext context, FootLine line) =>
+      FootWords.leastOf(context, line.words, detailed: line.detailed) +
+      _buttonWidth(context, line);
+
+  /// How wide [line]'s button stands, the room before it included; none
+  /// where it has none.
+  static double _buttonWidth(BuildContext context, FootLine line) =>
+      switch (line) {
+        FootWslOff() =>
+          _apart +
+              Button.widthOf(context, _startWsl, small: true).ceilToDouble(),
+        _ => 0,
+      };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final startup = ref.read(startupProvider.notifier);
+    Widget says(FootWords words) => wraps ? words : FootSays(line: words);
     return switch (line) {
       FootUnreached(:final reach) => UnreachedButton(
         reach: reach,
         onTap: startup.tryNow,
         wraps: wraps,
       ),
-      FootWslOff() => switch ([
-        FootWords(words: "WSL isn't running", wraps: wraps),
+      FootWslOff() => switch ((
+        says(FootWords(words: line.words, wraps: wraps)),
         Button(
-          label: 'Start the WSL',
+          label: _startWsl,
           look: ButtonLook.primary,
           small: true,
           onPressed: startup.startWsl,
         ),
-      ]) {
+      )) {
         // Beside its words while it fits there, else under them.
-        final parts when wraps => Wrap(
-          spacing: 12,
+        (final words, final button) when wraps => Wrap(
+          spacing: _apart,
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
-          children: parts,
+          children: [words, button],
         ),
-        final parts => Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: parts,
+        // With no room for any of its words, they're the button's tip.
+        (final words, final button) => LayoutBuilder(
+          builder: (context, room) =>
+              room.maxWidth <
+                  FootWords.widthOf(context, 'm…') + _buttonWidth(context, line)
+              ? Tip(tip: line.words, child: button)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: _apart,
+                  children: [
+                    Flexible(child: words),
+                    button,
+                  ],
+                ),
         ),
       },
-      FootOnItsWay(:final step) => FootWords(
-        words: underWay(step.words),
-        going: true,
-        wraps: wraps,
+      FootOnItsWay() => says(
+        FootWords(words: line.words, going: true, wraps: wraps),
       ),
-      FootWslFailed(:final failure) => FootButton(
-        words: failure.words,
-        detail: failure.why,
+      FootWslFailed(:final why) => FootButton(
+        words: line.words,
+        detail: why,
         tip: 'Try again',
         onTap: startup.startWsl,
         wraps: wraps,
       ),
-      FootSetupFailed(:final failure, :final update) => FootButton(
-        words: failure.words,
-        detail: failure.why,
+      FootSetupFailed(:final why, :final update) => FootButton(
+        words: line.words,
+        detail: why,
         tip: 'Try again',
         onTap: update ? startup.update : startup.setUp,
         wraps: wraps,
       ),
       FootCoreMissing(:final why) => FootButton(
-        words: FootCoreMissing._words,
+        words: line.words,
         detail: why ?? 'start it',
         tip: "Start hc's core",
         onTap: startup.startCore,
         wraps: wraps,
       ),
-      FootUnpaired() => FootWords(
-        words: unpairedWords,
-        detail: unpairedDetail,
-        wraps: wraps,
+      FootUnpaired() => says(
+        FootWords(words: line.words, detail: unpairedDetail, wraps: wraps),
       ),
-      FootTheme(:final choice) => FootWords(
-        words: choice.words,
-        glyph: choice.glyph(MediaQuery.platformBrightnessOf(context)),
-        wraps: wraps,
+      FootTheme(:final choice) => says(
+        FootWords(
+          words: line.words,
+          glyph: choice.glyph(MediaQuery.platformBrightnessOf(context)),
+          wraps: wraps,
+        ),
       ),
     };
   }
