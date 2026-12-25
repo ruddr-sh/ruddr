@@ -83,29 +83,41 @@ final class CompactionLog {
     return CompactionWrites._(chatId, inserts, updates, deletes);
   }
 
-  /// Writes [writes] in [transaction], the record's own; returns them as
-  /// written, each new row with its id, for [kept] once it committed.
-  static Future<CompactionWrites> write(
+  /// Writes [writes], each a chat's, in [transaction], their records' own,
+  /// in as many trips to the database for many chats as for one (S713);
+  /// returns them as written, each new row with its id, for [kept] once it
+  /// committed.
+  static Future<List<CompactionWrites>> write(
     Session db,
     Transaction transaction,
-    CompactionWrites writes,
+    List<CompactionWrites> writes,
   ) async {
-    final inserted = <Compaction>[
-      for (final row in writes.inserts)
-        await Compaction.db.insertRow(db, row, transaction: transaction),
+    final inserts = [for (final each in writes) ...each.inserts];
+    final updates = [for (final each in writes) ...each.updates];
+    final deletes = [for (final each in writes) ...each.deletes];
+    // Each new row comes back in its place.
+    final inserted = inserts.isEmpty
+        ? const <Compaction>[]
+        : await Compaction.db.insert(db, inserts, transaction: transaction);
+    final moved = updates.isEmpty
+        ? const <Compaction>[]
+        : await Compaction.db.update(db, updates, transaction: transaction);
+    final gone = deletes.isEmpty
+        ? const <Compaction>[]
+        : await Compaction.db.delete(db, deletes, transaction: transaction);
+    if (moved.length != updates.length || gone.length != deletes.length) {
+      throw StateError('a compaction it moved is in the database no more');
+    }
+    var next = 0;
+    return [
+      for (final each in writes)
+        CompactionWrites._(
+          each.chatId,
+          inserted.sublist(next, next += each.inserts.length),
+          each.updates,
+          each.deletes,
+        ),
     ];
-    for (final row in writes.updates) {
-      await Compaction.db.updateRow(db, row, transaction: transaction);
-    }
-    for (final row in writes.deletes) {
-      await Compaction.db.deleteRow(db, row, transaction: transaction);
-    }
-    return CompactionWrites._(
-      writes.chatId,
-      inserted,
-      writes.updates,
-      writes.deletes,
-    );
   }
 
   /// Keeps [written] in memory, once its transaction committed.

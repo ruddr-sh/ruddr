@@ -139,6 +139,18 @@ typedef _Besides = ({
   bool session,
 });
 
+/// What storing a chat's record's move writes (AgentService's `_writesOf`):
+/// the move, [it], its chat's row as it was asked, and what goes in beside
+/// its record and its log's rows: [besides], its compactions' [history] and
+/// what it proved of the app's [sends].
+typedef _MoveWrites = ({
+  MoveToStore it,
+  Chat chat,
+  _Besides? besides,
+  CompactionWrites? history,
+  Future<void> Function(Session db, Transaction tx)? sends,
+});
+
 /// The chats' agents (SPEC §5.3, §8, §9.6): launch, send, interrupt and stop
 /// through hc, the chat rows, and the fleet as the apps see it.
 ///
@@ -1389,6 +1401,7 @@ final class AgentService {
     now: _now,
     world: _worldOf,
     store: _storeMove,
+    storeTogether: _storeTogether,
     run: (chatId, effect) => unawaited(_runLogged(chatId, effect)),
     log: _log,
   )..moved.listen(_toldMoved);
@@ -2020,6 +2033,27 @@ final class AgentService {
     );
   }
 
+  /// Asks each of [moves], by chat, what one of hc's snapshots tells of the
+  /// agents, as [_report] does: the server's [start]'s, which the list waits
+  /// for, all at once, stored in one transaction ([AgentMoves.askTogether];
+  /// S713); hc's coming back while the server runs, one by one.
+  void _reportEach(Map<int, m.AgentMove> moves, {required bool start}) {
+    if (!start) return moves.forEach(_report);
+    unawaited(
+      _moves
+          .askTogether(moves)
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              _log(
+                'chats ${moves.keys.join(', ')}: what hc told of them wasn\'t '
+                'kept: $error',
+              );
+            },
+          ),
+    );
+  }
+
   /// Asks [move] of chat [chatId]'s record, and throws its refusal as an
   /// [AgentException] of [kind], [what] naming the chat's ask.
   Future<m.Moved> _move(
@@ -2077,106 +2111,170 @@ final class AgentService {
     }
   }
 
-  /// Stores [moved], chat [chatId]'s record's move from [before], its record
-  /// as last stored, with its log's rows and what its row takes beside it
-  /// as it moves from there, in one transaction, then keeps that in memory
-  /// and tells the chat's watchers when its projection moved. Returns
-  /// whether it stored it: a report whose store failed is kept in memory
-  /// alone, its record unsaved, which its next move stores (S170), all it
-  /// moved since [before] with it, and what the failed one took beside it
-  /// as it was then ([_owedBesides]).
-  Future<bool> _storeMove(
-    int chatId,
-    m.AgentRecord? before,
-    m.Moved moved, {
-    required m.AgentMove? move,
-  }) async {
-    final chat = _chats[chatId];
-    if (chat == null) return true;
-    final besides = _joined(
-      _owedBesides[chatId],
-      await _besides(chatId, before, moved.record),
-    );
-    // Its compactions' history, as the record moved from what's kept of it
-    // (compaction.md, One path): in the same write, so it's never ahead of
-    // its record, nor behind a failed one's next store.
-    final log = compactionLog;
-    final history = log?.writesOf(chatId, moved.record, _now().toUtc());
-    CompactionWrites? written;
-    // What it proved of the app's sends (S307): handed to the lane before
-    // hc types it, or typed by its own line, in the same write.
-    final sends = SendOnce.writesOf(
-      handed: switch (move) {
-        m.Sending(:final send) => send,
-        _ => null,
-      },
-      typed: [
-        for (final effect in moved.effects)
-          if (effect case m.SendTyped(:final send, :final line))
-            (sendId: send, item: line),
-      ],
-    );
-    // The row it writes, as memory holds it as the write goes.
-    var wrote = chat;
+  /// Stores [it], a move of a chat's record from the record as it was last
+  /// stored, with its log's rows and what its row takes beside it as it
+  /// moves from there, in one transaction, then keeps that in memory and
+  /// tells the chat's watchers when its projection moved. Returns whether it
+  /// stored it: a report whose store failed is kept in memory alone, its
+  /// record unsaved, which its next move stores (S170), all it moved since
+  /// with it, and what the failed one took beside it as it was then
+  /// ([_owedBesides]).
+  Future<bool> _storeMove(MoveToStore it) async {
+    final writes = await _writesOf(it);
+    if (writes == null) return true;
     var stored = true;
     try {
-      await withSession((db) {
-        // Its row as memory holds it as the write goes, as what it runs on
-        // is written (_writeRunsOn): never older than one written meanwhile.
-        final now = wrote = _chats[chatId] ?? chat;
-        return _rows.store(
-          db,
-          besides?.row(now) ?? now,
-          moved.record,
-          moved.logs,
-          also: besides?.columns,
-          history: history == null
-              ? null
-              : (tx) async =>
-                    written = await CompactionLog.write(db, tx, history),
-          sends: switch (sends) {
-            final sends? => (tx) => sends(db, tx),
-            null => null,
-          },
-        );
-      });
-      _owedBesides.remove(chatId);
-      // Its launches' own are in: none is written again; nor its session.
-      besides?.launches.forEach(_launchRows.remove);
-      if ((besides?.session ?? false) &&
-          wrote.sessionId == _chats[chatId]?.sessionId) {
-        _sessionOwed.remove(chatId);
-      }
-      if (written case final written?) {
-        log!.kept(written);
-        // One not seen says so in its thread (compaction-path/p2 A).
-        for (final row in written.notSeen) {
-          if (!_liveLines.isClosed) {
-            _liveLines.add((
-              chatId: chatId,
-              line: CompactionLog.notSeenLine(row),
-            ));
-          }
-        }
-      }
+      await _writeMoves([writes]);
     } on Object catch (error) {
       // A command fails with its write: it never was. A report is what
       // happened, as an end: it moves all the same, in memory, and its
       // record's next move stores it, changed or not, or the next start
       // does, as an end did before its record, with what it took beside
       // it then, as a launch's own.
-      if (move == null || !m.AgentMachine.reports(move)) rethrow;
+      if (!m.AgentMachine.reports(it.move)) rethrow;
       stored = false;
-      if (besides != null) _owedBesides[chatId] = besides;
-      final ended = moved.record.stand is m.Ended && before?.stand is! m.Ended;
+      if (writes.besides case final besides?) {
+        _owedBesides[it.chatId] = besides;
+      }
+      final ended =
+          it.moved.record.stand is m.Ended && it.before?.stand is! m.Ended;
       _log(
         ended
-            ? 'could not mark chat $chatId ended: $error'
-            : 'could not keep chat $chatId\'s ${move.name}: $error',
+            ? 'could not mark chat ${it.chatId} ended: $error'
+            : 'could not keep chat ${it.chatId}\'s ${it.move.name}: $error',
       );
     }
+    _keepMoved(writes);
+    return stored;
+  }
+
+  /// Stores [moves], several chats', each as [_storeMove] does, in one
+  /// transaction (S713): what a restart recovers of its agents, before the
+  /// list shows. Returns false, none of it stored or kept, when it couldn't:
+  /// each goes by itself then, its own failure its own.
+  Future<bool> _storeTogether(List<MoveToStore> moves) async {
+    final writes = [
+      for (final it in moves) ?await _writesOf(it),
+    ];
+    try {
+      await _writeMoves(writes);
+    } on Object catch (error) {
+      _log(
+        'could not keep ${writes.length} chats\' moves together: $error: each '
+        'goes by itself',
+      );
+      return false;
+    }
+    writes.forEach(_keepMoved);
+    return true;
+  }
+
+  /// What storing [it] writes; null for a chat with no row here any more.
+  Future<_MoveWrites?> _writesOf(MoveToStore it) async {
+    final chatId = it.chatId;
+    final chat = _chats[chatId];
+    if (chat == null) return null;
+    return (
+      it: it,
+      chat: chat,
+      besides: _joined(
+        _owedBesides[chatId],
+        await _besides(chatId, it.before, it.moved.record),
+      ),
+      // Its compactions' history, as the record moved from what's kept of it
+      // (compaction.md, One path): in the same write, so it's never ahead of
+      // its record, nor behind a failed one's next store.
+      history: compactionLog?.writesOf(
+        chatId,
+        it.moved.record,
+        _now().toUtc(),
+      ),
+      // What it proved of the app's sends (S307): handed to the lane before
+      // hc types it, or typed by its own line, in the same write.
+      sends: SendOnce.writesOf(
+        handed: switch (it.move) {
+          m.Sending(:final send) => send,
+          _ => null,
+        },
+        typed: [
+          for (final effect in it.moved.effects)
+            if (effect case m.SendTyped(:final send, :final line))
+              (sendId: send, item: line),
+        ],
+      ),
+    );
+  }
+
+  /// Writes [moves] in one transaction, then keeps in memory what no write
+  /// owes any more.
+  Future<void> _writeMoves(List<_MoveWrites> moves) async {
+    // The rows it writes, each as memory holds it as the write goes, as what
+    // it runs on is written (_writeRunsOn): never older than one written
+    // meanwhile.
+    final wrote = <int, Chat>{};
+    RecordWrite write(_MoveWrites writes) {
+      final (:it, :chat, :besides, history: _, :sends) = writes;
+      final now = wrote[it.chatId] = _chats[it.chatId] ?? chat;
+      return (
+        chat: besides?.row(now) ?? now,
+        record: it.moved.record,
+        logs: it.moved.logs,
+        also: besides?.columns,
+        sends: sends,
+      );
+    }
+
+    final owed = [for (final writes in moves) ?writes.history];
+    var histories = const <CompactionWrites>[];
+    Future<void> Function(Transaction tx) history(Session db) =>
+        (tx) async => histories = await CompactionLog.write(db, tx, owed);
+    // One by itself gives its row back, not a list of one: by it the tests
+    // that hold a chat's store tell it from the other writes.
+    if (moves case [final one]) {
+      await withSession(
+        (db) => _rows.store(db, write(one), history: history(db)),
+      );
+    } else {
+      await withSession(
+        (db) => _rows.storeAll(
+          db,
+          [for (final each in moves) write(each)],
+          history: history(db),
+        ),
+      );
+    }
+    for (final (:it, chat: _, :besides, history: _, sends: _) in moves) {
+      final chatId = it.chatId;
+      _owedBesides.remove(chatId);
+      // Its launches' own are in: none is written again; nor its session.
+      besides?.launches.forEach(_launchRows.remove);
+      if ((besides?.session ?? false) &&
+          wrote[chatId]!.sessionId == _chats[chatId]?.sessionId) {
+        _sessionOwed.remove(chatId);
+      }
+    }
+    for (final written in histories) {
+      compactionLog!.kept(written);
+      // One not seen says so in its thread (compaction-path/p2 A).
+      for (final row in written.notSeen) {
+        if (!_liveLines.isClosed) {
+          _liveLines.add((
+            chatId: written.chatId,
+            line: CompactionLog.notSeenLine(row),
+          ));
+        }
+      }
+    }
+  }
+
+  /// Keeps in memory what [writes] took beside its record, stored or not,
+  /// and owes its chat's watchers its row when its projection moved
+  /// ([_owedAnnounce]).
+  void _keepMoved(_MoveWrites writes) {
+    final (:it, chat: _, :besides, history: _, sends: _) = writes;
+    final (:chatId, :before, :moved, move: _) = it;
     final now = _chats[chatId];
-    if (now == null) return stored;
+    if (now == null) return;
     if (besides != null) _chats[chatId] = besides.row(now);
     // A pause under way shows from its request on, before its mark (§21).
     final pausing =
@@ -2187,7 +2285,6 @@ final class AgentService {
         m.AgentMachine.rowOf(before) != m.AgentMachine.rowOf(moved.record)) {
       _owedAnnounce.add(chatId);
     }
-    return stored;
   }
 
   /// The chats whose rows a stored move changed, told once their records
@@ -14063,24 +14160,20 @@ final class AgentService {
         }
         // Each record squares with what hc runs now (S168): an end while
         // the server was away first, then the snapshot.
-        for (final MapEntry(key: chatId, value: record)
-            in _moves.records.entries) {
-          final live = record.liveTerminal;
-          if (live == null) continue;
-          final terminal = terminals[live.address];
-          if (terminal != null && !terminal.live) {
-            _report(
-              chatId,
-              terminal.lost
-                  ? m.TerminalLost(live.address)
-                  : m.ProcessEnded(
-                      live.address,
-                      exitCode: terminal.exitCode,
-                      killed: terminal.reason == 'killed',
-                    ),
-            );
-          }
-        }
+        _reportEach(start: !_recoveredOnce, {
+          for (final MapEntry(key: chatId, value: record)
+              in _moves.records.entries)
+            if (record.liveTerminal case final live?)
+              if (terminals[live.address] case final terminal?
+                  when !terminal.live)
+                chatId: terminal.lost
+                    ? m.TerminalLost(live.address)
+                    : m.ProcessEnded(
+                        live.address,
+                        exitCode: terminal.exitCode,
+                        killed: terminal.reason == 'killed',
+                      ),
+        });
         _squaring++;
         final recovering = _recover(terminals).then(
           (_) => _moves.idle,
@@ -14350,87 +14443,126 @@ final class AgentService {
 
   /// Squares each chat's record with hc's snapshot [terminals] (S168;
   /// After a restart): its live terminal found, or lost with hc; a launch
-  /// still waiting found by its label.
+  /// still waiting found by its label. Those whose session may run elsewhere
+  /// still are looked up first and go after the others, which don't wait for
+  /// it ([_reportEach]), squared with what hc runs by then.
   Future<void> _recover(Map<String, HcTerminal> terminals) async {
     // The first is the server's start's; a later one, hc's coming back
     // while it runs, keeps what the records held meanwhile.
     final restart = !_recoveredOnce;
     _recoveredOnce = true;
+    final now = <int, m.AgentMove>{};
+    final looksUp = <({int chatId, m.AgentRecord record, bool restarts})>[];
     for (final chatId in _moves.records.keys.toList()) {
       // A record made since the start is as it was made: only those it
       // restored restart.
       final restarts = restart && _restored.remove(chatId);
       final record = _moves.recordOf(chatId);
       if (record == null || record.deleted) continue;
-      final own = [
-        for (final terminal in terminals.values)
-          if (chatIdOf(terminal) == chatId && terminal.live)
-            _snapshotOf(terminal),
-      ];
-      // Its finished ones too, whole (S147): one a waiting launch ran is
-      // that launch's end.
-      final finished = [
-        for (final terminal in terminals.values)
-          if (chatIdOf(terminal) == chatId && !terminal.live)
-            _snapshotOf(terminal),
-      ];
       // A Claude process may hold its session still, as one a lost
       // launch ran.
-      final session = _chats[chatId]?.sessionId;
-      var held = false;
       if (record.openMove != null &&
-          session != null &&
+          _chats[chatId]?.sessionId != null &&
           (programOf(record.kind)?.recordsRuns ?? false) &&
           outside != null) {
-        try {
-          held =
-              (await outside!.runsOf(record.kind)).of(session).state !=
-              SessionState.notRunning;
-        } on Object catch (error) {
-          _log('could not tell whether session $session runs: $error');
-          held = true;
-        }
-        // Its resume waits for its terminal, never run twice: said as a
-        // resume that didn't go said it, as before.
-        if (held && own.isEmpty) {
-          _log(
-            'could not resume chat $chatId: session $session may still '
-            'run: not resuming it again',
-          );
-        }
+        looksUp.add((chatId: chatId, record: record, restarts: restarts));
+      } else {
+        now[chatId] = _squared(chatId, record, terminals, restarts: restarts);
       }
-      for (final terminal in own) {
-        _words[terminal.address] = (
-          terminal.status,
-          terminal.asks,
-          terminal.shells,
-          terminal.ownBlock,
-          switch (gateway.terminals[terminal.address]) {
-            final live? => _blockOf(live),
-            null => null,
-          },
+    }
+    _reportEach(now, start: restart);
+    final holds = <int>{};
+    for (final (:chatId, :record, restarts: _) in looksUp) {
+      final session = _chats[chatId]?.sessionId;
+      if (session == null) continue;
+      try {
+        final runs = await outside!.runsOf(record.kind);
+        if (runs.of(session).state != SessionState.notRunning) {
+          holds.add(chatId);
+        }
+      } on Object catch (error) {
+        _log('could not tell whether session $session runs: $error');
+        holds.add(chatId);
+      }
+    }
+    // Squared with hc as it stands once the last look-up is over, all in one
+    // turn: what hc said of one meanwhile is in its record already, and the
+    // snapshot from before it would take it back.
+    final latest = gateway.terminals;
+    final then = <int, m.AgentMove>{};
+    for (final (:chatId, :record, :restarts) in looksUp) {
+      final held = holds.contains(chatId);
+      // Its resume waits for its terminal, never run twice: said as a
+      // resume that didn't go said it, as before.
+      if (held &&
+          !latest.values.any((it) => chatIdOf(it) == chatId && it.live)) {
+        _log(
+          'could not resume chat $chatId: session ${_chats[chatId]?.sessionId} '
+          'may still run: not resuming it again',
         );
       }
-      // What it holds that its record counts in no open batch, as a server
-      // before S168 held it, on disk alone: held anew (S168).
-      final uncounted = restarts && !record.batches.any((it) => it.open)
-          ? _waitingHeld(chatId)
-          : const <HeldMessage>[];
-      for (final message in uncounted) {
-        if (message.id case final id?) (_countedHeld[chatId] ??= {}).add(id);
-      }
-      _report(
+      then[chatId] = _squared(
         chatId,
-        m.Recovered(
-          own,
-          finished: finished,
-          sessionHeld: held,
-          restart: restarts,
-          held: uncounted.length,
-        ),
+        record,
+        latest,
+        restarts: restarts,
+        held: held,
       );
     }
+    _reportEach(then, start: restart);
     _restored.clear();
+  }
+
+  /// What squares chat [chatId]'s [record] with hc's snapshot [terminals]
+  /// ([_recover]): its terminals there, which hc's next words are told
+  /// against ([_words]), its session [held] elsewhere or not, and, as it
+  /// [restarts], what it holds that its record doesn't count.
+  m.Recovered _squared(
+    int chatId,
+    m.AgentRecord record,
+    Map<String, HcTerminal> terminals, {
+    required bool restarts,
+    bool held = false,
+  }) {
+    final own = [
+      for (final terminal in terminals.values)
+        if (chatIdOf(terminal) == chatId && terminal.live)
+          _snapshotOf(terminal),
+    ];
+    // Its finished ones too, whole (S147): one a waiting launch ran is
+    // that launch's end.
+    final finished = [
+      for (final terminal in terminals.values)
+        if (chatIdOf(terminal) == chatId && !terminal.live)
+          _snapshotOf(terminal),
+    ];
+    for (final terminal in own) {
+      _words[terminal.address] = (
+        terminal.status,
+        terminal.asks,
+        terminal.shells,
+        terminal.ownBlock,
+        switch (gateway.terminals[terminal.address]) {
+          final live? => _blockOf(live),
+          null => null,
+        },
+      );
+    }
+    // What it holds that its record counts in no open batch, as a server
+    // before S168 held it, on disk alone: held anew (S168).
+    final uncounted = restarts && !record.batches.any((it) => it.open)
+        ? _waitingHeld(chatId)
+        : const <HeldMessage>[];
+    for (final message in uncounted) {
+      if (message.id case final id?) (_countedHeld[chatId] ??= {}).add(id);
+    }
+    return m.Recovered(
+      own,
+      finished: finished,
+      sessionHeld: held,
+      restart: restarts,
+      held: uncounted.length,
+    );
   }
 
   /// A `/compact` handed to hc as the server stopped: one hc took ends on

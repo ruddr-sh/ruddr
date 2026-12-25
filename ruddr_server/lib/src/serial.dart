@@ -69,6 +69,32 @@ final class KeyedSerial<K> {
   /// The keys with a piece given or under way.
   Iterable<K> get keys => _last.keys;
 
+  /// [work] once all given before it for each of [keys] ended, and no piece
+  /// given after it for any of them until it does (S713): one piece in all
+  /// their turns at once. Its result, or its error. Two such never wait for
+  /// each other: each takes its place in all its keys' lines in one step.
+  Future<T> runAll<T>(Iterable<K> keys, Future<T> Function() work) {
+    final all = keys.toSet();
+    final waiting = Stopwatch()..start();
+    final before = Future.wait([for (final key in all) idleOf(key)]);
+    final done = before.then((_) {
+      CallTiming.addLock(name, waiting.elapsed);
+      return work();
+    });
+    final last = done.then<void>((_) {}, onError: (Object _) {});
+    for (final key in all) {
+      _last[key] = last;
+    }
+    unawaited(
+      last.whenComplete(() {
+        _last.removeWhere(
+          (key, held) => all.contains(key) && identical(held, last),
+        );
+      }),
+    );
+    return done;
+  }
+
   /// Done once every piece given so far for [key] ended.
   Future<void> idleOf(K key) => _last[key] ?? Future<void>.value();
 
