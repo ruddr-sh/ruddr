@@ -26,7 +26,6 @@ import 'app.dart' show deliver, drawingClock;
 import 'fake_api.dart';
 import 'firebase.dart';
 import 'ios_notifications.dart';
-import 'local_servers.dart';
 import 'pair_with_pc.dart';
 import 'pc_tls.dart';
 import 'phone.dart';
@@ -48,13 +47,15 @@ final class Outside {
     Future<void>? dialsAnswer,
     int? anywhereReaches,
   }) async {
-    final [port] = await freePorts(1);
-    final waysIn = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+    final waysIn = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(waysIn.close);
     final outside = Outside._(
       FakeFirebase(messenger),
       waysIn,
-      StandInAnywhere(behind: anywhereReaches ?? port, answering: dialsAnswer),
+      StandInAnywhere(
+        behind: anywhereReaches ?? waysIn.port,
+        answering: dialsAnswer,
+      ),
       FakeApi(),
     );
     waysIn.listen((look) {

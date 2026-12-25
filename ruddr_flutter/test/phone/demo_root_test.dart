@@ -421,9 +421,8 @@ void main() {
       await tester.runAsync(() async {
         claimed = Completer<void>();
         answer = Completer<Object?>();
-        final [port] = await freePorts(1);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
@@ -431,7 +430,7 @@ void main() {
               return answer.future;
             },
           },
-        );
+        )).port;
         // The claim ends as the test does, answered or not.
         addTearDown(() {
           if (!answer.isCompleted) answer.complete(null);

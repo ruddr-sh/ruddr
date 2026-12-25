@@ -4,33 +4,13 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+export 'free_ports.dart';
+
 // Servers on scratch loopback ports for the app's search for Ruddr's own
 // (A121), each closed when the test or group that started it ends.
 
-/// [count] loopback ports nothing listens on: none of Serverpod's defaults,
-/// 8080 to 8082, which other projects hold, nor Ruddr's, 8740 to 8742,
-/// which the owner's server holds.
-Future<List<int>> freePorts(int count) async {
-  const taken = {8080, 8081, 8082, 8740, 8741, 8742};
-  final held = <ServerSocket>[];
-  try {
-    while (held.length < count) {
-      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      if (taken.contains(socket.port)) {
-        await socket.close();
-      } else {
-        held.add(socket);
-      }
-    }
-    return [for (final socket in held) socket.port];
-  } finally {
-    for (final socket in held) {
-      await socket.close();
-    }
-  }
-}
-
-/// A server on [port] that answers as Ruddr's: `ruddr.identify` with
+/// A server on [port], or with 0 on one the system gives it as it binds,
+/// that answers as Ruddr's: `ruddr.identify` with
 /// `ruddr`, once [answersAfter] completes when it's given, and every other
 /// call with 404. [identified] completes once it has answered.
 Future<({HttpServer server, Future<void> identified})> fakeRuddr(
@@ -56,7 +36,8 @@ Future<({HttpServer server, Future<void> identified})> fakeRuddr(
   return (server: server, identified: identified.future);
 }
 
-/// A server on [port] that isn't Ruddr's: it answers every call, whatever
+/// A server on [port], or with 0 on one the system gives it as it binds,
+/// that isn't Ruddr's: it answers every call, whatever
 /// its path, with 200 and [name], as another server that names itself
 /// would.
 Future<HttpServer> otherServer(int port, {required String name}) async {

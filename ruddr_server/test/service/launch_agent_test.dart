@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
+import '../../../ruddr_client/test/support/free_ports.dart';
 import '../hc/support/waits.dart';
 
 /// The LaunchAgent that runs the server on macOS (S277; platform.md, What
@@ -281,9 +282,7 @@ final class _Build {
   Future<_ScratchAgent> install() async {
     final root = (await Directory('/tmp').createTemp('s277.')).path;
     addTearDown(() => Directory(root).delete(recursive: true));
-    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = socket.port;
-    await socket.close();
+    final [port] = await freePorts(1);
     final agent = _ScratchAgent._(
       root,
       'sh.ruddr.test.${Random().nextInt(1 << 32).toRadixString(16)}',

@@ -67,12 +67,11 @@ void main() {
       "when FCM brings Search's decision's push sealed to that key while the app is behind, the phone keeping the test PC over https at 127.0.0.1, which holds Search's decision's call, "
       "then Search's decision's notification shows its chat and kind over its title, read from the PC, as a clear push's does.",
       () async {
-        final [port] = await freePorts(1);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {'/calls/read': searchDecisionSent},
-        );
+        )).port;
         await KeychainTokens().writePaired(
           'phone-token',
           PairedPc(

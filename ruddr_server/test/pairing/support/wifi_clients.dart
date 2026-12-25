@@ -9,6 +9,7 @@ import 'package:ruddr_client/socket_pass.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show MachineOs;
 import 'package:test/test.dart';
 
+import '../../../../ruddr_client/test/support/free_ports.dart';
 import '../../hc/support/waits.dart' show hangAfter;
 import '../../server_start_test.dart' show StartedServer;
 
@@ -31,12 +32,16 @@ Future<StartedServer> startWithWifi({
   String? kernel = wslKernel,
   Map<String, String> environment = const {},
 }) async {
+  // Named, as it listens there on 127.0.0.1 first, and on your network only
+  // as a phone pairs: between the two, a port of the system's own range
+  // could be taken there by a connection of any program's.
+  final [wifiPort] = await freePorts(1);
   final server = await StartedServer.start(
     entrypoint: 'test/fixtures/on_a_system.dart',
     listeners: 2,
     environment: {
       ...environment,
-      'RUDDR_WIFI_PORT': '0',
+      'RUDDR_WIFI_PORT': '$wifiPort',
       'TEST_OS': os.name,
     },
     files: {'system/proc/version': ?kernel},
