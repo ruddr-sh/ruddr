@@ -61,4 +61,98 @@ void main() {
       expect((grouped, size), (phoneDrawing, phoneDrawing));
     },
   );
+
+  testWidgets(
+    "Given the shell page's chats in their five projects, Retry fix's Allow? waiting, in the light theme, "
+    'when you untick pebble_sync in the filter, close it and the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest, projects: Projects.all),
+        frame: FakeFrame(),
+      );
+      await deliver(tester);
+      await openFilter(tester);
+      await tickInFilter(tester, 'pebble_sync');
+      await tester.tapAt(const Offset(900, 400));
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'hidden.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the shell page's chats in their five projects, Retry fix's Allow? waiting, in the dark theme, "
+    'when you untick pebble_sync in the filter, close it and the window is captured, '
+    "then the capture is the size of a desktop drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest, projects: Projects.all),
+        frame: FakeFrame(),
+      );
+      await deliver(tester);
+      await openFilter(tester);
+      await tickInFilter(tester, 'pebble_sync');
+      await tester.tapAt(const Offset(900, 400));
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'hidden.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Home with the shell page's chats in their five projects, Retry fix's Allow? waiting, in the light theme, "
+    'when you untick pebble_sync in the filter, close it and the window is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest, projects: Projects.all),
+      );
+      await deliver(tester);
+      await openFilter(tester);
+      await tickInFilter(tester, 'pebble_sync');
+      await tester.tapAt(const Offset(200, 120));
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'hidden.phone.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Home with the shell page's chats in their five projects, Retry fix's Allow? waiting, in the dark theme, "
+    'when you untick pebble_sync in the filter, close it and the window is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest, projects: Projects.all),
+      );
+      await deliver(tester);
+      await openFilter(tester);
+      await tickInFilter(tester, 'pebble_sync');
+      await tester.tapAt(const Offset(200, 120));
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'hidden.phone.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
 }

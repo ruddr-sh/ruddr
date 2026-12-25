@@ -48,8 +48,29 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when you untick Larch, Basalt upkeep and pebble_sync, '
+        "then the list holds field_notebook's and kestrel's chats alone, under Retry fix's, which needs you.",
+        (tester) async {
+          await showDesktopKept(tester, backend, kept);
+
+          await openFilter(tester);
+          await tickInFilter(tester, 'Larch');
+          await tickInFilter(tester, 'Basalt upkeep');
+          await tickInFilter(tester, 'pebble_sync');
+
+          expect(listLines(tester), [
+            'Retry fix · pebble_sync',
+            'Design pages · kestrel',
+            'Observações · field_notebook',
+            'Contagens · field_notebook',
+            'Cadernos · field_notebook',
+          ]);
+        },
+      );
+
       testWidgets('when you untick Larch, Basalt upkeep and pebble_sync, '
-          "then the list holds field_notebook's and kestrel's chats alone.", (
+          "then Focus's tab counts nothing, though Retry fix's Allow? shows.", (
         tester,
       ) async {
         await showDesktopKept(tester, backend, kept);
@@ -59,34 +80,14 @@ void main() {
         await tickInFilter(tester, 'Basalt upkeep');
         await tickInFilter(tester, 'pebble_sync');
 
-        expect(listLines(tester), [
-          'Design pages · kestrel',
-          'Observações · field_notebook',
-          'Contagens · field_notebook',
-          'Cadernos · field_notebook',
-        ]);
+        expect(
+          find.descendant(
+            of: find.byType(LensTabs),
+            matching: find.byType(CountBadge),
+          ),
+          findsNothing,
+        );
       });
-
-      testWidgets(
-        'when you untick Larch, Basalt upkeep and pebble_sync, '
-        "then Focus counts nothing, Retry fix's Allow? hidden with its project.",
-        (tester) async {
-          await showDesktopKept(tester, backend, kept);
-
-          await openFilter(tester);
-          await tickInFilter(tester, 'Larch');
-          await tickInFilter(tester, 'Basalt upkeep');
-          await tickInFilter(tester, 'pebble_sync');
-
-          expect(
-            find.descendant(
-              of: find.byType(LensTabs),
-              matching: find.byType(CountBadge),
-            ),
-            findsNothing,
-          );
-        },
-      );
 
       testWidgets('when you untick Larch, Basalt upkeep and pebble_sync, '
           'then the filter says 2 of 5 shown.', (tester) async {
