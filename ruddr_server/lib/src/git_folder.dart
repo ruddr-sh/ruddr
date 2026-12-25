@@ -22,6 +22,40 @@ String? gitFolderOf(String folder) {
   return gitdir.startsWith('/') ? gitdir : '$folder/$gitdir';
 }
 
+/// The common git folder of the repository [folder] is in, which its
+/// worktrees share and which names it, by its real path, as git's
+/// `rev-parse --git-common-dir` finds it, read with no git run (S703): from
+/// the nearest folder up from [folder] that has a `.git` ([gitFolderOf]) or
+/// is a git folder itself, as a bare repository's or the common one, whose
+/// `commondir` file names it when it's a linked worktree's. Null for a
+/// folder in no repository, or one that's gone.
+String? commonGitFolderOf(String folder) {
+  bool there(String path) =>
+      FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound;
+  try {
+    var at = Directory(folder).resolveSymbolicLinksSync();
+    while (true) {
+      final git = there('$at/.git')
+          ? gitFolderOf(at)
+          : there('$at/HEAD') && there('$at/objects') && there('$at/refs')
+          ? at
+          : null;
+      if (git != null) {
+        final file = File('$git/commondir');
+        final named = file.existsSync() ? file.readAsStringSync().trim() : '';
+        return Directory(
+          named.startsWith('/') ? named : '$git/$named',
+        ).resolveSymbolicLinksSync();
+      }
+      final parent = Directory(at).parent.path;
+      if (parent == at) return null;
+      at = parent;
+    }
+  } on FileSystemException {
+    return null;
+  }
+}
+
 /// The index file of the worktree whose top folder is [tree], as git's
 /// `rev-parse --git-path index` names it there, read with no git run
 /// (S312): the one [environment]'s `GIT_INDEX_FILE` names, a relative one

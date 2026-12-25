@@ -66,6 +66,9 @@ final class KeyedSerial<K> {
     return done;
   }
 
+  /// The keys with a piece given or under way.
+  Iterable<K> get keys => _last.keys;
+
   /// Done once every piece given so far for [key] ended.
   Future<void> idleOf(K key) => _last[key] ?? Future<void>.value();
 

@@ -9,6 +9,7 @@ import '../git_folder.dart';
 import '../starts/starts.dart';
 import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
+import '../worktree_turns.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
 
@@ -1544,7 +1545,11 @@ final class ReviewGit {
   Future<List<({String path, String? branch, String? head})>> worktreesOf(
     String folder,
   ) async {
-    final out = await _out(folder, ['worktree', 'list', '--porcelain', '-z']);
+    const list = ['worktree', 'list', '--porcelain', '-z'];
+    final out = _said(
+      list,
+      await WorktreeTurns.here.list(folder, () => _run(folder, list)),
+    );
     final worktrees = <({String path, String? branch, String? head})>[];
     String? path;
     String? branch;
@@ -1722,18 +1727,24 @@ final class ReviewGit {
     String url,
     List<String> refspecs, {
     required String gh,
-  }) => _out(folder, [
-    '-c',
-    'credential.helper=',
-    '-c',
-    'credential.helper=!${shellWord(gh)} auth git-credential',
-    'fetch',
-    '-q',
-    '--no-tags',
-    '--no-write-fetch-head',
-    url,
-    ...refspecs,
-  ]);
+  }) async {
+    final fetch = [
+      '-c',
+      'credential.helper=',
+      '-c',
+      'credential.helper=!${shellWord(gh)} auth git-credential',
+      'fetch',
+      '-q',
+      '--no-tags',
+      '--no-write-fetch-head',
+      url,
+      ...refspecs,
+    ];
+    _said(
+      fetch,
+      await WorktreeTurns.here.fetch(folder, () => _run(folder, fetch)),
+    );
+  }
 
   /// The verb of git's [args], past their `-c` settings.
   static String _verbOf(List<String> args) {
@@ -1753,14 +1764,15 @@ final class ReviewGit {
     Map<String, String>? adding,
     List<int>? input,
     Future<void>? stop,
-  }) async {
-    final result = await _run(
-      folder,
-      args,
-      adding: adding,
-      input: input,
-      stop: stop,
-    );
+  }) async => _said(
+    args,
+    await _run(folder, args, adding: adding, input: input, stop: stop),
+  );
+
+  /// What [result], git's run of [args], printed.
+  ///
+  /// Throws [ReviewGitException] with what git said when it failed.
+  static String _said(List<String> args, ProcessResult result) {
     if (result.exitCode != 0) {
       final words = '${result.stderr}'.trim();
       throw ReviewGitException(

@@ -936,6 +936,10 @@ final class Units implements OwedLines, TeamUnits {
       timer.cancel();
     }
     _hostAgain.clear();
+    for (final unmade in _unmadeReviews.values) {
+      unmade.again.cancel();
+    }
+    _unmadeReviews.clear();
     // A land stops at its next step, writing nothing more (S164).
     await _gone;
     await lands;
@@ -2714,7 +2718,10 @@ final class Units implements OwedLines, TeamUnits {
         await _hand(caller.id!, waiting, line: false) ??
         _inHandOf(teamId, name);
     if (handed != null) return _nextOf(handed, caller);
-    return _units[waiting.id]?.status == UnitStatus.fixing
+    final left = _units[waiting.id];
+    // Its review can't be made: the next of the queue is the caller's.
+    if (left != null && _isUnmade(left)) return next(token);
+    return left?.status == UnitStatus.fixing
         ? 'nothing for you: ${waiting.name}\'s patch went back to '
               '${waiting.member}'
         : _nothingFor(teamId, name);
@@ -2756,7 +2763,8 @@ final class Units implements OwedLines, TeamUnits {
   /// chat; `invalid` for a unit not the caller's, one it can't hand in now
   /// ([_notHandedIn]), a patch that can't be read or doesn't apply, or a
   /// team whose settings put it where it can't be ([_placeOf]); `notFound`
-  /// for a unit the team hasn't.
+  /// for a unit the team hasn't; `failed` when git fails for a reason of
+  /// its own, no patch's (S703).
   Future<String> done(
     String token,
     String unit,
@@ -2798,6 +2806,9 @@ final class Units implements OwedLines, TeamUnits {
       );
     } on RemakeStopped {
       throw _restarting('${named.name} wasn\'t handed in: hand it in');
+    }
+    if (conflict case ReviewWorktreeException(:final message, patch: null)) {
+      throw _gitFailed('${named.name} wasn\'t handed in', message);
     }
     if (conflict case ReviewWorktreeException(
       message: final words,
@@ -3303,6 +3314,9 @@ final class Units implements OwedLines, TeamUnits {
         what: ReviewWorktrees.reviewOf([unit.name]),
       );
     } on ReviewWorktreeException catch (error) {
+      if (error.patch == null) {
+        throw _gitFailed('${unit.name} wasn\'t passed', error.message);
+      }
       throw _invalid(
         error.patch == tests
             ? '$tests doesn\'t apply as ${unit.name}\'s review worktree was '
@@ -3844,7 +3858,7 @@ final class Units implements OwedLines, TeamUnits {
     final place = await _placeOf(caller);
     final land = _landOf(place);
     final cwd = place.folder;
-    final holder = await landing.holderOf(cwd, land.branch);
+    final holder = await _checkedOutIn(cwd, land.branch);
     if (holder == null) {
       throw _invalid(
         'no worktree has ${land.branch} checked out, so your commit has no '
@@ -4184,7 +4198,7 @@ final class Units implements OwedLines, TeamUnits {
   /// order (S373).
   ///
   /// Throws [AgentException] `invalid` when what they change can't be
-  /// read.
+  /// read, git's own failure among it (S703).
   Future<String?> _tried(
     String cwd,
     List<String> patches,
@@ -5695,6 +5709,8 @@ final class Units implements OwedLines, TeamUnits {
         migrations: MigrationRemake.sort,
       );
       if (conflict == null) return null;
+      // Git's own failure, no patch's (S703).
+      if (conflict.patch == null) throw conflict;
       return await _stoppedApplying(land, conflict, since: since, tip: tip);
     } on Object catch (error) {
       _log(
@@ -5885,7 +5901,8 @@ final class Units implements OwedLines, TeamUnits {
   ///
   /// Throws [AgentException] `invalid` for a team on its project's branch
   /// in a worktree that isn't the project's, one on a branch of its own
-  /// that names no worktree, or a worktree that isn't on its branch.
+  /// that names no worktree, or a worktree that isn't on its branch;
+  /// `failed` when git can't say who has it (S703).
   Future<_Place> _placeOf(Chat coordinator, {bool checked = true}) async {
     final projectId = coordinator.projectId;
     final project = projectId == null
@@ -5929,7 +5946,7 @@ final class Units implements OwedLines, TeamUnits {
       );
     }
     if (checked && own && team.worktree == null) {
-      final holder = await landing.holderOf(home, branch);
+      final holder = await _checkedOutIn(home, branch);
       throw _invalid(
         'team $name lands on $branch, a branch of its own, so it names its '
         'worktree: '
@@ -5943,7 +5960,7 @@ final class Units implements OwedLines, TeamUnits {
       if (await _offBranch(
             placed,
             worktree,
-            await landing.holderOf(
+            await _checkedOutIn(
               await Directory(worktree).exists() ? worktree : home,
               branch,
             ),
@@ -6001,6 +6018,21 @@ final class Units implements OwedLines, TeamUnits {
         check: team.check != null,
       ),
     );
+  }
+
+  /// The worktree of [folder]'s repository that has [branch] checked out,
+  /// as [Landing.holderOf] finds it, for an agent's verb; null for none.
+  ///
+  /// Throws [AgentException] `failed` with git's words when it can't tell.
+  Future<String?> _checkedOutIn(String folder, String branch) async {
+    try {
+      return await landing.holderOf(folder, branch);
+    } on LandException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: 'git can\'t list the worktrees of $folder: ${error.message}',
+      );
+    }
   }
 
   /// Why [team]'s worktree, at [worktree], isn't where its units land
@@ -6586,10 +6618,17 @@ final class Units implements OwedLines, TeamUnits {
   /// [land]'s failure when its patches don't apply, as [error] says; with
   /// what the tool that couldn't make a migration again printed kept as its
   /// log, as its check's output is, when one failed (L540).
+  ///
+  /// Throws [LandException] with git's words for a failure of git's own
+  /// (S703): the land ends with nothing said of its patches, its units
+  /// still passed.
   Future<_CheckFails> _unapplied(
     UnitLand land,
     ReviewWorktreeException error,
   ) async {
+    if (error.patch == null) {
+      throw LandException('its worktree can\'t be made: ${error.message}');
+    }
     final output = error.output;
     final log = output == null ? null : _checkFiles(land).log;
     if (log != null) await File(log).writeAsString(output!, flush: true);
@@ -7420,7 +7459,8 @@ final class Units implements OwedLines, TeamUnits {
           prepared.migrations.sublist(ahead.length),
         );
       } on ReviewWorktreeException catch (error) {
-        if (over.isNotEmpty &&
+        if (error.patch != null &&
+            over.isNotEmpty &&
             await worktrees.conflictOf(
                   place.folder,
                   land.patches,
@@ -8643,7 +8683,8 @@ final class Units implements OwedLines, TeamUnits {
         home: placed.home,
       );
     } on ReviewWorktreeException catch (error) {
-      if (over.isNotEmpty &&
+      if (error.patch != null &&
+          over.isNotEmpty &&
           await worktrees.conflictOf(
                 place.folder,
                 land.patches,
@@ -11705,9 +11746,11 @@ final class Units implements OwedLines, TeamUnits {
   /// then, with [line], its line, written with it. Without [line], as
   /// `ruddr unit next` asks within the member's turn, a unit it starts
   /// fresh or compacts before isn't handed. A patch that no longer applies
-  /// goes back to its member. Returns the unit handed, or null when it
-  /// went back, waits for a fresh start or a compaction, or changed
-  /// meanwhile: another status, round or holder. None starts once the
+  /// goes back to its member; a review that can't be made for another
+  /// reason stays, tried again, and the next of the queue is handed
+  /// ([_reviewUnmade]). Returns the unit handed, or null when it went back,
+  /// stays, waits for a fresh start or a compaction, or changed meanwhile:
+  /// another status, round or holder. None starts once the
   /// units close, and one under way ends before they do ([close]; L335),
   /// its wait for a fresh start or a compaction cut short.
   Future<TeamUnit?> _hand(
@@ -11716,11 +11759,17 @@ final class Units implements OwedLines, TeamUnits {
     required bool line,
   }) async {
     if (_closed) return null;
-    final hand = _handOn(chatId, unit, line: line);
-    final ended = hand.then<void>((_) {}, onError: (Object _) {});
+    return _untilClosed(() => _handOn(chatId, unit, line: line));
+  }
+
+  /// What [steps] came to, waited for as the units close; null when that
+  /// cut them short.
+  Future<T?> _untilClosed<T>(Future<T?> Function() steps) async {
+    final under = steps();
+    final ended = under.then<void>((_) {}, onError: (Object _) {});
     _hands.add(ended);
     try {
-      return await hand;
+      return await under;
     } on _Stopped {
       return null;
     } on RemakeStopped {
@@ -11743,46 +11792,12 @@ final class Units implements OwedLines, TeamUnits {
     // The fresh session, which has had no turn, is handed it at its first
     // rest, whenever its record starts it (S368).
     if (fresh && !await _startFresh(chatId)) return null;
-    final review = unit.status == UnitStatus.review;
-    final teamId = unit.coordinatorChatId;
     // Its own patch's migration, made again over HEAD (S496).
     RemadeMigration? migration;
-    if (review) {
-      final coordinator = agents.chat(teamId);
-      if (coordinator == null) return null;
-      final _Place place;
-      try {
-        place = await _placeOf(coordinator);
-      } on AgentException catch (error) {
-        await _bounce(unit, 'its review can\'t be made: ${error.message}');
-        return null;
-      }
-      try {
-        final patches = [
-          ...await _patchesOf(_overChain(unit)),
-          files.patchOf(teamId, unit.name, unit.round),
-        ];
-        final prepared = await worktrees.prepare(
-          place.folder,
-          unit.name,
-          patches,
-        );
-        migration = prepared.migrations.lastOrNull;
-        // The tree the worktree itself was laid out as, whose migration
-        // is the one made there (S679): what its reviewer's tests are read
-        // against ([_withTests]), and its new files ([laidOutIn]).
-        await files.keepReviewTree(teamId, unit.name, unit.round, (
-          tree: prepared.trees.last,
-          head: prepared.head,
-        ));
-      } on ReviewWorktreeException catch (error) {
-        await _bounce(
-          unit,
-          'its patch doesn\'t apply on ${place.head} now: ${error.message}'
-          '${await _logNamed(unit, error)}',
-        );
-        return null;
-      }
+    if (unit.status == UnitStatus.review) {
+      final made = await _reviewMade(unit);
+      if (made == null) return null;
+      migration = made.migration;
     }
     if (compacts && !await _compact(chatId, unit)) return null;
     return _locked(() async {
@@ -11841,6 +11856,55 @@ final class Units implements OwedLines, TeamUnits {
       _changed(saved, consider: false);
       return saved;
     });
+  }
+
+  /// Makes [unit]'s review worktree, its patches applied, and returns its
+  /// own patch's migration, made again there, null for none; null when it
+  /// isn't made: a patch that no longer applies sends it back to its member,
+  /// and anything else leaves it in review ([_reviewUnmade]).
+  Future<({RemadeMigration? migration})?> _reviewMade(TeamUnit unit) async {
+    final teamId = unit.coordinatorChatId;
+    final coordinator = agents.chat(teamId);
+    if (coordinator == null) return null;
+    final _Place place;
+    try {
+      place = await _placeOf(coordinator);
+    } on AgentException catch (error) {
+      await _reviewUnmade(unit, error.message);
+      return null;
+    }
+    try {
+      final patches = [
+        ...await _patchesOf(_overChain(unit)),
+        files.patchOf(teamId, unit.name, unit.round),
+      ];
+      final prepared = await worktrees.prepare(
+        place.folder,
+        unit.name,
+        patches,
+      );
+      _unmadeReviews.remove(unit.id)?.again.cancel();
+      // The tree the worktree itself was laid out as, whose migration
+      // is the one made there (S679): what its reviewer's tests are read
+      // against ([_withTests]), and its new files ([laidOutIn]).
+      await files.keepReviewTree(teamId, unit.name, unit.round, (
+        tree: prepared.trees.last,
+        head: prepared.head,
+      ));
+      return (migration: prepared.migrations.lastOrNull);
+    } on ReviewWorktreeException catch (error) {
+      if (error.patch == null) {
+        await _reviewUnmade(unit, error.message);
+        return null;
+      }
+      _unmadeReviews.remove(unit.id)?.again.cancel();
+      await _bounce(
+        unit,
+        'its patch doesn\'t apply on ${place.head} now: ${error.message}'
+        '${await _logNamed(unit, error)}',
+      );
+      return null;
+    }
   }
 
   /// Over how many tokens [unit]'s holder compacts before it's handed
@@ -11953,9 +12017,84 @@ final class Units implements OwedLines, TeamUnits {
     return true;
   }
 
+  /// How often a review that can't be made is tried again (S703).
+  static const reviewAgainEvery = Duration(minutes: 1);
+
+  /// The units whose review can't be made now (S703; [_reviewUnmade]), by
+  /// their ids: the round it's of, why, whether their coordinator was told
+  /// that of them, and their next try.
+  final _unmadeReviews =
+      <int, ({int round, String why, bool told, Timer again})>{};
+
+  /// Whether [unit]'s review, of the round it's in, can't be made now
+  /// ([_reviewUnmade]): it holds no other unit of its reviewer's queue
+  /// ([_nextToHand]).
+  bool _isUnmade(TeamUnit unit) =>
+      unit.status == UnitStatus.review &&
+      _unmadeReviews[unit.id]?.round == unit.round;
+
+  /// Leaves [unit] in review, handed to no one, its review not made for
+  /// [why], which says nothing of its patch (S703): git failed for a reason
+  /// of its own, or its team's worktree isn't where its settings put it.
+  /// Its member can't mend either, so it isn't sent back. It holds itself
+  /// alone: its reviewer is handed the next of its queue whose review can
+  /// be made, and this one keeps its place, tried again each minute
+  /// ([_triedAgain]). Its coordinator is woken, once while it's for the
+  /// same reason, and once for all the units that reason holds.
+  Future<void> _reviewUnmade(TeamUnit unit, String why) => _locked(() async {
+    final id = unit.id!;
+    final teamId = unit.coordinatorChatId;
+    final before = _unmadeReviews.remove(id);
+    before?.again.cancel();
+    // One held meanwhile is looked at anew once it's released.
+    if (_closed || _units[id]?.status != UnitStatus.review) return;
+    final toldBefore = before != null && before.why == why && before.told;
+    final toldOfAnother = _unmadeReviews.entries.any(
+      (each) =>
+          each.value.told &&
+          each.value.why == why &&
+          _units[each.key]?.coordinatorChatId == teamId,
+    );
+    _unmadeReviews[id] = (
+      round: unit.round,
+      why: why,
+      told: toldBefore || !toldOfAnother,
+      again: _timer(reviewAgainEvery, () => unawaited(_triedAgain(id))),
+    );
+    _soonByName(teamId, unit.reviewer);
+    if (toldBefore || toldOfAnother) return;
+    await _writeLines(unit, [
+      _wakeOf(
+        unit,
+        'unit ${unit.name}\'s review can\'t be made: $why · it stays in '
+        'review, tried again each minute',
+      ),
+    ]);
+  });
+
+  /// Tries unit [id]'s review again, which couldn't be made
+  /// ([_reviewUnmade]), whatever its reviewer does meanwhile: made, it's in
+  /// its place in the queue again, and handed at its reviewer's next rest.
+  /// One no longer in review, or handed in again since, is looked at as any
+  /// other of the queue.
+  Future<void> _triedAgain(int id) async {
+    final unit = _units[id];
+    if (_closed || unit == null) return;
+    try {
+      if (!_isUnmade(unit)) {
+        _unmadeReviews.remove(id);
+      } else if (await _untilClosed(() => _reviewMade(unit)) == null) {
+        return;
+      }
+    } on Object catch (error) {
+      _unmadeReviews.remove(id);
+      _log('could not make unit ${unit.name}\'s review again: $error');
+    }
+    _soonByName(unit.coordinatorChatId, unit.reviewer);
+  }
+
   /// Sends [unit]'s review back to its member, for [text]: its patch
-  /// doesn't apply where its review is made now, or its review can't be
-  /// made there.
+  /// doesn't apply where its review is made now.
   Future<void> _bounce(TeamUnit unit, String text) => _locked(() async {
     final current = _units[unit.id];
     if (current == null || current.status != UnitStatus.review) return;
@@ -13195,11 +13334,13 @@ final class Units implements OwedLines, TeamUnits {
 
   /// The unit member [name] of team [teamId] is handed next: one released
   /// to it, else its first queued that waits for no land, else the first
-  /// done waiting for its review.
+  /// done waiting for its review, but one whose review can't be made now
+  /// (S703; [_isUnmade]).
   TeamUnit? _nextToHand(int teamId, String name) {
     for (final unit in _queueOf(teamId, name)) {
       if (unit.handedAt != null || unit.status == UnitStatus.held) continue;
       if (unit.status == UnitStatus.queued && _waitsForLand(unit)) continue;
+      if (_isUnmade(unit)) continue;
       return unit;
     }
     return null;
@@ -13414,6 +13555,9 @@ final class Units implements OwedLines, TeamUnits {
           migrations: MigrationRemake.remake,
         );
       } on RemakeStopped {
+        return null;
+      } on ReviewWorktreeException {
+        // Git's own failure (S703): no hint.
         return null;
       }
       if (words == null) return base;
@@ -13859,6 +14003,15 @@ final class Units implements OwedLines, TeamUnits {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
+
+  /// A verb that did nothing, as [what] says, git having failed for a reason
+  /// of its own, in its [words], which say nothing of the patch (S703).
+  static AgentException _gitFailed(String what, String words) => AgentException(
+    kind: AgentErrorKind.failed,
+    message:
+        '$what, as git failed for a reason of its own: $words\n'
+        'try again once it\'s mended',
+  );
 
   /// A call that Ruddr's own stop cut short, [what] saying what it didn't do
   /// and what to do again: no refusal of what it was asked (L540).

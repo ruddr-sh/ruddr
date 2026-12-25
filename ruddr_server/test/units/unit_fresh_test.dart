@@ -1101,11 +1101,9 @@ Future<Teammate> _freshOf(UnitWorld world, Teammate teammate) async {
 }
 
 /// How many times [calls], a git's, each in order, made or reset a
-/// review's worktree, as ReviewWorktrees.prepare does: its `worktree add`,
-/// then a `reset --hard` in it each time again (mechanics only).
+/// review's worktree, as ReviewWorktrees.prepare does: a `reset --hard` in
+/// it each time, the first right after its `worktree add` (mechanics only).
 int _reviewTreesMade(List<String> calls) => [
   for (final call in calls)
-    if (call.contains('/review-') &&
-        (call.contains(' worktree add ') || call.contains(' reset -q --hard ')))
-      call,
+    if (call.contains('/review-') && call.contains(' reset -q --hard')) call,
 ].length;
