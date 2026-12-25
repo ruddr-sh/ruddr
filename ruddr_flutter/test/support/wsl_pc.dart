@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -352,6 +353,7 @@ class WslPc extends FakeWsl implements WslInstaller {
     person: 'Zoë',
     machine: machine,
     windows: version,
+    installScript: () => Stream.value(utf8.encode(_installSh)),
     started: _started = _started.add(const Duration(milliseconds: 40)),
     named: named.read,
     pause: () => (_pause = Completer()).future,
@@ -400,7 +402,36 @@ class WslPc extends FakeWsl implements WslInstaller {
     required Duration within,
     Stream<List<int>>? input,
   }) async {
-    if (user == 'root') {
+    if (command.last == '--systemd') {
+      _calls('turn systemd on in $distro as $user');
+      runningNow.add(distro!);
+      final given = await input!.transform(utf8.decoder).join();
+      if (given != _installSh) throw StateError('Not install.sh: $given');
+      if (writes case final writes?) await writes.future;
+      if (writeFails case final words?) return (code: 1, out: '', err: words);
+      _written.add(distro);
+      return (code: 0, out: '', err: '');
+    } else if (command.last.contains('echo none')) {
+      looksInside++;
+      if (looksFail || asking.contains(distro)) {
+        return (code: 1, out: '', err: '');
+      }
+      if (!runningNow.contains(distro)) _calls('start $distro to look at it');
+      runningNow.add(distro!);
+      return (
+        code: 0,
+        out: [
+          if (withoutSystemd.contains(distro))
+            'none'
+          else if (systemdOff.contains(distro)) ...[
+            'off',
+            ...?itRuns[distro],
+          ] else
+            'on',
+        ].join('\n'),
+        err: '',
+      );
+    } else if (user == 'root') {
       _calls('make the user ${command.last} in $distro');
     } else if (command.any((each) => each.contains('[oobe'))) {
       _calls('ask whether $distro has a person');
@@ -452,6 +483,31 @@ class WslPc extends FakeWsl implements WslInstaller {
   /// The distros of WSL's version 1, which has no systemd.
   final ofVersion1 = <String>{};
 
+  /// Those that have systemd, and run without it until their settings turn it
+  /// on and they start again; and those that have none (A510).
+  final systemdOff = <String>{};
+  final withoutSystemd = <String>{};
+
+  /// What runs in each, by name, but WSL's own.
+  final itRuns = <String, List<String>>{};
+
+  /// How many times a distro was looked at inside for its systemd, and whether
+  /// such a look fails, as it does while the distro asks its questions.
+  var looksInside = 0;
+  var looksFail = false;
+
+  /// What the write of a distro's settings waits for, while it's set.
+  Completer<void>? writes;
+
+  /// Why install.sh can't write them; none unless told.
+  String? writeFails;
+
+  /// The distros whose settings turn systemd on from their next start.
+  final _written = <String>{};
+
+  /// The app's install.sh, which it gives a distro to turn systemd on by.
+  static const _installSh = "Ruddr's install.sh";
+
   @override
   Future<bool> isVersion1(String distro) async => ofVersion1.contains(distro);
 
@@ -469,6 +525,8 @@ class WslPc extends FakeWsl implements WslInstaller {
   Future<void> terminate(String distro) async {
     _calls('end $distro');
     runningNow.remove(distro);
+    itRuns.remove(distro);
+    if (_written.remove(distro)) systemdOff.remove(distro);
   }
 
   @override

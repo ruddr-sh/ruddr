@@ -92,7 +92,8 @@ abstract interface class Wsl {
   Future<void> open(String distro);
 
   /// Ends [distro] and all that runs in it, so that its next start reads
-  /// its settings anew: for one the app put in alone.
+  /// its settings anew: for one the app put in, or one of yours, by your
+  /// press alone (A510).
   Future<void> terminate(String distro);
 }
 

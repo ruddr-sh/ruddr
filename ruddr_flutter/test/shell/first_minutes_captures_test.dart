@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Brightness, Size;
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
@@ -1022,6 +1023,180 @@ void main() {
         tester,
         'first-old-windows.windows.dark',
       );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given an Ubuntu-22.04 that runs without systemd, with five programs in it, and the light theme, "
+    'when Ruddr opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+        ..systemdOff.add('Ubuntu-22.04')
+        ..itRuns['Ubuntu-22.04'] = ['vim', 'node', 'bash', 'python3', 'ruby'];
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      final size = await captureWindow(tester, 'first-systemd.runs.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given an Ubuntu-22.04 that runs without systemd, with nothing in it, and the light theme, "
+    'when Ruddr opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+        ..systemdOff.add('Ubuntu-22.04');
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      final size = await captureWindow(tester, 'first-systemd.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given an Ubuntu-22.04 that runs without systemd, whose settings are still being written, and the light theme, "
+    'when Turn it on is clicked and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+        ..systemdOff.add('Ubuntu-22.04')
+        ..writes = Completer();
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      await press(tester, 'Turn it on');
+      final size = await captureWindow(tester, 'first-systemd.turning.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets("Given an Ubuntu-22.04 of WSL's version 1, and the light theme, "
+      'when Ruddr opens and the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+      ..ofVersion1.add('Ubuntu-22.04');
+
+    await openOn(tester, pc, overrides: [triesDemo]);
+    final size = await captureWindow(tester, 'first-wsl2.windows');
+
+    expect(size, desktopDrawing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+    "Given an Alpine, which has no systemd, alone in WSL, and the light theme, "
+    'when Ruddr opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(defaultName: 'Alpine', running: {'Alpine'})
+        ..withoutSystemd.add('Alpine');
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      final size = await captureWindow(tester, 'first-no-systemd.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given an Ubuntu-22.04 that runs without systemd, with five programs in it, and the dark theme, "
+    'when Ruddr opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+        ..systemdOff.add('Ubuntu-22.04')
+        ..itRuns['Ubuntu-22.04'] = ['vim', 'node', 'bash', 'python3', 'ruby'];
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      final size = await captureWindow(
+        tester,
+        'first-systemd.runs.windows.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given an Ubuntu-22.04 that runs without systemd, with nothing in it, and the dark theme, "
+    'when Ruddr opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+        ..systemdOff.add('Ubuntu-22.04');
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      final size = await captureWindow(tester, 'first-systemd.windows.dark');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given an Ubuntu-22.04 that runs without systemd, whose settings are still being written, and the dark theme, "
+    'when Turn it on is clicked and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+        ..systemdOff.add('Ubuntu-22.04')
+        ..writes = Completer();
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      await press(tester, 'Turn it on');
+      final size = await captureWindow(
+        tester,
+        'first-systemd.turning.windows.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets("Given an Ubuntu-22.04 of WSL's version 1, and the dark theme, "
+      'when Ruddr opens and the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    final pc = WslPc(defaultName: 'Ubuntu-22.04', running: {'Ubuntu-22.04'})
+      ..ofVersion1.add('Ubuntu-22.04');
+
+    await openOn(tester, pc, overrides: [triesDemo]);
+    final size = await captureWindow(tester, 'first-wsl2.windows.dark');
+
+    expect(size, desktopDrawing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+    "Given an Alpine, which has no systemd, alone in WSL, and the dark theme, "
+    'when Ruddr opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(defaultName: 'Alpine', running: {'Alpine'})
+        ..withoutSystemd.add('Alpine');
+
+      await openOn(tester, pc, overrides: [triesDemo]);
+      final size = await captureWindow(tester, 'first-no-systemd.windows.dark');
 
       expect(size, desktopDrawing);
     },

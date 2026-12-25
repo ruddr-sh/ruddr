@@ -82,7 +82,9 @@ void main() {
       expect(
         {
           for (final stop in WslStop.values)
-            stop.name: (stop.heading, stop.sentence, stop.press),
+            stop.name: switch (WslStopped.about('Ubuntu-22.04', stop)) {
+              final at => (at.heading, at.sentence, stop.press),
+            },
         },
         {
           'asked': (needsWsl[0], needsWsl[1], 'Install WSL'),
@@ -98,6 +100,31 @@ void main() {
             'Installing WSL',
             "WSL couldn't be installed: ",
             'Try again',
+          ),
+          'noSystemd': (
+            'Ruddr needs systemd in Ubuntu-22.04',
+            "It keeps Ruddr's server running. Turning it on restarts "
+                'Ubuntu-22.04',
+            'Turn it on',
+          ),
+          'turningOn': (
+            'Turning on systemd',
+            'Ubuntu-22.04 restarts, for a few seconds.',
+            null,
+          ),
+          'notTurnedOn': ('Turning on systemd', '', 'Try again'),
+          'version1': (
+            'Ruddr needs WSL 2',
+            'Ubuntu-22.04 runs on WSL 1. This command converts it, in a few '
+                'minutes, and Ruddr goes on by itself: wsl --set-version '
+                'Ubuntu-22.04 2',
+            'Copy the command',
+          ),
+          'withoutSystemd': (
+            'Ruddr needs a Linux with systemd',
+            'Ubuntu-22.04 has none. Once another is there, such as Ubuntu, '
+                'Ruddr goes on by itself.',
+            null,
           ),
         },
       );

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'server_setup.dart' show installWordsOf;
 import 'sign_in_start.dart';
 import 'window_place.dart';
 import 'windows_processor.dart';
@@ -108,6 +109,40 @@ enum WslStop {
     sentence: "WSL couldn't be installed: ",
     press: 'Try again',
     begun: false,
+  ),
+
+  /// Yours runs without systemd, which the server runs by; what turning it on
+  /// ends there follows its sentence (A510).
+  noSystemd(
+    heading: 'Ruddr needs systemd in $_yours',
+    sentence: "It keeps Ruddr's server running. Turning it on restarts $_yours",
+    press: 'Turn it on',
+  ),
+
+  /// It's turned on, by your click, and yours starts again with it.
+  turningOn(
+    heading: 'Turning on systemd',
+    sentence: '$_yours restarts, for a few seconds.',
+  ),
+
+  /// It couldn't be, or it never came: why is its sentence.
+  notTurnedOn(heading: 'Turning on systemd', sentence: '', press: 'Try again'),
+
+  /// Yours is of WSL's version 1, where systemd can't run.
+  version1(
+    heading: 'Ruddr needs WSL 2',
+    sentence:
+        '$_yours runs on WSL 1. This command converts it, in a few minutes, '
+        'and Ruddr goes on by itself: $_converts',
+    press: 'Copy the command',
+  ),
+
+  /// Yours has no systemd to turn on.
+  withoutSystemd(
+    heading: 'Ruddr needs a Linux with systemd',
+    sentence:
+        '$_yours has none. Once another is there, such as Ubuntu, Ruddr goes '
+        'on by itself.',
   );
 
   const WslStop({
@@ -118,6 +153,12 @@ enum WslStop {
     this.waits,
     this.begun = true,
   });
+
+  /// Where a stop's words name your distro ([WslStopped.distro]).
+  static const _yours = '%';
+
+  /// What converts it to version 2, in a terminal of Windows'.
+  static const _converts = 'wsl --set-version $_yours 2';
 
   static const _needs =
       "It's Windows' own Linux, where your agents run. Windows asks for your "
@@ -152,23 +193,38 @@ sealed class WslStand {
 }
 
 /// It stands at [stop]; one that failed says [why], in Windows' or WSL's
-/// own words.
+/// own words, and one about a distro of yours names it, [distro].
 @immutable
 final class WslStopped extends WslStand {
-  const WslStopped(this.stop, [this.why]);
+  const WslStopped(this.stop, [this.why]) : distro = null;
+
+  const WslStopped.about(String this.distro, this.stop, [this.why]);
 
   final WslStop stop;
   final String? why;
+  final String? distro;
+
+  String get heading => _named(stop.heading);
 
   /// Its sentence, whole.
-  String get sentence => '${stop.sentence}${why ?? ''}';
+  String get sentence => '${_named(stop.sentence)}${why ?? ''}';
+
+  /// What its button copies, for you to run in a terminal; none for most.
+  String? get command =>
+      stop == WslStop.version1 ? _named(WslStop._converts) : null;
+
+  String _named(String words) =>
+      distro == null ? words : words.replaceAll(WslStop._yours, distro!);
 
   @override
   bool operator ==(Object other) =>
-      other is WslStopped && other.stop == stop && other.why == why;
+      other is WslStopped &&
+      other.stop == stop &&
+      other.why == why &&
+      other.distro == distro;
 
   @override
-  int get hashCode => Object.hash(stop, why);
+  int get hashCode => Object.hash(stop, why, distro);
 }
 
 /// There's a WSL with a distro to set the server up in: the one of yours it
@@ -180,6 +236,14 @@ final class WslReady extends WslStand {
   final List<String>? here;
 
   final bool putIn;
+}
+
+/// A distro of yours runs systemd, or can't say, so the server can be set up
+/// in it (A510): the one asked about, unless it's [another].
+final class WslRunsSystemd extends WslStand {
+  const WslRunsSystemd([this.another]);
+
+  final String? another;
 }
 
 /// What Windows answered as the app asked it to install WSL.
@@ -438,6 +502,7 @@ class WslSetUp {
     this.machine,
     this.windows,
     this.started,
+    this.installScript,
     Future<String?> Function()? named,
     Future<void> Function()? pause,
   }) : _named = named ?? _none,
@@ -463,6 +528,10 @@ class WslSetUp {
   /// When this PC's Windows started ([windowsStarted]); null where it doesn't
   /// say, and then no restart is known to be due from before.
   final DateTime? started;
+
+  /// The install.sh the app carries, which turns systemd on in a distro as an
+  /// install in a terminal does; none for an app that carries none.
+  final Stream<List<int>> Function()? installScript;
 
   /// The distro a server of Ruddr's last named, of which nothing is asked;
   /// null for none.
@@ -784,6 +853,242 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
     yield* await wsl.installed() ? goOn() : install();
   }
 
+  /// Looks for a distro of yours that runs systemd, which the server runs by,
+  /// before it's set up in [distro], or in WSL's default (A510). One without
+  /// it stands at a stop until it runs it, by your press ([turnOn]) or by your
+  /// own hand; one of WSL's version 1, until you've converted it; and where
+  /// there's none to turn on, the next of yours is looked at, or waited for.
+  Stream<WslStand> needsSystemd(String? distro) {
+    _for = distro;
+    _opens = false;
+    _without.clear();
+    return _untilSystemd();
+  }
+
+  /// The distro the server is for, none where it's WSL's default, and those
+  /// of yours that have no systemd to turn on.
+  String? _for;
+  final _without = <String>{};
+
+  /// What the stop of [WslStop.noSystemd] said runs in the distro it's about;
+  /// none once your press ended it.
+  var _runs = const <String>[];
+
+  /// How many more looks go by before that distro is asked again.
+  var _looksLeft = 0;
+
+  /// How many go by between two asks: longer than the 15 s WSL leaves a distro
+  /// that nothing uses, so that Ruddr doesn't hold up one whose settings you
+  /// changed.
+  static const _looksApart = 15;
+
+  /// Where that stands, look after look, from [stop], what stands until then;
+  /// none before the first.
+  Stream<WslStand> _untilSystemd([WslStopped? stop]) async* {
+    final turn = ++_turn;
+    // What a distro said of its first questions, asked until it answers.
+    final said = <String, String>{};
+    while (turn == _turn) {
+      WslStand stand;
+      try {
+        stand = await _systemdStand(stop, said, turn);
+      } on WslFailed {
+        // It can't say: the install does, or the next look.
+        stand = stop ?? const WslRunsSystemd();
+      }
+      if (turn != _turn) return;
+      yield stand;
+      if (stand is! WslStopped) return;
+      stop = stand;
+      await _pause();
+    }
+  }
+
+  /// Where that stands now. The first look takes the distro the server is for
+  /// as it is, since what came before waited for its person; any other, and
+  /// one put in anew under a stop, is waited for ([_isThere]). One that a stop
+  /// asks to turn on is asked again only while it runs, so that no look starts
+  /// one you closed, and at once after it stopped, which is when its settings
+  /// are read.
+  Future<WslStand> _systemdStand(
+    WslStopped? stop,
+    Map<String, String> said,
+    int turn,
+  ) async {
+    final here = await wsl.distros();
+    if (here == null && stop != null) return stop;
+    if (here != null) {
+      said.removeWhere((distro, _) => !here.contains(distro));
+      _without.retainAll(here);
+    }
+    final yours = {
+      if (_for case final distro? when here?.contains(distro) ?? true) distro,
+      ...yoursOf(here ?? const []),
+    };
+    if (yours.isEmpty) return stop ?? const WslRunsSystemd();
+    var waits = false;
+    for (final each in yours.difference(_without)) {
+      if ((stop != null || each != yours.first) &&
+          !await _isThere([each], said, turn)) {
+        waits = true;
+        continue;
+      }
+      if (await wsl.isVersion1(each)) {
+        return WslStopped.about(each, WslStop.version1);
+      }
+      final stands = stop?.stop == WslStop.noSystemd && stop?.distro == each;
+      if (stands) {
+        if (!(await wsl.running()).contains(each)) {
+          _looksLeft = 0;
+          return stop!;
+        }
+        if (_looksLeft-- > 0) return stop!;
+      }
+      _looksLeft = _looksApart;
+      final (:systemd, :runs) = await _systemdIn(each);
+      switch (systemd) {
+        case _Systemd.on:
+          return WslRunsSystemd(
+            each == (_for ?? here?.firstOrNull) ? null : each,
+          );
+        case _Systemd.none:
+          _without.add(each);
+        case _Systemd.off:
+          if (stands) return stop!;
+          _runs = runs;
+          return WslStopped.about(each, WslStop.noSystemd, _endsWith(runs));
+      }
+    }
+    return waits && stop != null
+        ? stop
+        : WslStopped.about(yours.first, WslStop.withoutSystemd);
+  }
+
+  /// Turns systemd on in the distro [stop] is about, as your press asks, and
+  /// starts it again; what runs there ends. Where something runs that the stop
+  /// didn't say, nothing ends: it says it anew, that first, and waits for
+  /// another press.
+  Stream<WslStand> turnOn(WslStopped stop) async* {
+    final turn = ++_turn;
+    final distro = stop.distro!;
+    var systemd = _Systemd.on;
+    var runs = const <String>[];
+    try {
+      if (await _isThere([distro], {}, turn)) {
+        (:systemd, :runs) = await _systemdIn(distro);
+      }
+    } on WslFailed {
+      // It can't say: the next look does.
+    }
+    if (turn != _turn) return;
+    if (systemd != _Systemd.off) {
+      yield* _untilSystemd(stop);
+      return;
+    }
+    final come = {...runs}..removeAll(_runs);
+    if (come.isNotEmpty) {
+      _runs = [...come, ...runs.where((name) => !come.contains(name))];
+      final anew = WslStopped.about(
+        distro,
+        WslStop.noSystemd,
+        _endsWith(_runs),
+      );
+      yield anew;
+      yield* _untilSystemd(anew);
+      return;
+    }
+    yield WslStopped.about(distro, WslStop.turningOn);
+    WslStopped notWritten(String why) => WslStopped.about(
+      distro,
+      WslStop.notTurnedOn,
+      "systemd couldn't be turned on: $why",
+    );
+    try {
+      final written = await wsl.exec(
+        distro,
+        ['sh', '-s', '--', '--systemd'],
+        user: 'root',
+        within: _startWithin,
+        input: installScript?.call(),
+      );
+      if (written == null || written.code != 0) {
+        yield notWritten(
+          written == null
+              ? _lastWords(null, distro)
+              : installWordsOf(written.err, written.code),
+        );
+        return;
+      }
+      _runs = const [];
+      if (!await _startsWithSystemd(distro)) {
+        yield WslStopped.about(distro, WslStop.notTurnedOn, _noSystemd(distro));
+        return;
+      }
+    } on WslFailed catch (wrong) {
+      yield notWritten(wrong.words);
+      return;
+    }
+    yield* _untilSystemd(WslStopped.about(distro, WslStop.turningOn));
+  }
+
+  /// How [distro] stands with systemd, and what runs in it, by their names,
+  /// each once: a terminal's shells last, and none of WSL's own programs, nor
+  /// the `sleep` that Ruddr holds WSL with. One that can't say is taken for one
+  /// that runs it: the install then says what's wrong.
+  Future<({_Systemd systemd, List<String> runs})> _systemdIn(
+    String distro,
+  ) async {
+    CommandRun? ran;
+    try {
+      ran = await wsl.exec(
+        distro,
+        ['sh', '-c', _systemdAsk],
+        user: 'root',
+        within: _startWithin,
+      );
+    } on WslFailed {
+      // It can't say.
+    }
+    final [first, ...rest] = const LineSplitter().convert(
+      ran == null || ran.code != 0 || ran.out.trim().isEmpty
+          ? _Systemd.on.name
+          : ran.out.trim(),
+    );
+    final names = {for (final name in rest) name.trim()}
+      ..removeAll(const {'', 'sleep'});
+    return (
+      systemd: _Systemd.values.asNameMap()[first.trim()] ?? _Systemd.on,
+      runs: [...names.difference(_shells), ...names.intersection(_shells)],
+    );
+  }
+
+  static const _shells = {'sh', 'bash', 'dash', 'zsh', 'fish'};
+
+  /// Says `on` where systemd runs, `none` where it isn't there to turn on,
+  /// else `off`, then what runs, a name a line. WSL's own programs are each
+  /// `/init`, and the shell that asks is the only other one that isn't yours.
+  ///
+  /// Each is named as it was started, since `comm` calls every node
+  /// `MainThread`: by its file's name, or, for one that wrote a title of its
+  /// own there, as `postgres: 14/main: checkpointer`, the title's first word;
+  /// by `comm` where it says nothing.
+  static const _systemdAsk = r'''
+if [ -d /run/systemd/system ]; then echo on; exit 0; fi
+if [ ! -x /lib/systemd/systemd ] && [ ! -x /usr/lib/systemd/systemd ]; then echo none; exit 0; fi
+echo off
+for each in /proc/[0-9]*; do
+  [ "${each##*/}" != "$$" ] || continue
+  runs=$(readlink "$each/exe" 2> /dev/null) || continue
+  [ "$runs" != /init ] || continue
+  name=$(tr '\0' '\n' < "$each/cmdline" 2> /dev/null | head -n 1)
+  [ -e "$name" ] || name=${name%%[: ]*}
+  name=${name##*/}
+  name=${name#-}
+  [ -n "$name" ] || name=$(cat "$each/comm" 2> /dev/null) || :
+  echo "$name"
+done
+''';
+
   /// Restarts this PC, as you clicked, the app open again after it. The
   /// button comes back where Windows won't, and once the app has stood for
   /// [_looksAtRestart] looks: a program with work not saved holds a restart,
@@ -925,17 +1230,8 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         yield WslStopped(WslStop.failed, _lastWords(made));
         return;
       }
-      CommandRun? up;
-      for (var start = 0; start < 3 && up?.code != 0; start++) {
-        await wsl.terminate(ubuntu);
-        up = await wsl.exec(ubuntu, [
-          'sh',
-          '-c',
-          _systemd,
-        ], within: _startWithin);
-      }
-      if (up?.code != 0) {
-        yield const WslStopped(WslStop.failed, "Ubuntu's systemd didn't start");
+      if (!await _startsWithSystemd(ubuntu)) {
+        yield WslStopped(WslStop.failed, _noSystemd(ubuntu));
         return;
       }
     } on WslFailed catch (failed) {
@@ -946,6 +1242,23 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
     yield WslReady(here: await wsl.distros(), putIn: true);
   }
 
+  /// Ends [distro] and starts it again until its systemd answers, three times
+  /// at most, and whether it did.
+  Future<bool> _startsWithSystemd(String distro) async {
+    for (var start = 0; start < 3; start++) {
+      await wsl.terminate(distro);
+      final up = await wsl.exec(distro, [
+        'sh',
+        '-c',
+        _systemd,
+      ], within: _startWithin);
+      if (up?.code == 0) return true;
+    }
+    return false;
+  }
+
+  static String _noSystemd(String distro) => "$distro's systemd didn't start";
+
   /// Why a new Ubuntu of version 1 can't be gone on with, which Ruddr asks
   /// WSL not to make ([WslExe.install]), and the command that mends it: a wait
   /// for its systemd would say only that it never came (A508).
@@ -955,9 +1268,9 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
 
   /// Why what [ran] in Ubuntu failed: a command's last words, or WSL's own
   /// first ones, whose last send you to its issues, after its error's name.
-  static String _lastWords(CommandRun? ran) {
+  static String _lastWords(CommandRun? ran, [String distro = ubuntu]) {
     if (ran == null) {
-      return "Ubuntu didn't start in ${_startWithin.inMinutes} minutes";
+      return "$distro didn't start in ${_startWithin.inMinutes} minutes";
     }
     String? wordsIn(String text) =>
         text.contains(' Wsl/') ? firstLineOf(text) : lastLineOf(text);
@@ -1023,6 +1336,31 @@ chmod 440 /etc/sudoers.d/ruddr
       '$_until$_waitUp'
       'systemctl --user show --property=Version > /dev/null 2>&1';
 }
+
+/// How a distro stands with systemd.
+enum _Systemd {
+  /// It runs, or nothing says otherwise.
+  on,
+
+  /// It's there, and WSL doesn't start it.
+  off,
+
+  /// It isn't there.
+  none,
+}
+
+/// How the sentence that a distro restarts ends, by what [runs] there, by
+/// name: the first three, then how many more.
+String _endsWith(List<String> runs) => switch (runs) {
+  [] => ', for a few seconds.',
+  [final one] => '$_endsThere$one.',
+  [final one, final two] => '$_endsThere$one and $two.',
+  [final one, final two, final three] => '$_endsThere$one, $two and $three.',
+  [final one, final two, final three, ...final rest] =>
+    '$_endsThere$one, $two, $three and ${rest.length} more.',
+};
+
+const _endsThere = ' and ends what runs there: ';
 
 /// Why [distro] didn't go in, from what WSL [said] of it: its first line
 /// past those on its way, which end in the distro's name.

@@ -13,17 +13,25 @@ import 'wsl.dart';
 /// WSL with one distro, an Ubuntu whose `/etc` is a scratch folder. What the
 /// app runs in it runs in this machine's shell, `/etc` read as that folder,
 /// with an `id`, a `getent` and a `useradd` that know its users alone, a
-/// `systemctl` that's up, and a `chmod` that changes nothing.
+/// `systemctl` that's up, and a `chmod` that changes nothing. What runs is
+/// this machine's, or, in one of its [ownSystem], what the test has run there.
 class ScratchUbuntu extends FakeWsl {
-  ScratchUbuntu._(this._programs, this._startsAs)
+  ScratchUbuntu._(this._programs, this._startsAs, {required this.ownSystem})
     : super(defaultName: 'Ubuntu');
 
   /// One as Microsoft gives it, with the system's own users and groups and
   /// no person's, which starts as root; or, with [person], one that asked at
   /// its first start and starts as them.
-  static Future<ScratchUbuntu> scratch({String? person}) async {
+  static Future<ScratchUbuntu> scratch({
+    String? person,
+    bool ownSystem = false,
+  }) async {
     final programs = await WindowsPrograms.scratch();
-    final ubuntu = ScratchUbuntu._(programs, person ?? 'root');
+    final ubuntu = ScratchUbuntu._(
+      programs,
+      person ?? 'root',
+      ownSystem: ownSystem,
+    );
     await Directory(ubuntu._etc('sudoers.d')).create(recursive: true);
     await File(ubuntu._etc('passwd')).writeAsString(
       'root:x:0:\nbackup:x:34:\nnobody:x:65534:\n'
@@ -70,6 +78,46 @@ echo "\$name:x:1000:" >> "$group"''');
   Future<void> open(String distro) async => opened.add(distro);
 
   final WindowsPrograms _programs;
+
+  /// Whether `/run`, `/proc` and `/lib` are its own too, with nothing in them
+  /// but what the test gives it.
+  final bool ownSystem;
+
+  /// Where a line names one of the folders that are its own here.
+  RegExp get _own => ownSystem
+      ? RegExp(r'(?<!\w)/(etc|run|proc|lib|usr/lib)/')
+      : RegExp('/etc/');
+
+  /// Gives one of its [ownSystem] systemd, which WSL runs in it once it's
+  /// [on].
+  Future<void> hasSystemd({required bool on}) async {
+    await Directory(
+      _programs.pathOf('usr/lib/systemd'),
+    ).create(recursive: true);
+    await _programs.put('usr/lib/systemd/systemd', ':');
+    if (on) {
+      await Directory(
+        _programs.pathOf('run/systemd/system'),
+      ).create(recursive: true);
+    }
+  }
+
+  /// Has [exe] run in one of its [ownSystem] as [process], started by [words],
+  /// its first as a shell names it, and [comm] as Linux names it.
+  Future<void> runs(
+    int process, {
+    required String exe,
+    required List<String> words,
+    String comm = '',
+  }) async {
+    final folder = _programs.pathOf('proc/$process');
+    await Directory(folder).create(recursive: true);
+    await Link('$folder/exe').create(exe);
+    await File(
+      '$folder/cmdline',
+    ).writeAsString(words.map((word) => '$word\x00').join());
+    await File('$folder/comm').writeAsString('$comm\n');
+  }
 
   /// Whom it starts as where its `/etc/wsl.conf` names no one.
   final String _startsAs;
@@ -139,7 +187,13 @@ echo "\$name:x:1000:" >> "$group"''');
     Stream<List<int>>? input,
   }) => runWithin(
     command.first,
-    [for (final each in command.skip(1)) each.replaceAll('/etc/', _etc(''))],
+    [
+      for (final each in command.skip(1))
+        each.replaceAllMapped(
+          _own,
+          (path) => _programs.pathOf(path[0]!.substring(1)),
+        ),
+    ],
     within: within,
     environment: {
       'PATH': '${_programs.pathOf('')}:${Platform.environment['PATH']}',

@@ -253,6 +253,7 @@ Future<void> main(List<String> args) async {
           machine: WindowsProcessor.here(),
           windows: WindowsVersion.here(),
           started: windowsStarted(),
+          installScript: File('${carried!.folder}/install.sh').openRead,
           named: wslFile?.read,
         );
   // The theme this device keeps, on the desktop: the phone follows the
