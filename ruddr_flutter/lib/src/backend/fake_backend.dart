@@ -5573,8 +5573,10 @@ class FakeBackend implements Backend {
     ];
   }
 
-  /// Each Pause all asked, by whether it was Pause now, in order.
+  /// Each Pause all asked, by whether it was Pause now, in order; and by
+  /// whether it compacts first.
   final pauseAlls = <bool>[];
+  final pauseAllsCompactFirst = <bool>[];
 
   /// How many times Resume all, or Pause all's Cancel, was asked.
   var resumeAlls = 0;
@@ -5616,15 +5618,17 @@ class FakeBackend implements Backend {
 
   /// Tells when the last agent Pause all stops does at the latest, on a
   /// server that stops each at its step: a minute after its pull at [at],
-  /// or none once none is left to stop.
-  void _tellStops({DateTime? at}) {
+  /// or none once none is left to stop, nor while it compacts first, as
+  /// [compactFirst] pulled it or as it was.
+  void _tellStops({DateTime? at, bool? compactFirst}) {
     final told = _pauseAllTold;
     if (told == null) return;
     final left = _chats.any((chat) => chat.inPauseAll && chat.pausing);
     pauseAllTold = told.pausing(
-      stopsBy: left
+      stopsBy: left && !(compactFirst ?? false)
           ? at?.add(const Duration(minutes: 1)) ?? told.stopsBy
           : null,
+      compactFirst: compactFirst ?? told.compactFirst ?? false,
     );
   }
 
@@ -5633,10 +5637,12 @@ class FakeBackend implements Backend {
   /// every live agent's row is held by it, an agent at rest paused at once
   /// and one at work or compacting once its turn or compaction ends
   /// ([turnsEnd]), or at once [now], as its interrupted turn ends, a Pause
-  /// all that waits joining in.
+  /// all that waits joining in. With [compactFirst], one at rest whose
+  /// context is over the idle rule's mark compacts from then on (S708).
   @override
-  Future<void> pauseAll({bool now = false}) async {
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     pauseAlls.add(now);
+    pauseAllsCompactFirst.add(compactFirst);
     bool live(Chat chat) => chat.agentId != null && !chat.paused;
     final blocks = [
       for (final chat in _chats)
@@ -5651,13 +5657,13 @@ class FakeBackend implements Backend {
       );
     }
     final at = _clock.now();
+    bool busy(Chat chat) =>
+        chat.state == AgentState.working || chat.compactingSince != null;
+    bool compacts(Chat chat) =>
+        compactFirst && (chat.context?.tokens ?? 0) > AgentContext.rule;
     final stopping = [
       for (final chat in _chats)
-        if (live(chat) &&
-            (now ||
-                (chat.state != AgentState.working &&
-                    chat.compactingSince == null)))
-          chat,
+        if (live(chat) && (now || !busy(chat) && !compacts(chat))) chat,
     ];
     chats = [
       for (final each in _chats)
@@ -5670,14 +5676,19 @@ class FakeBackend implements Backend {
             inPauseAll: true,
           )
         else if (live(each))
-          each.copyWith(pausing: true, inPauseAll: true)
+          each.copyWith(
+            pausing: true,
+            inPauseAll: true,
+            compactingSince: busy(each) ? each.compactingSince : at,
+          )
         else
           each,
     ];
     for (final chat in stopping) {
       _lines(chat, at: at, resumed: false);
     }
-    _tellStops(at: at);
+    // Pause now leaves the pause that stands as it was pulled.
+    _tellStops(at: at, compactFirst: now ? null : compactFirst);
   }
 
   /// Ends the turns and compactions Pause all waits for, [of]'s alone when

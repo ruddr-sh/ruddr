@@ -26,6 +26,7 @@ class ToggleSwitch extends StatelessWidget {
     this.bare = false,
     this.note,
     this.noteSize = FontSizes.xs,
+    this.noteFits = false,
   });
 
   final bool on;
@@ -45,6 +46,11 @@ class ToggleSwitch extends StatelessWidget {
   /// What stands under its words, at [noteSize]; nothing for null.
   final String? note;
   final double noteSize;
+
+  /// Whether its [note] keeps to one line, shrinking where that has no room
+  /// for it, as on a narrow phone, rather than taking another; whole on as
+  /// many as it takes, where the phone's text is larger.
+  final bool noteFits;
 
   /// Its track, and the knob on it (`input.ui.switch`).
   static const _width = 30.0;
@@ -75,13 +81,23 @@ class ToggleSwitch extends StatelessWidget {
     final note = this.note;
     // Whole on as many lines as they take, where the phone's text is larger.
     final larger = TextSize.larger(context);
+    final noted = note == null
+        ? null
+        : Text(
+            note,
+            style: TextStyle(
+              fontSize: noteSize,
+              fontWeight: FontWeight.w400,
+              color: palette.ink3,
+            ),
+          );
     final said = Text(
       label,
       maxLines: larger ? null : 1,
       softWrap: larger,
       overflow: larger ? TextOverflow.clip : TextOverflow.ellipsis,
     );
-    final words = note == null
+    final words = noted == null
         ? said
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -89,14 +105,9 @@ class ToggleSwitch extends StatelessWidget {
             spacing: 2,
             children: [
               said,
-              Text(
-                note,
-                style: TextStyle(
-                  fontSize: noteSize,
-                  fontWeight: FontWeight.w400,
-                  color: palette.ink3,
-                ),
-              ),
+              noteFits && !larger
+                  ? FittedBox(fit: BoxFit.scaleDown, child: noted)
+                  : noted,
             ],
           );
     return TouchTarget(

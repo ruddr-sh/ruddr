@@ -90,9 +90,9 @@ void main() {
         await Directory('${dataHome.path}/ruddr').create();
         await File('${dataHome.path}/ruddr/port').writeAsString('8741\n');
         environment = {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome.path};
-        ports = await freePorts(3);
-        await otherServer(ports[0], name: 'weather');
-        await fakeRuddr(ports[1]);
+        final weather = await otherServer(0, name: 'weather');
+        final ruddr = await fakeRuddr(0);
+        ports = [weather.port, ruddr.port, ...await freePorts(1)];
       });
 
       test(
@@ -182,7 +182,7 @@ void main() {
 
       setUp(() async {
         ports = await freePorts(3);
-        stopFirst = await fakeRuddr(ports[0], build: 'the first');
+        stopFirst = (await fakeRuddr(ports[0], build: 'the first')).stop;
         final local = await localServerFor(
           defined: '',
           platform: TargetPlatform.linux,
@@ -226,7 +226,7 @@ void main() {
 
       setUp(() async {
         ports = await freePorts(3);
-        final stopFirst = await fakeRuddr(ports[0]);
+        final first = await fakeRuddr(ports[0]);
         final local = await localServerFor(
           defined: '',
           platform: TargetPlatform.windows,
@@ -251,7 +251,7 @@ void main() {
         ).listen((_) => happenings.add('a reading'));
         addTearDown(subscription.cancel);
         await happenings.stream.firstWhere((what) => what == 'a reading');
-        await stopFirst();
+        await first.stop();
         await waits.future.timeout(const Duration(seconds: 20));
       });
 
@@ -298,7 +298,7 @@ void main() {
         await Directory('${dataHome.path}/ruddr').create();
         portFile = File('${dataHome.path}/ruddr/port');
         await portFile.writeAsString('${ports[0]}\n');
-        final stopFirst = await fakeRuddr(ports[0]);
+        final first = await fakeRuddr(ports[0]);
         final local = await localServerFor(
           defined: '',
           platform: TargetPlatform.linux,
@@ -323,7 +323,7 @@ void main() {
         ).listen((_) => happenings.add('a reading'));
         addTearDown(subscription.cancel);
         await happenings.stream.firstWhere((what) => what == 'a reading');
-        await stopFirst();
+        await first.stop();
         await waits.future.timeout(const Duration(seconds: 20));
       });
 
@@ -363,8 +363,8 @@ void main() {
       late ClientApi api;
 
       setUp(() async {
-        final ports = await freePorts(3);
-        await fakeRuddr(ports[0], refusing: {'machine.watch'});
+        final first = await fakeRuddr(0, refusing: {'machine.watch'});
+        final ports = [first.port, ...await freePorts(2)];
         local = (await localServerFor(
           defined: '',
           platform: TargetPlatform.linux,
@@ -410,8 +410,8 @@ void main() {
       late ClientApi api;
 
       setUp(() async {
-        final ports = await freePorts(3);
-        await fakeRuddr(ports[0], revoking: {'machine.watch'});
+        final first = await fakeRuddr(0, revoking: {'machine.watch'});
+        final ports = [first.port, ...await freePorts(2)];
         local = (await localServerFor(
           defined: '',
           platform: TargetPlatform.linux,

@@ -173,6 +173,13 @@ final pauseAllToldProvider = StreamProvider<PauseAllTold?>(
   (ref) => ref.watch(backendProvider).watchPauseAll(),
 );
 
+/// Whether the server stops each agent at its step as it pauses
+/// (handbrake/p1 A), as one that tells of Pause all does; an older one waits
+/// for its turn's end.
+final stopsAtStepProvider = Provider<bool>(
+  (ref) => ref.watch(pauseAllToldProvider.select((told) => told.value != null)),
+);
+
 /// Whether the agents it holds resume by themselves once the machine has
 /// restarted (handbrake/p3 A), as the server tells it, or as you just
 /// turned it here; null from a server with no such switch.
@@ -246,12 +253,13 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
     }
   }
 
-  /// Pulls Pause all, and answers what became of it: taken, its pauses
-  /// under way; refused, as an agent is blocked; or lost on its way, which
-  /// is reported, the rows then saying what the server did.
-  Future<PauseAllPulled> pull() async {
+  /// Pulls Pause all, large contexts compacting before they stop with
+  /// [compactFirst], and answers what became of it: taken, its pauses under
+  /// way; refused, as an agent is blocked; or lost on its way, which is
+  /// reported, the rows then saying what the server did.
+  Future<PauseAllPulled> pull({bool compactFirst = false}) async {
     try {
-      await ref.read(backendProvider).pauseAll();
+      await ref.read(backendProvider).pauseAll(compactFirst: compactFirst);
       return PauseAllPulled.taken;
     } on Refused {
       return PauseAllPulled.refused;
@@ -352,6 +360,10 @@ class PauseAllStands extends Notifier<PauseAll> {
   /// slept through.
   DateTime? _stopsBy;
 
+  /// Whether the pause that stands compacts first, as last told: that it now
+  /// does is another pull too, which has no time of its own but Pause now's.
+  var _compacts = false;
+
   @override
   PauseAll build() {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
@@ -391,10 +403,12 @@ class PauseAllStands extends Notifier<PauseAll> {
       _stopped.clear();
       return PauseAll(step: PauseAllStep.none, held: held);
     }
-    if (told?.stopsBy case final by? when by != _stopsBy) {
-      _stopped.clear();
-      _stopsBy = by;
-    }
+    final compacts = told?.compactFirst ?? false;
+    final by = told?.stopsBy;
+    final pulledAnew = compacts ? !_compacts : by != null && by != _stopsBy;
+    if (pulledAnew) _stopped.clear();
+    _stopsBy = by ?? _stopsBy;
+    _compacts = compacts;
     final stopped = {
       ..._stopped,
       for (final chat in held)
@@ -434,6 +448,12 @@ class PauseAllStands extends Notifier<PauseAll> {
       case PauseAllTold(:final returning) when returning.isNotEmpty:
         _returning = returning;
         _restartedAt = told.restartedAt;
+      // Pulled again since, though one it brings back is still on its way.
+      case PauseAllTold(:final stopsBy?) when holds && stopsBy != _stopsBy:
+        _returning = const [];
+      // One that compacts first says no time.
+      case PauseAllTold(compactFirst: true) when holds:
+        _returning = const [];
       case _ when returningOf(_returning, chats).any(onItsWay):
         break;
       case _ when !holds && returningOf(_held, chats).any(onItsWay):
@@ -472,25 +492,29 @@ String? pauseAllWords(PauseAll all, DateTime now) => switch (all.step) {
 };
 
 /// What opens Pause all's sheets, for the control [PauseAllPopovers]
-/// builds: [pause], once its hold pulls Pause all; [resume], once Resume
-/// all's does; [sheet], which shows its steps again, Pausing's or Resume
+/// builds: [pause], once its hold pulls Pause all; [ask], as a click on it
+/// asks first, null on a server that waits for each turn's end, where a
+/// click does nothing (handbrake/p2 C); [resume], once Resume all's hold
+/// does; [sheet], which shows its steps again, Pausing's or Resume
 /// all's as it pauses or resumes, or, where its server stops each agent at
 /// its step, all paused; and [interrupted], which opens its panel at the
 /// agents interrupted (S146).
 typedef PauseAllPulls = ({
   VoidCallback pause,
+  VoidCallback? ask,
   VoidCallback resume,
   VoidCallback sheet,
   VoidCallback interrupted,
 });
 
-/// The parts of Pause all's panel ([PausingSheet]): its steps as it
-/// pauses, and as Resume all brings its agents back (return/p1 A), the
+/// The parts of Pause all's panel ([PausingSheet]): its steps, from the
+/// question a click on Pause all asks (handbrake/p2 C), as it pauses, and
+/// as Resume all brings its agents back (return/p1 A), the
 /// agents interrupted, which Ruddr resumes on its own (S146;
 /// agents.md, *One place for all of them*), and those on an older Claude
 /// Code or Codex, which move onto the one installed as they rest (S147,
 /// A128; agents.md, *Onto a new Claude Code or Codex*).
-enum PauseAllPart { pausing, resuming, interrupted, olderVersion }
+enum PauseAllPart { asking, pausing, resuming, interrupted, olderVersion }
 
 /// The chats whose agents run an older Claude Code or Codex than the one
 /// installed, members too, as the Pause all panel lists them (S147, A128;
@@ -522,7 +546,9 @@ final olderVersionProvider = Provider<List<Chat>>(
 /// server answers with any still to come back (return/p1 A).
 ///
 /// On a server that stops each agent at its step, the sheet opens however
-/// each stands, as it stays once all have stopped (design page 119).
+/// each stands, as it stays once all have stopped (design page 119); and a
+/// click on Pause all, or a tap on the phone, opens it too, asking first
+/// (handbrake/p2 C), where what blocks it shows as for the hold.
 class PauseAllPopovers extends HookConsumerWidget {
   const PauseAllPopovers({super.key, required this.builder});
 
@@ -533,36 +559,47 @@ class PauseAllPopovers extends HookConsumerWidget {
     final sheetOpens = useState(0);
     final sheetAt = useState(PauseAllPart.pausing);
     final waitOpens = useState(0);
-    void pause() {
+    final asks = ref.watch(stopsAtStepProvider);
+    void open(PauseAllPart part) {
+      sheetAt.value = part;
+      sheetOpens.value++;
+    }
+
+    // The agents it takes; none while one is blocked, which then shows.
+    List<Chat> takes() {
       final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-      if (pauseBlockers(chats).isNotEmpty) {
+      if (pauseBlockers(chats).isEmpty) return chats.where(pausable).toList();
+      waitOpens.value++;
+      return const [];
+    }
+
+    // Pulls it: what blocks it shows once the server refuses it so.
+    Future<PauseAllPulled> pull({bool compactFirst = false}) async {
+      final pulled = await ref
+          .read(pauseAllAsksProvider.notifier)
+          .pull(compactFirst: compactFirst);
+      if (context.mounted && pulled == PauseAllPulled.refused) {
         waitOpens.value++;
-        return;
       }
-      final takes = chats.where(pausable);
-      if (takes.isEmpty) return;
+      return pulled;
+    }
+
+    void pause() {
+      final chats = takes();
+      if (chats.isEmpty) return;
       final opens =
           ref.read(pauseAllToldProvider).value != null ||
-          takes.any(waitsOnTurn);
+          chats.any(waitsOnTurn);
       unawaited(
-        ref.read(pauseAllAsksProvider.notifier).pull().then((pulled) {
-          if (!context.mounted) return;
-          switch (pulled) {
-            case PauseAllPulled.refused:
-              waitOpens.value++;
-            case PauseAllPulled.taken when opens:
-              sheetAt.value = PauseAllPart.pausing;
-              sheetOpens.value++;
-            case PauseAllPulled.taken || PauseAllPulled.lost:
-              break;
-          }
+        pull().then((pulled) {
+          if (!context.mounted || !opens) return;
+          if (pulled == PauseAllPulled.taken) open(PauseAllPart.pausing);
         }),
       );
     }
 
-    void open(PauseAllPart part) {
-      sheetAt.value = part;
-      sheetOpens.value++;
+    void ask() {
+      if (takes().isNotEmpty) open(PauseAllPart.asking);
     }
 
     void resume() => unawaited(
@@ -589,6 +626,7 @@ class PauseAllPopovers extends HookConsumerWidget {
         openOn: waitOpens.value,
         anchor: (context, _) => builder(context, (
           pause: pause,
+          ask: asks ? ask : null,
           resume: resume,
           sheet: () => open(
             ref.read(pauseAllProvider).step == PauseAllStep.resuming
@@ -605,6 +643,10 @@ class PauseAllPopovers extends HookConsumerWidget {
         key: ValueKey(sheetOpens.value),
         onClose: close,
         at: sheetAt.value,
+        // Asked with an agent blocked since, it pulls nothing, and shows it.
+        onPull: ({required compactFirst}) async => takes().isEmpty
+            ? PauseAllPulled.refused
+            : await pull(compactFirst: compactFirst),
       ),
     );
   }
@@ -620,10 +662,11 @@ void _afterFrame(BuildContext context, VoidCallback change) =>
       if (context.mounted) change();
     });
 
-/// What a held Pause all opens while an agent is blocked (the shell page,
-/// pausewait): nothing has paused, and what blocks it, as Needs you lists
-/// it, each row opening its item as it does there and folding this away.
-/// Once nothing blocks, it folds away, and Pause all can be pulled again.
+/// What Pause all opens, held or clicked, while an agent is blocked (the
+/// shell page, pausewait): nothing has paused, and what blocks it, as Needs
+/// you lists it, each row opening its item as it does there and folding this
+/// away. Once nothing blocks, it folds away, and Pause all can be pulled
+/// again.
 class PauseWaits extends HookConsumerWidget {
   const PauseWaits({super.key, required this.onClose});
 
@@ -711,9 +754,10 @@ class PauseWaits extends HookConsumerWidget {
 ///   nothing to watch, so it never opens the panel, nor keeps it open.
 ///
 /// On a server that stops each agent at its step, [PauseSteps] stands in the
-/// first two's place, from the pull to the last agent back, all paused in
-/// between, and those on an older version aren't listed meanwhile: they come
-/// back on the one installed (design page 119).
+/// first two's place, from the question a click asks, or the pull, to the
+/// last agent back, all paused in between, and those on an older version
+/// aren't listed meanwhile: they come back on the one installed (design page
+/// 119).
 ///
 /// It goes back up once none of its first three parts has anything to
 /// show: every agent stopped, as the bar says Paused, or every agent back,
@@ -725,10 +769,14 @@ class PausingSheet extends HookConsumerWidget {
   const PausingSheet({
     super.key,
     required this.onClose,
+    required this.onPull,
     this.at = PauseAllPart.pausing,
   });
 
   final VoidCallback onClose;
+
+  /// Pulls Pause all, as you answer what it asks.
+  final Future<PauseAllPulled> Function({required bool compactFirst}) onPull;
 
   /// The part it opened at, which stands first.
   final PauseAllPart at;
@@ -784,12 +832,20 @@ class PausingSheet extends HookConsumerWidget {
         all.step != PauseAllStep.resuming;
     final opensAtSteps =
         told != null &&
-        (at == PauseAllPart.pausing || at == PauseAllPart.resuming);
+        (at == PauseAllPart.asking ||
+            at == PauseAllPart.pausing ||
+            at == PauseAllPart.resuming);
+    // It asks until you answer it, or until it's pulled on another device.
+    final answered = useState(false);
+    final asking = at == PauseAllPart.asking && !answered.value && !seen.value;
     final steps =
         opensAtSteps &&
         !returned &&
-        (all.step != PauseAllStep.none || !seen.value);
-    final cleared = !steps && !pausing && !resuming && interrupted.isEmpty;
+        (all.step != PauseAllStep.none || !seen.value) &&
+        // Asking, once no agent is left to pause, there's nothing to ask.
+        (!asking || chats.any(pausable));
+    final cleared =
+        !steps && !pausing && !resuming && (interrupted.isEmpty || asking);
     useEffect(() {
       if (cleared) _afterFrame(context, onClose);
       return null;
@@ -1005,7 +1061,8 @@ class PausingSheet extends HookConsumerWidget {
     final shown = [
       if (pausing) PauseAllPart.pausing,
       if (resuming) PauseAllPart.resuming,
-      if (interrupted.isNotEmpty) PauseAllPart.interrupted,
+      // What it asks stands alone.
+      if (interrupted.isNotEmpty && !asking) PauseAllPart.interrupted,
     ];
     // The part it opened at first; the agents on an older version last,
     // while it shows another.
@@ -1029,7 +1086,8 @@ class PausingSheet extends HookConsumerWidget {
     List<Widget> drawn({required bool first}) => [
       for (final (index, part) in parts.indexed)
         ...switch (part) {
-          PauseAllPart.pausing => pausingPart(),
+          // Its steps draw it.
+          PauseAllPart.asking || PauseAllPart.pausing => pausingPart(),
           PauseAllPart.resuming => resumingPart(),
           PauseAllPart.interrupted => interruptedPart(),
           PauseAllPart.olderVersion => olderVersionPart(),
@@ -1054,8 +1112,25 @@ class PausingSheet extends HookConsumerWidget {
           Flexible(
             child: PauseSteps(
               told: told,
+              asking: asking,
               going: !steps,
               onClose: onClose,
+              onPull: ({required compactFirst}) async {
+                if (answered.value) return;
+                // It goes on to Pausing all in the frame you click.
+                answered.value = true;
+                final pulled = await onPull(compactFirst: compactFirst);
+                if (!context.mounted) return;
+                switch (pulled) {
+                  case PauseAllPulled.taken:
+                    break;
+                  case PauseAllPulled.refused:
+                    onClose();
+                  case PauseAllPulled.lost:
+                    // Asked again, unless the rows say it was pulled.
+                    answered.value = false;
+                }
+              },
               scroll: Popover.scrollOf(context),
             ),
           ),

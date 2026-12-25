@@ -26,15 +26,14 @@ void main() {
       late ClientApi api;
 
       setUp(() async {
-        final [port] = await freePorts(1);
         opened = StreamController<OpenedStream>();
         addTearDown(opened.close);
         openings = Heard(opened.stream);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           pairing: wire.PairingStand.paired,
           opened: opened,
-        );
+        )).port;
         api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'))
           ..pairedToken = 'stored-token';
         addTearDown(api.close);
@@ -63,8 +62,7 @@ void main() {
   test(
     'Given a server from before pairing, when the app watches its pairing, then it hears none, and the watch ends.',
     () async {
-      final [port] = await freePorts(1);
-      await fakeRuddr(port);
+      final port = (await fakeRuddr(0)).port;
       final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
       addTearDown(api.close);
 
@@ -82,15 +80,14 @@ void main() {
       late SlowKeychain keep;
 
       setUp(() async {
-        final [port] = await freePorts(1);
         final opened = StreamController<OpenedStream>();
         addTearDown(opened.close);
         openings = Heard(opened.stream);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           pairing: wire.PairingStand.paired,
           opened: opened,
-        );
+        )).port;
         final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
         addTearDown(api.close);
         backend = ServerBackend(api);
@@ -139,15 +136,14 @@ void main() {
       late ClientApi api;
 
       setUp(() async {
-        final [port] = await freePorts(1);
         final opened = StreamController<OpenedStream>();
         addTearDown(opened.close);
         openings = Heard(opened.stream);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           pairing: wire.PairingStand.paired,
           opened: opened,
-        );
+        )).port;
         api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'))
           ..pairedToken = 'stored-token'
           ..paired = false;
@@ -234,11 +230,10 @@ void main() {
       late ClientApi api;
 
       setUp(() async {
-        final [port] = await freePorts(1);
         final opened = StreamController<OpenedStream>();
         addTearDown(opened.close);
         openings = Heard(opened.stream);
-        await fakeRuddr(port, opened: opened);
+        final port = (await fakeRuddr(0, opened: opened)).port;
         api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'))
           ..pairedToken = 'stored-token';
         addTearDown(api.close);

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 
+import '../../../ruddr_client/test/support/free_ports.dart';
 import 'scratch_core.dart';
 
 /// The app's server, run as `ruddr_server`'s own tests run it: the one
@@ -17,8 +18,8 @@ import 'scratch_core.dart';
 /// (S547; `noWindows`), which names no drive of Windows', so it runs no
 /// program on the Windows beside WSL: no PowerShell loop, no reg.exe. Its
 /// Anywhere names no relays (`RUDDR_ANYWHERE_RELAYS`), so it never dials
-/// Ruddr's. It binds a port of the system's choosing, and
-/// [port] is the one it bound, read from its own sockets: never the
+/// Ruddr's. It binds [port], one named for it alone
+/// ([freePorts]), as a [restart] binds it again: never the
 /// service's 8740, nor Serverpod's 8080 to 8082, which the owner's other
 /// projects hold, and never a port another test's server answers on. Never
 /// the service, and never the owner's core or transcripts. [stop] ends it
@@ -30,6 +31,7 @@ final class StartedServer {
     this._executable,
     this._environment,
     this._inSession,
+    this.port,
   );
 
   final ScratchCore _core;
@@ -42,11 +44,10 @@ final class StartedServer {
   /// Whether it runs in its core's session ([start]).
   final bool _inSession;
   Process? _process;
-  int? _port;
   final _output = StringBuffer();
 
-  /// The port this server bound, and binds again after [restart].
-  int get port => _port!;
+  /// The port this server binds, and binds again after [restart].
+  final int port;
 
   /// The executable this server runs, as `tool/test_server.sh` built it.
   String get executable => _executable;
@@ -80,6 +81,7 @@ final class StartedServer {
       executable,
       environment,
       inSession,
+      (await freePorts(1)).single,
     );
     try {
       for (final MapEntry(key: path, value: text) in files.entries) {
@@ -153,9 +155,7 @@ final class StartedServer {
         'HOME': _core.home,
         'PATH': '$package/test/support/no_windows:/usr/bin:/bin',
         'LANG': 'C.UTF-8',
-        // The port it bound before, after a restart; else one of the
-        // system's choosing, so no other process can hold it first.
-        'SERVERPOD_API_SERVER_PORT': '${_port ?? 0}',
+        'SERVERPOD_API_SERVER_PORT': '$port',
         'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
         if (_inSession) ..._core.environment else 'HC_SOCKET': _core.socketPath,
         'RUDDR_ANYWHERE_RELAYS': '',
@@ -166,12 +166,12 @@ final class StartedServer {
     _process = process;
     process.stdout.transform(systemEncoding.decoder).listen(_output.write);
     process.stderr.transform(systemEncoding.decoder).listen(_output.write);
-    _port = await _untilListening(process);
+    await _untilListening(process);
   }
 
-  /// The port [process] listens on, once it does, read from its own
-  /// sockets: after a restart, the one it had.
-  Future<int> _untilListening(Process process) async {
+  /// Waits until [process] listens on [port], read from its own sockets, so
+  /// no other server can answer for it.
+  Future<void> _untilListening(Process process) async {
     var exited = false;
     unawaited(process.exitCode.then((_) => exited = true));
     final deadline = DateTime.now().add(const Duration(seconds: 90));
@@ -182,19 +182,10 @@ final class StartedServer {
       if (output.contains('Failed to bind socket')) {
         throw StateError('The server could not bind its port:\n$output');
       }
-      final ports = await _listeningPorts(process.pid);
-      if (ports.isNotEmpty) {
-        final had = _port;
-        if (had != null && !ports.contains(had)) {
-          throw StateError(
-            'The server came back on $ports, not on $had:\n$output',
-          );
-        }
-        return had ?? ports.first;
-      }
+      if ((await _listeningPorts(process.pid)).contains(port)) return;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    throw StateError('The server did not listen in 90 s:\n$output');
+    throw StateError('The server did not listen on $port in 90 s:\n$output');
   }
 
   /// Gives it [roles], each role file's text by its name, in its roles/

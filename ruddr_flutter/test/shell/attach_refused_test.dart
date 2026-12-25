@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:dbus/dbus.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -145,6 +147,85 @@ void main() {
           ),
           (waits: 1, why: 0),
         );
+      },
+    );
+  });
+
+  group('Given Search open, '
+      "and Linux's file dialog refused over /proc/1421/root,", () {
+    late GivenImages images;
+
+    /// What the clip says of it.
+    final helps = find.text(
+      "The file dialog didn't open. Paste the picture instead.",
+    );
+
+    setUp(
+      () => images = GivenImages(
+        refusal: DBusAccessDeniedException(
+          DBusMethodErrorResponse.accessDenied(
+            'Portal operation not allowed: Unable to open /proc/1421/root',
+          ),
+        ),
+      ),
+    );
+
+    testWidgets(
+      'when you click Attach an image, '
+      'then the clip says to paste the picture instead, with no word of /proc.',
+      (tester) async {
+        await openSearchWith(tester, images);
+
+        await pressClip(tester, findGlyph(Glyphs.clip));
+
+        expect(
+          (
+            helps: helps.evaluate().length,
+            proc: find.textContaining('/proc').evaluate().length,
+          ),
+          (helps: 1, proc: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Attach an image, and then paste a picture you copied at 14:32, '
+      'then pasted-1432.png waits in the box, and what the clip said is gone.',
+      (tester) async {
+        await openSearchWith(tester, images);
+        await pressClip(tester, findGlyph(Glyphs.clip));
+        images.clipboard = searchScreen();
+
+        await pasteWithCtrlV(tester);
+        await settle(tester);
+
+        expect(
+          (
+            waits: chipOf('pasted-1432.png').evaluate().length,
+            says: helps.evaluate().length,
+          ),
+          (waits: 1, says: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Attach an image, click the box where the words stand over it, and paste a picture you copied at 14:32, '
+      'then pasted-1432.png waits in the box.',
+      (tester) async {
+        await openSearchWith(tester, images);
+        await pressClip(tester, findGlyph(Glyphs.clip));
+        images.clipboard = searchScreen();
+        final overTheBox = tester
+            .getRect(helps)
+            .intersect(tester.getRect(composerField));
+
+        await tester.tapAt(overTheBox.center, kind: PointerDeviceKind.mouse);
+        await tester.pump();
+        await pasteWithCtrlV(tester);
+        await settle(tester);
+
+        expect(chipOf('pasted-1432.png'), findsOneWidget);
       },
     );
   });

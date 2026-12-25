@@ -58,8 +58,7 @@ void main() {
   test('Given a server from before S642, on the wire, '
       'when the app watches the ask, '
       'then it hears none, and the watch ends.', () async {
-    final [port] = await freePorts(1);
-    await fakeRuddr(port);
+    final port = (await fakeRuddr(0)).port;
     final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
     addTearDown(api.close);
 

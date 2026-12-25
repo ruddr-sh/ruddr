@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/pause_all.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import 'app.dart';
@@ -219,11 +220,16 @@ abstract final class ShortMenuPage {
   ];
 
   /// The page's backend: [chats] unless given, and Ruddr Coordinator's
-  /// thread, on the page's clock.
-  static FakeBackend backend({List<Chat>? chats}) => FakeBackend(
+  /// thread, on the page's clock; one that stops an agent at its step, with
+  /// what it [told], unless given null, as an older one.
+  static FakeBackend backend({
+    List<Chat>? chats,
+    PauseAllTold? told = const PauseAllTold(resumesAfterRestart: true),
+  }) => FakeBackend(
     chats: chats ?? ShortMenuPage.chats,
     projects: Projects.all,
     threads: {coordinator.id: thread},
     clock: drawingClock(drawnAt),
+    pauseAllTold: told,
   );
 }

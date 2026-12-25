@@ -46,8 +46,12 @@ void main() {
       late MemoryTokens keep;
 
       setUp(() async {
-        final [port, behind] = await freePorts(2);
-        await fakeRuddr(behind, build: 'anywhere', secure: testPcSecurity());
+        final [port] = await freePorts(1);
+        final behind = (await fakeRuddr(
+          0,
+          build: 'anywhere',
+          secure: testPcSecurity(),
+        )).port;
         endpoint = await EndpointBehind.bind(behind: behind);
         ruddrSh = await StandInRuddrSh.start();
         keep = MemoryTokens(
@@ -124,12 +128,12 @@ void main() {
       late Future<bool> sending;
 
       setUp(() async {
-        final [ways, behind] = await freePorts(2);
+        final [ways] = await freePorts(1);
         port = ways;
         final sent = Completer<void>();
         answersSend = Completer();
-        await fakeRuddr(
-          behind,
+        final behind = (await fakeRuddr(
+          0,
           build: 'anywhere',
           secure: testPcSecurity(),
           calls: {
@@ -139,7 +143,7 @@ void main() {
               return true;
             },
           },
-        );
+        )).port;
         endpoint = await EndpointBehind.bind(behind: behind);
         final ruddrSh = await StandInRuddrSh.start();
         phone = await StandingPhone.start(
@@ -206,7 +210,7 @@ void main() {
             answersSend.complete();
             await sending;
             await endpoint.untilStanding(0).timeout(_watchWithin);
-            await wifiGoes();
+            await wifiGoes.stop();
             await phone.untilHeard(3).timeout(_watchWithin);
             answered = await phone.answeredBy();
           });
@@ -328,8 +332,12 @@ void main() {
       late ClientApi api;
 
       setUp(() async {
-        final [port, behind, gone] = await freePorts(3);
-        await fakeRuddr(behind, build: 'anywhere', secure: testPcSecurity());
+        final [port, gone] = await freePorts(2);
+        final behind = (await fakeRuddr(
+          0,
+          build: 'anywhere',
+          secure: testPcSecurity(),
+        )).port;
         relay = await LocalRelay.start(await RelayGate.admitting((_) => true));
         endpoint = await EndpointBehind.bind(
           behind: behind,
@@ -503,11 +511,11 @@ void main() {
       late List<Object?> codes;
 
       setUp(() async {
-        final [wifi, behind, nowhere] = await freePorts(3);
+        final [wifi, nowhere] = await freePorts(2);
         port = wifi;
         codes = [];
-        await fakeRuddr(
-          behind,
+        final behind = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
@@ -520,7 +528,7 @@ void main() {
                   : null;
             },
           },
-        );
+        )).port;
         final admitted = <String>{};
         ruddrSh = await StandInRuddrSh.start()
           ..onAdmit = (phone) => admitted.add(phone);
@@ -602,18 +610,18 @@ void main() {
       late int port;
       late EndpointBehind endpoint;
       late StandInRuddrSh ruddrSh;
-      late Future<void> Function() wifiStops;
+      late FakeServer wifiPc;
       late List<String> relays;
 
       setUp(() async {
-        final [wifi, behind, gone] = await freePorts(3);
+        final [wifi, gone] = await freePorts(2);
         port = wifi;
-        await fakeRuddr(
-          behind,
+        final behind = (await fakeRuddr(
+          0,
           build: 'anywhere',
           pairing: wire.PairingStand.paired,
           secure: testPcSecurity(),
-        );
+        )).port;
         final relay = await LocalRelay.start(
           await RelayGate.admitting((_) => true),
         );
@@ -623,7 +631,7 @@ void main() {
         );
         await endpoint.untilAtItsRelay();
         ruddrSh = await StandInRuddrSh.start();
-        wifiStops = await fakeRuddr(
+        wifiPc = await fakeRuddr(
           wifi,
           address: InternetAddress('127.0.0.2'),
           pairing: wire.PairingStand.paired,
@@ -658,7 +666,7 @@ void main() {
             paired: paired.sendPort,
           );
           final wifiGoes = await paired.first.timeout(_pairsWithin);
-          await wifiStops();
+          await wifiPc.stop();
           (wifiGoes as SendPort).send(null);
           final (:found, :build) = await away.timeout(_pairsWithin);
 
@@ -680,19 +688,19 @@ void main() {
       late int port;
       late EndpointBehind endpoint;
       late StandInRuddrSh ruddrSh;
-      late Future<void> Function() wifiStops;
+      late FakeServer wifiPc;
       late List<String> relays;
       late int? askedAtItsFirst;
 
       setUp(() async {
-        final [wifi, behind] = await freePorts(2);
+        final [wifi] = await freePorts(1);
         port = wifi;
-        await fakeRuddr(
-          behind,
+        final behind = (await fakeRuddr(
+          0,
           build: 'anywhere',
           pairing: wire.PairingStand.paired,
           secure: testPcSecurity(),
-        );
+        )).port;
         final relay = await LocalRelay.start(
           await RelayGate.admitting((_) => true),
         );
@@ -715,7 +723,7 @@ void main() {
             askedAtItsFirst ??= ruddrSh.calls.length;
           }
         });
-        wifiStops = await fakeRuddr(
+        wifiPc = await fakeRuddr(
           wifi,
           address: InternetAddress('127.0.0.2'),
           pairing: wire.PairingStand.paired,
@@ -749,7 +757,7 @@ void main() {
             paired: paired.sendPort,
           );
           final wifiGoes = await paired.first.timeout(_pairsWithin);
-          await wifiStops();
+          await wifiPc.stop();
           (wifiGoes as SendPort).send(null);
           final (:found, :build) = await away.timeout(_pairsWithin);
 
