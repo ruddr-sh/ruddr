@@ -128,6 +128,16 @@ const _asItWas = Object();
 /// a chat, a new one or a project's view does.
 final bringInProvider = NotifierProvider<BringIn, BringInState?>(BringIn.new);
 
+/// Whether a look at what runs is under way, launch's or a first start's
+/// ([BringIn.look]), which may open Bring in by itself.
+final bringInLooksProvider = Provider<bool>((ref) {
+  final looking = ref.watch(bringInProvider.notifier)._looking;
+  void moved() => ref.invalidateSelf();
+  looking.addListener(moved);
+  ref.onDispose(() => looking.removeListener(moved));
+  return looking.value != null;
+});
+
 class BringIn extends Notifier<BringInState?> {
   /// Whether launch's list of chats was read, which opens it by itself
   /// once, with none.
@@ -142,8 +152,9 @@ class BringIn extends Notifier<BringInState?> {
   final _asked = <String>{};
 
   /// The look at what runs under way, launch's or one asked since
-  /// ([look]), which ends with whether it opened it by itself.
-  Completer<bool>? _looking;
+  /// ([look]), which ends with whether it opened it by itself; null while
+  /// none is.
+  final _looking = ValueNotifier<Completer<bool>?>(null);
 
   /// Looks at what runs as launch's look does (agents.md, *A first start
   /// shows your running agents*), opening it by itself when an agent runs
@@ -151,12 +162,11 @@ class BringIn extends Notifier<BringInState?> {
   /// own look while it's under way, else one afresh, as a first start's
   /// minutes end, which go on to a new chat only when it didn't (A401).
   Future<bool> look() {
-    if (_looking case final looking? when !looking.isCompleted) {
-      return looking.future;
-    }
+    if (_looking.value case final looking?) return looking.future;
     if (state != null) return Future.value(true);
+    final looking = _looking.value = Completer();
     _follow(atLaunch: true);
-    return _looking!.future;
+    return looking.future;
   }
 
   @override
@@ -177,9 +187,9 @@ class BringIn extends Notifier<BringInState?> {
 
   /// The look under way ended, having [opened] it by itself or not.
   void _lookEnded({required bool opened}) {
-    if (_looking case final looking? when !looking.isCompleted) {
-      looking.complete(opened);
-    }
+    final looking = _looking.value;
+    _looking.value = null;
+    looking?.complete(opened);
   }
 
   /// Opens it as its button beside Chats' + does, in the chat area's
@@ -211,7 +221,7 @@ class BringIn extends Notifier<BringInState?> {
   /// server's last list may hold a session that stopped since (agents.md,
   /// *A first start shows your running agents*, not an empty list).
   void _follow({bool atLaunch = false}) {
-    if (atLaunch && (_looking?.isCompleted ?? true)) _looking = Completer();
+    if (atLaunch) _looking.value ??= Completer();
     _unfollow(endsLook: !atLaunch);
     var waiting = atLaunch;
     _following = ref

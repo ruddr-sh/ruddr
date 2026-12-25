@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import 'bring_in.dart';
+import 'first_minutes.dart' show firstMinutesKnownProvider;
 import 'issue_linked.dart' show issueLinkedProvider;
 import 'new_chat.dart';
 import 'rail_state.dart';
@@ -161,4 +162,37 @@ final openChatProvider = Provider<Chat?>((ref) {
   final id = ref.watch(openChatIdProvider);
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   return chats.where((chat) => chat.id == id).firstOrNull;
+});
+
+/// What a window with no chat open leaves you to do (L620).
+enum NoneOpen {
+  /// Nothing yet: what it opens with may still come in by itself.
+  comes,
+
+  /// To choose a chat of the list's, a new one you left with words among
+  /// them ([draftRowsProvider]), or start a new one.
+  choose,
+
+  /// To start a new chat, the list holding none.
+  start,
+}
+
+/// What the window leaves you to do while it has no chat open: nothing
+/// said before it knows (loading.md, *No empty state before the view
+/// knows*). It doesn't while the server hasn't listed the chats, while the
+/// one the last window had open is on its way, and, with no chat at all,
+/// while a first start's minutes or your running agents may still take its
+/// place.
+final noneOpenProvider = Provider<NoneOpen>((ref) {
+  final chats = ref.watch(chatsProvider).value;
+  if (chats == null || ref.watch(comingChatProvider) != null) {
+    return NoneOpen.comes;
+  }
+  if (chats.isNotEmpty || ref.watch(draftRowsProvider).isNotEmpty) {
+    return NoneOpen.choose;
+  }
+  return ref.watch(firstMinutesKnownProvider) &&
+          !ref.watch(bringInLooksProvider)
+      ? NoneOpen.start
+      : NoneOpen.comes;
 });

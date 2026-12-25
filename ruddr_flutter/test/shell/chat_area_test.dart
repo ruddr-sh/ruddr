@@ -2,7 +2,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -16,17 +15,6 @@ Finder inChatArea(String text) =>
     find.descendant(of: find.byType(ChatArea), matching: find.text(text));
 
 void main() {
-  testWidgets('Given chats, '
-      'when the app starts, '
-      'then no chat is open and the chat area is bare.', (tester) async {
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-
-    expect(
-      find.descendant(of: find.byType(ChatArea), matching: find.byType(Text)),
-      findsNothing,
-    );
-  });
-
   group('Given chats and none open,', () {
     testWidgets('when a chat opens, '
         'then its header names it and its project.', (tester) async {

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/home.dart' show Home;
+import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
@@ -28,6 +29,7 @@ import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/wait_faces.dart' show faceRead;
 import 'reopen_view_test.dart' show closePage;
 
 // Ruddr opens where you left it (A490; opens-on/p1 A; page 121, *What Ruddr
@@ -126,7 +128,7 @@ void main() {
 
     testWidgets(
       'when Ruddr is closed, Design pages archived meanwhile, and Ruddr is started again, '
-      "then the chat's side is empty, with no panel beside it.",
+      'then the window says to choose a chat, with no panel beside it (L620).',
       (tester) async {
         await standAtP8(tester);
 
@@ -135,13 +137,16 @@ void main() {
         await startRuddr(tester, backend, kept: kept);
 
         expect(headOf(designPages), findsNothing);
+        expect(faceRead(tester, find.byType(ChatArea)), [
+          'Choose a chat, or start a new one.',
+        ]);
         expect(find.byType(SidePanelView), findsNothing);
       },
     );
 
     testWidgets(
       'when Ruddr is closed, Design pages deleted meanwhile, and Ruddr is started again, '
-      "then the chat's side is empty, with no panel beside it.",
+      'then the window says to choose a chat, with no panel beside it (L620).',
       (tester) async {
         await standAtP8(tester);
 
@@ -153,6 +158,9 @@ void main() {
         await startRuddr(tester, backend, kept: kept);
 
         expect(headOf(designPages), findsNothing);
+        expect(faceRead(tester, find.byType(ChatArea)), [
+          'Choose a chat, or start a new one.',
+        ]);
         expect(find.byType(SidePanelView), findsNothing);
       },
     );
@@ -343,6 +351,7 @@ void main() {
         await startRuddr(tester, comingUp(), kept: kept);
 
         expect(headOf(designPages), findsNothing);
+        expect(faceRead(tester, find.byType(ChatArea)), isEmpty);
         expect(find.byType(SidePanelView), findsNothing);
       });
 

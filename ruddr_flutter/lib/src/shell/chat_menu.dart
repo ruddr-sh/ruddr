@@ -916,6 +916,9 @@ class ChatMenuPanel extends ConsumerWidget {
       chatsProvider.select((chats) => _chatIn(chats.value, this.chat)),
     );
     if (chat == null) return const MenuPanel(children: []);
+    // The routines Delete's question names, asked for as the menu opens, so
+    // that they're in it as it asks ([DeleteSheet.asksOf]).
+    ref.listen(routinesWithProvider(chat.id), (_, _) {});
     final actions = ref.read(chatActionsProvider);
     final rename = ref.read(renameAskProvider.notifier);
     final opening = ref.read(openChatIdProvider.notifier);
@@ -1264,8 +1267,9 @@ class DeleteSheet extends ConsumerWidget {
   static const width = 520.0;
 
   /// What it asks of [id], here and at the phone's centre: its title by
-  /// the chat's name, what Ruddr forgets and what stays with its project,
-  /// and that its sessions stay their agents'; none once the chat is gone.
+  /// the chat's name, what Ruddr forgets, the routines that go with it
+  /// (L620) and what stays with its project, and that its sessions stay
+  /// their agents'; none once the chat is gone.
   static ({String title, String forgets, String stays})? asksOf(
     WidgetRef ref,
     ChatId id,
@@ -1285,18 +1289,27 @@ class DeleteSheet extends ConsumerWidget {
     final kept = chat.inNoProject
         ? 'Its folder stays as it is, with its files.'
         : 'Its pages and decisions stay with ${chat.project}.';
+    // Its routines, and its members', which go with it: one by its name,
+    // more by their count.
+    final goes = switch ((ref.watch(routinesWithProvider(id)), members)) {
+      ([], _) => '',
+      ([final one], []) => 'Its routine, ${one.name}, goes with it. ',
+      ([final one], _) => 'Their routine, ${one.name}, goes with them. ',
+      (final all, []) => 'Its ${all.length} routines go with it. ',
+      (final all, _) => 'Their ${all.length} routines go with them. ',
+    };
     final (forgets, stays) = members.isEmpty
         ? (
             'Ruddr forgets the chat: its messages here, its name and its '
-                'avatar. $kept',
+                'avatar. $goes$kept',
             'Its session stays $whose, where it ran, and Bring in can find '
                 'it again.',
           )
         : (
             'Ruddr forgets the chat and '
                 '${members.length == 1 ? 'its member' : 'its ${members.length} members'}: '
-                'their messages here, their names and their avatars. Their '
-                'pages and decisions stay with ${chat.project}.',
+                'their messages here, their names and their avatars. '
+                '${goes}Their pages and decisions stay with ${chat.project}.',
             'Their sessions stay $whose, where they ran, and Bring in can '
                 'find them again.',
           );

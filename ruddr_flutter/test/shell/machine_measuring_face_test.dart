@@ -17,9 +17,8 @@ import '../support/motion.dart';
 // will scroll in (L247).
 
 /// Ruddr's face, working, where Disk's list will stand.
-final measuringFace = find.descendant(
-  of: find.byType(OnItsWayFace),
-  matching: find.byType(Avatar),
+final measuringFace = inMachinePanel(
+  find.descendant(of: find.byType(OnItsWayFace), matching: find.byType(Avatar)),
 );
 
 /// Lets the measure be on its way long enough for its face to show, and

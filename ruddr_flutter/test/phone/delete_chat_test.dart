@@ -1,12 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
 
 import '../support/agents_page_fixtures.dart';
 import '../support/ask_once.dart';
 import '../support/chat_menu.dart';
+import '../support/fixtures.dart' show MadeUp;
 import '../support/motion.dart';
 import '../support/semantics.dart';
+import '../support/tide_routines.dart';
 import 'state_today_test.dart' show pressBack;
 
 // A chat's Delete on the phone (L538; phone.md, *Unpair*): Delete… in its
@@ -89,6 +92,24 @@ void main() {
       );
     });
 
+    testWidgets('when Delete… is chosen in its ⋮ and Delete in its question, '
+        "then Home's list shows, without Triage.", (tester) async {
+      await openTriage(tester);
+      await chooseInChatMenu(tester, 'Delete…');
+
+      await tester.tap(inQuestion(find.text('Delete')));
+      await settle(tester);
+
+      expect(
+        (
+          open: find.byType(ChatScreen).evaluate().length,
+          list: find.byType(ChatRow).hitTestable().evaluate().isNotEmpty,
+          triage: find.text('Triage').evaluate().length,
+        ),
+        (open: 0, list: true, triage: 0),
+      );
+    });
+
     testWidgets('when Delete… is chosen in its ⋮ and Cancel in its question, '
         'then the question goes, Triage still open.', (tester) async {
       await openTriage(tester);
@@ -145,6 +166,27 @@ void main() {
           (title: 1, centred: true),
         );
       },
+    );
+  });
+
+  testWidgets('Given Ship 2.1 open on the phone, with a routine, Tide report, '
+      'when Delete… is chosen in its ⋮, '
+      'then the question says that its routine, Tide report, goes with it.', (
+    tester,
+  ) async {
+    await showAgentsPageOnPhone(
+      tester,
+      FakeBackend(chats: MadeUp.chats, routines: [TideRoutines.report]),
+      chat: MadeUp.ship.id,
+    );
+
+    await chooseInChatMenu(tester, 'Delete…');
+
+    expect(
+      questionWords(tester)[1],
+      'Ruddr forgets the chat: its messages here, its name and its avatar. '
+      'Its routine, Tide report, goes with it. '
+      'Its pages and decisions stay with tide.',
     );
   });
 }

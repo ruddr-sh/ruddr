@@ -413,6 +413,7 @@ void main() {
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
       );
+      await settle(tester);
 
       final circles = [
         for (final avatar in avatarCircles(tester)) avatar.circle,

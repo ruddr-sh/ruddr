@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../app.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'on_its_way.dart' show OnItsWayFace, ViewNone;
+import 'open_chat.dart' show NoneOpen;
 
 /// What each part of the window shows with nothing to show, kept here so one
 /// file changes when they do.
@@ -11,7 +13,8 @@ import '../theme/tokens.dart';
 /// defaults until the owner settles them, after *Calm is the point* and
 /// *Only what the app can do*: an empty part shows nothing, and no copy is
 /// added, as Focus with nothing in it; but the list of chats, which design
-/// page 17 draws.
+/// page 17 draws, and the chat's place with none open, which says so as a
+/// project's empty views do (L620).
 abstract final class EmptyStates {
   /// No chats yet: where they will show, under the rail's header (design
   /// page 17, A first start's `.rail .empty`).
@@ -28,8 +31,17 @@ abstract final class EmptyStates {
     ),
   );
 
-  /// No chat open, as at launch: the bare page ground.
-  static Widget chat(BuildContext context) => const SizedBox.expand();
+  /// No chat open: Ruddr's face at rest over one line, what [none] leaves
+  /// you to do (L620; github.md, *A view that holds nothing says so with
+  /// its face at rest*); and the bare page ground while a chat may still
+  /// come in by itself.
+  static Widget chat(BuildContext context, NoneOpen none) => switch (none) {
+    NoneOpen.comes => const SizedBox.expand(),
+    NoneOpen.choose => const OnItsWayFace(
+      wait: ViewNone('Choose a chat, or start a new one.'),
+    ),
+    NoneOpen.start => const OnItsWayFace(wait: ViewNone('Start a new chat.')),
+  };
 
   /// The title bar with no chat open: the app's name alone.
   static Widget title(BuildContext context) => const Text(appName);
