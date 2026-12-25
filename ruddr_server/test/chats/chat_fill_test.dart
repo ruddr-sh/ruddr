@@ -894,9 +894,9 @@ void main() {
             );
 
             test(
-              "then it reads eight times, each piece above its turn once, from where the map says it starts: your three messages, the first two batches' last four calls and replies, and the third batch's calls above its turn (S598).",
+              "then it reads four times, each stretch between the runs' rests once, from where the map says it starts: the third batch's calls above its turn, the second's last four with its reply and your third message, the first's with its reply and your second, and your first message (S727).",
               () {
-                expect(pagesRead, 8);
+                expect(pagesRead, 4);
               },
             );
           },
@@ -1270,9 +1270,9 @@ void main() {
                 });
 
                 test(
-                  "then its fill reads eight times, each piece above its turn once, from where the map says it starts (S598).",
+                  "then its fill reads four times, each stretch between the runs' rests once, from where the map says it starts (S727).",
                   () {
-                    expect(pagesReadAgain, 8);
+                    expect(pagesReadAgain, 4);
                   },
                 );
               },
