@@ -159,3 +159,7 @@ indexes:
   unit_land_key_idx:
     fields: key
     unique: true
+  ### The lands whose after-steps run, as the units' start finds them
+  ### (S730).
+  unit_land_steps_idx:
+    fields: stepsRun

@@ -20,7 +20,8 @@ import '../units/land_remade.dart' as _ixdqm1gk;
 /// commits, or by its unit and patch, as `ruddr unit show` asks the patch
 /// its land made again. Neither reads a land's whole row, whose place and
 /// checks cost what the team's history holds. Kept with each write of its
-/// land's row, and made again from the rows as the units start.
+/// land's row; as the units start, those of a land that a server from
+/// before it wrote are made again from its row (S730).
 abstract class LandEntryIndex
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   LandEntryIndex._({
