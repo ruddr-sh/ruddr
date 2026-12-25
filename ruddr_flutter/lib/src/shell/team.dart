@@ -31,7 +31,9 @@ import 'chat_avatar.dart';
 import 'context_donut.dart' show ContextFigure, tokensLabel;
 import 'interrupted.dart';
 import 'message_text.dart';
+import 'on_its_way.dart' show underWay;
 import 'open_chat.dart';
+import 'pause.dart' show startingLabel;
 import 'rail_state.dart';
 import 'state_strip.dart';
 import 'state_today.dart';
@@ -160,9 +162,10 @@ String runningLabel(String command, String? time) =>
 
 /// Whether [member] was just started: its row has no terminal yet, nor says
 /// it had one ([Chat.hadTerminal]), and its transcript nothing, so that hc
-/// has no word for it. One paused or pausing, whose terminal has gone or
-/// goes, wasn't.
+/// has no word for it, nor its start shows ([Chat.starting]), which has one.
+/// One paused or pausing, whose terminal has gone or goes, wasn't.
 bool isStarting(Chat member) =>
+    !member.starting &&
     member.agentId == null &&
     member.state != AgentState.stopped &&
     !member.paused &&
@@ -173,8 +176,10 @@ bool isStarting(Chat member) =>
 /// Whether [member]'s chat has ended: its agent left its terminal after it
 /// started, as its row says it had one ([Chat.hadTerminal]) or its
 /// transcript says, and didn't stop. One paused, or pausing, never has: its
-/// session stays to resume (SPEC §21).
+/// session stays to resume (SPEC §21); nor one that starts again, before its
+/// terminal comes ([Chat.starting]).
 bool hasEnded(Chat member) =>
+    !member.starting &&
     member.agentId == null &&
     member.state != AgentState.stopped &&
     !member.paused &&
@@ -903,13 +908,14 @@ class StripRow extends HookConsumerWidget {
         : spanLabel(now.difference(commandSince));
     final step = switch (member) {
       _ when late => const Text('On its way'),
-      Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
-        stopReason(
-          stop,
-          ref.watch(agentProvider(kind)),
-          interruption: member.interruption,
-        ),
+      Chat(state: AgentState.stopped, stop: _?, :final kind) => Text(
+        stopReasonOf(member, ref.watch(agentProvider(kind))),
       ),
+      // Its start, once it shows, but one that switches it to what you
+      // picked, whose step names what comes.
+      Chat(starting: true, :final pickStep)
+          when pickStep != PickStep.switching =>
+        Text(underWay(startingLabel)),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
       // What a usage limit holds it for, as its row in Chats says it (A165).
       _ when wait != null => MessageLine(limitWaitWords(wait)),
@@ -1524,7 +1530,8 @@ class StatusWord extends StatelessWidget {
   /// you. Working and running are its machine's alone, as its avatar
   /// moves for them ([Chat.works]); at rest, its machine's word for what it
   /// does, compacting or switching, else hc's for which rest, never hc's
-  /// working. A usage limit's wait reads "waits", and when it goes on as of
+  /// working. A start that shows reads working too, whatever hc says of it
+  /// yet ([Chat.starting]; A487). A usage limit's wait reads "waits", and when it goes on as of
   /// [now] when given, "waits · 11:00", never hc's word (A165; the limits
   /// page's `#wait`, pin 1).
   static (String, WordLook) of(
@@ -1554,6 +1561,9 @@ class StatusWord extends StatelessWidget {
       Chat(state: AgentState.stopped) => WordLook.stopped,
       Chat(approvals: [_, ...]) => WordLook.asking,
       _ when ended => WordLook.resting,
+      // Its agent starts, one that comes back from its pause too: its word
+      // and its look say working, as its avatar moves (A487).
+      Chat(starting: true) when busy == null => WordLook.working,
       Chat(paused: true) => WordLook.resting,
       // Working or running, from its machine, never hc's: the word and the
       // avatar read one status (team-words/p1 A); one pausing works out
@@ -1574,6 +1584,8 @@ class StatusWord extends StatelessWidget {
         // resume its relaunch takes (polish.md, *9*; L253).
         : member.pickStep == PickStep.switching && !member.paused
         ? 'switching'
+        : member.starting && busy == null
+        ? 'working'
         : member.resuming
         ? 'resuming'
         : member.paused

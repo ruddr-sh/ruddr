@@ -53,7 +53,8 @@ import 'composer.dart' show composerDraftsProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
-import 'pause.dart' show freshLabel;
+import 'on_its_way.dart' show underWay;
+import 'pause.dart' show freshLabel, startingLabel;
 import 'projects_rail.dart' show ProjectDot;
 import 'rail_state.dart' show railProvider;
 import 'team.dart';
@@ -790,7 +791,8 @@ class ProjectGroupName extends HookConsumerWidget {
 /// agent, [agent], by its descriptor's name (A147): how its session is
 /// coming, while it comes in (S100), from [from], where it was found, and
 /// after [coordinator], the chat it waits for, else why its agent
-/// stopped, while it is stopped, else what a usage limit that holds it
+/// stopped, while it is stopped, else that it starts, once its start shows,
+/// and since when at [now] (A487), else what a usage limit that holds it
 /// waits for (A165), else why its turn ended short and when Ruddr tries
 /// again, while it resumes it (S146), else which thread
 /// has news for you until you read it (threads.md, *The list's dot*; the
@@ -834,10 +836,21 @@ Widget latestOf(
     style: style,
     chats: chats,
   ),
-  Chat(state: AgentState.stopped, :final stop?) => Text(
-    '${stopReason(stop, agent, interruption: chat.interruption)}.',
+  Chat(state: AgentState.stopped, stop: _?) => Text(
+    '${stopReasonOf(chat, agent)}.',
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  // Its start, once it shows (A487), and since when, which counts nothing on
+  // the rail, as a command left running says it; your Start fresh's own
+  // words stand below while it's on its way.
+  Chat(starting: true, startsFresh: false, :final startingSince?) => EndCut(
+    underWay(startingLabel),
+    kept: switch (now) {
+      final now? => ' · since ${sinceWhen(startingSince, now)}',
+      null => '',
+    },
     style: style,
   ),
   // A usage limit's wait (S219, A165; the limits page's `#desk`): what it
@@ -1170,9 +1183,13 @@ class ChatRow extends HookConsumerWidget {
     // An archived chat's says when it was archived (design page 17).
     final archivedAt = chat.archivedAt;
     final at = newsAt ?? chat.newsAt ?? chat.latestAt;
-    // A command left running in the background says since when on its
-    // line, which changes at midnight.
-    final since = chat.runsInBackground ? chat.commandSince : null;
+    // A start, or a command left running in the background, says since when
+    // on its line, which changes at midnight.
+    final since = chat.starting
+        ? chat.startingSince
+        : chat.runsInBackground
+        ? chat.commandSince
+        : null;
     // A usage limit's wait says when it goes on in its time's place
     // (A165; the limits page's `#desk`), which changes at midnight.
     final wait = chat.state == AgentState.idle ? chat.limitWait : null;

@@ -1052,6 +1052,7 @@ final class Stopped extends ThreadItem {
     this.forward,
     this.went = false,
     this.interruption,
+    this.startLimit,
   });
 
   final AgentStop stop;
@@ -1068,6 +1069,10 @@ final class Stopped extends ThreadItem {
   /// The interruption Ruddr gave up on, for [AgentStop.interrupted] (S146),
   /// which its card and its line word it by.
   final Interruption? interruption;
+
+  /// How long its start was given, for [AgentStop.noStatus]
+  /// ([Chat.startLimit]; S677), which its card and its line word it by.
+  final Duration? startLimit;
 }
 
 /// A decision its agent opened in this chat, at its open time, from the
@@ -1851,12 +1856,13 @@ final class NowLine extends ThreadEntry {
 /// thinking, and a call it runs joins its run as one that ended does.
 /// While its turn that ended short is [interrupted], and Ruddr resumes it
 /// (S146; agents.md, *Auto resume*), the line shows too, saying why and
-/// when it tries again.
+/// when it tries again; and so it does while its agent is [starting]
+/// (A487).
 ///
 /// Where the line stands and what it says part while you read further up
-/// (A185): [working], [background], [underway] and [interrupted] are as the
-/// view kept them at the foot, and place the line alone, so that it opens
-/// or folds only once you're back there. What it says is the agent's now:
+/// (A185): [working], [background], [underway], [interrupted] and
+/// [starting] are as the view kept them at the foot, and place the line
+/// alone, so that it opens or folds only once you're back there. What it says is the agent's now:
 /// its step, the call and the thinking, from the whole thread, [latest],
 /// what waits below what's drawn too, while it works on a turn now,
 /// [atWork], nothing underway, its calls counted since it went to work,
@@ -1927,6 +1933,7 @@ List<ThreadEntry> entriesOf(
   bool background = false,
   bool underway = false,
   bool interrupted = false,
+  bool starting = false,
   bool fromStart = false,
   PageLead? lead,
   Set<String> untold = const {},
@@ -1947,7 +1954,7 @@ List<ThreadEntry> entriesOf(
   final queued = <ThreadEntry>[];
   // Whether the line stands, as kept, and whether the agent works on a turn
   // now, which its step says, from the whole thread.
-  final stands = underway || interrupted || working || background;
+  final stands = underway || interrupted || starting || working || background;
   final stepping = atWork ?? (working && !underway);
   final thread = latest ?? items;
   // The calls running at the foot of what's drawn, which its run leaves to

@@ -13940,6 +13940,8 @@ class FakeSession {
       machineTurnOpen: atWork ? session.machineTurnOpen : null,
       machineWaitsOnYou: atWork ? session.machineWaitsOnYou : null,
       turnSince: atWork ? session.turnSince : null,
+      startingSince: atWork ? session.startingSince : null,
+      startLimit: session.startLimit,
       comingIn: session.comingIn,
       interruption: session.interruption,
       agentVersion: session.agentVersion,

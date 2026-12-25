@@ -18,6 +18,7 @@ import 'info_run.dart';
 import 'interrupted.dart';
 import 'message_text.dart';
 import 'on_its_way.dart' show underWay;
+import 'pause.dart' show startingLabel;
 import 'time.dart';
 
 /// What the line says while an agent's pause or compaction is at [step], in
@@ -58,9 +59,10 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// command it left running once its turn ended names itself, as its card
 /// does, counted from its own start (A162). While a pause or a compaction
 /// goes on, it says what that is at over all of them ([underwayLabel]), a
-/// compaction timed from its start. With none of these, its agent at rest,
-/// as when its place is kept while you read further up, it says nothing
-/// and counts nothing, at its height (A185). A click on it opens the run
+/// compaction timed from its start. While its agent starts, from 5 s on, it
+/// says "Starting…", counted from its launch (A487). With none of these, its
+/// agent at rest, as when its place is kept while you read further up, it says
+/// nothing and counts nothing, at its height (A185). A click on it opens the run
 /// over it, or folds it back (shell.md, *Information lines pass by*), and
 /// while the agent works on a turn, a Stop just before its time presses
 /// the agent's stop key (chat.md, *Thinking*, 5).
@@ -77,6 +79,7 @@ class LiveLine extends HookConsumerWidget {
     this.leftCode,
     this.leftSince,
     this.stepping,
+    this.starting,
     this.onTap,
     this.onStop,
   });
@@ -88,6 +91,11 @@ class LiveLine extends HookConsumerWidget {
   /// none (A185); null for whether its [chat]'s agent works on a turn now
   /// ([Chat.atWork]).
   final bool? stepping;
+
+  /// Whether it says that its agent starts: as it did, while it folds away,
+  /// though its start is over now; null for whether it shows now
+  /// ([Chat.starting]; A487).
+  final bool? starting;
 
   /// Whether what the agent does now is to think: the thread's latest step is
   /// a thinking.
@@ -145,6 +153,7 @@ class LiveLine extends HookConsumerWidget {
     // at rest, nor while it waits on an Allow?, whose card says what it
     // asks.
     final stepping = this.stepping ?? chat.turnOpen;
+    final starting = this.starting ?? chat.starting;
     final says = underway == null && left == null && stepping
         ? this.words
         : null;
@@ -155,6 +164,7 @@ class LiveLine extends HookConsumerWidget {
     final since = switch (underway) {
       _ when held || interruption != null || switching != null => null,
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
+      _ when starting => chat.startingSince,
       _ when left != null => leftSince,
       _ when !stepping => null,
       // One count for its turn, from when its agent went to work on it, as
@@ -212,6 +222,7 @@ class LiveLine extends HookConsumerWidget {
                 ),
               ),
               (final step?, _) => words(underwayLabel(step, chat.context)),
+              _ when starting => words(startingLabel),
               (_, final left?) => LiveWords.called(
                 left,
                 code: leftCode,

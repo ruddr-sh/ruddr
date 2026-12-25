@@ -2394,8 +2394,10 @@ useThreadNotes(
         waitsOnCode: waitsOnCode,
         words: words,
         // Its turn over or another thread's, as it stands while you read
-        // above the foot, it says nothing and stops nothing.
+        // above the foot, it says nothing and stops nothing; its chat's
+        // own line says that its agent starts.
         stepping: turn,
+        starting: false,
         onTap: liveRun >= 0 ? () => liveClicks.value++ : null,
         onStop: turn ? () => unawaited(pressStopKey(ref, chat)) : null,
       ),

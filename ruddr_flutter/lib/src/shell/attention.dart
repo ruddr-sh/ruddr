@@ -33,28 +33,36 @@ import 'time.dart';
 /// Why [agent] stopped, as its card, its chat's row and Needs you say it
 /// (the shell page, failed), by its descriptor's name (A147); an
 /// interruption Ruddr gave up on after its 6 hours, in its
-/// [interruption]'s words (S146; [waitsForYouWords]).
+/// [interruption]'s words (S146; [waitsForYouWords]); and a start that told
+/// nothing, after its [startLimit], the server's own (S677), 20 s from a
+/// server before it.
 String stopReason(
   AgentStop stop,
   AgentDescriptor agent, {
   Interruption? interruption,
+  Duration? startLimit,
 }) => switch (stop) {
   AgentStop.ownDialog => "Blocked at ${agent.name}'s own dialog",
   AgentStop.error => 'Stopped on an error',
   AgentStop.exited => 'Its program exited',
-  AgentStop.noStatus => 'No status 20 s after launch',
+  AgentStop.noStatus =>
+    'No status ${limitLabel(startLimit ?? _olderStartLimit)} after launch',
   AgentStop.interrupted => switch (interruption) {
     final interruption? => waitsForYouWords(interruption, agent),
     null => 'Interrupted for 6 hours',
   },
 };
 
+/// How long a server before S677 gave a start, which its rows don't say.
+const _olderStartLimit = Duration(seconds: 20);
+
 /// Why [chat]'s agent, [agent], stopped, as [stopReason] says it, with its
-/// interruption.
+/// interruption and how long its start was given.
 String stopReasonOf(Chat chat, AgentDescriptor agent) => stopReason(
   chat.stop ?? AgentStop.error,
   agent,
   interruption: chat.interruption,
+  startLimit: chat.startLimit,
 );
 
 /// An option of a dialog on an agent's screen: its number, after the
@@ -187,12 +195,18 @@ class AttentionPiece extends ConsumerWidget {
         :final went,
         :final at,
         :final interruption,
+        :final startLimit,
       ) =>
         _CardOrLine(
           card: went
               ? null
               : _ScreenCard(
-                  title: stopReason(stop, agent, interruption: interruption),
+                  title: stopReason(
+                    stop,
+                    agent,
+                    interruption: interruption,
+                    startLimit: startLimit,
+                  ),
                   screen: switch (screen) {
                     final screen? => tailOf(screen),
                     null => null,
@@ -223,7 +237,12 @@ class AttentionPiece extends ConsumerWidget {
               ? InfoLineRow(
                   glyph: Glyphs.alert,
                   warn: true,
-                  what: stopReason(stop, agent, interruption: interruption),
+                  what: stopReason(
+                    stop,
+                    agent,
+                    interruption: interruption,
+                    startLimit: startLimit,
+                  ),
                   when: stampLabel(at, now),
                 )
               : null,

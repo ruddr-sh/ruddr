@@ -884,7 +884,7 @@ class FoundRow extends HookConsumerWidget {
       _ when ended != null => _Said(
         key: const ValueKey('ended'),
         words: switch (ended.stop) {
-          final stop? => stopReason(stop, ref.watch(agentProvider(ended.kind))),
+          _? => stopReasonOf(ended, ref.watch(agentProvider(ended.kind))),
           null => 'Stopped',
         },
         look: _SaidLook.waits,
