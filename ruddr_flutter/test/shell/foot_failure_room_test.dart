@@ -55,8 +55,9 @@ Future<void> openWithWslOff(
   await tester.pump();
 }
 
-/// Clicks Start the WSL, and lets its start fail.
+/// Clicks Start the WSL, once it has opened, and lets its start fail.
 Future<void> startTheWsl(WidgetTester tester) async {
+  await settle(tester);
   await tester.tap(onBar(find.text('Start the WSL')));
   await settle(tester);
 }

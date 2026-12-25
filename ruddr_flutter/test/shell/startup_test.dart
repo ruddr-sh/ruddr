@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import '../support/app.dart' show deliver;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
+import '../support/motion.dart' show motionLimit;
 import '../support/wsl.dart';
 import 'waits_for_test.dart' show statusBarGround;
 
@@ -33,6 +34,7 @@ Future<void> loseServer(WidgetTester tester, FakeBackend backend) async {
 
 /// Clicks [words] at the status bar's start, and lets what it asks answer.
 Future<void> clickOnFoot(WidgetTester tester, String words) async {
+  await tester.pump(motionLimit);
   await tester.tap(onBar(find.text(words)));
   await tester.pump();
   await tester.pump();

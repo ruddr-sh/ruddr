@@ -91,6 +91,9 @@ DateTime? tryingAgainChanges(ServerReach reach, DateTime now) =>
 /// reached: they're from before (page 26's `.sbf`).
 const unreachedFigures = .45;
 
+/// What the window's foot says while the server can't be reached.
+const unreachedWords = "Can't reach the server";
+
 /// The words that try again now while the server can't be reached, at the
 /// status bar's start (page 26's `.reach`): its icon in the warning's
 /// colour, "Can't reach the server", and since when and when it tries
@@ -119,7 +122,7 @@ class UnreachedButton extends HookConsumerWidget {
     );
     final since = reach.since;
     return FootButton(
-      words: "Can't reach the server",
+      words: unreachedWords,
       detail: [
         if (since != null) 'since ${stampLabel(since, now)}',
         tryingAgain(reach, now),
@@ -135,7 +138,8 @@ class UnreachedButton extends HookConsumerWidget {
 /// button that sets it right (page 26's `.reach`; design page 41's foot):
 /// its icon in the warning's colour, [words], then [detail] muted, with
 /// [tip] as its tip; tinted while the pointer is over it. In less room than
-/// it needs, [detail] is cut, and stands whole in the tip, over [tip] (A523).
+/// it needs, [detail] is cut, and stands whole in the tip, over [tip] (A523),
+/// after [words] where those are cut too (L629).
 class FootButton extends HookWidget {
   const FootButton({
     super.key,
@@ -153,9 +157,6 @@ class FootButton extends HookWidget {
 
   /// Whether its words take as many lines as they need ([FootWords.wraps]).
   final bool wraps;
-
-  /// How wide the tip of a [detail] that's cut goes, its lines wrapping.
-  static const _widestTip = 360.0;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +191,8 @@ class FootButton extends HookWidget {
           : Tip.rich(
               TextSpan(
                 children: [
+                  if (FootWords.widthOf(context, words) > room.maxWidth)
+                    TextSpan(text: '$words · '),
                   TextSpan(text: '$detail\n'),
                   TextSpan(
                     text: tip,
@@ -199,7 +202,7 @@ class FootButton extends HookWidget {
                   ),
                 ],
               ),
-              widest: _widestTip,
+              widest: FootWords.widestTip,
               child: button,
             ),
     );
@@ -216,7 +219,8 @@ class FootButton extends HookWidget {
 /// and [detail] need, at most as wide as its room, [detail] under the words
 /// where it doesn't fit beside them, its icon by their first line (A401's
 /// round 5 ruling); else it stands on the bar's one line, [detail] cut with …
-/// where that has less room than it needs (A523).
+/// where that has less room than it needs (A523), and [words] where there's
+/// no room for those either (L629).
 class FootWords extends StatelessWidget {
   const FootWords({
     super.key,
@@ -245,8 +249,11 @@ class FootWords extends StatelessWidget {
   /// How wide its icon, or the face in its place, is.
   static const _mark = 14.0;
 
+  /// How wide the tip that says a cut line whole goes, its lines wrapping.
+  static const widestTip = 360.0;
+
   /// How wide its one line stands with [words] and [detail] whole.
-  static double widthOf(BuildContext context, String words, String detail) {
+  static double widthOf(BuildContext context, String words, [String? detail]) {
     double wide(String text) => lineWidthOf(
       context,
       text,
@@ -255,13 +262,21 @@ class FootWords extends StatelessWidget {
         fontFeatures: [FontFeature.tabularFigures()],
       ),
     ).ceilToDouble();
-    return 2 * _ends + _mark + _apart + wide(words) + _apart + wide(detail);
+    return 2 * _ends +
+        _mark +
+        _apart +
+        wide(words) +
+        (detail == null ? 0 : _apart + wide(detail));
   }
 
-  /// The least room its one line takes: [words] whole, and of [detail] its
-  /// first character and its …, without which a cut line shows nothing.
-  static double leastOf(BuildContext context, String words, String detail) =>
-      widthOf(context, words, '${detail.characters.take(1)}…');
+  /// The least room its one line takes while the figures after it can give
+  /// it: [words] whole, and of a detail, where it's [detailed], a character
+  /// and its …, without which a cut line shows nothing.
+  static double leastOf(
+    BuildContext context,
+    String words, {
+    required bool detailed,
+  }) => widthOf(context, words, detailed ? 'm…' : null);
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +330,8 @@ class FootWords extends StatelessWidget {
         ),
       );
     }
-    return Container(
+    // With no room for its words, they're cut themselves, its detail gone.
+    Widget line({required bool cut}) => Container(
       height: lineHeight,
       padding: const EdgeInsets.symmetric(horizontal: _ends),
       decoration: decoration,
@@ -324,8 +340,18 @@ class FootWords extends StatelessWidget {
         spacing: _apart,
         children: [
           mark,
-          Text(words, style: wordsStyle),
-          if (detail != null)
+          if (cut)
+            Flexible(
+              child: Text(
+                words,
+                style: wordsStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            )
+          else
+            Text(words, style: wordsStyle),
+          if (detail != null && !cut)
             Flexible(
               child: Text(
                 detail,
@@ -337,7 +363,32 @@ class FootWords extends StatelessWidget {
         ],
       ),
     );
+    return LayoutBuilder(
+      builder: (context, room) =>
+          line(cut: widthOf(context, words) > room.maxWidth),
+    );
   }
+}
+
+/// [FootWords] with nothing to click, cut with … where its one line has less
+/// room than it needs, and whole in its tip then, as a [FootButton]'s are
+/// (L629).
+class FootSays extends StatelessWidget {
+  const FootSays({super.key, required this.line});
+
+  final FootWords line;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) =>
+        FootWords.widthOf(context, line.words, line.detail) <= room.maxWidth
+        ? line
+        : Tip.rich(
+            TextSpan(text: [line.words, ?line.detail].join(' · ')),
+            widest: FootWords.widestTip,
+            child: line,
+          ),
+  );
 }
 
 /// What Home's foot says on the phone while the server can't be reached,

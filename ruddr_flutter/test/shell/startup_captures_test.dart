@@ -33,15 +33,17 @@ Future<FakeBackend> showWslOff(WidgetTester tester, FakeWsl wsl) async {
   );
   backend.loseServer(after: const Duration(seconds: 3));
   await deliver(tester);
-  await tester.pump();
+  await settle(tester);
   return backend;
 }
 
-/// Clicks Start the WSL, and lets its first step show.
+/// Clicks Start the WSL, and lets its first step show, 900 ms on: it's said
+/// after half a second, and opens over the bar's motion.
 Future<void> startTheWsl(WidgetTester tester) async {
   await tester.tap(onBar(find.text('Start the WSL')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump(const Duration(milliseconds: 300));
 }
 
 void main() {
@@ -69,7 +71,7 @@ void main() {
 
   testWidgets(
     'Given WSL off, the server lost, and a start that takes its time, in the light theme, '
-    'when Start the WSL is clicked and the window captured 600 ms later, '
+    'when Start the WSL is clicked and the window captured 900 ms later, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
@@ -83,7 +85,7 @@ void main() {
   );
 
   testWidgets('Given WSL off and the server lost, in the light theme, '
-      'when Start the WSL is clicked, WSL starts, and the window is captured 600 ms later, '
+      'when Start the WSL is clicked, WSL starts, and the window is captured 900 ms later, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
     await showWslOff(tester, FakeWsl());
@@ -95,7 +97,7 @@ void main() {
   });
 
   testWidgets('Given WSL off and the server lost, in the light theme, '
-      'when Start the WSL is clicked, WSL starts, the server answers, and the window is captured 600 ms later, '
+      'when Start the WSL is clicked, WSL starts, the server answers, and the window is captured 900 ms later, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
     final backend = await showWslOff(tester, FakeWsl());
@@ -104,6 +106,7 @@ void main() {
     backend.reachServer();
     await deliver(tester);
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
     final size = await captureWindow(tester, 'startup-core.light');
 
     expect(size, desktopDrawing);
@@ -186,6 +189,7 @@ void main() {
         tester,
         FakeBackend(machine: MachinePage.drawn.copyWith(coreAnswers: false)),
       );
+      await settle(tester);
 
       final size = await captureWindow(tester, 'startup-core-missing.light');
 
@@ -203,6 +207,7 @@ void main() {
         tester,
         FakeBackend(machine: MachinePage.drawn.copyWith(coreAnswers: false)),
       );
+      await settle(tester);
 
       final size = await captureWindow(tester, 'startup-core-missing.dark');
 
