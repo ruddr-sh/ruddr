@@ -2041,7 +2041,7 @@ void main() {
 
       testWidgets(
         'when the server answers with no chat, hc and Claude here, Claude signed in, '
-        'then nothing opens in the chat area.',
+        'then a new chat opens on Claude, with no first minutes (L633).',
         (tester) async {
           await startFirst(tester, backend, later: true);
 
@@ -2056,7 +2056,7 @@ void main() {
 
           expect(
             (first: firstMinutes.evaluate().length, chat: newChatOn(tester)),
-            (first: 0, chat: null),
+            (first: 0, chat: AgentKind.claude),
           );
         },
         variant: windows,

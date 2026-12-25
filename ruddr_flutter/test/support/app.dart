@@ -534,6 +534,7 @@ List<Override> startedWith(List<String> args) {
     startArgsProvider.overrideWithValue(args),
     startChatProvider.overrideWithValue(start.chat),
     startChatArchivedProvider.overrideWithValue(start.archived),
+    startNewChatProvider.overrideWithValue(start.newChat),
     startRailProvider.overrideWithValue(start.rail),
     startPhoneDecisionProvider.overrideWithValue(start.decision),
     startPhoneHistoryProvider.overrideWithValue(start.history),

@@ -23,6 +23,7 @@ import 'src/shell/decisions_state.dart';
 import 'src/shell/desktop_roots.dart';
 import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
+import 'src/shell/key_layout_reader.dart';
 import 'src/shell/kept_sends.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/mac_install.dart';
@@ -322,8 +323,13 @@ Future<void> main(List<String> args) async {
     // it can't be reached (loading.md).
     serverAddressProvider.overrideWithValue(local == null ? server : null),
     startArgsProvider.overrideWithValue(startArgs),
+    // The keyboard's layout, by which the shortcuts are named (L637).
+    keyLayoutReaderProvider.overrideWithValue(
+      desktop ? KeyLayoutReader.here() : null,
+    ),
     startChatProvider.overrideWithValue(start.chat),
     startChatArchivedProvider.overrideWithValue(start.archived),
+    startNewChatProvider.overrideWithValue(start.newChat),
     startRailProvider.overrideWithValue(start.rail),
     startPhoneDecisionProvider.overrideWithValue(start.decision),
     startPhoneHistoryProvider.overrideWithValue(start.history),

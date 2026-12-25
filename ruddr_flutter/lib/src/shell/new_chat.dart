@@ -92,6 +92,9 @@ class NewChat {
   /// in No project's own folder, which names it as it starts.
   bool get inNoProject => project == null && folder == noProjectFolder;
 
+  /// Where it starts, as the next start takes it (L633).
+  NewChatPlace get place => (project: project?.id, folder: folder);
+
   /// When it opened, which places its row.
   final DateTime at;
 
@@ -343,6 +346,10 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
   void keep(ChatId chat, Object key) => state = {...state, chat: key};
 }
 
+/// Where a new chat you left open starts, handed to the next start (L633):
+/// its project, or with none its folder, [noProjectFolder] for No project.
+typedef NewChatPlace = ({ProjectId? project, String folder});
+
 /// Where a new chat starts, from Chats' + or Ctrl+N (the shell page, new,
 /// note 4; navigation.md, *One + per page*): the project open in Projects,
 /// else the one Roles and teams shows, [viewing], while it does, else the
@@ -516,16 +523,28 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// that chat's, which is that chat's alone. It asks the server for its
   /// roles at once, and for its agents' lists again: their own defaults
   /// move when a pick in another chat saves one (picker.md, *Other chats
-  /// keep theirs*).
-  void open() {
+  /// keep theirs*). One the last window left open starts [at] the place it
+  /// had (L633), while its project is still there.
+  void open({NewChatPlace? at}) {
     if (state != null) return;
+    final (:project, :folder) = _standsAt(at) ?? _startsHere();
+    final draft = NewChat(
+      key: Object(),
+      seed: ref.read(seedProvider)(),
+      project: project,
+      folder: folder,
+      at: ref.read(clockProvider).now(),
+    );
+    _show(draft);
+  }
+
+  /// The project and the folder a new chat takes from where you are.
+  ({Project? project, String folder}) _startsHere() {
     final (:project, :from) = startsIn(
       ref,
       viewing: ref.read(rolesViewProvider)?.project,
     );
-    final draft = NewChat(
-      key: Object(),
-      seed: ref.read(seedProvider)(),
+    return (
       project: project,
       folder:
           project?.folder ??
@@ -533,9 +552,21 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
             Chat(inNoProject: false, :final folder?) => folder,
             _ => noProjectFolder,
           },
-      at: ref.read(clockProvider).now(),
     );
-    _show(draft);
+  }
+
+  /// The project and the folder [place] names; null for none, or for a
+  /// project that's gone.
+  ({Project? project, String folder})? _standsAt(NewChatPlace? place) {
+    if (place == null) return null;
+    if (place.project == null) return (project: null, folder: place.folder);
+    final projects = ref.read(projectsProvider).value ?? const <Project>[];
+    for (final project in projects) {
+      if (project.id == place.project) {
+        return (project: project, folder: project.folder);
+      }
+    }
+    return null;
   }
 
   /// Opens again the new chat known by [key] that you left with words in

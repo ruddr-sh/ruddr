@@ -2723,8 +2723,8 @@ class _MenuItemState extends State<MenuItem> {
                 if (widget.keys case final keys? when !sheet)
                   Padding(
                     padding: const EdgeInsets.only(left: 12),
-                    child: Text(
-                      keyName(keys),
+                    child: KeyWords(
+                      keys,
                       style: TextStyle(
                         fontSize: 11.5,
                         // On gold, the tint of its words, as a grounded
