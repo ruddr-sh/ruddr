@@ -37,7 +37,10 @@ import '../server_clock.dart';
 ///   [quiet], and when it last printed is a label of its own
 ///   ([printedLabel]), so a restart lists it as it was until it prints
 ///   again. One that printed since you last looked at it, while no view is
-///   open on it, is unseen: its dot.
+///   open on it, is unseen: its dot. One you leave as it's printing is
+///   watched for its next print besides ([_watchNextPrint]), as its watch
+///   tells only when it starts and stops: its dot comes with that print,
+///   told once however much it prints on (L621).
 /// - **Ended with its chat:** archiving or deleting the team's chat stops
 ///   and removes its terminals. Pause all leaves them, as they aren't
 ///   agents.
@@ -86,6 +89,11 @@ final class ChatTerminals {
 
   /// The watch of each running terminal of yours' output, by address.
   final _outputs = <String, HcOutputWatch>{};
+
+  /// The watch for the next print of each terminal of yours that was
+  /// printing as you left it, by address, until that print
+  /// ([_watchNextPrint]).
+  final _nextPrints = <String, HcOutputWatch>{};
 
   /// Whether each terminal this server watched is printing, and when it
   /// last printed, as its watch last told; [printedLabel] keeps the time.
@@ -150,8 +158,9 @@ final class ChatTerminals {
       await follow.cancel();
     }
     _follows.clear();
-    final watches = [..._outputs.values];
+    final watches = [..._outputs.values, ..._nextPrints.values];
     _outputs.clear();
+    _nextPrints.clear();
     for (final watch in watches) {
       await watch.cancel();
     }
@@ -189,20 +198,63 @@ final class ChatTerminals {
       watch.changes.listen(
         (change) => switch (change) {
           HcPrinting(:final atMs) => _keepPrinted(address, true, atMs),
-          HcQuiet(:final lastOutputMs) => _keepPrinted(
-            address,
-            false,
-            lastOutputMs,
-          ),
+          HcQuiet(:final lastOutputMs) => _keepQuiet(address, lastOutputMs),
         },
       );
     }
+  }
+
+  /// Watches for the next print of the terminal at [address], whose last
+  /// view closed, where it's printing: its output's own watch tells nothing
+  /// more until it turns quiet, and what it prints from now on is unseen
+  /// (L621). That print is kept, and its watch ends with it, or before it
+  /// once the terminal turns quiet or ends, or a view opens on it.
+  void _watchNextPrint(String address) {
+    _endNextPrint(address);
+    if (_closed || !(_outputs[address]?.printing ?? false)) return;
+    final HcOutputWatch watch;
+    try {
+      watch = gateway.watchOutput(address, quiet: quiet);
+    } on StateError {
+      // Its gateway stopped, as the server does.
+      return;
+    }
+    _nextPrints[address] = watch;
+    watch.changes.listen((change) {
+      if (change case HcPrinting(:final atMs)) {
+        _endNextPrint(address);
+        // It came after you left, even in that same millisecond.
+        final seen = _seenMs[address];
+        _keepPrinted(
+          address,
+          true,
+          seen == null || atMs > seen ? atMs : seen + 1,
+        );
+      }
+    });
+  }
+
+  /// Ends the watch for the next print of the terminal at [address], if any
+  /// ([_watchNextPrint]).
+  void _endNextPrint(String address) {
+    if (_nextPrints.remove(address) case final watch?) {
+      unawaited(watch.cancel());
+    }
+  }
+
+  /// Keeps that the terminal at [address] is no longer printing, and that
+  /// it printed last at [lastMs], as its output's watch saw it, or at the
+  /// print kept since, whichever came later ([_watchNextPrint]).
+  void _keepQuiet(String address, int lastMs) {
+    _endNextPrint(address);
+    _keepPrinted(address, false, _later(_printed[address]?.atMs, lastMs)!);
   }
 
   /// Ends the watch of the output of the terminal at [address], which
   /// ended or went: one that ended while printing, as its watch saw it,
   /// printed last when its watch last saw it print.
   void _endOutput(String address) {
+    _endNextPrint(address);
     final watch = _outputs.remove(address);
     if (watch == null) return;
     unawaited(watch.cancel());
@@ -210,7 +262,7 @@ final class ChatTerminals {
       printing: true,
       atMs: _,
     ) when gateway.terminals.containsKey(address)) {
-      _keepPrinted(address, false, watch.lastOutputMs!);
+      _keepQuiet(address, watch.lastOutputMs!);
     }
   }
 
@@ -321,6 +373,7 @@ final class ChatTerminals {
     await agents.untilRead();
     final terminal = _ownOf(address);
     _viewing.update(address, (open) => open + 1, ifAbsent: () => 1);
+    _endNextPrint(address);
     await _seen(address);
     try {
       if (terminal.live) {
@@ -336,11 +389,11 @@ final class ChatTerminals {
         yield* _lastScreen(terminal);
       }
     } finally {
-      if (_viewing.update(address, (open) => open - 1) == 0) {
-        _viewing.remove(address);
-      }
+      final left = _viewing.update(address, (open) => open - 1) == 0;
+      if (left) _viewing.remove(address);
       // Its view closed and its seen time together, as one change.
       unawaited(_seen(address));
+      if (left) _watchNextPrint(address);
     }
   }
 
