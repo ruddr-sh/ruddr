@@ -263,18 +263,10 @@ extension TurnStop on HcGateway {
   }
 }
 
-/// Whether hc may have done what it was asked, [error] its answer (S753):
-/// one that never came, or its own that says so. hc acts, then writes its
-/// registry, and answers so where that write takes too long, or, since
-/// 0.1.22, fails: of its kind `unavailable`, as while it starts or stops,
-/// so its words alone tell.
-bool mayHaveDone(Object error) => switch (error) {
-  HcUnavailableException(:final sent) => sent,
-  HcException(kind: 'unavailable', :final message) => message.contains(
-    'the operation may already have completed',
-  ),
-  _ => false,
-};
+/// Whether hc may have done what it was asked, [error] its answer (S750): one
+/// that never came, or its own that says so, as hc acts and then writes its
+/// registry, which a slow or a full disk fails.
+bool mayHaveDone(Object error) => error is HcUnavailableException && error.sent;
 
 /// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in
 /// hc's words; null for an error that isn't hc's. A chat's terminal's

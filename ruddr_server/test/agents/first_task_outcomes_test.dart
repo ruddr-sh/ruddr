@@ -14,6 +14,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_terminals.dart';
 import 'support/held_messages.dart';
+import 'support/pull_world.dart' show claudeScreen;
 import 'support/timer_gate.dart';
 
 /// What becomes of a launch's first task (SPEC §8.3, §21): it goes only
@@ -306,6 +307,7 @@ void main() {
             world.agents,
           );
           agent = await launch(agents, 'Say hi');
+          terminals.screens[agent.id] = claudeScreen('');
           events = await watch(agents, agent.chatId);
           final answer = core.onCall;
           core.onCall = (method, params) {

@@ -38,6 +38,14 @@ fields:
   ### whatever their dates. Null for one a server before S674 marked, which
   ### goes by [sentAt].
   sentAfter: String?, scope=serverOnly
+  ### How many status reports its agent's terminal had given as it was marked
+  ### going (S750): a working one since tells its agent worked after it. Null
+  ### for one a server before S750 marked.
+  sentReports: int?, scope=serverOnly
+  ### The newest line its agent's record held as it was marked going with a
+  ### turn under way (S750), as [sentAfter] is kept: that turn's end comes
+  ### past it, and past its own line. Null for one marked at rest.
+  sentMidTurn: String?, scope=serverOnly
   ### The paused team member an @ in it named (§21), which resumed for it:
   ### it waits until that one is ready, then goes into its own chat.
   forChatId: int?

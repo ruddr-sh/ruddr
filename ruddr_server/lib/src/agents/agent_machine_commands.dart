@@ -1451,6 +1451,8 @@ abstract final class _Commands {
         at: s.now,
         window: window,
         readies: readies,
+        reportsAt: s.record.terminalAt(terminal)?.reports,
+        midTurnAt: s.record.midTurnAt,
         from: from,
       ),
     );

@@ -590,6 +590,10 @@ final class TerminalRec extends AgentRec {
 
   bool get live => phase == TerminalPhase.live;
 
+  /// Whether its agent told it worked once it had given [reports] status
+  /// reports, as many as it had as something was typed into it.
+  bool workedSince(int reports) => lastWorking > reports;
+
   /// Whether its agent asks something as it starts, as its own question about
   /// its folder, or a sign-in (SPEC §8.3; S677): hc says it's blocked, and it
   /// hasn't been in yet.
@@ -1141,6 +1145,8 @@ final class AskRec extends AgentRec {
     this.line,
     this.window,
     this.readies,
+    this.reportsAt,
+    this.midTurnAt,
   });
 
   final Typing what;
@@ -1156,6 +1162,15 @@ final class AskRec extends AgentRec {
   /// hc refused, or that found its agent no longer at rest as it went in,
   /// goes again only after a later ready.
   final int? readies;
+
+  /// How many status reports its terminal had given as it was asked: a
+  /// working one since tells its agent worked after it was typed (S750;
+  /// [TerminalRec.workedSince]). Null for one kept before S750.
+  final int? reportsAt;
+
+  /// The [AgentRecord.midTurnAt] as it was asked (S750): its own line comes
+  /// before the end of the turn under way then. Null for one asked at rest.
+  final Place? midTurnAt;
 
   /// The id the app sent its message with (S307), as its [Sending] named
   /// it: its own line proves that send typed ([SendTyped]).
@@ -1256,6 +1271,8 @@ final class AskRec extends AgentRec {
     line: line ?? this.line,
     window: window,
     readies: readies,
+    reportsAt: reportsAt,
+    midTurnAt: midTurnAt,
   );
 
   @override
@@ -1282,6 +1299,8 @@ final class AskRec extends AgentRec {
     if (window case (:final model, :final tokens))
       'window': {'model': ?model, 'tokens': tokens},
     'readies': ?readies,
+    'reportsAt': ?reportsAt,
+    'midTurnAt': ?midTurnAt?.toJson(),
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -1312,6 +1331,8 @@ final class AskRec extends AgentRec {
       _ => null,
     },
     readies: json['readies'] as int?,
+    reportsAt: json['reportsAt'] as int?,
+    midTurnAt: Place.fromJson(json['midTurnAt']),
   );
 }
 

@@ -2976,12 +2976,14 @@ final class AgentService {
   /// Types [text], the server's own, into [terminal] for chat [chatId]'s
   /// record's [ask], in its lane (§22): hc's answer is the ask's. With
   /// [send], it's that send's, its line proving it typed (S307, S532).
+  /// Returns whether it goes in: with hc's answer lost, it's on its way, its
+  /// ask open, and typed again only once its agent shows it didn't go in
+  /// (S750; [_settleGoing]).
   Future<bool> _typeAsked(
     int chatId,
     String terminal,
     String text, {
     required int? ask,
-    bool startsTurn = true,
     String? send,
   }) async {
     try {
@@ -2989,16 +2991,38 @@ final class AgentService {
         terminal,
         () => _send(terminal, text),
         ask: ask,
-        startsTurn: startsTurn,
-        form: startsTurn ? _sentForm(chatId, text) : null,
+        form: _sentForm(chatId, text),
         send: send,
       );
       return true;
     } on Object catch (error) {
       _log('chat $chatId: could not type ${text.split('\n').first}: $error');
-      return false;
+      if (ask == null || !mayHaveDone(error) || _closed) return false;
+      (_unsureAsks[chatId] ??= {})[ask] = (
+        words: text,
+        again: () => _typeAsked(chatId, terminal, text, ask: ask, send: send),
+      );
+      _lostAt[chatId] = _now();
+      _settleGoing(chatId);
+      return true;
     }
   }
+
+  /// The words typed for a turn ask of each chat's record of the server's
+  /// own, by the ask, hc's answer to them lost (S750; [_typeAsked]), and
+  /// what types them again. Kept in memory: a restart leaves each to its
+  /// record, which holds its ask.
+  final _unsureAsks =
+      <int, Map<int, ({String words, Future<bool> Function() again})>>{};
+
+  /// Chat [chatId]'s open ask of [_unsureAsks] by its [id]; null for one its
+  /// record proved, its line in its agent's queue or taken into a turn
+  /// (S207), or closed.
+  m.AskRec? _unsureAsk(int chatId, int id) => _moves
+      .recordOf(chatId)
+      ?.liveAsks
+      .where((it) => it.id == id && it.queuedAt == null && it.takenAt == null)
+      .firstOrNull;
 
   /// Chat `chatId`'s newest loop standing that its agent's resume drops,
   /// as its transcripts tell it now (S532, S541;
@@ -3185,9 +3209,11 @@ final class AgentService {
   /// lost, once the lane's settling time has passed with its agent at
   /// rest: still asked then, its transcript's newest page holding a
   /// compaction line since its handoff completes its compaction, as one
-  /// its tail never read, written while the server was down; with no
-  /// evidence, it didn't go in, and goes in again (S165's unconfirmed
-  /// send).
+  /// its tail never read, written while the server was down; with none, its
+  /// agent tells what came of it, as of any words whose answer was lost
+  /// ([_wentIn]; S750): it goes in again only once shown not to have gone,
+  /// its Enter alone is pressed where its box holds it, and what nothing
+  /// tells of yet is looked for again.
   void _settleAsk(int chatId, String terminal, int ask) {
     if (_closed) return;
     Timer(settleAfter, () {
@@ -3202,11 +3228,26 @@ final class AgentService {
         final handed = record!.compactions
             .where((it) => it.ask == ask)
             .firstOrNull;
-        if (handed == null ||
-            handed.typedAt == null ||
-            !await _compactedSince(chatId, terminal, handed)) {
-          _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+        if (handed?.typedAt != null) {
+          if (await _compactedSince(chatId, terminal, handed!)) return;
+          final agent = agentOf(chatId);
+          final program = _programOf(chatId);
+          if (agent != null && agent.id == terminal && program != null) {
+            final went = await _wentIn(
+              agent,
+              program.compactLine,
+              sent: handed.typedAt,
+              after: record.liveTerminal?.placeAt(handed.typedIn),
+              reports: handed.reportsAt,
+              midTurn: null,
+            );
+            if (went == _Went.inBox) _pressWaiting(terminal);
+            if (went != _Went.nowhere) {
+              return _settleAsk(chatId, terminal, ask);
+            }
+          }
         }
+        _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
       }());
     });
   }
@@ -5010,9 +5051,11 @@ final class AgentService {
   /// notice, whose text reads as theirs whoever types it (§9.4). One hc
   /// refuses, and each after it, waits as a paused agent's messages do
   /// (§21), never shown: typed at the agent's next readiness, ahead of
-  /// anything newer. One whose answer was lost may be in, and stays so.
+  /// anything newer. One whose answer was lost is kept, going in
+  /// ([_keepGoing]; S750).
   Future<void> typeBack(int chatId, String agentId, List<String> texts) async {
     for (final (index, text) in texts.indexed) {
+      final since = _sinceNow(chatId);
       try {
         await _inLane(
           agentId,
@@ -5020,10 +5063,13 @@ final class AgentService {
           () => _send(agentId, text),
         );
       } on Object catch (error) {
-        if (!_refused(error)) {
-          _log(
-            'lost hc\'s answer to a message typed back into $agentId: '
-            '$error',
+        if (mayHaveDone(error)) {
+          await _keepGoing(
+            chatId,
+            text,
+            since: since,
+            own: true,
+            wakes: false,
           );
           continue;
         }
@@ -5056,8 +5102,9 @@ final class AgentService {
   /// handed to hc, after both looks, and [sending] runs right then, with
   /// nothing between (S165). When it doesn't go in after [before] ran, as
   /// [ready] says no then or hc refuses it, [undo] runs. Returns whether it
-  /// went in.
-  Future<bool> typeWhenReady(
+  /// went in; null for one whose answer hc lost, which may have (S750): its
+  /// agent's session tells its caller.
+  Future<bool?> typeWhenReady(
     String agentId,
     String Function() text, {
     required bool Function() ready,
@@ -5080,7 +5127,10 @@ final class AgentService {
         return _send(agentId, typed);
       });
     } on Object catch (error) {
-      // A lost answer may have typed it: only a refusal undoes.
+      if (mayHaveDone(error)) {
+        _log('lost hc\'s answer to a command typed into $agentId: $error');
+        return null;
+      }
       if (_refused(error)) await undo?.call();
       throw _agentError(error) ?? error;
     }
@@ -7288,6 +7338,8 @@ final class AgentService {
     _moves.forget(chat.id!);
     _readPauseAll();
     _startsAt.removeWhere((at, _) => at.$1 == chat.id);
+    _restedAt.remove(chat.id);
+    _unsureAsks.remove(chat.id);
     _owedBesides.remove(chat.id);
     _sessionOwed.remove(chat.id);
     compactionLog?.forget(chat.id!);
@@ -8291,7 +8343,8 @@ final class AgentService {
   }
 
   /// Whether hc refused a call, a launch's or a send's, so it did nothing:
-  /// an error answer, or a call that never left the server.
+  /// an error answer, or a call that never left the server. One it may have
+  /// done all the same is none ([mayHaveDone]; S750).
   static bool _refused(Object error) =>
       error is HcException ||
       (error is HcUnavailableException && !error.sent) ||
@@ -8765,7 +8818,8 @@ final class AgentService {
   /// [attempt] tells whether hc may have typed it, as its answer was lost.
   /// Yours whose answer hc lost fails too, but may have gone in: once its
   /// record proves it did, its row tells you wrote in it as the server
-  /// [took] it ([_proveYours]; S292).
+  /// [took] it ([_proveYours]; S292). Another agent's is kept instead, going
+  /// in ([_keepGoing]; S750): a sender told it failed would send it again.
   Future<bool> _typeYours(
     int chatId,
     String terminal,
@@ -8794,7 +8848,7 @@ final class AgentService {
         ? _takePlace(chatId, text, caller: caller, sendId: attempt.sendId)
         : null;
     // Where its line can stand, past here (S674), should it wait in its box.
-    final after = placeNow(chatId);
+    final since = _sinceNow(chatId, at: took);
     // Its run of tries ends before its key goes (S244).
     if (interrupt) _stopEndsRun(chatId);
     // Both calls go to hc now, the key first; then their answers.
@@ -8835,7 +8889,7 @@ final class AgentService {
         caller: caller,
         place: place,
         sendId: attempt.sendId,
-        inBoxSince: (at: took, after: after),
+        typed: (state: HeldState.inBox, since: since),
       );
       if (ask != null) _heldAsks[message.id!] = (terminal, ask);
       _typedIn[chatId]?.remove(ask);
@@ -8923,6 +8977,17 @@ final class AgentService {
       }
     } on Object {
       if (!await waitsToGo) {
+        if (caller != null && attempt.mayHaveGone) {
+          return _keepGoing(
+            chatId,
+            text,
+            since: since,
+            caller: caller,
+            place: place,
+            sendId: attempt.sendId,
+            ask: ask == null ? null : (terminal, ask),
+          );
+        }
         if (place != null) _leave(place);
         // The send fails, its draft kept; yours whose answer hc lost, which
         // may have gone in as its lane took it (_inLane; S207), tells you
@@ -8945,6 +9010,98 @@ final class AgentService {
     }
     if (place != null) _leave(place);
     return false;
+  }
+
+  /// What tells later whether words typed into chat [chatId]'s agent now went
+  /// in ([_wentIn]; S750): when, or [at] the time the server took them; where
+  /// its transcript was read to; and what hc said of its agent by then.
+  _Since _sinceNow(int chatId, {DateTime? at}) {
+    final record = _moves.recordOf(chatId);
+    return (
+      at: at ?? _now(),
+      after: placeNow(chatId),
+      reports: record?.liveTerminal?.reports,
+      midTurn: record?.liveTerminal?.placeAt(record.midTurnAt),
+    );
+  }
+
+  /// Keeps [text], typed into chat [chatId]'s agent [since] then, hc's
+  /// answer to it lost (S750): going in, as a held one whose answer was lost
+  /// is ([_typeHeld]), so nothing goes past it, and a restart finds it. Its
+  /// line lets it go ([transcriptHolds], [noteHolds]), and only one its
+  /// agent shows didn't go in is typed again ([_settleGoing]). Another
+  /// agent's, from [caller], shows meanwhile; the server's [own] never does,
+  /// as what Up pulled back ([HeldMessage.pulledBack]). [ask] is its
+  /// record's, with its terminal, for one that has one. Returns whether it
+  /// waits: not one whose line came before hc's answer was lost, as hc waits
+  /// 10 s for its own disk.
+  Future<bool> _keepGoing(
+    int chatId,
+    String text, {
+    required _Since since,
+    String? caller,
+    HeldMessage? place,
+    String? sendId,
+    (String, int)? ask,
+    bool own = false,
+    bool wakes = true,
+  }) async {
+    _log('lost hc\'s answer to what was typed into chat $chatId\'s agent');
+    if (_moves
+            .recordOf(chatId)
+            ?.asks
+            .where((it) => it.id == ask?.$2)
+            .firstOrNull
+        case final it? when it.queuedAt != null || it.takenAt != null) {
+      if (place != null) _leave(place);
+      return false;
+    }
+    // Its write waited for as the server stops ([_write]).
+    final kept = () async {
+      final message = await _hold(
+        chatId,
+        text,
+        caller: caller,
+        wakes: wakes,
+        pulledBack: own,
+        place: place,
+        sendId: sendId,
+        typed: (state: HeldState.going, since: since),
+      );
+      if (ask != null) {
+        _heldAsks[message.id!] = ask;
+        _typedIn[chatId]?.remove(ask.$2);
+      }
+      // Its line may have come before it was kept, which no line lets go.
+      try {
+        await readHeldBack(chatId, after: since.after);
+      } on Object catch (error) {
+        _log('could not read chat $chatId\'s transcript back: $error');
+      }
+      return message.id;
+    }();
+    await _write(
+      kept,
+      onError: (error) => _log(
+        'could not keep what was typed into chat $chatId\'s agent: $error',
+      ),
+    );
+    final int id;
+    try {
+      id = (await kept)!;
+    } on Object {
+      // Said above.
+      return false;
+    }
+    // Gone by now, its line read back.
+    final going = _held[chatId]
+        ?.where((it) => it.id == id && it.state == HeldState.going)
+        .firstOrNull;
+    if (going == null) return false;
+    if (!own) _showHeld(going);
+    _lostAt[chatId] = _now();
+    _settleGoing(chatId);
+    return true;
   }
 
   /// Keeps on chat [chatId]'s row the session it ran last, ended, as yours
@@ -9056,9 +9213,12 @@ final class AgentService {
   /// of its mark, as an ask of its record's, whose turn its pause waits for
   /// (S685; [m.YourNote.goesIn]).
   ///
+  /// One whose answer hc lost counts as taken (S750): it's kept, going in,
+  /// until its line proves it, or its agent shows it didn't go in, when it's
+  /// typed again ([_keepGoing]).
+  ///
   /// Throws [AgentException] for what hc doesn't take: a refusal, as for
-  /// a blocked agent or one still starting, or an hc it can't reach; one
-  /// whose answer was lost too, as hc may not have taken it.
+  /// a blocked agent or one still starting, or an hc it can't reach.
   Future<bool> typeFor(int chatId, String text, {bool yours = false}) async {
     // Nothing awaited from the check to the lane, but the ask a pause waits
     // for: no mark gets between.
@@ -9070,14 +9230,25 @@ final class AgentService {
       if (asked is! m.Moved) return false;
       ask = asked.effects.whereType<m.TypeIn>().first.ask;
     }
-    await _hc(
-      () => _inLane(
+    final since = _sinceNow(chatId);
+    try {
+      await _inLane(
         agentId,
         () => _send(agentId, text),
         ask: ask,
         form: ask == null ? null : _sentForm(chatId, text),
-      ),
-    );
+      );
+    } on Object catch (error) {
+      if (!mayHaveDone(error)) throw _agentError(error) ?? error;
+      await _keepGoing(
+        chatId,
+        text,
+        since: since,
+        ask: ask == null ? null : (agentId, ask),
+        own: true,
+        wakes: yours,
+      );
+    }
     return true;
   }
 
@@ -14187,8 +14358,9 @@ final class AgentService {
   /// and tells its watchers (§21): typed once its record's held ones go in
   /// ([_typeHeld]). Unless [counted] by its record's move, its record is
   /// told it waits ([m.Held]), and whether it moves the chat to the agent
-  /// picked for it, [handsOver], as asked as it came (S650). One in its
-  /// agent's box since [inBoxSince] waits there ([HeldState.inBox]).
+  /// picked for it, [handsOver], as asked as it came (S650). One [typed]
+  /// into its agent already stands as that left it: in its box
+  /// ([HeldState.inBox]), or going in, hc's answer lost (S750).
   Future<HeldMessage> _holdShown(
     int chatId,
     String text, {
@@ -14198,7 +14370,7 @@ final class AgentService {
     bool wakes = true,
     HeldMessage? place,
     String? sendId,
-    _Since? inBoxSince,
+    _TypedAs? typed,
     bool handsOver = false,
   }) async {
     final message = await _hold(
@@ -14210,16 +14382,22 @@ final class AgentService {
       counted: counted,
       place: place,
       sendId: sendId,
-      inBoxSince: inBoxSince,
+      typed: typed,
       handsOver: handsOver,
     );
-    if (!_liveLines.isClosed) {
-      _liveLines.add((
-        chatId: chatId,
-        line: heldOf(chatId).lastWhere((item) => item.id == heldId(message)),
-      ));
-    }
+    _showHeld(message);
     return message;
+  }
+
+  /// Tells its chat's watchers of held [message], as it waits.
+  void _showHeld(HeldMessage message) {
+    if (_liveLines.isClosed) return;
+    final id = heldId(message);
+    final line = heldOf(
+      message.chatId,
+    ).where((item) => item.id == id).lastOrNull;
+    if (line == null) return;
+    _liveLines.add((chatId: message.chatId, line: line));
   }
 
   /// The chats of the members of [chatId]'s team that [text] names with
@@ -15048,8 +15226,11 @@ final class AgentService {
     }
     // Its turn ended again: what was left going may settle now, and what
     // waited for it to be ready goes in.
-    if (turnEnded(view.status?.state) && !turnEnded(before?.status?.state)) {
+    if (_stands(view.status?.state) && !_stands(before?.status?.state)) {
+      if (before != null) _restedAt[view.chatId] = _now();
       _settleGoing(view.chatId);
+    }
+    if (turnEnded(view.status?.state) && !turnEnded(before?.status?.state)) {
       _typeWaitingOn(view.chatId);
     }
     if (before != null && _same(before, view)) return;
@@ -15131,8 +15312,7 @@ final class AgentService {
           final message = await _setHeld(
             next,
             HeldState.going,
-            sentAt: _now().toUtc(),
-            sentAfter: placeNow(chatId),
+            since: _sinceNow(chatId),
           );
           if (message == null) return;
           _noteImages(chatId, message.text);
@@ -15257,6 +15437,9 @@ final class AgentService {
       await _setHeld(message, HeldState.waiting);
     } on Object catch (error) {
       _log('chat $chatId\'s message is still in its agent\'s box: $error');
+      // The server stopped as it waited: the next start's to press. Else its
+      // Enter may have gone: its box, looked at again, tells (S750).
+      if (!_closed) await _setHeld(message, HeldState.going);
       _lostAt[chatId] = _now();
       _settleGoing(chatId);
     }
@@ -15453,23 +15636,30 @@ final class AgentService {
   Future<HeldMessage?> _setHeld(
     HeldMessage message,
     HeldState state, {
-    DateTime? sentAt,
-    TranscriptPlace? sentAfter,
+    _Since? since,
   }) async {
     // A null would clear it: a typed one keeps when and where it went.
-    HeldMessage movedOf(HeldMessage message) => sentAt == null
+    HeldMessage movedOf(HeldMessage message) => since == null
         ? message.copyWith(state: state)
         : message.copyWith(
             state: state,
-            sentAt: sentAt,
-            sentAfter: sentAfter?.toString(),
+            sentAt: since.at.toUtc(),
+            sentAfter: since.after.toString(),
+            sentReports: since.reports,
+            sentMidTurn: since.midTurn?.toString(),
           );
     try {
       await withSession(
         (db) => HeldMessage.db.updateRow(
           db,
           movedOf(message),
-          columns: (t) => [t.state, t.sentAt, t.sentAfter],
+          columns: (t) => [
+            t.state,
+            t.sentAt,
+            t.sentAfter,
+            t.sentReports,
+            t.sentMidTurn,
+          ],
         ),
       );
     } on Object catch (error) {
@@ -16126,62 +16316,251 @@ final class AgentService {
   }
 
   /// Settles [chatId]'s messages still going after a lost answer or a
-  /// restart (§21): once its agent is idle and [settleAfter] has passed
-  /// since the server or its connection came back, or the answer was
-  /// lost, each the transcript doesn't hold by then waits again.
+  /// restart (§21): once its agent has been idle for [settleAfter], and as
+  /// long has passed since the server or its connection came back, or the
+  /// answer was lost, each goes by what its agent shows then ([_wentIn];
+  /// S750). One its transcript holds is in. One in its box still gets its
+  /// Enter. One its agent shows didn't go in waits again, and is typed
+  /// again. One that nothing tells of yet is on its way, and looked for
+  /// again after [settleAfter], or as its agent rests next.
   ///
   /// A typed one the transcript held before the server or its connection
   /// came back goes then too, as the live tail never reads it again.
   void _settleGoing(int chatId) {
-    if (!(_held[chatId]?.any((m) => m.state != HeldState.waiting) ?? false)) {
+    if (!_unsureAsks.containsKey(chatId) &&
+        !(_held[chatId]?.any((m) => m.state != HeldState.waiting) ?? false)) {
       return;
     }
-    final lost = _lostAt[chatId];
-    final from = lost != null && lost.isAfter(_cameBackAt) ? lost : _cameBackAt;
+    final from = [
+      _cameBackAt,
+      ?_lostAt[chatId],
+      ?_restedAt[chatId],
+    ].reduce((a, b) => a.isAfter(b) ? a : b);
+    _settleIn(chatId, from.add(settleAfter).difference(_now()));
+  }
+
+  /// Settles what [chatId]'s agent is going in ([_settleGoing]) once [wait]
+  /// has passed.
+  void _settleIn(int chatId, Duration wait) {
     _settles.remove(chatId)?.cancel();
     if (_closed) return;
-    _settles[chatId] = Timer(from.add(settleAfter).difference(_now()), () {
+    _settles[chatId] = Timer(wait, () {
       _settles.remove(chatId);
       if (_closed) return;
       final agent = agentOf(chatId);
       // Again once its turn ended: each such report looks.
-      if (agent == null || !agent.live || !turnEnded(agent.status?.state)) {
+      if (agent == null || !agent.live || !_stands(agent.status?.state)) {
         return;
       }
-      unawaited(() async {
-        // What the transcript holds by now went in, typed before the
-        // server or its connection came back too, the server's typed notes
-        // among it, which draw nothing (S296).
-        if (_oldestGoing(chatId) case final oldest?) {
-          try {
-            await readHeldBack(
-              chatId,
-              after: TranscriptPlace.parse(oldest.sentAfter),
-            );
-          } on Object catch (error) {
-            _log('could not read chat $chatId\'s transcript to settle: $error');
-          }
-        }
-        for (final message in [...?_held[chatId]]) {
-          if (message.state == HeldState.going) {
-            await _setHeld(message, HeldState.waiting);
-            _heldAsks.remove(message.id);
-          }
-        }
-        _enterInBox(chatId);
-        // Its record's held typing, whose answer was lost, typed nothing:
-        // the one asked before a restart too, its ask kept on its record.
-        for (final it in [...?_moves.recordOf(chatId)?.liveAsks]) {
-          if (it.what == m.Typing.held && it.phase == m.AskPhase.asked) {
-            _report(chatId, m.NotTyped(it.terminal, ask: it.id));
-          }
-        }
-        _lostAt.remove(chatId);
-        // What's waiting again goes at its record's next held typing.
-        _heldAgain(chatId);
-      }());
+      unawaited(_settle(chatId, agent));
     });
   }
+
+  /// Whether an agent in [state] has no turn under way: at rest, or stopped
+  /// on an error, its box there for what's typed next, as its try's
+  /// "Continue where you stopped." is (S750).
+  static bool _stands(AgentState? state) =>
+      turnEnded(state) || state == AgentState.error;
+
+  /// Settles what goes into [agent], chat [chatId]'s, at rest
+  /// ([_settleGoing]).
+  Future<void> _settle(int chatId, AgentView agent) async {
+    // What the transcript holds by now went in, typed before the server or
+    // its connection came back too, the server's typed notes among it, which
+    // draw nothing (S296).
+    if (_oldestGoing(chatId) case final oldest?) {
+      try {
+        await readHeldBack(
+          chatId,
+          after: TranscriptPlace.parse(oldest.sentAfter),
+        );
+      } on Object catch (error) {
+        _log('could not read chat $chatId\'s transcript to settle: $error');
+        return _settleIn(chatId, settleAfter);
+      }
+    }
+    var onItsWay = false;
+    for (final message in [...?_held[chatId]]) {
+      if (message.state != HeldState.going) continue;
+      final went = await _wentIn(
+        agent,
+        _typedAs(message),
+        sent: message.sentAt,
+        after: TranscriptPlace.parse(message.sentAfter),
+        reports: message.sentReports,
+        midTurn: TranscriptPlace.parse(message.sentMidTurn),
+      );
+      // Its line came meanwhile, or its agent went.
+      if (_closed || !(_held[chatId]?.contains(message) ?? false)) continue;
+      switch (went) {
+        case null:
+          onItsWay = true;
+        case _Went.inBox:
+          await _setHeld(message, HeldState.inBox);
+        case _Went.nowhere:
+          _log('chat $chatId\'s message didn\'t go in: it waits again');
+          final ask = _heldAsks[message.id]?.$2 ?? _askOf(message)?.id;
+          await _setHeld(message, HeldState.waiting);
+          _heldAsks.remove(message.id);
+          // It began no turn, whatever hc said of its typing.
+          _report(
+            chatId,
+            ask == null
+                ? m.TurnEnded(agent.id)
+                : m.LeftInBox(agent.id, ask: ask),
+          );
+      }
+    }
+    // The server's own asks alike, each typed again for its ask.
+    for (final MapEntry(key: id, value: typed) in {
+      ...?_unsureAsks[chatId],
+    }.entries) {
+      final ask = _unsureAsk(chatId, id);
+      final went = ask == null
+          ? null
+          : await _wentIn(
+              agent,
+              typed.words,
+              sent: ask.at,
+              after: _moves.recordOf(chatId)?.liveTerminal?.placeAt(ask.from),
+              reports: ask.reportsAt,
+              midTurn: _moves
+                  .recordOf(chatId)
+                  ?.liveTerminal
+                  ?.placeAt(ask.midTurnAt),
+            );
+      if (_closed) return;
+      // Its line came, meanwhile or before, or its agent went.
+      if (_unsureAsk(chatId, id) == null) {
+        _unsureAsks[chatId]?.remove(id);
+        continue;
+      }
+      switch (went) {
+        case null:
+          onItsWay = true;
+        case _Went.inBox:
+          onItsWay = true;
+          _pressWaiting(agent.id);
+        case _Went.nowhere:
+          _log(
+            'chat $chatId\'s ${typed.words.split('\n').first} didn\'t go in: '
+            'it goes again',
+          );
+          _unsureAsks[chatId]?.remove(id);
+          unawaited(typed.again());
+      }
+    }
+    if (_unsureAsks[chatId]?.isEmpty ?? false) _unsureAsks.remove(chatId);
+    _enterInBox(chatId);
+    if (onItsWay) return _settleIn(chatId, settleAfter);
+    // Its record's held typing, whose answer was lost, typed nothing: the
+    // one asked before a restart too, its ask kept on its record.
+    for (final it in [...?_moves.recordOf(chatId)?.liveAsks]) {
+      if (it.what == m.Typing.held && it.phase == m.AskPhase.asked) {
+        _report(chatId, m.NotTyped(it.terminal, ask: it.id));
+      }
+    }
+    _lostAt.remove(chatId);
+    // What's waiting again goes at its record's next held typing.
+    _heldAgain(chatId);
+  }
+
+  /// Presses the Enter that the server's own words in [agentId]'s box still
+  /// wait for (S750), as no held message stands for them ([_enterInBox]).
+  void _pressWaiting(String agentId) => unawaited(
+    _wordsIn
+        .enterWaiting(agentId)
+        .then<void>(
+          (_) {},
+          onError: (Object error) =>
+              _log('could not press Enter in $agentId\'s box: $error'),
+        ),
+  );
+
+  /// When each chat's agent last came to rest, as this server heard it
+  /// ([_settleGoing]).
+  final _restedAt = <int, DateTime>{};
+
+  /// The open turn ask of held [message]'s chat's record that typed it: its
+  /// own ([_heldAsks]), or, one a server before typed, the oldest that reads
+  /// as its line will and that no line proved; null for none, as a note's.
+  m.AskRec? _askOf(HeldMessage message) {
+    final asks =
+        _moves.recordOf(message.chatId)?.liveAsks ?? const <m.AskRec>[];
+    if (_heldAsks[message.id] case (_, final ask)) {
+      return asks.where((it) => it.id == ask).firstOrNull;
+    }
+    final form = formDigest(_heldForm(message.chatId, message));
+    return asks
+        .where((it) => it.isTurn && it.takenAt == null && it.form == form)
+        .firstOrNull;
+  }
+
+  /// What came of [words], typed into [agent] at [sent], where its chat's
+  /// transcript was read to [after], hc's answer to them lost: as that agent
+  /// at rest shows it, its transcript read and holding no line of them
+  /// (S750). Null while nothing tells, as they're on their way.
+  ///
+  /// Its transcript may be written late, as on a slow disk, so it tells that
+  /// their line would be there by now, and never by an end alone, which the
+  /// turn before may write once they were typed (as `_endsTurnOf` has it):
+  /// - a turn begun since is over;
+  /// - typed with a turn under way, its newest line then at [midTurn], that
+  ///   turn ended: their line, or the queue's, comes before its end;
+  /// - typed at rest, the agent never worked since, having given [reports]
+  ///   status reports by then.
+  ///
+  /// Then its box tells whether they're in it still, for an agent whose box
+  /// Ruddr reads (AgentProgram.lostEnter): a screen with no box tells nothing.
+  Future<_Went?> _wentIn(
+    AgentView agent,
+    String words, {
+    required DateTime? sent,
+    required TranscriptPlace? after,
+    required int? reports,
+    required TranscriptPlace? midTurn,
+  }) async {
+    final chatId = agent.chatId;
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (live == null || live.address != agent.id || sent == null) return null;
+    final (begunAt, begunIn) = (live.begunAt, live.placeAt(live.begunIn));
+    final (endedAt, endedIn) = (live.endedAt, live.placeAt(live.endedIn));
+    // Where each has none, as all a server before S674 kept, their dates.
+    bool endedPast(DateTime at, TranscriptPlace? place) => switch (endedIn) {
+      final ended? when place != null => comesAfter(
+        chatId,
+        (place: ended, at: endedAt!),
+        (place: place, at: at),
+      ),
+      _ => endedAt?.isAfter(at) ?? false,
+    };
+    final tells =
+        begunAt != null && _isSince(chatId, begunAt, begunIn, sent, after)
+        ? endedPast(begunAt, begunIn)
+        : midTurn != null
+        ? endedPast(sent, midTurn)
+        : reports == null || !live.workedSince(reports);
+    if (!tells) return null;
+    final program = _programOf(chatId);
+    final lost = program?.lostEnter;
+    if (lost == null) return _Went.nowhere;
+    final String screen;
+    try {
+      screen = (await gateway.read(agent.id)).text;
+    } on Object catch (error) {
+      _log('could not read ${agent.id}\'s box: $error');
+      return null;
+    }
+    if (_goingOf(chatId, lost, words).heldIn(screen)) return _Went.inBox;
+    return program?.queuePull?.boxOn(screen) == null ? null : _Went.nowhere;
+  }
+
+  /// Held [message]'s words as they were typed: another agent's inside its
+  /// sender's name ([_send]).
+  String _typedAs(HeldMessage message) => switch (_senderHeld(message)) {
+    final sender? => _fromSender(sender, message.text),
+    null => message.text,
+  };
 
   /// [chatId]'s oldest message typed or going, as they go in in order: as
   /// far back as its settle reads ([readSince]).
@@ -16271,7 +16650,7 @@ final class AgentService {
     bool counted = false,
     HeldMessage? place,
     String? sendId,
-    _Since? inBoxSince,
+    _TypedAs? typed,
     bool handsOver = false,
   }) async {
     var stands =
@@ -16285,14 +16664,16 @@ final class AgentService {
           pulledBack: pulledBack,
           sendId: sendId,
         );
-    if (inBoxSince != null) {
-      // So from its first write: nothing types what its box holds already.
+    if (typed != null) {
+      // So from its first write: nothing types what went in already.
       final held = _held[chatId]!;
       final at = held.indexWhere((each) => identical(each, stands));
       held[at] = stands = stands.copyWith(
-        state: HeldState.inBox,
-        sentAt: inBoxSince.at.toUtc(),
-        sentAfter: inBoxSince.after.toString(),
+        state: typed.state,
+        sentAt: typed.since.at.toUtc(),
+        sentAfter: typed.since.after.toString(),
+        sentReports: typed.since.reports,
+        sentMidTurn: typed.since.midTurn?.toString(),
       );
     }
     final message = await _store(stands);
@@ -16955,7 +17336,21 @@ final class _NotNow implements Exception {
 
 /// When the server took a message to type, and where its chat's transcript
 /// was read to then (S674).
-typedef _Since = ({DateTime at, TranscriptPlace after});
+typedef _Since = ({
+  DateTime at,
+  TranscriptPlace after,
+  int? reports,
+  TranscriptPlace? midTurn,
+});
+
+/// What came of a message typed with hc's answer lost (S750;
+/// AgentService._wentIn): its agent's box holds it, its Enter to come, or it
+/// went nowhere.
+enum _Went { inBox, nowhere }
+
+/// How a message kept once it was typed stands in its agent ([HeldState]),
+/// and since when (S661, S750).
+typedef _TypedAs = ({HeldState state, _Since since});
 
 /// One typing of what may start an agent's turn (§22), its own object, so
 /// that a refusal takes out only it.
