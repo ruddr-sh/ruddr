@@ -19,9 +19,9 @@ final guardScript = File(
 
 /// A guarded run of a command, started in the background in a scratch
 /// folder with the guard's settings it is given, over that folder's
-/// ledger, temp root and no drive, by this checkout's copy of the guard,
-/// never its main checkout's (L526), unless [start]'s [guard] names another
-/// (mechanics only): the guard's own lines,
+/// ledger, temp root, no drive and no record of the disk's time, by this
+/// checkout's copy of the guard, never its main checkout's (L526), unless
+/// [start]'s [guard] names another (mechanics only): the guard's own lines,
 /// those that say it waits among them, as they come, and its log. It stops
 /// with the test or group that started it.
 final class GuardRun {
@@ -45,12 +45,13 @@ final class GuardRun {
   }
 
   /// Starts [command] under the guard in [folder], or [at] when given,
-  /// with [settings] over [folder]'s ledger, temp root and no drive, an
-  /// empty GUARD_TMP_ROOT naming none, as the guard reads it, and with no
-  /// other of the guard's settings: a land's check sets them for the tests
-  /// it runs. [path], when given, is its PATH. [guard], when given, is
-  /// the guard it runs, else [guardScript]; GUARD_OWN_COPY is 1 unless
-  /// [settings] say otherwise.
+  /// with [settings] over [folder]'s ledger, temp root, no drive and no
+  /// record of the disk's time, so how busy this machine's disk is decides
+  /// nothing (S756), an empty GUARD_TMP_ROOT naming none, as the guard reads
+  /// it, and with no other of the guard's settings: a land's check sets them
+  /// for the tests it runs. [path], when given, is its PATH. [guard], when
+  /// given, is the guard it runs, else [guardScript]; GUARD_OWN_COPY is 1
+  /// unless [settings] say otherwise.
   static Future<GuardRun> start(
     String folder,
     Map<String, String> settings,
@@ -71,6 +72,7 @@ final class GuardRun {
         'GUARD_STATE': '$folder/state',
         'GUARD_TMP_ROOT': '$folder/tmp',
         'GUARD_DRIVE': '$folder/no-drive',
+        'GUARD_PRESSURE': '$folder/no-pressure',
         'GUARD_OWN_COPY': '1',
         ...settings,
         'PATH': ?path,

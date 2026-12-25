@@ -42,6 +42,8 @@
 #      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file whose one line, `<min free bytes> <path>`, names a
 #        path on the drive that holds the disk, such as /mnt/c for WSL's ext4.vhdx on C:, and the free space that drive
 #        must keep (the owner, disk/p4, 2026-12-04: "Change the cap to space available on C instead of WSL size").
+#      GUARD_PRESSURE (default /proc/pressure/io) - the kernel's record of how long tasks wait for the disk; where it
+#        can't be read, as on a Mac, no run waits for the disk's time (S756).
 #      GUARD_STOPPED (default none) - a file the guard writes why into, one line, when it stops the run itself: for
 #        memory, the disk, the drive or a quiet log. A land's check on another machine sets it, so a check the guard
 #        there stops goes back to the queue and checks again here, never failing its unit (S438).
@@ -108,6 +110,14 @@
 #     (their expected disk less what they took so far) and MIN_DISK_MB. The room is the disk's free space and, with
 #     GUARD_DRIVE, at most the drive's free space over its floor. While the drive is under its floor, no run starts
 #     and every run is killed.
+#   the disk's time (S756) - it waits while the disk keeps others waiting more than a quarter of the time, by the
+#     kernel's record of the last ten seconds (`some`'s avg10), and another guarded run is going; with no other going it
+#     starts, so one always runs and a busy backup never stops them all. While the disk kept others waiting that much
+#     over the last five minutes (avg300), it also waits for the 30 seconds after another run started, which may not
+#     show yet: else the runs in line would all start in the same calm moment. A due run waits so too, until the disk
+#     has time again or it is the only one. The line it waits with says how long the disk keeps others waiting and how
+#     many runs go. A run already going is never stopped for it. On 25 December 2026, with eight runs at once on a hard
+#     drive, each read waited 300 ms behind their writes, and whatever else read the disk ran out of its time.
 # Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
 # build/test_cache/build and never deletes one; each run rewrites the one of its own defines. A deleted one costs the
 # next run with those defines one full compile.
@@ -193,9 +203,11 @@ memory_root=""
 [[ $os == Darwin ]] || memory_root=${GUARD_MEMORY:-/dev/shm}/guarded-test-$(id -u)
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
 drive_config=${GUARD_DRIVE:-$HOME/.config/guarded-test/drive}
+pressure_file=${GUARD_PRESSURE:-/proc/pressure/io}
 lease_seconds=60
 wait_seconds=20
 ramp_seconds=30
+disk_waits_max=25
 cpu_cap=$cpus
 
 to_mb() {
@@ -621,6 +633,14 @@ drive_short() {
   fi
 }
 
+# How long the disk keeps others waiting: the shares of the last ten seconds and of the last five minutes, in hundredths
+# of a percent, in which some task waited for it. Nothing where the kernel keeps no such record.
+disk_waits() {
+  awk '$1 == "some" && sub(/^avg10=/, "", $2) && sub(/^avg300=/, "", $4) {
+    print int($2 * 100 + 0.5), int($4 * 100 + 0.5)
+  }' "$pressure_file" 2>/dev/null
+}
+
 # What the build and .dart_tool folders of the working directory hold, in MB.
 builds_mb() { du -sm -- "$PWD/build" "$PWD/.dart_tool" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 
@@ -776,8 +796,12 @@ ledger() {
       growth=0
       writing=0
       ramping=0
+      going=0
+      newest=0
       while read -r oid oexpect _ ocpus _ _ ostarted; do
         [[ -z $oid ]] && continue
+        going=$(( going + 1 ))
+        (( ${ostarted:-0} > newest )) && newest=$ostarted
         used=$(run_held_mb "$oid")
         (( oexpect > used )) && growth=$(( growth + oexpect - used ))
         [[ -n ${ostarted:-} ]] && (( now - ostarted < ramp_seconds )) && ramping=$(( ramping + ocpus ))
@@ -793,6 +817,15 @@ ledger() {
       drive_cap
       room=$(disk_room_mb)
       over=$(drive_short)
+      # The disk's time counts beside another run alone, so the only one always starts (S756).
+      busy=""
+      if (( going )) && read -r waits lately < <(disk_waits); then
+        if (( waits > disk_waits_max * 100 )); then
+          busy="the disk keeps others waiting $(( waits / 100 ))% of the time, over ${disk_waits_max}%, with ${going} going"
+        elif (( lately > disk_waits_max * 100 && now - newest < ramp_seconds )); then
+          busy="the disk kept others waiting $(( lately / 100 ))% of the last five minutes, over ${disk_waits_max}%, and of the ${going} going, one started $(( now - newest )) s ago and may not show yet"
+        fi
+      fi
       # With GUARD_CPU_WAIT=0 the run waits for no CPU and starts at its own cap.
       cpus_short=0
       cpu_need=""
@@ -802,8 +835,8 @@ ledger() {
         cpu_need="needs ${min_cpus} of ${cpus} CPUs with $(( $2 / 100 )) idle, ${ramping} starting; "
       fi
       if (( wait_room )) && { (( avail < expect_mb + growth + min_mb || cpus_short \
-        || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; }; then
-        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; ${cpu_need}needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}; $(standing 0 "$now")"
+        || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over || -n $busy ]]; }; then
+        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; ${cpu_need}needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}${busy:+; $busy}; $(standing 0 "$now")"
         wait_here 1
         exit 1
       fi
