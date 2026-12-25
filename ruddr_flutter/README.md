@@ -162,6 +162,12 @@ beside it, and with a restart due. It makes the package,
 and the `first_look_*.sh` beside it go through a part or two each, on a machine
 of their own: GitHub's newest Windows, or `windows-2022`, an older one. It never runs on a PC of yours: it takes WSL out first.
 
+`windows/first_look_restart.sh` goes through the restart that WSL needs, which
+no runner of Windows can: on GitHub's Linux it makes a virtual machine with
+Microsoft's evaluation of Windows 10, brings it up to date, and drives it from
+outside, by its screen, its keys and its mouse (`windows/windows_10/`). Its
+Windows goes with the machine it ran on.
+
 `windows/restart_look.sh` tries there what could bring WSL and the server back
 after a restart that nobody signs in to, and draws how long each stays up. Nor
 does it run on a PC of yours.

@@ -226,6 +226,49 @@ function Get-OtherWindows {
 }
 
 
+# The windows over Ruddr's, each by its program and its title. What Windows'
+# own shell keeps over every window, its taskbar among it, has no title, and
+# its notifications come over whatever is open: an older Windows tells you so
+# that Ruddr's startup task is on.
+function Get-Over {
+  $app = Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  if (-not $app) { return }
+  foreach ($handle in [Hand]::Over($app.MainWindowHandle)) {
+    try {
+      $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle).Current
+      $title = $window.Name
+      if ($window.ProcessId -eq $app.Id) { continue }
+      $program = (Get-Process -Id $window.ProcessId).ProcessName
+      if ($program -eq 'explorer' -and -not $title) { continue }
+      if ($program -eq 'ShellExperienceHost') { continue }
+      "$program, '$title', $($window.ClassName)"
+    } catch { continue }
+  }
+}
+
+# Each stop of the first minutes, by its heading (lib/src/shell/), and what
+# its pictures are named.
+$stops = [ordered] @{
+  'Ruddr needs WSL'                = 'needs-wsl'
+  'Installing WSL'                 = 'installing'
+  'Restart your PC'                = 'restart'
+  "This PC can't run WSL yet"      = 'cannot-run-it'
+  'Update Windows first'           = 'old-windows'
+  "This PC's rules don't allow it" = 'not-allowed'
+  'This PC has an ARM processor'   = 'arm'
+  'Setting up Ruddr'               = 'setting-up'
+  'Which agent do you use?'        = 'which-agent'
+  'Sign in to'                     = 'sign-in'
+}
+
+# The stop a window that says $said is at, '' for none.
+function Find-Stop([string[]] $said) {
+  foreach ($heading in $stops.Keys) {
+    if ($said | Where-Object { $_.Contains($heading) }) { return $stops[$heading] }
+  }
+  return ''
+}
+
 # What $window holds under $id, the name its program gives it, which no
 # language changes; none where it has none.
 function Find-ById($window, [string] $id) {
@@ -349,11 +392,15 @@ function Remove-Trust([string] $public) {
   Remove-Item "Cert:\LocalMachine\TrustedPeople\$((Get-PfxCertificate $public).Thumbprint)"
 }
 
-# Installs the app's package at $path for this user, and names what Windows
-# has of it: the package, what starts it, and its own folder, with the files
-# the app keeps there.
+# Installs the app's package at $path for this user.
 function Install-Ruddr([string] $path) {
   Add-AppxPackage -Path $path
+  Find-Installed
+}
+
+# Names what Windows has of the app's package: the package, what starts it, and
+# its own folder, with the files the app keeps there.
+function Find-Installed {
   $script:installed = Get-AppxPackage -Name $identity
   $script:family = $installed.PackageFamilyName
   $script:aumid = "$family!Ruddr"
@@ -381,6 +428,9 @@ function Set-Prompts([int] $administrator, [int] $plain) {
   Set-ItemProperty $policies ConsentPromptBehaviorUser $plain -Type DWord
   Set-ItemProperty $policies PromptOnSecureDesktop 0 -Type DWord
 }
+
+# Whether one stands.
+function Test-Prompt { [bool](Get-Process -Name consent -ErrorAction SilentlyContinue) }
 
 # Ends the prompt that stands, unanswered: Windows lets no program's key
 # reach it, and it doesn't go by itself.

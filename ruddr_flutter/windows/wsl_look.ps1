@@ -207,7 +207,6 @@ public static extern void keybd_event(byte key, byte scan, uint flags, System.UI
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern System.IntPtr GetForegroundWindow();
 '@
-function Test-Prompt { [bool](Get-Process -Name consent -ErrorAction SilentlyContinue) }
 $times = @()
 if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) { $times = 'first', 'second', 'third' }
 foreach ($time in $times) {

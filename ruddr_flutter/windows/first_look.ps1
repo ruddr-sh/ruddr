@@ -25,20 +25,6 @@ $public = Join-Path $Out 'Ruddr.cer'
 $wsl = Join-Path $env:ProgramFiles 'WSL\wsl.exe'
 $lxss = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
 
-# Each stop of the first minutes, by its heading (lib/src/shell/), and what
-# its pictures are named.
-$stops = [ordered] @{
-  'Ruddr needs WSL'                = 'needs-wsl'
-  'Installing WSL'                 = 'installing'
-  'Restart your PC'                = 'restart'
-  "This PC can't run WSL yet"      = 'cannot-run-it'
-  "This PC's rules don't allow it" = 'not-allowed'
-  'This PC has an ARM processor'   = 'arm'
-  'Setting up Ruddr'               = 'setting-up'
-  'Which agent do you use?'        = 'which-agent'
-  'Sign in to'                     = 'sign-in'
-}
-
 # Begins the part $name of the report, on $says: no stop met yet, and no
 # window over Ruddr's.
 function Start-Part([string] $name, [string] $says) {
@@ -58,35 +44,12 @@ function Save-Moment([string] $what) {
   Save-Shown $as (Get-AppWindow)
 }
 
-# The windows over Ruddr's, each by its program and its title. What Windows'
-# own shell keeps over every window, its taskbar among it, has no title, and
-# its notifications come over whatever is open: an older Windows tells you so
-# that Ruddr's startup task is on.
-function Get-Over {
-  $app = Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-  if (-not $app) { return }
-  foreach ($handle in [Hand]::Over($app.MainWindowHandle)) {
-    try {
-      $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle).Current
-      $title = $window.Name
-      if ($window.ProcessId -eq $app.Id) { continue }
-      $program = (Get-Process -Id $window.ProcessId).ProcessName
-      if ($program -eq 'explorer' -and -not $title) { continue }
-      if ($program -eq 'ShellExperienceHost') { continue }
-      "$program, '$title', $($window.ClassName)"
-    } catch { continue }
-  }
-}
-
 # The stop Ruddr's window is at, '' for none, drawn as it comes there, with
 # each window that has come over it since the last look.
 function Get-Stop {
   $said = @(Get-Shown (Get-AppWindow) | ForEach-Object { $_.Name })
   $script:wrong = $said | Where-Object { $_ -match "couldn't" } | Select-Object -First 1
-  $stop = ''
-  foreach ($heading in $stops.Keys) {
-    if ($said | Where-Object { $_.Contains($heading) }) { $stop = $stops[$heading]; break }
-  }
+  $stop = Find-Stop $said
   if ($stop -and $stop -ne $script:way[-1]) {
     $script:way += $stop
     Save-Moment $stop
@@ -128,8 +91,6 @@ function Invoke-Button([string] $words) {
   if ($there) { Invoke-Click $script:button }
   return $there
 }
-
-function Test-Prompt { [bool](Get-Process -Name consent -ErrorAction SilentlyContinue) }
 
 function Get-Distros {
   if (-not (Test-Path $wsl)) { return }

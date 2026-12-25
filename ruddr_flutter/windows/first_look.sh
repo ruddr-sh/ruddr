@@ -21,6 +21,9 @@
 #   first_look_own_wsl.sh     own-wsl: what Windows' own wsl.exe does there,
 #                             with no Ruddr
 #
+# first_look_restart.sh goes through it too, on Linux: a Windows 10 that it
+# makes there, which restarts (A511).
+#
 # What each draws into <folder>:
 #
 #   report.md   a line for each thing checked: held, failed, or not shown,
@@ -42,7 +45,7 @@
 # person whom Windows asks, and who says No, then Yes; Ruddr closed as Ubuntu
 # downloads, and opened again; `wsl --install` run by hand beside it; an
 # Ubuntu nobody has opened; a PC whose rules refuse it; and one that waits for
-# a restart, which no runner can do.
+# a restart, which no runner of Windows can do.
 #
 # windows-latest is GitHub's newest Windows. windows-2022 is the oldest it has,
 # with Windows 10's desktop and its old WSL on: each part goes there too (A508).

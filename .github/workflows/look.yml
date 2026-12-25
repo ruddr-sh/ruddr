@@ -26,7 +26,8 @@ on:
         type: string
         required: true
       # 330 is for ruddr_flutter/linux/webkit/build.sh, which compiles a
-      # browser engine: GitHub stops any job at six hours.
+      # browser engine, and ruddr_flutter/windows/first_look_restart.sh,
+      # which puts a Windows 10 in: GitHub stops any job at six hours.
       minutes:
         description: How long it may take, in minutes.
         type: choice
