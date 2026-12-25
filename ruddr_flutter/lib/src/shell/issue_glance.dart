@@ -18,6 +18,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
+import '../widgets/control.dart' show Control, ControlSays;
 import '../widgets/escape_order.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glance.dart';
@@ -46,6 +47,7 @@ import 'page_pane.dart'
         NewNoteCard,
         PreviewToggle,
         boxPreviewsProvider;
+import 'project_prs.dart' show pullClosingProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'review_post.dart' show PostReviewSheet, PostSheet, postedAsLabel;
 import 'review_code.dart' show kindColourOf;
@@ -95,10 +97,8 @@ class IssueFollow extends KeptFollow<(ProjectId, int), IssueGlance> {
 }
 
 /// The issue a project's PRs or Issues view shows at a glance: its number,
-/// the pull request whose badge or card opened it, or the first of those
-/// that close it the PRs' list holds, from its row in the Issues view
-/// (A400), where that was clicked, whether the Issues view opened it,
-/// and whether it's folding away.
+/// the pull request whose badge or card opened it, where that was clicked,
+/// whether the Issues view opened it, and whether it's folding away.
 @immutable
 final class IssueAtGlance {
   const IssueAtGlance({
@@ -111,8 +111,9 @@ final class IssueAtGlance {
 
   final int issue;
 
-  /// The pull request that closes it, which stands under its head; null
-  /// for none known.
+  /// The pull request whose badge or card opened it, which closes it; null
+  /// from its row in the Issues view (A400), the one that closes it then
+  /// the PRs' list's ([pullClosingProvider]).
   final PullRequest? pull;
 
   /// Where it was asked, in the window; null for where it wasn't told.
@@ -160,8 +161,9 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
     return was != now && (shown?.fromIssues ?? false) ? shown!.leaving : shown;
   }
 
-  /// Opens [issue], which [pull] closes, grown from [at], over the Issues
-  /// view where it's [fromIssues], else over the PRs'.
+  /// Opens [issue], from the badge or card of [pull] where one opened it,
+  /// grown from [at], over the Issues view where it's [fromIssues], else
+  /// over the PRs'.
   void open(
     int issue,
     PullRequest? pull, {
@@ -308,14 +310,13 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   }
 
   /// ⤢: the issue at a glance, [shown], takes its list's place, opened,
-  /// the Issues view's or the PRs' lanes', as it stands over either: from
-  /// the Issues view with no PR, as a click on its row opens it.
+  /// the Issues view's or the PRs' lanes', as it stands over either.
   void _inPlace(IssueAtGlance shown) => ref
       .read(issueOpenedProvider(widget.project).notifier)
       .open(
         shown.issue,
         from: shown.fromIssues ? ProjectPage.issues : ProjectPage.pullRequests,
-        pull: shown.fromIssues ? null : shown.pull,
+        pull: shown.pull,
       );
 
   @override
@@ -598,7 +599,8 @@ class _GlanceSide extends ConsumerWidget {
 /// Issue [number] of project [project] at a glance (page 98's `.glance`;
 /// page 106's `glance`): its head, its glyph, title, number, whether it's
 /// open, who opened it when, its comments and its labels; then the pull
-/// request that closes it, [pull]; its post and comments as a PR's
+/// request that closes it, [pull], or the PRs' list's
+/// ([pullClosingProvider]); its post and comments as a PR's
 /// Conversation draws its items, and your reply waiting for Post under
 /// them, on the card your review waits on ([IssueTalk]); and the review's
 /// box, On “the issue”, whose Comment keeps your words as that reply,
@@ -626,6 +628,7 @@ class IssueGlanceView extends HookConsumerWidget {
     final palette = Palette.of(context);
     final read = ref.watch(issueReadProvider((project, number)));
     final issue = read.value;
+    final pull = this.pull ?? ref.watch(pullClosingProvider((project, number)));
     // Each card's date, and its head's, takes its year on New Year's Day,
     // as a PR's Conversation's do.
     final now = useTime(
@@ -645,7 +648,7 @@ class IssueGlanceView extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IssueHeadline(number: number, issue: issue, now: now),
-        if (pull case final pull?) IssueClosedBy(pull: pull),
+        if (pull != null) IssueClosedBy(pull: pull),
         Container(height: 1, color: palette.line),
         Expanded(
           child: WaitsFor(
@@ -744,7 +747,13 @@ class IssueHeadline extends StatelessWidget {
     required this.issue,
     required this.now,
     this.padding = const EdgeInsets.fromLTRB(18, 16, 18, 10),
+    this.onGitHub,
   });
+
+  /// What its number does, as GitHub's door, which it's drawn as then, as
+  /// on the phone, whose bar has none (design page 120); none for a number
+  /// alone.
+  final VoidCallback? onGitHub;
 
   final int number;
   final IssueGlance? issue;
@@ -755,6 +764,13 @@ class IssueHeadline extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final issue = this.issue;
+    final onGitHub = this.onGitHub;
+    final numbered = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      color: palette.ink2,
+    );
     return Padding(
       padding: padding,
       child: Row(
@@ -797,15 +813,35 @@ class IssueHeadline extends StatelessWidget {
                     Text.rich(
                       TextSpan(
                         children: [
-                          TextSpan(
-                            text: '#$number',
-                            style: TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: palette.ink2,
+                          switch (onGitHub) {
+                            final onGitHub? => WidgetSpan(
+                              alignment: PlaceholderAlignment.baseline,
+                              baseline: TextBaseline.alphabetic,
+                              child: Control(
+                                says: ControlSays.label,
+                                label: IssueGlanceOver.gitHubLabel,
+                                value: '#$number',
+                                onTap: onGitHub,
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(text: '#$number '),
+                                      WidgetSpan(
+                                        alignment: PlaceholderAlignment.middle,
+                                        child: Glyph(
+                                          Glyphs.external,
+                                          size: 11,
+                                          color: palette.ink3,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  style: numbered,
+                                ),
+                              ),
                             ),
-                          ),
+                            null => TextSpan(text: '#$number', style: numbered),
+                          },
                           if (issue != null)
                             TextSpan(
                               text: [
@@ -838,24 +874,41 @@ class IssueHeadline extends StatelessWidget {
 
 /// The pull request that closes the issue, under its head (page 98's
 /// `.gl-by`; page 106's `.io-by`): its glyph, Closed by, its number, then its title and its
-/// author, which give way first.
+/// author, which give way first. A click on it opens its review, [onOpen],
+/// in the issue opened (A473).
 class IssueClosedBy extends StatelessWidget {
   const IssueClosedBy({
     super.key,
     required this.pull,
     this.margin = const EdgeInsets.fromLTRB(18, 0, 18, 12),
+    this.onOpen,
   });
 
   final PullRequest pull;
   final EdgeInsets margin;
+  final VoidCallback? onOpen;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
+  Widget build(BuildContext context) => switch (onOpen) {
+    final onOpen? => Padding(
+      padding: margin,
+      child: Control(
+        onTap: onOpen,
+        opaque: true,
+        builder: (context, look, _) =>
+            _card(Palette.of(context), hover: look.hover),
+      ),
+    ),
+    null => Padding(padding: margin, child: _card(Palette.of(context))),
+  };
+
+  /// The card, [hover] of the way to its ground under the pointer.
+  Widget _card(Palette palette, {double hover = 0}) {
     return Container(
-      margin: margin,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: ControlDecoration(color: palette.surface),
+      decoration: ControlDecoration(
+        color: Color.lerp(palette.surface, palette.hoverRaised, hover),
+      ),
       child: Row(
         spacing: 6,
         children: [
@@ -928,6 +981,8 @@ class IssueTalk extends StatelessWidget {
     this.opensAt,
     this.opensAtFoot = false,
     this.wordsOf,
+    this.rows,
+    this.under,
   });
 
   final ProjectId project;
@@ -935,6 +990,21 @@ class IssueTalk extends StatelessWidget {
   final DateTime now;
   final VoidCallback onEdit;
   final List<Widget> top;
+
+  /// Goes to one of what the issue says ([goTo]); none for null.
+  final GlideRows? rows;
+
+  /// The room under its end, as while the phone's sheet stands over it;
+  /// none for null.
+  final Widget? under;
+
+  /// Takes the talk whose [rows] these are to [said], one of what [issue]
+  /// says, built or not, near its top.
+  static Future<void> goTo(
+    GlideRows rows,
+    IssueGlance issue,
+    IssueComment said,
+  ) => rows.goTo(ValueKey(issueSaidKeyOf(issue, said)), under: 12);
 
   /// What wraps the words of each of what the issue says, [said]'s, as the
   /// issue opened notes on them (A429); none for none, as at a glance.
@@ -1028,6 +1098,7 @@ class IssueTalk extends StatelessWidget {
           padding: padding,
           column: width,
           sliver: GlideList(
+            rows: rows,
             gap: ReviewConversation.gap,
             opensAt: switch (opensAt) {
               final comment? => ValueKey(issueSaidKeyOf(issue, comment)),
@@ -1036,6 +1107,7 @@ class IssueTalk extends StatelessWidget {
             children: entries,
           ),
         ),
+        if (under case final under?) SliverToBoxAdapter(child: under),
       ],
     );
   }
@@ -1357,12 +1429,24 @@ class IssueBox extends HookConsumerWidget {
     required this.onFirstNote,
     this.onNoted,
     this.page,
+    this.onDone,
+    this.onPost,
   });
 
   final ProjectId project;
   final int number;
   final IssueGlance? issue;
   final IssueReplyEdits edits;
+
+  /// Told once it's done with: Cancel, or its words sent or kept. The phone's
+  /// sheet that holds it goes then (A473), its foot there from the start, as
+  /// in any card you opened to write; none for a box that stays.
+  final VoidCallback? onDone;
+
+  /// Asks for Post's sheet once your reply is kept, where it opens
+  /// elsewhere, as over the phone's foot, whose sheet goes as it opens
+  /// (A473); none for its own.
+  final VoidCallback? onPost;
 
   /// Its words went as note [note]: the issue opened shows its thread, as
   /// one on words shows its own; none at a glance, which has no margin.
@@ -1492,8 +1576,10 @@ class IssueBox extends HookConsumerWidget {
         ),
       );
       gone();
-      if (!context.mounted) return;
-      if (entry.note case final note?) onNoted?.call(note);
+      if (entry.note case final note? when context.mounted) {
+        onNoted?.call(note);
+      }
+      onDone?.call();
     }
 
     // With no chat on the issue, your note asks who answers it, its words
@@ -1506,6 +1592,7 @@ class IssueBox extends HookConsumerWidget {
         quoted: null,
         drafts: drafts,
       ));
+      onDone?.call();
     }
 
     // Your words kept as your reply, the edit of it they held ended: the
@@ -1527,6 +1614,7 @@ class IssueBox extends HookConsumerWidget {
       // They're on its card now, waiting for Post: the server, which keeps
       // the box's until then, keeps what the box holds since (S591).
       sync.typed(box);
+      onDone?.call();
     }
 
     // The reply its agent changed since your edit began, while the box
@@ -1560,11 +1648,12 @@ class IssueBox extends HookConsumerWidget {
         ref.read(issueReplyEditedProvider.notifier).ended(box);
         gone();
         focus.unfocus();
+        onDone?.call();
       },
     );
     // Post's sheet hangs where Post reply stands, on the box itself: once its
     // words went, its foot folds, or gives Note's buttons, and Post reply
-    // with it.
+    // with it. One that opens elsewhere is asked for ([onPost]).
     Widget posting(Widget card) => Stack(
       children: [
         card,
@@ -1613,7 +1702,8 @@ class IssueBox extends HookConsumerWidget {
             switcher,
           ],
           preview: previewing ? BoxPreview(box: box) : null,
-          footAtRest: false,
+          typeIn: edits.typeIn,
+          footAtRest: onDone != null,
           foot: (tools) => CardFoot(
             tools: tools,
             buttons: [
@@ -1674,7 +1764,7 @@ class IssueBox extends HookConsumerWidget {
         // GitHub takes a comment's words alone (S516).
         takesImages: false,
         typeIn: edits.typeIn,
-        footAtRest: false,
+        footAtRest: onDone != null,
         foot: (tools) => CardFoot(
           tools: tools,
           // GitHub takes a comment's words alone (S516).
@@ -1686,6 +1776,7 @@ class IssueBox extends HookConsumerWidget {
               number: number,
               keep: () => tools.send((text, images, chips) async {
                 await reply(text, images, chips);
+                if (onPost case final asks?) return asks();
                 if (context.mounted) posts.value = Object();
               }),
               written: tools.written,

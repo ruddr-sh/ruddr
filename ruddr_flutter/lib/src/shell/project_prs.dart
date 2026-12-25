@@ -20,6 +20,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart' show Control;
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
@@ -33,6 +34,7 @@ import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
 import 'github_reach.dart';
 import 'issue_glance.dart';
+import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
@@ -41,6 +43,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
+import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
 import 'unposted_state.dart';
 
@@ -78,6 +81,22 @@ final projectPullRequestsProvider = Provider.autoDispose
           const AsyncLoading(),
         _ => told,
       };
+    });
+
+/// The pull request that closes an issue of a project, by its number: the
+/// first of its PRs' list that does ([projectPullRequestsProvider]), which
+/// stands under the issue's head wherever you opened it from (github.md,
+/// *An issue, opened*); null for one that none there closes, and until the
+/// list is read.
+final pullClosingProvider = Provider.autoDispose
+    .family<PullRequest?, (ProjectId, int)>((ref, issue) {
+      final (project, number) = issue;
+      return ref
+          .watch(projectPullRequestsProvider(project))
+          .value
+          ?.rows
+          .where((pull) => pull.closes.any((each) => each.number == number))
+          .firstOrNull;
     });
 
 /// Project [ProjectId]'s open pull requests as the server tells them, of
@@ -386,21 +405,20 @@ class ProjectPullRequests extends HookConsumerWidget {
             : _Lane(key: ValueKey(lane), project: project, lane: lane),
       ),
     );
-    // An issue a row closes opens at a glance over the lane (A397). On the
-    // phone a tap on its badge does what one on its row does, until Issues
-    // comes there (github.md, *Pull requests on the phone*).
-    final lanes = phone
-        ? rows
-        : IssueGlanceScope(
-            project: project.id,
-            child: Stack(
+    // An issue a row closes opens at a glance over the lane (A397), and on
+    // the phone on its own screen (A473).
+    final lanes = IssueGlanceScope(
+      project: project.id,
+      child: phone
+          ? rows
+          : Stack(
               fit: StackFit.expand,
               children: [
                 rows,
                 IssueGlanceOver(project: project.id),
               ],
             ),
-          );
+    );
     if (!switchOver) return lanes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1585,7 +1603,8 @@ class PinnedMark extends StatelessWidget {
 /// and its number. Resting on it shows its card ([IssueCard]), floating,
 /// so that nothing below the row moves. A click on it, or on its card,
 /// opens the issue at a glance over its lane, grown from where it was
-/// clicked (github-prs/p4 A; [IssueGlanceOver]), its card closing.
+/// clicked (github-prs/p4 A; [IssueGlanceOver]), its card closing. On the
+/// phone a tap opens it on its own screen (A473; [IssueOpenedShown.open]).
 class IssueBadge extends ConsumerStatefulWidget {
   const IssueBadge({
     super.key,
@@ -1606,6 +1625,10 @@ class IssueBadge extends ConsumerStatefulWidget {
 }
 
 class _IssueBadgeState extends ConsumerState<IssueBadge> {
+  /// How much touch it takes on the phone, less than a control's least: its
+  /// row's title, a line over it, stays its row's, which opens its review.
+  static const _touch = 32.0;
+
   /// What closes its card while it shows.
   VoidCallback? _closeCard;
 
@@ -1626,6 +1649,29 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final issue = widget.issue;
+    final chip = WorkChip(
+      label: '#${issue.number}',
+      glyph: Glyphs.issue,
+      glyphInk: issue.open ? palette.positive : palette.ink3,
+      outlined: true,
+      inLine: true,
+    );
+    if (FormFactor.of(context) == FormFactor.phone) {
+      final project = IssueGlanceScope.of(context);
+      return project == null
+          ? chip
+          : Control(
+              least: _touch,
+              onTap: () => ref
+                  .read(issueOpenedProvider(project).notifier)
+                  .open(
+                    issue.number,
+                    from: ProjectPage.pullRequests,
+                    pull: widget.pull,
+                  ),
+              child: chip,
+            );
+    }
     final opens = _opens;
     Widget clicks(Widget child) => opens == null
         ? child
@@ -1642,15 +1688,7 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
       onOpen: (open) {
         if (!open) _closeCard = null;
       },
-      anchor: (context, _) => clicks(
-        WorkChip(
-          label: '#${issue.number}',
-          glyph: Glyphs.issue,
-          glyphInk: issue.open ? palette.positive : palette.ink3,
-          outlined: true,
-          inLine: true,
-        ),
-      ),
+      anchor: (context, _) => clicks(chip),
       panel: (context, close) {
         _closeCard = close;
         return clicks(

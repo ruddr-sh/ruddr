@@ -11,26 +11,36 @@ import '../model/chat.dart' show Chat;
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/fold.dart';
 import '../widgets/giving_head.dart';
+import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
+import 'chat_menu.dart' show chatActionsProvider;
 import 'decision_view.dart' show BackButtonGhost;
-import 'decisions_state.dart' show PageList, PageNoteShows, PageShows;
+import 'decisions_state.dart'
+    show PageList, PageNoteShows, PageShows, sidePanelProvider;
 import 'issue_glance.dart';
+import 'issue_linked.dart';
+import 'issue_phone.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'new_chat.dart' show newChatProvider;
 import 'on_its_way.dart';
-import 'open_chat.dart' show openChatIdProvider;
+import 'open_chat.dart';
 import 'page_pane.dart' show IssuePageTools, IssueThreads;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
-import 'rail_state.dart' show ProjectPage;
+import 'phone_decision.dart' show phoneDecisionProvider;
+import 'project_prs.dart' show pullClosingProvider;
+import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'time.dart';
 import 'window_bar.dart';
 
@@ -41,7 +51,9 @@ import 'window_bar.dart';
 
 /// The issue a project's view shows in its list's place: its [number], the
 /// view it was opened from, [from], which ‹ goes back to, and the pull
-/// request whose issue's badge opened it, [pull], none from a list.
+/// request whose badge opened it, [pull], which closes it; opened from
+/// anywhere else, none, the one that closes it the PRs' list's
+/// ([pullClosingProvider]; A473).
 @immutable
 final class IssueOpened {
   const IssueOpened({required this.number, required this.from, this.pull});
@@ -76,13 +88,94 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
     return was == now ? stateOrNull : null;
   }
 
-  /// Opens issue [number] in the place of view [from]'s list, [pull] the
-  /// pull request whose badge opened it.
+  /// Opens issue [number] in the place of view [from]'s list, from the badge
+  /// of [pull], which closes it, where one opened it.
   void open(int number, {required ProjectPage from, PullRequest? pull}) =>
       state = IssueOpened(number: number, from: from, pull: pull);
 
   /// ‹: back to the view it was opened from, as it was.
   void back() => state = null;
+}
+
+/// The issue the phone shows on its own screen (A473): the one its
+/// project's view shows, opened from its list or a pull request's badge, or
+/// the one an agent's link opened over its chat, [linked]; null while none
+/// does.
+typedef PhoneIssue = ({Project project, IssueOpened opened, bool linked});
+
+final phoneIssueProvider = Provider<PhoneIssue?>((ref) {
+  if (ref.watch(openPageProvider) case (final project, final page)) {
+    final opened = ref.watch(issueOpenedProvider(project.id));
+    return opened?.from == page
+        ? (project: project, opened: opened!, linked: false)
+        : null;
+  }
+  final linked = ref.watch(issueOverChatProvider);
+  if (linked == null) return null;
+  final project = ref.watch(
+    projectsProvider.select(
+      (projects) => projects.value
+          ?.where((each) => each.id == linked.project)
+          .firstOrNull,
+    ),
+  );
+  return project == null
+      ? null
+      : (
+          project: project,
+          opened: IssueOpened(number: linked.number, from: ProjectPage.issues),
+          linked: true,
+        );
+});
+
+/// The number of the issue of [repository], as `owner/name`, that [link]
+/// is, on its page on GitHub or at one of its comments; null for any other
+/// link.
+int? issueNumberOf(Uri link, String repository) {
+  if (link.host.toLowerCase() != 'github.com') return null;
+  return switch (link.pathSegments) {
+    [final owner, final name, 'issues', final number]
+        when '$owner/$name'.toLowerCase() == repository.toLowerCase() =>
+      int.tryParse(number),
+    _ => null,
+  };
+}
+
+/// Opens [link], tapped in what a chat's agent wrote, as the issue's screen
+/// over that chat, where it's an issue of the chat's own project (A473;
+/// live.md), and says whether it did: on the phone alone, from the chat or
+/// its threads, with no page or review over them. Any other link is a live
+/// page's.
+bool openIssueLinked(BuildContext context, WidgetRef ref, Uri link) {
+  if (FormFactor.of(context) != FormFactor.phone) return false;
+  final chat = ref.read(openChatProvider);
+  final project = ref
+      .read(projectsProvider)
+      .value
+      ?.where((each) => each.id == chat?.projectId)
+      .firstOrNull;
+  final panel = ref.read(sidePanelProvider);
+  if (chat == null ||
+      project?.gitHub == null ||
+      ref.read(openPageProvider) != null ||
+      ref.read(newChatProvider) != null ||
+      ref.read(phoneDecisionProvider) != null ||
+      ref.read(issueOverChatProvider) != null ||
+      panel.pageShown != null ||
+      panel.webShown != null ||
+      panel.reviewPageShown != null ||
+      panel.codeShown != null) {
+    return false;
+  }
+  final number = issueNumberOf(link, project!.gitHub!);
+  if (number == null) return false;
+  ref.read(issueLinkedProvider.notifier).open((
+    chat: chat.id,
+    project: project.id,
+    number: number,
+    repository: project.gitHub!,
+  ));
+  return true;
 }
 
 /// Project [project]'s issue [opened], in its list's place (design page
@@ -91,13 +184,32 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
 /// waiting for Post ([IssueTalk]), then the review's box at its foot
 /// ([IssueBox]). It opens at its top the first time, then at the first
 /// words new to you, and moves your place on as what it says shows, with
-/// you in front ([Backend.seenIssue]; L562). Escape, with no box's caret to leave first, goes
-/// back ([EscapeOrder]).
+/// you in front ([Backend.seenIssue]; L562). Escape, with no box's caret to
+/// leave first, goes back ([EscapeOrder]). A click on the pull request that closes it opens
+/// its review (A473).
+///
+/// On the phone it's a screen of its own (github.md, *Issues on the phone*;
+/// design page 120): the same, under its app bar ([IssuePhoneBar]) and over
+/// its foot ([IssueFoot]), its threads in the pages' sheet over both, and
+/// its number, in its head, GitHub's door.
 class IssueView extends HookConsumerWidget {
-  const IssueView({super.key, required this.project, required this.opened});
+  const IssueView({
+    super.key,
+    required this.project,
+    required this.opened,
+    this.onBack,
+  });
 
   final Project project;
   final IssueOpened opened;
+
+  /// Goes back to what opened it; to its list in its project's view for
+  /// null.
+  final VoidCallback? onBack;
+
+  /// How far in from its sides what it reads stands on the phone (page
+  /// 120's `.icv`).
+  static const phoneSide = 14.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,7 +224,10 @@ class IssueView extends HookConsumerWidget {
       (now) => DateTime(now.year + 1),
     );
     final edits = useIssueReplyEdits(ref, project.id, number);
-    final back = ref.read(issueOpenedProvider(project.id).notifier).back;
+    final back =
+        onBack ?? ref.read(issueOpenedProvider(project.id).notifier).back;
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final pull = opened.pull ?? ref.watch(pullClosingProvider(key));
     // Its page, made as it's first opened (S591), held by the chat the
     // issue names, as that moves; none until it opens, or where the server
     // can't open it.
@@ -164,6 +279,9 @@ class IssueView extends HookConsumerWidget {
     final threadsOpen = useState(false);
     final threadShows = useState<PageShows>(const PageList());
     final noting = useState(false);
+    // Whether the phone's sheet takes all the room the keyboard leaves, its
+    // bar out of sight meanwhile.
+    final sheetTakesAll = useValueNotifier(false);
     // Your first note, while no chat holds the page, asks who answers in
     // Start's sheet, which opens under Start in its head at each ask, and
     // is the issue's own again once it closed.
@@ -253,6 +371,160 @@ class IssueView extends HookConsumerWidget {
             failed: "Couldn't read #$number",
             again: () => ref.invalidate(issueReadProvider(key)),
           );
+    final rows = useMemoized(GlideRows.new);
+    void openChat(Chat chat) =>
+        ref.read(openChatIdProvider.notifier).open(chat.id);
+
+    void openGitHub() => unawaited(
+      ref.read(launchLinkProvider)(
+        Uri.parse(issue!.url),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
+
+    void closeThreads() {
+      threadsOpen.value = false;
+      // Nothing stays focused, nor its words marked, as a page's.
+      threadShows.value = const PageList();
+    }
+
+    void toggleThreads() =>
+        threadsOpen.value ? closeThreads() : threadsOpen.value = true;
+    void toggleNoting() {
+      noting.value = !noting.value;
+      // The phone's sheet leaves the words you're about to tap.
+      if (phone && noting.value) closeThreads();
+    }
+
+    final Widget body = Expanded(
+      child: IssueThreads(
+        project: project.id,
+        issue: issue,
+        page: page,
+        open: threadsOpen.value,
+        onClose: closeThreads,
+        shows: threadShows.value,
+        onShows: showThreads,
+        noting: noting.value,
+        onNoted: () => noting.value = false,
+        onFirstNote: firstNote,
+        goTo: (said) async {
+          if (issue != null) await IssueTalk.goTo(rows, issue, said);
+        },
+        talk: (wordsOf, under) => WaitsFor(
+          wait: wait,
+          builder: (context) => NotificationListener<ScrollMetricsNotification>(
+            onNotification: (laid) => titleFollows(laid.depth, laid.metrics),
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (scrolled) =>
+                  titleFollows(scrolled.depth, scrolled.metrics),
+              child: IssueTalk(
+                wordsOf: page == null ? null : wordsOf,
+                project: project.id,
+                issue: issue!,
+                now: now,
+                onEdit: edits.edit,
+                rows: rows,
+                under: under,
+                width: phone ? null : IssueThreads.column,
+                padding: phone
+                    ? const EdgeInsets.fromLTRB(phoneSide, 0, phoneSide, 12)
+                    : IssueThreads.around,
+                shown: (said) => shows(issue, said),
+                opensAt: opens.value?.at,
+                opensAtFoot: opens.value?.foot ?? false,
+                top: [
+                  KeyedSubtree(
+                    key: const ValueKey('head'),
+                    child: IssueHeadline(
+                      key: headline,
+                      number: number,
+                      issue: issue,
+                      now: now,
+                      // The gap over it is all the room it has under the
+                      // desktop's bar (`.io-h`), and the talk's own room
+                      // over each part on the phone.
+                      padding: EdgeInsets.only(top: phone ? 2 : 0),
+                      onGitHub: phone && issue.url.isNotEmpty
+                          ? openGitHub
+                          : null,
+                    ),
+                  ),
+                  if (pull case final pull?)
+                    KeyedSubtree(
+                      key: const ValueKey('closed by'),
+                      child: IssueClosedBy(
+                        pull: pull,
+                        margin: EdgeInsets.zero,
+                        onOpen: () => ref
+                            .read(chatActionsProvider)
+                            .reviewPull(project.id, pull.number),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        takesAll: sheetTakesAll,
+        foot: phone
+            ? IssueFoot(
+                project: project.id,
+                number: number,
+                issue: issue,
+                page: page,
+                edits: edits,
+                asksWho: asksWho.value,
+                first: first.value,
+                onAsked: () => first.value = null,
+                onFirstNote: firstNote,
+                onNoted: (note) => showThreads(PageNoteShows(note)),
+                onChat: openChat,
+              )
+            : IssueBox(
+                project: project.id,
+                number: number,
+                issue: issue,
+                edits: edits,
+                page: page,
+                onFirstNote: firstNote,
+                onNoted: (note) => showThreads(PageNoteShows(note)),
+              ),
+      ),
+    );
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Out of sight while its sheet takes all the room the keyboard
+          // leaves, kept as it was until it comes back, as a page's.
+          ValueListenableBuilder(
+            valueListenable: sheetTakesAll,
+            builder: (context, all, bar) =>
+                Fold(keeps: true, child: all ? null : bar),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                IssuePhoneBar(
+                  project: project,
+                  number: number,
+                  issue: issue,
+                  titled: titleGone.value,
+                  page: page,
+                  open: threadsOpen.value,
+                  onList: toggleThreads,
+                  noting: noting.value,
+                  onNoting: toggleNoting,
+                ),
+                Container(height: 1, color: Palette.of(context).line),
+              ],
+            ),
+          ),
+          body,
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -286,80 +558,12 @@ class IssueView extends HookConsumerWidget {
           tools: IssuePageTools(
             page: page,
             open: threadsOpen.value,
-            onList: () => threadsOpen.value = !threadsOpen.value,
+            onList: toggleThreads,
             noting: noting.value,
-            onNoting: () => noting.value = !noting.value,
+            onNoting: toggleNoting,
           ),
         ),
-        Expanded(
-          child: IssueThreads(
-            project: project.id,
-            issue: issue,
-            page: page,
-            open: threadsOpen.value,
-            onClose: () => threadsOpen.value = false,
-            shows: threadShows.value,
-            onShows: showThreads,
-            noting: noting.value,
-            onNoted: () => noting.value = false,
-            onFirstNote: firstNote,
-            talk: (wordsOf) => WaitsFor(
-              wait: wait,
-              builder: (context) =>
-                  NotificationListener<ScrollMetricsNotification>(
-                    onNotification: (laid) =>
-                        titleFollows(laid.depth, laid.metrics),
-                    child: NotificationListener<ScrollUpdateNotification>(
-                      onNotification: (scrolled) =>
-                          titleFollows(scrolled.depth, scrolled.metrics),
-                      child: IssueTalk(
-                        wordsOf: page == null ? null : wordsOf,
-                        project: project.id,
-                        issue: issue!,
-                        now: now,
-                        onEdit: edits.edit,
-                        width: IssueThreads.column,
-                        padding: IssueThreads.around,
-                        shown: (said) => shows(issue, said),
-                        opensAt: opens.value?.at,
-                        opensAtFoot: opens.value?.foot ?? false,
-                        top: [
-                          KeyedSubtree(
-                            key: const ValueKey('head'),
-                            child: IssueHeadline(
-                              key: headline,
-                              number: number,
-                              issue: issue,
-                              now: now,
-                              // The gap over it is all the room it has
-                              // under the bar (`.io-h`).
-                              padding: EdgeInsets.zero,
-                            ),
-                          ),
-                          if (opened.pull case final pull?)
-                            KeyedSubtree(
-                              key: const ValueKey('closed by'),
-                              child: IssueClosedBy(
-                                pull: pull,
-                                margin: EdgeInsets.zero,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-            ),
-            foot: IssueBox(
-              project: project.id,
-              number: number,
-              issue: issue,
-              edits: edits,
-              page: page,
-              onFirstNote: firstNote,
-              onNoted: (note) => showThreads(PageNoteShows(note)),
-            ),
-          ),
-        ),
+        body,
       ],
     );
   }
