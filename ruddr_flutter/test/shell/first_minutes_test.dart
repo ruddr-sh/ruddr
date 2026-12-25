@@ -2008,7 +2008,7 @@ void main() {
   );
 
   group(
-    'Given a later start, a build of Ruddr run here before, its server not answering yet,',
+    'Given a later start, a server of Ruddr\'s having answered here before, and not yet now,',
     () {
       late FakeBackend backend;
 
@@ -2065,7 +2065,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a later start, a build of Ruddr run here before, its server holding Map tiles' chat, "
+    "Given a later start, a server of Ruddr's having answered here before, which holds Map tiles' chat, "
     'when the server answers with hc here and every agent missing, '
     'then no first minutes show.',
     (tester) async {

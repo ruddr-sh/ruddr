@@ -57,7 +57,7 @@ Future<List<DemoBackend>> startFirstRoots(
       overrides: [
         backendProvider.overrideWithValue(backend),
         changesAtStartProvider.overrideWithValue(
-          const KnownChanges(firstHere: true),
+          const KnownChanges(awaitsServer: true),
         ),
         ...overrides,
       ],

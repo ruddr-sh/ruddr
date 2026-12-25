@@ -526,20 +526,23 @@ List<Override> windowsOn(WslPc pc, FakeServerSetup setup) => [
 ];
 
 /// Opens the app on [pc], its server not answering yet, and lets it go as
-/// far as it does by itself: where no build of Ruddr ran before, unless
-/// [later].
+/// far as it does by itself: where no server of Ruddr's has answered yet,
+/// unless [later], or as [computer] keeps. It's set up as [setup] answers.
 Future<FakeServerSetup> openOn(
   WidgetTester tester,
   WslPc pc, {
   bool later = false,
+  NewComputer? computer,
+  FakeServerSetup? setup,
   FakeBackend? backend,
   List<Override> overrides = const [],
 }) async {
-  final setup = FakeServerSetup();
+  setup ??= FakeServerSetup();
   await startFirst(
     tester,
     backend ?? notAnsweringYet(),
     later: later,
+    computer: computer,
     overrides: [...windowsOn(pc, setup), ...overrides],
   );
   await letItMove(tester);

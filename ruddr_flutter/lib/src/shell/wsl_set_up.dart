@@ -810,7 +810,9 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
   /// moment where Ubuntu's download takes minutes, unless one of yours came
   /// meanwhile, before it or first of the two, which it then goes on in. That
   /// Ruddr puts it in is kept as it begins, for a start after this one, and
-  /// not past an install that failed: an Ubuntu there after it is yours.
+  /// not past an install that failed, of which your press alone is: an Ubuntu
+  /// there after it is yours, and with none, the next start tries again
+  /// (A523).
   Stream<WslStand> _putUbuntuIn() async* {
     yield const WslStopped(WslStop.installing);
     try {
@@ -847,7 +849,7 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         return;
       }
       if (put.code != 0) {
-        await kept?.write(WslSetUpFile.nothing);
+        await kept?.write(_asked);
         if (await _yoursCame) {
           yield* goOn();
           return;
@@ -858,7 +860,7 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         return;
       }
     } on WslFailed catch (failed) {
-      await kept?.write(WslSetUpFile.nothing);
+      await kept?.write(_asked);
       yield WslStopped(WslStop.failed, failed.words);
       return;
     }

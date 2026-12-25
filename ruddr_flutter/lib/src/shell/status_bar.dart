@@ -78,7 +78,10 @@ import 'window_frame.dart';
 /// While the server can't be reached, it is painted in the warning's tint,
 /// and at its start "Can't reach the server", since when and when it tries
 /// again, are the button that tries again now, the figures dimmed after it
-/// (loading.md, *Out of reach*). On Windows, with WSL off, its start offers
+/// (loading.md, *Out of reach*). A failure there says what failed whole, and
+/// why in the room the figures leave, cut with … and whole in its tip (A523);
+/// with no room left for the first, the agents fold as they do beside the
+/// right end. On Windows, with WSL off, its start offers
 /// Start the WSL instead, and says each step on the way back; and with no
 /// core answering the server, it says so, and starts it on a click
 /// (startup.md; [startLineProvider]). For a moment after Ctrl+Shift+L, its start
@@ -94,6 +97,11 @@ class StatusBar extends HookConsumerWidget {
 
   /// How tall it is, with its line over it.
   static const height = 28.0;
+
+  /// The room before what its left end starts with, and between its start
+  /// line and the agents' figures, which bring the same room of their own.
+  static const _starts = 10.0;
+  static const _before = 2.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -125,8 +133,10 @@ class StatusBar extends HookConsumerWidget {
         ? unreachedPaint(palette, palette.surface)
         : null;
     final dimmed = reach.lost || (said?.dimmed ?? false);
+    // One shape, dimmed or not, so that a panel open over an end stays open
+    // as it dims (A523).
     Widget dim(Widget figures) =>
-        dimmed ? Opacity(opacity: unreachedFigures, child: figures) : figures;
+        Opacity(opacity: dimmed ? unreachedFigures : 1, child: figures);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => barResetChange(machine, now),
@@ -208,7 +218,7 @@ class StatusBar extends HookConsumerWidget {
     );
     // The agents' figures.
     Widget vendors(BuildContext context, VoidCallback toggle) => Padding(
-      padding: const EdgeInsets.only(left: 10),
+      padding: const EdgeInsets.only(left: _starts),
       child: LayoutBuilder(
         builder: (context, room) {
           final folded = foldedAgents(
@@ -456,20 +466,51 @@ class StatusBar extends HookConsumerWidget {
         dim(machineEnd),
       ],
     );
-    final start = switch (said) {
-      null => dim(vendorsEnd),
-      final said => Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 10, right: 2),
-            child: Center(child: FootLineView(said)),
-          ),
-          Flexible(child: dim(vendorsEnd)),
-        ],
-      ),
-    };
+    // How much of the left end the agents' figures take, all of them whole.
+    final figures =
+        _starts +
+        (noneKept
+            ? widths.value[_door] ?? 0
+            : kept.fold(
+                0.0,
+                (wide, vendor) => wide + (widths.value[vendor] ?? 0),
+              ));
+    // One shape too, whatever its start says, so that a line that comes, turns
+    // into another or goes leaves the figures as they stand: Providers stays
+    // open, and the agents fold for it in place (A523).
+    final start = LayoutBuilder(
+      builder: (context, room) {
+        final widest = math.max(0.0, room.maxWidth - _starts - _before);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (said != null)
+              Padding(
+                padding: const EdgeInsets.only(left: _starts, right: _before),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: switch (said.failure) {
+                        null => double.infinity,
+                        (:final words, :final why) => math.min(
+                          widest,
+                          math.max(
+                            FootWords.leastOf(context, words, why),
+                            (widest - figures).floorToDouble(),
+                          ),
+                        ),
+                      },
+                    ),
+                    child: FootLineView(said),
+                  ),
+                ),
+              ),
+            Flexible(child: dim(vendorsEnd)),
+          ],
+        );
+      },
+    );
     // Its line is drawn over it, taking no room, so that each end's control
     // starts at the bar's top.
     return Container(

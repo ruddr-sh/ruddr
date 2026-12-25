@@ -15,13 +15,15 @@ import 'window_place.dart';
 
 /// What the app keeps of the changes on this device: the builds it ran,
 /// the first run first, whether it heard a server's changes before, and
-/// the server's it heard after a start, which wait for the next.
+/// the server's it heard after a start, which wait for the next; and whether
+/// it still waits for its first server.
 @immutable
 class KeptBuilds {
   const KeptBuilds({
     this.builds = const [],
     this.heardServer = false,
     this.waiting = const [],
+    this.awaitsServer = false,
   });
 
   final List<RanBuild> builds;
@@ -35,21 +37,32 @@ class KeptBuilds {
   /// app starts next.
   final List<String> waiting;
 
+  /// Whether no server of Ruddr's answered on this device yet, since the first
+  /// build ran on it (A523). What a build from before this was kept wrote
+  /// doesn't say, and is taken for one whose server did.
+  final bool awaitsServer;
+
   @override
   bool operator ==(Object other) =>
       other is KeptBuilds &&
       listEquals(other.builds, builds) &&
       other.heardServer == heardServer &&
-      listEquals(other.waiting, waiting);
+      listEquals(other.waiting, waiting) &&
+      other.awaitsServer == awaitsServer;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(builds), heardServer, Object.hashAll(waiting));
+  int get hashCode => Object.hash(
+    Object.hashAll(builds),
+    heardServer,
+    Object.hashAll(waiting),
+    awaitsServer,
+  );
 
   @override
   String toString() =>
       'KeptBuilds($builds${heardServer ? ', heard the server' : ''}'
-      '${waiting.isEmpty ? '' : ', waiting $waiting'})';
+      '${waiting.isEmpty ? '' : ', waiting $waiting'}'
+      '${awaitsServer ? ', awaits its server' : ''})';
 }
 
 /// The file the app keeps the builds it ran on this device in, beside its
@@ -79,6 +92,7 @@ class BuildsFile {
             final List<Object?> files => [...files.whereType<String>()],
             _ => const [],
           },
+          awaitsServer: kept['awaitsServer'] == true,
         );
       }
     } on FileSystemException {
@@ -96,6 +110,7 @@ class BuildsFile {
       'builds': [for (final build in kept.builds) build.toJson()],
       if (kept.heardServer) 'heardServer': true,
       if (kept.waiting.isNotEmpty) 'waiting': kept.waiting,
+      if (kept.awaitsServer) 'awaitsServer': true,
     }),
   );
 }
@@ -138,7 +153,7 @@ class KnownChanges {
     this.server = const [],
     this.newsHeard = 0,
     this.whatsNew = WhatsNewStage.none,
-    this.firstHere = false,
+    this.awaitsServer = false,
   });
 
   /// A build that knows no changes: one of your own, or one without its
@@ -214,11 +229,12 @@ class KnownChanges {
   /// (L437).
   final WhatsNewStage whatsNew;
 
-  /// Whether no build of Ruddr ran on this device before this start, as
-  /// the builds it keeps tell (A401; startup.md, *The first minutes*): a
-  /// first start shows its first minutes before its server answers. A
-  /// build that knows no changes can't tell, and tells none.
-  final bool firstHere;
+  /// Whether no server of Ruddr's has answered on this device yet, as what it
+  /// keeps tells (A523; startup.md, *The first minutes*): until one does,
+  /// every start opens on the first minutes, which the start's own steps,
+  /// the list and the foot read here alike. A build that knows no changes
+  /// can't tell, and awaits none.
+  final bool awaitsServer;
 
   /// The asset a build carries, which `bake --for app` writes.
   static const asset = 'assets/changes.json';
@@ -230,8 +246,8 @@ class KnownChanges {
   /// showing nothing. A build of your own, or one without its asset, knows
   /// none and keeps nothing. One that [keeps] nothing, as a Mac's Ruddr that
   /// offers to install itself, starts as a first run does and writes
-  /// nothing, but still tells whether a build ran here before ([firstHere];
-  /// L561).
+  /// nothing, but still tells whether a server answered here before
+  /// ([awaitsServer]; L561).
   static Future<KnownChanges> load({
     required String build,
     required Future<String?> Function() asset,
@@ -246,6 +262,7 @@ class KnownChanges {
     final own = changesHere(baked, platform);
     final releases = releasesIn(baked);
     final here = await kept?.read() ?? const KeptBuilds();
+    final awaitsServer = here.builds.isEmpty || here.awaitsServer;
     final read = keeps ? here : const KeptBuilds();
     final ran = read.builds;
     if (ran.any((each) => each.build == build)) {
@@ -256,6 +273,7 @@ class KnownChanges {
         ran: ran,
         heardServer: read.heardServer,
         waiting: read.waiting,
+        awaitsServer: awaitsServer,
       );
     }
     final shown = {for (final each in ran) ...each.files};
@@ -265,7 +283,7 @@ class KnownChanges {
     final brought = ran.isEmpty ? own : news;
     final known = KnownChanges(
       build: build,
-      firstHere: here.builds.isEmpty,
+      awaitsServer: awaitsServer,
       releases: releases,
       own: own,
       ran: [
@@ -290,7 +308,12 @@ class KnownChanges {
   Future<void> keepIn(BuildsFile? kept) async {
     try {
       await kept?.write(
-        KeptBuilds(builds: ran, heardServer: heardServer, waiting: waiting),
+        KeptBuilds(
+          builds: ran,
+          heardServer: heardServer,
+          waiting: waiting,
+          awaitsServer: awaitsServer,
+        ),
       );
     } on FileSystemException {
       // Unkept, it shows them again next time.
@@ -318,6 +341,7 @@ class KnownChanges {
       ),
       server: said.changes,
       answered: true,
+      awaitsServer: false,
     );
     if (release != null) return listed;
     final running = ran.indexWhere((each) => each.build == build);
@@ -377,7 +401,7 @@ class KnownChanges {
   /// These once the server answered without saying what it runs, as an
   /// older server does: what a later answer brings waits for the next
   /// start, as any later answer's.
-  KnownChanges unsaid() => _with(answered: true);
+  KnownChanges unsaid() => _with(answered: true, awaitsServer: false);
 
   /// These as the app starts with them: what the build brought that the
   /// device hadn't shown makes What's new due.
@@ -408,6 +432,7 @@ class KnownChanges {
     List<Change>? server,
     int? newsHeard,
     WhatsNewStage? whatsNew,
+    bool? awaitsServer,
   }) => KnownChanges(
     build: build,
     releases: releases,
@@ -427,7 +452,7 @@ class KnownChanges {
     server: server ?? this.server,
     newsHeard: newsHeard ?? this.newsHeard,
     whatsNew: whatsNew ?? this.whatsNew,
-    firstHere: firstHere,
+    awaitsServer: awaitsServer ?? this.awaitsServer,
   );
 
   /// Every change known, newest landing first: the running build's own,
@@ -710,16 +735,22 @@ class ChangesKnown extends Notifier<KnownChanges> {
       // A server older than changes.list: the app's own stand alone, and
       // what a later one says, as once it's installed anew, waits for the
       // next start.
-      if (ref.mounted && ask.lands) state = state.unsaid();
+      if (ref.mounted && ask.lands) await _take(state.unsaid());
       return;
     }
     if (!ref.mounted || !ask.lands) return;
+    await _take(state.heard(said));
+  }
+
+  /// Takes [now], what the server's answer makes of these, and keeps it where
+  /// what's kept changed.
+  Future<void> _take(KnownChanges now) async {
     final before = state;
-    final now = before.heard(said);
     state = now;
     if (!identical(now.ran, before.ran) ||
         now.heardServer != before.heardServer ||
-        !identical(now.waiting, before.waiting)) {
+        !identical(now.waiting, before.waiting) ||
+        now.awaitsServer != before.awaitsServer) {
       await now.keepIn(ref.read(buildsFileProvider));
     }
   }

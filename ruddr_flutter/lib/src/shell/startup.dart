@@ -147,17 +147,17 @@ final serverFoundAtStartProvider = Provider<bool>((ref) => true);
 /// Whether this start came before its first server, so that until one
 /// answers there's nothing of it to read (startup.md, *The first minutes*;
 /// L561): the look as the window started found none, and the first minutes
-/// stand. A later start shows none of them before its server answers, but
-/// for a Mac's Ruddr that offers to install itself, which stands whatever
-/// ran here: that one came before its first server only where no build of
-/// Ruddr did.
+/// stand. Once a server answered here, a start shows none of them before its
+/// own does, but for a Mac's Ruddr that offers to install itself, which stands
+/// whatever ran here: that one came before its first server only where none
+/// answered yet ([KnownChanges.awaitsServer]; A523).
 final beforeFirstServerProvider = Provider<bool>((ref) {
   if (ref.watch(serverFoundAtStartProvider)) return false;
   if (ref.watch(firstMinutesProvider.select((first) => first == null))) {
     return false;
   }
   return ref.watch(installOfferProvider) == null ||
-      ref.watch(changesAtStartProvider).firstHere;
+      ref.watch(changesAtStartProvider).awaitsServer;
 });
 
 /// The way back, for the whole window (startup.md, *The app, on Windows*),
@@ -198,8 +198,9 @@ class StartupState extends Notifier<Startup> {
   var _installing = false;
 
   /// Whether the first minutes stand (startup.md, *The first minutes*):
-  /// from a start where no build of Ruddr ran before, or that goes on in the
-  /// Ubuntu an earlier one put in (A465), until they say they're over
+  /// from a start where no server of Ruddr's has answered yet (A523), or that
+  /// goes on in the Ubuntu an earlier one put in (A465), until they say
+  /// they're over
   /// ([firstMinutesOver]). While they do, WSL off is started as part of
   /// setting the server up (A459). They read the way back, so they tell it,
   /// as it can't read them.
@@ -252,7 +253,7 @@ class StartupState extends Notifier<Startup> {
       (_, _) => _compareBuilds(),
     );
     ref.listen(appPairingProvider, (_, _) => _compareBuilds());
-    _firstMinutes = ref.read(changesAtStartProvider).firstHere;
+    _firstMinutes = ref.read(changesAtStartProvider).awaitsServer;
     _answers =
         !ref.read(serverReachProvider).lost &&
         ref.read(serverFoundAtStartProvider);
@@ -702,7 +703,15 @@ sealed class FootLine {
   bool get painted;
 
   bool get dimmed => true;
+
+  /// What went wrong, in few words, and why, for one that failed: the bar
+  /// keeps the first whole, and cuts the second to the room its figures leave
+  /// (A523). None for any other, which stands as wide as it is.
+  FootFailure? get failure => null;
 }
+
+/// What the start line says of a failure, and why.
+typedef FootFailure = ({String words, String why});
 
 /// The server can't be reached: today's words, which try again.
 final class FootUnreached extends FootLine {
@@ -740,6 +749,9 @@ final class FootWslFailed extends FootLine {
 
   @override
   bool get painted => true;
+
+  @override
+  FootFailure get failure => (words: "Couldn't start WSL", why: why);
 }
 
 /// install.sh didn't set the server up, or, when [update], didn't update
@@ -752,6 +764,12 @@ final class FootSetupFailed extends FootLine {
 
   @override
   bool get painted => true;
+
+  @override
+  FootFailure get failure => (
+    words: update ? "Couldn't update the server" : "Couldn't set up the server",
+    why: why,
+  );
 }
 
 /// No core answers the server; [why] its start was refused, else none
@@ -764,6 +782,14 @@ final class FootCoreMissing extends FootLine {
 
   @override
   bool get painted => true;
+
+  @override
+  FootFailure? get failure => switch (why) {
+    final why? => (words: _words, why: why),
+    null => null,
+  };
+
+  static const _words = "hc's core isn't running";
 }
 
 /// Another holds this app's claim (S269; the pairing page, 12): the words
@@ -975,24 +1001,22 @@ class FootLineView extends ConsumerWidget {
         going: true,
         wraps: wraps,
       ),
-      FootWslFailed(:final why) => FootButton(
-        words: "Couldn't start WSL",
-        detail: why,
+      FootWslFailed(:final failure) => FootButton(
+        words: failure.words,
+        detail: failure.why,
         tip: 'Try again',
         onTap: startup.startWsl,
         wraps: wraps,
       ),
-      FootSetupFailed(:final why, :final update) => FootButton(
-        words: update
-            ? "Couldn't update the server"
-            : "Couldn't set up the server",
-        detail: why,
+      FootSetupFailed(:final failure, :final update) => FootButton(
+        words: failure.words,
+        detail: failure.why,
         tip: 'Try again',
         onTap: update ? startup.update : startup.setUp,
         wraps: wraps,
       ),
       FootCoreMissing(:final why) => FootButton(
-        words: "hc's core isn't running",
+        words: FootCoreMissing._words,
         detail: why ?? 'start it',
         tip: "Start hc's core",
         onTap: startup.startCore,

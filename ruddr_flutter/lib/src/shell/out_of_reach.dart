@@ -9,6 +9,7 @@ import '../backend/reach.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'mac_install.dart' show installOfferProvider;
@@ -132,7 +133,8 @@ class UnreachedButton extends HookConsumerWidget {
 /// What went wrong at the status bar's start, painted, its words the
 /// button that sets it right (page 26's `.reach`; design page 41's foot):
 /// its icon in the warning's colour, [words], then [detail] muted, with
-/// [tip] as its tip; tinted while the pointer is over it.
+/// [tip] as its tip; tinted while the pointer is over it. In less room than
+/// it needs, [detail] is cut, and stands whole in the tip, over [tip] (A523).
 class FootButton extends HookWidget {
   const FootButton({
     super.key,
@@ -151,33 +153,54 @@ class FootButton extends HookWidget {
   /// Whether its words take as many lines as they need ([FootWords.wraps]).
   final bool wraps;
 
+  /// How wide the tip of a [detail] that's cut goes, its lines wrapping.
+  static const _widestTip = 360.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    return Tip(
-      tip: tip,
-      child: TouchTarget(
-        child: Semantics(
-          button: true,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => hovered.value = true,
-            onExit: (_) => hovered.value = false,
-            child: GestureDetector(
-              onTap: onTap,
-              child: FootWords(
-                words: words,
-                detail: detail,
-                wraps: wraps,
-                ground: hovered.value
-                    ? palette.levelWarn.withValues(alpha: .14)
-                    : null,
-              ),
+    final button = TouchTarget(
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            onTap: onTap,
+            child: FootWords(
+              words: words,
+              detail: detail,
+              wraps: wraps,
+              ground: hovered.value
+                  ? palette.levelWarn.withValues(alpha: .14)
+                  : null,
             ),
           ),
         ),
       ),
+    );
+    if (wraps) return Tip(tip: tip, child: button);
+    return LayoutBuilder(
+      builder: (context, room) =>
+          FootWords.widthOf(context, words, detail) <= room.maxWidth
+          ? Tip(tip: tip, child: button)
+          : Tip.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: '$detail\n'),
+                  TextSpan(
+                    text: tip,
+                    style: TextStyle(
+                      color: palette.page.withValues(alpha: .72),
+                    ),
+                  ),
+                ],
+              ),
+              widest: _widestTip,
+              child: button,
+            ),
     );
   }
 }
@@ -191,7 +214,8 @@ class FootButton extends HookWidget {
 /// [wraps], in the narrow frame's foot, takes as many lines as its words
 /// and [detail] need, at most as wide as its room, [detail] under the words
 /// where it doesn't fit beside them, its icon by their first line (A401's
-/// round 5 ruling); else it stands on the bar's one line.
+/// round 5 ruling); else it stands on the bar's one line, [detail] cut with …
+/// where that has less room than it needs (A523).
 class FootWords extends StatelessWidget {
   const FootWords({
     super.key,
@@ -213,16 +237,41 @@ class FootWords extends StatelessWidget {
   /// How tall its one line is.
   static const lineHeight = 22.0;
 
+  /// The room at each end of its one line, and between its parts.
+  static const _ends = 6.0;
+  static const _apart = 8.0;
+
+  /// How wide its icon, or the face in its place, is.
+  static const _mark = 14.0;
+
+  /// How wide its one line stands with [words] and [detail] whole.
+  static double widthOf(BuildContext context, String words, String detail) {
+    double wide(String text) => lineWidthOf(
+      context,
+      text,
+      style: const TextStyle(
+        fontSize: FontSizes.s,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ).ceilToDouble();
+    return 2 * _ends + _mark + _apart + wide(words) + _apart + wide(detail);
+  }
+
+  /// The least room its one line takes: [words] whole, and of [detail] its
+  /// first character and its …, without which a cut line shows nothing.
+  static double leastOf(BuildContext context, String words, String detail) =>
+      widthOf(context, words, '${detail.characters.take(1)}…');
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final detail = this.detail;
     final mark = switch ((going, glyph)) {
-      (true, _) => const WaitFace(size: 14, working: true),
-      (false, final glyph?) => Glyph(glyph, size: 14, color: palette.ink2),
+      (true, _) => const WaitFace(size: _mark, working: true),
+      (false, final glyph?) => Glyph(glyph, size: _mark, color: palette.ink2),
       (false, null) => Glyph(
         Glyphs.offline,
-        size: 14,
+        size: _mark,
         color: palette.levelWarn,
       ),
     };
@@ -242,19 +291,19 @@ class FootWords extends StatelessWidget {
     if (wraps) {
       return Container(
         constraints: const BoxConstraints(minHeight: lineHeight),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: _ends, vertical: 2),
         decoration: decoration,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8,
+          spacing: _apart,
           children: [
             Padding(padding: const EdgeInsets.only(top: 1), child: mark),
             // Its detail beside its words while it fits there, else under
             // them, each wrapping as it needs.
             Flexible(
               child: Wrap(
-                spacing: 8,
+                spacing: _apart,
                 children: [
                   Text(words, style: wordsStyle),
                   if (detail != null) Text(detail, style: detailStyle),
@@ -267,15 +316,23 @@ class FootWords extends StatelessWidget {
     }
     return Container(
       height: lineHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: _ends),
       decoration: decoration,
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 8,
+        spacing: _apart,
         children: [
           mark,
           Text(words, style: wordsStyle),
-          if (detail != null) Text(detail, style: detailStyle),
+          if (detail != null)
+            Flexible(
+              child: Text(
+                detail,
+                style: detailStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
         ],
       ),
     );
