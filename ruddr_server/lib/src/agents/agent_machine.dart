@@ -672,12 +672,74 @@ abstract final class AgentMachine {
       },
     };
   }
+
+  /// The stop [record] stands in as its chat keeps it (S747; chat.md): its
+  /// stop as its row says it ([stopIdentityOf]), an exit only its program's
+  /// own with a code other than 0 ([AgentRecord.exitedItself]), never an end
+  /// someone made it or hc's loss, nor a clean one, which is over as it comes
+  /// ([endsCleanly]); else, for a model its plan leaves out, the
+  /// interruption that waits for you (S506). A lost connection or capacity
+  /// it gave up on is none: its run's own line says so (S244). Null for
+  /// none.
+  static StandingStop? standingStopOf(AgentRecord record) =>
+      switch (stopIdentityOf(record)) {
+        (kind: AgentStop.exited, terminal: _, at: _)
+            when !record.exitedItself =>
+          null,
+        (:final kind, terminal: _, :final at) => (
+          kind: kind,
+          cause: null,
+          model: null,
+          at: at,
+        ),
+        null => switch (record.interruption) {
+          Interruption(
+            cause: InterruptionCause.notInPlan,
+            :final model,
+            waitsForYouSince: final since?,
+          ) =>
+            (
+              kind: null,
+              cause: InterruptionCause.notInPlan,
+              model: model,
+              at: since,
+            ),
+          _ => null,
+        },
+      };
+
+  /// Whether [record]'s agent ended by its program's own exit with code 0
+  /// (S747), as by its own `/exit`: a stop that needs nothing (S213).
+  static bool endedCleanly(AgentRecord record) =>
+      stopIdentityOf(record)?.kind == AgentStop.exited &&
+      switch (record.latestTerminal) {
+        TerminalRec(ownEnd: true, exitCode: 0) => true,
+        _ => false,
+      };
+
+  /// Whether [after] ended so ([endedCleanly]) since [before], as last
+  /// stored: its latest terminal's end came between them.
+  static bool endsCleanly(AgentRecord? before, AgentRecord after) =>
+      endedCleanly(after) &&
+      before?.terminalAt(after.latestTerminal!.address)?.phase !=
+          TerminalPhase.ended;
 }
 
 /// A stop's identity ([AgentMachine.stopIdentityOf]): its [kind], its
 /// [terminal] when it had one, and [at], its episode's date, for an error
 /// or its own question.
 typedef StopIdentity = ({AgentStop kind, String? terminal, DateTime? at});
+
+/// The stop a record stands in as its chat keeps it
+/// ([AgentMachine.standingStopOf]): its [kind], or the [cause] of the
+/// interruption that waits for you, with the [model] it names; and [at],
+/// when it began, null for one its record doesn't date.
+typedef StandingStop = ({
+  AgentStop? kind,
+  InterruptionCause? cause,
+  String? model,
+  DateTime? at,
+});
 
 /// One step as it applies: the record as its parts move it, its effects,
 /// and the cause its stand's change is told with.

@@ -1,0 +1,36 @@
+### One stop of a chat's agent (S747; chat.md): from when it began until it
+### went on, so that its line stands in its chat on every device, and after
+### a restart. Its record's store writes it with the move that begins or
+### ends it (ChatStops), as a compaction's is; where a stop stands is its
+### record's alone. One that turned into another before its agent went on, as
+### an error whose program then exited, is one stop, by its last reason. A
+### clean end, its program's own exit with code 0, is over as it comes. Any
+### other over at once leaves no row. A row with no content.
+class: ChatStop
+serverOnly: true
+table: chat_stop
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Why it stopped, as its chat's row said it; null for one its [cause]
+  ### says.
+  kind: AgentStop?
+  ### The interruption that waited for you, for a model its plan leaves
+  ### out (S506); null for a stop of its [kind]. A lost connection's or a
+  ### capacity's has its run's line instead (ChatLostConnection).
+  cause: InterruptionCause?
+  ### That model, as the agent names it; null where it named none.
+  model: String?
+  ### The agent that stopped, which its chat may have moved from since
+  ### (S650).
+  agentKind: AgentKind
+  ### How long its start was given, in seconds, for one that told nothing
+  ### (S677); null otherwise.
+  startLimitSeconds: int?
+  ### When it began, in UTC: its line's time.
+  at: DateTime
+  ### When its agent went on, or its stop was over otherwise, in UTC, as a
+  ### clean end is when it ended; null while it stands, its card its row's.
+  wentAt: DateTime?
+indexes:
+  chat_stop_chat_idx:
+    fields: chatId

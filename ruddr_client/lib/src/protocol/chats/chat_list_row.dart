@@ -43,6 +43,7 @@ abstract class ChatListRow
     this.hadTerminal,
     this.status,
     this.stopped,
+    this.stoppedAt,
     required this.pendingApprovals,
     this.stopForward,
     this.latestMessage,
@@ -120,6 +121,7 @@ abstract class ChatListRow
     bool? hadTerminal,
     _ig4x8yqr.AgentStatusView? status,
     _idkavrtn.AgentStop? stopped,
+    DateTime? stoppedAt,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
     String? stopForward,
     String? latestMessage,
@@ -210,6 +212,9 @@ abstract class ChatListRow
           : _idkavrtn.AgentStop.fromJson(
               (jsonSerialization['stopped'] as String),
             ),
+      stoppedAt: jsonSerialization['stoppedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['stoppedAt']),
       pendingApprovals: _iiuo4gst.Protocol()
           .deserialize<List<_icl7p5qt.ApprovalRequest>>(
             jsonSerialization['pendingApprovals'],
@@ -462,6 +467,14 @@ abstract class ChatListRow
   /// until it goes on. Any other end reads exited while hc lists its terminal:
   /// it has none to watch. Null while it runs, pauses or moves.
   _idkavrtn.AgentStop? stopped;
+
+  /// When its stop began (S747), an interruption that waits for you among
+  /// them for a model its plan leaves out: the time its line in its chat has
+  /// once it's over, which the server keeps ([ChatItemKind.stopped]), and at
+  /// once for a clean end, by whose id its card gives way to it. Null
+  /// with none it keeps, as a lost connection it gave up on, whose own line
+  /// says so (S244), and from a server before it.
+  DateTime? stoppedAt;
 
   List<_icl7p5qt.ApprovalRequest> pendingApprovals;
 
@@ -855,6 +868,7 @@ abstract class ChatListRow
     bool? hadTerminal,
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
     _idkavrtn.AgentStop? stopped,
+    DateTime? stoppedAt = const _isc.$UndefinedDateTime(),
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
     String? stopForward,
     String? latestMessage,
@@ -937,6 +951,7 @@ abstract class ChatListRow
       if (hadTerminal != null) 'hadTerminal': hadTerminal,
       if (status != null) 'status': status?.toJson(),
       if (stopped != null) 'stopped': stopped?.toJson(),
+      if (stoppedAt != null) 'stoppedAt': stoppedAt?.toJson(),
       'pendingApprovals': pendingApprovals.toJson(
         valueToJson: (v) => v.toJson(),
       ),
@@ -1024,6 +1039,7 @@ abstract class ChatListRow
       if (hadTerminal != null) 'hadTerminal': hadTerminal,
       if (status != null) 'status': status?.toJsonForProtocol(),
       if (stopped != null) 'stopped': stopped?.toJson(),
+      if (stoppedAt != null) 'stoppedAt': stoppedAt?.toJson(),
       'pendingApprovals': pendingApprovals.toJson(
         valueToJson: (v) => v.toJsonForProtocol(),
       ),
@@ -1163,6 +1179,7 @@ class _ChatListRowImpl extends ChatListRow {
     bool? hadTerminal,
     _ig4x8yqr.AgentStatusView? status,
     _idkavrtn.AgentStop? stopped,
+    DateTime? stoppedAt,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
     String? stopForward,
     String? latestMessage,
@@ -1238,6 +1255,7 @@ class _ChatListRowImpl extends ChatListRow {
          hadTerminal: hadTerminal,
          status: status,
          stopped: stopped,
+         stoppedAt: stoppedAt,
          pendingApprovals: pendingApprovals,
          stopForward: stopForward,
          latestMessage: latestMessage,
@@ -1319,6 +1337,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? hadTerminal = _Undefined,
     _ig4x8yqr.AgentStatusView? status = const _UndefinedChatListRow$status(),
     Object? stopped = _Undefined,
+    DateTime? stoppedAt = const _isc.$UndefinedDateTime(),
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
     Object? stopForward = _Undefined,
     Object? latestMessage = _Undefined,
@@ -1400,6 +1419,9 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.status?.copyWith()
           : status,
       stopped: stopped is _idkavrtn.AgentStop? ? stopped : this.stopped,
+      stoppedAt: stoppedAt is _isc.UndefinedSentinel
+          ? this.stoppedAt
+          : stoppedAt,
       pendingApprovals:
           pendingApprovals ??
           this.pendingApprovals.map((e0) => e0.copyWith()).toList(),

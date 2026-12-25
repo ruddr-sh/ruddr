@@ -280,12 +280,23 @@ grok:
           });
 
           group(
-            'when you pick 4.7 256k at low, and its new process reports in at rest,',
+            'when you pick 4.7 256k at low 5 minutes later, and its new process reports in at rest,',
             () {
               late String relaunched;
               late Interruption? told;
+              late DateTime? errorAt;
+              late List<ChatItem> page;
+              final heard = <ChatItem>[];
 
               setUpAll(() async {
+                final watching = world.chats.agents.liveLines
+                    .where((live) => live.chatId == agent.chatId)
+                    .listen((live) => heard.add(live.line));
+                addTearDown(watching.cancel);
+                errorAt = errorAtOf(world, agent.chatId);
+                world.clock.moveTo(
+                  world.clock.now().add(const Duration(minutes: 5)),
+                );
                 await world.picks!.pick(
                   agent.chatId,
                   model: '4.7 256k',
@@ -302,6 +313,7 @@ grok:
                   what: 'its resume',
                 );
                 told = world.interruptionOf(agent.chatId);
+                page = (await world.chats.streams.page(agent.chatId)).items;
               });
 
               test(
@@ -332,6 +344,37 @@ grok:
                     [
                       [resumeNote],
                       isEmpty,
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then a device that watched and one that opens it then both read one line of that stop, Grok\'s, on GPT-6 Luna its plan doesn\'t include, from hc\'s error (S747).',
+                () {
+                  final line = (
+                    AgentKind.grok,
+                    InterruptionCause.notInPlan,
+                    'GPT-6 Luna',
+                    errorAt,
+                  );
+                  expect(
+                    [
+                      for (final items in [heard, page])
+                        [
+                          for (final item in items)
+                            if (item.kind == ChatItemKind.stopped)
+                              (
+                                item.stop?.agentKind,
+                                item.stop?.cause,
+                                item.stop?.model,
+                                item.at,
+                              ),
+                        ],
+                    ],
+                    [
+                      [line],
+                      [line],
                     ],
                   );
                 },
