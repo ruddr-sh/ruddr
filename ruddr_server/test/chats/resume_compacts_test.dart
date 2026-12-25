@@ -85,6 +85,17 @@ void main() {
           );
 
           test(
+            'when this PC restarts at 19:42, which brings back what Pause all held, at rest, '
+            'then it compacts first.',
+            () async {
+              await world.restartPc(at: lateAt);
+              final told = await world.toldBack(agent, count: 1);
+
+              expect(told, ['/compact']);
+            },
+          );
+
+          test(
             'when you write "Where were we?" to it at 19:42, and it\'s back, at rest, '
             'then it compacts first, your message waiting in its chat.',
             () async {

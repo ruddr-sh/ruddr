@@ -273,6 +273,9 @@ final class AntigravityProgram extends AgentProgram {
   @override
   bool get hasAllowHook => true;
 
+  @override
+  ToolKind askedKind(String tool) => antigravityToolKind(tool);
+
   /// Its dialog's keys, read off the options its [screen] shows
   /// ([AntigravityDialog]); a deny's [reason] goes after them, at the
   /// question it asks then, or an empty line to skip it.

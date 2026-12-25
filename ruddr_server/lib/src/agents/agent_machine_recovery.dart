@@ -113,7 +113,7 @@ abstract final class _Recovery {
     final moved = heard && known && ((rests && !was) || (works && was));
     final reports = moved ? terminal.reports + 1 : null;
     s.terminal(
-      terminal.copyWith(
+      _Handle.waits(terminal, found.waitsFor, status, s.now).copyWith(
         status: status,
         reports: reports,
         lastReady: rests && moved ? reports : null,

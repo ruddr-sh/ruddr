@@ -2954,7 +2954,11 @@ final class AgentService {
   /// its subagents' runs, as its record names each, which its resume names
   /// (S699): none of one stopped at its step's end, which a transcript that
   /// tells no call's end can't say.
-  Future<Set<String>> _callsCut(int chatId, m.PauseRec? pause) async {
+  Future<Set<String>> _callsCut(
+    int chatId,
+    m.PauseRec? pause, {
+    m.TerminalRec? ended,
+  }) async {
     final kind = _chats[chatId]?.agentKind;
     if (pause == null ||
         (pause.stepOver &&
@@ -2964,7 +2968,13 @@ final class AgentService {
     }
     try {
       return {
-        for (final call in await callsAtEnd?.call(chatId) ?? const [])
+        for (final call
+            in await callsAtEnd?.call(
+                  chatId,
+                  waited: ended?.waitsFor,
+                  denied: ended?.denied ?? const [],
+                ) ??
+                const [])
           taskOf(call),
       };
     } on Object catch (error) {
@@ -3007,6 +3017,14 @@ final class AgentService {
       turn: turn,
       commands: _oldestFirst(owes?.commands),
       crons: crons,
+      waited: switch (owes?.waited) {
+        final it? => waitedWords(
+          tool: it.tool,
+          summary: it.summary,
+          kind: programOf(record!.kind)?.askedKind(it.tool) ?? ToolKind.other,
+        ),
+        null => null,
+      },
     );
   }
 
@@ -3857,9 +3875,15 @@ final class AgentService {
   leftRunning;
 
   /// The commands and the runs of its subagents that the turn open at the
-  /// end of chat `chatId`'s transcript still ran there (S699;
+  /// end of chat `chatId`'s transcript still ran there, but what it `waited`
+  /// on you to allow, and what you `denied` it (S699, S744;
   /// TranscriptService's): the list's, set once it's made. None without it.
-  Future<List<BackgroundCommand>> Function(int chatId)? callsAtEnd;
+  Future<List<BackgroundCommand>> Function(
+    int chatId, {
+    m.WaitedFor? waited,
+    List<m.WaitedFor> denied,
+  })?
+  callsAtEnd;
 
   /// Each chat's newest read of its background commands begun: its
   /// number, and what it returns.
@@ -4041,7 +4065,11 @@ final class AgentService {
     // (S699).
     final cut = record?.pauses.where((it) => it.cuts).lastOrNull;
     final calls = atRest == false && waits
-        ? await _callsCut(chatId, cut)
+        ? await _callsCut(
+            chatId,
+            cut,
+            ended: record?.latestTerminal,
+          )
         : const <String>{};
     await _told(
       chatId,
@@ -14828,9 +14856,64 @@ final class AgentService {
   /// on what no Allow? answers ([blockedOnItsOwn]), and what it's blocked
   /// on, hc's block's kind, so a block that turns from its own question to
   /// its sign-in is told, which its chat's list reads as its login's stop
-  /// (S384). Only a change is told, but each idle or done hc reports, a
-  /// ready of its own (A5).
-  final _words = <String, (AgentState, bool, bool, bool, String?)>{};
+  /// (S384), and what it waits on you to allow ([_waitsFor]). Only a change
+  /// is told, but each idle or done hc reports, a ready of its own (A5).
+  final _words =
+      <String, (AgentState, bool, bool, bool, String?, m.WaitedFor?)>{};
+
+  /// What [terminal]'s agent waits on you to allow (S744): its oldest
+  /// pending approval's, [asked], or, once your answer to that one is told,
+  /// the one its record last had, while hc keeps that answer: denied as you
+  /// denied it, and none as you allowed it. Else a permission it's blocked on
+  /// with no card, by its words where they name it. Null for none.
+  m.WaitedFor? _waitsFor(HcTerminal terminal, List<ApprovalRequest> asked) {
+    final labels = terminal.labels;
+    if (!terminal.live) return null;
+    if (asked.firstOrNull case final it?) {
+      final id = it.askId ?? it.id;
+      final waited = m.WaitedFor(
+        id,
+        tool: it.tool == '?' ? '' : it.tool,
+        summary: summaryLine(it.summary, whatLength),
+        description: summaryLine(
+          askDescription(labels['$askPrefix$id']) ?? '',
+          whatLength,
+        ),
+      );
+      return switch ((dialogOf(id), answerIn(labels, id))) {
+        (_, 'deny') => waited.asDenied,
+        // Its key goes in right after the answer's label.
+        (_?, 'allow') => null,
+        _ => waited,
+      };
+    }
+    final chatId = chatIdOf(terminal);
+    final before = chatId == null
+        ? null
+        : _moves.recordOf(chatId)?.terminalAt(terminal.address)?.waitsFor;
+    if (before != null &&
+        (labels['$ackPrefix${before.id}'] ??
+                (dialogOf(before.id) == null
+                    ? null
+                    : answerIn(labels, before.id))) ==
+            'deny') {
+      return before.asDenied;
+    }
+    final answered =
+        labels.containsKey('$dialogPrefix${terminal.turn}') ||
+        labels.entries.any(
+          (it) => it.key.startsWith(ackPrefix) && it.value != 'expired',
+        );
+    if (_blockOf(terminal) != 'permission' || answered) return null;
+    final named = programLabelled(
+      labels,
+    )?.dialogAskIn(terminal.status?.msg ?? '');
+    return m.WaitedFor(
+      dialogId(terminal.address, terminal.turn),
+      tool: named?.tool ?? '',
+      summary: summaryLine(named?.summary ?? '', whatLength),
+    );
+  }
 
   /// What hc says [terminal] is blocked on, its block's kind, as `auth`;
   /// null while it isn't blocked.
@@ -14967,6 +15050,7 @@ final class AgentService {
       shellsRunning(terminal.status?.msg),
       blockedOnItsOwn(terminal),
       _blockOf(terminal),
+      _waitsFor(terminal, view.pendingApprovals),
     );
     if (_words[address] == word && !(status && turnEnded(word.$1))) return;
     _words[address] = word;
@@ -14979,6 +15063,7 @@ final class AgentService {
         shells: word.$3,
         ownBlock: word.$4,
         since: statusSince(terminal),
+        waitsFor: word.$6,
       ),
     );
   }
@@ -15004,6 +15089,7 @@ final class AgentService {
           ? AgentState.fromJson(terminal.word?.state ?? 'unknown')
           : AgentState.unknown,
       asks: view?.pendingApprovals.isNotEmpty ?? false,
+      waitsFor: _waitsFor(terminal, view?.pendingApprovals ?? const []),
       shells: terminal.live && shellsRunning(terminal.status?.msg),
       named: terminal.labels['ruddr.session'] != null,
     );
@@ -15114,6 +15200,7 @@ final class AgentService {
           final live? => _blockOf(live),
           null => null,
         },
+        terminal.waitsFor,
       );
     }
     // What it holds that its record counts in no open batch, as a server

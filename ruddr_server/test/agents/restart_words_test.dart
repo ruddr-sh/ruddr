@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/agents/restart_words.dart';
+import 'package:ruddr_server/src/generated/protocol.dart' show ToolKind;
 import 'package:test/test.dart';
 
 /// What a restart's pause line says stopped its agent's terminal (S233;
@@ -139,6 +140,45 @@ void main() {
           'You were paused at 22:17, ending your turn and the command you had '
           'running, `sleep 600`: run again what was in flight, then continue '
           'where you stopped.',
+        );
+      },
+    );
+
+    test(
+      'when a pause took its turn as it waited for `git push` to be allowed, '
+      'then its line says so, and asks to continue (handbrake/p1 A).',
+      () {
+        expect(
+          restartLine(
+            words: pausedWords,
+            at: at,
+            now: now,
+            turn: true,
+            commands: const [],
+            waited: '`git push`',
+          ),
+          'You were paused at 22:17, before `git push` was allowed: continue '
+          'where you stopped.',
+        );
+      },
+    );
+
+    test(
+      'when a pause took its turn as it waited for `git push` to be allowed, `sleep 600` running beside it, '
+      'then its line names both, and asks to run again what was in flight.',
+      () {
+        expect(
+          restartLine(
+            words: pausedWords,
+            at: at,
+            now: now,
+            turn: true,
+            commands: const ['sleep 600'],
+            waited: '`git push`',
+          ),
+          'You were paused at 22:17, ending the command you had running, '
+          '`sleep 600`, before `git push` was allowed: run again what was in '
+          'flight, then continue where you stopped.',
         );
       },
     );
@@ -417,6 +457,71 @@ void main() {
             before: false,
           ),
           'As the chat moved at 14:31, the command you had running ended.',
+        );
+      },
+    );
+  });
+
+  group('Given what an agent asked you to allow,', () {
+    test(
+      'when it was the command `git push`, '
+      'then its line names that command.',
+      () {
+        expect(
+          waitedWords(tool: 'Bash', summary: 'git push', kind: ToolKind.run),
+          '`git push`',
+        );
+      },
+    );
+
+    test(
+      'when it was to edit lib/parser.dart, '
+      'then its line names its edit of that file.',
+      () {
+        expect(
+          waitedWords(
+            tool: 'Edit',
+            summary: 'lib/parser.dart',
+            kind: ToolKind.edit,
+          ),
+          'your edit of `lib/parser.dart`',
+        );
+      },
+    );
+
+    test(
+      'when it was WebFetch of https://dart.dev, '
+      'then its line names that tool and that page.',
+      () {
+        expect(
+          waitedWords(
+            tool: 'WebFetch',
+            summary: 'https://dart.dev',
+            kind: ToolKind.other,
+          ),
+          '`WebFetch https://dart.dev`',
+        );
+      },
+    );
+
+    test(
+      'when it was its plan, ExitPlanMode with nothing more, '
+      'then its line names that tool.',
+      () {
+        expect(
+          waitedWords(tool: 'ExitPlanMode', summary: '', kind: ToolKind.other),
+          '`ExitPlanMode`',
+        );
+      },
+    );
+
+    test(
+      'when nothing named it, '
+      'then its line names nothing it waited for.',
+      () {
+        expect(
+          waitedWords(tool: '', summary: '', kind: ToolKind.other),
+          isNull,
         );
       },
     );

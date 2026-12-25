@@ -1518,15 +1518,27 @@ abstract final class _Rules {
           t.copyWith(inTurn: true, tasks: {...t.tasks, ...pause.cutCalls}),
         );
       }
+      if (s.record.latestTerminal case final t? when _tookWait(t, pause)) {
+        s.terminal(t.copyWith(inTurn: true));
+      }
       _Commands.resumeAfterPause(s, Paused(pause.cause));
       return;
     }
-    final t = s.record.latestTerminal;
-    if (t == null || t.waitedOnYou) return;
+    var t = s.record.latestTerminal;
+    if (t == null) return;
+    // Its turn waited on you, as on your Allow?: it goes on from there as
+    // it's back, and asks again (S744).
+    if (_tookWait(t, pause)) s.terminal(t = t.copyWith(inTurn: true));
     if (t.tasks.isNotEmpty || t.phase == TerminalPhase.lost || pause.cuts) {
       s.terminal(t.copyWith(lossUnread: true));
     }
   }
+
+  /// Whether [pause] took [t]'s turn as it waited on you (S744): its mark
+  /// cut it, or a restart lost it meanwhile.
+  static bool _tookWait(TerminalRec t, PauseRec pause) =>
+      (t.waitedOnYou || t.waitsFor != null) &&
+      (pause.cuts || t.phase == TerminalPhase.lost);
 
   /// What its closed terminal ended of its agent's work goes with its
   /// archive (S683, as S233 has a restart's): Reopen brings it back at rest,
@@ -1539,6 +1551,8 @@ abstract final class _Rules {
         tasks: const {},
         inTurn: false,
         lossUnread: false,
+        waitsFor: null,
+        denied: const [],
         owesLine: null,
       ),
     );

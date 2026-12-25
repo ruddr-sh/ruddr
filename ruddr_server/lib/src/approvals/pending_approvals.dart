@@ -31,6 +31,28 @@ const askedPrefix = 'ruddr.asked.';
 /// reads its words instead ([askedPrefix]).
 const dialogReadWait = Duration(seconds: 2);
 
+/// Your answer to the approval [id] as [labels] tell it, `allow` or `deny`,
+/// an own dialog's or a hook's reply; null for none yet.
+String? answerIn(Map<String, String> labels, String id) =>
+    switch (dialogOf(id)) {
+      (address: _, :final turn) => labels['$dialogPrefix$turn'],
+      null => labels['$replyPrefix$id'],
+    };
+
+/// The description an agent gave the call its hook's ask [value] is about, as
+/// Claude's commands have: null for none.
+String? askDescription(String? value) {
+  if (value == null) return null;
+  try {
+    return switch (jsonDecode(value)) {
+      {'tool_input': {'description': final String said}} => said,
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}
+
 /// What [value], an [askedPrefix] label's, names the dialog asking: its
 /// tool and what it asks, or null for neither.
 ({String tool, String summary})? askedIn(String value) {
