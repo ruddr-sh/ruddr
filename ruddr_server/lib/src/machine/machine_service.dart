@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:hc_client/hc_client.dart';
 
 import '../agents/agent_programs.dart';
+import '../agents/agent_views.dart' show chatIdOf;
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
@@ -206,6 +207,11 @@ final class MachineService implements SubscriptionRooms {
   /// each reading takes it: set once the units, the reviews and Files are
   /// made.
   MachineKnown Function() known;
+
+  /// Whether the terminal at `address`, one of chat `chatId`'s, is its
+  /// agent's (S753; AgentService.isAgentOf): what one before it runs on for,
+  /// its end under way, counts for no chat. Every one's without it.
+  bool Function(int chatId, String address) isAgentOf = (_, _) => true;
 
   /// The machine's name, as the network knows it.
   final String? host;
@@ -1552,12 +1558,12 @@ $out.Flush()
     final startsOver = _figures == null;
     final agents = {
       for (final terminal in gateway.terminals.values)
-        if ((terminal.live, terminal.pid, terminal.labels['ruddr.chat']) case (
+        if ((terminal.live, terminal.pid, chatIdOf(terminal)) case (
           true,
           final pid?,
-          final chat?,
-        ))
-          pid: ?int.tryParse(chat),
+          final chatId?,
+        ) when isAgentOf(chatId, terminal.address))
+          pid: chatId,
     };
     final MachineKnown(:unitOf, :lands, :languageServers, :reviews) = known();
     final figures = await processes.read(
@@ -2324,10 +2330,13 @@ $out.Flush()
 
   /// Whether [terminal] is a live chat's agent of [vendor]: a read with no
   /// message is no chat's (S223).
-  static bool _chatRuns(HcTerminal terminal, AgentKind vendor) =>
+  bool _chatRuns(HcTerminal terminal, AgentKind vendor) =>
       terminal.live &&
       terminal.labels['ruddr.agent'] == vendor.name &&
-      terminal.labels[LaunchRecipe.chatLabel] != null;
+      switch (chatIdOf(terminal)) {
+        final chatId? => isAgentOf(chatId, terminal.address),
+        null => false,
+      };
 
   /// Whether [window] counts toward every chat's room: a week or five
   /// hours; a model's own week counts for its model's chats alone

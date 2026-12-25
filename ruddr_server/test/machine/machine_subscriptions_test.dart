@@ -38,6 +38,35 @@ void main() {
   withServerpod(
     'Claude\'s subscriptions in Providers',
     (builder, _) {
+      test(
+        'Given a chat on Main whose agent runs in its next terminal, the one before it running still, its end under way, '
+        'when the app watches the machine as Providers opens, '
+        'then Main counts one chat.',
+        () async {
+          final subscriptions = await keptSubscriptions(
+            builder,
+            now: () => added,
+          );
+          final world = await MachineWorld.start(
+            now: () => now,
+            subscriptions: subscriptions,
+          );
+          final before = await world.agent(AgentKind.claude, chatId: 1);
+          await world.agent(AgentKind.claude, chatId: 1);
+          world.machine.isAgentOf = (_, address) => address != before;
+
+          final events = world.watching();
+          await world.machine.readProviders();
+          await until(
+            () => events.lastOrNull?.machine?.providers != null,
+            what: 'Providers',
+          );
+          final main = claudeIn(events.last.machine!).first;
+
+          expect(main.chats, 1);
+        },
+      );
+
       group(
         'Given Main\'s account reading its week 40% used at 08:50, a chat on Main, and Second, added at 08:00, whose one chat\'s status line labelled its five hours 12% used and its week 30% at 08:59,',
         () {

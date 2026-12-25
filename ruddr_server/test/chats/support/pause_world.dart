@@ -134,7 +134,8 @@ final class PauseWorld {
   /// chat in no project has its folder (S353), the user's unless given.
   /// hc's gateway subscribes again, a snapshot squaring every record, each
   /// time nothing comes for [heartbeatTimeout], hc's own wait unless given
-  /// (S474). A start that tells nothing is called after [startLimit]. With
+  /// (S474). A start that tells nothing is called after [startLimit], and an
+  /// ended terminal hc kept is let go of again after [stopWait] (S753). With
   /// [routines], what makes them of the world's team, the routines its
   /// agents set run as the server's do (S682), the decisions' service with
   /// them, which types them in. Its chats' pages are read by [pager] when
@@ -184,6 +185,7 @@ final class PauseWorld {
     String? home,
     Duration? heartbeatTimeout,
     Duration startLimit = AgentMachine.noStatusAfter,
+    Duration stopWait = const Duration(seconds: 10),
     String? claudeSettings,
     Routines Function(TeamService team, WithSession withSession)? routines,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
@@ -226,6 +228,7 @@ final class PauseWorld {
       withSession: agentSessions ?? withSession,
       settleAfter: settleAfter,
       startLimit: startLimit,
+      stopWait: stopWait,
       compactionLimit: picking?.compactionLimit ?? AgentMachine.notSeenWithin,
       roles: roles,
       outside: outside,

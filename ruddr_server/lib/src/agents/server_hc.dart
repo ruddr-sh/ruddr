@@ -109,24 +109,75 @@ final class ServerGateway {
 /// (S223; TokenReads), a sign-in's (S351) and a terminal of yours (S378).
 extension TerminalEnd on HcGateway {
   /// Ends the program at [address], hc's `terminal.kill`, then removes its
-  /// terminal once the program ended or [within] passed. With [leftovers], what its programs left running ends before its terminal
-  /// goes, as [TerminalLeftovers.end] ends it, given as long (S628), so
-  /// that a terminal gone from hc left nothing running: the one end its
-  /// program's end started already, if it did (S637). Throws what hc
-  /// throws, [HcException] `not_found` for a terminal it no longer holds.
+  /// terminal once the program ended or [within] passed. With [leftovers],
+  /// what its programs left running ends before its terminal goes, as
+  /// [TerminalLeftovers.end] ends it, given as long (S628), so that a
+  /// terminal gone from hc left nothing running: the one end its program's
+  /// end started already, if it did (S637).
+  ///
+  /// It goes on by what hc tells of the terminal, whatever its calls answer
+  /// (S753): one whose answer leaves it open whether it did it
+  /// ([mayHaveDone]) is asked once more, where the terminal still runs, or
+  /// still stands, after it. Throws what else hc throws, [HcException]
+  /// `not_found` for a terminal it no longer holds.
   Future<void> endTerminal(
     String address, {
     required Duration within,
     TerminalLeftovers? leftovers,
   }) async {
-    var terminal = await kill(address);
-    final waited = Stopwatch()..start();
-    while (terminal.live && waited.elapsed < within) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      terminal = await get(address);
+    if (!await _killed(address, within: within)) {
+      await _killed(address, within: within);
     }
     await leftovers?.end(address, grace: within);
-    await rm(address);
+    await removeTerminal(address);
+  }
+
+  /// Kills the program at [address], and waits for its end, [within] at
+  /// most. Returns whether that's all there is to ask: false for one that
+  /// runs on after an answer that left it open.
+  Future<bool> _killed(String address, {required Duration within}) async {
+    var sure = true;
+    try {
+      if (!(await kill(address)).live) return true;
+    } on Object catch (error) {
+      if (!mayHaveDone(error)) rethrow;
+      sure = false;
+    }
+    final waited = Stopwatch()..start();
+    while (await _runs(address)) {
+      if (waited.elapsed >= within) return sure;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return true;
+  }
+
+  /// Whether the program at [address] runs, as hc told of it, or, not told
+  /// of its end, as it answers.
+  Future<bool> _runs(String address) async {
+    if (terminals[address] case HcTerminal(live: false)) return false;
+    try {
+      return (await get(address)).live;
+    } on Object catch (error) {
+      if (!mayHaveDone(error)) rethrow;
+      return terminals[address]?.live ?? false;
+    }
+  }
+
+  /// Removes the terminal at [address], hc's `terminal.rm`: asked again
+  /// where the answer left it open ([mayHaveDone]) and hc hasn't told of its
+  /// removal, which it tells before it answers. Throws what else hc throws.
+  Future<void> removeTerminal(String address) async {
+    try {
+      await rm(address);
+    } on Object catch (error) {
+      if (!mayHaveDone(error)) rethrow;
+      if (!terminals.containsKey(address)) return;
+      try {
+        await rm(address);
+      } on HcException catch (error) {
+        if (error.kind != 'not_found') rethrow;
+      }
+    }
   }
 
   /// Ends the program at [address] as [endTerminal] does, what it left
@@ -148,7 +199,7 @@ extension TerminalEnd on HcGateway {
           leftovers: leftovers,
         );
       } else {
-        await rm(address);
+        await removeTerminal(address);
       }
     } on HcException catch (error) {
       if (error.kind != 'not_found') rethrow;
@@ -211,6 +262,19 @@ extension TurnStop on HcGateway {
     return terminals[address];
   }
 }
+
+/// Whether hc may have done what it was asked, [error] its answer (S753):
+/// one that never came, or its own that says so. hc acts, then writes its
+/// registry, and answers so where that write takes too long, or, since
+/// 0.1.22, fails: of its kind `unavailable`, as while it starts or stops,
+/// so its words alone tell.
+bool mayHaveDone(Object error) => switch (error) {
+  HcUnavailableException(:final sent) => sent,
+  HcException(kind: 'unavailable', :final message) => message.contains(
+    'the operation may already have completed',
+  ),
+  _ => false,
+};
 
 /// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in
 /// hc's words; null for an error that isn't hc's. A chat's terminal's
