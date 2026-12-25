@@ -1255,7 +1255,8 @@ class PreviewToggle extends ConsumerWidget {
 /// A box's words as its thread will draw them, Preview's (review.md,
 /// *Round 6*'s *A note's card*): the thread's own text ([MessageText]), a
 /// suggestion as the change it makes to the lines its card tells
-/// ([SuggestedLines]); what it says with none written.
+/// ([SuggestedLines]), and words for GitHub as it gets them
+/// ([WordsForGitHub]); what it says with none written.
 class BoxPreview extends ConsumerWidget {
   const BoxPreview({super.key, required this.box});
 
@@ -1271,7 +1272,10 @@ class BoxPreview extends ConsumerWidget {
     if (words.isEmpty) {
       return Text(nothing, style: TextStyle(color: palette.ink4));
     }
-    return MessageText(words);
+    return switch (WordsForGitHub.drawn(context, ref, words)) {
+      final drawn? => MessageText(drawn),
+      null => const SizedBox.shrink(),
+    };
   }
 }
 

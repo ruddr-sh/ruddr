@@ -145,6 +145,7 @@ class StateEndpoint extends Endpoint {
   /// and is answered with that one's entry, as a note's is (S491); an app
   /// built before S497 calls without. An agent's process is refused (§20,
   /// Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<StateEntry> ask(
     Session session,
     int chatId,
@@ -152,13 +153,18 @@ class StateEndpoint extends Endpoint {
     String text, {
     List<ChatImage>? images,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.state.ask(
-      chatId,
-      block,
-      text,
-      images: images ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.state.ask(
+        chatId,
+        block,
+        text,
+        images: images ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 

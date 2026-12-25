@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' show MoveKind;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/restart_words.dart' show clockWords;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
@@ -400,7 +401,7 @@ void main() {
                   agentError(
                     AgentErrorKind.invalid,
                     'Second has no week left until '
-                    '${secondWeekBack.toIso8601String()}',
+                    '${clockWords(secondWeekBack.toLocal(), now: at.toLocal())}',
                   ),
                   Subscriptions.main,
                   isEmpty,
@@ -466,7 +467,7 @@ void main() {
                   agentError(
                     AgentErrorKind.invalid,
                     'Second has no week left until '
-                    '${DateTime.utc(2026, 11, 27, 9, 15).toIso8601String()}',
+                    '${clockWords(DateTime.utc(2026, 11, 27, 9, 15).toLocal(), now: at.toLocal())}',
                   ),
                   Subscriptions.main,
                 ],

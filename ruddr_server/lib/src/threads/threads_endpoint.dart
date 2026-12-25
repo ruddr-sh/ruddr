@@ -46,6 +46,7 @@ class ThreadsEndpoint extends Endpoint {
   /// [sendId] for it, it starts once, through a restart (S629): a start of
   /// an id sent before returns its thread, and the thread carries the id,
   /// on every event of it.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<ChatThread> start(
     Session session,
     int chatId,
@@ -56,16 +57,21 @@ class ThreadsEndpoint extends Endpoint {
     List<MessageChip>? chips,
     QuotedWords? words,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.threads.begin(
-      chatId,
-      text,
-      topic: topic,
-      fromItem: fromItem,
-      words: words,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.threads.begin(
+        chatId,
+        text,
+        topic: topic,
+        fromItem: fromItem,
+        words: words,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
@@ -75,6 +81,7 @@ class ThreadsEndpoint extends Endpoint {
   /// reach the agent in its own form (S230), as a message's do. With the
   /// app's [sendId] for it, it's typed once, through a restart (S301): a
   /// write of an id sent before types nothing, and returns the thread.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<ChatThread> write(
     Session session,
     int threadId,
@@ -82,13 +89,18 @@ class ThreadsEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.threads.write(
-      threadId,
-      text,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.threads.write(
+        threadId,
+        text,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 

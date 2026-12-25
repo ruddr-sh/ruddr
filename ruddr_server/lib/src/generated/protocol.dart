@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/generated/agents/found_repository.dart'
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
     as _ihhibz0x;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
+import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
 import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
     as _iodsdy6r;
 import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
@@ -144,6 +145,7 @@ import 'calls/device.dart' as _iecu561z;
 import 'calls/device_platform.dart' as _ibbp572x;
 import 'changes/server_change.dart' as _ir1itzfs;
 import 'changes/server_changes.dart' as _i8u3euam;
+import 'chats/box_draft.dart' as _ij2ub1xr;
 import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
@@ -157,6 +159,11 @@ import 'chats/chat_step.dart' as _iwcvrgwu;
 import 'chats/chat_step_kind.dart' as _ituiopa6;
 import 'chats/chat_unit.dart' as _iw0jtppu;
 import 'chats/compaction.dart' as _iyntk669;
+import 'chats/draft_image.dart' as _i6ydh8df;
+import 'chats/draft_place.dart' as _iab5fkgq;
+import 'chats/draft_place_kind.dart' as _i9fj9wtv;
+import 'chats/drafts_event.dart' as _iu3d8b2d;
+import 'chats/drafts_event_kind.dart' as _ifae4h55;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
 import 'chats/limit_wait.dart' as _ilux1cnk;
@@ -178,9 +185,11 @@ import 'chats/model/chat_turn.dart' as _i8xqkqti;
 import 'chats/model/chat_view.dart' as _iaxv24bf;
 import 'chats/model/goal_action.dart' as _itjlei9x;
 import 'chats/model/held_chat.dart' as _indnx6qs;
+import 'chats/new_chat_draft.dart' as _ihhfu33b;
 import 'chats/pause_all_choice.dart' as _i4jwxyjx;
 import 'chats/pause_all_told.dart' as _i3ex02kt;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
+import 'chats/place_draft.dart' as _imlcyme6;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
 import 'chats/transcript_mark.dart' as _ihldb9t7;
@@ -592,6 +601,7 @@ export 'calls/device.dart';
 export 'calls/device_platform.dart';
 export 'changes/server_change.dart';
 export 'changes/server_changes.dart';
+export 'chats/box_draft.dart';
 export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
@@ -605,6 +615,11 @@ export 'chats/chat_step.dart';
 export 'chats/chat_step_kind.dart';
 export 'chats/chat_unit.dart';
 export 'chats/compaction.dart';
+export 'chats/draft_image.dart';
+export 'chats/draft_place.dart';
+export 'chats/draft_place_kind.dart';
+export 'chats/drafts_event.dart';
+export 'chats/drafts_event_kind.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
 export 'chats/limit_wait.dart';
@@ -626,9 +641,11 @@ export 'chats/model/chat_turn.dart';
 export 'chats/model/chat_view.dart';
 export 'chats/model/goal_action.dart';
 export 'chats/model/held_chat.dart';
+export 'chats/new_chat_draft.dart';
 export 'chats/pause_all_choice.dart';
 export 'chats/pause_all_told.dart';
 export 'chats/pick_phase.dart';
+export 'chats/place_draft.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
 export 'chats/transcript_mark.dart';
@@ -1052,6 +1069,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibbp572x.DevicePlatform>,
           _is.getType<_ir1itzfs.ServerChange>,
           _is.getType<_i8u3euam.ServerChanges>,
+          _is.getType<_ij2ub1xr.BoxDraft>,
           _is.getType<_i9taiusw.Chat>,
           _is.getType<_iuegxogr.ChatDraft>,
           _is.getType<_ixhji1eo.ChatEvent>,
@@ -1065,6 +1083,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ituiopa6.ChatStepKind>,
           _is.getType<_iw0jtppu.ChatUnit>,
           _is.getType<_iyntk669.Compaction>,
+          _is.getType<_i6ydh8df.DraftImage>,
+          _is.getType<_iab5fkgq.DraftPlace>,
+          _is.getType<_i9fj9wtv.DraftPlaceKind>,
+          _is.getType<_iu3d8b2d.DraftsEvent>,
+          _is.getType<_ifae4h55.DraftsEventKind>,
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
           _is.getType<_ilux1cnk.LimitWait>,
@@ -1086,9 +1109,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iaxv24bf.ChatView>,
           _is.getType<_itjlei9x.GoalAction>,
           _is.getType<_indnx6qs.HeldChat>,
+          _is.getType<_ihhfu33b.NewChatDraft>,
           _is.getType<_i4jwxyjx.PauseAllChoice>,
           _is.getType<_i3ex02kt.PauseAllTold>,
           _is.getType<_i1pnxl6t.PickPhase>,
+          _is.getType<_imlcyme6.PlaceDraft>,
           _is.getType<_iqgrgmcy.StagedMessage>,
           _is.getType<_igyhimbz.TakenRole>,
           _is.getType<_ihldb9t7.TranscriptMark>,
@@ -1499,6 +1524,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibbp572x.DevicePlatform?>,
           _is.getType<_ir1itzfs.ServerChange?>,
           _is.getType<_i8u3euam.ServerChanges?>,
+          _is.getType<_ij2ub1xr.BoxDraft?>,
           _is.getType<_i9taiusw.Chat?>,
           _is.getType<_iuegxogr.ChatDraft?>,
           _is.getType<_ixhji1eo.ChatEvent?>,
@@ -1512,6 +1538,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ituiopa6.ChatStepKind?>,
           _is.getType<_iw0jtppu.ChatUnit?>,
           _is.getType<_iyntk669.Compaction?>,
+          _is.getType<_i6ydh8df.DraftImage?>,
+          _is.getType<_iab5fkgq.DraftPlace?>,
+          _is.getType<_i9fj9wtv.DraftPlaceKind?>,
+          _is.getType<_iu3d8b2d.DraftsEvent?>,
+          _is.getType<_ifae4h55.DraftsEventKind?>,
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
           _is.getType<_ilux1cnk.LimitWait?>,
@@ -1533,9 +1564,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iaxv24bf.ChatView?>,
           _is.getType<_itjlei9x.GoalAction?>,
           _is.getType<_indnx6qs.HeldChat?>,
+          _is.getType<_ihhfu33b.NewChatDraft?>,
           _is.getType<_i4jwxyjx.PauseAllChoice?>,
           _is.getType<_i3ex02kt.PauseAllTold?>,
           _is.getType<_i1pnxl6t.PickPhase?>,
+          _is.getType<_imlcyme6.PlaceDraft?>,
           _is.getType<_iqgrgmcy.StagedMessage?>,
           _is.getType<_igyhimbz.TakenRole?>,
           _is.getType<_ihldb9t7.TranscriptMark?>,
@@ -1887,6 +1920,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<Map<int, String?>>,
           _is.getType<Map<int, String?>?>,
           _is.getType<List<_ir1itzfs.ServerChange>>,
+          _is.getType<List<_i6ydh8df.DraftImage>>,
+          _is.getType<List<_i6ydh8df.DraftImage>?>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
           _is.getType<Map<String, DateTime>>,
@@ -1903,6 +1938,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2wdaqwy.AnsweredThread>>,
           _is.getType<List<_i2wdaqwy.AnsweredThread>?>,
           _is.getType<List<_ihldb9t7.TranscriptMark>>,
+          _is.getType<List<_imlcyme6.PlaceDraft>>,
+          _is.getType<List<_imlcyme6.PlaceDraft>?>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
           _is.getType<List<_iir6lv4h.DecisionEntry>?>,
           _is.getType<List<_itjlei9x.GoalAction>>,
@@ -2059,6 +2096,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ic7lec9i.AgentModels>>,
           _is.getType<List<_iq5rt0mt.ChatImage>>,
           _is.getType<List<_iq5rt0mt.ChatImage>?>,
+          _is.getType<List<_iqihcwyl.DraftImage>>,
+          _is.getType<List<_iqihcwyl.DraftImage>?>,
           _is.getType<List<_iodsdy6r.HeldChat>>,
           _is.getType<List<_iodsdy6r.HeldChat>?>,
           _is.getType<List<String>>,
@@ -2180,6 +2219,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'DevicePlatform',
           'ServerChange',
           'ServerChanges',
+          'BoxDraft',
           'Chat',
           'ChatDraft',
           'ChatEvent',
@@ -2193,6 +2233,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatStepKind',
           'ChatUnit',
           'Compaction',
+          'DraftImage',
+          'DraftPlace',
+          'DraftPlaceKind',
+          'DraftsEvent',
+          'DraftsEventKind',
           'Interruption',
           'InterruptionCause',
           'LimitWait',
@@ -2214,9 +2259,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatView',
           'GoalAction',
           'HeldChat',
+          'NewChatDraft',
           'PauseAllChoice',
           'PauseAllTold',
           'PickPhase',
+          'PlaceDraft',
           'StagedMessage',
           'TakenRole',
           'TranscriptMark',
@@ -2754,6 +2801,124 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'box_draft',
+      dartName: 'BoxDraft',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:DraftPlaceKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'placeId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'key',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'text',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'images',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:DraftImage>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chips',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:MessageChip>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'newChat',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:NewChatDraft?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'extra',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'version',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sentAs',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'box_draft_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'kind',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'placeId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'key',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'call',
       dartName: 'Call',
       schema: 'public',
@@ -3135,6 +3300,24 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'String?',
         ),
+        _isp.ColumnDefinition(
+          name: 'draftImages',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:DraftImage>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftChips',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:MessageChip>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftExtra',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -3375,6 +3558,13 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'refused',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
           name: 'toldAt',
@@ -5679,6 +5869,24 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.boolean,
           isNullable: true,
           dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftImages',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:DraftImage>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftChips',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:MessageChip>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftExtra',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
       ],
       foreignKeys: [],
@@ -10432,6 +10640,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i8u3euam.ServerChanges) {
       return _i8u3euam.ServerChanges.fromJson(data) as T;
     }
+    if (t == _ij2ub1xr.BoxDraft) {
+      return _ij2ub1xr.BoxDraft.fromJson(data) as T;
+    }
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
     }
@@ -10470,6 +10681,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
+    }
+    if (t == _i6ydh8df.DraftImage) {
+      return _i6ydh8df.DraftImage.fromJson(data) as T;
+    }
+    if (t == _iab5fkgq.DraftPlace) {
+      return _iab5fkgq.DraftPlace.fromJson(data) as T;
+    }
+    if (t == _i9fj9wtv.DraftPlaceKind) {
+      return _i9fj9wtv.DraftPlaceKind.fromJson(data) as T;
+    }
+    if (t == _iu3d8b2d.DraftsEvent) {
+      return _iu3d8b2d.DraftsEvent.fromJson(data) as T;
+    }
+    if (t == _ifae4h55.DraftsEventKind) {
+      return _ifae4h55.DraftsEventKind.fromJson(data) as T;
     }
     if (t == _iqz4l3vb.Interruption) {
       return _iqz4l3vb.Interruption.fromJson(data) as T;
@@ -10534,6 +10760,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _indnx6qs.HeldChat) {
       return _indnx6qs.HeldChat.fromJson(data) as T;
     }
+    if (t == _ihhfu33b.NewChatDraft) {
+      return _ihhfu33b.NewChatDraft.fromJson(data) as T;
+    }
     if (t == _i4jwxyjx.PauseAllChoice) {
       return _i4jwxyjx.PauseAllChoice.fromJson(data) as T;
     }
@@ -10542,6 +10771,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i1pnxl6t.PickPhase) {
       return _i1pnxl6t.PickPhase.fromJson(data) as T;
+    }
+    if (t == _imlcyme6.PlaceDraft) {
+      return _imlcyme6.PlaceDraft.fromJson(data) as T;
     }
     if (t == _iqgrgmcy.StagedMessage) {
       return _iqgrgmcy.StagedMessage.fromJson(data) as T;
@@ -11804,6 +12036,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i8u3euam.ServerChanges.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ij2ub1xr.BoxDraft?>()) {
+      return (data != null ? _ij2ub1xr.BoxDraft.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i9taiusw.Chat?>()) {
       return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
     }
@@ -11845,6 +12080,23 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i6ydh8df.DraftImage?>()) {
+      return (data != null ? _i6ydh8df.DraftImage.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iab5fkgq.DraftPlace?>()) {
+      return (data != null ? _iab5fkgq.DraftPlace.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i9fj9wtv.DraftPlaceKind?>()) {
+      return (data != null ? _i9fj9wtv.DraftPlaceKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iu3d8b2d.DraftsEvent?>()) {
+      return (data != null ? _iu3d8b2d.DraftsEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ifae4h55.DraftsEventKind?>()) {
+      return (data != null ? _ifae4h55.DraftsEventKind.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_iqz4l3vb.Interruption?>()) {
       return (data != null ? _iqz4l3vb.Interruption.fromJson(data) : null) as T;
@@ -11916,6 +12168,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_indnx6qs.HeldChat?>()) {
       return (data != null ? _indnx6qs.HeldChat.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ihhfu33b.NewChatDraft?>()) {
+      return (data != null ? _ihhfu33b.NewChatDraft.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i4jwxyjx.PauseAllChoice?>()) {
       return (data != null ? _i4jwxyjx.PauseAllChoice.fromJson(data) : null)
           as T;
@@ -11925,6 +12180,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i1pnxl6t.PickPhase?>()) {
       return (data != null ? _i1pnxl6t.PickPhase.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_imlcyme6.PlaceDraft?>()) {
+      return (data != null ? _imlcyme6.PlaceDraft.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iqgrgmcy.StagedMessage?>()) {
       return (data != null ? _iqgrgmcy.StagedMessage.fromJson(data) : null)
@@ -13240,6 +13498,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i6ydh8df.DraftImage>) {
+      return (data as List)
+              .map((e) => deserialize<_i6ydh8df.DraftImage>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i6ydh8df.DraftImage>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i6ydh8df.DraftImage>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_iwdp4nuo.HeldDequeue>) {
       return (data as List)
               .map((e) => deserialize<_iwdp4nuo.HeldDequeue>(e))
@@ -13354,6 +13626,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_ihldb9t7.TranscriptMark>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_imlcyme6.PlaceDraft>) {
+      return (data as List)
+              .map((e) => deserialize<_imlcyme6.PlaceDraft>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_imlcyme6.PlaceDraft>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_imlcyme6.PlaceDraft>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_iir6lv4h.DecisionEntry>) {
@@ -14416,6 +14702,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_iqihcwyl.DraftImage>) {
+      return (data as List)
+              .map((e) => deserialize<_iqihcwyl.DraftImage>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iqihcwyl.DraftImage>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iqihcwyl.DraftImage>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_iodsdy6r.HeldChat>) {
       return (data as List)
               .map((e) => deserialize<_iodsdy6r.HeldChat>(e))
@@ -14691,6 +14991,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ibbp572x.DevicePlatform => 'DevicePlatform',
       _ir1itzfs.ServerChange => 'ServerChange',
       _i8u3euam.ServerChanges => 'ServerChanges',
+      _ij2ub1xr.BoxDraft => 'BoxDraft',
       _i9taiusw.Chat => 'Chat',
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
@@ -14704,6 +15005,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _ituiopa6.ChatStepKind => 'ChatStepKind',
       _iw0jtppu.ChatUnit => 'ChatUnit',
       _iyntk669.Compaction => 'Compaction',
+      _i6ydh8df.DraftImage => 'DraftImage',
+      _iab5fkgq.DraftPlace => 'DraftPlace',
+      _i9fj9wtv.DraftPlaceKind => 'DraftPlaceKind',
+      _iu3d8b2d.DraftsEvent => 'DraftsEvent',
+      _ifae4h55.DraftsEventKind => 'DraftsEventKind',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
       _ilux1cnk.LimitWait => 'LimitWait',
@@ -14725,9 +15031,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _iaxv24bf.ChatView => 'ChatView',
       _itjlei9x.GoalAction => 'GoalAction',
       _indnx6qs.HeldChat => 'HeldChat',
+      _ihhfu33b.NewChatDraft => 'NewChatDraft',
       _i4jwxyjx.PauseAllChoice => 'PauseAllChoice',
       _i3ex02kt.PauseAllTold => 'PauseAllTold',
       _i1pnxl6t.PickPhase => 'PickPhase',
+      _imlcyme6.PlaceDraft => 'PlaceDraft',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
       _ihldb9t7.TranscriptMark => 'TranscriptMark',
@@ -15241,6 +15549,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ServerChange';
       case _i8u3euam.ServerChanges():
         return 'ServerChanges';
+      case _ij2ub1xr.BoxDraft():
+        return 'BoxDraft';
       case _i9taiusw.Chat():
         return 'Chat';
       case _iuegxogr.ChatDraft():
@@ -15267,6 +15577,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatUnit';
       case _iyntk669.Compaction():
         return 'Compaction';
+      case _i6ydh8df.DraftImage():
+        return 'DraftImage';
+      case _iab5fkgq.DraftPlace():
+        return 'DraftPlace';
+      case _i9fj9wtv.DraftPlaceKind():
+        return 'DraftPlaceKind';
+      case _iu3d8b2d.DraftsEvent():
+        return 'DraftsEvent';
+      case _ifae4h55.DraftsEventKind():
+        return 'DraftsEventKind';
       case _iqz4l3vb.Interruption():
         return 'Interruption';
       case _i5jtqp51.InterruptionCause():
@@ -15309,12 +15629,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'GoalAction';
       case _indnx6qs.HeldChat():
         return 'HeldChat';
+      case _ihhfu33b.NewChatDraft():
+        return 'NewChatDraft';
       case _i4jwxyjx.PauseAllChoice():
         return 'PauseAllChoice';
       case _i3ex02kt.PauseAllTold():
         return 'PauseAllTold';
       case _i1pnxl6t.PickPhase():
         return 'PickPhase';
+      case _imlcyme6.PlaceDraft():
+        return 'PlaceDraft';
       case _iqgrgmcy.StagedMessage():
         return 'StagedMessage';
       case _igyhimbz.TakenRole():
@@ -16242,6 +16566,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ServerChanges') {
       return deserialize<_i8u3euam.ServerChanges>(data['data']);
     }
+    if (dataClassName == 'BoxDraft') {
+      return deserialize<_ij2ub1xr.BoxDraft>(data['data']);
+    }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);
     }
@@ -16280,6 +16607,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
+    }
+    if (dataClassName == 'DraftImage') {
+      return deserialize<_i6ydh8df.DraftImage>(data['data']);
+    }
+    if (dataClassName == 'DraftPlace') {
+      return deserialize<_iab5fkgq.DraftPlace>(data['data']);
+    }
+    if (dataClassName == 'DraftPlaceKind') {
+      return deserialize<_i9fj9wtv.DraftPlaceKind>(data['data']);
+    }
+    if (dataClassName == 'DraftsEvent') {
+      return deserialize<_iu3d8b2d.DraftsEvent>(data['data']);
+    }
+    if (dataClassName == 'DraftsEventKind') {
+      return deserialize<_ifae4h55.DraftsEventKind>(data['data']);
     }
     if (dataClassName == 'Interruption') {
       return deserialize<_iqz4l3vb.Interruption>(data['data']);
@@ -16344,6 +16686,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'HeldChat') {
       return deserialize<_indnx6qs.HeldChat>(data['data']);
     }
+    if (dataClassName == 'NewChatDraft') {
+      return deserialize<_ihhfu33b.NewChatDraft>(data['data']);
+    }
     if (dataClassName == 'PauseAllChoice') {
       return deserialize<_i4jwxyjx.PauseAllChoice>(data['data']);
     }
@@ -16352,6 +16697,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PickPhase') {
       return deserialize<_i1pnxl6t.PickPhase>(data['data']);
+    }
+    if (dataClassName == 'PlaceDraft') {
+      return deserialize<_imlcyme6.PlaceDraft>(data['data']);
     }
     if (dataClassName == 'StagedMessage') {
       return deserialize<_iqgrgmcy.StagedMessage>(data['data']);
@@ -17392,6 +17740,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iltlxgot.CallSince.t;
       case _iecu561z.Device:
         return _iecu561z.Device.t;
+      case _ij2ub1xr.BoxDraft:
+        return _ij2ub1xr.BoxDraft.t;
       case _i9taiusw.Chat:
         return _i9taiusw.Chat.t;
       case _i3s4ensb.ChatRowRead:

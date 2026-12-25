@@ -1011,14 +1011,17 @@ List<T> _put<T extends AgentRec>(List<T> list, T it) {
 /// What a step keeps of [record]: every open record, the newest of each
 /// kind (an ask's by what it types), and a refused held batch until it
 /// goes (A1's retention). An interruption is the newest alone: a newer
-/// failure takes the place of the one before it, open or closed.
+/// failure takes the place of the one before it, open or closed. A move to
+/// another agent stays until that one has its first message, and with it
+/// the last terminal of the agent it left (S738; [MoveRec.leftOn]).
 AgentRecord _kept(AgentRecord record) {
-  List<T> keep<T extends AgentRec>(List<T> list) {
+  final moving = record.stillMoving;
+  List<T> keep<T extends AgentRec>(List<T> list, {int? too}) {
     if (list.isEmpty) return list;
     final newest = list.map((it) => it.id).reduce((a, b) => a > b ? a : b);
     final kept = [
       for (final it in list)
-        if (it.open || it.id == newest) it,
+        if (it.open || it.id == newest || it.id == too) it,
     ];
     return kept.length == list.length ? list : kept;
   }
@@ -1035,12 +1038,12 @@ AgentRecord _kept(AgentRecord record) {
   ];
   return record.copyWith(
     launches: keep(record.launches),
-    terminals: keep(record.terminals),
+    terminals: keep(record.terminals, too: moving?.leftOn),
     turns: keep(record.turns),
     asks: asks.length == record.asks.length ? record.asks : asks,
     batches: keep(record.batches),
     compactions: keep(record.compactions),
-    moves: keep(record.moves),
+    moves: keep(record.moves, too: moving?.id),
     pauses: keep(record.pauses),
     interruptions: record.interruptions.length < 2
         ? record.interruptions
