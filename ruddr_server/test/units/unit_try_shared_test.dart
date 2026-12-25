@@ -67,6 +67,7 @@ void main() {
             'then both are woken with what it came to.',
             () async {
               await team.world.restart();
+              await team.world.tries.idle;
               await _passes(team, '91');
               await team.aMinutePasses();
               final passed = contains(' · try $number passed · 1 test · ');
