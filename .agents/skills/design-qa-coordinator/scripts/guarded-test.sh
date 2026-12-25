@@ -949,6 +949,11 @@ fi
 interrupted=0
 trap 'interrupted=130' INT
 trap 'interrupted=143' TERM
+# dart test starts as tool/ci's scripts start theirs (S754): tool/ci/server.sh says what of Dart's the switch is for.
+if [[ ${1:-} == dart && ${2:-} == test ]]; then
+  shift 2
+  set -- dart --max-polymorphic-checks=1 test "$@"
+fi
 # Git run in a test's temp folder finds no repository around it, as it would
 # under /tmp: the temp root may sit inside this one.
 launch "$@"
