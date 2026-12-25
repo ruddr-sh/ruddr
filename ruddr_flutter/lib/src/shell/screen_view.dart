@@ -20,7 +20,9 @@ import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show Popover;
+import '../widgets/key_layout.dart';
 import '../widgets/primary_key.dart';
+import '../widgets/tip.dart' show keyName;
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
@@ -768,6 +770,7 @@ class KeyedTerminal extends HookConsumerWidget {
     final narrow = ref.watch(
       liveTerminalProvider(terminal).select((screen) => screen.narrow),
     );
+    useValueListenable(KeyLayout.now);
     final selection = useTerminalController();
     // What you select with the keys not yours takes the focus of its own,
     // which takes Ctrl+C alone, the keys staying where they were.
@@ -875,7 +878,8 @@ class KeyedTerminal extends HookConsumerWidget {
               child: TerminalNotes(
                 narrow: narrow,
                 keys: keys,
-                giveBack: 'Press Ctrl+` to give the input back.',
+                giveBack:
+                    'Press ${keyName(Keys.terminal)} to give the input back.',
               ),
             ),
           ],

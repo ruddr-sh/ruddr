@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Rect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_script.dart' show hoverRest;
+import 'package:ruddr_flutter/src/widgets/key_layout.dart';
 
 import '../support/chromium.dart';
+import '../support/key_layouts.dart' show frenchMac;
 import '../support/page_outline.dart' show restPointer;
 import 'page_hover_test.dart'
     show clicksCounted, countClicks, hearAsApp, notesHeard, threeRules;
@@ -102,6 +104,33 @@ void main() {
         await page.pressLetter('n', ctrl: true);
 
         expect(await heard(page), {'app': <Object?>[], 'page': 1});
+      });
+    },
+  );
+
+  test(
+    "Given an agent's page with the app's script for a Mac, typing on a French keyboard, "
+    'when ⌃⇧`, whose key types £ with Shift, is pressed in it, '
+    "then the app hears a new terminal's key, and the page none.",
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      KeyLayout.now.value = frenchMac;
+      addTearDown(() => KeyLayout.now.value = KeyLayout.unread);
+      final page = await chromium.show(countingKeys);
+      addTearDown(page.close);
+      await hearKeysAsApp(page);
+
+      await page.pressKey(
+        '£',
+        code: 'Backslash',
+        keyCode: 220,
+        ctrl: true,
+        shift: true,
+      );
+
+      expect(await heard(page), {
+        'app': ['new terminal'],
+        'page': 0,
       });
     },
   );

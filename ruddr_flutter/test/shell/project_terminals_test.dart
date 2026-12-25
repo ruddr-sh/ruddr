@@ -9,12 +9,14 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show WaitFace, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/project_terminals.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/widgets/key_layout.dart';
 
 import '../support/app.dart' show deliver;
 import '../support/chat_menu.dart' show menuOf, rightClick;
 import '../support/chat_terminals.dart' show tabsRead;
 import '../support/wait_faces.dart' show faceRead, faceWorks;
 import '../support/fixtures.dart';
+import '../support/key_layouts.dart' show germanKeyboard;
 import '../support/motion.dart';
 import '../support/project_terminals.dart';
 
@@ -239,6 +241,21 @@ void main() {
         "New terminal in a chat's ⋯, or Ctrl+Shift+`, starts one",
       ]);
       expect(faceWorks(tester, terminalsTree), isFalse);
+    });
+
+    testWidgets('when you click Terminals, typing on a German keyboard, '
+        'then it names Ctrl+Shift+^ as what starts one.', (tester) async {
+      KeyLayout.now.value = germanKeyboard;
+      addTearDown(() => KeyLayout.now.value = KeyLayout.unread);
+      await startOnFieldNotebook(tester, backend);
+
+      await tester.tap(projectViewNamed('Terminals'));
+      await waitOutMotion(tester);
+
+      expect(faceRead(tester, terminalsTree), [
+        'No terminals',
+        "New terminal in a chat's ⋯, or Ctrl+Shift+^, starts one",
+      ]);
     });
 
     testWidgets('when you click Terminals, '
