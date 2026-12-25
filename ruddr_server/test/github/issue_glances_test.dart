@@ -224,7 +224,7 @@ void main() {
     test(
       'Given harbor\'s open PR #76 by tove, closing #7 "Provide moorings", opened by mira with no comment, and #7\'s glance open, '
       'when tove comments on #7 on GitHub and the view reads harbor\'s PRs again, '
-      'then #7\'s glance reads tove\'s comment, GitHub asked for #7 once in that read, the lanes\' (github.md, Reads and refresh).',
+      'then #7\'s glance reads tove\'s comment, with no call for #7 by itself, as the lanes read what moved (github.md, Reads and refresh).',
       () async {
         const issue = '${HarborPulls.api}/issues/7';
         final harbor = await harborPulls(sessionBuilder);
@@ -240,7 +240,9 @@ void main() {
           modified: opened,
         );
         await harbor.put([pierPull('Closes #7.')], updated: updated);
+        await harbor.readOnce();
         final glances = await harbor.watchIssue(7);
+        final commented = updated.add(const Duration(hours: 1));
         harbor.putIssue(
           issueShape(
             repository: repository,
@@ -257,11 +259,11 @@ void main() {
               number: 7,
               id: 701,
               author: 'tove',
-              at: updated,
+              at: commented,
               body: 'I can take this with the pier.',
             ),
           ],
-          modified: updated,
+          modified: commented,
         );
         final asked = harbor.github.requestsOf(issue).length;
 
@@ -278,7 +280,7 @@ void main() {
           ],
           [
             ['I can take this with the pier.'],
-            1,
+            0,
           ],
         );
       },

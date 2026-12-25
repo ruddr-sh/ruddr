@@ -1076,41 +1076,43 @@ final class _IssueLists {
     );
   }
 
-  /// Drops [repository]'s PRs but those [open] from its copy, the others
-  /// closed.
-  Future<void> dropPulls(String repository, {required Set<int> open}) =>
-      _writes.run(
-        repository,
-        () => _decisions.withSession(
-          (session) => PullCopy.db.deleteWhere(
-            session,
-            where: (t) =>
-                t.repository.equals(repository) & t.number.notInSet(open),
-          ),
+  /// Drops [repository]'s PRs [closed] from its copy.
+  Future<void> dropPulls(String repository, Set<int> closed) => _writes.run(
+    repository,
+    () => _decisions.withSession(
+      (session) => PullCopy.db.deleteWhere(
+        session,
+        where: (t) => t.repository.equals(repository) & t.number.inSet(closed),
+      ),
+    ),
+  );
+
+  /// Keeps that [repository]'s open PRs match GitHub now, what moved read as
+  /// far as [since], as [login] when it's known. Returns when, as the copy
+  /// keeps it.
+  Future<DateTime> pullsRead(
+    String repository, {
+    required String? login,
+    required String? since,
+  }) => _writes.run(repository, () async {
+    final held = _copies[repository];
+    final read = await _decisions.withSession((session) async {
+      final now =
+          held?.read ??
+          await _readRowOf(session, repository) ??
+          IssueCopyRead(repository: repository);
+      return _storeRead(
+        session,
+        now.copyWith(
+          pullsReadAt: _decisions._now().toUtc(),
+          pullsSince: since,
+          login: login ?? now.login,
         ),
       );
-
-  /// Keeps that [repository]'s open PRs match GitHub now, read as [login]
-  /// when it's known. Returns when, as the copy keeps it.
-  Future<DateTime> pullsRead(String repository, String? login) =>
-      _writes.run(repository, () async {
-        final held = _copies[repository];
-        final read = await _decisions.withSession((session) async {
-          final now =
-              held?.read ??
-              await _readRowOf(session, repository) ??
-              IssueCopyRead(repository: repository);
-          return _storeRead(
-            session,
-            now.copyWith(
-              pullsReadAt: _decisions._now().toUtc(),
-              login: login ?? now.login,
-            ),
-          );
-        });
-        held?.read = read;
-        return read.pullsReadAt!;
-      });
+    });
+    held?.read = read;
+    return read.pullsReadAt!;
+  });
 
   /// A read of [copy] ended, [reached] GitHub or not: each watch of each
   /// project on its repository is told.

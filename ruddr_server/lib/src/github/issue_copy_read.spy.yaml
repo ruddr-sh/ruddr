@@ -13,6 +13,10 @@ fields:
   ### When its open pull requests last did; null before their first read
   ### ended.
   pullsReadAt: DateTime?
+  ### How far they've read what moved: the latest `updated_at` of a pull
+  ### request or an issue taken, as GitHub wrote it, which the next reading
+  ### asks for what moved since (S720); null before a reading took it all.
+  pullsSince: String?
   ### The latest `updated_at` the copy has read, of an issue or a comment,
   ### as GitHub wrote it: the next read asks for what changed since.
   since: String?

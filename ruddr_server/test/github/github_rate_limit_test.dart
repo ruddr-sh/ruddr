@@ -666,6 +666,71 @@ void main() {
     },
   );
 
+  group('Given at 21:00 the PR #7 read, '
+      'and 1000 of REST\'s 5000 calls left until 21:30,', () {
+    setUp(() async {
+      clock = DateTime.utc(2026, 11, 10, 21);
+      fake
+        ..remaining = 1001
+        ..reset = DateTime.utc(2026, 11, 10, 21, 30)
+        ..put(pull7, {'number': 7}, modified: DateTime.utc(2026, 11, 10, 20))
+        ..put('/repos/acme/rocket-sled/pulls/8', {
+          'number': 8,
+        }, modified: DateTime.utc(2026, 11, 10, 20));
+      await client.read(pull7);
+    });
+
+    group('when a read that spares the hour asks for #8, '
+        'and then one that doesn\'t,', () {
+      const pull8 = '/repos/acme/rocket-sled/pulls/8';
+      late GitHubException sparing;
+      late GitHubRead read;
+
+      setUp(() async {
+        sparing = await failureOf(client.read(pull8, sparing: true));
+        read = await client.read(pull8);
+      });
+
+      test('then the first waits until 21:30, with no call.', () {
+        expect(
+          (sparing.failure, sparing.until, fake.requestsOf(pull8).length),
+          (
+            GitHubFailure.rateLimited,
+            DateTime.utc(2026, 11, 10, 21, 30),
+            1,
+          ),
+        );
+      });
+
+      test('then the second answers.', () {
+        expect(read.json, {'number': 8});
+      });
+    });
+
+    test('when a question that spares the hour is asked of GraphQL, '
+        'then it answers, as its own hour has more left.', () async {
+      final data = await client.graphql(
+        'query { repository { pullRequest { reviewThreads } } }',
+        variables: {'owner': 'acme', 'name': 'rocket-sled', 'number': 7},
+        sparing: true,
+      );
+
+      expect(data, noThreads);
+    });
+
+    test('when a read that spares the hour asks for #7 again at 21:30, '
+        'then it answers.', () async {
+      clock = DateTime.utc(2026, 11, 10, 21, 30);
+      fake
+        ..remaining = 5000
+        ..reset = DateTime.utc(2026, 11, 10, 22, 30);
+
+      final read = await client.read(pull7, sparing: true);
+
+      expect(read.json, {'number': 7});
+    });
+  });
+
   test(
     'Given at 21:00 GraphQL answering its next question with a 200, '
     'and an error in it that says a secondary limit, with Retry-After 60, '

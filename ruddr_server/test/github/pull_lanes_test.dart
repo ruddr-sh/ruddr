@@ -929,33 +929,18 @@ void main() {
         );
 
         test(
-          'when the poll reads the list again unchanged, '
-          'then #51\'s timeline isn\'t read again.',
+          'when the poll reads what moved again, #51 unchanged, '
+          'then #51\'s parts aren\'t read again.',
           () async {
-            final listed = harbor.github
-                .requestsOf(
-                  '${HarborPulls.api}/pulls?state=open&per_page=100',
-                )
-                .length;
+            final asked = harbor.github.pullsAsked('PullChecks').length;
             await until(
-              () =>
-                  harbor.github
-                      .requestsOf(
-                        '${HarborPulls.api}/pulls?state=open&per_page=100',
-                      )
-                      .length >
-                  listed,
-              what: 'the list read again',
+              () => harbor.github.pullsAsked('PullChecks').length >= asked + 2,
+              what: 'two more readings',
             );
 
-            expect(
-              harbor.github
-                  .requestsOf(
-                    '${HarborPulls.api}/issues/51/timeline?per_page=100',
-                  )
-                  .length,
-              1,
-            );
+            expect(harbor.github.pullsAsked('PullParts'), [
+              [51],
+            ]);
           },
         );
 
@@ -1138,10 +1123,9 @@ void main() {
             .pullRequests(harbor.projectId)
             .listen((_) {})
             .cancel();
-        const list = '${HarborPulls.api}/pulls?state=open&per_page=100';
         final polled =
             await until(
-              () => harbor.github.requestsOf(list).length >= 2,
+              () => harbor.github.questions('StandingPulls').length >= 2,
               within: absentFor,
               what: 'the list read again after its only watch ended',
             ).then(
@@ -1213,10 +1197,9 @@ void main() {
             at: opened,
           ),
         ], updated: updated);
-        const list = '${HarborPulls.api}/pulls?state=open&per_page=100';
         harbor.github.answerNext(
           503,
-          path: list,
+          path: '/graphql#StandingPulls',
           body: {'message': 'Temporarily unavailable'},
         );
         final events = <PullRequestEvent>[];
@@ -1232,7 +1215,10 @@ void main() {
           what: 'the watch to read or fail',
         );
 
-        expect(harbor.github.requestsOf(list).length, greaterThanOrEqualTo(2));
+        expect(
+          harbor.github.questions('StandingPulls').length,
+          greaterThanOrEqualTo(2),
+        );
         expect(errors, isEmpty);
         expect(rowsHeld(events).keys, [11]);
       },
@@ -1241,7 +1227,7 @@ void main() {
     test(
       'Given harbor\'s open PRs #74 by tove, pinned, #75 by tove, its test passed, and #77 by tove, its test passed, '
       'and the view watching them, its PRs read again every 250 ms, '
-      'when #74 closes on GitHub and #77\'s test runs again, while #75\'s check runs answer 503, '
+      'when #74 closes on GitHub and #77\'s test runs again, while GitHub stops each question of checks that asks #75, '
       'then #74\'s row and its pin go, #77 reads its test running, and #75 stays, its test passed.',
       () async {
         final harbor = await harborPulls(
@@ -1295,19 +1281,12 @@ void main() {
           () => rowsHeld(events)[74]?.pin != null,
           what: '#74 pinned',
         );
-        const list = '${HarborPulls.api}/pulls?state=open&per_page=100';
-        final checks =
-            '${HarborPulls.api}/commits/${harbor.heads[75]}/check-runs'
-            '?per_page=100';
-        for (var attempt = 0; attempt < 4; attempt++) {
-          harbor.github.answerNext(
-            503,
-            path: checks,
-            body: {'message': 'Temporarily unavailable'},
-          );
-        }
-        final readsBefore = harbor.github.requestsOf(list).length;
-        final checksBefore = harbor.github.requestsOf(checks).length;
+        harbor.github.stops = (name, pulls) =>
+            name == 'PullChecks' && pulls.contains(75);
+        int askedAlone(int number) => harbor.github
+            .pullsAsked('PullChecks')
+            .where((pulls) => pulls.length == 1 && pulls.single == number)
+            .length;
         harbor.close(74, updated: updated.add(const Duration(hours: 1)));
         harbor.github.put(
           '${HarborPulls.api}/commits/${harbor.heads[77]}/check-runs'
@@ -1319,10 +1298,8 @@ void main() {
           modified: DateTime.utc(2026, 12, 10, 9),
         );
         await until(
-          () =>
-              harbor.github.requestsOf(list).length >= readsBefore + 2 &&
-              harbor.github.requestsOf(checks).length >= checksBefore + 2,
-          what: 'two reads of the list after #74 closed, #75\'s CI failing',
+          () => askedAlone(75) >= 2 && askedAlone(77) >= 2,
+          what: 'two readings after #74 closed, #75\'s checks refused',
         );
         final pins = await PullRequestPin.db.find(
           sessionBuilder.build(),
@@ -1410,10 +1387,10 @@ void main() {
       'Given harbor\'s open PR #76 by tove, closing issue #7, open, its test passed, and your review on it pending, '
       'and a view that read it and left, '
       'when #76 is renamed on GitHub, its test running again and your review submitted, '
-      'and its timeline, reviews, files, check runs and #7 each answer 503 once, '
+      'and GitHub answers the next question of its parts with a 503, '
       'and the view opens it twice more, '
-      'then the second reading shows #76 renamed, #7 open, its test passed and your review pending, as last read, '
-      'and the third its test running and your review no longer pending.',
+      'then the second reading shows #76 as last read, '
+      'and the third renamed, its test running and your review no longer pending.',
       () async {
         final harbor = await harborPulls(sessionBuilder);
         const issue = '${HarborPulls.api}/issues/7';
@@ -1467,20 +1444,11 @@ void main() {
             ],
           ),
         ], updated: updated.add(const Duration(hours: 1)));
-        for (final path in [
-          '${HarborPulls.api}/issues/76/timeline?per_page=100',
-          '${HarborPulls.api}/pulls/76/reviews?per_page=100',
-          '${HarborPulls.api}/pulls/76/files?per_page=100',
-          '${HarborPulls.api}/commits/${harbor.heads[76]}/check-runs'
-              '?per_page=100',
-          issue,
-        ]) {
-          harbor.github.answerNext(
-            503,
-            path: path,
-            body: {'message': 'Temporarily unavailable'},
-          );
-        }
+        harbor.github.answerNext(
+          503,
+          path: '/graphql#PullParts',
+          body: {'message': 'Temporarily unavailable'},
+        );
 
         final second = rowOf(await harbor.readOnce(), 76);
         final third = rowOf(await harbor.readOnce(), 76);
@@ -1503,7 +1471,7 @@ void main() {
               true,
             ],
             [
-              'Moor the boats at the new pier',
+              'Moor the boats',
               [(7, true)],
               (1, 0),
               true,
@@ -1687,14 +1655,13 @@ void main() {
             ),
           ], updated: updated);
           await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
-          const list = '${HarborPulls.api}/pulls?state=open&per_page=100';
           final come = Completer<void>();
           harbor.github
-            ..holdsOnly = ((path) => path == list)
+            ..holdsOnly = ((path) => path == '/graphql#PullParts')
             ..holdsAnswers = come.future;
           events = await harbor.follow();
           await until(
-            () => harbor.github.requestsOf(list).isNotEmpty,
+            () => harbor.github.questions('PullParts').isNotEmpty,
             what: 'harbor\'s PRs asked for',
           );
 
@@ -1751,17 +1718,17 @@ void main() {
           ], updated: updated);
           await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
           await harbor.watch();
-          const list = '/repos/sam/harbor/pulls?state=open&per_page=100';
+          final asked = harbor.github.questions('StandingPulls').length;
           final come = Completer<void>();
           harbor.github
-            ..holdsOnly = ((path) => path == list)
+            ..holdsOnly = ((path) => path == '/graphql#StandingPulls')
             ..holdsAnswers = come.future;
           await harbor.world.projects.pickGitHub(
             harbor.projectId,
             'sam/harbor',
           );
           await until(
-            () => harbor.github.requestsOf(list).isNotEmpty,
+            () => harbor.github.questions('StandingPulls').length > asked,
             what: 'sam/harbor\'s PRs asked for',
           );
 
@@ -1919,7 +1886,7 @@ void main() {
 
         harbor.github.answerNext(
           404,
-          path: '/repos/sam/harbor/pulls?state=open&per_page=100',
+          path: '/graphql#StandingPulls',
           body: {'message': 'Not Found'},
         );
         await harbor.world.projects.pickGitHub(harbor.projectId, 'sam/harbor');

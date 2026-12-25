@@ -17,7 +17,6 @@ void main() {
     'A project\'s PRs in the server\'s copy',
     (sessionBuilder, _) {
       const api = HarborPulls.api;
-      const list = '$api/pulls?state=open&per_page=100';
       final opened = DateTime.utc(2026, 12, 9, 9);
       final updated = DateTime.utc(2026, 12, 10, 8);
       final later = DateTime.utc(2026, 12, 11, 8);
@@ -36,18 +35,15 @@ void main() {
         for (final row in rowsHeld(events).values) row.number: row.title,
       };
 
-      /// How many of PR [number]'s timeline, reviews and files are among
-      /// [paths], those GitHub was asked for.
-      int partsRead(Iterable<String> paths, int number) => [
-        '$api/issues/$number/timeline?',
-        '$api/pulls/$number/reviews?',
-        '$api/pulls/$number/files?',
-      ].where((part) => paths.any((path) => path.startsWith(part))).length;
-
-      /// The paths [harbor]'s GitHub was asked for past the first [asked].
-      List<String> pathsSince(HarborPulls harbor, int asked) => [
-        for (final request in harbor.github.requests.skip(asked)) request.path,
-      ];
+      /// The PRs whose parts, their timelines, reviews and files, were asked
+      /// of [harbor]'s GitHub past its first [asked] requests.
+      Set<int> partsRead(HarborPulls harbor, int asked) => {
+        for (final pulls in harbor.github.pullsAsked(
+          'PullParts',
+          past: asked,
+        ))
+          ...pulls,
+      };
 
       /// What the log says of a first reading of [harbor]'s PRs, how long it
       /// took apart.
@@ -66,7 +62,8 @@ void main() {
           late List<PullRequestEvent> before;
           late List<PullRequestEvent> shown;
           late List<PullRequestEvent> events;
-          late List<String> asked;
+          late Set<int> read;
+          late int calls;
 
           setUpAll(() async {
             harbor = await harborPulls(sessionBuilder);
@@ -92,7 +89,8 @@ void main() {
             shown = [...events];
             held.complete();
             await until(() => readHeld(events), what: 'harbor\'s PRs read');
-            asked = pathsSince(harbor, had);
+            read = partsRead(harbor, had);
+            calls = harbor.github.requests.length - had;
           });
 
           test(
@@ -130,13 +128,7 @@ void main() {
           test(
             'then #12 and #14 have their timelines, reviews and files read, and #13, unchanged, none of them.',
             () {
-              expect(
-                {
-                  for (final number in [12, 13, 14])
-                    number: partsRead(asked, number),
-                },
-                {12: 3, 13: 0, 14: 3},
-              );
+              expect(read, {12, 14});
             },
           );
 
@@ -146,7 +138,7 @@ void main() {
               expect(
                 firstReadings(harbor).last,
                 'project ${harbor.projectId}\'s PRs: first reading took a while, '
-                '${asked.length} calls to GitHub, 0 failed, 3 open',
+                '$calls calls to GitHub, 0 failed, 3 open',
               );
             },
           );
@@ -257,7 +249,7 @@ void main() {
           await harbor.put([byTove(11, 'Moor the ferries')], updated: updated);
           harbor.github.answerNext(
             503,
-            path: list,
+            path: '/graphql#StandingPulls',
             body: {'message': 'Temporarily unavailable'},
           );
           var calls = 0;
@@ -393,8 +385,8 @@ void main() {
 
       test(
         'Given harbor\'s open PR #11, read before the server restarted, '
-        'and one call left of GitHub\'s rate limit, '
-        'when the view opens, which reads its list and not #11\'s checks, '
+        'and none of GraphQL\'s hour left on GitHub since, '
+        'when the view opens, which reads what moved and not #11\'s checks, '
         'then it\'s told GitHub is out of reach since the reading before.',
         () async {
           final harbor = await harborPulls(sessionBuilder);
@@ -402,16 +394,16 @@ void main() {
           final before = await harbor.readOnce();
           await harbor.restart();
           final had = harbor.github.answered.length;
-          harbor.github.remaining = 1;
+          harbor.github.points = 0;
           final events = await harbor.readOnce();
 
           final reach = pullReachHeld(events);
           expect(
             [
               for (final answer in harbor.github.answered.skip(had))
-                if (answer.status == 200) answer.path,
+                if (answer.method == 'GET') answer.path,
             ],
-            [list],
+            [startsWith('$api/issues?state=all&'), '/user'],
           );
           expect(
             (reach.reached, reach.readAt),
@@ -426,7 +418,8 @@ void main() {
         'when the view opens and its reading ends,',
         () {
           late List<PullRequestEvent> events;
-          late List<String> asked;
+          late bool askedLogin;
+          late Set<int> read;
 
           setUpAll(() async {
             final harbor = await harborPulls(sessionBuilder);
@@ -456,7 +449,10 @@ void main() {
             );
             final had = harbor.github.requests.length;
             events = await harbor.readOnce();
-            asked = pathsSince(harbor, had);
+            askedLogin = harbor.github.requests
+                .skip(had)
+                .any((request) => request.path == '/user');
+            read = partsRead(harbor, had);
           });
 
           test('then #11 is still yours, and #12 your move.', () {
@@ -475,14 +471,7 @@ void main() {
           });
 
           test('then neither is read again as no one\'s.', () {
-            expect(
-              [
-                asked.contains('/user'),
-                partsRead(asked, 11),
-                partsRead(asked, 12),
-              ],
-              [true, 0, 0],
-            );
+            expect([askedLogin, read], [true, <int>{}]);
           });
         },
       );

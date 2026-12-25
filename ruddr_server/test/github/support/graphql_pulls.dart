@@ -1,0 +1,313 @@
+import 'graphql_answers.dart';
+
+/// A repository's PRs, issues and commits as GitHub's GraphQL holds them
+/// (S720), from what the fake holds of them in REST's shapes, so both of its
+/// APIs answer of the same ones: [pulls], open or closed, and [issues], by
+/// their numbers; what [list] gives at a path under the repository, as
+/// `issues/7/timeline`; and a head's check [runs] and commit [statuses].
+Map<String, Object?> graphqlRepository({
+  required Map<int, Map<String, Object?>> pulls,
+  required Map<String, Object?>? Function(int number) issue,
+  required List<Object?> Function(String path) list,
+  required List<Object?> Function(String head) runs,
+  required List<Object?> Function(String head) statuses,
+}) {
+  final asked = <int, Map<String, Object?>>{
+    for (final MapEntry(key: number, value: pull) in pulls.entries)
+      number: _pull(number, pull, list: list, runs: runs, statuses: statuses),
+  };
+  final open = [
+    for (final number in pulls.keys.toList()..sort((a, b) => b - a))
+      if (pulls[number]!['state'] != 'closed') asked[number],
+  ];
+  return {
+    '__typename': 'Repository',
+    'pullRequests': (Map<String, Object?> args) => connectionOf(open, args),
+    'pullRequest': (Map<String, Object?> args) => asked[args['number']],
+    'issueOrPullRequest': (Map<String, Object?> args) =>
+        asked[args['number']] ?? _issue(issue(args['number']! as int)),
+    'object': (Map<String, Object?> args) =>
+        _commit(args['oid']! as String, runs: runs, statuses: statuses),
+  };
+}
+
+Map<String, Object?> _pull(
+  int number,
+  Map<String, Object?> pull, {
+  required List<Object?> Function(String path) list,
+  required List<Object?> Function(String head) runs,
+  required List<Object?> Function(String head) statuses,
+}) {
+  final head = (pull['head']! as Map)['sha']! as String;
+  final base = pull['base']! as Map<String, Object?>;
+  final requests = [
+    for (final user in pull['requested_reviewers'] as List? ?? const [])
+      {
+        '__typename': 'ReviewRequest',
+        'requestedReviewer': _actor(user, 'User'),
+      },
+    for (final team in pull['requested_teams'] as List? ?? const [])
+      {
+        '__typename': 'ReviewRequest',
+        'requestedReviewer': {
+          '__typename': 'Team',
+          'slug': (team as Map)['slug'],
+        },
+      },
+  ];
+  return {
+    '__typename': 'PullRequest',
+    'number': number,
+    'state': pull['state'] == 'closed' ? 'CLOSED' : 'OPEN',
+    'title': pull['title'],
+    'body': pull['body'] ?? '',
+    'isDraft': pull['draft'] ?? false,
+    'createdAt': pull['created_at'],
+    'updatedAt': pull['updated_at'],
+    'authorAssociation': pull['author_association'],
+    'author': _actor(pull['user'], 'User'),
+    'headRefOid': head,
+    'baseRefName': base['ref'],
+    'baseRepository': {
+      '__typename': 'Repository',
+      'url': (base['repo']! as Map)['clone_url'],
+    },
+    'reviewRequests': (Map<String, Object?> args) =>
+        connectionOf(requests, args),
+    'reviews': (Map<String, Object?> args) => connectionOf([
+      for (final review in list('pulls/$number/reviews'))
+        if (review case {
+          'state': final String state,
+        } when (args['states'] ?? state) == state)
+          {
+            '__typename': 'PullRequestReview',
+            'author': _actor((review as Map)['user'], 'User'),
+          },
+    ], args),
+    'timelineItems': (Map<String, Object?> args) => connectionOf([
+      for (final event in list('issues/$number/timeline'))
+        if (_event(event! as Map<String, Object?>) case (
+          :final type,
+          :final of,
+        ) when (args['itemTypes']! as List).contains(type))
+          of,
+    ], args),
+    'files': (Map<String, Object?> args) => connectionOf([
+      for (final file in list('pulls/$number/files'))
+        if (file case final Map<String, Object?> file)
+          {
+            '__typename': 'PullRequestChangedFile',
+            'path': file['filename'],
+            'additions': file['additions'],
+            'deletions': file['deletions'],
+            'changeType': switch (file['status']) {
+              'added' => 'ADDED',
+              'removed' => 'DELETED',
+              'renamed' => 'RENAMED',
+              _ => 'MODIFIED',
+            },
+          },
+    ], args),
+    'commits': (Map<String, Object?> args) => connectionOf([
+      {
+        '__typename': 'PullRequestCommit',
+        'commit': _commit(head, runs: runs, statuses: statuses),
+      },
+    ], args),
+  };
+}
+
+/// [user] as GraphQL names an actor, of type [type] unless REST's login says
+/// it's a bot's, which GraphQL gives without its `[bot]`; Copilot, REST's
+/// name for both of its, is its reviewer's in a [type] of that, else its
+/// agent's.
+Map<String, Object?>? _actor(Object? user, String type) => switch (user) {
+  {'login': 'Copilot'} => {
+    '__typename': 'Bot',
+    'login': type == 'Reviewer'
+        ? 'copilot-pull-request-reviewer'
+        : 'copilot-swe-agent',
+    'avatarUrl': (user as Map)['avatar_url'],
+  },
+  {'login': final String login} when login.endsWith('[bot]') => {
+    '__typename': 'Bot',
+    'login': login.substring(0, login.length - '[bot]'.length),
+    'avatarUrl': (user as Map)['avatar_url'],
+  },
+  {'login': final String login} => {
+    '__typename': 'User',
+    'login': login,
+    'avatarUrl': (user as Map)['avatar_url'],
+  },
+  _ => null,
+};
+
+/// REST's timeline [event] as GraphQL gives it, with the kind a question
+/// asks it by; null for one no row reads.
+({String type, Map<String, Object?> of})? _event(Map<String, Object?> event) {
+  Map<String, Object?>? commitOf(Object? sha) =>
+      sha == null ? null : {'__typename': 'Commit', 'oid': sha};
+  return switch (event['event']) {
+    'reviewed' => (
+      type: 'PULL_REQUEST_REVIEW',
+      of: {
+        '__typename': 'PullRequestReview',
+        'author': _actor(event['user'], 'Reviewer'),
+        'state': '${event['state']}'.toUpperCase(),
+        'submittedAt': event['submitted_at'],
+        'commit': commitOf(event['commit_id']),
+      },
+    ),
+    'commented' => (
+      type: 'ISSUE_COMMENT',
+      of: {
+        '__typename': 'IssueComment',
+        'author': _actor(event['user'], 'User'),
+        'createdAt': event['created_at'],
+      },
+    ),
+    'committed' => (
+      type: 'PULL_REQUEST_COMMIT',
+      of: {
+        '__typename': 'PullRequestCommit',
+        'commit': {
+          '__typename': 'Commit',
+          'oid': event['sha'],
+          'committedDate': (event['committer']! as Map)['date'],
+          'author': {
+            '__typename': 'GitActor',
+            'name': (event['author']! as Map)['name'],
+            'email': (event['author']! as Map)['email'],
+          },
+        },
+      },
+    ),
+    'head_ref_force_pushed' => (
+      type: 'HEAD_REF_FORCE_PUSHED_EVENT',
+      of: {
+        '__typename': 'HeadRefForcePushedEvent',
+        'actor': _actor(event['actor'], 'User'),
+        'createdAt': event['created_at'],
+        'afterCommit': commitOf(event['commit_id']),
+      },
+    ),
+    'review_requested' => (
+      type: 'REVIEW_REQUESTED_EVENT',
+      of: {
+        '__typename': 'ReviewRequestedEvent',
+        'createdAt': event['created_at'],
+        'requestedReviewer': event['requested_team'] == null
+            ? _actor(event['requested_reviewer'], 'Reviewer')
+            : {
+                '__typename': 'Team',
+                'slug': (event['requested_team']! as Map)['slug'],
+              },
+      },
+    ),
+    _ => null,
+  };
+}
+
+/// The commit [head], its checks counted by their states, as its roll-up
+/// counts them, none for a head with none, and its check runs in a suite for
+/// each app that ran some.
+Map<String, Object?> _commit(
+  String head, {
+  required List<Object?> Function(String head) runs,
+  required List<Object?> Function(String head) statuses,
+}) {
+  final checks = runs(head).cast<Map<String, Object?>>();
+  final contexts = statuses(head).cast<Map<String, Object?>>();
+  String stateOf(Map<String, Object?> run) =>
+      '${run['status'] == 'completed' ? run['conclusion'] : run['status']}'
+          .toUpperCase();
+  List<Map<String, Object?>> counted(String type, Iterable<String> states) {
+    final counts = <String, int>{};
+    for (final state in states) {
+      counts[state] = (counts[state] ?? 0) + 1;
+    }
+    return [
+      for (final MapEntry(key: state, value: count) in counts.entries)
+        {'__typename': type, 'state': state, 'count': count},
+    ];
+  }
+
+  final apps = <Object?, List<Map<String, Object?>>>{};
+  for (final run in checks) {
+    (apps[(run['app'] as Map?)?['slug']] ??= []).add(run);
+  }
+  return {
+    '__typename': 'Commit',
+    'oid': head,
+    'statusCheckRollup': checks.isEmpty && contexts.isEmpty
+        ? null
+        : {
+            '__typename': 'StatusCheckRollup',
+            'contexts': (Map<String, Object?> args) => {
+              '__typename': 'StatusCheckRollupContextConnection',
+              'checkRunCount': checks.length,
+              'checkRunCountsByState': counted('CheckRunStateCount', [
+                for (final run in checks) stateOf(run),
+              ]),
+              'statusContextCount': contexts.length,
+              'statusContextCountsByState': counted('StatusContextStateCount', [
+                for (final status in contexts)
+                  '${status['state']}'.toUpperCase(),
+              ]),
+            },
+          },
+    'status': contexts.isEmpty
+        ? null
+        : {
+            '__typename': 'Status',
+            'contexts': [
+              for (final status in contexts)
+                {
+                  '__typename': 'StatusContext',
+                  'context': status['context'],
+                  'state': '${status['state']}'.toUpperCase(),
+                  'createdAt': status['updated_at'] ?? status['created_at'],
+                },
+            ],
+          },
+    'checkSuites': (Map<String, Object?> args) => connectionOf([
+      for (final suite in apps.values)
+        {
+          '__typename': 'CheckSuite',
+          'checkRuns': (Map<String, Object?> args) => connectionOf([
+            for (final run in suite)
+              if (((args['filterBy']! as Map)['conclusions']! as List).contains(
+                stateOf(run),
+              ))
+                {
+                  '__typename': 'CheckRun',
+                  'name': run['name'],
+                  'status': 'COMPLETED',
+                  'conclusion': stateOf(run),
+                  'completedAt': run['completed_at'],
+                },
+          ], args),
+        },
+    ], args),
+  };
+}
+
+Map<String, Object?>? _issue(Map<String, Object?>? issue) => issue == null
+    ? null
+    : {
+        '__typename': issue.containsKey('pull_request')
+            ? 'PullRequest'
+            : 'Issue',
+        'number': issue['number'],
+        'title': issue['title'],
+        'state': '${issue['state']}'.toUpperCase(),
+        'createdAt': issue['created_at'],
+        'comments': {
+          '__typename': 'IssueCommentConnection',
+          'totalCount': issue['comments'],
+        },
+        'labels': (Map<String, Object?> args) => connectionOf([
+          for (final label in issue['labels'] as List? ?? const [])
+            {'__typename': 'Label', 'name': (label as Map)['name']},
+        ], args),
+      };

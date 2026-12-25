@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -27,6 +28,7 @@ import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import '../github/notified.dart';
 import '../github/pull_facts.dart';
+import '../github/pull_questions.dart';
 import '../github/unanswered.dart';
 import '../github/whose_move.dart';
 import '../languages/language_server.dart';
