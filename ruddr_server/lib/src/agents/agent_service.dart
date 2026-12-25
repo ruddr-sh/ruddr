@@ -4260,15 +4260,17 @@ final class AgentService {
       from: name,
       runsOn: runsOn,
       since: since.toLocal(),
-      ended: switch (handover.ended) {
-        final commands? => movedEndingLine(
-          from: name,
-          at: (handover.endedAt ?? handover.at).toLocal(),
-          now: _now().toLocal(),
-          commands: commands,
-          before: handover.endedAt != null,
-        ),
-        null => null,
+      // Its own first, where it's on the session that left them running: a
+      // new one never knew of them (S717).
+      ended: switch ([
+        if (back &&
+            ok[left].fromSession != null &&
+            ok[left].fromSession == chat?.sessionId)
+          ?_endedLine(ok[left], from: null),
+        ?_endedLine(handover, from: name),
+      ]) {
+        [] => null,
+        final lines => lines.join(' '),
       },
       said: file == null
           ? null
@@ -4286,6 +4288,21 @@ final class AgentService {
       message: message,
     );
   }
+
+  /// The line of the commands that ended as [move]'s first agent left its
+  /// chat ([movedEndingLine]), that agent named [from], or, with none, the
+  /// one told of them; null for none.
+  String? _endedLine(ChatHandover move, {required String? from}) =>
+      switch (move.ended) {
+        final commands? => movedEndingLine(
+          from: from,
+          at: (move.endedAt ?? move.at).toLocal(),
+          now: _now().toLocal(),
+          commands: commands,
+          before: move.endedAt != null,
+        ),
+        null => null,
+      };
 
   /// [text] as an agent reads [sender]'s message ([hcMessage]; S684): from
   /// its chat's live terminal as it's typed, whatever terminal it was sent

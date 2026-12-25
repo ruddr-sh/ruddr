@@ -366,5 +366,40 @@ void main() {
         );
       },
     );
+
+    test(
+      'when Claude gets it back, whose `npm run dev` and `sleep 300` ended with that move, '
+      'then the note of it names both as its own (S717).',
+      () {
+        expect(
+          movedEndingLine(
+            from: null,
+            at: at,
+            now: at,
+            commands: const ['npm run dev', 'sleep 300'],
+            before: false,
+          ),
+          'As the chat moved at 14:31, your `npm run dev` and `sleep 300` '
+          'ended.',
+        );
+      },
+    );
+
+    test(
+      'when Claude gets it back, whose command nothing names ended with that move, '
+      'then the note of it says it was the one Claude had running, as its own (S717).',
+      () {
+        expect(
+          movedEndingLine(
+            from: null,
+            at: at,
+            now: at,
+            commands: const [''],
+            before: false,
+          ),
+          'As the chat moved at 14:31, the command you had running ended.',
+        );
+      },
+    );
   });
 }
