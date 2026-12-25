@@ -157,10 +157,12 @@ Finder inState(Finder finder) =>
 Finder inThread(Finder finder) =>
     descendant(of: find.byType(ThreadView), matching: finder);
 
-/// Taps [finder] and lets what it starts end.
+/// Taps [finder] and lets what it starts end, what it reads of the server
+/// opening in too: an item's history and its thread, which come after it
+/// opens on its newest line (S154).
 Future<void> tapAndLetEnd(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
-  await tester.pump();
+  await deliver(tester);
   await letMotionEnd(tester);
 }
 
