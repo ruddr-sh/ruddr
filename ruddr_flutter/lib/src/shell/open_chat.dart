@@ -21,16 +21,24 @@ final startChatProvider = Provider<ChatId?>((ref) => null);
 /// Whether [startChatProvider]'s chat was archived already as it was left.
 final startChatArchivedProvider = Provider<bool>((ref) => false);
 
+/// Where the new chat a window opens with starts, which `main` sets as it
+/// sets [startChatProvider]: the last window had one open that you never
+/// began (L633); null for none.
+final startNewChatProvider = Provider<NewChatPlace?>((ref) => null);
+
 /// The chat the window opens with, on its way until the server listed the
-/// chats, whose model is read meanwhile; null once it came in, or won't, and
-/// once you went elsewhere before it did.
+/// chats, whose model is read meanwhile, or [NewChat.id] for a new one
+/// ([startNewChatProvider]); null once it came in, or won't, and once you
+/// went elsewhere before it did.
 final comingChatProvider = NotifierProvider<ComingChat, ChatId?>(
   ComingChat.new,
 );
 
 class ComingChat extends Notifier<ChatId?> {
   @override
-  ChatId? build() => ref.read(startChatProvider);
+  ChatId? build() => ref.read(startNewChatProvider) != null
+      ? NewChat.id
+      : ref.read(startChatProvider);
 
   void _settle() => state = null;
 }
@@ -38,13 +46,15 @@ class ComingChat extends Notifier<ChatId?> {
 /// Which chat the window has open. The one the last window had open
 /// ([startChatProvider]) comes in as a click brings it, once the server
 /// listed the chats: none until then, and none where it's gone, or archived
-/// since (opens-on/p1 A).
+/// since (opens-on/p1 A). A new chat you left open opens again as it does,
+/// once the server listed a chat (L633): with none, a first start's minutes
+/// and your running agents come before it ([firstMinutesProvider]).
 final openChatIdProvider = NotifierProvider<OpenChat, ChatId?>(OpenChat.new);
 
 class OpenChat extends Notifier<ChatId?> {
   @override
   ChatId? build() {
-    if (ref.read(startChatProvider) == null) return null;
+    if (ref.read(comingChatProvider) == null) return null;
     ref
       ..listen(chatsProvider, (_, _) => _come(), fireImmediately: true)
       ..listen(projectsProvider, (_, _) => _come());
@@ -52,12 +62,14 @@ class OpenChat extends Notifier<ChatId?> {
   }
 
   /// Brings in the chat on its way, once the server listed the chats, and
-  /// the projects where one's view stands over it, as a click would: after
-  /// what the lists changed, never while the window builds with them.
+  /// the projects where one's view stands over it, or a new one starts in
+  /// one, as a click would: after what the lists changed, never while the
+  /// window builds with them.
   void _come() {
     bool listed() =>
         ref.read(chatsProvider).hasValue &&
-        (ref.read(startRailProvider).page == null ||
+        (ref.read(startRailProvider).page == null &&
+                ref.read(startNewChatProvider) == null ||
             ref.read(projectsProvider).hasValue);
     if (ref.read(comingChatProvider) == null || !listed()) return;
     scheduleMicrotask(() {
@@ -65,11 +77,15 @@ class OpenChat extends Notifier<ChatId?> {
       final comes = ref.read(comingChatProvider);
       if (comes == null) return;
       ref.read(comingChatProvider.notifier)._settle();
-      final chat = ref
-          .read(chatsProvider)
-          .value
-          ?.where((chat) => chat.id == comes)
-          .firstOrNull;
+      final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+      if (comes == NewChat.id) {
+        if (chats.isEmpty) return;
+        ref
+            .read(newChatProvider.notifier)
+            .open(at: ref.read(startNewChatProvider));
+        return;
+      }
+      final chat = chats.where((chat) => chat.id == comes).firstOrNull;
       if (chat == null) return;
       if (chat.archived && !ref.read(startChatArchivedProvider)) return;
       state = comes;
@@ -181,8 +197,8 @@ enum NoneOpen {
 /// said before it knows (loading.md, *No empty state before the view
 /// knows*). It doesn't while the server hasn't listed the chats, while the
 /// one the last window had open is on its way, and, with no chat at all,
-/// while a first start's minutes or your running agents may still take its
-/// place.
+/// while a first start's minutes, your running agents or the new chat they
+/// go on to may still take its place.
 final noneOpenProvider = Provider<NoneOpen>((ref) {
   final chats = ref.watch(chatsProvider).value;
   if (chats == null || ref.watch(comingChatProvider) != null) {

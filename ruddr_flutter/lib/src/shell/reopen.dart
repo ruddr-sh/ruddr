@@ -19,6 +19,7 @@ import 'decisions_state.dart';
 import 'files_state.dart' show FilesHanded, FilesPlace, FilesSpot, FilesSpots;
 import 'project_work.dart' show CodeShows;
 import 'live_pages.dart';
+import 'new_chat.dart' show NewChatPlace;
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'rail_state.dart';
@@ -180,7 +181,8 @@ class InstalledApp implements Install {
 /// What Reopen starts the installed app with, and what every window keeps
 /// for the next start (A490): the view as it stands, for its window to open
 /// to (A54): the open [chat], and whether it was [archived] already, since
-/// one archived meanwhile doesn't open; its side [panel] as it
+/// one archived meanwhile doesn't open; or, with none open, the [newChat]
+/// that was, by where it starts (L633); its side [panel] as it
 /// stands, with where its page stands, its spot, and the web page on screen
 /// beside it, by its address (L52), and each [other] panel as it was left,
 /// by what it belongs to: each other chat's (A60), its flags named for its
@@ -203,6 +205,7 @@ class InstalledApp implements Install {
 List<String> reopenArgs({
   ChatId? chat,
   bool archived = false,
+  NewChatPlace? newChat,
   DecisionId? decision,
   PhoneHistory? history,
   SidePanel panel = const SidePanel(),
@@ -222,6 +225,12 @@ List<String> reopenArgs({
   if (chat != null) ...[
     '--chat=${chat.value}',
     if (archived) '--chat-archived',
+  ] else if (newChat != null) ...[
+    '--new-chat',
+    if (newChat.project case final project?)
+      '--new-chat-project=${project.value}'
+    else if (newChat.folder != noProjectFolder)
+      '--new-chat-folder=${newChat.folder}',
   ],
   if (decision != null) ...[
     '--decision-screen=${decision.value}',
@@ -526,7 +535,8 @@ ReviewShows? _shownIn(String? named) {
 
 /// The view a window started with [args] opens to, as Reopen handed it or
 /// the last window kept it ([reopenArgs]): its chat, and whether it was
-/// archived already; the rail's view, with the project open in
+/// archived already, or the new chat it had open, by where it starts
+/// (L633); the rail's view, with the project open in
 /// Projects and the view of it the chat area shows, and what that
 /// project's Code shows (A255); each side panel, open, by what it belongs
 /// to: the open chat's, or none's while none is open, each other chat's,
@@ -541,6 +551,7 @@ ReviewShows? _shownIn(String? named) {
 ({
   ChatId? chat,
   bool archived,
+  NewChatPlace? newChat,
   DecisionId? decision,
   PhoneHistory? history,
   RailState rail,
@@ -589,6 +600,15 @@ startViewOf(List<String> args) {
   return (
     chat: chat,
     archived: named.containsKey('chat-archived'),
+    newChat: chat == null && named.containsKey('new-chat')
+        ? (
+            project: switch (int.tryParse(named['new-chat-project'] ?? '')) {
+              final id? => ProjectId(id),
+              null => null,
+            },
+            folder: named['new-chat-folder'] ?? noProjectFolder,
+          )
+        : null,
     decision: decision,
     history: decision != null && named.containsKey('decision-screen-history')
         ? (
