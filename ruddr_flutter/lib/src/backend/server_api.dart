@@ -34,7 +34,10 @@ abstract interface class ServerApi {
   /// `chat.model(chatId, cards:)`: one chat's model whole, an archived
   /// one's too (S154), each decision and page as its card reads it, as
   /// [watchModels] takes them with cards; a server from before A455 sends
-  /// them whole.
+  /// them whole. It asks for the messages first (S728): of a chat this app's
+  /// stream lists, the answer has them alone, and names its key
+  /// ([wire.ChatModel.answerKey]), the stream bringing the rest. A server
+  /// from before doesn't know the argument, and reads the chat whole.
   Future<wire.ChatModel> model(int chatId);
 
   /// `chat.history(chatId, before, pieces:)`: the page of a chat's
@@ -1943,8 +1946,12 @@ class ClientApi implements ServerApi {
   );
 
   @override
-  Future<wire.ChatModel> model(int chatId) =>
-      client.chat.model(chatId, cards: true, holdsNone: true);
+  Future<wire.ChatModel> model(int chatId) => client.chat.model(
+    chatId,
+    cards: true,
+    holdsNone: true,
+    messagesFirst: true,
+  );
 
   @override
   Future<wire.ChatHistory> history(

@@ -14,14 +14,16 @@ import 'package:ruddr_flutter/src/shell/thread_state.dart';
 
 import '../backend/server_backend_test.dart' show backendOver, snapshotOf;
 import '../support/fake_api.dart';
+import '../support/messages_first.dart';
 import '../support/wire_fixtures.dart';
 import 'chat_models_test.dart' show listed, tell;
 
 // A chat you open before its model has come (A455): as Ruddr starts on a
 // slow network the chats' models come one after another, so the one you open
 // is read by itself, ahead of the others, and the stream's own takes its
-// place as it comes, whichever of the two was built first. A chat that has
-// come is read by nothing.
+// place once the server says that it holds what the read did (A518),
+// whichever of the two was built first. A chat that has come is read by
+// nothing.
 
 /// The agent's reply [text], at 9:[minute].
 wire.ChatItem reply(String text, {required int minute}) => wire.ChatItem(
@@ -291,24 +293,27 @@ void main() {
   );
 
   group(
-    'Given chat 2 open before its model came, and read by itself: your question gone in between the replies Reading. and Halfway., a message of yours queued under them, its draft at version 5,',
+    'Given chat 2 open before its model came, and sent its messages first: your question gone in between the replies Reading. and Halfway., a message of yours queued under them, its draft at version 5,',
     () {
       late FakeApi api;
       late ProviderContainer window;
 
       setUp(() async {
         api = FakeApi()
-          ..wholeModels[2] = modelWith(
-            2,
-            [
-              reply('Reading.', minute: 1),
-              yours('Is it done?', id: 'line-2', minute: 2),
-              reply('Halfway.', minute: 3),
-              yours('Ship it.', id: 'queued-4', minute: 4, queued: true),
-            ],
-            before: '40',
-            draft: 'And the docs',
-            version: 5,
+          ..wholeModels[2] = messagesFirst(
+            modelWith(
+              2,
+              [
+                reply('Reading.', minute: 1),
+                yours('Is it done?', id: 'line-2', minute: 2),
+                reply('Halfway.', minute: 3),
+                yours('Ship it.', id: 'queued-4', minute: 4, queued: true),
+              ],
+              before: '40',
+              draft: 'And the docs',
+              version: 5,
+            ),
+            key: 'first',
           )
           ..histories[(2, '40')] = wire.ChatHistory(
             items: [reply('Started.', minute: 0)],
@@ -353,6 +358,7 @@ void main() {
                 yours('Ship it.', id: 'queued-4', minute: 4, queued: true),
               ], before: '40'),
             ),
+            caughtUpWith(2, key: 'first'),
           ]);
 
           expect(saidIn(window, 2), [
@@ -366,7 +372,7 @@ void main() {
       );
 
       test(
-        'when the stream brings its model, built before your question went in, '
+        "when the stream brings its model, built before your question went in, and hasn't said that it caught up, "
         'then the thread shows what it showed, each once.',
         () async {
           await tell(api, [builtBefore]);
@@ -396,6 +402,7 @@ void main() {
               yours('Ship it.', id: 'queued-4', minute: 4, queued: true),
             ]),
             newIn(2, [reply('Done.', minute: 5)]),
+            caughtUpWith(2, key: 'first'),
           ]);
 
           expect(saidIn(window, 2), [
@@ -433,7 +440,7 @@ void main() {
           await window
               .read(threadProvider(const ChatId(2)).notifier)
               .loadOlder();
-          await tell(api, [builtBefore]);
+          await tell(api, [builtBefore, caughtUpWith(2, key: 'first')]);
 
           expect(
             [
@@ -455,9 +462,9 @@ void main() {
         );
       });
 
-      test('when the stream brings its model, '
+      test('when the stream brings its model and says that it caught up, '
           'then the window is caught up with it.', () async {
-        await tell(api, [builtBefore]);
+        await tell(api, [builtBefore, caughtUpWith(2, key: 'first')]);
 
         expect(
           window.read(chatModelProvider(const ChatId(2)))!.caughtUp,

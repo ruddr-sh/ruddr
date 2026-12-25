@@ -92,7 +92,7 @@ import '../widgets/selection_lines.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'box_lists.dart';
-import 'composer_images.dart' show keptImagesOf;
+import 'composer_images.dart' show AttachButton, keptImagesOf;
 import 'composer_text.dart' show ComposerMarks, composerStylesOf;
 import 'on_its_way.dart'
     show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;

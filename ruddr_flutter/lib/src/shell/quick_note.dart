@@ -643,6 +643,7 @@ class _NoteDialog extends HookConsumerWidget {
     final keep = written && project != null ? notes.keep : null;
     // The foot's clip asks the box to pick image files (L114).
     final pick = useState<Object?>(null);
+    final refused = useState<String?>(null);
     final head = Row(
       spacing: 8,
       children: [
@@ -756,6 +757,7 @@ class _NoteDialog extends HookConsumerWidget {
         // dialog's foot (design page 20; L114).
         clip: false,
         pick: pick.value,
+        onRefused: (why) => refused.value = why,
         send: BoxSend.none,
         enterSends: false,
         onEnter: keep,
@@ -785,10 +787,12 @@ class _NoteDialog extends HookConsumerWidget {
               Flexible(child: messageBox),
               Row(
                 children: [
-                  IconButtonGhost(
-                    glyph: Glyphs.clip,
-                    label: 'Attach an image',
-                    onPressed: () => pick.value = Object(),
+                  AttachButton(
+                    onPressed: () {
+                      refused.value = null;
+                      pick.value = Object();
+                    },
+                    refused: refused.value,
                   ),
                   const Spacer(),
                   Button(

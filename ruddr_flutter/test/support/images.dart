@@ -21,15 +21,19 @@ import 'app.dart';
 import 'pngs.dart';
 
 /// The images the composer finds, in place of the system's clipboard and
-/// file picker: [clipboard]'s for Ctrl+V, and [files] for the clip's.
+/// file picker: [clipboard]'s for Ctrl+V, and [files] for the clip's, or
+/// [refusal], what its dialog throws as it's asked for.
 final class GivenImages {
-  GivenImages({this.clipboard, this.files = const []});
+  GivenImages({this.clipboard, this.files = const [], this.refusal});
 
   /// The image on the clipboard, with no text, if any.
   Uint8List? clipboard;
 
   /// The files the clip's picker picks.
   List<YourImage> files;
+
+  /// Why the clip's picker doesn't open, if it doesn't.
+  Exception? refusal;
 
   Override get override =>
       imageSourcesProvider.overrideWithValue(_GivenSources(this));
@@ -41,10 +45,16 @@ class _GivenSources implements ImageSources {
   final GivenImages given;
 
   @override
-  Future<Uint8List?> pasted() async => given.clipboard;
+  Future<List<YourImage>> pasted(DateTime at) async => [
+    if (given.clipboard case final bytes?)
+      YourImage(name: pastedImageName(at, bytes), bytes: bytes),
+  ];
 
   @override
-  Future<List<YourImage>> picked() async => given.files;
+  Future<List<YourImage>> picked() async => switch (given.refusal) {
+    final refusal? => throw refusal,
+    null => given.files,
+  };
 }
 
 /// Presses Ctrl+V in the composer that has the keys, and lets what it

@@ -688,11 +688,7 @@ final class ServerBackend implements Backend {
         if (model == null) return const <ChatModelChange>[];
         final mapped = chatModelOf(model);
         final asHeld = modelPartsOf(event.asHeld);
-        // Its screen, unless it's on its way (S511): the one held stands
-        // until its own change comes.
-        if (!mapped.follows.contains(ModelPart.screen)) {
-          _screen(model.chatId, model.screenText);
-        }
+        _screen(model.chatId, model.screenText, follows: mapped.follows);
         // Its state, unless it's the one held or on its way: the one held is
         // what later changes fold into, until a snapshot takes its place.
         if (mapped.state case final state?
@@ -711,9 +707,7 @@ final class ServerBackend implements Backend {
       // place: what always comes of it, as it stands now.
       case wire.ChatModelEventKind.held when chat != null:
         final follows = modelPartsOf(event.follows);
-        if (!follows.contains(ModelPart.screen)) {
-          _screen(chat, event.screenText);
-        }
+        _screen(chat, event.screenText, follows: follows);
         return [
           ChatModelHeld(
             ChatId(chat),
@@ -877,6 +871,7 @@ final class ServerBackend implements Backend {
             modelPartsOf(event.follows),
             before: event.before,
             fillKey: event.fillKey,
+            answerKey: event.answerKey,
           ),
         ];
       default:
@@ -893,8 +888,9 @@ final class ServerBackend implements Backend {
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }
-    _screen(model.chatId, model.screenText);
-    return chatModelOf(model);
+    final mapped = chatModelOf(model);
+    _screen(model.chatId, model.screenText, follows: mapped.follows);
+    return mapped;
   }
 
   /// It passes on to the server what each read asks, by [pieces] or not
@@ -1101,9 +1097,11 @@ final class ServerBackend implements Backend {
     );
   }
 
-  /// Keeps [text] as what [chat]'s agent's screen shows, or forgets it.
-  void _screen(int chat, String? text) {
-    if (_screens[chat] == text) return;
+  /// Keeps [text] as what [chat]'s agent's screen shows, or forgets it,
+  /// unless it's on its way, as [follows] says (S511): the one held stands
+  /// until its own change comes.
+  void _screen(int chat, String? text, {Set<ModelPart> follows = const {}}) {
+    if (follows.contains(ModelPart.screen) || _screens[chat] == text) return;
     if (text == null) {
       _screens.remove(chat);
     } else {
