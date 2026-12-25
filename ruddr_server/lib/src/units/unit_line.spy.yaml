@@ -24,3 +24,9 @@ fields:
 indexes:
   unit_line_chat_idx:
     fields: chatId
+  ### The lines not told yet, and the members told idle, as the units'
+  ### start finds them (S730).
+  unit_line_told_idx:
+    fields: toldAt
+  unit_line_idle_idx:
+    fields: idleChatId

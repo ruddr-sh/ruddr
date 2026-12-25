@@ -644,13 +644,16 @@ final class Units implements OwedLines, TeamUnits {
     ) = await withSession((
       session,
     ) async {
-      // The index of what landed made again first, in the start's own read
-      // of its rows (S597).
-      await session.db.transaction((transaction) async {
-        for (final statement in _indexAgain) {
-          await session.db.unsafeExecute(statement, transaction: transaction);
-        }
-      });
+      // The index of what landed mended first, in the start's own read of
+      // its rows (S597; S730).
+      await session.db.transaction(
+        (transaction) => _mendIndex(session, transaction: transaction),
+      );
+      // The few rows of each table it keeps, found by their indexes (S730).
+      final idleIds = await _idsBy(session, _idleLines);
+      final toldIds = await _idsBy(session, _toldSteps);
+      final openIds = await _idsBy(session, _openLands);
+      final steppingIds = await _idsBy(session, _steppingLands);
       return (
         await TeamUnit.db.find(session, orderBy: (t) => t.id),
         await UnitLine.db.find(
@@ -660,7 +663,7 @@ final class Units implements OwedLines, TeamUnits {
         ),
         await UnitLine.db.find(
           session,
-          where: (t) => t.idleChatId.notEquals(null),
+          where: (t) => t.id.inSet(idleIds),
           orderBy: (t) => t.id,
         ),
         // What's kept of the steps, no other's words read (S723): the units
@@ -668,25 +671,20 @@ final class Units implements OwedLines, TeamUnits {
         await session.db.unsafeQuery(_askingLast),
         await UnitStep.db.find(
           session,
-          where: (t) =>
-              t.kind.inSet({UnitStepKind.landed, UnitStepKind.parked}),
+          where: (t) => t.id.inSet(toldIds),
           orderBy: (t) => t.id,
         ),
         await UnitLand.db.find(
           session,
-          where: (t) => t.phase.inSet({
-            LandPhase.queued,
-            LandPhase.checking,
-            LandPhase.committing,
-          }),
+          where: (t) => t.id.inSet(openIds),
           orderBy: (t) => t.id,
         ),
         // Its after-steps to run or end, once landed (S227).
         await UnitLand.db.find(
           session,
           where: (t) =>
+              t.id.inSet(steppingIds) &
               t.phase.equals(LandPhase.landed) &
-              t.stepsRun.notEquals(null) &
               t.stepsEndedAt.equals(null),
           orderBy: (t) => t.id,
         ),
@@ -7238,20 +7236,92 @@ final class Units implements OwedLines, TeamUnits {
   /// reads them: in SQL, so no step's words are read or decoded for it
   /// (S723; 23 MB of 17,976 steps, for a list of a few ids).
   static final _askingLast =
-      'SELECT "unitId" FROM "unit_step" WHERE "id" IN '
-      '(SELECT max("id") FROM "unit_step" GROUP BY "unitId") '
-      "AND \"kind\" IN ('${UnitStepKind.asked.name}', "
-      "'${UnitStepKind.blocked.name}')";
+      'SELECT s."unitId" FROM "unit_step" s INDEXED BY "unit_step_kind_idx" '
+      "WHERE s.\"kind\" IN ('${UnitStepKind.asked.name}', "
+      "'${UnitStepKind.blocked.name}') AND s.\"id\" = "
+      '(SELECT max("id") FROM "unit_step" WHERE "unitId" = s."unitId")';
 
-  /// The index of what landed made again from the lands' rows (S597), as
-  /// the units start, so a land written by a server from before it, or by
-  /// one that missed a write, is found as its row holds it: in SQL, where
-  /// the rows are, so none of them is decoded here (0.06 s for 2,184
-  /// entries). Each entry of a land, its place among them, its commit once
-  /// its land's is written ([_indexOf]); each unit of a land from before
-  /// S227, with its patch, its commit the land's.
+  /// The ids of the lines that told a member idle, of the steps that landed
+  /// or parked a unit, of the lands not ended and of those with after-steps
+  /// begun, as the start finds each (S730). Each names its index: by what it
+  /// knows of a table, SQLite reads the whole of it for these few, a land's
+  /// row at tens of KB, which a start after the PC's own waits on the disk
+  /// for.
+  static const _idleLines =
+      'SELECT "id" FROM "unit_line" INDEXED BY "unit_line_idle_idx" '
+      'WHERE "idleChatId" IS NOT NULL';
+
+  static final _toldSteps =
+      'SELECT "id" FROM "unit_step" INDEXED BY "unit_step_kind_idx" '
+      "WHERE \"kind\" IN ('${UnitStepKind.landed.name}', "
+      "'${UnitStepKind.parked.name}')";
+
+  static final _openLands =
+      'SELECT "id" FROM "unit_land" INDEXED BY "unit_land_phase_idx" '
+      "WHERE \"phase\" IN ('${LandPhase.queued.name}', "
+      "'${LandPhase.checking.name}', '${LandPhase.committing.name}')";
+
+  static const _steppingLands =
+      'SELECT "id" FROM "unit_land" INDEXED BY "unit_land_steps_idx" '
+      'WHERE "stepsRun" IS NOT NULL';
+
+  /// The ids [sql] finds, for a read of those rows alone.
+  static Future<Set<int>> _idsBy(
+    Session session,
+    String sql, {
+    Transaction? transaction,
+  }) async => {
+    for (final row in await session.db.unsafeQuery(
+      sql,
+      transaction: transaction,
+    ))
+      row.first! as int,
+  };
+
+  /// The lands whose entries in the index of what landed a server from
+  /// before it left behind (S597; S730), as the indexes alone tell: a land
+  /// with none, one landed with an entry that has no commit yet, and one
+  /// deleted whose entries stand. Every write since takes both at once
+  /// ([_indexed]), so there's none after a server's own stop.
+  static final _leftBehind =
+      'SELECT "id" FROM "unit_land" INDEXED BY "unit_land_phase_idx" '
+      'WHERE "id" NOT IN (SELECT "landId" FROM "land_entry_index") '
+      'UNION SELECT "landId" FROM "land_entry_index" '
+      'WHERE "commit" IS NULL AND "landId" IN '
+      '(SELECT "id" FROM "unit_land" INDEXED BY "unit_land_phase_idx" '
+      "WHERE \"phase\" = '${LandPhase.landed.name}') "
+      'UNION SELECT * FROM (SELECT "landId" FROM "land_entry_index" EXCEPT '
+      'SELECT "id" FROM "unit_land" INDEXED BY "unit_land_phase_idx")';
+
+  /// Makes the entries of the lands [_leftBehind] again from their rows, as
+  /// the units start, and no other land's.
+  static Future<void> _mendIndex(
+    Session session, {
+    required Transaction transaction,
+  }) async {
+    final left = await _idsBy(session, _leftBehind, transaction: transaction);
+    if (left.isEmpty) return;
+    final lands = QueryParameters.positional([
+      jsonEncode([...left]),
+    ]);
+    for (final statement in _indexAgain) {
+      await session.db.unsafeExecute(
+        statement,
+        parameters: lands,
+        transaction: transaction,
+      );
+    }
+  }
+
+  /// The entries of the lands \$1 lists, made again from their rows (S597;
+  /// S730): in SQL, where the rows are, so none of them is decoded here
+  /// (0.06 s for 2,184 entries, as at the first start after its migration,
+  /// which finds none). Each entry of a land, its place among them, its
+  /// commit once its land's is written ([_indexOf]); each unit of a land
+  /// from before S227, with its patch, its commit the land's.
   static const _indexAgain = [
-    'DELETE FROM "land_entry_index"',
+    'DELETE FROM "land_entry_index" '
+        'WHERE "landId" IN (SELECT "value" FROM json_each(\$1))',
     'INSERT INTO "land_entry_index" '
         '("landId", "entry", "unit", "patch", "commit", "remade") '
         'SELECT l."id", e."key", json_extract(e."value", \'\$.unit\'), '
@@ -7261,6 +7331,7 @@ final class Units implements OwedLines, TeamUnits {
         'json_extract(e."value", \'\$.remade\') '
         'FROM "unit_land" l, json_each(l."entries") e '
         'WHERE l."entries" IS NOT NULL '
+        'AND l."id" IN (SELECT "value" FROM json_each(\$1)) '
         'ORDER BY l."id", e."key"',
     'INSERT INTO "land_entry_index" '
         '("landId", "entry", "unit", "patch", "commit", "remade") '
@@ -7269,6 +7340,7 @@ final class Units implements OwedLines, TeamUnits {
         'FROM "unit_land" l, json_each(l."units") u '
         'LEFT JOIN json_each(l."patches") p ON p."key" = u."key" '
         'WHERE l."entries" IS NULL '
+        'AND l."id" IN (SELECT "value" FROM json_each(\$1)) '
         'ORDER BY l."id", u."key"',
   ];
 

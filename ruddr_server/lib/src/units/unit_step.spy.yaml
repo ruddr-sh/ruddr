@@ -26,3 +26,7 @@ fields:
 indexes:
   unit_step_unit_idx:
     fields: unitId
+  ### The steps of a kind, by their units, as the units' start finds the
+  ### few it keeps (S730; [Units.start]).
+  unit_step_kind_idx:
+    fields: kind, unitId
