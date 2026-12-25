@@ -1763,7 +1763,11 @@ List<Widget> _usePageEntries(
                 waits: row?.waits(entryNumberOf(entry.id)) ?? false,
                 queued: queued(entry) ? queuedLabel(chat) : null,
                 saysQueued: !sharing.contains(entry),
-                onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+                onDelete: switch (entry.id) {
+                  final id? =>
+                    () => ref.read(pageActionsProvider).deleteNote(page, id),
+                  null => null,
+                },
                 child: const InfoLineRow(
                   glyph: Glyphs.pullRequest,
                   what: 'You asked for a draft',
@@ -1776,7 +1780,11 @@ List<Widget> _usePageEntries(
               // Then Queued until its agent is given it (L96).
               queued: queued(entry) ? queuedLabel(chat) : null,
               saysQueued: !sharing.contains(entry),
-              onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+              onDelete: switch (entry.id) {
+                final id? =>
+                  () => ref.read(pageActionsProvider).deleteNote(page, id),
+                null => null,
+              },
               // Its words back in the box, in their bubble's place, with
               // its images (S136).
               edit: switch (entry.id) {
@@ -1860,18 +1868,13 @@ List<Widget> _usePageEntries(
               // their author (S304; A197).
               actions: [
                 if (drafts)
-                  if (entry.id case final answer?)
+                  if (entry.id != null)
                     MessageAction(
                       glyph: Glyphs.pullRequest,
-                      label: 'Make it the draft',
-                      onPressed: () => unawaited(
-                        _reported(
-                          ref
-                              .read(backendProvider)
-                              .makeItTheDraft(page, answer),
-                          'while making an answer the draft',
-                        ),
-                      ),
+                      label: makeDraftLabel,
+                      onPressed: () => ref
+                          .read(pageActionsProvider)
+                          .makeDraft(page, note.id, entry),
                     ),
               ],
             ),

@@ -1209,8 +1209,10 @@ final class ServerBackend implements Backend {
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
+  Future<void> interrupt(ChatId chat) =>
+      _refusedIn(() async => _api.interrupt(_agentOf(chat)));
 
   /// The server's refusal comes as [Refused], in its words: for a Codex
   /// chat, with no live agent, while a dialog is open, or when Claude's box
@@ -1461,7 +1463,8 @@ final class ServerBackend implements Backend {
   }
 
   @override
-  Future<void> compact(ChatId chat) => _api.compact(chat.value);
+  Future<void> compact(ChatId chat) =>
+      _refusedIn(() => _api.compact(chat.value));
 
   /// The server's refusal comes as [Refused], in its words.
   @override

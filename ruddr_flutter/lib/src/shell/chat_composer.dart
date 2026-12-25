@@ -11,11 +11,11 @@ import '../model/goals.dart' show GoalLine;
 import '../model/shortcuts.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'box_lists.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_models.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import 'composer.dart';
-import 'composer_images.dart';
 import 'context_donut.dart';
 import 'goal_box.dart';
 import 'goal_strip.dart';
@@ -24,7 +24,6 @@ import 'pause_all.dart';
 import 'staged.dart';
 import 'staged_tab.dart';
 import 'thread_state.dart';
-import 'thread_view.dart';
 
 /// A chat's composer, wherever the chat is written to (AGENTS.md: one way a
 /// message is written): under its thread, and on its agent's screen, whose
@@ -186,7 +185,7 @@ class ChatComposer extends ConsumerWidget {
       interrupt: switch (chat) {
         Chat(turnOpen: true, pausing: false, paused: false)
             when draft == null =>
-          () => pressStopKey(ref, chat.id),
+          () async => ref.read(chatActionsProvider).stopTurn(chat.id),
         _ => null,
       },
       queued: () => ref
@@ -195,9 +194,7 @@ class ChatComposer extends ConsumerWidget {
           .any((item) => item is YourMessage && item.queued && !item.held),
       // Up takes back what you queued (shell.md, *Up takes the queue back*),
       // with its images.
-      pull: draft == null
-          ? () => pullBackFrom(ref.read(backendProvider), chat.id)
-          : null,
+      pullsFrom: draft == null ? chat.id : null,
       // What you wrote stages on the chat's list, and comes back from it
       // (chat.md, *Stage a message, send another, bring it back*): a new
       // chat's, kept on this device alone until its agent starts, stages

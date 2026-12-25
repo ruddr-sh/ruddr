@@ -45,12 +45,14 @@ import 'composer.dart' show composerDraftsProvider;
 import 'chat_terminals.dart'
     show
         chatTerminalsProvider,
+        startingTerminalProvider,
         nextTerminal,
         shownTerminalProvider,
         shownTerminalsProvider,
         terminalKeysAskProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
-import 'decisions_state.dart' show panelOwnerProvider, sidePanelProvider;
+import 'decisions_state.dart'
+    show panelOwnerProvider, sidePanelProvider, sidePanelsProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
@@ -292,6 +294,43 @@ class ChatActions {
     "while pausing or resuming a chat's agent",
   );
 
+  /// Presses the stop key of [chat]'s agent, as Esc does in the TUI (SPEC
+  /// §9.6): Claude sends what you queued as the next turn. The live line
+  /// says "Stopping…" from the frame you press it ([stoppingTurn]; A519).
+  /// Pressed again before the server answers, it's the same press; after it,
+  /// while its turn runs on, it presses the key again, for an agent that
+  /// didn't take the first.
+  void stopTurn(ChatId chat) {
+    final what = (stopTurn: chat);
+    final going = _ref
+        .read(actsProvider)
+        .any((act) => act.what == what && !act.answered && !act.lost);
+    if (going) return;
+    final row = _chatIn(_ref.read(chatsProvider).value, chat);
+    _act(
+      chat,
+      [stoppingTurn(chat, since: row?.turnSince)],
+      (backend) => backend.interrupt(chat),
+      'while pressing the stop key',
+      what: what,
+    );
+  }
+
+  /// Compacts [chat]'s agent at its next rest, as Compact now does
+  /// (compaction.md, *Each compactor*): its donut says so from the frame you
+  /// ask, and the live line, at rest ([compactingNow]; A519). Asked again
+  /// before it starts, it's the same one.
+  void compactNow(ChatId chat) {
+    final row = _chatIn(_ref.read(chatsProvider).value, chat);
+    if (row == null || row.compactAsked) return;
+    _act(
+      chat,
+      [compactingNow(row)],
+      (backend) => backend.compact(chat),
+      'while compacting a chat',
+    );
+  }
+
   /// Resumes [chat]'s agent on its session from the card of its [stop]
   /// (unbuilt/p1 (4)): the card takes no other press until it goes, as its
   /// agent runs ([resumingStop]); one the server refuses says why under the
@@ -492,34 +531,61 @@ class ChatActions {
   }
 
   /// New terminal (A257; terminal.md, *A chat's own terminals*), as
-  /// Ctrl+Shift+` and + in its terminals' head do too: shows [chat], then,
-  /// once the server started a terminal of yours from it, its door's
-  /// terminals at the new one, docked beside the chat, or on the phone its
-  /// sheet, the view taking the keys when [keys]. One the server refuses
+  /// Ctrl+Shift+` and + in its terminals' head do too: shows [chat], its
+  /// door's terminals docked beside it, or on the phone its sheet, on the
+  /// face that says one starts, from the frame you ask (A519); then the new
+  /// one there once the server lists it, however late, so that no other one
+  /// shows in its place meanwhile, watched, as though you had looked at it,
+  /// its view taking the keys when [keys]. A tab you pick meanwhile stays,
+  /// and another press while one starts goes back to its face, starting no
+  /// second. One the server refuses gives the panel back what it showed, and
   /// says why in the menu's toast.
   void newTerminal(ChatId chat, {bool keys = true}) {
     _ref.read(openChatIdProvider.notifier).open(chat);
-    _ask(chat, (backend) async {
-      final started = await backend.startChatTerminal(chat);
-      // Shown once the server lists it, however late, so that no other
-      // one shows in its place meanwhile, watched, as though you had looked
-      // at it; not at all once its list fails.
-      final listed = await _until(
-        chatTerminalsProvider(chat),
-        (listed) => listed.any((each) => each.address == started.address),
-        within: null,
-      );
-      if (!listed) return;
-      _ref.read(shownTerminalsProvider.notifier).show(chat, started.address);
-      if (keys) {
-        _ref.read(terminalKeysAskProvider.notifier).ask(started.address);
-      }
-      // Only while the window still shows the chat.
-      if (_ref.read(panelOwnerProvider) case final ChatId owner
-          when owner == chat) {
-        _ref.read(sidePanelProvider.notifier).showTerminals(chat);
-      }
-    }, 'while starting a terminal');
+    final tabs = _ref.read(shownTerminalsProvider.notifier);
+    final going = _ref.read(startingTerminalProvider(chat));
+    final owner = _ref.read(panelOwnerProvider);
+    final panelWas = _ref.read(sidePanelProvider);
+    if (going != null) tabs.show(chat, going);
+    final (:tab, :was) = going == null
+        ? tabs.starts(chat)
+        : (tab: going, was: null);
+    _ref.read(sidePanelProvider.notifier).showTerminals(chat);
+    if (going != null) return;
+    final panelShown = _ref.read(sidePanelProvider);
+    late final ChatTerminal started;
+    Touch<ChatTerminal> comes(String address) => Touch(
+      chatTerminalActs,
+      address,
+      makes: (held) => held,
+      shows: (_) => true,
+    );
+    _act(
+      chat,
+      [comes(tab)],
+      (backend) async => started = await backend.startChatTerminal(chat),
+      'while starting a terminal',
+      what: (chat: chat, tab: tab),
+      landed: () => [comes(started.address)],
+      then: () async {
+        final listed = await _until(
+          chatTerminalsProvider(chat),
+          (listed) => listed.any((each) => each.address == started.address),
+          within: null,
+        );
+        if (!listed || !_ref.mounted) return;
+        if (tabs.take(chat, tab: tab, address: started.address) && keys) {
+          _ref.read(terminalKeysAskProvider.notifier).ask(started.address);
+        }
+      },
+      failed: (refusal) {
+        if (refusal == null) return;
+        if (!tabs.take(chat, tab: tab, address: was)) return;
+        _ref
+            .read(sidePanelsProvider.notifier)
+            .backTo(owner, shown: panelShown, was: panelWas);
+      },
+    );
   }
 
   /// A tab's × (A257): ends [terminal], its chat [chat]'s. Shown, the tab

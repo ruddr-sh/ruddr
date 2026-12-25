@@ -70,6 +70,9 @@ class DecisionViewFollow extends KeptFollow<DecisionId, DecisionView> {
   @override
   Map<DecisionId, DecisionView> get kept => ref.read(decisionViewsKeptProvider);
 
+  /// What the server tells of it, as your acts on it on their way make it
+  /// ([decisionViewActs]; A519): a note that waits leaves its thread in the
+  /// frame you delete it.
   @override
   Stream<DecisionView> follow() {
     ref.watch(
@@ -80,7 +83,14 @@ class DecisionViewFollow extends KeptFollow<DecisionId, DecisionView> {
             ?.latestVersion,
       ),
     );
-    return ref.watch(backendProvider).watchDecision(key);
+    return heldWithActs(
+      ref,
+      decisionViewActs,
+      ref.watch(backendProvider).watchDecision(key),
+      (view) => [(id: key, view: view)],
+      (held) => held.id,
+      withList: (_, made, {required heard}) => made.single.view,
+    );
   }
 }
 
@@ -994,6 +1004,17 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
         if (key != owner) key: value,
       if (panel.open) owner: panel,
     };
+  }
+
+  /// Shows [was] in [owner]'s panel again, in place of [shown], which what
+  /// you pressed opened and the server refused (A519), unless you went
+  /// elsewhere in it meanwhile.
+  void backTo(
+    Object? owner, {
+    required SidePanel shown,
+    required SidePanel was,
+  }) {
+    if (state[owner] == shown) _put(owner, was);
   }
 
   /// [panel], [owner]'s, with the page it holds under Code once its row

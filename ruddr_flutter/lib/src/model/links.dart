@@ -110,18 +110,30 @@ class ChatLink {
 /// removed, until it goes by again.
 @immutable
 class ChatLinks {
-  const ChatLinks({this.artifacts = const [], this.links = const []});
+  const ChatLinks({
+    this.artifacts = const [],
+    this.links = const [],
+    this.read = true,
+  });
+
+  /// None yet: the server hasn't said.
+  const ChatLinks.unread() : this(read: false);
 
   final List<ArtifactLink> artifacts;
   final List<ChatLink> links;
 
+  /// Whether the server has said which there are: until it has, none here
+  /// says nothing of what the chat has.
+  final bool read;
+
   @override
   bool operator ==(Object other) =>
       other is ChatLinks &&
+      other.read == read &&
       listEquals(other.artifacts, artifacts) &&
       listEquals(other.links, links);
 
   @override
   int get hashCode =>
-      Object.hash(Object.hashAll(artifacts), Object.hashAll(links));
+      Object.hash(read, Object.hashAll(artifacts), Object.hashAll(links));
 }

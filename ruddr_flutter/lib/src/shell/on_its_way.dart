@@ -734,6 +734,9 @@ class OnItsWayLine extends HookConsumerWidget {
 ///
 /// One [placed] in a [FacePlace] takes over the wait it takes the place
 /// of: a face that showed stays in sight, with no new [onItsWayAfter].
+///
+/// One you asked for with a press shows its face [atOnce], as New terminal's
+/// does (A519): there was nothing there to keep from flickering.
 class WaitsFor extends HookWidget {
   const WaitsFor({
     super.key,
@@ -744,6 +747,7 @@ class WaitsFor extends HookWidget {
     this.keeps = false,
     this.rises = false,
     this.placed = false,
+    this.atOnce = false,
     required this.builder,
   });
 
@@ -753,6 +757,9 @@ class WaitsFor extends HookWidget {
 
   /// Whether it's the view's own, which waits in its [FacePlace].
   final bool placed;
+
+  /// Whether its face shows from the first frame it waits.
+  final bool atOnce;
   final Widget Function(Widget face)? frame;
   final bool keeps;
   final bool rises;
@@ -769,7 +776,7 @@ class WaitsFor extends HookWidget {
         null;
     final faced = useRef(false);
     final face = switch (wait) {
-      final wait? when long || wait is! ViewReading || faced.value =>
+      final wait? when long || atOnce || wait is! ViewReading || faced.value =>
         KeyedSubtree(
           key: const ValueKey(#face),
           child: switch ((frame, OnItsWayFace(wait: wait, chat: chat))) {

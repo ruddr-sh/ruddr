@@ -1,0 +1,560 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../backend/acts.dart';
+import '../backend/backend.dart';
+import '../model/chat_model.dart';
+import '../model/decision.dart';
+import '../model/page.dart';
+import '../model/review.dart';
+import '../model/review_tests.dart';
+import 'chat_models.dart';
+import 'decisions_state.dart' show decisionViewProvider;
+import 'menu_toast.dart';
+import 'pages_state.dart';
+import 'review_state.dart' show reviewProvider;
+import 'sent_once.dart' show sendOnce;
+import 'time.dart';
+
+// What you press on a page or in a review shows in the frame you press it
+// (A519; motion.md: "Motion never delays an action"): what you mark
+// reviewed, Send notes, its notes turned to At once or back, a waiting note
+// deleted, and an answer made the draft. Each is an act of yours ([Acts]):
+// drawn as done until the server tells it so, taken back with the server's
+// words where it refuses.
+
+/// [page]'s review as your mark on [changes] makes it, by their ids, or with
+/// [marked] false taken back ([Review.marking]). The review brings it once
+/// each it still holds stands so.
+Touch<Review> markingChanges(
+  PageId page,
+  List<String> changes, {
+  required bool marked,
+}) => Touch(
+  reviewActs,
+  page,
+  makes: (held) => held.marksStand(changes, marked: marked)
+      ? held
+      : held.marking(changes, marked: marked),
+  shows: (held) => held.marksStand(changes, marked: marked),
+);
+
+/// [page]'s review as your mark on commit [commit] makes it, by its key, or
+/// with [marked] false taken back ([Review.markingCommit]).
+Touch<Review> markingCommit(
+  PageId page,
+  String commit, {
+  required bool marked,
+}) => Touch(
+  reviewActs,
+  page,
+  makes: (held) => held.commitMarkStands(commit, marked: marked)
+      ? held
+      : held.markingCommit(commit, marked: marked),
+  shows: (held) => held.commitMarkStands(commit, marked: marked),
+);
+
+/// [page]'s review as your mark on [calls] of its test file [file] makes
+/// it, by their keys, or with [marked] false taken back
+/// ([ReviewTestFile.markedThrough]).
+Touch<Review> markingTests(
+  PageId page,
+  ReviewTestFile file,
+  List<String> calls, {
+  required bool marked,
+}) => Touch(
+  reviewActs,
+  page,
+  makes: (held) =>
+      switch (file.markedThrough(calls, held.state, marked: marked)) {
+        (:final changes, :final parts) => held.marking(
+          changes,
+          marked: marked,
+          parts: parts,
+        ),
+        null => held,
+      },
+  shows: (held) => file.marksStand(calls, held.state, marked: marked),
+);
+
+/// [row], a page's, as its notes up to number [upTo] sent make it, as the
+/// server will (S81): none of them waits, each queued until its agent is
+/// given it; and with [notes], turned that way.
+AgentPage _sentTo(AgentPage row, int upTo, {PageNotes? notes}) =>
+    row.copyWith(sentUpTo: math.max(row.sentUpTo, upTo), notes: notes);
+
+/// Whether [row]'s notes up to number [upTo] went, and go [notes]' way, when
+/// given.
+bool _wentTo(AgentPage row, int upTo, {PageNotes? notes}) =>
+    math.max(row.sentUpTo, row.watchedUpTo) >= upTo &&
+    (notes == null || row.notes == notes);
+
+/// [page]'s row as Send notes makes it, its notes up to number [upTo] sent,
+/// or as a turn of its [notes] does; in [on], the pages' list or the
+/// issues'.
+Touch<AgentPage> sendingPage(
+  PageId page,
+  int upTo, {
+  PageNotes? notes,
+  required ActsOn<AgentPage> on,
+}) => Touch(
+  on,
+  page,
+  makes: (row) => _sentTo(row, upTo, notes: notes),
+  shows: (row) => _wentTo(row, upTo, notes: notes),
+);
+
+/// [page] as [sendingPage] makes it, where a chat's model holds it, which
+/// its card, its pane and its lists read.
+Touch<ChatPageState> sendingHeldPage(
+  PageId page,
+  int upTo, {
+  PageNotes? notes,
+}) => Touch(
+  chatPageActs,
+  page,
+  makes: (held) => held.copyWith(page: _sentTo(held.page, upTo, notes: notes)),
+  shows: (held) => _wentTo(held.page, upTo, notes: notes),
+);
+
+/// [decision], a page's question, as Send notes makes it, its notes and its
+/// answer up to number [upTo] sent, as the server will (S81, S136): open, it
+/// waits on its agent; in [on], the decisions' list or the chats' models.
+Touch<Decision> sendingQuestion(
+  DecisionId decision,
+  int upTo, {
+  required ActsOn<Decision> on,
+}) => Touch(
+  on,
+  decision,
+  makes: (held) => held.copyWith(
+    sentUpTo: math.max(held.sentUpTo, upTo),
+    waitsOn: held.open ? () => WaitsOn.agent : null,
+    waitsSince: held.open ? () => null : null,
+  ),
+  shows: (held) => math.max(held.sentUpTo, held.watchedUpTo) >= upTo,
+);
+
+/// [view], a page's, as your delete of its note or write [note] makes it
+/// [at], as the server will (S81): out of its thread, a note's writes with
+/// it.
+AgentPageView _withoutNote(
+  AgentPageView view,
+  String note, {
+  required DateTime at,
+}) => view.gained(PageEntry(kind: PageEntryKind.delete, at: at, deletes: note));
+
+bool _holds(AgentPageView view, String note) =>
+    view.thread.any((entry) => entry.id == note);
+
+/// [page]'s view as your delete of its waiting note or write [note] makes
+/// it.
+Touch<AgentPageView> deletingNote(
+  PageId page,
+  String note, {
+  required DateTime at,
+}) => Touch(
+  pageViewActs,
+  page,
+  makes: (view) => _withoutNote(view, note, at: at),
+  shows: (view) => !_holds(view, note),
+);
+
+/// [page] as [deletingNote] makes it, where a chat's model holds it, whose
+/// card counts what waits.
+Touch<ChatPageState> deletingHeldNote(
+  PageId page,
+  String note, {
+  required DateTime at,
+}) => Touch(
+  chatPageActs,
+  page,
+  makes: (held) => switch (held.view) {
+    final view? => held.copyWith(view: _withoutNote(view, note, at: at)),
+    null => held,
+  },
+  shows: (held) => switch (held.view) {
+    final view? => !_holds(view, note),
+    null => true,
+  },
+);
+
+/// [decision]'s view as your delete of its waiting note or answer [note]
+/// makes it, in [on], its own view or the one its chat's model holds.
+Touch<DecisionViewOf> deletingDecisionNote(
+  DecisionId decision,
+  String note, {
+  required DateTime at,
+  required ActsOn<DecisionViewOf> on,
+}) => Touch(
+  on,
+  decision,
+  makes: (held) => (
+    id: held.id,
+    view: held.view.gained(
+      DecisionEntry(kind: DecisionEntryKind.delete, at: at, deletes: note),
+    ),
+  ),
+  shows: (held) => !held.view.thread.any((entry) => entry.id == note),
+);
+
+/// [decision] as your answer to it that waits, deleted [at], leaves it, as
+/// the server will (S136): waiting on you again, in [on], the decisions'
+/// list or the chats' models.
+Touch<Decision> takingAnswerBack(
+  DecisionId decision, {
+  required DateTime at,
+  required ActsOn<Decision> on,
+}) => Touch(
+  on,
+  decision,
+  makes: (held) => !held.open
+      ? held
+      : held.copyWith(
+          waitsOn: () => WaitsOn.you,
+          answered: () => null,
+          waitsSince: () => at,
+        ),
+  shows: (held) => !held.open || held.answered == null,
+);
+
+/// [page]'s view as Make it the draft on its agent's answer [answer] in the
+/// thread of note [note] makes it [at], as the server will (S304): its
+/// words the thread's draft for GitHub, the agent still its author.
+Touch<AgentPageView> makingDraft(
+  PageId page,
+  String note,
+  PageEntry answer, {
+  required DateTime at,
+}) {
+  bool stands(AgentPageView view) =>
+      reviewDraftsOf(view.thread)[note]?.words == answer.words;
+  return Touch(
+    pageViewActs,
+    page,
+    makes: (view) => stands(view)
+        ? view
+        : view.gained(
+            PageEntry(
+              kind: PageEntryKind.draft,
+              at: at,
+              note: note,
+              words: answer.words,
+            ),
+          ),
+    shows: (view) => stands(view) || !_holds(view, note),
+  );
+}
+
+/// The other way of [notes], which a page's switch turns them to.
+PageNotes turnedNotes(PageNotes notes) => switch (notes) {
+  PageNotes.together => PageNotes.atOnce,
+  PageNotes.atOnce => PageNotes.together,
+};
+
+/// What Send notes says, on its button and where the server refuses it.
+const sendNotesLabel = 'Send notes';
+
+/// What Make it the draft says, on an agent's answer and where the server
+/// refuses it.
+const makeDraftLabel = 'Make it the draft';
+
+/// What you press on a page or in a review ([PageActions]).
+final pageActionsProvider = Provider<PageActions>(PageActions.new);
+
+/// What you press on a page or in a review, each an act of yours, shown
+/// from the frame you press it (A519). What one makes is the same however
+/// often it goes, so an answer lost on the way goes again once the server
+/// is reached ([sendOnce]); and one page's go one after another, in the
+/// order you pressed them, so that the last one stands. One the server
+/// refuses is taken back, and the toast says what you pressed, over the
+/// server's own words.
+class PageActions {
+  PageActions(this._ref);
+
+  final Ref _ref;
+
+  /// The last act on each page on its way, or on a question of none, which
+  /// the next one waits for.
+  final _going = <Object?, Future<void>>{};
+
+  /// Marks [changes] of review [page] reviewed, by their ids, or takes
+  /// their marks back: one change, a unit's or a folder's.
+  void mark(PageId page, List<String> changes, {required bool marked}) => _act(
+    page,
+    [markingChanges(page, changes, marked: marked)],
+    (backend) => backend.markReview(page, changes, marked),
+    pressed: _markPressed(
+      changes.length == 1 ? 'change' : 'changes',
+      marked: marked,
+    ),
+    doing: "while marking a review's changes",
+  );
+
+  /// Marks each change of the file at [path] in review [page], or takes
+  /// their marks back.
+  void markFile(PageId page, String path, {required bool marked}) => _act(
+    page,
+    [
+      if (_reviewOf(page)?.fileAt(path) case final file?)
+        markingChanges(page, [
+          for (final change in file.changes) change.id,
+        ], marked: marked),
+    ],
+    (backend) => backend.markReviewFile(page, path, marked),
+    pressed: _markPressed('file', marked: marked),
+    doing: "while marking a review's file",
+  );
+
+  /// Marks each change commit [commit] of review [page] wrote lines in, by
+  /// its key, or takes their marks back.
+  void markCommit(PageId page, String commit, {required bool marked}) => _act(
+    page,
+    [markingCommit(page, commit, marked: marked)],
+    (backend) => backend.markReviewCommit(page, commit, marked),
+    pressed: _markPressed('commit', marked: marked),
+    doing: "while marking a review's commit",
+  );
+
+  /// Marks [calls] of review [page]'s test file [file], by their keys, each
+  /// with every call it holds, or takes their marks back.
+  void markTests(
+    PageId page,
+    ReviewTestFile file,
+    List<String> calls, {
+    required bool marked,
+  }) => _act(
+    page,
+    [markingTests(page, file, calls, marked: marked)],
+    (backend) => backend.markReviewTests(page, file.path, calls, marked),
+    pressed: _markPressed(calls.length == 1 ? 'test' : 'tests', marked: marked),
+    doing: "while marking a review's tests",
+  );
+
+  /// Send notes on [page] (S81): what waits of your notes on it and on its
+  /// questions reads as sent, and the button goes, from the frame you press
+  /// it. Pressed again before the server answers, there's nothing to send.
+  void sendNotes(PageId page) {
+    final touches = _sendingOn(page);
+    if (touches.isEmpty && _isGoing(page)) return;
+    _act(
+      page,
+      touches,
+      (backend) => backend.sendPageNotes(page),
+      pressed: sendNotesLabel,
+      doing: "while sending a page's notes",
+    );
+  }
+
+  /// Turns [page]'s notes [notes]' way, as its switch does (S81): to at
+  /// once, what waits goes.
+  void turnNotes(PageId page, PageNotes notes) => _act(
+    page,
+    _sendingOn(page, notes: notes),
+    (backend) => backend.setPageNotes(page, notes),
+    pressed: switch (notes) {
+      PageNotes.together => 'Notes together',
+      PageNotes.atOnce => 'Notes at once',
+    },
+    doing: "while turning a page's notes",
+  );
+
+  /// Deletes your note or write [note] on [page] as it waits for Send notes
+  /// (S81).
+  void deleteNote(PageId page, String note) {
+    final at = _now();
+    _act(
+      page,
+      [
+        deletingNote(page, note, at: at),
+        if (_holding(page)) deletingHeldNote(page, note, at: at),
+      ],
+      (backend) => backend.deletePageNote(page, note),
+      pressed: _deletePressed,
+      doing: 'while deleting a note',
+      stands: () => switch (_ref.read(pageViewProvider(page)).value) {
+        final view? => _holds(view, note),
+        null => true,
+      },
+    );
+  }
+
+  /// Deletes your [entry], a note or an answer, on [decision], a question of
+  /// [page], as it waits with the page's notes (S81, S136): an answer
+  /// deleted leaves the decision waiting on you again.
+  void deleteDecisionNote(PageId? page, DecisionId decision, String entry) {
+    final at = _now();
+    final held = _ref
+        .read(chatModelsProvider)
+        .values
+        .map((model) => model.decisions[decision])
+        .nonNulls
+        .firstOrNull;
+    final view = _ref.read(decisionViewProvider(decision)).value ?? held?.view;
+    final answer =
+        view?.thread.any(
+          (each) => each.id == entry && each.kind == DecisionEntryKind.answer,
+        ) ??
+        false;
+    _act(
+      page ?? decision,
+      [
+        deletingDecisionNote(decision, entry, at: at, on: decisionViewActs),
+        if (answer) takingAnswerBack(decision, at: at, on: decisionActs),
+        if (held != null) ...[
+          deletingDecisionNote(
+            decision,
+            entry,
+            at: at,
+            on: chatDecisionViewActs,
+          ),
+          if (answer) takingAnswerBack(decision, at: at, on: chatDecisionActs),
+        ],
+      ],
+      (backend) => backend.deleteDecisionNote(decision, entry),
+      pressed: _deletePressed,
+      doing: 'while deleting a note',
+      stands: () => switch (_ref.read(decisionViewProvider(decision)).value) {
+        final view? => view.thread.any((each) => each.id == entry),
+        null => true,
+      },
+    );
+  }
+
+  /// Make it the draft on its agent's [answer] in the thread of note [note]
+  /// on [page] (S304). Its thread says On its way once it has been past
+  /// [Acts.wait].
+  void makeDraft(PageId page, String note, PageEntry answer) => _act(
+    page,
+    [makingDraft(page, note, answer, at: _now())],
+    (backend) => backend.makeItTheDraft(page, answer.id!),
+    pressed: makeDraftLabel,
+    doing: 'while making an answer the draft',
+    what: note,
+  );
+
+  /// What Send notes on [page], or a turn of its notes [notes]' way, makes
+  /// of its row and of its questions, wherever the window holds them: each
+  /// of your notes, writes and answers that waits, sent. None for a review
+  /// no chat holds, whose notes wait for the chat it's given to (S567), but
+  /// for the turn itself.
+  List<Touch<Object>> _sendingOn(PageId page, {PageNotes? notes}) {
+    final row = _ref.read(agentPageProvider(page));
+    if (row == null) return const [];
+    final sends = row.chat != null && row.notes == PageNotes.together;
+    var upTo = 0;
+    final questions = <(DecisionId, int)>[];
+    if (sends) {
+      final view = _ref.read(pageViewProvider(page)).value;
+      for (final entry in view?.waitingOn(row) ?? const <PageEntry>[]) {
+        upTo = math.max(upTo, entryNumberOf(entry.id));
+      }
+      for (final question in _ref.read(pageEveryQuestionProvider(page))) {
+        final thread =
+            _ref.read(decisionViewProvider(question.id)).value?.thread ??
+            const <DecisionEntry>[];
+        final last = thread
+            .where((entry) => waitsWithNotes(question, row, entry))
+            .fold(0, (last, entry) => math.max(last, entryNumberOf(entry.id)));
+        if (last > 0) questions.add((question.id, last));
+      }
+    }
+    final models = _ref.read(chatModelsProvider).values;
+    return [
+      if (upTo > 0 || notes != null) ...[
+        // An issue's is in a list of its own, or this window's alone until
+        // the server lists it there.
+        if (row.kind == PageKind.issue)
+          sendingPage(page, upTo, notes: notes, on: issuePageActs)
+        else if (_ref
+                .read(agentPagesProvider)
+                .value
+                ?.any((each) => each.id == page) ??
+            false)
+          sendingPage(page, upTo, notes: notes, on: pageActs),
+        if (_holding(page)) sendingHeldPage(page, upTo, notes: notes),
+      ],
+      for (final (question, last) in questions) ...[
+        sendingQuestion(question, last, on: decisionActs),
+        if (models.any((model) => model.decisions.containsKey(question)))
+          sendingQuestion(question, last, on: chatDecisionActs),
+      ],
+    ];
+  }
+
+  /// Your act on [on], a page or a question of none, as [touches] make it,
+  /// in the frame you press it, given to the server with [call] once the
+  /// one before it there was answered. One the server refuses is taken
+  /// back, and the toast says [pressed], over the server's words, while
+  /// what you pressed [stands] undone, as nothing does whose first answer
+  /// was lost. Every failure goes to the error log, as [doing].
+  void _act(
+    Object? on,
+    List<Touch<Object>> touches,
+    Future<void> Function(Backend backend) call, {
+    required String pressed,
+    required String doing,
+    Object? what,
+    bool Function()? stands,
+  }) {
+    final backend = _ref.read(backendProvider);
+    Future<void> send() => sendOnce(backend.reach, () => call(backend));
+    final before = _going[on];
+    final sent = before == null ? send() : before.then((_) => send());
+    final turn = _going[on] = sent.then<void>((_) {}, onError: (Object _) {});
+    unawaited(
+      turn.whenComplete(() {
+        if (identical(_going[on], turn)) _going.remove(on);
+      }),
+    );
+    heardChatPages(
+      _ref.read(actsProvider.notifier),
+      _ref.read(chatModelsProvider),
+    );
+    unawaited(
+      _ref
+          .read(actsProvider.notifier)
+          .act<void>(touches, () => sent, what: what)
+          .then(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              if (!_ref.mounted) return;
+              if (error is Refused && (stands?.call() ?? true)) {
+                _ref
+                    .read(menuToastProvider.notifier)
+                    .show(pressed, line: error.reason);
+              }
+              FlutterError.reportError(
+                FlutterErrorDetails(
+                  exception: error,
+                  stack: stack,
+                  library: 'ruddr',
+                  context: ErrorDescription(doing),
+                ),
+              );
+            },
+          ),
+    );
+  }
+
+  /// Whether an act on [on] is on its way.
+  bool _isGoing(Object? on) => _going.containsKey(on);
+
+  static const _deletePressed = 'Delete';
+
+  static String _markPressed(String what, {required bool marked}) =>
+      'Mark $what ${marked ? 'reviewed' : 'not reviewed'}';
+
+  DateTime _now() => _ref.read(clockProvider).now();
+
+  Review? _reviewOf(PageId page) => _ref.read(reviewProvider(page)).value;
+
+  /// Whether a chat's model holds [page].
+  bool _holding(PageId page) => _ref
+      .read(chatModelsProvider)
+      .values
+      .any((model) => model.pages.containsKey(page));
+}

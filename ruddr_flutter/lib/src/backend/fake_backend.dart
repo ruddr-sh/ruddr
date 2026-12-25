@@ -2000,15 +2000,39 @@ class FakeBackend implements Backend {
   /// What your acts on a chat wait for before the server takes them, its
   /// answer and what it tells with it, when set, as over a slow connection
   /// (A426): a rename, a pause or a resume, a pick, a role, a subscription,
-  /// a pin, the idle rule, Start fresh, Archive, Reopen, Delete and an
-  /// Allow? answered.
+  /// a pin, the idle rule, Start fresh, Archive, Reopen, Delete, an Allow?
+  /// answered, Stop, Compact now, New terminal and Up (A519).
   Future<void>? chatActsAfter;
 
   /// What a rename, a pick, a subscription's pick, a pin, a turn of the
-  /// idle rule and an Allow? answered the server refuses throw, as its
-  /// refusal, once [chatActsAfter] lets them go; null while it takes them
-  /// (A426). [chatMenuRefusal] refuses the rest.
+  /// idle rule, an Allow? answered, Stop, Compact now, New terminal and Up
+  /// the server refuses throw, as its refusal, once [chatActsAfter] lets
+  /// them go; null while it takes them (A426, A519). [chatMenuRefusal]
+  /// refuses the rest.
   Object? chatActRefusal;
+
+  /// What [chatActsAfter] and [chatActRefusal] do to a call of yours on a
+  /// chat, before the server takes it.
+  Future<void> _takesChatAct() async {
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
+  }
+
+  /// What you press on a page or in a review waits for before the server
+  /// takes it, when set, as over a slow connection (A519): a mark, Send
+  /// notes, a turn of its notes, a note's Delete and Make it the draft.
+  Future<void>? pageActsAfter;
+
+  /// What each of them throws once [pageActsAfter] lets it go: the server's
+  /// refusal, or what lost its answer; null while the server takes them.
+  Object? pageActFailure;
+
+  /// What [pageActsAfter] and [pageActFailure] do to what you press on a
+  /// page or in a review, before the server takes it.
+  Future<void> _takesPageAct() async {
+    await pageActsAfter;
+    if (pageActFailure case final failure?) throw failure;
+  }
 
   /// What starting a thread, writing in one and resolving one wait for
   /// before the server takes them, its answer and what it tells with it,
@@ -3180,12 +3204,37 @@ class FakeBackend implements Backend {
   }
 
   /// Ends the turn as Claude's Esc does: what was queued goes in as the next
-  /// one.
+  /// one, which its row says began now, and with nothing queued its agent
+  /// rests.
   @override
   Future<void> interrupt(ChatId chat) async {
     interrupted.add(chat);
+    await _takesChatAct();
+    final next = _queuedIn(chat).isNotEmpty;
     takeQueue(chat);
+    chats = [
+      for (final each in _chats)
+        if (each.id != chat || !each.atWork)
+          each
+        else if (next)
+          each.copyWith(turnSince: _clock.now())
+        else
+          each.copyWith(
+            state: AgentState.idle,
+            running: false,
+            turnSince: null,
+          ),
+    ];
   }
+
+  /// What of [chat] waits in its agent's own queue, never what the server
+  /// keeps.
+  List<YourMessage> _queuedIn(ChatId chat) => [
+    for (final item in _threads[chat] ?? const <ThreadItem>[])
+      if (item case final YourMessage message
+          when message.queued && !message.held)
+        message,
+  ];
 
   /// What waits in [chat]'s agent's own queue goes in, as its turn ends:
   /// each message you queued behind that turn, the oldest first, as typed
@@ -3193,10 +3242,7 @@ class FakeBackend implements Backend {
   /// the server keeps), as the fake's Esc ends a turn ([interrupt]) and a
   /// demo's turn ends.
   void takeQueue(ChatId chat) {
-    final queued = [
-      for (final item in _threads[chat] ?? const <ThreadItem>[])
-        if (item case YourMessage(queued: true, held: false)) item,
-    ];
+    final queued = _queuedIn(chat);
     if (queued.isEmpty) return;
     write(
       chat,
@@ -3225,6 +3271,7 @@ class FakeBackend implements Backend {
   @override
   Future<PulledMessages?> pullQueue(ChatId chat) async {
     pulledFrom.add(chat);
+    await _takesChatAct();
     if (_chats.where((each) => each.id == chat).firstOrNull?.kind
         case final kind?
         when !described.of(kind).can.contains(AgentCan.queuePull)) {
@@ -3804,6 +3851,7 @@ class FakeBackend implements Backend {
   @override
   Future<ChatTerminal> startChatTerminal(ChatId chat) async {
     startedTerminals.add(chat);
+    await _takesChatAct();
     final terminal = ChatTerminal(
       address: 't${++_made}',
       chat: _teamChatOf(chat),
@@ -4890,7 +4938,10 @@ class FakeBackend implements Backend {
   final compacted = <ChatId>[];
 
   @override
-  Future<void> compact(ChatId chat) async => compacted.add(chat);
+  Future<void> compact(ChatId chat) async {
+    compacted.add(chat);
+    await _takesChatAct();
+  }
 
   /// Each turn of the idle rule asked for, as asked.
   final autoCompacts = <(ChatId, bool)>[];
@@ -6781,6 +6832,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> deleteDecisionNote(DecisionId id, String note) async {
     decisionNotesDeleted.add((id, note));
+    await _takesPageAct();
     final decision = _decisions.where((each) => each.id == id).firstOrNull;
     final view = _views[id];
     if (decision == null || view == null) {
@@ -7676,6 +7728,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> setPageNotes(PageId id, PageNotes notes) async {
     pageNotesSet.add((id, notes));
+    await _takesPageAct();
     final page = _pageNamed(id);
     if (page == null || page.notes == notes) return;
     _letGo(page, notes: notes);
@@ -7685,6 +7738,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> sendPageNotes(PageId id) async {
     notesSent.add(id);
+    await _takesPageAct();
     final page = _pageNamed(id);
     if (page == null || page.notes != PageNotes.together) return;
     _letGo(page);
@@ -7858,6 +7912,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> deletePageNote(PageId id, String note) async {
     pageNotesDeleted.add((id, note));
+    await _takesPageAct();
     final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
@@ -10379,127 +10434,24 @@ class FakeBackend implements Backend {
       throw Refused('the review has no tests at $path');
     }
     reviewTestMarks.add((page: page, path: path, calls: calls, marked: marked));
-    final named = <String>{};
-    void partsOf(int at) {
-      named.addAll(file.calls[at].parts);
-      for (final kid in file.kidsOf(at)) {
-        partsOf(kid);
-      }
-    }
-
-    for (final key in calls) {
-      final at = file.calls.indexWhere((call) => call.key == key);
-      if (at < 0) throw Refused('$path has no call $key');
-      partsOf(at);
-    }
-    String idOf(String part) => part.substring(0, part.indexOf('@'));
-    // Each change's parts across the file, its calls' and those outside.
-    final partsOfChange = <String, Set<String>>{};
-    for (final part in [
-      for (final call in file.calls) ...call.parts,
-      ...file.outside,
-    ]) {
-      if (part.contains('@')) (partsOfChange[idOf(part)] ??= {}).add(part);
-    }
-    final state = review.state;
-    final parts = {...state.parts};
-    final changes = [
-      for (final part in named)
-        if (!part.contains('@')) part,
-    ];
-    for (final part in named.where((part) => part.contains('@'))) {
-      final id = idOf(part);
-      if (marked) {
-        parts.add(part);
-      } else {
-        if (state.marked.contains(id)) {
-          changes.add(id);
-          parts.addAll(partsOfChange[id]!.difference(named));
-        }
-        parts.remove(part);
-      }
-    }
-    if (marked) {
-      for (final MapEntry(key: id, value: all) in partsOfChange.entries) {
-        if (all.every(parts.contains)) {
-          changes.add(id);
-          parts.removeAll(all);
-        }
-      }
-    }
-    return _marking(page, changes, marked, parts: parts);
+    final through = file.markedThrough(calls, review.state, marked: marked);
+    if (through == null) throw Refused('$path has no call of $calls');
+    return _marking(page, through.changes, marked, parts: through.parts);
   }
 
   /// Marks [changes] of review [page], or takes their marks back, as the
-  /// server does, with the changes that make the same change as one of
-  /// them: each file's and commit's row counts its marks again
-  /// ([reviewRowOf]), a thread on it that waits on you staying. Given
-  /// [parts], the parts marked through tests' marks stand as it says.
+  /// server does ([Review.marking]). Given [parts], the parts marked through
+  /// tests' marks stand as it says.
   Future<void> _marking(
     PageId page,
     List<String> changes,
     bool marked, {
     Set<String>? parts,
   }) async {
+    await _takesPageAct();
     final review = _reviews[page];
     if (review == null) throw Refused('no review ${page.value}');
-    final state = review.state;
-    // A mark is the same change's, wherever it's made from (S201).
-    final byId = {
-      for (final file in review.files)
-        for (final change in file.changes) change.id: change,
-    };
-    final named = {
-      for (final id in changes)
-        ...switch (byId[id]) {
-          final change? => review.sameAs(change),
-          null => [id],
-        },
-    };
-    final marks = {...state.marked};
-    marked ? marks.addAll(named) : marks.removeAll(named);
-    final generated = generatedChangesOf(review.files);
-    ReviewRow counted(
-      ReviewRow row,
-      Iterable<String> of, {
-      bool file = false,
-    }) => reviewRowOf(
-      row.key,
-      of.toList(),
-      marked: marks,
-      generated: generated,
-      waits: row.group == ReviewGroup.waitingOnYou,
-      generatedFile: file && (review.fileAt(row.key)?.generated ?? false),
-    );
-
-    tellReview(
-      review.standing(
-        ReviewState(
-          head: state.head,
-          seenHead: state.seenHead,
-          marked: Set.unmodifiable(marks),
-          parts: Set.unmodifiable(parts ?? state.parts),
-          since: state.since,
-          changed: state.changed,
-          places: state.places,
-          files: [
-            for (final row in state.files)
-              counted(row, file: true, [
-                for (final change
-                    in review.fileAt(row.key)?.changes ??
-                        const <ReviewChange>[])
-                  change.id,
-              ]),
-          ],
-          commits: [
-            for (final row in state.commits)
-              counted(row, review.commitOf(row.key)?.changes ?? const []),
-          ],
-          box: state.box,
-          ask: state.ask,
-        ),
-      ),
-    );
+    tellReview(review.marking(changes, marked: marked, parts: parts));
   }
 
   /// Its agent's ask, as the page held it when told, waits on you no
@@ -11081,7 +11033,7 @@ class FakeBackend implements Backend {
   /// agent's answer is refused.
   @override
   Future<PageEntry> makeItTheDraft(PageId page, String answer) async {
-    await notedAfter;
+    await _takesPageAct();
     final reply = _pageViews[page]?.thread
         .where(
           (entry) => entry.kind == PageEntryKind.reply && entry.id == answer,
@@ -13504,52 +13456,6 @@ class FakeBackend implements Backend {
     return null;
   }
 }
-
-/// A review's row of a file or a commit, [key], of [changes], with [marked]
-/// reviewed, as the server counts it (S115, S160): a [generatedFile] stands
-/// Generated whatever its marks, counting each of its changes; another
-/// counts its changes outside [generated], generated code's, and stands
-/// Waiting on you while it [waits], else To review while a change it counts
-/// is left, else Reviewed; but one of generated code alone stands Generated
-/// until each of its changes is marked.
-ReviewRow reviewRowOf(
-  String key,
-  List<String> changes, {
-  required Set<String> marked,
-  required Set<String> generated,
-  bool waits = false,
-  bool generatedFile = false,
-}) {
-  final counted = generatedFile
-      ? changes
-      : [
-          for (final change in changes)
-            if (!generated.contains(change)) change,
-        ];
-  return ReviewRow(
-    key: key,
-    group: generatedFile
-        ? ReviewGroup.generated
-        : waits
-        ? ReviewGroup.waitingOnYou
-        : counted.isEmpty && changes.isNotEmpty
-        ? changes.every(marked.contains)
-              ? ReviewGroup.reviewed
-              : ReviewGroup.generated
-        : counted.every(marked.contains)
-        ? ReviewGroup.reviewed
-        : ReviewGroup.toReview,
-    changes: counted.length,
-    marked: counted.where(marked.contains).length,
-  );
-}
-
-/// The ids of [files]' changes of generated code (S160).
-Set<String> generatedChangesOf(Iterable<ReviewFile> files) => {
-  for (final file in files)
-    if (file.generated)
-      for (final change in file.changes) change.id,
-};
 
 /// The agents the fake's server describes, as the server's registry does
 /// (S180, L238; A147): Claude with all it can do of what an agent may

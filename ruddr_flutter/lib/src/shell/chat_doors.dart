@@ -20,7 +20,11 @@ import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
 import 'chat_pages.dart' show chatOwnPagesProvider;
 import 'chat_terminals.dart'
-    show PrintedDot, TerminalsSheet, chatTerminalsProvider;
+    show
+        PrintedDot,
+        TerminalsSheet,
+        chatTerminalsProvider,
+        startingTerminalProvider;
 import 'chat_threads.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
@@ -131,10 +135,14 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
           }),
         );
       case PanelKind.terminals:
+        // One it starts opens it (A519).
+        final none = ref.watch(startingTerminalProvider(chat)) == null
+            ? null
+            : 0;
         return ref.watch(
           chatTerminalsProvider(chat).select((listed) {
             final terminals = listed.value;
-            if (terminals == null || terminals.isEmpty) return null;
+            if (terminals == null || terminals.isEmpty) return none;
             return terminals.any((each) => each.unseen) ? 1 : 0;
           }),
         );
