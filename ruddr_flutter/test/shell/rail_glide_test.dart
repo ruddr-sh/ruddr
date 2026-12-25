@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
+import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
@@ -458,11 +459,16 @@ void main() {
 
       expect(
         (
-          [
-            for (final member
-                in tester.widget<ChatRow>(keptRow('Search')).working)
-              member.name,
-          ].contains(working.name),
+          tester
+              .widget<TeamAvatars>(
+                find.descendant(
+                  of: keptRow('Search'),
+                  matching: find.byType(TeamAvatars, skipOffstage: false),
+                  skipOffstage: false,
+                ),
+              )
+              .members
+              .contains(working.id),
           [for (final row in rows) row.chat.name].contains('Search'),
         ),
         (true, false),

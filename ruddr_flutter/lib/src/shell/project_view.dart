@@ -1723,7 +1723,7 @@ class TreeRowFrame extends HookWidget {
                     child: switch ((lead, chat)) {
                       (final lead?, _) => lead,
                       (null, final chat?) when member => MemberAvatar(
-                        member: chat,
+                        face: faceOf(chat),
                         ring: ring,
                         dim: dim,
                         size: faces.member,

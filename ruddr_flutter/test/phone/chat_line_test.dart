@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
 import '../support/chat_menu.dart';
@@ -18,6 +17,7 @@ import '../support/phone.dart';
 import '../support/phone_head_fixtures.dart';
 import '../shell/chat_doors_test.dart' show drawnInDoor;
 import '../support/semantics.dart';
+import '../support/team_rows.dart';
 import 'chat_head_test.dart' show doorsOf, iconsOf, onScreen, wordsOf;
 
 // A chat's doors and team on its title's line wherever the width holds
@@ -134,17 +134,7 @@ void main() {
           await tester.tap(facesOnTheLine);
           await settle(tester);
 
-          expect(
-            tester
-                .widgetList<StripRow>(
-                  find.descendant(
-                    of: find.byType(MenuPanel),
-                    matching: find.byType(StripRow),
-                  ),
-                )
-                .map((row) => row.name),
-            ['implementer', 'reviewer', 'tester'],
-          );
+          expect(teamRowNames(tester), ['implementer', 'reviewer', 'tester']);
         },
       );
     },

@@ -17,6 +17,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import 'chat_acts.dart' show pausedWith;
+import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'queue_link.dart';
 import 'team.dart';
@@ -128,18 +129,10 @@ PauseOffer pauseOfferOf(Chat chat) => switch (chat) {
 /// a chat with no live agent to pause has none, nor one Pause all holds,
 /// whose composer's line resumes it ([PausedWithAll]). Its tip says what it
 /// does; the change cross-fades in place.
-class PauseButton extends ConsumerWidget {
-  const PauseButton({
-    super.key,
-    required this.chat,
-    this.coordinator,
-    this.gap = 0,
-  });
+class PauseButton extends HookConsumerWidget {
+  const PauseButton({super.key, required this.chat, this.gap = 0});
 
-  final Chat chat;
-
-  /// Its coordinator, when it is a member, whose team names it.
-  final Chat? coordinator;
+  final ChatId chat;
 
   /// The room before it, which goes with it when there is none.
   final double gap;
@@ -147,7 +140,19 @@ class PauseButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pauses = ref.read(chatActionsProvider);
-    final name = teamNameOf(chat, coordinator);
+    // What it offers of its chat, by the name its head has ([headOf]), and
+    // whether it leads a team, which pauses with it.
+    final (:offer, :leads) =
+        useDrawn(
+          ref,
+          drawnOf(
+            chat,
+            (chat) =>
+                (offer: pauseOfferOf(chat), leads: chat.members.isNotEmpty),
+          ),
+        ) ??
+        (offer: PauseOffer.none, leads: false);
+    final name = useDrawn(ref, headOf(chat).select((head) => head?.name)) ?? '';
     final pausing = (
       Glyphs.pause,
       'Pausing $name',
@@ -155,7 +160,7 @@ class PauseButton extends ConsumerWidget {
       null,
     );
     final resuming = (Glyphs.resume, 'Resuming $name', 'Resuming $name', null);
-    final (glyph, label, tip, onPressed) = switch (pauseOfferOf(chat)) {
+    final (glyph, label, tip, onPressed) = switch (offer) {
       PauseOffer.none => (null, '', '', null),
       PauseOffer.resuming => resuming,
       PauseOffer.pausing => pausing,
@@ -163,23 +168,23 @@ class PauseButton extends ConsumerWidget {
         Glyphs.resume,
         'Resume $name',
         'Resume $name',
-        () => pauses.resume(chat.id),
+        () => pauses.resume(chat),
       ),
       PauseOffer.pause => (
         Glyphs.pause,
         'Pause $name',
-        chat.members.isEmpty
+        !leads
             ? 'Pause $name: its terminal ends, its session stays'
             : 'Pause $name and its members: '
                   'their terminals end, their sessions stay',
-        () => pauses.pause(chat.id),
+        () => pauses.pause(chat),
       ),
     };
     final Widget? button = switch (glyph) {
       // Pause asks first, by the button, while what it stops works
       // ([PauseAsk]; small-r4/p2 A).
-      final glyph? when pauseOfferOf(chat) == PauseOffer.pause => PauseAsk(
-        chat: chat.id,
+      final glyph? when offer == PauseOffer.pause => PauseAsk(
+        chat: chat,
         toEnd: false,
         anchor: (context, pause, asking) => IconButtonGhost(
           glyph: glyph,

@@ -589,8 +589,7 @@ void main() {
             chat: tester
                 .widgetList<ChatScreen>(find.byType(ChatScreen))
                 .last
-                .chat
-                .id,
+                .chat,
             words: onChat("Run the sign-up hint's tests"),
           ),
           (chat: DemoWorld.implementerId, words: 1),
@@ -615,8 +614,7 @@ void main() {
             chat: tester
                 .widgetList<ChatScreen>(find.byType(ChatScreen))
                 .last
-                .chat
-                .id,
+                .chat,
             words: onChat("sed -n '1,120p' src/layers/samples.ts"),
           ),
           (chat: DemoWorld.reviewerId, words: 1),

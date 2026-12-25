@@ -18,6 +18,7 @@ import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/side_lines.dart' show restMouse;
 import '../support/system.dart';
+import '../support/team_rows.dart';
 import 'from_agents_test.dart' show foldOf;
 import 'new_chat_test.dart' as fresh;
 import 'projects_rail_test.dart' show viewLink;
@@ -498,12 +499,7 @@ void main() {
       await tester.tap(find.byType(TeamButton));
       await settle(tester);
 
-      expect(
-        tester
-            .widgetList<StripRow>(find.byType(StripRow))
-            .map((row) => row.name),
-        ['prototyper', 'implementer', 'reviewer'],
-      );
+      expect(teamRowNames(tester), ['prototyper', 'implementer', 'reviewer']);
       expect(
         tester.getRect(find.byType(TeamStrip)).top,
         greaterThanOrEqualTo(tester.getRect(find.byType(TeamButton)).bottom),

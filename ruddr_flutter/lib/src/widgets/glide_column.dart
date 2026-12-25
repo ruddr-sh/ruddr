@@ -6,12 +6,14 @@ import 'package:flutter/widgets.dart';
 import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
+import 'leaving.dart';
 import 'out_of_sight.dart';
 
 /// A column whose children move from where they were to where they go
 /// (motion.md): one that changes place glides there, a new one opens in at its
 /// place while the rest glide aside, and one that leaves folds away in place
-/// while what's below glides up ([GlideItems], as [GlideList]'s do). The
+/// while what's below glides up ([GlideItems], as [GlideList]'s do), standing
+/// as it stood ([Leaving]). The
 /// first children show at once. It lays every child out: a long list is a
 /// [GlideList], which builds only what shows.
 ///
@@ -224,13 +226,16 @@ class _GlideColumnState extends State<GlideColumn>
                 ),
                 child: _faded(
                   item.size,
-                  widget.keeps == null
-                      ? item.child
-                      : OutOfSight(
-                          hidden: item.shut,
-                          excludesFocus: false,
-                          child: item.child,
-                        ),
+                  Leaving(
+                    leaves: item.leaving,
+                    child: widget.keeps == null
+                        ? item.child
+                        : OutOfSight(
+                            hidden: item.shut,
+                            excludesFocus: false,
+                            child: item.child,
+                          ),
+                  ),
                 ),
               ),
             ),

@@ -13,6 +13,7 @@ import '../support/long_lists.dart';
 import '../support/long_team.dart';
 import '../support/motion.dart';
 import '../support/state_strip.dart';
+import '../support/team_rows.dart';
 
 // L599: a long team's strip takes at most half the room between its chat's
 // header and its message box, and past that its rows scroll in it.
@@ -25,10 +26,10 @@ import '../support/state_strip.dart';
     strip: strip,
     box: tester.getRect(find.byType(Composer)),
     rows: [
-      for (final row in find.byType(StripRow).evaluate())
-        if (tester.getRect(find.byWidget(row.widget)) case final at
+      for (final (index, name) in teamRowNames(tester).indexed)
+        if (tester.getRect(find.byType(StripRow).at(index)) case final at
             when at.top >= strip.top && at.bottom <= strip.bottom)
-          (row.widget as StripRow).name,
+          name,
     ],
   );
 }

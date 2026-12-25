@@ -49,7 +49,7 @@ void main() {
       expect(find.byType(DecisionScreen), findsNothing);
       expect(find.byType(DecisionsScreen), findsNothing);
       expect(
-        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
+        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat,
         DecisionsPage.designPages.id,
       );
     },
@@ -167,7 +167,7 @@ void main() {
           expect(find.byType(DecisionScreen), findsNothing);
           expect(find.byType(DecisionsScreen), findsNothing);
           expect(
-            tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
+            tester.widget<ChatScreen>(find.byType(ChatScreen)).chat,
             DecisionsPage.designPages.id,
           );
         },

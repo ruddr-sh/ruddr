@@ -25,7 +25,7 @@ import '../theme/motion.dart';
 ///   the view, its foot kept in sight. With you in none in sight, the first
 ///   one in sight stays so, but for a list at its top, which stays at its
 ///   top.
-/// - None stands taller than the view.
+/// - None stands taller than the [view], where it's given one.
 /// - Another list in its place, as another filter's, [of], starts plain.
 ///
 /// It moves the scroll as it's laid out, in the same frame, so that nothing
@@ -44,7 +44,7 @@ class StillList extends StatefulWidget {
     this.reads = false,
     required this.cards,
     required this.of,
-    required this.view,
+    this.view,
     this.padding = EdgeInsets.zero,
     required this.child,
   });
@@ -65,8 +65,11 @@ class StillList extends StatefulWidget {
   /// What it lists, compared as it's built again.
   final Object of;
 
-  /// How tall its scroll's view is.
-  final double view;
+  /// How tall its scroll's view is; null for a list that opens none of its
+  /// cards, as a team's rows, which reads it off its scroll as it's laid out.
+  /// So nothing above it has to build as its room changes, and a card that
+  /// builds lays out nothing around it (A507).
+  final double? view;
 
   /// The room its scroll keeps around it.
   final EdgeInsets padding;
@@ -252,7 +255,15 @@ class _RenderStillList extends RenderProxyBox {
     final grows? when item.id == _list.open => grows,
     _ => _most,
   };
-  double get _most => math.max(0, _list.view - _list.padding.vertical);
+  double get _most =>
+      math.max(0, (_list.view ?? double.infinity) - _list.padding.vertical);
+
+  /// How tall its view is: as it's given, or as its scroll last stood.
+  double get _view =>
+      _list.view ??
+      (position.hasViewportDimension
+          ? position.viewportDimension
+          : double.infinity);
 
   void _opens() {
     final top = _itemOf(_list.open)?.top;
@@ -296,7 +307,7 @@ class _RenderStillList extends RenderProxyBox {
   bool _inSight(_RenderStillItem? item, double pixels) =>
       item?.top != null &&
       item!.foot! > pixels &&
-      item.top! < pixels + (_viewed ?? _list.view);
+      item.top! < pixels + (_viewed ?? _view);
 
   /// Where [item]'s head stood in the view with the scroll at [pixels], as it
   /// was last laid out, and what of it was in sight, which stays in sight:
@@ -311,7 +322,7 @@ class _RenderStillList extends RenderProxyBox {
     return (
       at: at,
       head: at >= _list.padding.top - .5,
-      foot: item.foot! - pixels <= (_viewed ?? _list.view) + .5,
+      foot: item.foot! - pixels <= (_viewed ?? _view) + .5,
     );
   }
 
@@ -337,7 +348,8 @@ class _RenderStillList extends RenderProxyBox {
 
   @override
   void performLayout() {
-    final StillList(:view, :padding) = _list;
+    final padding = _list.padding;
+    final view = _view;
     final pixels = position.hasPixels ? position.pixels : 0.0;
     var stays = _staying(pixels);
     var stood = _stood(stays, pixels);

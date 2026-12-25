@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentAvatar;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
@@ -36,7 +36,7 @@ Avatar headerAvatar(WidgetTester tester) => tester.widget<Avatar>(
   find.descendant(
     of: find.descendant(
       of: find.byType(ChatArea),
-      matching: find.byType(ChatAvatar),
+      matching: find.byType(AgentAvatar),
     ),
     matching: find.byType(Avatar),
   ),

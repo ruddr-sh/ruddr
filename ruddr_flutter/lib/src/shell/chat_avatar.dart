@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/project.dart' show ProjectPalette;
 import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -119,24 +120,87 @@ class ChatAvatar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
-    final mark = dot
-        ? rowMarkOf(ref, chat)
-        : held
-        ? AvatarMark.interrupted
-        : null;
+    return ChatFace(
+      chatFaceOf(chat),
+      size: size,
+      mark: dot
+          ? rowMarkOf(ref, chat)
+          : held
+          ? AvatarMark.interrupted
+          : null,
+      moving: moving,
+      quiet: chat.quietAt(now),
+      waits: waits,
+      agentMark: agentMark,
+      ring: ring,
+    );
+  }
+}
+
+/// What a chat's avatar draws of it, whatever its dot and the time
+/// ([ChatFace]).
+typedef ChatFaceDraws = ({
+  ChatId chat,
+  String seed,
+  ProjectPalette palette,
+  AgentKind kind,
+  bool works,
+  bool rests,
+  bool pickWaits,
+});
+
+/// What [chat]'s avatar draws of it.
+ChatFaceDraws chatFaceOf(Chat chat) => (
+  chat: chat.id,
+  seed: chat.avatarSeed,
+  palette: chat.palette,
+  kind: chat.kind,
+  works: chat.works,
+  rests: chat.restsPaused && !chat.works,
+  pickWaits: chat.pickWaits,
+);
+
+/// A chat's avatar as [ChatAvatar] says it, from [draws] alone, with the
+/// [mark] and the [quiet] it has now.
+class ChatFace extends ConsumerWidget {
+  const ChatFace(
+    this.draws, {
+    super.key,
+    required this.size,
+    required this.quiet,
+    this.mark,
+    this.moving,
+    this.waits = false,
+    this.agentMark,
+    this.ring,
+  });
+
+  final ChatFaceDraws draws;
+  final double size;
+  final bool quiet;
+  final AvatarMark? mark;
+
+  /// As [ChatAvatar]'s.
+  final bool? moving;
+  final bool waits;
+  final bool? agentMark;
+  final Color? ring;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final avatar = KeyedSubtree(
-      key: ValueKey(chat.id),
+      key: ValueKey(draws.chat),
       child: CrossFade(
         child: Avatar(
-          key: ValueKey(chat.avatarSeed),
-          seed: chat.avatarSeed,
-          colors: AvatarPalettes.of(chat.palette),
+          key: ValueKey(draws.seed),
+          seed: draws.seed,
+          colors: AvatarPalettes.of(draws.palette),
           size: size,
           mark: mark,
-          working: moving ?? chat.works,
-          quiet: chat.quietAt(now),
+          working: moving ?? draws.works,
+          quiet: quiet,
           ring: ring,
-          dim: chat.restsPaused && !chat.works,
+          dim: draws.rests,
         ),
       ),
     );
@@ -156,7 +220,7 @@ class ChatAvatar extends HookConsumerWidget {
             width: 10,
             height: 10,
             child: ShownFade(
-              shown: chat.pickWaits,
+              shown: draws.pickWaits,
               child: PickRing(ground: ground),
             ),
           ),
@@ -172,7 +236,7 @@ class ChatAvatar extends HookConsumerWidget {
               shown: agentMark,
               rest: const SizedBox.shrink(),
               child: AgentFoot(
-                mark: agentMarkOf(ref.watch(agentProvider(chat.kind))),
+                mark: agentMarkOf(ref.watch(agentProvider(draws.kind))),
                 ground: ground,
               ),
             ),

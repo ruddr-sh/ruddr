@@ -28,6 +28,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'card_comes.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart';
 import 'chat_models.dart' show partComingProvider;
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import '../model/thread.dart' show YourMessage;
@@ -1252,18 +1253,24 @@ class _Members extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final known = ref.watch(
+      chatsProvider.select(
+        (chats) => ChatIds([
+          for (final member in members)
+            if ((chats.value ?? const <Chat>[]).any(
+              (chat) => chat.id == member.chat,
+            ))
+              member.chat,
+        ]),
+      ),
+    );
     return Align(
       alignment: Alignment.centerRight,
       child: TeamAvatars(
-        members: [
-          for (final member in members)
-            ?chats.where((chat) => chat.id == member.chat).firstOrNull,
-        ],
+        members: known.ids,
         ring: Palette.of(context).page,
         dimRest: false,
-        onTap: (member) =>
-            ref.read(openChatIdProvider.notifier).open(member.id),
+        onTap: (member) => ref.read(openChatIdProvider.notifier).open(member),
       ),
     );
   }

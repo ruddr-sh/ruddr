@@ -684,7 +684,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
+        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat,
         PagesPage.chat.id,
       );
       expect(find.byType(DecisionsScreen), findsNothing);

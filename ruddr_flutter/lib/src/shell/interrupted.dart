@@ -397,13 +397,19 @@ String ordinal(int n) {
 /// The chats whose agents are interrupted, as the status bar's end and the
 /// Pause all panel count them: each with an interruption it shows
 /// ([Chat.interrupted]), one that waits for its next try, members too.
-final interruptedProvider = Provider<List<Chat>>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-  return [
-    for (final chat in chats)
-      if (chat.interrupted != null) chat,
-  ];
-});
+/// Told again only as one of them draws otherwise ([DrawnChats]).
+final interruptedProvider = Provider<List<Chat>>(
+  (ref) => ref
+      .watch(
+        chatsProvider.select(
+          (chats) => DrawnChats([
+            for (final chat in chats.value ?? const <Chat>[])
+              if (chat.interrupted != null) chat,
+          ]),
+        ),
+      )
+      .chats,
+);
 
 /// The earliest next try of [chats]' interruptions at [now], an answered
 /// limit's at its reset (S182); null for none.

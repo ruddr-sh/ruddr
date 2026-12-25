@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -97,6 +98,26 @@ class PauseAll {
         null,
         (DateTime? last, at) => last == null || at.isAfter(last) ? at : last,
       );
+
+  /// The same while nothing of it moved: each of its chats draws as it did
+  /// ([DrawnChats]), so that another agent's news tells no one of it.
+  @override
+  bool operator ==(Object other) =>
+      other is PauseAll &&
+      other.step == step &&
+      other.restartedAt == restartedAt &&
+      setEquals(other.done, done) &&
+      DrawnChats(other.held) == DrawnChats(held) &&
+      DrawnChats(other.counted) == DrawnChats(counted);
+
+  @override
+  int get hashCode => Object.hash(
+    step,
+    restartedAt,
+    Object.hashAllUnordered(done),
+    DrawnChats(held),
+    DrawnChats(counted),
+  );
 }
 
 /// Whether [chat]'s agent is one Pause all pauses: live, and not paused.
@@ -474,13 +495,19 @@ enum PauseAllPart { pausing, resuming, interrupted, olderVersion }
 /// The chats whose agents run an older Claude Code or Codex than the one
 /// installed, members too, as the Pause all panel lists them (S147, A128;
 /// [Chat.onOlderVersion]).
-final olderVersionProvider = Provider<List<Chat>>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-  return [
-    for (final chat in chats)
-      if (chat.onOlderVersion) chat,
-  ];
-});
+/// Told again only as one of them draws otherwise ([DrawnChats]).
+final olderVersionProvider = Provider<List<Chat>>(
+  (ref) => ref
+      .watch(
+        chatsProvider.select(
+          (chats) => DrawnChats([
+            for (final chat in chats.value ?? const <Chat>[])
+              if (chat.onOlderVersion) chat,
+          ]),
+        ),
+      )
+      .chats,
+);
 
 /// Where Pause all and Resume all are pulled, the status bar's end or the
 /// phone's foot, as [builder] builds it with what pulls them, and what
