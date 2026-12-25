@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-47
+<!-- at ff861f2c -->
+
+- fix: A note you post as an issue makes one issue on GitHub, even when the connection drops before GitHub answers. <!-- 20261224182012-S714.md -->
+
 ## 1.1.0-46
 <!-- at 088f58e3 -->
 
