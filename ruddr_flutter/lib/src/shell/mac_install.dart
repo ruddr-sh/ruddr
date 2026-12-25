@@ -50,9 +50,17 @@ class MacApps {
   const MacApps();
 
   /// Registers the server the app carries as a login item, unless you
-  /// switched it off (`ServerLoginItem`; S308).
-  Future<void> registerServer() =>
-      MacSendKey.channel.invokeMethod<void>('registerServer');
+  /// switched it off (`ServerLoginItem`; S308), and answers how the item
+  /// stands: `registered` now, `on` already, `switchedOff`, or why it isn't
+  /// one of these. With [anew], one that's on is registered again, which
+  /// hands launchd its job (A539).
+  Future<String?> registerServer({bool anew = false}) =>
+      MacSendKey.channel.invokeMethod<String>('registerServer', anew);
+
+  /// Opens System Settings at Login Items, where you switch the server off
+  /// and on.
+  Future<void> openLoginItems() =>
+      MacSendKey.channel.invokeMethod<void>('openLoginItems');
 
   /// Opens [app] in front: the one that runs from there, else a new one.
   Future<void> open(String app) =>

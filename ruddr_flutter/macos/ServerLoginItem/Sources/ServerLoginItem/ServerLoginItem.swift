@@ -12,6 +12,9 @@ public protocol LoginItemService {
 
   /// Registers it, which shows macOS's "Background Items Added".
   func register() throws
+
+  /// Takes it out, its job in launchd with it.
+  func unregister() throws
 }
 
 extension SMAppService: LoginItemService {}
@@ -26,7 +29,9 @@ extension SMAppService: LoginItemService {}
 /// - One never registered is registered. macOS reports one as `notFound`
 ///   until its first registration, so that status registers too: whether
 ///   the app carries its server is its bundle's to say, never the status's.
-/// - One on is left as it is.
+/// - One on is left as it is, unless the app asks for it anew, as where
+///   launchd has no job of it (A539): Ruddr's server takes its job out as
+///   Ruddr goes in the Trash, and only an app can take the item out.
 /// - One you switched off in Login Items stays off: the app never turns it
 ///   back on.
 ///
@@ -50,21 +55,41 @@ public enum ServerLoginItem {
     /// macOS gave a status this app doesn't know, its raw value here, and
     /// the app left the login item as it is.
     case unknown(Int)
+
+    /// What the app is told (`lib/src/shell/server_service.dart`).
+    public var word: String {
+      switch self {
+      case .registered: return "registered"
+      case .on: return "on"
+      case .switchedOff: return "switchedOff"
+      case .notCarried: return "notCarried"
+      case .failed: return "failed"
+      case .unknown: return "unknown"
+      }
+    }
   }
 
   /// Sets up [service]'s login item, one the app carries, as the app's
-  /// launch does: registers it only when it was never registered.
+  /// launch does: registers it only when it was never registered, or, asked
+  /// for it [anew], when it's on.
   @discardableResult
-  public static func setUp(_ service: any LoginItemService) -> Outcome {
-    let status = service.status
-    switch status {
-    case .notRegistered, .notFound:
+  public static func setUp(_ service: any LoginItemService, anew: Bool = false) -> Outcome {
+    func registered() -> Outcome {
       do {
         try service.register()
         return .registered
       } catch {
         return .failed(error.localizedDescription)
       }
+    }
+    let status = service.status
+    switch status {
+    case .notRegistered, .notFound:
+      return registered()
+    case .enabled where anew:
+      // One that can't be taken out may still be registered.
+      try? service.unregister()
+      return registered()
     case .enabled:
       return .on
     case .requiresApproval:
@@ -77,19 +102,24 @@ public enum ServerLoginItem {
   /// The app's launch, once it's in its place, as the app says it is
   /// (`lib/src/shell/mac_install.dart`; A408): one opened from a download
   /// runs from a copy that goes, and a server registered there with it.
-  /// Sets up the server's login item when [bundle], the
+  /// Sets up the server's login item, [anew] when asked, when [bundle], the
   /// app, carries the server, and logs what it did.
   @discardableResult
-  public static func atLaunch(_ bundle: Bundle = .main) -> Outcome {
+  public static func atLaunch(_ bundle: Bundle = .main, anew: Bool = false) -> Outcome {
     let plist = bundle.bundleURL
       .appendingPathComponent("Contents/Library/LaunchAgents")
       .appendingPathComponent(plistName)
     let outcome =
       FileManager.default.fileExists(atPath: plist.path)
-      ? setUp(SMAppService.agent(plistName: plistName))
+      ? setUp(SMAppService.agent(plistName: plistName), anew: anew)
       : .notCarried
     Logger(subsystem: "sh.ruddr", category: "server")
       .info("The server's login item: \(String(describing: outcome), privacy: .public)")
     return outcome
+  }
+
+  /// Opens System Settings at Login Items.
+  public static func openLoginItems() {
+    SMAppService.openSystemSettingsLoginItems()
   }
 }

@@ -84,6 +84,7 @@ import 'src/local_proxy.dart';
 import 'src/loopback.dart';
 import 'src/answer_compression.dart';
 import 'src/stream_compression.dart';
+import 'src/machine/app_gone.dart';
 import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
@@ -1612,6 +1613,26 @@ Future<Serverpod> run(
       exit(code);
     },
   );
+  // The Mac app it came in, gone to the Trash, takes it along (A539): once
+  // it's been gone a minute, its agents end, and it stops for good.
+  if (carried && Platform.isMacOS) {
+    final gone = AppGone.of(Platform.resolvedExecutable);
+    gone.watch(() async {
+      void say(String message) => stderr.writeln('app: $message');
+      say('Ruddr is gone from ${gone.app}, so its server stops');
+      await leaveWithApp(
+        stopAgents: pauses.stopAll,
+        cli: CarriedServer.cliIn(environment['HOME'] ?? ''),
+        stop: () => pod.shutdown(exitProcess: false),
+        letGo: () => bootOut(CarriedServer.job, userId: system.userId!),
+        log: say,
+      );
+      await stdout.flush();
+      await stderr.flush();
+      exit(0);
+    });
+    pod.experimental.shutdownTasks.addTask('App', () async => gone.close());
+  }
   await onLoopbackOnly(pod.start);
   await _writePort(thisMachine.dataFolder, pod.server.port);
   // A localhost link opens on the phone through Ruddr (S375; SPEC §14):

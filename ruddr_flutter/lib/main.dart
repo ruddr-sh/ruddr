@@ -16,6 +16,7 @@ import 'src/model/phone_platform.dart';
 import 'src/phone/phone_runtime.dart';
 import 'src/shell/bar_windows.dart';
 import 'src/shell/carried_server.dart';
+import 'src/shell/server_service.dart';
 import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
@@ -220,6 +221,16 @@ Future<void> main(List<String> args) async {
     ),
     _ => null,
   };
+  // The service manager that runs this machine's server, asked to start it
+  // whenever it has ended (A539).
+  final service = local == null || offer != null
+      ? null
+      : switch (defaultTargetPlatform) {
+          TargetPlatform.macOS => const MacServerService(),
+          TargetPlatform.linux => const LinuxServerService(),
+          TargetPlatform.windows => WslServerService(wsl!),
+          _ => null,
+        };
   // Where you left Ruddr on this computer (A490): the view a Reopen passed in
   // the app's arguments, or else the one the last window kept as it changed.
   // The phone opens on its list.
@@ -442,6 +453,7 @@ Future<void> main(List<String> args) async {
     signInStartProvider.overrideWithValue(signInStart),
     carriedServerProvider.overrideWithValue(carried),
     serverSetupProvider.overrideWithValue(setup),
+    serverServiceProvider.overrideWithValue(service),
     // Whether the look as the app started found its server, which asks
     // WSL at once when it didn't (startup.md).
     serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),

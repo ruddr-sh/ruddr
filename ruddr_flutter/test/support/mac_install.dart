@@ -109,12 +109,22 @@ final class ScratchMac {
 class KeptApps implements MacApps {
   bool staysOpen = false;
 
-  /// What it was asked, in turn: `register`, `end`, or `quit` or `open` and
+  /// What it was asked, in turn: `register`, `register anew`, `end`, or `quit` or `open` and
   /// the app by its path.
   final asked = <String>[];
 
+  /// How its server's login item stands as it's asked for: `registered` by
+  /// that ask, `on` already, or `switchedOff`.
+  String item = 'registered';
+
   @override
-  Future<void> registerServer() async => asked.add('register');
+  Future<String?> registerServer({bool anew = false}) async {
+    asked.add(anew ? 'register anew' : 'register');
+    return anew ? 'registered' : item;
+  }
+
+  @override
+  Future<void> openLoginItems() async => asked.add('login items');
 
   @override
   Future<void> open(String app) async => asked.add('open $app');
