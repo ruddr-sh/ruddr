@@ -76,7 +76,7 @@ final class NewChatListsFor extends ListsFor {
 typedef FilesFor = ({ProjectId project, ChatId? chat, String? folder});
 
 /// What a box's `$`, `/` and `#` list, and for whom (shortcuts.md, *Whose
-/// lists*). Where a box has none, only @ opens its list.
+/// lists*): by where the box is ([listsHere]), unless its place says.
 @immutable
 class BoxLists {
   const BoxLists({
@@ -84,7 +84,12 @@ class BoxLists {
     this.commands = false,
     this.files,
     this.openCard,
+    this.answersBelow = false,
   });
+
+  /// None: only @ opens its list, for a box no agent reads, whose place
+  /// says why.
+  static const none = BoxLists(agent: null);
 
   /// Whose skills `$` lists, and commands `/`: none while no chat answers
   /// the words yet, as a note's before you pick its chat, where `$` waits
@@ -103,13 +108,29 @@ class BoxLists {
   /// Opens the agent's card (picker.md), for /model and /effort typed
   /// whole, as Enter or Send gives them; none where no card opens.
   final VoidCallback? openCard;
+
+  /// Whether the chat that answers is picked under the box, as in a file's
+  /// note's card, which `$` says while it waits for one.
+  final bool answersBelow;
 }
+
+/// What the box at [context] lists where its place names no lists of its
+/// own, by where it is, as @ reads it ([MentionsFor]; L640): for the agent of
+/// the chat its words are for, else, while none answers, the files of the
+/// project they are on, `$` waiting for that chat. Never commands, which run
+/// nothing inside a note: a chat's own box says it takes them.
+BoxLists listsHere(BuildContext context, WidgetRef ref) => listsForChat(
+  ref,
+  MentionsFor.of(context, ref),
+  project: MentionsFor.projectAt(context),
+);
 
 /// What a box whose words go to chat [chat]'s agent lists: its agent's
 /// skills, with its commands where [commands] (a chat's own box), and the
 /// files of the worktree it works in, in its project; the agent's card
 /// opening for /model and /effort through [openCard]. None for no chat,
-/// where `$` waits for one ([waitingSkillsRow]), and the files of [files]
+/// where `$` waits for one ([waitingSkillsRow]), picked under the box where
+/// [answersBelow], and `#` lists [project]'s files; and the files of [files]
 /// where given, as a note's on a file lists its worktree's. While another
 /// agent waits to take the chat, from its pick on (A458; the coordinator on
 /// A458, round 1), they're that agent's, who reads the message: as a new
@@ -119,12 +140,14 @@ BoxLists listsForChat(
   WidgetRef ref,
   ChatId? chat, {
   bool commands = false,
+  ProjectId? project,
   FilesFor? files,
   VoidCallback? openCard,
+  bool answersBelow = false,
 }) {
   // Its project and the agent that waits alone, so that a box builds
   // nothing as the chat's row changes otherwise, as it's seen (A280).
-  final (:project, :next) = chat == null
+  final (project: its, :next) = chat == null
       ? (project: null, next: null)
       : ref.watch(
           chatsProvider.select((all) {
@@ -150,11 +173,12 @@ BoxLists listsForChat(
     commands: commands,
     files:
         files ??
-        switch (project) {
+        switch (its ?? project) {
           final project? => (project: project, chat: chat, folder: null),
           null => null,
         },
     openCard: openCard,
+    answersBelow: answersBelow,
   );
 }
 
@@ -370,11 +394,11 @@ List<Listed> shortcutRows(
 /// The row `$` lists while no chat answers the words yet (design page 39,
 /// `#lists-project`): the skills come with the chat you pick, and nothing
 /// picks it.
-const waitingSkillsRow = PickListed(
-  heading: (title: 'Skills', note: null),
+PickListed waitingSkillsRow({required bool below}) => PickListed(
+  heading: const (title: 'Skills', note: null),
   glyph: ListGlyph.skill,
   words: 'They come with the chat that answers',
-  about: 'Pick it below. # and @ work now.',
+  about: '${below ? 'Pick it below. ' : ''}# and @ work now.',
   off: true,
 );
 
@@ -609,7 +633,9 @@ BoxPicker useBoxPicker(
     found = const [];
   } else {
     found = switch (at.mark) {
-      r'$' when agentOf == null => const [waitingSkillsRow],
+      r'$' when agentOf == null => [
+        waitingSkillsRow(below: lists?.answersBelow ?? false),
+      ],
       r'$' => switch ((shortcuts, agent)) {
         (final known?, final agent?) => shortcutRows(
           known.skills,

@@ -21,6 +21,7 @@ import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/toast.dart';
+import 'box_lists.dart' show listsForChat;
 import 'composer.dart';
 import 'composer_images.dart';
 import 'image_marks.dart';
@@ -763,6 +764,9 @@ class _NoteDialog extends HookConsumerWidget {
         onEnter: keep,
         ground: palette.page,
         focus: box,
+        // It goes to its project's notes: that project's files, whichever
+        // chat is open, `$` waiting for the chat you send it to.
+        lists: listsForChat(ref, null, project: project?.id),
         typeIn: typeIn,
       ),
     );

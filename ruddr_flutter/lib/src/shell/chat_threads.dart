@@ -45,7 +45,6 @@ import '../widgets/unselected.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_or_none.dart';
-import 'box_lists.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
 import 'decision_thread.dart' show YouDisc;
@@ -2510,9 +2509,6 @@ class ThreadBox extends ConsumerWidget {
       growsUp: look != BoxLook.card,
       focus: focus,
       hint: 'Reply in ${thread.topic}…',
-      // Its words reach the agent inside the thread's note: `$`, `#` and
-      // @ list, `/` doesn't (shortcuts.md, *Whose lists*).
-      lists: listsForChat(ref, chat),
       onSend: (text, images, chips) => ref
           .read(chatThreadItemsProvider((chat, thread.id)).notifier)
           .send(text, images: images, chips: chips),
@@ -2683,7 +2679,6 @@ class ReplyCard extends HookConsumerWidget {
               hint: quoted == null
                   ? 'Start the thread…'
                   : 'Your thread on these words…',
-              lists: listsForChat(ref, chat),
               onSend: (text, images, chips) {
                 final topic = quoted == null ? title.text.trim() : '';
                 final container = ProviderScope.containerOf(
@@ -3000,7 +2995,6 @@ class NewThreadBox extends HookConsumerWidget {
             ground: palette.page,
             focus: box,
             hint: 'Start a thread…',
-            lists: listsForChat(ref, chat),
             onSend: (text, images, chips) {
               final topic = title.text.trim();
               final container = ProviderScope.containerOf(

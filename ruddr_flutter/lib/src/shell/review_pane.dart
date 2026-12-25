@@ -5609,6 +5609,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return MentionsFor(
       chat: page?.chat,
       note: true,
+      project: page?.project,
       child: ColoredBox(
         color: palette.page,
         child: Semantics(
@@ -5986,6 +5987,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       child: MentionsFor(
         chat: page?.chat,
         note: true,
+        project: page?.project,
         child: ColoredBox(
           color: palette.page,
           child: Semantics(

@@ -2091,6 +2091,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       child: MentionsFor(
         chat: page?.chat,
         note: true,
+        project: page?.project,
         child: PageImages(page: widget.page, child: pane),
       ),
     );

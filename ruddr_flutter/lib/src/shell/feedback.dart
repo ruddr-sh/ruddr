@@ -16,6 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'box_lists.dart' show BoxLists;
 import 'changes_state.dart' show changesProvider;
 import 'composer.dart';
 import 'last_answer.dart';
@@ -303,6 +304,8 @@ class AnswerSheet extends HookConsumerWidget {
         onEnter: canSend ? () => unawaited(send()) : null,
         ground: palette.page,
         growsUp: false,
+        // To Ruddr's makers, never to an agent of yours.
+        lists: BoxLists.none,
         over: _AnswerHead(answer: answer),
       ),
       null => Container(
@@ -337,6 +340,8 @@ class AnswerSheet extends HookConsumerWidget {
       enterSends: false,
       onEnter: canSend ? () => unawaited(send()) : null,
       ground: palette.page,
+      // To Ruddr's makers, never to an agent of yours.
+      lists: BoxLists.none,
       growsUp: false,
     );
     // Why it stayed, under your words, opening in and folding away.

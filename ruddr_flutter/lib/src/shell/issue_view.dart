@@ -32,6 +32,7 @@ import 'decisions_state.dart'
 import 'issue_glance.dart';
 import 'issue_linked.dart';
 import 'issue_phone.dart';
+import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'new_chat.dart' show newChatProvider;
 import 'on_its_way.dart';
@@ -396,100 +397,115 @@ class IssueView extends HookConsumerWidget {
       if (phone && noting.value) closeThreads();
     }
 
+    // Its boxes and its threads are for the chat that works on it, whichever
+    // is open: an @ names that chat, then its team, first, `$` lists its
+    // agent's skills and `#` its files, the project's while none does.
     final Widget body = Expanded(
-      child: IssueThreads(
+      child: MentionsFor(
+        chat: page?.chat ?? issue?.chat,
+        note: true,
         project: project.id,
-        issue: issue,
-        page: page,
-        open: threadsOpen.value,
-        onClose: closeThreads,
-        shows: threadShows.value,
-        onShows: showThreads,
-        noting: noting.value,
-        onNoted: () => noting.value = false,
-        onFirstNote: firstNote,
-        goTo: (said) async {
-          if (issue != null) await IssueTalk.goTo(rows, issue, said);
-        },
-        talk: (wordsOf, under) => WaitsFor(
-          wait: wait,
-          builder: (context) => NotificationListener<ScrollMetricsNotification>(
-            onNotification: (laid) => titleFollows(laid.depth, laid.metrics),
-            child: NotificationListener<ScrollUpdateNotification>(
-              onNotification: (scrolled) =>
-                  titleFollows(scrolled.depth, scrolled.metrics),
-              child: IssueTalk(
-                wordsOf: page == null ? null : wordsOf,
-                project: project.id,
-                issue: issue!,
-                now: now,
-                onEdit: edits.edit,
-                rows: rows,
-                under: under,
-                width: phone ? null : IssueThreads.column,
-                padding: phone
-                    ? const EdgeInsets.fromLTRB(phoneSide, 0, phoneSide, 12)
-                    : IssueThreads.around,
-                shown: (said) => shows(issue, said),
-                opensAt: opens.value?.at,
-                opensAtFoot: opens.value?.foot ?? false,
-                top: [
-                  KeyedSubtree(
-                    key: const ValueKey('head'),
-                    child: IssueHeadline(
-                      key: headline,
-                      number: number,
-                      issue: issue,
+        child: IssueThreads(
+          project: project.id,
+          issue: issue,
+          page: page,
+          open: threadsOpen.value,
+          onClose: closeThreads,
+          shows: threadShows.value,
+          onShows: showThreads,
+          noting: noting.value,
+          onNoted: () => noting.value = false,
+          onFirstNote: firstNote,
+          goTo: (said) async {
+            if (issue != null) await IssueTalk.goTo(rows, issue, said);
+          },
+          talk: (wordsOf, under) => WaitsFor(
+            wait: wait,
+            builder: (context) =>
+                NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (laid) =>
+                      titleFollows(laid.depth, laid.metrics),
+                  child: NotificationListener<ScrollUpdateNotification>(
+                    onNotification: (scrolled) =>
+                        titleFollows(scrolled.depth, scrolled.metrics),
+                    child: IssueTalk(
+                      wordsOf: page == null ? null : wordsOf,
+                      project: project.id,
+                      issue: issue!,
                       now: now,
-                      // The gap over it is all the room it has under the
-                      // desktop's bar (`.io-h`), and the talk's own room
-                      // over each part on the phone.
-                      padding: EdgeInsets.only(top: phone ? 2 : 0),
-                      onGitHub: phone && issue.url.isNotEmpty
-                          ? openGitHub
-                          : null,
+                      onEdit: edits.edit,
+                      rows: rows,
+                      under: under,
+                      width: phone ? null : IssueThreads.column,
+                      padding: phone
+                          ? const EdgeInsets.fromLTRB(
+                              phoneSide,
+                              0,
+                              phoneSide,
+                              12,
+                            )
+                          : IssueThreads.around,
+                      shown: (said) => shows(issue, said),
+                      opensAt: opens.value?.at,
+                      opensAtFoot: opens.value?.foot ?? false,
+                      top: [
+                        KeyedSubtree(
+                          key: const ValueKey('head'),
+                          child: IssueHeadline(
+                            key: headline,
+                            number: number,
+                            issue: issue,
+                            now: now,
+                            // The gap over it is all the room it has under the
+                            // desktop's bar (`.io-h`), and the talk's own room
+                            // over each part on the phone.
+                            padding: EdgeInsets.only(top: phone ? 2 : 0),
+                            onGitHub: phone && issue.url.isNotEmpty
+                                ? openGitHub
+                                : null,
+                          ),
+                        ),
+                        if (pull case final pull?)
+                          KeyedSubtree(
+                            key: const ValueKey('closed by'),
+                            child: IssueClosedBy(
+                              pull: pull,
+                              margin: EdgeInsets.zero,
+                              onOpen: () => ref
+                                  .read(chatActionsProvider)
+                                  .reviewPull(project.id, pull.number),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (pull case final pull?)
-                    KeyedSubtree(
-                      key: const ValueKey('closed by'),
-                      child: IssueClosedBy(
-                        pull: pull,
-                        margin: EdgeInsets.zero,
-                        onOpen: () => ref
-                            .read(chatActionsProvider)
-                            .reviewPull(project.id, pull.number),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+                ),
           ),
+          takesAll: sheetTakesAll,
+          foot: phone
+              ? IssueFoot(
+                  project: project.id,
+                  number: number,
+                  issue: issue,
+                  page: page,
+                  edits: edits,
+                  asksWho: asksWho.value,
+                  first: first.value,
+                  onAsked: () => first.value = null,
+                  onFirstNote: firstNote,
+                  onNoted: (note) => showThreads(PageNoteShows(note)),
+                  onChat: openChat,
+                )
+              : IssueBox(
+                  project: project.id,
+                  number: number,
+                  issue: issue,
+                  edits: edits,
+                  page: page,
+                  onFirstNote: firstNote,
+                  onNoted: (note) => showThreads(PageNoteShows(note)),
+                ),
         ),
-        takesAll: sheetTakesAll,
-        foot: phone
-            ? IssueFoot(
-                project: project.id,
-                number: number,
-                issue: issue,
-                page: page,
-                edits: edits,
-                asksWho: asksWho.value,
-                first: first.value,
-                onAsked: () => first.value = null,
-                onFirstNote: firstNote,
-                onNoted: (note) => showThreads(PageNoteShows(note)),
-                onChat: openChat,
-              )
-            : IssueBox(
-                project: project.id,
-                number: number,
-                issue: issue,
-                edits: edits,
-                page: page,
-                onFirstNote: firstNote,
-                onNoted: (note) => showThreads(PageNoteShows(note)),
-              ),
       ),
     );
     if (phone) {

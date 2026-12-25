@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -259,6 +260,26 @@ abstract final class ShortcutsPage {
         ..machineFolders[basaltDocsFolder] = basaltDocs;
 }
 
+/// Has [backend] list [project]'s one worktree, which holds the file at
+/// [path] alone.
+void holdFile(FakeBackend backend, Project project, String path) {
+  final worktree = '/home/you/code/${project.name}';
+  backend
+    ..tellWorktrees(project.id, [
+      FilesWorktree(
+        path: worktree,
+        name: project.name,
+        branch: 'main',
+        main: true,
+        chats: const [],
+        answers: null,
+      ),
+    ])
+    ..tellFile(
+      FilesFile(worktree: worktree, path: path, full: '$worktree/$path'),
+    );
+}
+
 /// Starts the app on [backend] at the page's time, and opens Ruddr's
 /// coordinator.
 Future<void> showCoordinator(WidgetTester tester, FakeBackend backend) async {
@@ -284,6 +305,30 @@ Future<void> writeAfter(WidgetTester tester, Finder field, String words) async {
   await tester.enterText(field, holds + words);
   await settle(tester);
 }
+
+/// Types [text] in the box whose field is [field], its caret at its end, and
+/// lets what it opens come to rest.
+Future<void> typeIn(WidgetTester tester, Finder field, String text) async {
+  await tester.enterText(field, text);
+  await settle(tester);
+}
+
+/// Presses [key] in the box with the cursor, and lets what that moves come
+/// to rest.
+Future<void> pressIn(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await deliver(tester);
+  await settle(tester);
+}
+
+/// The agents you mentioned that [where] draws as chips, by the names the
+/// chips hold, in their order.
+List<String> mentionsIn(WidgetTester tester, Finder where) => [
+  for (final chip in tester.widgetList<MentionChip>(
+    find.descendant(of: where, matching: find.byType(MentionChip)),
+  ))
+    chip.mention.name,
+];
 
 /// The skills, commands and files you picked that [where] draws as chips,
 /// each as its chip reads, its mark then its name or its path, in their
