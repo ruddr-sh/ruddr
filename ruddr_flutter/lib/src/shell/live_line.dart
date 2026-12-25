@@ -18,19 +18,25 @@ import 'info_run.dart';
 import 'interrupted.dart';
 import 'message_text.dart';
 import 'on_its_way.dart' show underWay;
-import 'pause.dart' show startingLabel;
+import 'pause.dart' show pauseStopsAtStep, startingLabel;
 import 'time.dart';
 
 /// What the line says while an agent's pause or compaction is at [step], in
 /// the Pause all sheet's words (the shell page, pausing; S50): the
-/// compaction's size its [context]'s, when known.
-String underwayLabel(Underway step, AgentContext? context) {
+/// compaction's size its [context]'s, when known. A server that stops it
+/// [atStep] waits for its step's end, not its turn's (handbrake/p1 A).
+String underwayLabel(
+  Underway step,
+  AgentContext? context, {
+  bool atStep = false,
+}) {
   final size = switch (context) {
     final context? => ' ${tokensLabel(context.tokens)}',
     null => '',
   };
   return switch (step) {
-    Underway.turnEnding => 'Ending its turn, then pausing',
+    Underway.turnEnding =>
+      'Ending its ${atStep ? 'step' : 'turn'}, then pausing',
     Underway.pauseCompacting => 'Compacting$size, then pausing',
     Underway.pausing => 'Pausing',
     Underway.compacting => 'Compacting$size',
@@ -228,7 +234,18 @@ class LiveLine extends HookConsumerWidget {
                   now,
                 ),
               ),
-              (final step?, _) => words(underwayLabel(step, chat.context)),
+              (final step?, _) => words(
+                underwayLabel(
+                  step,
+                  chat.context,
+                  atStep: pauseStopsAtStep(
+                    ref,
+                    project: chat.projectId,
+                    archived: chat.archived,
+                    inPauseAll: chat.inPauseAll,
+                  ),
+                ),
+              ),
               // Your Stop, from the press until the turn ends (A519).
               _ when stopping => words(stoppingLabel),
               _ when starting => words(startingLabel),
