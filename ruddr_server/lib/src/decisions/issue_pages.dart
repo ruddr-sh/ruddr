@@ -623,6 +623,7 @@ final class _IssueBoxes {
   late final _drafts = BoxDrafts<_IssueKey>(
     _decisions._now,
     name: 'issue boxes',
+    images: _decisions.images,
   );
 
   /// Issue [key]'s row, read from the database once; null for none.
@@ -653,27 +654,58 @@ final class _IssueBoxes {
       at: row?.draftAt ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       version: row?.draftVersion ?? 0,
       staged: const [],
+      images: [...?row?.draftImages],
+      chips: [...?row?.draftChips],
+      extra: row?.draftExtra,
     );
   }
 
+  /// The pictures every issue's box holds (S748), read from the database: a
+  /// row is only held once its issue was opened.
+  Future<Set<String>> pictures() async => {
+    for (final row in await _decisions.withSession(
+      (session) => IssueYours.db.find(
+        session,
+        where: (t) => t.draftVersion > 0,
+      ),
+    ))
+      for (final image in row.draftImages ?? const <DraftImage>[]) image.id,
+  };
+
   /// Replaces the words in project [projectId]'s issue [number]'s box with
-  /// [text], written on its Note side with [note], else on its Comment side.
-  /// The last write wins, from any device, as a chat's draft's does. Returns
-  /// the draft stored, which each glance is told.
+  /// [text], written on its Note side with [note], else on its Comment side,
+  /// and its [images], [chips] and [extra] as a chat's draft takes them
+  /// (S748; [AgentService.setDraft]). The last write wins, from any device,
+  /// as a chat's draft's does. Returns the draft stored, which each glance is
+  /// told.
   ///
-  /// Throws [AgentException] `invalid` for a project with no repository on
-  /// GitHub.
+  /// Throws [AgentException]: `invalid` for a project with no repository on
+  /// GitHub; `notFound` for a picture the server keeps no more.
   Future<ChatDraft> setDraft(
     int projectId,
     int number,
     String text, {
     required bool note,
     String? repository,
-  }) async => _setDraft(
-    await _glances.keyOf(projectId, number, repository: repository),
-    text,
-    note: note,
-  );
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
+  }) async {
+    final key = await _glances.keyOf(
+      projectId,
+      number,
+      repository: repository,
+    );
+    _decisions.images?.checkHeld([...?images?.map((image) => image.id)]);
+    return _setDraft(
+      key,
+      text,
+      note: note,
+      images: images,
+      chips: chips,
+      extra: extra,
+    );
+  }
 
   /// [setDraft] of issue [key]'s box, its words written now, or [at].
   Future<ChatDraft> _setDraft(
@@ -681,12 +713,21 @@ final class _IssueBoxes {
     String text, {
     required bool note,
     DateTime? at,
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
   }) async {
     await of(key);
     return _drafts.write(
       key,
-      last: () => _rows[key]?.draftVersion ?? 0,
-      change: (_, _) => (text: text, staged: null),
+      held: () => draftOf(key),
+      change: (held, _, _) => BoxHeld.over(
+        held,
+        text,
+        images: images,
+        chips: chips,
+        extra: extra,
+      ),
       store: (draft) async {
         await _write(
           key,
@@ -694,9 +735,21 @@ final class _IssueBoxes {
             draft: draft.text.isEmpty ? null : draft.text,
             draftAt: at ?? draft.at,
             draftVersion: draft.version,
-            draftNote: note && draft.text.isNotEmpty,
+            draftNote:
+                note && (draft.text.isNotEmpty || draft.images!.isNotEmpty),
+            draftImages: draft.images!.isEmpty ? null : draft.images,
+            draftChips: draft.chips!.isEmpty ? null : draft.chips,
+            draftExtra: draft.extra,
           ),
-          (t) => [t.draft, t.draftAt, t.draftVersion, t.draftNote],
+          (t) => [
+            t.draft,
+            t.draftAt,
+            t.draftVersion,
+            t.draftNote,
+            t.draftImages,
+            t.draftChips,
+            t.draftExtra,
+          ],
         );
         _glances._tell(key);
         await waits(key);
@@ -708,7 +761,7 @@ final class _IssueBoxes {
   /// device.
   Future<void> cleared(_IssueKey key) async {
     final row = await of(key);
-    if (row?.draft == null) return;
+    if (row == null || row.draft == null && row.draftImages == null) return;
     await _setDraft(key, '', note: false);
   }
 
@@ -718,7 +771,10 @@ final class _IssueBoxes {
   /// agent.
   Future<void> posted(_IssueKey key, String words) async {
     final row = await of(key);
-    if (row == null || row.draftNote || row.draft?.trim() != words) return;
+    if (row == null || row.draftNote) return;
+    // As GitHub gets both: the box keeps a file picked in it by where it is.
+    final said = _decisions._gitHubWordsOf(key.projectId);
+    if (await said(row.draft?.trim() ?? '') != await said(words)) return;
     await cleared(key);
   }
 

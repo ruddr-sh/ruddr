@@ -1678,6 +1678,12 @@ abstract final class _Rules {
         // (S696).
         !(move is Resume && !move.why.isYours && world.allPaused) &&
         before.stand is! Moving &&
+        // A move's next agent that ends before its first message leaves the
+        // chat to the agent it had, paused as it was, or till its resume
+        // (S738).
+        !(before.stillMoving != null &&
+            after.stillMoving == null &&
+            after.kind == before.stillMoving?.left) &&
         // A move's agent that ends before it said a word leaves it paused on
         // its session, silent or not (S604).
         !_silent(before)) {

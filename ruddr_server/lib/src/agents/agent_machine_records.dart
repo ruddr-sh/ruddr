@@ -1716,7 +1716,9 @@ final class MoveRec extends AgentRec {
     this.unmarked = false,
     this.next,
     this.left,
-    this.anew = false,
+    this.leftOn,
+    this.heldBy,
+    this.awaitsFirst = false,
   });
 
   final int attempt;
@@ -1729,10 +1731,17 @@ final class MoveRec extends AgentRec {
   final NextChoice? next;
   final AgentKind? left;
 
-  /// Whether the paused agent it leaves had begun nothing (S696;
-  /// [AgentRecord.yetToBegin]), so that a failure takes the chat back to a
-  /// pause it starts anew from.
-  final bool anew;
+  /// What the agent it leaves had, for a failure to put back (S738): the
+  /// record of the terminal it ran in last, by its id, kept while
+  /// [awaitsFirst]; and the interruption that held it, as a usage limit's.
+  /// Null for none.
+  final int? leftOn;
+  final InterruptionRec? heldBy;
+
+  /// Whether a handover's next agent waits for its first message (S738;
+  /// [AgentRecord.stillMoving]): from the move's opening, its agent in or
+  /// not, until that message is typed or the move fails.
+  final bool awaitsFirst;
 
   /// Whether its stop waits for its mark, nothing ended yet: a Start fresh
   /// on a running agent, as the old path writes it before its idle moment
@@ -1767,6 +1776,7 @@ final class MoveRec extends AgentRec {
     Object? role = _keep,
     MovePhase? phase,
     int? took,
+    bool? awaitsFirst,
   }) => MoveRec(
     id,
     attempt: attempt,
@@ -1783,7 +1793,9 @@ final class MoveRec extends AgentRec {
     unmarked: unmarked,
     next: next,
     left: left,
-    anew: anew,
+    leftOn: leftOn,
+    heldBy: heldBy,
+    awaitsFirst: awaitsFirst ?? this.awaitsFirst,
   );
 
   @override
@@ -1795,7 +1807,9 @@ final class MoveRec extends AgentRec {
     'step': step.name,
     'next': ?next?.toJson(),
     'left': ?left?.name,
-    if (anew) 'anew': true,
+    'leftOn': ?leftOn,
+    'heldBy': ?heldBy?.toJson(),
+    if (kind == MoveKind.handover) 'awaitsFirst': awaitsFirst,
     if (lost) 'lost': true,
     'pick': ?pick?.toJson(),
     if (role != null) 'role': {'role': role!.role},
@@ -1825,7 +1839,18 @@ final class MoveRec extends AgentRec {
       final String left => AgentKind.values.byName(left),
       _ => null,
     },
-    anew: json['anew'] == true,
+    leftOn: json['leftOn'] as int?,
+    heldBy: switch (json['heldBy']) {
+      final Map<Object?, Object?> held => InterruptionRec.fromJson(held.cast()),
+      _ => null,
+    },
+    // One under way as a server before S738 stored it waits for it too.
+    awaitsFirst: switch (json['awaitsFirst']) {
+      final bool awaits => awaits,
+      _ =>
+        json['kind'] == MoveKind.handover.name &&
+            json['phase'] == MovePhase.open.name,
+    },
   );
 }
 

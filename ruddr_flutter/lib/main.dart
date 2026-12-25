@@ -310,7 +310,15 @@ Future<void> main(List<String> args) async {
       keeps: offer == null,
     ),
   );
-  final keep = KeychainTokens();
+  // On Linux, where a desktop's keyring may be none, or locked, a file you
+  // alone can read stands in for it (A537).
+  final keep = switch (defaultTargetPlatform) {
+    TargetPlatform.linux => switch (keptFileHere('pairing.json')) {
+      final file? => KeychainTokens.onLinux(file),
+      null => KeychainTokens(),
+    },
+    _ => KeychainTokens(),
+  };
   // What the launch read and keeps, which every root takes but the demo's,
   // which starts from none of it, its values at their defaults, and writes
   // none of the device's files, which [kept] gives the others (A382's map,

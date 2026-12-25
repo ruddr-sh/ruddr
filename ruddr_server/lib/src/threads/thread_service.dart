@@ -615,6 +615,9 @@ final class ThreadService implements ThreadIndex {
     return _view(_rowOf((standing ?? started!).id!));
   }
 
+  /// The chat thread [threadId] is in; null for a thread that isn't there.
+  int? chatOf(int threadId) => _threads[threadId]?.chatId;
+
   /// The thread your start of [sendId] started (S629), as it's sent; null
   /// for none, or no id.
   ChatThread? startedAs(String? sendId) => sendId == null

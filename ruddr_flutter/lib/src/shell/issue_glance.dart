@@ -32,6 +32,7 @@ import 'composer.dart';
 import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
+import 'github_words.dart' show WordsForGitHub;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_follow.dart';
 import 'mentions.dart' show MentionsFor;
@@ -1663,7 +1664,7 @@ class IssueBox extends HookConsumerWidget {
     // with it. One that opens elsewhere is asked for ([onPost]).
     Widget posting(Widget card) => Stack(
       children: [
-        card,
+        WordsForGitHub(project: noting ? null : project, child: card),
         PositionedDirectional(
           end: _postEnd,
           bottom: _postFoot,

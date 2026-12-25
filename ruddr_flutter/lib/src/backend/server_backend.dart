@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:convert' show jsonEncode;
+import 'dart:convert' show base64Url, jsonEncode;
+import 'dart:math' show Random;
 import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
@@ -572,6 +573,10 @@ final class ServerBackend implements Backend {
   /// The projects tell its flags seen once the server has (S150).
   /// The projects are listed again after it, the note gone from their
   /// counts; the server's refusal, as [Refused], in its words (S150).
+  @override
+  Future<String> gitHubWords(ProjectId project, String words) =>
+      _api.gitHubWords(project.value, words);
+
   @override
   Future<PostedIssue> postIssue(
     String note, {
@@ -4598,8 +4603,32 @@ final class ServerBackend implements Backend {
   /// yet.
   String? _named;
 
-  /// Whether it's claiming the open claim now.
+  /// Whether it's claiming now.
   var _claiming = false;
+
+  /// The secret each claim was asked with, by its code, or none for this
+  /// computer's own, until its token came (A537): asked again, it goes with
+  /// the same one, by which its server knows the app that lost its answer.
+  /// Held in memory alone, and sent to that server alone.
+  final _secrets = <String?, String>{};
+
+  /// Done once Pair this app's press has come to its end: the watch says
+  /// that the app is paired, or where it stands with nothing more to ask
+  /// (A537). None while none is pressed.
+  Completer<void>? _pressed;
+
+  void _pressEnds() {
+    _pressed?.complete();
+    _pressed = null;
+  }
+
+  /// How long the pairing waits for its keychain, as one that asks you
+  /// something first, or that hangs, before it goes on without it (A537).
+  static const _keepWithin = Duration(seconds: 10);
+
+  /// Whether the keychain took longer than that for what it was last asked,
+  /// and hasn't answered it since: it's asked nothing more till it does.
+  var _keepHangs = false;
 
   /// How many claims on the Wi-Fi started ([pairOnWiFi]): one that ends
   /// after a newer one started keeps nothing, so that the newest wins.
@@ -4631,6 +4660,7 @@ final class ServerBackend implements Backend {
     final done = _pairedNext;
     _pairedNext = Completer<void>();
     done.complete();
+    _pressEnds();
   }
 
   /// The phone's ways to its PC, which a pairing on the Wi-Fi changes
@@ -4666,6 +4696,7 @@ final class ServerBackend implements Backend {
   /// word or a token kept behind it, keeps nothing.
   Future<void> end() async {
     _ended = true;
+    _pressEnds();
     _claimsOnWiFi++;
     _watches++;
     _stopWatchingWhenBack();
@@ -4739,10 +4770,12 @@ final class ServerBackend implements Backend {
     _newTargets = null;
     // Every call and stream waits for the keychain's read, before anything
     // here waits: none goes out without the key this app has.
-    final kept = keep.read().then<String?>(
-      (token) => token,
-      onError: (Object _) => null,
-    );
+    final kept = phone
+        ? keep.read().then<String?>(
+            (token) => token,
+            onError: (Object _) => null,
+          )
+        : _ofKeep((keep) => keep.read(), late: _takeUpLate);
     _api.pairedTokenLoading = kept;
     // And none goes till its watch says it's paired (S446): the server
     // takes none without a paired app's token. The pairing's own go.
@@ -4850,6 +4883,7 @@ final class ServerBackend implements Backend {
 
   void _watchWhenServerBack() {
     _stopWatchingWhenBack();
+    _pressEnds();
     void back() {
       _stopWatchingWhenBack();
       unawaited(_watchPairing());
@@ -4866,12 +4900,48 @@ final class ServerBackend implements Backend {
     _watchWhenBack = null;
   }
 
+  /// What the keychain answers [ask], or null where it doesn't: it failed,
+  /// as one that isn't there or stays locked does, or it takes longer than
+  /// [_keepWithin], when what it answers in the end is told to [late]. The
+  /// pairing goes on either way (A537): the token is its server's and this
+  /// app's, and the keychain only spares the next start its claim.
+  Future<T?> _ofKeep<T>(
+    Future<T> Function(TokenKeep keep) ask, {
+    void Function(T answer)? late,
+  }) async {
+    final keep = _keep;
+    if (keep == null || _keepHangs) return null;
+    final asked = ask(keep);
+    try {
+      return await asked.timeout(_keepWithin);
+    } on TimeoutException {
+      _keepHangs = true;
+      unawaited(
+        asked.then<void>((answer) {
+          _keepHangs = false;
+          late?.call(answer);
+        }, onError: (Object _) => _keepHangs = false),
+      );
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The token this app's first read of its keychain gave after the pairing
+  /// went on without it: taken up, unless the app was paired meanwhile.
+  void _takeUpLate(String? token) {
+    if (_ended || token == null || _token != null || _claiming) return;
+    _useToken(token);
+    unawaited(_watchPairing());
+  }
+
   /// Takes up a token kept since it last read its keychain, as the phone's
   /// push handler keeps one behind the app: the watch opens again with it.
   /// Whether there was one.
   Future<bool> _takeUpKept() async {
     if (_ended) return false;
-    final kept = await _keep?.read();
+    final kept = await _ofKeep((keep) => keep.read());
     if (_ended || kept == null || kept == _token) return false;
     _useToken(kept);
     await _watchPairing();
@@ -4900,8 +4970,14 @@ final class ServerBackend implements Backend {
         // keeps one behind the app, pairs it.
         if (await _takeUpKept() || newer()) return;
         await _forgetToken();
-        if (stand == wire.PairingStand.open && !_phone) {
+        // The open claim is free, or it's held since this app asked for it
+        // and lost the answer, which is asked for again.
+        if (!_phone &&
+            (stand == wire.PairingStand.open || _secrets.containsKey(null))) {
           await _claimOpen();
+        } else if (!_phone && (state?.pairsHere ?? false)) {
+          pairing.value = AppPairing.heldHere;
+          _pressEnds();
         } else {
           // A phone that named no target, FCM having none yet, is told
           // only of the open claim, which isn't its own: it waits; one
@@ -4911,31 +4987,109 @@ final class ServerBackend implements Backend {
               : stand == wire.PairingStand.held && (!_phone || _named != null)
               ? AppPairing.held
               : AppPairing.waiting;
+          _pressEnds();
         }
     }
   }
 
-  /// Takes the open claim, as the desktop app after the update or a reset:
-  /// its token kept, and the watch opened again with it. One that another
-  /// took first is held, as the watch then says.
+  /// Takes the open claim, as the desktop app after the update or a reset,
+  /// or asks again for the one it lost the answer of. One that another took
+  /// first is held, as the watch then says.
   Future<void> _claimOpen() async {
-    final keep = _keep;
-    if (keep == null || _claiming) return;
-    _claiming = true;
     try {
-      final token = (await _api.claimPairing(_platform, null)).token;
-      await keep.write(token);
-      // The desktop says nothing of it (the pairing page, 9).
-      await keep.tell();
-      _useToken(token);
+      await _claimHere(
+        (secret) => _api.claimPairing(_platform, null, secret: secret),
+      );
     } on wire.AgentException {
       // Another holds it: the watch says so.
+    }
+  }
+
+  @override
+  Future<void> pairThisApp() async {
+    final pressed = _pressed ??= Completer<void>();
+    try {
+      await _claimHere(
+        (secret) => _api.claimPairingInstead(_platform, secret: secret),
+      );
+    } on wire.AgentException catch (error) {
+      _pressEnds();
+      throw refusedOf(error);
+    }
+    // With its token in hand, or its answer lost and asked for again, it's
+    // the watch that says how it ends.
+    await pressed.future;
+  }
+
+  /// Claims this computer's pairing by [claim]: its token is used at once,
+  /// kept or not, and the watch opened again with it (A537). With no answer,
+  /// as from a server that went or that's slow, the watch says where the app
+  /// stands, and the claim is asked again with its secret from there.
+  ///
+  /// Throws the server's [wire.AgentException] when it refuses it.
+  Future<void> _claimHere(
+    Future<wire.PairingToken> Function(String secret) claim,
+  ) async {
+    if (_claiming) return;
+    _claiming = true;
+    try {
+      final token = (await claim(_secrets[null] ??= _newSecret())).token;
+      _secrets.remove(null);
+      if (_ended) return;
+      _useToken(token);
+      unawaited(_keeps(token));
+    } on wire.AgentException {
+      _secrets.remove(null);
+      rethrow;
     } catch (_) {
-      // The server went: the watch, opened again, says where it stands.
+      // Its secret stays, for the next ask.
     } finally {
       _claiming = false;
+      unawaited(_watchPairing());
     }
-    await _watchPairing();
+  }
+
+  /// Keeps [token], this desktop's, however long its keychain takes, as one
+  /// that still asks you something: nothing waits for it. One that can't be
+  /// kept pairs this run (A537).
+  Future<void> _keeps(String token) async {
+    try {
+      await _keep?.write(token);
+      // The desktop says nothing of it (the pairing page, 9).
+      await _keep?.tell();
+    } on Object {
+      // The next start asks for its pairing again.
+    }
+  }
+
+  /// Claims with [code] by [claim], and once more where its answer is lost
+  /// on its way: the code may be spent by then, and the claim's secret, the
+  /// same for the code each time it's asked, has the server answer it again
+  /// (A537).
+  Future<wire.PairingToken> _claimWith(
+    String code,
+    Future<wire.PairingToken> Function(String secret) claim,
+  ) async {
+    final secret = _secrets[code] ??= _newSecret();
+    wire.PairingToken claimed;
+    try {
+      claimed = await claim(secret);
+    } on wire.AgentException {
+      rethrow;
+    } catch (_) {
+      if (_ended) rethrow;
+      claimed = await claim(secret);
+    }
+    _secrets.remove(code);
+    return claimed;
+  }
+
+  /// A claim's secret: 32 bytes of the system's own randomness.
+  static String _newSecret() {
+    final random = Random.secure();
+    return base64Url.encode([
+      for (var at = 0; at < 32; at++) random.nextInt(256),
+    ]);
   }
 
   /// Forgets a token the server no longer takes: the PC kept stays, named
@@ -4951,7 +5105,7 @@ final class ServerBackend implements Backend {
         // Its token goes all the same: the server no longer takes it.
       }
     }
-    await _keep?.clear();
+    await _ofKeep((keep) => keep.clear());
     _useToken(null);
     _forgotten.value = true;
   }
@@ -4973,11 +5127,15 @@ final class ServerBackend implements Backend {
     final String token;
     try {
       final endpointId = await _claimedAs();
-      token = (await _api.claimPairing(
-        _platform,
+      token = (await _claimWith(
         code,
-        endpointId: endpointId,
-        model: _model,
+        (secret) => _api.claimPairing(
+          _platform,
+          code,
+          endpointId: endpointId,
+          model: _model,
+          secret: secret,
+        ),
       )).token;
       // One that ended meanwhile keeps nothing (A387).
       if (_ended) return;
@@ -5032,12 +5190,16 @@ final class ServerBackend implements Backend {
         // None goes once it ended, its ways in found meanwhile (A387).
         (address) => _ended
             ? throw StateError('Its paired runtime ended')
-            : _api.claimPairingAt(
-                address,
-                _platform,
+            : _claimWith(
                 qr.code,
-                endpointId: endpointId,
-                model: _model,
+                (secret) => _api.claimPairingAt(
+                  address,
+                  _platform,
+                  qr.code,
+                  endpointId: endpointId,
+                  model: _model,
+                  secret: secret,
+                ),
               ),
         ticket: qr.ticket,
       );

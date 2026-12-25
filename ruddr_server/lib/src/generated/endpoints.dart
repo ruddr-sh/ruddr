@@ -29,10 +29,14 @@ import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
 import 'package:ruddr_server/src/generated/calls/device_platform.dart'
     as _i1330vsi;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
+import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
+import 'package:ruddr_server/src/generated/chats/draft_place.dart' as _i7b1k3mo;
 import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
 import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
     as _iodsdy6r;
+import 'package:ruddr_server/src/generated/chats/new_chat_draft.dart'
+    as _i6b8v68g;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
@@ -74,6 +78,7 @@ import '../calls/devices_endpoint.dart' as _inkksyx2;
 import '../changes/changes_endpoint.dart' as _izd73mre;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
+import '../chats/drafts_endpoint.dart' as _i4z5zdgx;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../feedback/feedback_endpoint.dart' as _i3n4p88h;
 import '../feedback/reported_answers_endpoint.dart' as _i8unk7c2;
@@ -161,6 +166,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'chats',
+          null,
+        ),
+      'drafts': _i4z5zdgx.DraftsEndpoint()
+        ..initialize(
+          server,
+          'drafts',
           null,
         ),
       'decisions': _inug42qn.DecisionsEndpoint()
@@ -1702,6 +1713,21 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iqihcwyl.DraftImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'extra': _is.ParameterDescription(
+              name: 'extra',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1711,6 +1737,9 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['text'],
+                images: params['images'],
+                chips: params['chips'],
+                extra: params['extra'],
               ),
         ),
         'stage': _is.MethodConnector(
@@ -1726,6 +1755,21 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iqihcwyl.DraftImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'extra': _is.ParameterDescription(
+              name: 'extra',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -1740,6 +1784,9 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['text'],
+                images: params['images'],
+                chips: params['chips'],
+                extra: params['extra'],
                 sendId: params['sendId'],
               ),
         ),
@@ -2130,6 +2177,118 @@ class Endpoints extends _is.EndpointDispatch {
                 cards: params['cards'],
                 holdsNone: params['holdsNone'],
                 holds: params['holds'],
+              ),
+        ),
+      },
+    );
+    connectors['drafts'] = _is.EndpointConnector(
+      name: 'drafts',
+      endpoint: endpoints['drafts']!,
+      methodConnectors: {
+        'set': _is.MethodConnector(
+          name: 'set',
+          params: {
+            'place': _is.ParameterDescription(
+              name: 'place',
+              type: _is.getType<_i7b1k3mo.DraftPlace>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iqihcwyl.DraftImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'newChat': _is.ParameterDescription(
+              name: 'newChat',
+              type: _is.getType<_i6b8v68g.NewChatDraft?>(),
+              nullable: true,
+            ),
+            'extra': _is.ParameterDescription(
+              name: 'extra',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['drafts'] as _i4z5zdgx.DraftsEndpoint).set(
+                session,
+                params['place'],
+                params['text'],
+                images: params['images'],
+                chips: params['chips'],
+                title: params['title'],
+                newChat: params['newChat'],
+                extra: params['extra'],
+              ),
+        ),
+        'putUp': _is.MethodConnector(
+          name: 'putUp',
+          params: {
+            'image': _is.ParameterDescription(
+              name: 'image',
+              type: _is.getType<_iq5rt0mt.ChatImage>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['drafts'] as _i4z5zdgx.DraftsEndpoint).putUp(
+                    session,
+                    params['image'],
+                  ),
+        ),
+        'image': _is.MethodConnector(
+          name: 'image',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['drafts'] as _i4z5zdgx.DraftsEndpoint).image(
+                    session,
+                    params['id'],
+                  ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['drafts'] as _i4z5zdgx.DraftsEndpoint).watch(
+                session,
               ),
         ),
       },
@@ -2654,6 +2813,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2673,6 +2837,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     words: params['words'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'answer': _is.MethodConnector(
@@ -2713,6 +2878,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2728,6 +2898,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     withNotes: params['withNotes'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'delete': _is.MethodConnector(
@@ -2783,6 +2954,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2796,6 +2972,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     images: params['images'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'seen': _is.MethodConnector(
@@ -3624,6 +3801,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3642,6 +3824,7 @@ class Endpoints extends _is.EndpointDispatch {
                 images: params['images'],
                 chips: params['chips'],
                 sendId: params['sendId'],
+                box: params['box'],
               ),
         ),
         'save': _is.MethodConnector(
@@ -4106,6 +4289,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4119,6 +4307,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                     params['ask'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'startCoordinator': _is.MethodConnector(
@@ -4174,6 +4363,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4192,6 +4386,7 @@ class Endpoints extends _is.EndpointDispatch {
                     chips: params['chips'],
                     draft: params['draft'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'takeBack': _is.MethodConnector(
@@ -4302,6 +4497,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4320,6 +4520,7 @@ class Endpoints extends _is.EndpointDispatch {
                     chips: params['chips'],
                     draft: params['draft'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'askDraft': _is.MethodConnector(
@@ -4355,6 +4556,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4369,6 +4575,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     repository: params['repository'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'seen': _is.MethodConnector(
@@ -4435,6 +4642,21 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iqihcwyl.DraftImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'extra': _is.ParameterDescription(
+              name: 'extra',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4448,6 +4670,9 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     note: params['note'],
                     repository: params['repository'],
+                    images: params['images'],
+                    chips: params['chips'],
+                    extra: params['extra'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(
@@ -5748,6 +5973,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5765,6 +5995,7 @@ class Endpoints extends _is.EndpointDispatch {
                 chips: params['chips'],
                 words: params['words'],
                 sendId: params['sendId'],
+                box: params['box'],
               ),
         ),
         'write': _is.MethodConnector(
@@ -5800,6 +6031,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5813,6 +6049,7 @@ class Endpoints extends _is.EndpointDispatch {
                 images: params['images'],
                 chips: params['chips'],
                 sendId: params['sendId'],
+                box: params['box'],
               ),
         ),
         'setNotes': _is.MethodConnector(
@@ -5916,6 +6153,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5929,6 +6171,7 @@ class Endpoints extends _is.EndpointDispatch {
                 images: params['images'],
                 chips: params['chips'],
                 sendId: params['sendId'],
+                box: params['box'],
               ),
         ),
         'seen': _is.MethodConnector(
@@ -6087,6 +6330,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'secret': _is.ParameterDescription(
+              name: 'secret',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6099,6 +6347,32 @@ class Endpoints extends _is.EndpointDispatch {
                     params['code'],
                     endpointId: params['endpointId'],
                     model: params['model'],
+                    secret: params['secret'],
+                  ),
+        ),
+        'claimInstead': _is.MethodConnector(
+          name: 'claimInstead',
+          params: {
+            'platform': _is.ParameterDescription(
+              name: 'platform',
+              type: _is.getType<_i1330vsi.DevicePlatform>(),
+              nullable: false,
+            ),
+            'secret': _is.ParameterDescription(
+              name: 'secret',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .claimInstead(
+                    session,
+                    params['platform'],
+                    secret: params['secret'],
                   ),
         ),
         'code': _is.MethodConnector(
@@ -6241,6 +6515,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6250,6 +6529,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['note'],
                 images: params['images'],
+                box: params['box'],
               ),
         ),
         'delete': _is.MethodConnector(
@@ -6407,6 +6687,31 @@ class Endpoints extends _is.EndpointDispatch {
                   .artifacts(
                     session,
                     params['projectId'],
+                  ),
+        ),
+        'gitHubWords': _is.MethodConnector(
+          name: 'gitHubWords',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .gitHubWords(
+                    session,
+                    params['projectId'],
+                    params['words'],
                   ),
         ),
         'make': _is.MethodConnector(
@@ -6879,6 +7184,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6892,6 +7202,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['ask'],
                     keepAsk: params['keepAsk'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'startReviewer': _is.MethodConnector(
@@ -6917,6 +7228,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6929,6 +7245,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['request'],
                     keepAsk: params['keepAsk'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'takeBack': _is.MethodConnector(
@@ -7779,6 +8096,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7794,6 +8116,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     chips: params['chips'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'askDraft': _is.MethodConnector(
@@ -7819,6 +8142,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7831,6 +8159,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                     params['text'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'askSummary': _is.MethodConnector(
@@ -7851,6 +8180,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7862,6 +8196,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['text'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'editDraft': _is.MethodConnector(
@@ -7887,6 +8222,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7899,6 +8239,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                     params['text'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'commentOnGitHub': _is.MethodConnector(
@@ -7924,6 +8265,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7936,6 +8282,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['thread'],
                     params['text'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'commentOnLines': _is.MethodConnector(
@@ -7966,6 +8313,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7979,6 +8331,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['address'],
                     params['text'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'commentOnLinesNow': _is.MethodConnector(
@@ -8009,6 +8362,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8022,6 +8380,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['address'],
                     params['text'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'draftOnLines': _is.MethodConnector(
@@ -8062,6 +8421,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8077,6 +8441,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     chips: params['chips'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'setBox': _is.MethodConnector(
@@ -8227,6 +8592,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8239,6 +8609,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['verdict'],
                     params['summary'],
                     params['stamp'],
+                    box: params['box'],
                   ),
         ),
         'work': _is.MethodStreamConnector(
@@ -9273,6 +9644,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -9285,6 +9661,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['text'],
                 images: params['images'],
                 sendId: params['sendId'],
+                box: params['box'],
               ),
         ),
         'block': _is.MethodConnector(
@@ -10208,6 +10585,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -10224,6 +10606,7 @@ class Endpoints extends _is.EndpointDispatch {
                     chips: params['chips'],
                     words: params['words'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'write': _is.MethodConnector(
@@ -10254,6 +10637,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -10267,6 +10655,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     chips: params['chips'],
                     sendId: params['sendId'],
+                    box: params['box'],
                   ),
         ),
         'resolve': _is.MethodConnector(

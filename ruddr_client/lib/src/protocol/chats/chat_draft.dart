@@ -12,11 +12,15 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_image.dart' as _idf2zsro;
+import '../chats/new_chat_draft.dart' as _i2jrvjvs;
 import '../chats/staged_message.dart' as _ib7n3y56;
 
-/// A chat's draft (SPEC §6, §12.2): what you're writing in its composer,
-/// as the server last stored it, from any device, with the messages you
-/// staged beside it (S118).
+/// What you're writing in a box, as the server last stored it, from any
+/// device: a chat's composer (SPEC §6, §12.2), with the messages you staged
+/// beside it (S118), an issue's (S591), or any other's by its place (S748;
+/// [PlaceDraft]).
 abstract class ChatDraft
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ChatDraft._({
@@ -24,6 +28,11 @@ abstract class ChatDraft
     required this.at,
     required this.version,
     this.staged,
+    this.images,
+    this.chips,
+    this.title,
+    this.newChat,
+    this.extra,
   });
 
   factory ChatDraft({
@@ -31,6 +40,11 @@ abstract class ChatDraft
     required DateTime at,
     required int version,
     List<_ib7n3y56.StagedMessage>? staged,
+    List<_idf2zsro.DraftImage>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
+    String? title,
+    _i2jrvjvs.NewChatDraft? newChat,
+    String? extra,
   }) = _ChatDraftImpl;
 
   factory ChatDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -43,6 +57,23 @@ abstract class ChatDraft
           : _iiuo4gst.Protocol().deserialize<List<_ib7n3y56.StagedMessage>>(
               jsonSerialization['staged'],
             ),
+      images: jsonSerialization['images'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_idf2zsro.DraftImage>>(
+              jsonSerialization['images'],
+            ),
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
+      title: jsonSerialization['title'] as String?,
+      newChat: jsonSerialization['newChat'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i2jrvjvs.NewChatDraft>(
+              jsonSerialization['newChat'],
+            ),
+      extra: jsonSerialization['extra'] as String?,
     );
   }
 
@@ -54,13 +85,33 @@ abstract class ChatDraft
   /// chat was created.
   DateTime at;
 
-  /// Its number (the chat's draftVersion): one more each write or clear,
-  /// and each stage, bring back or discard, 0 for a chat never written to.
+  /// Its number: one more each write or clear of the box, and each stage,
+  /// bring back or discard, 0 for one never written to. A chat's is its
+  /// draftVersion; the boxes of drafts.watch count as one, so that each
+  /// one's number only rises.
   int version;
 
   /// The chat's staged messages at [version], the newest first (S118):
   /// the server always sends them, empty for none.
   List<_ib7n3y56.StagedMessage>? staged;
+
+  /// The pictures you pasted into it, in their places (S748), and the
+  /// skills, commands, files and names you picked in it, as a message's
+  /// are. The server always sends both, empty for none.
+  List<_idf2zsro.DraftImage>? images;
+
+  List<_ilm8ku4h.MessageChip>? chips;
+
+  /// The title you gave a thread you're starting (S748); null for none.
+  String? title;
+
+  /// What a new chat you haven't started is set to (S748); null for any
+  /// other box.
+  _i2jrvjvs.NewChatDraft? newChat;
+
+  /// What the app keeps beside the words, as what the box's ◎ set, in a form
+  /// of its own that the server never reads (S748); null for none.
+  String? extra;
 
   /// Returns a shallow copy of this [ChatDraft]
   /// with some or all fields replaced by the given arguments.
@@ -71,6 +122,13 @@ abstract class ChatDraft
     int? version,
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    List<_idf2zsro.DraftImage>? images =
+        const _isc.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    String? title,
+    _i2jrvjvs.NewChatDraft? newChat = const _UndefinedChatDraft$newChat(),
+    String? extra,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +139,12 @@ abstract class ChatDraft
       'version': version,
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJson()),
+      if (images != null)
+        'images': images?.toJson(valueToJson: (v) => v.toJson()),
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
+      if (title != null) 'title': title,
+      if (newChat != null) 'newChat': newChat?.toJson(),
+      if (extra != null) 'extra': extra,
     };
   }
 
@@ -93,6 +157,13 @@ abstract class ChatDraft
       'version': version,
       if (staged != null)
         'staged': staged?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (images != null)
+        'images': images?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (title != null) 'title': title,
+      if (newChat != null) 'newChat': newChat?.toJsonForProtocol(),
+      if (extra != null) 'extra': extra,
     };
   }
 
@@ -102,17 +173,34 @@ abstract class ChatDraft
   }
 }
 
+class _Undefined {}
+
+class _UndefinedChatDraft$newChat extends _isc.UndefinedSentinel
+    implements _i2jrvjvs.NewChatDraft {
+  const _UndefinedChatDraft$newChat();
+}
+
 class _ChatDraftImpl extends ChatDraft {
   _ChatDraftImpl({
     required String text,
     required DateTime at,
     required int version,
     List<_ib7n3y56.StagedMessage>? staged,
+    List<_idf2zsro.DraftImage>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
+    String? title,
+    _i2jrvjvs.NewChatDraft? newChat,
+    String? extra,
   }) : super._(
          text: text,
          at: at,
          version: version,
          staged: staged,
+         images: images,
+         chips: chips,
+         title: title,
+         newChat: newChat,
+         extra: extra,
        );
 
   /// Returns a shallow copy of this [ChatDraft]
@@ -125,6 +213,13 @@ class _ChatDraftImpl extends ChatDraft {
     int? version,
     List<_ib7n3y56.StagedMessage>? staged =
         const _isc.$UndefinedList<_ib7n3y56.StagedMessage>(),
+    List<_idf2zsro.DraftImage>? images =
+        const _isc.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    Object? title = _Undefined,
+    _i2jrvjvs.NewChatDraft? newChat = const _UndefinedChatDraft$newChat(),
+    Object? extra = _Undefined,
   }) {
     return ChatDraft(
       text: text ?? this.text,
@@ -133,6 +228,17 @@ class _ChatDraftImpl extends ChatDraft {
       staged: staged is _isc.UndefinedSentinel
           ? this.staged?.map((e0) => e0.copyWith()).toList()
           : staged,
+      images: images is _isc.UndefinedSentinel
+          ? this.images?.map((e0) => e0.copyWith()).toList()
+          : images,
+      chips: chips is _isc.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
+      title: title is String? ? title : this.title,
+      newChat: newChat is _isc.UndefinedSentinel
+          ? this.newChat?.copyWith()
+          : newChat,
+      extra: extra is String? ? extra : this.extra,
     );
   }
 }

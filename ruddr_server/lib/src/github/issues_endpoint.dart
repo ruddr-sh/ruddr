@@ -189,6 +189,7 @@ class IssuesEndpoint extends Endpoint {
   /// linked to another chat is refused (`invalid`, naming that chat). With
   /// the app's [sendId] for it, its message goes once: the same Start again
   /// answers as the first did. An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<void> giveTo(
     Session session,
     int projectId,
@@ -196,13 +197,18 @@ class IssuesEndpoint extends Endpoint {
     int chatId,
     String ask, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.reviews.giveIssueTo(
-      projectId,
-      number,
-      chatId,
-      ask,
-      sendId: sendId,
+    await RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.giveIssueTo(
+        projectId,
+        number,
+        chatId,
+        ask,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -220,6 +226,7 @@ class IssuesEndpoint extends Endpoint {
   /// together, or none is. With the app's [sendId] for it, it starts once,
   /// and the new chat's row carries that id, as `agents.launch`'s does: the
   /// same Start again starts nothing.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<void> startCoordinator(
     Session session,
     int projectId,
@@ -232,22 +239,27 @@ class IssuesEndpoint extends Endpoint {
     List<MessageChip>? chips,
     bool? draft,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.reviews.startIssueCoordinator(
-      projectId,
-      number,
-      request,
-      note: element == null
-          ? null
-          : FirstNote(
-              element: element,
-              text: text ?? '',
-              words: words,
-              images: images ?? const [],
-              chips: chips ?? const [],
-              draft: draft ?? false,
-            ),
-      sendId: sendId,
+    await RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.startIssueCoordinator(
+        projectId,
+        number,
+        request,
+        note: element == null
+            ? null
+            : FirstNote(
+                element: element,
+                text: text ?? '',
+                words: words,
+                images: images ?? const [],
+                chips: chips ?? const [],
+                draft: draft ?? false,
+              ),
+        sendId: sendId,
+      ),
     );
   });
 
@@ -287,6 +299,7 @@ class IssuesEndpoint extends Endpoint {
   /// [askDraft]'s. With the app's [sendId] for it, it's taken once. Refused
   /// (`invalid`) once a chat holds the page: `pages.note` takes it then.
   /// Returns the note's entry. An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> noteTo(
     Session session,
     int projectId,
@@ -299,20 +312,25 @@ class IssuesEndpoint extends Endpoint {
     List<MessageChip>? chips,
     bool? draft,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.noteIssueTo(
-      projectId,
-      number,
-      chatId,
-      FirstNote(
-        element: element,
-        text: text,
-        words: words,
-        images: images ?? const [],
-        chips: chips ?? const [],
-        draft: draft ?? false,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.noteIssueTo(
+        projectId,
+        number,
+        chatId,
+        FirstNote(
+          element: element,
+          text: text,
+          words: words,
+          images: images ?? const [],
+          chips: chips ?? const [],
+          draft: draft ?? false,
+        ),
+        sendId: sendId,
       ),
-      sendId: sendId,
     );
   });
 
@@ -323,6 +341,7 @@ class IssuesEndpoint extends Endpoint {
   /// waits, which the ask names: there's never a second. With the app's
   /// [sendId] for it, it's taken once. Returns its entry. An agent's
   /// process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> askDraft(
     Session session,
     int projectId,
@@ -331,14 +350,19 @@ class IssuesEndpoint extends Endpoint {
     String text, {
     String? repository,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.askIssueDraft(
-      projectId,
-      number,
-      note,
-      text,
-      repository: repository,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.askIssueDraft(
+        projectId,
+        number,
+        note,
+        text,
+        repository: repository,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -364,8 +388,10 @@ class IssuesEndpoint extends Endpoint {
   /// [text] (S591), as `chats.setDraft` does a chat's: kept for every
   /// device and through a restart, the last write winning, empty text
   /// clearing it. [note] says their side: true for the box's Note, to your
-  /// agent, false for its Comment, on GitHub. Returns the draft stored,
-  /// numbered, which each glance is told. An agent's process is refused.
+  /// agent, false for its Comment, on GitHub. Its [images], [chips] and
+  /// [extra] are as `chat.setDraft` takes them (S748). Returns the draft
+  /// stored, numbered, which each glance is told. An agent's process is
+  /// refused.
   Future<ChatDraft> setDraft(
     Session session,
     int projectId,
@@ -373,6 +399,9 @@ class IssuesEndpoint extends Endpoint {
     String text, {
     bool? note,
     String? repository,
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.setIssueDraft(
       projectId,
@@ -380,6 +409,9 @@ class IssuesEndpoint extends Endpoint {
       text,
       note: note ?? false,
       repository: repository,
+      images: images,
+      chips: chips,
+      extra: extra,
     );
   });
 }

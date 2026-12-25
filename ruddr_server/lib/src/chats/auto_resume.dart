@@ -397,6 +397,7 @@ final class AutoResume {
       _restartMissed(event.chatId);
       _readyMaybe(event.chatId);
       _relaunched(event);
+      _movedBack(event);
     });
     // The terminals one restart of hc lost go on in order once all of
     // theirs are in, whatever each record took to store its loss (S233),
@@ -1829,6 +1830,32 @@ final class AutoResume {
     }
   }
 
+  /// A chat whose move to another agent failed is the one's it left again
+  /// (S738; other-agents.md, *A move that fails*): the check of the login
+  /// that stopped the next agent goes to another chat it stopped, or
+  /// settles, and what held the agent it left, as a usage limit, goes on to
+  /// its try.
+  void _movedBack(AgentMovedEvent event) {
+    if (!event.moved.effects.any((it) => it is m.HandoverFailed)) return;
+    final chatId = event.chatId;
+    final chat = agents.chat(chatId);
+    final checkId = event.before.interruption?.checkId;
+    // As its row still has it, its next agent's: this comes before the row
+    // is put back.
+    final login = chat == null ? null : _loginOf(chat);
+    _track(
+      _inTurn(() async {
+        if (login != null &&
+            checkId != null &&
+            _interruptionOf(chatId)?.checkId != checkId) {
+          await _handOn(login, checkId);
+        }
+        _arm(chatId);
+        _watchLogins();
+      }),
+    );
+  }
+
   /// Chat [chatId] was tried, or its interruption went: each login check
   /// that waited for its try ([_loginWorks]) settles once no other chat's
   /// is still to come. A restart forgets them, and its first read of the
@@ -1994,18 +2021,6 @@ final class AutoResume {
       ?.ofAgent(login.vendor, login.subscription)
       ?.loginFile;
 
-  /// The token of [login]'s subscription, as Providers holds it now
-  /// (S371): null for Main's, for one whose credential is a login file,
-  /// and for one removed, whose token went with it. A secret: never logged
-  /// or sent.
-  String? _tokenOf(_Login login) =>
-      switch (agents.subscriptions?.ofAgent(login.vendor, login.subscription)) {
-        AgentSubscription(loginFile: null, :final token)
-            when token.isNotEmpty =>
-          token,
-        _ => null,
-      };
-
   /// Whether [kind]'s login's status is read (S371, S384): its program
   /// reads it with no model call (AccountPart.loginFlags), as every agent's
   /// does, Claude's, Codex's, Grok's and Antigravity's, and the server
@@ -2040,15 +2055,14 @@ final class AutoResume {
     final read = loginStatus;
     if (read == null || !_readsStatus(chat.agentKind)) return null;
     final login = _loginOf(chat);
-    final file = _fileOf(login);
-    final token = file == null ? _tokenOf(login) : null;
     // A subscription removed under its process keeps no credential to read
     // its login with: unread, never Main's read in its place.
-    if (login.subscription != null && file == null && token == null) {
-      return null;
-    }
+    final given = login.subscription == null
+        ? (file: null, token: null)
+        : agents.subscriptions?.loginOf(login.vendor, login.subscription);
+    if (given == null) return null;
     try {
-      return await read(chat.agentKind, file: file, token: token);
+      return await read(chat.agentKind, file: given.file, token: given.token);
     } on AccountException catch (error) {
       _log(
         '${_nameOf(_loginOf(chat))}\'s login couldn\'t be read: '

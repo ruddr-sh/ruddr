@@ -19,6 +19,7 @@ import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'files_state.dart' show filesWorktreesProvider;
+import 'github_words.dart';
 import 'image_marks.dart';
 import 'list_groups.dart';
 import 'open_chat.dart';
@@ -1111,7 +1112,9 @@ String shortPathOf(String path, Iterable<String> worktrees) {
 /// or its path, in the pill a mention's chip is drawn in ([MentionChip]),
 /// on [ground] where given; a file's path from the top of [project]'s
 /// worktree that holds it ([shortPathOf]). One the box's agent doesn't list
-/// is muted and struck through ([off]), and goes as its words.
+/// is muted and struck through ([off]), and goes as its words. A file in
+/// words for GitHub ([WordsForGitHub]) is the code GitHub gets, its name
+/// there alone, with no `#`.
 class ShortcutChipView extends ConsumerWidget {
   const ShortcutChipView({
     super.key,
@@ -1128,17 +1131,34 @@ class ShortcutChipView extends ConsumerWidget {
   final bool off;
   final ProjectId? project;
 
+  /// The file's path from the top of [project]'s worktree that holds it.
+  String _shortIn(WidgetRef ref, ProjectId project) => ref.watch(
+    filesWorktreesProvider(project).select(
+      (worktrees) => shortPathOf(chip.value, [
+        for (final worktree in worktrees.value ?? const []) worktree.path,
+      ]),
+    ),
+  );
+
+  /// The file as GitHub gets it for [project] ([gitHubWordsProvider]), its
+  /// backticks aside; until the server said, its path in [project], or its
+  /// name alone where it's elsewhere.
+  String _onGitHub(WidgetRef ref, ProjectId project) {
+    final said = ref.watch(gitHubWordsProvider((project, chip.written))).value;
+    if (said != null) return said.replaceAll('`', '');
+    final short = _shortIn(ref, project);
+    return short.startsWith('/') ? short.split('/').last : short;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final shown = switch ((chip.kind, project)) {
-      (ChipKind.file, final project?) => ref.watch(
-        filesWorktreesProvider(project).select(
-          (worktrees) => shortPathOf(chip.value, [
-            for (final worktree in worktrees.value ?? const []) worktree.path,
-          ]),
-        ),
-      ),
+    final gitHub = chip.kind == ChipKind.file
+        ? WordsForGitHub.of(context)
+        : null;
+    final shown = switch ((chip.kind, gitHub ?? project)) {
+      (ChipKind.file, final project?) =>
+        gitHub != null ? _onGitHub(ref, project) : _shortIn(ref, project),
       _ => chip.value,
     };
     final phone = FormFactor.of(context) == FormFactor.phone;
@@ -1152,7 +1172,7 @@ class ShortcutChipView extends ConsumerWidget {
       height: 1,
     );
     return Semantics(
-      label: chip.written,
+      label: gitHub != null ? shown : chip.written,
       excludeSemantics: true,
       child: _chipPill(
         context,
@@ -1160,23 +1180,26 @@ class ShortcutChipView extends ConsumerWidget {
         height: phone ? MentionChip.phoneHeight : MentionChip.height,
         padding: const EdgeInsets.symmetric(horizontal: 7),
         children: [
-          Text(
-            chip.mark,
-            style: TextStyle(
-              fontFamily: Fonts.code,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              height: 1,
-              color: palette.ink3,
+          if (gitHub == null)
+            Text(
+              chip.mark,
+              style: TextStyle(
+                fontFamily: Fonts.code,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                color: palette.ink3,
+              ),
             ),
-          ),
           Flexible(
             child: Text(
               shown,
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: words,
+              style: gitHub == null
+                  ? words
+                  : words.copyWith(fontFamily: Fonts.code),
             ),
           ),
         ],
@@ -1291,7 +1314,10 @@ class MentionChip extends ConsumerWidget {
     );
     return Semantics(
       button: onTap != null,
-      label: '@${mention.name}',
+      // GitHub gets the name alone (L645).
+      label: WordsForGitHub.of(context) == null
+          ? '@${mention.name}'
+          : mention.name,
       excludeSemantics: true,
       child: onTap == null
           ? chip

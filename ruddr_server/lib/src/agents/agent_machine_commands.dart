@@ -915,7 +915,7 @@ abstract final class _Commands {
     String? stops,
     RunsOn? pick,
     NextChoice? next,
-    AgentKind? left,
+    InterruptionRec? heldBy,
   }) => s.moveRec(
     MoveRec(
       s.id(),
@@ -927,12 +927,10 @@ abstract final class _Commands {
       stops: stops,
       pick: pick,
       next: next,
-      left: left,
-      anew:
-          left != null &&
-          from is Paused &&
-          !s.record.hasSession &&
-          s.record.yetToBegin,
+      left: next == null ? null : s.record.kind,
+      leftOn: next == null ? null : s.record.latestTerminal?.id,
+      heldBy: heldBy,
+      awaitsFirst: next != null,
     ),
   );
 
@@ -1241,13 +1239,19 @@ abstract final class _Commands {
   /// Opens the move to the agent [Choices.next] names (S650), Start fresh's
   /// path to another agent: a live agent's terminal ends first, then the
   /// next agent launches ([launch]); one with none launches now. A limit's
-  /// or a stop's hold ends with the agent it held.
+  /// or a stop's hold ends with the agent it held, and is put back should
+  /// the move fail (S738; [MoveRec.heldBy]). An earlier move whose agent had
+  /// no message yet is over: that agent had the chat.
   static void handOver(_Step s) {
     final record = s.record;
     final next = record.choices.next!;
     final stand = s.stand;
     final live = record.liveTerminal;
-    if (record.openInterruption != null) s.closeInterruption();
+    final held = record.openInterruption;
+    if (held != null) s.closeInterruption();
+    if (record.stillMoving case final before?) {
+      s.moveRec(before.copyWith(awaitsFirst: false));
+    }
     s.pass();
     if (live != null) {
       _open(
@@ -1257,7 +1261,7 @@ abstract final class _Commands {
         step: MoveStep.stopping,
         stops: live.address,
         next: next,
-        left: record.kind,
+        heldBy: held,
       );
       s.effect(EndTerminal(live.address));
     } else {
@@ -1267,7 +1271,7 @@ abstract final class _Commands {
         from: stand,
         step: MoveStep.launching,
         next: next,
-        left: record.kind,
+        heldBy: held,
       );
       launch(s);
     }

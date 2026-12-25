@@ -11,7 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_image.dart' as _idf2zsro;
 
 /// What's yours in an issue of a project's repository, on every device
 /// (S591; github.md, *An issue, opened*): how far you read it, and the
@@ -34,6 +37,9 @@ abstract class IssueYours
     this.author,
     this.avatarUrl,
     this.closed,
+    this.draftImages,
+    this.draftChips,
+    this.draftExtra,
   }) : draftVersion = draftVersion ?? 0,
        draftNote = draftNote ?? false;
 
@@ -52,6 +58,9 @@ abstract class IssueYours
     String? author,
     String? avatarUrl,
     bool? closed,
+    List<_idf2zsro.DraftImage>? draftImages,
+    List<_ilm8ku4h.MessageChip>? draftChips,
+    String? draftExtra,
   }) = _IssueYoursImpl;
 
   factory IssueYours.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -78,6 +87,17 @@ abstract class IssueYours
       closed: jsonSerialization['closed'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['closed']),
+      draftImages: jsonSerialization['draftImages'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_idf2zsro.DraftImage>>(
+              jsonSerialization['draftImages'],
+            ),
+      draftChips: jsonSerialization['draftChips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['draftChips'],
+            ),
+      draftExtra: jsonSerialization['draftExtra'] as String?,
     );
   }
 
@@ -131,6 +151,15 @@ abstract class IssueYours
   /// Whether it was closed as GitHub last gave it (S709); null as [title].
   bool? closed;
 
+  /// The pictures of [draft] in their places, the chips you picked in it
+  /// and what the app keeps beside it (S748; ChatDraft), written with it;
+  /// null for none.
+  List<_idf2zsro.DraftImage>? draftImages;
+
+  List<_ilm8ku4h.MessageChip>? draftChips;
+
+  String? draftExtra;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -152,6 +181,11 @@ abstract class IssueYours
     String? author,
     String? avatarUrl,
     bool? closed,
+    List<_idf2zsro.DraftImage>? draftImages =
+        const _is.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? draftChips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    String? draftExtra,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -171,6 +205,11 @@ abstract class IssueYours
       if (author != null) 'author': author,
       if (avatarUrl != null) 'avatarUrl': avatarUrl,
       if (closed != null) 'closed': closed,
+      if (draftImages != null)
+        'draftImages': draftImages?.toJson(valueToJson: (v) => v.toJson()),
+      if (draftChips != null)
+        'draftChips': draftChips?.toJson(valueToJson: (v) => v.toJson()),
+      if (draftExtra != null) 'draftExtra': draftExtra,
     };
   }
 
@@ -225,6 +264,9 @@ class _IssueYoursImpl extends IssueYours {
     String? author,
     String? avatarUrl,
     bool? closed,
+    List<_idf2zsro.DraftImage>? draftImages,
+    List<_ilm8ku4h.MessageChip>? draftChips,
+    String? draftExtra,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -240,6 +282,9 @@ class _IssueYoursImpl extends IssueYours {
          author: author,
          avatarUrl: avatarUrl,
          closed: closed,
+         draftImages: draftImages,
+         draftChips: draftChips,
+         draftExtra: draftExtra,
        );
 
   /// Returns a shallow copy of this [IssueYours]
@@ -261,6 +306,11 @@ class _IssueYoursImpl extends IssueYours {
     Object? author = _Undefined,
     Object? avatarUrl = _Undefined,
     Object? closed = _Undefined,
+    List<_idf2zsro.DraftImage>? draftImages =
+        const _is.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? draftChips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    Object? draftExtra = _Undefined,
   }) {
     return IssueYours(
       id: id is int? ? id : this.id,
@@ -277,6 +327,13 @@ class _IssueYoursImpl extends IssueYours {
       author: author is String? ? author : this.author,
       avatarUrl: avatarUrl is String? ? avatarUrl : this.avatarUrl,
       closed: closed is bool? ? closed : this.closed,
+      draftImages: draftImages is _is.UndefinedSentinel
+          ? this.draftImages?.map((e0) => e0.copyWith()).toList()
+          : draftImages,
+      draftChips: draftChips is _is.UndefinedSentinel
+          ? this.draftChips?.map((e0) => e0.copyWith()).toList()
+          : draftChips,
+      draftExtra: draftExtra is String? ? draftExtra : this.draftExtra,
     );
   }
 }
@@ -350,6 +407,23 @@ class IssueYoursUpdateTable extends _is.UpdateTable<IssueYoursTable> {
     table.closed,
     value,
   );
+
+  _is.ColumnValue<List<_idf2zsro.DraftImage>, List<_idf2zsro.DraftImage>>
+  draftImages(List<_idf2zsro.DraftImage>? value) => _is.ColumnValue(
+    table.draftImages,
+    value,
+  );
+
+  _is.ColumnValue<List<_ilm8ku4h.MessageChip>, List<_ilm8ku4h.MessageChip>>
+  draftChips(List<_ilm8ku4h.MessageChip>? value) => _is.ColumnValue(
+    table.draftChips,
+    value,
+  );
+
+  _is.ColumnValue<String, String> draftExtra(String? value) => _is.ColumnValue(
+    table.draftExtra,
+    value,
+  );
 }
 
 class IssueYoursTable extends _is.Table<int?> {
@@ -409,6 +483,18 @@ class IssueYoursTable extends _is.Table<int?> {
       'closed',
       this,
     );
+    draftImages = _is.ColumnSerializable<List<_idf2zsro.DraftImage>>(
+      'draftImages',
+      this,
+    );
+    draftChips = _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>>(
+      'draftChips',
+      this,
+    );
+    draftExtra = _is.ColumnString(
+      'draftExtra',
+      this,
+    );
   }
 
   late final IssueYoursUpdateTable updateTable;
@@ -456,6 +542,15 @@ class IssueYoursTable extends _is.Table<int?> {
   /// Whether it was closed as GitHub last gave it (S709); null as [title].
   late final _is.ColumnBool closed;
 
+  /// The pictures of [draft] in their places, the chips you picked in it
+  /// and what the app keeps beside it (S748; ChatDraft), written with it;
+  /// null for none.
+  late final _is.ColumnSerializable<List<_idf2zsro.DraftImage>> draftImages;
+
+  late final _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>> draftChips;
+
+  late final _is.ColumnString draftExtra;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -472,6 +567,9 @@ class IssueYoursTable extends _is.Table<int?> {
     author,
     avatarUrl,
     closed,
+    draftImages,
+    draftChips,
+    draftExtra,
   ];
 }
 

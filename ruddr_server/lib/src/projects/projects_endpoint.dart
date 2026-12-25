@@ -50,6 +50,18 @@ class ProjectsEndpoint extends Endpoint {
     ),
   );
 
+  /// [words] as GitHub gets them in a post for project [projectId] (L645),
+  /// for the box that writes them and for what shows them before Post: each
+  /// file picked in them, `#` and its whole path, as code by its path from
+  /// its project's top, another project's after that project's name, and
+  /// one in no project by its own name alone; each chat mentioned in them,
+  /// `@` and its number, by its name alone; anything else as it is.
+  Future<String> gitHubWords(Session session, int projectId, String words) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.projects.gitHubWords(projectId, words),
+      );
+
   /// Project [projectId]'s numbers, as its views show them in the rail
   /// (S621): how many of its pages, of its decisions and of its work's rows
   /// wait on you, and whether one of its terminals printed, at once, then
