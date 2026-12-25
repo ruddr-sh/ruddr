@@ -47,11 +47,13 @@ abstract class ChatHandover
     this.fromLeftOutHash,
     this.saidTo,
     this.failure,
+    bool? refused,
     this.toldAt,
     this.notedAt,
     this.ended,
     this.endedAt,
-  }) : fromLaunchKept = fromLaunchKept ?? false;
+  }) : fromLaunchKept = fromLaunchKept ?? false,
+       refused = refused ?? false;
 
   factory ChatHandover({
     int? id,
@@ -79,6 +81,7 @@ abstract class ChatHandover
     String? fromLeftOutHash,
     int? saidTo,
     String? failure,
+    bool? refused,
     DateTime? toldAt,
     DateTime? notedAt,
     List<String>? ended,
@@ -125,6 +128,9 @@ abstract class ChatHandover
       fromLeftOutHash: jsonSerialization['fromLeftOutHash'] as String?,
       saidTo: jsonSerialization['saidTo'] as int?,
       failure: jsonSerialization['failure'] as String?,
+      refused: jsonSerialization['refused'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['refused']),
       toldAt: jsonSerialization['toldAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['toldAt']),
@@ -218,6 +224,11 @@ abstract class ChatHandover
   /// [from]'s again. Null for every other.
   String? failure;
 
+  /// Whether it failed before [from] stopped (S738): refused as its
+  /// message came, as for an agent that isn't signed in, for a member
+  /// alone, whose coordinator is told. Nothing of the chat changed.
+  bool refused;
+
   /// When its line went into a member's coordinator's agent, typed in;
   /// null while it's owed, and set as it's written for a chat of no
   /// team.
@@ -268,6 +279,7 @@ abstract class ChatHandover
     String? fromLeftOutHash,
     int? saidTo,
     String? failure,
+    bool? refused,
     DateTime? toldAt = const _is.$UndefinedDateTime(),
     DateTime? notedAt = const _is.$UndefinedDateTime(),
     List<String>? ended = const _is.$UndefinedList<String>(),
@@ -303,6 +315,7 @@ abstract class ChatHandover
       if (fromLeftOutHash != null) 'fromLeftOutHash': fromLeftOutHash,
       if (saidTo != null) 'saidTo': saidTo,
       if (failure != null) 'failure': failure,
+      'refused': refused,
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
       if (notedAt != null) 'notedAt': notedAt?.toJson(),
       if (ended != null) 'ended': ended?.toJson(),
@@ -372,6 +385,7 @@ class _ChatHandoverImpl extends ChatHandover {
     String? fromLeftOutHash,
     int? saidTo,
     String? failure,
+    bool? refused,
     DateTime? toldAt,
     DateTime? notedAt,
     List<String>? ended,
@@ -402,6 +416,7 @@ class _ChatHandoverImpl extends ChatHandover {
          fromLeftOutHash: fromLeftOutHash,
          saidTo: saidTo,
          failure: failure,
+         refused: refused,
          toldAt: toldAt,
          notedAt: notedAt,
          ended: ended,
@@ -438,6 +453,7 @@ class _ChatHandoverImpl extends ChatHandover {
     Object? fromLeftOutHash = _Undefined,
     Object? saidTo = _Undefined,
     Object? failure = _Undefined,
+    bool? refused,
     DateTime? toldAt = const _is.$UndefinedDateTime(),
     DateTime? notedAt = const _is.$UndefinedDateTime(),
     List<String>? ended = const _is.$UndefinedList<String>(),
@@ -484,6 +500,7 @@ class _ChatHandoverImpl extends ChatHandover {
           : this.fromLeftOutHash,
       saidTo: saidTo is int? ? saidTo : this.saidTo,
       failure: failure is String? ? failure : this.failure,
+      refused: refused ?? this.refused,
       toldAt: toldAt is _is.UndefinedSentinel ? this.toldAt : toldAt,
       notedAt: notedAt is _is.UndefinedSentinel ? this.notedAt : notedAt,
       ended: ended is _is.UndefinedSentinel
@@ -630,6 +647,11 @@ class ChatHandoverUpdateTable extends _is.UpdateTable<ChatHandoverTable> {
     value,
   );
 
+  _is.ColumnValue<bool, bool> refused(bool value) => _is.ColumnValue(
+    table.refused,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> toldAt(DateTime? value) =>
       _is.ColumnValue(
         table.toldAt,
@@ -757,6 +779,11 @@ class ChatHandoverTable extends _is.Table<int?> {
       'failure',
       this,
     );
+    refused = _is.ColumnBool(
+      'refused',
+      this,
+      hasDefault: true,
+    );
     toldAt = _is.ColumnDateTime(
       'toldAt',
       this,
@@ -846,6 +873,11 @@ class ChatHandoverTable extends _is.Table<int?> {
   /// [from]'s again. Null for every other.
   late final _is.ColumnString failure;
 
+  /// Whether it failed before [from] stopped (S738): refused as its
+  /// message came, as for an agent that isn't signed in, for a member
+  /// alone, whose coordinator is told. Nothing of the chat changed.
+  late final _is.ColumnBool refused;
+
   /// When its line went into a member's coordinator's agent, typed in;
   /// null while it's owed, and set as it's written for a chat of no
   /// team.
@@ -891,6 +923,7 @@ class ChatHandoverTable extends _is.Table<int?> {
     fromLeftOutHash,
     saidTo,
     failure,
+    refused,
     toldAt,
     notedAt,
     ended,

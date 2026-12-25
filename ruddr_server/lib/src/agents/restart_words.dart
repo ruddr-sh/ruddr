@@ -60,7 +60,7 @@ String restartLine({
   required List<String> commands,
   bool crons = false,
 }) {
-  final clock = _clockOf(at, now: now);
+  final clock = clockWords(at, now: now);
   final ended = [
     if (turn) 'your turn',
     if (commands.isNotEmpty) commandsWords(commands),
@@ -102,7 +102,7 @@ String movedEndingLine({
   required List<String> commands,
   required bool before,
 }) {
-  final clock = _clockOf(at, now: now);
+  final clock = clockWords(at, now: now);
   if (before) {
     return from == null
         ? 'Your terminal ended at $clock, and with it '
@@ -119,7 +119,7 @@ String movedEndingLine({
 
 /// [at]'s time, as `22:17`, with its day when that isn't [now]'s, as
 /// `01:10 on 23 December`.
-String _clockOf(DateTime at, {required DateTime now}) {
+String clockWords(DateTime at, {required DateTime now}) {
   String two(int n) => n.toString().padLeft(2, '0');
   final today =
       at.year == now.year && at.month == now.month && at.day == now.day;

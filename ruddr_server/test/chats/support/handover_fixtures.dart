@@ -11,6 +11,7 @@ import 'compaction_world.dart'
         codexReply,
         codexTurnEnd;
 import 'pause_world.dart';
+import 'relaunch_fixtures.dart';
 
 /// Claude's Haiku and Opus, at low, high and max; Codex's luna and terra,
 /// at low, high and xhigh; Grok's grok-4.7 at low and high; and
@@ -35,6 +36,31 @@ antigravity:
     flash: gemini-4-flash
   efforts: [low, high]
 ''';
+
+/// [kind]'s agent in a chat of [world], idle after a turn on [session], on
+/// a model of [handoverModels] where its launch names one.
+Future<AgentView> idleIn(
+  PauseWorld world,
+  AgentKind kind, {
+  required String session,
+}) => switch (kind) {
+  AgentKind.claude => claudeIn(world, session: session, state: 'idle'),
+  AgentKind.codex => codexIn(world, session: session, state: 'idle'),
+  AgentKind.grok => grokIn(
+    world,
+    session: session,
+    model: 'grok-4.7',
+    state: 'idle',
+  ),
+  AgentKind.antigravity => antigravityIn(
+    world,
+    session: session,
+    model: 'gemini-4-flash',
+    effort: 'high',
+    state: 'idle',
+  ),
+  _ => throw UnsupportedError('no agent of $kind here'),
+};
 
 /// The agent chat [chatId] moved to once its launch is in, a terminal
 /// other than [left]'s, as its SessionStart hook and hc tell it: on
