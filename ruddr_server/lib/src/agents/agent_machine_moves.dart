@@ -1929,7 +1929,7 @@ enum LaunchKind { first, resume, fresh, undo, handover }
 /// Runs the agent in hc for [attempt], its terminal labelled
 /// `ruddr.attempt=<attempt>`: on its session for a resume, the pick and
 /// the role it takes with it; a handover's, the agent it moves to,
-/// [next].
+/// [next], which names what it runs on itself, with no [pick].
 final class Launch extends AgentEffect {
   const Launch(this.attempt, this.kind, {this.pick, this.role, this.next});
 

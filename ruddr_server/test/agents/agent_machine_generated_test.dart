@@ -404,9 +404,8 @@ final class _Generator {
                   ])
                     if (kind != agent.record.kind) kind,
                 ]),
-                pick: chance(50)
-                    ? RunsOn(model: pick(['terra', 'sol']), effort: 'high')
-                    : null,
+                model: chance(50) ? pick(['terra', 'sol']) : null,
+                effort: 'high',
                 role: pick(['reviewer', null]),
                 back: chance(30),
               ),

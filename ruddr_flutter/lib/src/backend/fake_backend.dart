@@ -4362,8 +4362,8 @@ class FakeBackend implements Backend {
   /// model, the effort and the subscription the pick names, and what it
   /// leaves out filled in: what that agent kept where the chat had it
   /// before, else what a new chat of it starts on in its role, its role's
-  /// file's model and effort for it, else its own, on the subscription its
-  /// new chats start on ([Machine.startsNewOf]), Main where none is, none
+  /// file's model and effort for it, else its own, none while that isn't
+  /// known (A526), on the subscription its new chats start on ([Machine.startsNewOf]), Main where none is, none
   /// for an agent that takes none. One refused changes nothing.
   @override
   Future<void> pickAgent(ChatId chat, NextAgent next) async {
@@ -4387,9 +4387,50 @@ class FakeBackend implements Backend {
           );
     final subscriptions = _machine.subscriptionsOf(next.kind);
     final startsNew = _machine.startsNewOf(next.kind);
+    final unsaid = kept?.runsOn ?? startsOn;
+    var runsOn = switch (next.runsOn) {
+      null => unsaid,
+      StartsOn(:final model?, :final effort?, :final id) => RunsOn(
+        model,
+        effort,
+        id: id,
+      ),
+      StartsOn(:final model?, :final id) => switch (lists?.effortWith(
+        model,
+        unsaid?.effort,
+      )) {
+        final effort? => RunsOn(model, effort, id: id),
+        null => next.runsOn,
+      },
+      StartsOn(:final effort?) when unsaid != null => RunsOn(
+        unsaid.model,
+        effort,
+        id: unsaid.id,
+      ),
+      _ => next.runsOn,
+    };
+    // Antigravity's launch names both in one word, so a model alone goes at
+    // its lowest effort, and an effort alone with its first tab that takes
+    // it, as the server fills them in.
+    if (next.kind == FakeAgents.antigravity.kind && lists != null) {
+      runsOn = switch (runsOn) {
+        StartsOn(:final model?, effort: null, :final id) => RunsOn(
+          model,
+          lists.effortWith(model, '')!,
+          id: id,
+        ),
+        StartsOn(model: null, :final effort?) => switch (lists.models
+            .where((tab) => lists.effortsOf(tab).contains(effort))
+            .firstOrNull) {
+          final tab? => RunsOn(tab, effort, id: lists.idOf(tab)),
+          null => runsOn,
+        },
+        _ => runsOn,
+      };
+    }
     final filled = NextAgent(
       next.kind,
-      runsOn: next.runsOn ?? kept?.runsOn ?? startsOn,
+      runsOn: runsOn,
       role: next.role,
       subscription:
           next.subscription ??
@@ -4411,7 +4452,8 @@ class FakeBackend implements Backend {
   /// Moves [chat] to the agent that waits on its row, as your message does
   /// on S650's server (A458): its line parts what each agent wrote, and the
   /// next agent runs in its role, on its model, its effort and its
-  /// subscription, the version of the one before going with it.
+  /// subscription, the version of the one before going with it. What it
+  /// runs on is known once both are, as its session names the other.
   void _moveToNext(ChatId chat) {
     final row = _chats.where((each) => each.id == chat).firstOrNull;
     final next = row?.nextAgent;
@@ -4424,7 +4466,14 @@ class FakeBackend implements Backend {
         at: at,
         from: row.kind,
         to: next.kind,
-        runsOn: next.runsOn,
+        runsOn: switch (next.runsOn) {
+          StartsOn(:final model?, :final effort, :final id) => RunsOn(
+            model,
+            effort ?? '',
+            id: id,
+          ),
+          _ => null,
+        },
       ),
     ]);
     chats = [
@@ -4432,7 +4481,10 @@ class FakeBackend implements Backend {
         each.id == chat
             ? each.copyWith(
                 kind: next.kind,
-                runsOn: next.runsOn,
+                runsOn: switch (next.runsOn) {
+                  final RunsOn runsOn => runsOn,
+                  _ => null,
+                },
                 role: next.role,
                 subscription: next.subscription,
                 nextAgent: null,

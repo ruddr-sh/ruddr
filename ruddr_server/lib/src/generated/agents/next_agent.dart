@@ -24,6 +24,9 @@ abstract class NextAgent
   NextAgent._({
     required this.agentKind,
     this.runsOn,
+    this.model,
+    this.modelId,
+    this.effort,
     this.role,
     this.subscription,
   });
@@ -31,6 +34,9 @@ abstract class NextAgent
   factory NextAgent({
     required _i36msw6e.AgentKind agentKind,
     _iqoq7scq.RunsOn? runsOn,
+    String? model,
+    String? modelId,
+    String? effort,
     String? role,
     String? subscription,
   }) = _NextAgentImpl;
@@ -45,6 +51,9 @@ abstract class NextAgent
           : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['runsOn'],
             ),
+      model: jsonSerialization['model'] as String?,
+      modelId: jsonSerialization['modelId'] as String?,
+      effort: jsonSerialization['effort'] as String?,
       role: jsonSerialization['role'] as String?,
       subscription: jsonSerialization['subscription'] as String?,
     );
@@ -52,12 +61,23 @@ abstract class NextAgent
 
   _i36msw6e.AgentKind agentKind;
 
-  /// Its model, by its name in its agent's list, and its effort. A pick
-  /// that leaves them out has the server choose (the coordinator's
-  /// answer): what that agent kept, for one the chat had, else what a new
-  /// chat of it starts on, its role's or its own default. The row names
-  /// them, null only while neither is known.
+  /// Its model, by its name in its agent's list, and its effort, both
+  /// named. What a pick leaves out, both or one, the server chooses (the
+  /// coordinator's answer): what that agent kept, for one the chat had,
+  /// else what a new chat of it starts on, its role's or its own default.
+  /// The row names them, null while either isn't known.
   _iqoq7scq.RunsOn? runsOn;
+
+  /// One of the two named alone (A526), [runsOn] null, as a new chat's
+  /// launch takes each: a pick's model, by its id or its name, or its
+  /// effort; on the row, the one known, its model by its name and
+  /// [modelId]. The other is what its agent starts on by itself, which
+  /// nobody knows yet.
+  String? model;
+
+  String? modelId;
+
+  String? effort;
 
   /// The role it runs in, by its name, the chat's own unless you picked
   /// another; null for none.
@@ -76,6 +96,9 @@ abstract class NextAgent
   NextAgent copyWith({
     _i36msw6e.AgentKind? agentKind,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedNextAgent$runsOn(),
+    String? model,
+    String? modelId,
+    String? effort,
     String? role,
     String? subscription,
   });
@@ -85,6 +108,9 @@ abstract class NextAgent
       '__className__': 'NextAgent',
       'agentKind': agentKind.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
+      if (model != null) 'model': model,
+      if (modelId != null) 'modelId': modelId,
+      if (effort != null) 'effort': effort,
       if (role != null) 'role': role,
       if (subscription != null) 'subscription': subscription,
     };
@@ -96,6 +122,9 @@ abstract class NextAgent
       '__className__': 'NextAgent',
       'agentKind': agentKind.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
+      if (model != null) 'model': model,
+      if (modelId != null) 'modelId': modelId,
+      if (effort != null) 'effort': effort,
       if (role != null) 'role': role,
       if (subscription != null) 'subscription': subscription,
     };
@@ -118,11 +147,17 @@ class _NextAgentImpl extends NextAgent {
   _NextAgentImpl({
     required _i36msw6e.AgentKind agentKind,
     _iqoq7scq.RunsOn? runsOn,
+    String? model,
+    String? modelId,
+    String? effort,
     String? role,
     String? subscription,
   }) : super._(
          agentKind: agentKind,
          runsOn: runsOn,
+         model: model,
+         modelId: modelId,
+         effort: effort,
          role: role,
          subscription: subscription,
        );
@@ -134,6 +169,9 @@ class _NextAgentImpl extends NextAgent {
   NextAgent copyWith({
     _i36msw6e.AgentKind? agentKind,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedNextAgent$runsOn(),
+    Object? model = _Undefined,
+    Object? modelId = _Undefined,
+    Object? effort = _Undefined,
     Object? role = _Undefined,
     Object? subscription = _Undefined,
   }) {
@@ -142,6 +180,9 @@ class _NextAgentImpl extends NextAgent {
       runsOn: runsOn is _is.UndefinedSentinel
           ? this.runsOn?.copyWith()
           : runsOn,
+      model: model is String? ? model : this.model,
+      modelId: modelId is String? ? modelId : this.modelId,
+      effort: effort is String? ? effort : this.effort,
       role: role is String? ? role : this.role,
       subscription: subscription is String? ? subscription : this.subscription,
     );

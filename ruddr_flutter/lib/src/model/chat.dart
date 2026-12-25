@@ -127,15 +127,18 @@ class ChatUnit {
   String toString() => 'ChatUnit($name, $title${reviews ? ', reviews' : ''})';
 }
 
-/// What an agent runs on (picker.md): one of its agent's models, by its
-/// name, and an effort, none (`''`) for a model that takes none, as
-/// Claude's Haiku 4.5 (S324); and the model's [id].
+/// What an agent starts on as far as it's named (A526): its model, by its
+/// name, its effort, or both, each null for what the agent takes by itself,
+/// as a new chat's start leaves it out. With both, it's what the agent runs
+/// on ([RunsOn]).
 @immutable
-class RunsOn {
-  const RunsOn(this.model, this.effort, {this.id});
+class StartsOn {
+  const StartsOn({this.model, this.effort, this.id});
 
-  final String model;
-  final String effort;
+  final String? model;
+
+  /// None (`''`) for a model that takes none, as Claude's Haiku 4.5 (S324).
+  final String? effort;
 
   /// The id of the model it is, as the server tells it against its agent's
   /// lists, or as a pick carries it: a model is its id (L428), so the card
@@ -145,22 +148,46 @@ class RunsOn {
   final String? id;
 
   /// As its tip and its line say it: `Opus · high`, or its model alone
-  /// where it takes no effort.
-  String get label => effort.isEmpty ? model : '$model · $effort';
+  /// where it takes no effort, or either alone where only that is named.
+  String get label => _named.join(' · ');
 
   /// As a move's line and tip say it (A458; design page 112): `sol, high`,
-  /// or its model alone where it takes no effort.
-  String get words => effort.isEmpty ? model : '$model, $effort';
+  /// or its model alone where it takes no effort, or either alone where only
+  /// that is named.
+  String get words => _named.join(', ');
+
+  List<String> get _named => [
+    ?model,
+    if (effort case final effort? when effort.isNotEmpty) effort,
+  ];
 
   @override
   bool operator ==(Object other) =>
-      other is RunsOn &&
+      other is StartsOn &&
       other.model == model &&
       other.effort == effort &&
       other.id == id;
 
   @override
   int get hashCode => Object.hash(model, effort, id);
+
+  @override
+  String toString() => 'StartsOn($label)';
+}
+
+/// What an agent runs on (picker.md): one of its agent's models, by its
+/// name, and an effort, none (`''`) for a model that takes none, as
+/// Claude's Haiku 4.5 (S324); and the model's [id].
+@immutable
+class RunsOn extends StartsOn {
+  const RunsOn(String model, String effort, {super.id})
+    : super(model: model, effort: effort);
+
+  @override
+  String get model => super.model!;
+
+  @override
+  String get effort => super.effort!;
 
   @override
   String toString() => 'RunsOn($label)';
@@ -187,7 +214,7 @@ class TakenRole {
 
 /// Another agent picked to take a chat over with its next message (A458;
 /// other-agents.md, *A chat moves to another agent*; handover/p1 A): [kind],
-/// on [runsOn], its model and its effort, none where none is known, in
+/// on [runsOn], its model, its effort or both, none where none is known, in
 /// [role], a role's name or null for none, and on [subscription], by its
 /// name. A pick that leaves [subscription] out has the server choose it as
 /// for a new chat (limits/p2 A), and the row it tells names the one it
@@ -203,12 +230,12 @@ class NextAgent {
   });
 
   final AgentKind kind;
-  final RunsOn? runsOn;
+  final StartsOn? runsOn;
   final String? role;
   final String? subscription;
 
   /// It on [runsOn] instead, the subscription you picked kept.
-  NextAgent on(RunsOn runsOn) =>
+  NextAgent on(StartsOn runsOn) =>
       NextAgent(kind, runsOn: runsOn, role: role, subscription: subscription);
 
   /// It on [subscription] instead.
@@ -308,7 +335,7 @@ class AgentModels {
   /// model whose id is its id, by its name; its id where none is, as a chat
   /// still on gpt-6.1-astra once astra is gpt-6.2-astra; its [RunsOn.model]
   /// where the server tells no ids, before L428.
-  String nameOf(RunsOn runsOn) => switch (runsOn.id) {
+  String? nameOf(StartsOn runsOn) => switch (runsOn.id) {
     final id? when ids != null => nameOfPicked(id),
     _ => runsOn.model,
   };
@@ -1638,7 +1665,7 @@ class Chat {
     Object? startingSince = _same,
     Duration? startLimit,
     bool? startShows,
-    RunsOn? runsOn,
+    Object? runsOn = _same,
     Object? role = _same,
     Object? pick = _same,
     Object? takesRole = _same,
@@ -1732,7 +1759,7 @@ class Chat {
     startLimit: startLimit ?? this.startLimit,
     startShows: startShows ?? this.startShows,
     role: identical(role, _same) ? this.role : role as String?,
-    runsOn: runsOn ?? this.runsOn,
+    runsOn: identical(runsOn, _same) ? this.runsOn : runsOn as RunsOn?,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
     takesRole: identical(takesRole, _same)
         ? this.takesRole

@@ -1495,13 +1495,11 @@ abstract final class _Commands {
   /// fresh, goes with it. A role's own is its launch's, so none compacts
   /// for it.
   static void _launchNext(_Step s, MoveRec move, NextChoice next) {
-    final pick = next.pick;
     final role = RoleChoice(next.role);
     s.effect(
       Launch(
         move.attempt,
         LaunchKind.handover,
-        pick: pick,
         role: role,
         next: next,
       ),

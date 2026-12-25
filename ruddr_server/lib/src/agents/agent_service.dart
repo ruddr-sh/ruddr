@@ -6326,13 +6326,26 @@ final class AgentService {
         : models?.ownTabOf(request.kind);
     // What it runs on, which the row keeps for every launch after (§8.5):
     // the tab's latest for one that follows a tab, as each launch passes.
-    final model =
+    final namedModel =
         (follows == null ? null : models?.latestOf(request.kind, follows)) ??
         askedId ??
         asked ??
         roleModel;
-    final effort =
+    final namedEffort =
         _given(request.effort) ?? (onRoleAgent ? role.role.effort : null);
+    // An agent whose launch names both in one word starts on neither alone:
+    // the other is filled in, as for a move to it (A526).
+    final (
+      :model,
+      :effort,
+    ) = session == null && (programOf(request.kind)?.namesBothInOne ?? false)
+        ? models?.filledIn(
+                request.kind,
+                model: namedModel,
+                effort: namedEffort,
+              ) ??
+              (model: namedModel, effort: namedEffort)
+        : (model: namedModel, effort: namedEffort);
     // Its agent's calls of the agents' CLI carry a token made with the
     // chat's secret, which the row keeps from here; and the token's hash.
     final secret = newTokenSecret(_secure);
@@ -10225,17 +10238,7 @@ final class AgentService {
       // Its project's own, else yours: refused when neither has it.
       file = await _roleFileOf(role, chat.projectId);
     }
-    final RunsOn? pick;
-    if (next.runsOn case final named?) {
-      final id = (await checkRunsOn(
-        kind,
-        model: named.model,
-        effort: named.effort,
-      ))!;
-      pick = RunsOn(model: id, effort: named.effort);
-    } else {
-      pick = await _unsaidPick(kind, kept, file);
-    }
+    final (:model, :effort) = await _pickFor(kind, next, kept, file);
     int? subscription;
     var chosen = false;
     if (next.subscription case final name?) {
@@ -10254,13 +10257,14 @@ final class AgentService {
     } else {
       subscription = await startsOn(
         kind,
-        model: _ownWeekOf(kind, pick?.model),
+        model: _ownWeekOf(kind, model),
       );
       chosen = true;
     }
     return m.NextChoice(
       kind,
-      pick: pick,
+      model: model,
+      effort: effort,
       role: role,
       subscription: subscription,
       chosen: chosen,
@@ -10269,62 +10273,71 @@ final class AgentService {
     );
   }
 
-  /// What [kind] runs on when a pick of it names neither its model nor
-  /// its effort (S650; the coordinator's answer), by the model's id: what
-  /// it [kept] when the chat had it, else what a new chat of it starts on
-  /// in the role of [file], the role's own; null for its own default,
-  /// which its launch names nothing of, as a new chat's.
-  Future<RunsOn?> _unsaidPick(
+  /// The model, by its id, and the effort [next] names for [kind], what it
+  /// leaves out filled in (S650; the coordinator's answers; A526): both left
+  /// out, what [kind] [kept] when the chat had it, else what the role of
+  /// [file] names for it; one, that one's or its own default's beside it
+  /// ([ModelLists.filledIn]). Null for what none of them says, which its
+  /// launch leaves out as a new chat's does, for its agent's own.
+  ///
+  /// Throws [AgentException] `invalid`, naming the lists, for a model or an
+  /// effort they don't have ([checkRunsOn]).
+  Future<({String? model, String? effort})> _pickFor(
     AgentKind kind,
+    NextAgent next,
     ChatHandover? kept,
     RoleFile? file,
   ) async {
-    if (kept case ChatHandover(
-      fromModel: final model?,
-      fromEffort: final effort?,
-    )) {
-      return RunsOn(model: model, effort: effort);
-    }
-    if (file?.role case AgentRole(
-      agent: final agent,
-      :final model?,
-      :final effort?,
-    ) when agent == kind) {
-      // A new chat in its role starts on the role's (S98).
-      return RunsOn(
-        model: await models?.idOf(kind, model) ?? model,
-        effort: effort,
-      );
-    }
-    return null;
-  }
-
-  /// What chat [chatId] would move to [kind] on, in [role], were the pick
-  /// to name neither its model nor its effort (S650; [pickAgent]): the
-  /// model by its name in its agent's list, or its own default; null
-  /// while none is known. A role neither its project nor you have names
-  /// none of its own.
-  Future<RunsOn?> unsaidRunsOn(
-    int chatId,
-    AgentKind kind, {
-    String? role,
-  }) async {
-    final chat = _chats[chatId];
-    if (chat == null) return null;
-    RoleFile? file;
-    try {
-      file = role == null ? null : await _roleFileOf(role, chat.projectId);
-    } on Object {
-      file = null;
-    }
-    return switch (await _unsaidPick(kind, _keptOf(chatId, kind), file)) {
-      final pick? => RunsOn(
-        model: _modelName(kind, pick.model),
-        effort: pick.effort,
-        id: _modelId(kind, pick.model),
-      ),
-      null => models?.ownOf(kind),
+    final names =
+        next.runsOn != null || next.model != null || next.effort != null;
+    if (names) await models?.settled(kind);
+    final (model: named, effort: at) = switch (next.runsOn) {
+      // An app from before A526 sends a model whose effort it doesn't know
+      // with none, as one that takes none.
+      RunsOn(:final model, effort: noEffort)
+          when models?.takesNoEffort(kind, _modelName(kind, model)) != true =>
+        (model: model, effort: null),
+      RunsOn(:final model, :final effort) => (model: model, effort: effort),
+      null => (model: _given(next.model), effort: next.effort),
     };
+    final unsaid = switch ((kept, file?.role)) {
+      (ChatHandover(fromModel: final model?, :final fromEffort), _) => (
+        model: model,
+        effort: fromEffort,
+      ),
+      // A new chat in its role starts on the role's (S98).
+      (_, final role?) when role.agent == kind => (
+        model: role.model,
+        effort: role.effort,
+      ),
+      _ => (model: null, effort: null),
+    };
+    final (:model, :effort) = switch (models) {
+      // Going back with nothing named, it comes back as it ran: an effort
+      // nobody knew then stays its own.
+      _ when !names && kept?.fromModel != null => unsaid,
+      final models? => models.filledIn(
+        kind,
+        model: named,
+        effort: at,
+        unsaid: unsaid,
+      ),
+      null => (
+        model: named ?? unsaid.model,
+        effort: at ?? unsaid.effort,
+      ),
+    };
+    // Checked where you named any: what it kept, and its role's, is asked
+    // as the chat moves ([_checkHandover]).
+    final id = names
+        ? await checkRunsOn(kind, model: model, effort: effort)
+        : null;
+    return (
+      model:
+          id ??
+          (model == null ? null : await models?.idOf(kind, model) ?? model),
+      effort: effort,
+    );
   }
 
   /// The id of [kind]'s subscription [name], as Machine lists it, Main's
@@ -10362,20 +10375,38 @@ final class AgentService {
     final next = _moves.recordOf(chatId)?.choices.next;
     if (next == null) return null;
     final kind = next.kind;
+    final (:model, :id, :effort) = _startsOnOf(next);
+    final both = model != null && effort != null;
     return NextAgent(
       agentKind: kind,
-      runsOn: switch (next.pick) {
-        final pick? => RunsOn(
-          model: _modelName(kind, pick.model),
-          effort: pick.effort,
-          id: _modelId(kind, pick.model),
-        ),
-        null => models?.ownOf(kind),
-      },
+      runsOn: both ? RunsOn(model: model, effort: effort, id: id) : null,
+      model: both ? null : model,
+      modelId: both ? null : id,
+      effort: both ? null : effort,
       role: next.role,
       subscription: takesSubscriptions(kind)
           ? _subscriptionName(kind, next.subscription)
           : null,
+    );
+  }
+
+  /// What [next] starts on as far as it's known: what it names, its model
+  /// by its name in its agent's list and by its id; with no model named, its
+  /// agent's own default's, and its effort where [next] names none either.
+  /// Null for what its agent alone knows (A526).
+  ({String? model, String? id, String? effort}) _startsOnOf(m.NextChoice next) {
+    if (next.model case final model?) {
+      return (
+        model: _modelName(next.kind, model),
+        id: _modelId(next.kind, model),
+        effort: next.effort,
+      );
+    }
+    final own = models?.ownOf(next.kind);
+    return (
+      model: own?.model,
+      id: own?.id,
+      effort: next.effort ?? own?.effort,
     );
   }
 
@@ -10430,8 +10461,8 @@ final class AgentService {
         message: '${programNameOf(next.kind)} isn\'t installed here',
       );
     }
-    if (next.pick case final pick?) {
-      await checkRunsOn(next.kind, model: pick.model, effort: pick.effort);
+    if (next.model != null || next.effort != null) {
+      await checkRunsOn(next.kind, model: next.model, effort: next.effort);
     }
     if (next.role case final role?) await _roleFileOf(role, chat.projectId);
     if (!next.chosen && LaunchRecipe.takesCredential(next.kind)) {
@@ -10489,22 +10520,20 @@ final class AgentService {
         : next.chosen
         ? await startsOn(
             next.kind,
-            model: _ownWeekOf(next.kind, next.pick?.model),
+            model: _ownWeekOf(next.kind, next.model),
           )
         : next.subscription;
     final saidTo = (await _saidNow(chatId))?.lines;
     final ended = await _endedAsItMoves(chatId);
     final at = _now().toUtc();
+    final on = _startsOnOf(next);
     final record = ChatHandover(
       chatId: chatId,
       at: at,
       from: chat.agentKind,
       to: next.kind,
-      model: switch (next.pick) {
-        final pick? => _modelName(next.kind, pick.model),
-        null => models?.ownOf(next.kind)?.model ?? '',
-      },
-      effort: next.pick?.effort ?? models?.ownOf(next.kind)?.effort ?? '',
+      model: on.model ?? '',
+      effort: on.effort ?? '',
       by: next.by == Asker.agent ? _coordinatorBy : null,
       fromSession: chat.sessionId,
       fromModel: chat.model,
@@ -10527,8 +10556,8 @@ final class AgentService {
     final moved = chat.copyWith(
       agentKind: next.kind,
       sessionId: kept?.fromSession,
-      model: next.pick?.model,
-      effort: next.pick?.effort,
+      model: next.model,
+      effort: next.effort,
       permissionMode: kept?.fromPermissionMode,
       // What it runs on is its launch's: named, or its own default.
       launchKept: true,
@@ -13305,21 +13334,26 @@ final class AgentService {
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
     // Your pick that waits is what it comes back on (S85; picker.md, When a
-    // pick applies), and what its session runs from then.
-    final pick = launch.pick;
+    // pick applies), and what its session runs from then. A move's next
+    // agent is named its model, its effort or both (A526).
+    final (model: pickedModel, effort: pickedEffort) = switch (launch.next) {
+      final next? => (model: next.model, effort: next.effort),
+      null => (model: launch.pick?.model, effort: launch.pick?.effort),
+    };
+    final picked = pickedModel != null || pickedEffort != null;
     await _trust(chat.cwd);
     // Else, for a chat that follows a tab, the tab's latest (S568;
     // other-agents.md, *Models from the agent*): one that moved since it
     // last ran comes back on it, at the effort nearest its own, and its
     // line says so once it's in.
-    final followed = pick == null ? _followedOf(chat) : null;
+    final followed = picked ? null : _followedOf(chat);
     final moved = switch ((followed, chat.model)) {
       (final latest?, final was?) => _modelId(chat.agentKind, was) != latest,
       _ => false,
     };
-    final model = pick?.model ?? followed ?? chat.model;
+    final model = pickedModel ?? followed ?? chat.model;
     final effort =
-        pick?.effort ??
+        pickedEffort ??
         switch ((moved, chat.effort)) {
           (true, final was?) => models!.effortNear(
             chat.agentKind,
@@ -13365,7 +13399,7 @@ final class AgentService {
       permissionMode: chat.permissionMode,
       // A move onto its tab's latest names it as a pick does, for an agent
       // whose resume names none otherwise, Grok's (S568).
-      picked: pick != null || moved,
+      picked: picked || moved,
       session: session,
       newSession: made ? null : named,
       cwd: chat.cwd,
@@ -13432,11 +13466,11 @@ final class AgentService {
       row: (chat) => chat.copyWith(
         model: model,
         effort: effort,
-        launchKept: pick != null || moved || chat.launchKept,
+        launchKept: picked || moved || chat.launchKept,
         // On your pick, the tab it stood for as you made it, and none for
         // any other model (S568; [_followPicked]).
-        followsTab: pick == null ? chat.followsTab : pick.tab,
-        followsKept: pick == null ? chat.followsKept : true,
+        followsTab: picked ? launch.pick?.tab : chat.followsTab,
+        followsKept: picked ? true : chat.followsKept,
         roleBody: body,
         tokenHash: tokenHashOf(token),
         skillsHash: fresh || !made
@@ -13502,7 +13536,7 @@ final class AgentService {
     await _joinedAs(chatId, attempt, terminal);
     // It runs on your pick from here (S85); a move's line names what its
     // next agent runs on (S650).
-    if (pick != null && launch.kind != m.LaunchKind.handover) {
+    if (launch.pick case final pick?) {
       await _recordPick(chatId, (model: pick.model, effort: pick.effort));
     }
   }
@@ -13634,7 +13668,7 @@ final class AgentService {
           m.MoveKind.handover => m.LaunchKind.handover,
           _ => m.LaunchKind.resume,
         },
-        pick: move.kind == m.MoveKind.handover ? move.next?.pick : move.pick,
+        pick: move.kind == m.MoveKind.handover ? null : move.pick,
         role: move.kind == m.MoveKind.handover
             ? m.RoleChoice(move.next?.role)
             : move.role,

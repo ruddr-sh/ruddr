@@ -94,15 +94,16 @@ Touch<Chat> resumingStop(ChatId chat) => Touch(
   shows: (row) => row.state != AgentState.stopped,
 );
 
-/// Whether [one] and [other] name the same model and effort: by their ids
-/// where both carry one, as a pick is a model's id (L428), else by their
-/// models' names.
-bool _sameRun(RunsOn? one, RunsOn other) =>
+/// Whether [one] names the model and the effort [picked] does, or the one
+/// of them it names (A526): the model by their ids where both carry one, as
+/// a pick is a model's id (L428), else by their models' names.
+bool _sameRun(StartsOn? one, StartsOn picked) =>
     one != null &&
-    one.effort == other.effort &&
-    (one.id != null && other.id != null
-        ? one.id == other.id
-        : one.model == other.model);
+    (picked.effort == null || one.effort == picked.effort) &&
+    (picked.model == null ||
+        (one.id != null && picked.id != null
+            ? one.id == picked.id
+            : one.model == picked.model));
 
 /// [chat]'s agent picked to run on [runsOn] (picker.md): it waits on its
 /// row from the frame you pick it, for its rest, its turn's end or its

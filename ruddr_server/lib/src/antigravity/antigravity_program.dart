@@ -122,6 +122,10 @@ final class AntigravityProgram extends AgentProgram {
     ];
   }
 
+  /// Its slug holds both, `gemini-4-hydrogen-high`.
+  @override
+  bool get namesBothInOne => true;
+
   @override
   String get resumeWord => '--conversation';
 

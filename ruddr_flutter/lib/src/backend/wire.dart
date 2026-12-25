@@ -508,7 +508,15 @@ wire.QuotedWords? wireQuotedOf(QuotedWords? words) => switch (words) {
 NextAgent? nextAgentOf(wire.NextAgent? next) => switch (next) {
   final next? => NextAgent(
     kindOf(next.agentKind),
-    runsOn: runsOnOf(next.runsOn),
+    runsOn: switch (next) {
+      wire.NextAgent(:final runsOn?) => runsOnOf(runsOn),
+      wire.NextAgent(model: null, effort: null) => null,
+      wire.NextAgent(:final model, :final effort, :final modelId) => StartsOn(
+        model: model,
+        effort: effort,
+        id: modelId,
+      ),
+    },
     role: next.role,
     subscription: next.subscription,
   ),
@@ -517,19 +525,21 @@ NextAgent? nextAgentOf(wire.NextAgent? next) => switch (next) {
 
 /// [next], as the server takes it (agents.pickAgent; S650, S656): what it
 /// runs on by the model's id its tab showed, where the lists tell one
-/// (L428), else by its name, as a pick names it.
-wire.NextAgent wireNextAgentOf(NextAgent next) => wire.NextAgent(
-  agentKind: wireKindOf(next.kind),
-  runsOn: switch (next.runsOn) {
-    final runsOn? => wire.RunsOn(
-      model: runsOn.id ?? runsOn.model,
-      effort: runsOn.effort,
-    ),
-    null => null,
-  },
-  role: next.role,
-  subscription: next.subscription,
-);
+/// (L428), else by its name, as a pick names it; one of its model and its
+/// effort named alone, by itself (A526).
+wire.NextAgent wireNextAgentOf(NextAgent next) {
+  final model = next.runsOn?.id ?? next.runsOn?.model;
+  final effort = next.runsOn?.effort;
+  final both = model != null && effort != null;
+  return wire.NextAgent(
+    agentKind: wireKindOf(next.kind),
+    runsOn: both ? wire.RunsOn(model: model, effort: effort) : null,
+    model: both ? null : model,
+    effort: both ? null : effort,
+    role: next.role,
+    subscription: next.subscription,
+  );
+}
 
 /// [runsOn], a model by its name and an effort, and the model's id from
 /// a server since L428, as the app has it; null for none (S85).

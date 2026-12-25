@@ -32,6 +32,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
+import 'agent_card.dart' show pickRefusalProvider;
 import 'call_toast.dart';
 import 'attention.dart' show stopRefusalsProvider;
 import 'chat_acts.dart';
@@ -309,43 +310,39 @@ class ChatActions {
   }
 
   /// Has [chat]'s agent run on [runsOn] ([picking]; [Backend.pick]).
-  void pick(ChatId chat, RunsOn runsOn) => _act(
+  void pick(ChatId chat, RunsOn runsOn) => _onCard(
     chat,
-    [picking(chat, runsOn)],
+    picking(chat, runsOn),
     (backend) => backend.pick(chat, runsOn),
     "while picking what a chat's agent runs on",
-    toasts: false,
   );
 
   /// Gives [chat] [role], a role's name or null for none ([givingRole];
   /// [Backend.setRole]): its agent takes it at its next idle moment, or as
   /// it resumes; its own role again calls off one waiting.
-  void giveRole(ChatId chat, String? role) => _act(
+  void giveRole(ChatId chat, String? role) => _onCard(
     chat,
-    [givingRole(chat, role)],
+    givingRole(chat, role),
     (backend) => backend.setRole(chat, role),
     'while giving a chat a role',
-    toasts: false,
   );
 
   /// Has [chat]'s agent move to [subscription] at its next rest
   /// ([movingTo]; [Backend.pickSubscription]).
-  void moveTo(ChatId chat, Subscription subscription) => _act(
+  void moveTo(ChatId chat, Subscription subscription) => _onCard(
     chat,
-    [movingTo(chat, subscription.name)],
+    movingTo(chat, subscription.name),
     (backend) => backend.pickSubscription(chat, subscription),
     "while moving a chat's agent to another subscription",
-    toasts: false,
   );
 
   /// Pins [chat] to the subscription its agent runs on, or, not [pinned],
   /// unpins it ([pinning]; [Backend.pinSubscription]).
-  void pin(ChatId chat, {required bool pinned}) => _act(
+  void pin(ChatId chat, {required bool pinned}) => _onCard(
     chat,
-    [pinning(chat, pinned: pinned, at: _now())],
+    pinning(chat, pinned: pinned, at: _now()),
     (backend) => backend.pinSubscription(chat, pinned: pinned),
     'while pinning a chat to its subscription',
-    toasts: false,
   );
 
   /// The last agent pick of each chat, sent in turn, which the next one
@@ -369,12 +366,35 @@ class ChatActions {
         if (identical(_agentPicks[chat], turn)) _agentPicks.remove(chat);
       }),
     );
-    _act(
+    _onCard(
       chat,
-      [pickingAgent(chat, next)],
+      pickingAgent(chat, next),
       (_) => sent,
       'while picking the agent that takes a chat over',
+    );
+  }
+
+  /// A pick of yours on [chat]'s card, sent as [_act] sends it: one the
+  /// server refuses goes back to what it was, and the card's foot says why
+  /// ([pickRefusalProvider]; A526).
+  void _onCard(
+    ChatId chat,
+    Touch<Chat> touch,
+    Future<void> Function(Backend backend) call,
+    String doing,
+  ) {
+    final refusal = pickRefusalProvider(chat);
+    final pick = _ref.read(refusal.notifier).picked();
+    _act(
+      chat,
+      [touch],
+      call,
+      doing,
       toasts: false,
+      failed: (refused) {
+        if (refused == null) return;
+        _ref.read(refusal.notifier).refused(pick, refused.reason);
+      },
     );
   }
 
