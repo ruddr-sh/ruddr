@@ -636,7 +636,8 @@ final class Units implements OwedLines, TeamUnits {
       units,
       lines,
       idle,
-      steps,
+      asking,
+      told,
       lands,
       stepping,
       last,
@@ -662,7 +663,15 @@ final class Units implements OwedLines, TeamUnits {
           where: (t) => t.idleChatId.notEquals(null),
           orderBy: (t) => t.id,
         ),
-        await UnitStep.db.find(session, orderBy: (t) => t.id),
+        // What's kept of the steps, no other's words read (S723): the units
+        // whose last step asks, then what landed and what parked each.
+        await session.db.unsafeQuery(_askingLast),
+        await UnitStep.db.find(
+          session,
+          where: (t) =>
+              t.kind.inSet({UnitStepKind.landed, UnitStepKind.parked}),
+          orderBy: (t) => t.id,
+        ),
         await UnitLand.db.find(
           session,
           where: (t) => t.phase.inSet({
@@ -715,24 +724,18 @@ final class Units implements OwedLines, TeamUnits {
     _idleWakes
       ..clear()
       ..addAll({for (final line in idle) line.idleChatId!: line});
-    final lastSteps = <int, UnitStepKind>{
-      for (final step in steps) step.unitId: step.kind,
-    };
     _asking
       ..clear()
-      ..addAll([
-        for (final MapEntry(:key, :value) in lastSteps.entries)
-          if (value == UnitStepKind.asked || value == UnitStepKind.blocked) key,
-      ]);
+      ..addAll([for (final row in asking) row.first! as int]);
     _landedAs
       ..clear()
       ..addAll({
-        for (final step in steps)
+        for (final step in told)
           if (step.kind == UnitStepKind.landed && step.text != null)
             step.unitId: step.text!,
       });
     final parkedBy = <int, String?>{
-      for (final step in steps)
+      for (final step in told)
         if (step.kind == UnitStepKind.parked) step.unitId: step.text,
     };
     _atCoordinator
@@ -7230,6 +7233,15 @@ final class Units implements OwedLines, TeamUnits {
     if (now.isEmpty) return;
     await LandEntryIndex.db.insert(session, now, transaction: transaction);
   }
+
+  /// The units whose last step asks or blocks ([_asking]), as the start
+  /// reads them: in SQL, so no step's words are read or decoded for it
+  /// (S723; 23 MB of 17,976 steps, for a list of a few ids).
+  static final _askingLast =
+      'SELECT "unitId" FROM "unit_step" WHERE "id" IN '
+      '(SELECT max("id") FROM "unit_step" GROUP BY "unitId") '
+      "AND \"kind\" IN ('${UnitStepKind.asked.name}', "
+      "'${UnitStepKind.blocked.name}')";
 
   /// The index of what landed made again from the lands' rows (S597), as
   /// the units start, so a land written by a server from before it, or by

@@ -119,14 +119,26 @@ final class LateStart {
   /// the gateway's connection, whose first try then finds the core it
   /// started. At once, awaited, when nothing waits; else once the wait
   /// ends, not awaited.
+  ///
+  /// The log says when hc is asked, and when that first try [answered]
+  /// (S723): what the services read before it is the rest of a start's
+  /// wait, so the two tell one from the other.
   Future<void> reachHc({
     required Future<void> Function() startCore,
     required void Function() connect,
+    Future<bool> Function()? answered,
   }) async {
     await begin();
     Future<void> reach() async {
+      _log('asking hc for its terminals');
+      final asked = Stopwatch()..start();
       await startCore();
       connect();
+      unawaited(
+        answered?.call().then((didAnswer) {
+          if (didAnswer) _log('hc answered in ${asked.elapsedMilliseconds} ms');
+        }),
+      );
     }
 
     if (isReady) return reach();
@@ -135,10 +147,12 @@ final class LateStart {
 
   void _go(String? why) {
     if (isReady) return;
-    _waiting?.cancel();
-    if (why != null) {
+    // One nothing waited for yet, as its services still start, starts
+    // nothing: [reachHc] says when hc is asked.
+    if (why != null && _waiting != null) {
       _log('$why: hc and the agents\' resume start now');
     }
+    _waiting?.cancel();
     _ready.complete();
   }
 

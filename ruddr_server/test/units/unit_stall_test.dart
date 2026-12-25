@@ -1122,6 +1122,66 @@ projects:
         },
       );
 
+      test(
+        'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, S79 in the hand of its server-implementer, which asked "Which way?" and rests, and S80 in the hand of its light-implementer, which asked "Which colour?", was answered and rests, '
+        'when the server starts again and 40 minutes pass, '
+        'then S80 stalls, and S79, whose question waits still, doesn\'t.',
+        () async {
+          var clock = wholeNow();
+          final timers = HeldTimers();
+          final (world, coordinator, implementer, _) = await teamOf(
+            team: stallTeam,
+            now: () => clock,
+            timers: timers,
+            member: 'server-implementer',
+          );
+          final light = await world.member(
+            coordinator,
+            'implementer',
+            name: 'light-implementer',
+          );
+          await handed(
+            world,
+            coordinator,
+            implementer,
+            unit: 'S79',
+            member: 'server-implementer',
+          );
+          await handed(
+            world,
+            coordinator,
+            light,
+            unit: 'S80',
+            member: 'light-implementer',
+          );
+          await world.units.ask(implementer.token, 'S79', 'Which way?');
+          await rested(world, implementer);
+          await world.units.ask(light.token, 'S80', 'Which colour?');
+          await world.units.answer(coordinator.token, 'S80', 'Slate');
+          await world.watchWith(light, 'unit S80 answer');
+          await rested(world, light);
+
+          await world.restart();
+          await until(
+            () => timers.running.contains(stall),
+            what: 'a stall timed',
+          );
+          clock = clock.add(stall);
+          timers.fireFor(stall);
+          await until(
+            () =>
+                world.units.unitNamed(coordinator.chatId, 'S80').stalledAt !=
+                null,
+            what: 'S80\'s stall',
+          );
+
+          expect(
+            world.units.unitNamed(coordinator.chatId, 'S79').stalledAt,
+            isNull,
+          );
+        },
+      );
+
       group(
         'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, and S79 handed in by its server-implementer while its server-reviewer works on the coordinator\'s message "Look at S78 first", which it then rests from, the git making S79\'s review worktree held, so S79 isn\'t handed to the reviewer,',
         () {

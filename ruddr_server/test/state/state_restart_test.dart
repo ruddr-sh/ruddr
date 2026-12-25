@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -121,6 +122,59 @@ void main() {
                 );
               },
             );
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator whose s24 is at v1, "Through the gate, in review", and whose v2 was only half written, its record there and its Markdown a part of it,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 11, 9, 15, 20),
+            );
+            coordinator = await world.coordinatorOf('app');
+            await world.state.set(
+              coordinator.token,
+              's24',
+              title: 'S24 · Pause one agent',
+              markdown: 'Through the gate, in review',
+            );
+            final row = (await world.rowsOf(coordinator)).single;
+            final folder = '${world.directory}/${row.folder}';
+            await File('$folder/v1.json').copy('$folder/v2.json');
+            await File('$folder/v2.md.part').writeAsString('Round 2: fix');
+          });
+
+          group('when the server restarts,', () {
+            late List<StateBlock> rows;
+            late StateEvent snapshot;
+
+            setUpAll(() async {
+              await world.restart(at: DateTime(2026, 11, 9, 16, 40));
+              rows = await world.rowsOf(coordinator);
+              snapshot = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the state shown',
+              );
+            });
+
+            test('then its row stays at v1.', () {
+              expect(rows.single.latestVersion, 1);
+            });
+
+            test('then the app is shown v1\'s line.', () {
+              expect(
+                [
+                  for (final line in snapshot.blocks!.single.lines) line.text,
+                ],
+                ['Through the gate, in review'],
+              );
+            });
           });
         },
       );

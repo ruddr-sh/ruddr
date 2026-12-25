@@ -131,11 +131,15 @@ final class PageService {
   /// read as read. A row behind the latest send its thread holds takes that
   /// send's mark, as a stop between a send's entry and its row's write
   /// leaves it (S81). Each is summed ([_summed]) once all are held.
-  Future<void> _start(List<Page> rows) async {
+  Future<void> _start(List<Page> rows, _StartReads read) async {
     _rows.clear();
     _left.clear();
-    // Every page's standing, read once and held from now on (S527).
-    await _decisions._eachRead(rows, _hold);
+    // Every page's standing, read once and held from now on (S527): as the
+    // folders' read has it, else by its own.
+    await _decisions._eachRead([
+      for (final row in rows)
+        if (!_take(row, read)) row,
+    ], _hold);
     for (final row in rows) {
       final thread = await _threadOf(row);
       for (final entry in thread) {
@@ -173,6 +177,28 @@ final class PageService {
       _rows[id] = await _summed(row);
     }
     _isRead = true;
+  }
+
+  /// Holds [row]'s standing as [read] has it (S723), when nothing was
+  /// written in its folder since: it's of the version [row] is at now, and
+  /// its thread was held. Whether it did.
+  bool _take(Page row, _StartReads read) {
+    final folder = '$_directory/${row.folder}';
+    final held = read.pages[folder];
+    if (held == null ||
+        held.version != row.latestVersion ||
+        !_decisions._threads.holds('$folder/thread.jsonl')) {
+      return false;
+    }
+    _versions.putIfAbsent(
+      folder,
+      () => (number: held.version, files: held.files, missing: held.missing),
+    );
+    _titles.putIfAbsent(
+      row.folder,
+      () => (number: held.version, title: held.title),
+    );
+    return true;
   }
 
   /// Holds [row]'s standing, read from its folder (S527): its thread and
@@ -3965,11 +3991,17 @@ final class PageService {
     if (!await file.exists()) {
       throw DecisionService._notFound('${row.topic} has no v$number');
     }
-    final read = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+    final (:files, :missing) = _filesIn(await file.readAsString());
+    return (number: number, files: files, missing: missing);
+  }
+
+  /// The files a version carries and those missing, as [text], its
+  /// `version.json`, names them.
+  static ({List<String> files, List<String> missing}) _filesIn(String text) {
+    final read = jsonDecode(text) as Map<String, Object?>;
     return (
-      number: number,
-      files: List<String>.unmodifiable(read['files'] as List),
-      missing: List<String>.unmodifiable(read['missing'] as List),
+      files: List.unmodifiable(read['files'] as List),
+      missing: List.unmodifiable(read['missing'] as List),
     );
   }
 

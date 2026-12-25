@@ -103,12 +103,30 @@ final class ThreadFile {
     return (before: before, stamped: stamped);
   }
 
+  /// The thread at [path], read at once, for an isolate of its own
+  /// ([HeldThreads.hold]).
+  static ThreadRead readAt(String path) {
+    // Its length first: what's added past it makes the file the longer.
+    final length = lengthAt(path);
+    return (
+      lines: length < 0 ? const [] : parsed(File(path).readAsStringSync()),
+      length: length,
+    );
+  }
+
+  /// How long the file at [path] is, below 0 for none.
+  static int lengthAt(String path) => FileStat.statSync(path).size;
+
   /// The entries [text], a thread file's, holds, in order.
-  static List<Map<String, Object?>> _parsed(String text) => [
+  static List<Map<String, Object?>> parsed(String text) => [
     for (final line in const LineSplitter().convert(text))
       if (line.trim().isNotEmpty) jsonDecode(line) as Map<String, Object?>,
   ];
 }
+
+/// A thread read ahead of its hold (S723): its entries, and how long its
+/// file was then ([ThreadFile.lengthAt]).
+typedef ThreadRead = ({List<Map<String, Object?>> lines, int length});
 
 /// A service's threads (S527; chat-open/p2 A): each as its file was first
 /// read, the server's start's read for every decision and page, and
@@ -153,11 +171,25 @@ final class HeldThreads {
     List<Map<String, Object?>> stamped,
   ) {
     _held[path] = _HeldThread([
-      ...(_held[path]?.lines ?? ThreadFile._parsed(before)),
+      ...(_held[path]?.lines ?? ThreadFile.parsed(before)),
       for (final entry in stamped)
         jsonDecode(jsonEncode(entry)) as Map<String, Object?>,
     ], _view);
   }
+
+  /// Holds the threads [read], by their files' paths, each as its file held
+  /// it at that length (S723): one whose file has grown since isn't, and is
+  /// read from it as it's asked, nor one held already, by a write of its
+  /// own, which holds what its file does now.
+  void hold(Map<String, ThreadRead> read) {
+    for (final MapEntry(key: path, value: (:lines, :length)) in read.entries) {
+      if (ThreadFile.lengthAt(path) != length) continue;
+      _held[path] ??= _HeldThread(lines, _view);
+    }
+  }
+
+  /// Whether the thread at [path] is held.
+  bool holds(String path) => _held.containsKey(path);
 
   /// Lets go of the threads under [folder], an absolute path, as it goes.
   void forget(String folder) =>
