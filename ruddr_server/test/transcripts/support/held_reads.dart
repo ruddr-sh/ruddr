@@ -56,6 +56,10 @@ final class HeldReads {
   /// Holds the reads from now on.
   void hold() => _holding = true;
 
+  /// Holds no read that comes from now on: those waiting wait still, until
+  /// [release] (S761).
+  void holdNoMore() => _holding = false;
+
   /// Holds only the next read that finds bytes (S185): those after it go
   /// on, as a page asked while it waits reads.
   void holdNext() {
