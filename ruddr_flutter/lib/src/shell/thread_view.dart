@@ -16,6 +16,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/goals.dart' show GoalStep, everyLabel;
@@ -251,10 +252,17 @@ class ThreadView extends HookConsumerWidget {
     // 3; S321). A session
     // brought in reads as yours up to when it came in (quiet.md).
     // Which agent wrote each piece (A458): above a move's line, the one it
-    // moved from, as the line says.
-    final writerOf = useMemoized(() => writersOf(thread.items, chat.kind), [
+    // moved from, as the line says. The row names the next agent as its
+    // launch begins, its line comes once it's on its terminal: until then
+    // the thread is still the first one's (A525).
+    final writes = useRef(chat.kind);
+    if (chat.agentId != null ||
+        thread.items.whereType<AgentSwitch>().lastOrNull?.to == chat.kind) {
+      writes.value = chat.kind;
+    }
+    final writerOf = useMemoized(() => writersOf(thread.items, writes.value), [
       thread.items,
-      chat.kind,
+      writes.value,
     ]);
     final entries = entriesOf(
       drawnItems,
@@ -396,8 +404,23 @@ class ThreadView extends HookConsumerWidget {
     // The line of the day its agent, as Claude, starts deleting the chat's
     // history comes, goes and changes as what arrives does: while you read
     // further up, it waits for you to come back to the end, so nothing
-    // moves under you. It names the agent as its descriptor does (A147).
-    final agentName = ref.watch(agentProvider(chat.kind)).name;
+    // moves under you. It names the agent as its descriptor does (A147), the
+    // one whose history goes: a chat that moved from Claude to Codex loses
+    // Claude's (A525).
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    final agentName = agents
+        .of(
+          [
+            chat.kind,
+            for (final item in thread.items.reversed)
+              if (item is AgentSwitch) item.from,
+            ...agents.kinds,
+          ].firstWhere(
+            (kind) => agents.of(kind).can.contains(AgentCan.historyExpiry),
+            orElse: () => chat.kind,
+          ),
+        )
+        .name;
     final notice = useRef<String?>(null);
     if (atEnd()) {
       notice.value = expiresAt == null
@@ -1298,7 +1321,7 @@ class ThreadView extends HookConsumerWidget {
                                 chat: chat,
                                 writer: switch (entry.items.firstOrNull) {
                                   final item? => writerOf(item.id),
-                                  null => chat.kind,
+                                  null => writes.value,
                                 },
                                 onInterrupt: () => ref
                                     .read(chatActionsProvider)

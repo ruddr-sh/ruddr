@@ -81,8 +81,10 @@ String? pauseDetail(Pause pause) => switch (pause.why) {
 /// pausing or paused, which it is until a terminal joins as it resumes;
 /// Queued while it starts, with no terminal or no word from hc yet, as a
 /// new chat's first message waits; and that it waits to go in once the
-/// agent is up, behind others.
+/// agent is up, behind others, or once another agent has the chat, which
+/// moves to it: nothing resumes (A525).
 String heldLabel(Chat? agent) => switch (agent) {
+  Chat(handsOver: true) => 'Waiting to go in',
   Chat(paused: true) || Chat(pausing: true) =>
     "Resuming ${teamNameOf(agent)}; this goes in once it's up",
   null || Chat(agentId: null) || Chat(word: null) => 'Queued',

@@ -82,6 +82,7 @@ abstract class ChatListRow
     this.pick,
     this.takesRole,
     this.nextAgent,
+    this.handsOver,
     this.newsThread,
     this.answeredThreads,
     this.comingIn,
@@ -160,6 +161,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? pick,
     _ip9uheh9.TakenRole? takesRole,
     _isjar5um.NextAgent? nextAgent,
+    bool? handsOver,
     _i9mwe651.ChatThread? newsThread,
     List<_iogibpsd.AnsweredThread>? answeredThreads,
     _i9s76aw9.ComingIn? comingIn,
@@ -346,6 +348,9 @@ abstract class ChatListRow
           : _iiuo4gst.Protocol().deserialize<_isjar5um.NextAgent>(
               jsonSerialization['nextAgent'],
             ),
+      handsOver: jsonSerialization['handsOver'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['handsOver']),
       newsThread: jsonSerialization['newsThread'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<_i9mwe651.ChatThread>(
@@ -667,6 +672,13 @@ abstract class ChatListRow
   /// from a server before it.
   _isjar5um.NextAgent? nextAgent;
 
+  /// Whether it moves to another agent now (S650; A525): from the message
+  /// that moves it, while the agent it had ends its turn, until the next
+  /// one is in, or its move failed. What's held for it waits for the next
+  /// one, and [nextAgent] may have gone, as it does once that one's launch
+  /// begins. Null from a server before it.
+  bool? handsOver;
+
   /// The thread whose news the row's line names until you read it (S94;
   /// threads.md, The list's dot): the latest with a message of its
   /// agent's you haven't read, in a thread you wrote in or one its agent
@@ -908,6 +920,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChatListRow$takesRole(),
     _isjar5um.NextAgent? nextAgent = const _UndefinedChatListRow$nextAgent(),
+    bool? handsOver,
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     List<_iogibpsd.AnsweredThread>? answeredThreads =
         const _isc.$UndefinedList<_iogibpsd.AnsweredThread>(),
@@ -993,6 +1006,7 @@ abstract class ChatListRow
       if (pick != null) 'pick': pick?.toJson(),
       if (takesRole != null) 'takesRole': takesRole?.toJson(),
       if (nextAgent != null) 'nextAgent': nextAgent?.toJson(),
+      if (handsOver != null) 'handsOver': handsOver,
       if (newsThread != null) 'newsThread': newsThread?.toJson(),
       if (answeredThreads != null)
         'answeredThreads': answeredThreads?.toJson(
@@ -1081,6 +1095,7 @@ abstract class ChatListRow
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
       if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
       if (nextAgent != null) 'nextAgent': nextAgent?.toJsonForProtocol(),
+      if (handsOver != null) 'handsOver': handsOver,
       if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
       if (answeredThreads != null)
         'answeredThreads': answeredThreads?.toJson(
@@ -1218,6 +1233,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? pick,
     _ip9uheh9.TakenRole? takesRole,
     _isjar5um.NextAgent? nextAgent,
+    bool? handsOver,
     _i9mwe651.ChatThread? newsThread,
     List<_iogibpsd.AnsweredThread>? answeredThreads,
     _i9s76aw9.ComingIn? comingIn,
@@ -1294,6 +1310,7 @@ class _ChatListRowImpl extends ChatListRow {
          pick: pick,
          takesRole: takesRole,
          nextAgent: nextAgent,
+         handsOver: handsOver,
          newsThread: newsThread,
          answeredThreads: answeredThreads,
          comingIn: comingIn,
@@ -1377,6 +1394,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChatListRow$takesRole(),
     _isjar5um.NextAgent? nextAgent = const _UndefinedChatListRow$nextAgent(),
+    Object? handsOver = _Undefined,
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
     List<_iogibpsd.AnsweredThread>? answeredThreads =
         const _isc.$UndefinedList<_iogibpsd.AnsweredThread>(),
@@ -1498,6 +1516,7 @@ class _ChatListRowImpl extends ChatListRow {
       nextAgent: nextAgent is _isc.UndefinedSentinel
           ? this.nextAgent?.copyWith()
           : nextAgent,
+      handsOver: handsOver is bool? ? handsOver : this.handsOver,
       newsThread: newsThread is _isc.UndefinedSentinel
           ? this.newsThread?.copyWith()
           : newsThread,

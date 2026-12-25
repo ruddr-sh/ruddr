@@ -910,24 +910,19 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// [turn], a chat's model's, as a page of its thread, and the messages
   /// queued now that end it, which no page holds.
-  static ({ThreadPage page, List<ThreadItem> queued}) _split(ThreadPage turn) {
-    bool queued(ThreadItem item) => item is YourMessage && item.queued;
-    return (
-      page: ThreadPage(
-        items: [
-          for (final item in turn.items)
-            if (!queued(item)) item,
-        ],
-        before: turn.before,
-        answers: turn.answers,
-        lead: turn.lead,
-      ),
-      queued: [
-        for (final item in turn.items)
-          if (queued(item)) item,
-      ],
-    );
-  }
+  static ({ThreadPage page, List<ThreadItem> queued}) _split(ThreadPage turn) =>
+      (
+        page: ThreadPage(
+          items: [
+            for (final item in turn.items)
+              if (!isQueued(item)) item,
+          ],
+          before: turn.before,
+          answers: turn.answers,
+          lead: turn.lead,
+        ),
+        queued: turn.items.where(isQueued).toList(),
+      );
 
   /// The thread as the chat opens from [model] (A131): from where you
   /// [left] it, when you did, with what came since in place below it
@@ -1161,9 +1156,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// in its agent's queue, one its agent took among them until its line
   /// comes. One that says it wasn't sent waits no more, and stays where it is
   /// as the chat goes on under it, but one sent behind its agent's turn,
-  /// which stands at the thread's foot until it goes ([entriesOf]).
+  /// which stands at the thread's foot until it goes ([entriesOf]). So does
+  /// another agent's that the server keeps, as a coordinator's that moves
+  /// its member to another agent (A525).
   static bool _waitsToGoIn(ThreadItem item) => switch (item) {
-    YourMessage(queued: true) => true,
+    _ when isQueued(item) => true,
     YourMessage(:final sending?) => sending.behind || !sending.notSent,
     _ => false,
   };
@@ -1230,10 +1227,12 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Whether no page holds [item], so that only the thread keeps it: a
-  /// message you queued or that is on its way, or a line only the live tail
-  /// brings, such as the server's that the chat's session waits to come in.
+  /// message that waits for its agent ([isQueued]), one of yours on its way,
+  /// or a line only the live tail brings, such as the server's that the chat's
+  /// session waits to come in.
   static bool _liveOnly(ThreadItem item) =>
-      (item is YourMessage && (item.queued || item.sending != null)) ||
+      isQueued(item) ||
+      (item is YourMessage && item.sending != null) ||
       (item is Notice && item.live);
 
   /// Takes the chat's pieces as they changed: each that came opens in, once
@@ -1404,8 +1403,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// Takes [queued], every message queued now, in place of those the thread
   /// had queued. One of yours that isn't among them went while the window
   /// couldn't hear: it waits for its line, which comes with the newest page
-  /// if the agent took it, until that page is in. One that went in doesn't
-  /// come back ([_gone]), and what is new pairs by order ([_pair]).
+  /// if the agent took it, until that page is in. Another agent's that isn't
+  /// goes at once, its line coming with that page too, or its new id, as from
+  /// a server updated since, standing among them (A525). One that went in
+  /// doesn't come back ([_gone]), and what is new pairs by order ([_pair]).
   void _requeue(List<ThreadItem> queued) {
     _stopWaiting();
     // What Up was taking back as the connection dropped, the list has the
@@ -1434,7 +1435,7 @@ class ThreadNotifier extends Notifier<Thread> {
     };
     final items = [
       for (final item in state.items)
-        if (item is! YourMessage || !item.queued || left.containsKey(item.id))
+        if (!isQueued(item) || left.containsKey(item.id))
           item
         else
           ?now.remove(item.id),

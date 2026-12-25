@@ -884,7 +884,13 @@ final class FromAgent extends ThreadItem {
     required this.terminal,
     this.name,
     this.chat,
+    this.held = false,
   });
+
+  /// Whether the server keeps it until its chat's agent is up, as yours is
+  /// ([YourMessage.held]): it goes, and its line comes where that agent took
+  /// it.
+  final bool held;
 
   /// The whole message.
   final String text;
@@ -2296,8 +2302,20 @@ bool isPlacedByTime(ThreadItem item) => switch (item) {
   _ => false,
 };
 
+/// Whether [item] waits on the server for its chat's agent: a message of
+/// yours in that agent's queue, or one the server keeps until the agent is
+/// up, yours ([YourMessage.held]) or another agent's ([FromAgent.held];
+/// A525). It has no line yet, so no page holds it, and what the server lists
+/// as queued now says all of them.
+bool isQueued(ThreadItem item) => switch (item) {
+  YourMessage(:final queued) => queued,
+  FromAgent(:final held) => held,
+  _ => false,
+};
+
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
-  YourMessage(:final queued, :final sending) => queued || sending != null,
+  _ when isQueued(item) => true,
+  YourMessage(:final sending) => sending != null,
   Asked() || Stopped(went: false) => true,
   _ => false,
 };
