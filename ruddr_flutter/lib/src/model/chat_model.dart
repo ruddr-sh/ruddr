@@ -33,6 +33,7 @@ class ChatModel {
     this.goal,
     this.loop,
     this.follows = const {},
+    this.answerKey,
   });
 
   final ChatId chat;
@@ -105,6 +106,12 @@ class ChatModel {
   /// each time it shrinks ([ChatFollows]); a part's own change takes it
   /// out. Empty once all have come, and from a server before S511.
   final Set<ModelPart> follows;
+
+  /// On a model read by itself with its messages first alone (S728;
+  /// [Backend.model]): the key by which the stream says that its own copy of
+  /// the chat holds every message this one does ([ChatFollows.answerKey]).
+  /// No change of it carries the key on: what holds the model keeps it.
+  final String? answerKey;
 
   ChatModel copyWith({
     ThreadPage? turn,
@@ -630,14 +637,23 @@ final class ChatGoalChanged extends ChatModelChange {
 /// [ChatModel.follows]): [follows], the parts to come, none once all have.
 /// With [before], what of the page of its history read at that `before`
 /// is, or with [fillKey], of its fill read for that key (A170)
-/// ([ChatHistory.follows]), which may come before the page itself.
+/// ([ChatHistory.follows]), which may come before the page itself. With
+/// [answerKey], the stream's copy of the chat now holds every message of the
+/// one read by itself for that key (S728; [ChatModel.answerKey]).
 final class ChatFollows extends ChatModelChange {
-  const ChatFollows(this.chat, this.follows, {this.before, this.fillKey});
+  const ChatFollows(
+    this.chat,
+    this.follows, {
+    this.before,
+    this.fillKey,
+    this.answerKey,
+  });
 
   final ChatId chat;
   final Set<ModelPart> follows;
   final String? before;
   final String? fillKey;
+  final String? answerKey;
 }
 
 /// The stream dropped, and opens again: nothing comes until its list.

@@ -3780,6 +3780,7 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   goal: chatGoalOf(model.goal),
   loop: chatLoopOf(model.loop),
   follows: modelPartsOf(model.follows),
+  answerKey: model.answerKey,
 );
 
 /// [goal], a chat's goal as the server reads it from its agent (S531), as
