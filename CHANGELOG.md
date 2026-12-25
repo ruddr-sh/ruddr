@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0-43
+<!-- at 0dd1bad1 -->
+
+- fix: An agent that's slow to start says Starting… with its time, in place of a stop after 20 seconds. <!-- 20261224135451-A487.md -->
+- fix: A unit is no longer sent back as not applying when git was busy with another worktree <!-- 20261224162829-S703.md -->
+- perf: A pull request's review opens at once, and its code comes in as it's read. <!-- 20261224163144-S712.md -->
+- fix: An agent you signed in again goes on where it stopped, however slowly it starts. <!-- 20261224173615-S701.md -->
+- fix: An agent's fix comes into the review by itself once none of your notes is open in front of you, and a narrow review keeps its name. <!-- 20261224192359-A513.md -->
+- feat: A message you send with no connection goes by itself once it's back. <!-- 20261224194131-A515.md -->
+- fix: Whatever you send in a short gap of the connection, or as the server restarts, goes once it's back, not at the next drop. <!-- 20261224194131-A515.md -->
+- perf: A project with hundreds of open PRs stays up to date without using up GitHub's hourly limit. <!-- 20261224194249-S720.md -->
+- perf: A chat's older messages show sooner as you scroll up. <!-- 20261224195305-S727.md -->
+- feat: A pause stops every agent within a minute, each at the step it's on, and it resumes from there. <!-- 20261224200822-S699.md -->
+- perf: Ruddr answers sooner on a PC with many programs running. <!-- 20261224210934-S726.md -->
+- fix: Ruddr's server restarts in a second while it's backing up too, no longer a minute and a half. <!-- 20261224235608-L613.md -->
+- fix: Bring in's list stays in place as each one comes in. <!-- 20261225000548-L616.md -->
+- fix: Bring in lists the sessions that aren't running too, under each repository. <!-- on phone --> <!-- 20261225000548-L616.md -->
+- fix: A terminal that keeps printing shows its dot while you're away from it. <!-- 20261225000555-L621.md -->
+
 ## 1.1.0-42
 <!-- at 4ca2b791 -->
 
