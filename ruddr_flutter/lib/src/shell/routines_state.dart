@@ -87,6 +87,28 @@ final chatRoutinesProvider = Provider.autoDispose
           );
     });
 
+/// The routines that go with chat [ChatId] as it's deleted (L620;
+/// routines.md, *When its chat goes*): its own and, a coordinator's, its
+/// members' with them, on and off, as far as the server told them. It asks
+/// only for those of the chats whose rows say they have one.
+final routinesWithProvider = Provider.autoDispose.family<List<Routine>, ChatId>(
+  (ref, chat) {
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final going = {
+      for (final row in chats)
+        if (row.id == chat) ...[
+          chat,
+          for (final member in row.members) member.chat,
+        ],
+    };
+    return List.unmodifiable([
+      for (final row in chats)
+        if (row.hasRoutines && going.contains(row.id))
+          ...?ref.watch(chatRoutinesProvider(row.id)).value,
+    ]);
+  },
+);
+
 /// The routine of [listed], a chat's, that its panel or its sheet opens for
 /// [name]: the one so named, else the chat's only one; none for their list
 /// (routines.md, *In its chat*).

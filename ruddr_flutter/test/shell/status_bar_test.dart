@@ -165,6 +165,7 @@ void main() {
       'then the bar reads 12% where 48% was, with nothing moving.',
       (tester) async {
         await showDesktop(tester, backend);
+        await settle(tester);
         final was = tester.getRect(onBar(find.text('48%')));
 
         await tellMachine(tester, backend, MachinePage.drawnWith(cpu: 12));

@@ -184,6 +184,7 @@ class ChatArea extends HookConsumerWidget {
     );
     final roles = ref.watch(rolesViewProvider.select((shown) => shown != null));
     final first = ref.watch(firstMinutesProvider);
+    final none = ref.watch(noneOpenProvider);
     final Widget view = switch ((draft, chat)) {
       // Bring in, in place of a chat, a new one or a project's view, which
       // it leaves as it opens (design page 17, A first start).
@@ -216,8 +217,8 @@ class ChatArea extends HookConsumerWidget {
       ),
       (null, final chat?) => viewOf(chat.id),
       (null, null) => KeyedSubtree(
-        key: const ValueKey<ChatId?>(null),
-        child: EmptyStates.chat(context),
+        key: ValueKey(none),
+        child: EmptyStates.chat(context, none),
       ),
     };
     // The view that comes moves, when it rises or comes down; the one that

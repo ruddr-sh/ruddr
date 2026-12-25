@@ -253,6 +253,16 @@ final firstMinutesProvider = NotifierProvider<FirstMinutesState, FirstMinutes?>(
   FirstMinutesState.new,
 );
 
+/// Whether all that a first start's minutes read is known, so that ones not
+/// shown now never show this run.
+final firstMinutesKnownProvider = Provider<bool>(
+  (ref) => FirstMinutesState._settled(
+    ref.watch(machineProvider).value,
+    ref.watch(chatsProvider).value,
+    ref.watch(agentsProvider).value,
+  ),
+);
+
 class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// Whether it showed this run, which it goes on from by itself once done.
   var _showed = false;
