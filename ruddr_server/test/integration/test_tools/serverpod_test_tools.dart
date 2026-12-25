@@ -2766,8 +2766,9 @@ class _ChatEndpoint {
   _ida.Future<_izce5nij.ChatDraft> stage(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
-    String text,
-  ) async {
+    String text, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2782,6 +2783,7 @@ class _ChatEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'text': text,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -4153,8 +4155,9 @@ class _FeedbackEndpoint {
 
   _ida.Future<_isc1gcrz.AnswerReportOutcome> answer(
     _ist.TestSessionBuilder sessionBuilder,
-    _ig2bro0f.AnsweredWrong answer,
-  ) async {
+    _ig2bro0f.AnsweredWrong answer, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -4166,7 +4169,10 @@ class _FeedbackEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'feedback',
           methodName: 'answer',
-          parameters: _ist.testObjectToJson({'answer': answer}),
+          parameters: _ist.testObjectToJson({
+            'answer': answer,
+            'sendId': sendId,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -7313,8 +7319,9 @@ class _PagesEndpoint {
   _ida.Future<_imjfxj41.PageEntry> resolveNote(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    String note,
-  ) async {
+    String note, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -7329,6 +7336,7 @@ class _PagesEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'note': note,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -8499,8 +8507,9 @@ class _NotesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String noteId,
     String title,
-    String body,
-  ) async {
+    String body, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8516,6 +8525,7 @@ class _NotesEndpoint {
             'noteId': noteId,
             'title': title,
             'body': body,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -9274,6 +9284,7 @@ class _ReviewsEndpoint {
     int chatId,
     String ask, {
     bool? keepAsk,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9291,6 +9302,7 @@ class _ReviewsEndpoint {
             'chatId': chatId,
             'ask': ask,
             'keepAsk': keepAsk,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -10410,8 +10422,9 @@ class _ReviewsEndpoint {
   _ida.Future<_imjfxj41.PageEntry> askSummary(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    String text,
-  ) async {
+    String text, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -10426,6 +10439,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'text': text,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -10720,8 +10734,9 @@ class _ReviewsEndpoint {
   _ida.Future<_imjfxj41.PageEntry> resolveHere(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    int thread,
-  ) async {
+    int thread, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -10736,6 +10751,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'thread': thread,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );

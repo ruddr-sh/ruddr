@@ -18,8 +18,15 @@ class FeedbackEndpoint extends Endpoint {
   /// the day's 10, or ruddr.sh out of reach, which nothing tries again
   /// (AnswerReports). Nothing of it is kept.
   ///
+  /// With [sendId], the app's id for it, it's sent once (S714): a call of
+  /// an id that went is answered `sent`, and sends nothing; an app built
+  /// before S714 calls without.
+  ///
   /// Throws [AgentException] `invalid` for a quote past 16,000 characters
   /// or words past 4,000, before anything leaves.
-  Future<AnswerReportOutcome> answer(Session session, AnsweredWrong answer) =>
-      RuddrServices.feedback.report(answer);
+  Future<AnswerReportOutcome> answer(
+    Session session,
+    AnsweredWrong answer, {
+    String? sendId,
+  }) => RuddrServices.feedback.report(answer, sendId: sendId);
 }

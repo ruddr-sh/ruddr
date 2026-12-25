@@ -5711,9 +5711,24 @@ final class AgentService {
   /// whose number is the staged message's id. Returns the draft stored,
   /// its staged messages with it.
   ///
+  /// With your [sendId], the app's id for it, it's staged once (S714;
+  /// [SendOnce.call]): the same again stages nothing, once it was brought
+  /// back or discarded too, and answers with the draft the first stored,
+  /// whatever the box holds by then, so its number is that message's id.
+  ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `invalid` for [text] with no words.
-  Future<ChatDraft> stage(int chatId, String text) async {
+  Future<ChatDraft> stage(int chatId, String text, {String? sendId}) =>
+      sendOnce.call(
+        sendId,
+        (taken) => _stage(chatId, text, taken),
+        again: (answer) => ChatDraft.fromJson(
+          jsonDecode(answer!) as Map<String, Object?>,
+        ),
+      );
+
+  /// [stage], its id kept by [taken] in the write that stages it.
+  Future<ChatDraft> _stage(int chatId, String text, KeepsCall taken) async {
     await _hasChat(chatId);
     if (text.trim().isEmpty) {
       throw AgentException(
@@ -5730,6 +5745,7 @@ final class AgentService {
           ...?chat.staged,
         ],
       ),
+      taken: taken,
     );
   }
 
@@ -5813,9 +5829,10 @@ final class AgentService {
   /// S118), once the chat's changes before it are stored: [change] gives
   /// both from the chat as it stands, the change's time by the server's
   /// clock and its number, one more than the last. Both are stored in one
-  /// row write, with the time and number, then told to [draftChanges]. A
-  /// change [change] refuses, or the database does, changes nothing, and
-  /// fails.
+  /// row write, with the time and number, then told to [draftChanges]; with
+  /// [taken], the id of the call that asked is kept in that write too, with
+  /// the draft it's answered. A change [change] refuses, or the database
+  /// does, changes nothing, and fails.
   Future<ChatDraft> _changeBox(
     int chatId,
     ({String text, List<StagedMessage>? staged}) Function(
@@ -5823,8 +5840,9 @@ final class AgentService {
       DateTime at,
       int version,
     )
-    change,
-  ) {
+    change, {
+    KeepsCall? taken,
+  }) {
     late Chat chat;
     return _drafts.write(
       chatId,
@@ -5850,12 +5868,24 @@ final class AgentService {
             _ => null,
           },
         );
+        Future<Chat> keep(Session db, [Transaction? tx]) => Chat.db.updateRow(
+          db,
+          boxed(chat),
+          columns: (t) => [t.draft, t.draftAt, t.draftVersion, t.staged],
+          transaction: tx,
+        );
         await withSession(
-          (db) => Chat.db.updateRow(
-            db,
-            boxed(chat),
-            columns: (t) => [t.draft, t.draftAt, t.draftVersion, t.staged],
-          ),
+          (db) => taken == null
+              ? keep(db)
+              : db.db.transaction((tx) async {
+                  final kept = await keep(db, tx);
+                  await taken(
+                    answer: jsonEncode(draft.toJson()),
+                    db: db,
+                    tx: tx,
+                  );
+                  return kept;
+                }),
         );
         // Only the box: any other write may have changed the row meanwhile.
         if (_chats[chatId] case final current?) {

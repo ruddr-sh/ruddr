@@ -373,13 +373,15 @@ final class ReviewService {
   Future<void> setAsk(int pageId, String ask) => _gives.setAsk(pageId, ask);
 
   /// Ask an agent: gives PR review [pageId] to chat [chatId] with [ask]
-  /// (S567; [_ReviewGives.giveTo]). Returns its page.
+  /// (S567; [_ReviewGives.giveTo]), once for the app's [sendId] (S714).
+  /// Returns its page.
   Future<Page> giveTo(
     int pageId,
     int chatId,
     String ask, {
     bool keepAsk = true,
-  }) => _gives.giveTo(pageId, chatId, ask, keepAsk: keepAsk);
+    String? sendId,
+  }) => _gives.giveTo(pageId, chatId, ask, keepAsk: keepAsk, sendId: sendId);
 
   /// New reviewer: starts [request]'s chat and gives it PR review [pageId]
   /// (S567; [_ReviewGives.startReviewer]), once for the app's [sendId]
@@ -2115,8 +2117,8 @@ final class ReviewService {
 
   /// Draft comment on your review of PR review [pageId], for its summary
   /// (S258; [_PullGitHub.askSummary]). Returns its entry.
-  Future<PageEntry> askSummary(int pageId, String text) =>
-      _github.askSummary(pageId, text);
+  Future<PageEntry> askSummary(int pageId, String text, {String? sendId}) =>
+      _github.askSummary(pageId, text, sendId: sendId);
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
   /// (S258; [_PullGitHub.editDraft]), its [sendId] taken once (S497).
@@ -2223,8 +2225,8 @@ final class ReviewService {
 
   /// Resolve on GitHub's thread [thread] of PR review [pageId], here alone
   /// (S304; [_PullGitHub.resolveHere]). Returns the resolve's entry.
-  Future<PageEntry> resolveHere(int pageId, int thread) =>
-      _github.resolveHere(pageId, thread);
+  Future<PageEntry> resolveHere(int pageId, int thread, {String? sendId}) =>
+      _github.resolveHere(pageId, thread, sendId: sendId);
 
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258; [_PullGitHub.discardDraft]). Returns its entry.

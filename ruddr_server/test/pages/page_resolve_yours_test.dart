@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../hc/support/waits.dart';
+import '../support/sessions.dart';
 import '../team/support/team_support.dart';
 
 /// The resolve [events] streamed, once one came.
@@ -26,7 +30,7 @@ Matcher refusedAs(AgentErrorKind kind) => throwsA(
 void main() {
   withServerpod(
     'You resolve a page thread',
-    (builder, _) {
+    (builder, endpoints) {
       group(
         'Given design at v1, its notes at once, your note n1 "Is this necessary?" on #rules given to its agent, and its reply n2,',
         () {
@@ -132,6 +136,59 @@ void main() {
               final again = await world.pages.resolveYours(pageId, 'n1');
 
               expect((again.note, again.upTo), ('n1', 3));
+            },
+          );
+
+          group(
+            'when you resolve n1 with the send id "r1", write "And small projects?" in it, the server restarts, '
+            'and the same Resolve goes again with that id (S714),',
+            () {
+              late PageEntry first;
+              late PageEntry again;
+
+              setUp(() async {
+                RuddrServices.decisions = world.decisions;
+                addTearDown(() => RuddrServices.decisions = null);
+                first = await endpoints.pages.resolveNote(
+                  asOwner(builder),
+                  pageId,
+                  'n1',
+                  sendId: 'r1',
+                );
+                await world.pages.write(pageId, 'n1', 'And small projects?');
+                await world.restart();
+                RuddrServices.decisions = world.decisions;
+                again = await endpoints.pages.resolveNote(
+                  asOwner(builder),
+                  pageId,
+                  'n1',
+                  sendId: 'r1',
+                );
+              });
+
+              test(
+                'then it is answered with the first\'s entry, its send id on it.',
+                () {
+                  expect(
+                    jsonEncode(again.toJson()),
+                    jsonEncode(first.toJson()),
+                  );
+                  expect(first.sendId, 'r1');
+                },
+              );
+
+              test(
+                'then n1 is resolved once, up to its own words, so yours after them stay open.',
+                () {
+                  expect(
+                    [
+                      for (final entry in world.pageThreadOf(caller, 'design'))
+                        if (entry['kind'] == 'resolve') entry['upTo'],
+                    ],
+                    [1],
+                  );
+                },
+              );
             },
           );
 

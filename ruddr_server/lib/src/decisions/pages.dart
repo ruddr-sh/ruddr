@@ -1663,17 +1663,27 @@ final class PageService {
   /// card's head in the app (L117; decisions.md: "You resolve one from its
   /// card's head"): the resolve entry its agent's [resolve] makes, marked
   /// yours, closing every word of yours in its thread, so that it reads
-  /// resolved until you write in it again. Returns the entry.
+  /// resolved until you write in it again. Returns the entry. Its [sendId]
+  /// is taken once, as [note]'s is (S714): a Resolve of one it took is
+  /// answered with that entry, and closes nothing more, though you wrote in
+  /// the thread again since.
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no note
   /// [note] on it; `invalid` for a page its agent dropped, or a note
   /// resolved already.
-  Future<PageEntry> resolveYours(int pageId, String note) => _decisions._write(
-    () async {
-      final row = _undropped(await _pageById(pageId));
-      return _addToThread(row, _yourResolveOf(row, await _threadOf(row), note));
-    },
-  );
+  Future<PageEntry> resolveYours(int pageId, String note, {String? sendId}) =>
+      _decisions._write(() async {
+        final page = await _pageById(pageId);
+        final thread = await _threadOf(page);
+        if (DecisionService._sentIn(thread, sendId) case final sent?) {
+          return _entryOf(sent);
+        }
+        final row = _undropped(page);
+        return _addToThread(row, {
+          ..._yourResolveOf(row, thread, note),
+          'sendId': ?sendId,
+        });
+      });
 
   /// Your resolve of [note] on [row], whose thread is [thread], as
   /// [resolveYours] makes it: the entry to add.
