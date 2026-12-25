@@ -7,7 +7,7 @@ import '../shell/collaborators_list.dart' show CollaboratorsButton;
 import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_menu.dart';
-import '../shell/project_issues.dart' show ProjectIssuesList;
+import '../shell/project_issues.dart' show IssuesBarFind, ProjectIssuesList;
 import '../shell/project_prs.dart';
 import '../shell/project_rename.dart';
 import '../shell/project_terminals.dart';
@@ -24,10 +24,12 @@ import 'page_screen.dart';
 /// Find, Notes' +, or Pages' Find and style button; then the desktop's
 /// view, Code's with its switch and Find over its work, or over its Files
 /// (A118), a file opening on its own screen over it, or Terminals' tree
-/// (A258); or its PRs' lanes under their switch, its repository after the
-/// project's name, a door to your fork and its source as the desktop's
-/// ([ProjectRepository]; A471), and the Collaborators list in the app bar
-/// (github.md, *Pull requests on the phone*; A472). ← brings Projects
+/// (A258); or its issues under their tabs, or its PRs' lanes under their
+/// switch, its repository after the project's name, on its PRs a door to
+/// your fork and its source as the desktop's ([ProjectRepository]; A471),
+/// and the Collaborators list in the app bar, the issues' Find before it as
+/// its glass (github.md, *Pull requests on the phone*, *Issues on the
+/// phone*; A472, A473). ← brings Projects
 /// back. The Overview's is the project's own: its name under Overview
 /// renames it ([ProjectName]), Renaming… after it while it does, and ⋮
 /// holds the project's menu ([ProjectMenuButton]; navigation.md, *Doors,
@@ -42,7 +44,7 @@ class ProjectScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListScreen(
     title: page.label,
-    detail: page == ProjectPage.pullRequests || page == ProjectPage.issues
+    detail: page == ProjectPage.issues || page == ProjectPage.pullRequests
         ? ProjectRepository.wordsOf(project)
         : project.name,
     detailed: switch (page) {
@@ -70,22 +72,22 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => DecisionsFind(project: project),
       ProjectPage.pages => PagesFind(project: project.id),
       ProjectPage.notes => NotesFind(project: project),
-      ProjectPage.issues ||
+      ProjectPage.issues => IssuesBarFind(project: project.id),
       ProjectPage.pullRequests ||
       ProjectPage.code ||
       ProjectPage.terminals => null,
     },
+    findAsGlass: page == ProjectPage.issues,
     actions: switch (page) {
       ProjectPage.overview => [
         ProjectMenuButton(project: project.id, appBar: true),
       ],
       ProjectPage.pages => const [PagesStyleButton()],
       ProjectPage.notes => [NewNoteButton(project: project)],
-      ProjectPage.pullRequests => [
+      ProjectPage.issues || ProjectPage.pullRequests => [
         CollaboratorsButton(project: project.id, appBar: true),
       ],
       ProjectPage.decisions ||
-      ProjectPage.issues ||
       ProjectPage.code ||
       ProjectPage.terminals => const [],
     },
@@ -94,7 +96,10 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => ProjectDecisions(project: project),
       ProjectPage.pages => ChatPagesList.ofProject(project: project.id),
       ProjectPage.notes => ProjectNotes(project: project),
-      ProjectPage.issues => ProjectIssuesList(project: project),
+      ProjectPage.issues => ProjectIssuesList(
+        project: project,
+        switchOver: true,
+      ),
       ProjectPage.pullRequests => ProjectPullRequests(
         project: project,
         switchOver: true,

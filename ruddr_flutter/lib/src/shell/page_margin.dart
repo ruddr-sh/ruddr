@@ -13,6 +13,9 @@ const marginHead = 40.0;
 /// margin gives another, as an issue opened in its list's place holds its
 /// own (A429).
 abstract interface class PageShowing {
+  /// What it shows now.
+  PageShows get shows;
+
   /// Focuses what [shows] names, the page staying where it is.
   void focusOnPage(PageShows shows);
 
@@ -20,7 +23,8 @@ abstract interface class PageShowing {
   void showOnPage(PageShows shows);
 }
 
-/// Gives the margins under it their [PageShowing].
+/// Gives the margins, and the phone's sheets, under it their
+/// [PageShowing].
 class PageShowingScope extends InheritedWidget {
   const PageShowingScope({
     super.key,
@@ -34,7 +38,7 @@ class PageShowingScope extends InheritedWidget {
   /// side panel's.
   static PageShowing of(BuildContext context, WidgetRef ref) =>
       context.getInheritedWidgetOfExactType<PageShowingScope>()?.showing ??
-      _PanelShowing(ref.read(sidePanelProvider.notifier));
+      _PanelShowing(ProviderScope.containerOf(context, listen: false));
 
   @override
   bool updateShouldNotify(PageShowingScope oldWidget) =>
@@ -43,15 +47,20 @@ class PageShowingScope extends InheritedWidget {
 
 /// The side panel's [PageShowing], for the page it shows.
 class _PanelShowing implements PageShowing {
-  const _PanelShowing(this.panel);
+  const _PanelShowing(this.container);
 
-  final SidePanelNotifier panel;
+  final ProviderContainer container;
+
+  SidePanelNotifier get _panel => container.read(sidePanelProvider.notifier);
 
   @override
-  void focusOnPage(PageShows shows) => panel.focusOnPage(shows);
+  PageShows get shows => container.read(sidePanelProvider).shownBesidePage;
 
   @override
-  void showOnPage(PageShows shows) => panel.showOnPage(shows);
+  void focusOnPage(PageShows shows) => _panel.focusOnPage(shows);
+
+  @override
+  void showOnPage(PageShows shows) => _panel.showOnPage(shows);
 }
 
 /// The page's margin beside it, docked or given the window, while its
@@ -1500,6 +1509,7 @@ class _NoteHead extends HookConsumerWidget {
                 ProviderScope.containerOf(context, listen: false),
                 page,
                 note.id,
+                PageShowingScope.of(context, ref),
               ),
             ),
           ),

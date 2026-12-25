@@ -3,11 +3,14 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/issues.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show ThreadItem;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
@@ -192,6 +195,21 @@ abstract final class HarborIssues {
       ),
   ];
 
+  /// [row] opened, its post its author's as it opened, with no comment.
+  static IssueGlance glanceOf(ProjectIssue row) => IssueGlance(
+    number: row.number,
+    title: row.title,
+    url: 'https://github.com/harbor-dev/harbor/issues/${row.number}',
+    post: IssueComment(
+      id: row.number,
+      login: row.author,
+      at: row.openedAt,
+      body: 'It drifts a little more each tide.',
+    ),
+    comments: const [],
+    login: 'harbor-owner',
+  );
+
   /// #6150's text and a comment, which Find reads.
   static final localDatabaseGlance = IssueGlance(
     number: localDatabase.number,
@@ -214,20 +232,57 @@ abstract final class HarborIssues {
     login: 'harbor-owner',
   );
 
+  /// harbor's open PRs, #5602 closing [issue] besides #4007, as the server
+  /// has the issue's row name it ([ProjectIssue.pulls]).
+  static List<PullRequest> pullsClosing(ProjectIssue issue) => [
+    for (final pull in HarborPulls.all)
+      if (pull.number == HarborPulls.tideTables.number)
+        PullRequest(
+          number: pull.number,
+          title: pull.title,
+          author: pull.author,
+          closes: [
+            ...pull.closes,
+            PullRequestIssue(
+              number: issue.number,
+              title: issue.title,
+              openedAt: issue.openedAt,
+            ),
+          ],
+          lane: pull.lane,
+          move: pull.move,
+          onYou: pull.onYou,
+          lines: pull.lines,
+          files: pull.files,
+          checks: pull.checks,
+          openedAt: pull.openedAt,
+        )
+      else
+        pull,
+  ];
+
   /// The made-up projects' chats, Release notes among harbor's, harbor's
-  /// open PRs, PR #5602's review no chat holds, and its open [issues],
+  /// open PRs, #5602 closing [poolTimeout], its review no chat holds, and
+  /// its open [issues],
   /// every one unless given, your [looks] at its tabs, a day ago unless
   /// given; [harbor] on GitHub alone unless given, as with your fork beside
-  /// its source, whose own issues are [others], by repository (S673).
+  /// its source, whose own issues are [others], by repository (S673); the
+  /// chats' [threads] empty unless given.
   static FakeBackend backend({
     List<ProjectIssue>? issues,
     IssueLooks? looks,
     Project? harbor,
     Map<String, List<ProjectIssue>> others = const {},
+    Map<ChatId, List<ThreadItem>> threads = const {},
+    Map<ChatId, List<ChatThread>> chatThreads = const {},
+    Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
   }) => FakeBackend(
     chats: [...MadeUp.chats, HarborAsk.releaseNotes],
+    threads: threads,
+    chatThreads: chatThreads,
+    threadItems: threadItems,
     projects: [MadeUp.atlas, harbor ?? MadeUp.harborOnGitHub, MadeUp.tide],
-    pullRequests: {MadeUp.harbor.id: HarborPulls.all},
+    pullRequests: {MadeUp.harbor.id: pullsClosing(poolTimeout)},
     repositoryIssues: others,
     pullOpens: {(MadeUp.harbor.id, HarborAsk.pull.number): HarborAsk.row},
     reviews: {HarborAsk.page: HarborAsk.review},

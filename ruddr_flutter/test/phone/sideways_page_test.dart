@@ -3,9 +3,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
+import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/composer_images.dart' show ImageChips;
 import 'package:ruddr_flutter/src/shell/decision_field.dart' show DecisionFoot;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show NewNoteCard, PagePhoneBar;
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
 
@@ -27,7 +29,7 @@ import 'decision_foot_test.dart'
         sheetBox,
         sheetBoxWhole,
         writeInSheet;
-import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
+import 'page_screen_test.dart' show firstRulePressed, n1OnPhone, n4OnPhone;
 import 'sideways_test.dart' show bars, setKeyboard;
 
 // A page on a phone turned sideways, which keeps the phone's frame (L122):
@@ -43,6 +45,15 @@ Finder get p9Box => find.descendant(
   of: theSheet,
   matching: find.descendant(
     of: find.byType(DecisionFoot),
+    matching: find.byType(EditableText),
+  ),
+);
+
+/// The words of the new note being written in the sheet.
+Finder get noteWords => find.descendant(
+  of: theSheet,
+  matching: find.descendant(
+    of: find.byType(NewNoteCard),
     matching: find.byType(EditableText),
   ),
 );
@@ -454,6 +465,39 @@ void main() {
       expect(
         (bars: barsInSight(), grabs: grabsInTheSheet(), moving: moving(tester)),
         (bars: 0, grabs: 0, moving: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a new note begun on the first rule of Design pages' page on a phone turned sideways, the keyboard up 200 px tall, "
+    'when twenty lines are written in it, '
+    'then its words and their Send stand over the keyboard, nothing overflowing (A473).',
+    (tester) async {
+      final web = webWith(n4: n4OnPhone, n1: n1OnPhone);
+      tester.view.padding = bars;
+      tester.view.viewPadding = bars;
+      await startPhoneWithPage(tester, twoNotesBackend(), web, size: sideways);
+      await openPageIn(tester, id: PagesPage.id);
+      web.shown.tell(firstRulePressed(web.shown.sizes.last));
+      await letPageSettle(tester);
+      setKeyboard(tester, 200);
+      await letPageSettle(tester);
+
+      await tester.enterText(noteWords, twentyLines);
+      await letPageSettle(tester);
+
+      expect(tester.takeException(), isNull);
+      final send = find.descendant(
+        of: theSheet,
+        matching: find.byType(SendButton),
+      );
+      expect(
+        (
+          words: tester.getRect(noteWords).bottom <= sideways.height - 200,
+          send: tester.getRect(send).bottom <= sideways.height - 200,
+        ),
+        (words: true, send: true),
       );
     },
   );

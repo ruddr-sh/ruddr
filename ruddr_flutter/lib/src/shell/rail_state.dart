@@ -27,12 +27,11 @@ enum ProjectPage {
   notes('Notes'),
 
   /// Its repository's open issues, in their tabs (A400; github.md,
-  /// *Issues*), for a project on GitHub, on the desktop.
+  /// *Issues*), for a project on GitHub.
   issues('Issues'),
 
   /// Its repository's open pull requests, in their lanes (A381; github.md,
-  /// *PR lanes and a project's PRs*), for a project on GitHub, on the
-  /// desktop.
+  /// *PR lanes and a project's PRs*), for a project on GitHub.
   pullRequests('PRs'),
 
   /// The work to review in its repository (A115; review.md, *Round 3*).

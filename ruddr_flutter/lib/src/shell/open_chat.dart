@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import 'bring_in.dart';
+import 'issue_linked.dart' show issueLinkedProvider;
 import 'new_chat.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
@@ -75,9 +76,9 @@ class OpenChat extends Notifier<ChatId?> {
   }
 
   /// Opens [chat] in the window, leaving a new chat, a screen, a project's
-  /// view and Bring in. The chat opens before the new chat goes, so that a new
-  /// chat's view carries on as its chat's, never for a moment shown by
-  /// neither. [fromRail], as its row in the list or in Needs you opens it,
+  /// view, an issue an agent linked, over its chat on the phone, and Bring
+  /// in. The chat opens before the new chat goes, so that a new chat's view
+  /// carries on as its chat's, never for a moment shown by neither. [fromRail], as its row in the list or in Needs you opens it,
   /// and Ctrl+Tab (A370), puts you in its composer on the desktop, to type
   /// at once; on the phone the keyboard would cover the thread (chat.md,
   /// *Opening a chat puts you in its composer*).
@@ -93,6 +94,7 @@ class OpenChat extends Notifier<ChatId?> {
         );
     ref.read(newChatProvider.notifier).leave();
     ref.read(openScreenProvider.notifier).close();
+    ref.read(issueLinkedProvider.notifier).back();
     ref.read(railProvider.notifier).leavePage();
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
@@ -102,6 +104,7 @@ class OpenChat extends Notifier<ChatId?> {
   void close() {
     ref.read(comingChatProvider.notifier)._settle();
     ref.read(openScreenProvider.notifier).close();
+    ref.read(issueLinkedProvider.notifier).back();
     ref.read(typeInProvider.notifier)._ask(null);
     state = null;
   }

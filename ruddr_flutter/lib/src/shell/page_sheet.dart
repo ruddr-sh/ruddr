@@ -738,7 +738,7 @@ class SheetThread extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.read(sidePanelProvider.notifier);
+    final panel = PageShowingScope.of(context, ref);
     final view = ref.watch(pageViewProvider(page)).value;
     final notes = view?.notes ?? const <PageNote>[];
     final found = notes.where((each) => each.id == note).firstOrNull;

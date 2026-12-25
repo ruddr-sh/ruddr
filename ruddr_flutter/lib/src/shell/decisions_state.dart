@@ -27,6 +27,7 @@ import 'phone_decision.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
+import 'issue_linked.dart' show issueOverChatProvider;
 import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
@@ -1549,14 +1550,26 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   bool _isReview(PageId page) =>
       ref.read(agentPageProvider(page))?.review ?? false;
 
+  /// Goes back from what opened over an issue the chat's agent linked, on
+  /// the phone, to that issue, with what the issue stands over as it was:
+  /// the chat, or its threads (A473). Whether one stands there.
+  bool _backToIssue() {
+    if (ref.read(issueOverChatProvider) == null) return false;
+    _panel = state._underIssue;
+    return true;
+  }
+
   /// Goes back from the review to the chat's work Code holds, its Work
   /// whichever of its code it last showed, docked or with the window as the
   /// panel is (review.md, *Round 4*: "‹ goes back to the chat's work");
   /// whether it had one to go back to. A project's Code's review has none:
   /// its Code shows its Work under it, as its ‹ says, for the panel to
   /// close on.
+  /// From one opened over an issue the chat's agent linked, on the phone, it
+  /// goes back to that issue ([_backToIssue]).
   bool backToCode() {
     _closeReviewCard();
+    if (_backToIssue()) return true;
     final chat = state.code.of;
     if (chat == null) {
       if (ref.read(panelOwnerProvider) case (
@@ -1735,8 +1748,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// ([pagesBackOf]): the list it was picked from, the list of the chat
   /// whose panel it is in, or, in a project view's, the list of the chat
   /// its page belongs to, docked or with the window as the panel is.
-  /// Whether it had one to go back to.
+  /// Whether it had one to go back to. Opened over an issue the chat's agent
+  /// linked, on the phone, it goes back to that issue, with what the issue
+  /// stands over as it was: the chat, or its threads (A473).
   bool backToPages() {
+    if (_backToIssue()) return true;
     final page = state.agentPage;
     final chat = pagesBackOf(
       state,
@@ -2041,6 +2057,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           shows: const PageList(),
         ),
       ),
+      // Asked for in an issue the chat's agent linked, on the phone.
+      null
+          when ref.read(issueOverChatProvider) != null &&
+              asked.key == ref.read(panelOwnerProvider) =>
+        shown._underIssue,
       null => shown._showing(code: shown.code._with(reviewing: null)),
     };
     ref
@@ -2052,6 +2073,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Leaves the review on its way, ending its request: what Code held
   /// under it shows again, or the panel closes on nothing.
   void _leaveReview() {
+    if (_backToIssue()) return;
     final without = state._showing(code: state.code._with(reviewing: null));
     _panel = without.open ? without : const SidePanel();
   }
@@ -2475,6 +2497,17 @@ extension _Changes on SidePanel {
     terminalsOf: terminalsOf,
     routines: routines,
   );
+
+  /// It without what opened over an issue its chat's agent linked, on the
+  /// phone: the chat's threads as they stood, where the issue was opened
+  /// from them, else nothing (A473).
+  SidePanel get _underIssue => threadsOf == null
+      ? const SidePanel()
+      : SidePanel(
+          kind: PanelKind.threads,
+          threadsOf: threadsOf,
+          threadShows: threadShows,
+        );
 
   /// It without its page, which has gone, as [owner]'s: the site on screen
   /// beside it, else the chat's list it

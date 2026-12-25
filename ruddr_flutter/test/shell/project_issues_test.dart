@@ -1403,6 +1403,73 @@ void main() {
     },
   );
 
+  group(
+    "Given harbor's open issues, Community open, #5983 closed by PR #5602, and its text read,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborIssues.backend()
+          ..tellIssue(
+            MadeUp.harbor.id,
+            HarborIssues.glanceOf(HarborIssues.poolTimeout),
+          ),
+      );
+
+      testWidgets("when #5983's row is clicked, "
+          'then its head says Closed by #5602 (A473).', (tester) async {
+        await startOnIssues(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+
+        await tester.tap(issueRow(5983));
+        await settle(tester);
+
+        expect(
+          inIssue(find.text('Closed by #5602', findRichText: true)),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        "when #5983's row is clicked with Shift, then its glance's ⤢, "
+        'then its head says Closed by #5602, at a glance and in place (A473).',
+        (tester) async {
+          final closedBy = find.text('Closed by #5602', findRichText: true);
+          await startOnIssues(tester, backend);
+          await showIssueTab(tester, IssueTab.community);
+          await shiftClickIssueRow(tester, 5983);
+          await settle(tester);
+          final glanced = find
+              .descendant(of: issueGlance, matching: closedBy)
+              .evaluate()
+              .length;
+
+          await clickInPlace(tester);
+
+          expect(
+            (glance: glanced, place: inIssue(closedBy).evaluate().length),
+            (glance: 1, place: 1),
+          );
+        },
+      );
+
+      testWidgets("when #5983's row is clicked, and Closed by #5602 in it, "
+          "then PR #5602's review stands in its place (A473).", (tester) async {
+        await startOnIssues(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await tester.tap(issueRow(5983));
+        await settle(tester);
+
+        await tester.tap(
+          inIssue(find.text('Closed by #5602', findRichText: true)),
+        );
+        await settle(tester);
+
+        expect(pullReview, findsOneWidget);
+      });
+    },
+  );
+
   testWidgets('Given harbor on GitHub, '
       'when Projects opens on it, '
       'then its views read Issues over PRs, Issues with no count and no dot.', (

@@ -129,10 +129,11 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
 /// A question that settles folds away from the questions, and opens in
 /// under Resolved while that is open. Picking one shows it in the sheet, a
 /// question whole (A78), and takes the page to it. With no threads, it says
-/// how to pin one. A review's threads stand in their groups instead,
-/// Waiting on you, then Answered, as its list's Threads has them
-/// ([noteStandingOf]), and the box of a note on the review itself, [newNote],
-/// stands at their top while it's written (A159).
+/// how to pin one, or on an issue how to note its words (A473). A review's
+/// threads stand in their groups instead, Waiting on you, then Answered, as
+/// its list's Threads has them ([noteStandingOf]), and the box of a note on
+/// the review itself, [newNote], stands at their top while it's written
+/// (A159).
 class PageThreadList extends HookConsumerWidget {
   const PageThreadList({
     super.key,
@@ -153,7 +154,7 @@ class PageThreadList extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.read(sidePanelProvider.notifier);
+    final panel = PageShowingScope.of(context, ref);
     final reading = ref.watch(pageReadingProvider(page));
     final own = useWheelGlideController();
     final scroll = _InPageSheet.scrollOf(context) ?? own;
@@ -311,6 +312,8 @@ class PageThreadList extends HookConsumerWidget {
       lead: row?.review ?? false ? Fold(cutsOpen: false, child: newNote) : null,
       none: noting
           ? null
+          : row?.kind == PageKind.issue
+          ? noIssueThreads
           : 'Long-press anything on the page to pin a note to it.',
       open: [
         if (row?.review ?? false) ...[
@@ -836,10 +839,16 @@ Future<void> _deleteIn(WidgetRef ref, PageId page, String? note) async {
 /// Resolves your note [note] on [page] as you (L117), the same resolve its
 /// agent's `ruddr note resolve` makes, an act of yours ([resolvingNote];
 /// A425): in the frame you ask, its card folds into Resolved, and the
-/// margin or the sheet that showed it goes back to the page's threads. One
-/// the server refuses stands open again, and is reported. Read through
-/// [container], as the card that asked folds away meanwhile.
-Future<void> _resolveIn(ProviderContainer container, PageId page, String note) {
+/// margin or the sheet that showed it, by its [showing], goes back to the
+/// page's threads. One the server refuses stands open again, and is
+/// reported. Read through [container], as the card that asked folds away
+/// meanwhile.
+Future<void> _resolveIn(
+  ProviderContainer container,
+  PageId page,
+  String note,
+  PageShowing showing,
+) {
   final going = container
       .read(actsProvider.notifier)
       .act(
@@ -847,9 +856,8 @@ Future<void> _resolveIn(ProviderContainer container, PageId page, String note) {
         () => container.read(backendProvider).resolvePageNote(page, note),
         what: note,
       );
-  if (container.read(sidePanelProvider).shownBesidePage ==
-      PageNoteShows(note)) {
-    container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+  if (showing.shows == PageNoteShows(note)) {
+    showing.focusOnPage(const PageList());
   }
   return _reported(going, 'while resolving a note');
 }

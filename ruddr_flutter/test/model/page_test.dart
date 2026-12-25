@@ -260,6 +260,38 @@ void main() {
     expect(view.gained(readOf('n1', upTo: 2)).unread, {'n1'});
   });
 
+  test(
+    'Given a view of your note on an issue, waiting to be sent, its words edited since you wrote it, '
+    'when the note is told again as you first wrote it, its words on GitHub moved to 40, '
+    'then it stands there with your edited words.',
+    () {
+      final view = viewOf([noteOf('n1')], unread: {}).gained(
+        PageEntry(
+          kind: PageEntryKind.edit,
+          at: _at,
+          edits: 'n1',
+          words: 'Too hard for a first project?',
+        ),
+      );
+
+      final told = view.gained(
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: _at,
+          id: 'n1',
+          note: 'n1',
+          words: 'Too hard for real projects?',
+          movedTo: 40,
+        ),
+      );
+
+      expect(
+        [for (final each in told.thread) (each.words, each.movedTo)],
+        [('Too hard for a first project?', 40)],
+      );
+    },
+  );
+
   test("Given a view of your note with its agent's reply unread, "
       'when your resolve of the note comes, '
       'then the mark is cleared.', () {

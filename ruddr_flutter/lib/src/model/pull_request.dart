@@ -396,36 +396,25 @@ class IssueComment {
 /// until Post sends it (github-prs/p4 A): its words, when they were last
 /// written, and the chat whose agent wrote them last, [byChat], which its
 /// card says drafted it (S591; github.md, *An issue, opened*: "drafted by
-/// its agent, with its face"), and that chat's name, [by], as its head
-/// showed it then; none for yours, written or changed last by you. [closed]
-/// says the issue closed on GitHub since it was drafted: it still waits.
+/// its agent, with its face"); none for yours, written or changed last by
+/// you.
 @immutable
 class IssueReply {
-  const IssueReply({
-    required this.words,
-    required this.at,
-    this.byChat,
-    this.by,
-    this.closed = false,
-  });
+  const IssueReply({required this.words, required this.at, this.byChat});
 
   final String words;
   final DateTime at;
   final ChatId? byChat;
-  final String? by;
-  final bool closed;
 
   @override
   bool operator ==(Object other) =>
       other is IssueReply &&
       other.words == words &&
       other.at == at &&
-      other.byChat == byChat &&
-      other.by == by &&
-      other.closed == closed;
+      other.byChat == byChat;
 
   @override
-  int get hashCode => Object.hash(words, at, byChat, by, closed);
+  int get hashCode => Object.hash(words, at, byChat);
 }
 
 /// The path of your note on the whole of an issue opened in Ruddr, the
