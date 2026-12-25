@@ -1258,6 +1258,8 @@ final class TranscriptService {
       }
     }
     var reads = 0;
+    // One read for the pieces it takes, one after the other (S727).
+    final pass = PagesPass.ofOnePage();
     // Every read of the transcripts counts, a page's or a piece's.
     Future<_ReadPage> readAt(String cursor) {
       reads++;
@@ -1313,6 +1315,7 @@ final class TranscriptService {
               rows: rows!,
               cursor: cursor,
               count: piecesPerPage,
+              pass: pass,
               leadAt: leads,
               heldBelow: _runHeld(
                 [
@@ -1438,8 +1441,8 @@ final class TranscriptService {
   /// [chatId]'s kept map where it holds (A171; [_leadOfMap]): nothing
   /// before the page is read back for it, so a fill that skips a run's
   /// middle never reads that middle for a page's lead either. Where the map
-  /// can't tell it, as for a notice that names a call made before what it
-  /// reads, it is read back from the items before the page, as before
+  /// can't tell it, as for a notice on the page that names a call made before
+  /// what it reads, it is read back from the items before the page, as before
   /// ([readBack], [_leadBefore]); and where those leave its run untold, as
   /// a run that began further back than a lead reads, the run is the
   /// map's still.
@@ -1480,9 +1483,11 @@ final class TranscriptService {
   /// recorded [lines] among them, those before the page. The run, from the
   /// stretch's and those items' stamps (S238), the tries a lost connection's
   /// line among [lines] stands for left out, as a page's are (S244). The
-  /// lead, from the stretch's and those items' fold, but where a notice
-  /// among them or on the page names a call made before them: the map
-  /// keeps no call's turn, so none is told. The turn a cursor carries, the
+  /// lead, from the stretch's and those items' fold; where a notice among
+  /// them names a call made before them, whose turn that was from the map's
+  /// pieces, which keep it for each notice they hold (S727;
+  /// [KeptPiece.calls]). Where one on the page does, or one past the map's
+  /// newest stretch, none is told. The turn a cursor carries, the
   /// item that started it among it, from the stretch's and those items'
   /// fold. Null where the map has none to
   /// give: none kept with leads, or none that holds for the chat's recorded
@@ -1553,19 +1558,27 @@ final class TranscriptService {
       stretch?.lead?.run ?? noRun,
     )..stampAll(between)).run!;
     // A notice that names a call made before the items between: whether
-    // the call was made in a turn of yours is the items' before them to
-    // tell, as a lead reads them, never the map's.
+    // the call was made in a turn of yours is the map's to tell of one it
+    // holds, whose piece keeps the calls of yours it names, and the items'
+    // before them of any other, as a lead reads them.
     final made = {
       for (final item in [...between, ...page])
         if (item.kind == ChatItemKind.toolCall) ?item.toolCallId,
     };
-    final unplaced = [...between, ...page].any(
-      (item) =>
-          item.kind == ChatItemKind.notice &&
-          item.toolCallId != null &&
-          !made.contains(item.toolCallId),
-    );
-    if (unplaced) return (lead: null, turn: null, run: run);
+    Set<String> namedOf(List<ChatItem> items) => {
+      for (final item in items)
+        if (item.kind == ChatItemKind.notice)
+          if (item.toolCallId case final call? when !made.contains(call)) call,
+    };
+    final named = namedOf(between);
+    final pieces = below < map.stretches.length - 1 ? map.pieces : null;
+    if (namedOf(page).isNotEmpty || (named.isNotEmpty && pieces == null)) {
+      return (lead: null, turn: null, run: run);
+    }
+    final yourCalls = [
+      if (named.isNotEmpty)
+        for (final piece in pieces!) ...piece.calls.where(named.contains),
+    ];
     // The recorded lines past the stretch's, before the page.
     bool past(ChatItem line) => switch (below) {
       < 0 => true,
@@ -1582,7 +1595,7 @@ final class TranscriptService {
             final lead? => ChatPageLead(
               yours: lead.yours,
               turnEnded: lead.turnEnded,
-              yourCalls: const [],
+              yourCalls: yourCalls,
             ),
             null => null,
           },

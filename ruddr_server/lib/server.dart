@@ -97,6 +97,7 @@ import 'src/machine/login_folders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
 import 'src/machine/server_log.dart';
+import 'src/machine/process_reads.dart';
 import 'src/machine/provider_accounts.dart';
 import 'src/machine/subscription_limits.dart';
 import 'src/machine/plan_questions.dart';
@@ -256,6 +257,12 @@ Future<Serverpod> run(
   // readings, the agents' sessions outside the app, and every process
   // asked of by its pid.
   final system = SystemReader.here();
+  // All of them at once, off this loop (S726): the machine's figures, and
+  // what the agents' terminals left running.
+  final processes = IsolateReads(
+    SystemReader.here,
+    log: (message) => stderr.writeln('machine: $message'),
+  );
   // Every call's time, kept a day in the data folder (S155).
   final callTimes = CallTimes(
     folder: '${thisMachine.dataFolder}/call-times',
@@ -602,6 +609,7 @@ Future<Serverpod> run(
     // What a chat's terminal left running ends with it (S628), read of
     // this system's processes.
     system: system,
+    processes: processes,
     log: (message) => stderr.writeln('agents: $message'),
   )..features = features;
   // The windows each agent's settings save for its models (S596), which
@@ -610,7 +618,12 @@ Future<Serverpod> run(
   // The server's stop stops its agents' service (S216): nothing from hc
   // squares the records any more, each move under way is stored, and what
   // it began reading and writing lands before the database closes.
-  pod.experimental.shutdownTasks.addTask('Agents', agents.close);
+  // What reads the processes ends after it, as an end under way of what a
+  // terminal left running still asks it (S726).
+  pod.experimental.shutdownTasks.addTask(
+    'Agents',
+    () => agents.close().whenComplete(processes.close),
+  );
   // A rename holds its project: no process starts in its folders but the
   // rename's own moves (S129; S156, ruling 4).
   agents.renaming = projects.isRenaming;
@@ -957,7 +970,7 @@ Future<Serverpod> run(
   agents.beforeHcStops = tokenReads.close;
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
-    system: system,
+    processes: processes,
     // Windows' figures, inside WSL alone: a plain script beside the
     // server, run by its path, or why it can't run (S270).
     loop: thisMachine.vm == 'WSL'

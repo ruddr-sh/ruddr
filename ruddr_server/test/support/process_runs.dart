@@ -101,15 +101,11 @@ Future<List<int>> leftIn(String folder, List<String> names) async {
   ];
 }
 
-/// This machine's processes as [system] reads them, but for the
-/// environments of [hidden]'s, of which it shows none, as a Mac shows none
-/// of its own programs', your login shell's among them (mechanics only).
-final class ShowsNoEnvironmentOf implements SystemReader {
-  ShowsNoEnvironmentOf(this.system, this.hidden);
+/// [system]'s reader, for a test's own to tell some of it otherwise.
+base class ReaderOver implements SystemReader {
+  ReaderOver(this.system);
 
   final SystemReader system;
-
-  final Set<int> hidden;
 
   @override
   Future<SystemReading?> read() => system.read();
@@ -118,18 +114,33 @@ final class ShowsNoEnvironmentOf implements SystemReader {
   String? startOf(int pid) => system.startOf(pid);
 
   @override
+  int? startedAt(int pid) => system.startedAt(pid);
+
+  @override
   int? parentOf(int pid) => system.parentOf(pid);
 
   @override
   List<String>? commandOf(int pid) => system.commandOf(pid);
 
   @override
-  String? variableOf(int pid, String name) =>
-      hidden.contains(pid) ? null : system.variableOf(pid, name);
+  String? variableOf(int pid, String name) => system.variableOf(pid, name);
 
   @override
   Map<String, List<int>> holding(String folder) => system.holding(folder);
 
   @override
   int? get userId => system.userId;
+}
+
+/// This machine's processes as [system] reads them, but for the
+/// environments of [hidden]'s, of which it shows none, as a Mac shows none
+/// of its own programs', your login shell's among them (mechanics only).
+final class ShowsNoEnvironmentOf extends ReaderOver {
+  ShowsNoEnvironmentOf(super.system, this.hidden);
+
+  final Set<int> hidden;
+
+  @override
+  String? variableOf(int pid, String name) =>
+      hidden.contains(pid) ? null : super.variableOf(pid, name);
 }

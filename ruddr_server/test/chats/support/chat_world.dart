@@ -551,10 +551,8 @@ final class ChatWorld {
   ];
 
   /// Reports [agentId] [state] in hc, and waits for the fleet to show it.
-  Future<void> report(String agentId, String state) async {
-    terminals.status(agentId, state);
-    await until(() => agents.agents[agentId]?.status?.state.name == state);
-  }
+  Future<void> report(String agentId, String state) =>
+      statusShown(agents, terminals, agentId, state);
 
   /// Pauses chat [chatId]'s agent as Pause does once it is ready (SPEC
   /// §21), as its record's pause: its terminal labelled with its [session]

@@ -136,28 +136,56 @@ Future<m.AgentRecord> Function() terminalEnds(
 }
 
 /// Waits until hc's mirror on [gateway] holds a terminal as [shows] wants,
-/// terminal [address] when given, and returns it: what only hc tells, as a
-/// terminal's labels and its turn, or a terminal before any record took
-/// it. The mirror drops a terminal once the server removes it, so a
-/// terminal's end is waited on its chat's record instead ([terminalEnds])
-/// (L235).
+/// terminal [address] when given, and returns it as it held it: what only hc
+/// tells, as a terminal's labels and its turn, or a terminal before any
+/// record took it. It counts from the moment it's called, as the mirror is
+/// then and at each change after it, so what the mirror held and dropped
+/// between two looks counts too: a label or a report may have the server end
+/// its terminal at once, and the mirror drops a terminal once the server
+/// removes it (L230, S739). A terminal's end is waited on its chat's record
+/// instead ([terminalEnds]) (L235). Terminal [address] gone without having
+/// been as wanted never will be: it fails then, saying so.
 Future<HcTerminal> hcHolds(
   HcGateway gateway, {
   String? address,
   bool Function(HcTerminal terminal)? shows,
   String? what,
 }) async {
-  HcTerminal? held() => [
-    if (address == null)
-      ...gateway.terminals.values
-    else
-      ?gateway.terminals[address],
-  ].where((terminal) => shows?.call(terminal) ?? true).firstOrNull;
+  final awaited = what ?? 'hc\'s mirror to hold ${address ?? 'the terminal'}';
+  final told = <HcTerminal>[];
+  var gone = false;
+  final changes = gateway.changes.listen((change) {
+    switch (change) {
+      case HcAdded(:final terminal) || HcChanged(:final terminal):
+        told.add(terminal);
+        if (terminal.address == address) gone = false;
+      case HcResync(:final terminals):
+        told.addAll(terminals.values);
+      case HcRemoved(:final terminal):
+        if (terminal.address == address) gone = true;
+    }
+  });
+  HcTerminal? held() {
+    final looked = [...told, ...gateway.terminals.values];
+    told.clear();
+    return looked
+        .where((terminal) => address == null || terminal.address == address)
+        .where((terminal) => shows?.call(terminal) ?? true)
+        .firstOrNull;
+  }
+
   HcTerminal? found;
-  await until(
-    () => (found = held()) != null,
-    what: what ?? 'hc\'s mirror to hold ${address ?? 'the terminal'}',
-  );
+  try {
+    await until(() {
+      found = held();
+      if (found == null && gone) {
+        throw StateError('waited for $awaited, and hc removed it first');
+      }
+      return found != null;
+    }, what: awaited);
+  } finally {
+    await changes.cancel();
+  }
   return found!;
 }
 

@@ -16,6 +16,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
+import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
@@ -180,6 +181,7 @@ final class AgentService {
     this.launchPaths = const LaunchPaths(),
     String? home,
     SystemReader? system,
+    ProcessReads? processes,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : home = home ?? Platform.environment['HOME'],
@@ -189,9 +191,14 @@ final class AgentService {
     images
       ?..placeNow = placeNow
       ..comesAfter = ((chatId, line, other) => comesAfter(chatId, line, other));
-    leftovers = system == null
+    leftovers = system == null || processes == null
         ? null
-        : TerminalLeftovers(system, socket: gateway.socketPath, log: _log);
+        : TerminalLeftovers(
+            system,
+            processes: processes,
+            socket: gateway.socketPath,
+            log: _log,
+          );
   }
 
   final HcGateway gateway;
@@ -228,7 +235,7 @@ final class AgentService {
   /// agent's, and a terminal of its own's (ChatTerminals), as the server
   /// ends it, as its program ends by itself, and as the server finds it
   /// ended while it was away (S637; [connect]); as the system's processes
-  /// tell, the server's one reader of them. None without it, as for a
+  /// tell, read off the server's loop (S726). None without them, as for a
   /// test's fake core, whose terminals' pids are no processes of its.
   late final TerminalLeftovers? leftovers;
 

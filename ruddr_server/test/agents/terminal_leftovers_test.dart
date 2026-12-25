@@ -1,10 +1,15 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/terminal_leftovers.dart';
+import 'package:ruddr_server/src/machine/process_reads.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+import '../machine/support/held_reader.dart';
+import '../machine/support/processes.dart' show LoopReads;
 import '../support/process_runs.dart';
+import '../support/scratch_files.dart' show takeAway;
 
 /// What a terminal left running (S628), as the server ends it: the
 /// processes that carry its address on its core, `HC_TERMINAL_ID` and
@@ -16,8 +21,11 @@ import '../support/process_runs.dart';
 void main() {
   late String program;
   late String sockets;
+  late ProcessReads processes;
 
   setUpAll(() async {
+    processes = IsolateReads(SystemReader.here);
+    addTearDown(processes.close);
     final folder = await Directory.systemTemp.createTemp('leftovers.');
     addTearDown(() => folder.delete(recursive: true));
     program = await dartCommand(
@@ -88,6 +96,7 @@ void main() {
         () async {
           await TerminalLeftovers(
             SystemReader.here(),
+            processes: processes,
             socket: '$sockets/atlas.sock',
             server: pid,
           ).end('t1', grace: const Duration(seconds: 5));
@@ -129,6 +138,7 @@ void main() {
         () async {
           await TerminalLeftovers(
             SystemReader.here(),
+            processes: processes,
             socket: '$sockets/atlas.sock',
             server: pid,
           ).end('t1', grace: const Duration(seconds: 5));
@@ -138,6 +148,119 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a program left running with t1 of atlas.sock, whose pid was another\'s that t1 left as the processes were read, ended since,',
+    () {
+      late int left;
+
+      setUp(() async {
+        left = await _leftRunning(program, {
+          'HC_TERMINAL_ID': 't1',
+          'HC_TERMINAL_SOCKET': '$sockets/atlas.sock',
+        });
+        addTearDown(() => endStillRunning([left]));
+      });
+
+      test(
+        'when the server ends what t1 left, '
+        'then the program runs on.',
+        () async {
+          await TerminalLeftovers(
+            SystemReader.here(),
+            processes: LoopReads(_StartedBefore(SystemReader.here(), left)),
+            socket: '$sockets/atlas.sock',
+            server: pid,
+          ).end('t1', grace: const Duration(seconds: 5));
+
+          expect(runs(left), isTrue);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a terminal stopping, the processes being read for it still, and forty more, none of which left anything running,',
+    () {
+      late MadeUpProc proc;
+      late TerminalLeftovers leftovers;
+      late Future<void> stopping;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => takeAway(folder));
+        proc = MadeUpProc(folder.path);
+        final held = IsolateReads(proc.held);
+        addTearDown(held.close);
+        addTearDown(proc.letGo);
+        leftovers = TerminalLeftovers(
+          proc.read(),
+          processes: held,
+          socket: '$sockets/atlas.sock',
+          server: pid,
+        );
+        stopping = leftovers.end('t0', grace: const Duration(seconds: 5));
+        await proc.begun(1);
+      });
+
+      group('when the forty stop at once,', () {
+        late bool wentOn;
+
+        setUp(() async {
+          var ended = 0;
+          final ends = [
+            stopping.whenComplete(() => ended++),
+            for (var terminal = 1; terminal <= 40; terminal++)
+              leftovers
+                  .end('t$terminal', grace: const Duration(seconds: 5))
+                  .whenComplete(() => ended++),
+          ];
+          // A turn of the server's loop, which none held would come to.
+          await Future<void>.delayed(Duration.zero);
+          wentOn = ended == 0;
+          proc.letGo();
+          await untilDone(Future.wait(ends), 'every end');
+        });
+
+        test('then the server goes on while the processes are read.', () {
+          expect(wentOn, isTrue);
+        });
+
+        test('then they are read once more, never once for each.', () {
+          expect(proc.readings, 2);
+        });
+      });
+    },
+  );
+}
+
+/// This machine's processes, but [pid]'s as another's that had it before
+/// (mechanics only).
+final class _StartedBefore extends ReaderOver {
+  _StartedBefore(super.system, this.pid);
+
+  final int pid;
+
+  @override
+  Future<SystemReading?> read() async {
+    final reading = await super.read();
+    final now = reading!.processes![pid]!;
+    return SystemReading(
+      processes: {
+        ...reading.processes!,
+        pid: ProcessSample(
+          pid: pid,
+          parent: now.parent,
+          start: now.start - 1,
+          name: now.name,
+          memory: now.memory,
+          ticks: now.ticks,
+          childTicks: now.childTicks,
+          command: now.command,
+        ),
+      },
+    );
+  }
 }
 
 /// Starts [command] with [environment] from a shell that ends at once, so
