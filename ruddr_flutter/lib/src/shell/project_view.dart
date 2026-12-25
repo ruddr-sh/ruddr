@@ -42,6 +42,7 @@ import 'chat_menu.dart';
 import 'chat_pages.dart';
 import 'collaborators_list.dart' show CollaboratorsButton;
 import 'composer.dart';
+import 'composer_images.dart';
 import 'copy_button.dart';
 import 'find_field.dart';
 import 'input_while_shown.dart';
@@ -2173,6 +2174,7 @@ class NoteCard extends HookConsumerWidget {
     final textFocus = useFocusNode(debugLabel: 'Note text');
     // Its foot's clip asks its box to pick image files (L114).
     final pick = useState<Object?>(null);
+    final refused = useState<String?>(null);
     // What the server says of a note you aren't writing in shows; its text
     // comes into its box as it changes ([_NoteText]).
     if (!open) {
@@ -2421,6 +2423,7 @@ class NoteCard extends HookConsumerWidget {
                             // it is open, its clip at its foot (L114).
                             clip: false,
                             pick: pick.value,
+                            onRefused: (why) => refused.value = why,
                             chips: open,
                             send: BoxSend.none,
                             enterSends: false,
@@ -2451,11 +2454,12 @@ class NoteCard extends HookConsumerWidget {
                                     padding: const EdgeInsets.only(top: 6),
                                     child: Row(
                                       children: [
-                                        IconButtonGhost(
-                                          glyph: Glyphs.clip,
-                                          label: 'Attach an image',
-                                          onPressed: () =>
-                                              pick.value = Object(),
+                                        AttachButton(
+                                          onPressed: () {
+                                            refused.value = null;
+                                            pick.value = Object();
+                                          },
+                                          refused: refused.value,
                                         ),
                                       ],
                                     ),

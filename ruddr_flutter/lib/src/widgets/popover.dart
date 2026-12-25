@@ -738,10 +738,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       margin: widget.over ? 0 : 8,
       rises: widget.rises,
       place: (floated) {
-        final foot =
-            MediaQuery.sizeOf(floated).height -
-            MediaQuery.viewInsetsOf(floated).bottom -
-            MediaQuery.paddingOf(floated).bottom;
+        final foot = floatingFootOf(floated);
         if (widget.over) {
           return FloatOver(
             gap: widget.gap,

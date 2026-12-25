@@ -2,28 +2,50 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/backend.dart' show Backend;
+import '../model/files.dart' show fileLinesOf;
 import '../model/page.dart';
 import '../model/review.dart';
 import 'code_layout.dart';
+import 'code_left.dart';
 import 'review_code.dart';
 import 'review_state.dart';
 
 /// Where you left review [PageId]'s code (L627; shell.md, *Opens where you
 /// left it*), kept while the window runs, whatever shows the review or
-/// doesn't, as its list's places are ([reviewListPlacesProvider]).
+/// doesn't, as its list's places are ([reviewListPlacesProvider]): where
+/// the last window left it, until the code first goes.
 final reviewLeftProvider = Provider.family<ReviewLeft, PageId>(
-  (ref, page) => ReviewLeft(),
+  (ref, page) => ReviewLeft(ref.read(startReviewSpotsProvider)[page]),
+);
+
+/// Where each review a window opens with stood in its code, by its page, as
+/// the last one handed it over (L630), or none, which `main` sets from what
+/// started the app.
+final startReviewSpotsProvider = Provider<Map<PageId, ReviewSpot>>(
+  (ref) => const {},
 );
 
 /// Holds where you left a review's code, as the code last went.
-class ReviewLeft {
-  ReviewSpot? spot;
+class ReviewLeft extends CodeLeft<ReviewSpot> {
+  ReviewLeft([super.spot]);
 
   /// Where you left the code as it showed [shows], [goes] picks in
   /// ([ReviewPlace.goes]); none once you, or what opened the review, picked
   /// where it goes since.
   ReviewSpot? at(ReviewShows? shows, int goes) => switch (spot) {
     final spot? when spot.shows == shows && spot.goes == goes => spot,
+    _ => null,
+  };
+
+  /// Where its code stands [now], for the next window to open to, you
+  /// standing in the review at [place]: none once you picked where it goes
+  /// since. Nothing picked yet, it stands on what it shows.
+  ReviewSpot? handedAt(ReviewPlace place) => switch (now) {
+    final spot?
+        when spot.goes == place.goes &&
+            (place.shows == null || spot.shows == place.shows) =>
+      spot,
     _ => null,
   };
 }
@@ -43,6 +65,7 @@ class ReviewSpot {
     required this.goes,
     required this.line,
     required this.at,
+    this.commit,
     this.blob,
     this.text,
     this.whole = false,
@@ -59,8 +82,10 @@ class ReviewSpot {
   /// How far down the code's view it stood ([CodeLayout.inView]).
   final double at;
 
-  /// Its file at its side then, and its text, each of its lines, as far as
-  /// the review held it.
+  /// The head of its file's folder then; its file at its side there, and
+  /// its text, each of its lines, as far as the review held it. A window's
+  /// next one gets no text, and reads it again by the two ([textThen]).
+  final String? commit;
   final String? blob;
   final List<String>? text;
 
@@ -70,12 +95,97 @@ class ReviewSpot {
   /// The accepted changes of its file whose diff you showed again.
   final Set<String> diffs;
 
+  /// It as the window hands it to its next, its text left out ([textThen]).
+  Map<String, Object?> toJson() => {
+    'file': line.file,
+    'side': line.side.name,
+    'line': line.first,
+    'y': at,
+    'commit': ?commit,
+    'blob': ?blob,
+    if (whole) 'whole': true,
+    if (folds.isNotEmpty)
+      'folds': {
+        for (final MapEntry(:key, :value) in folds.entries)
+          // Those opened at the head it stood at, as any other is shut.
+          if (value.head == commit) key: [value.open.down, value.open.up],
+      },
+    if (diffs.isNotEmpty) 'diffs': [...diffs],
+  };
+
+  /// What [json] says of a review whose code shows [shows], as the window
+  /// before handed it over ([toJson]), nothing picked in this one yet; null
+  /// for what this build can't read.
+  static ReviewSpot? handed(Object? json, {required ReviewShows? shows}) {
+    if (json is! Map || shows == null) return null;
+    final side = CodeSide.values.asNameMap()[json['side']];
+    if (json case {
+      'file': final String file,
+      'line': final int line,
+      'y': final num y,
+    } when side != null && line > 0 && y.isFinite) {
+      final commit = json['commit'];
+      final head = commit is String ? commit : null;
+      return ReviewSpot(
+        shows: shows,
+        goes: 0,
+        line: (file: file, first: line, last: line, side: side),
+        at: y.toDouble(),
+        commit: head,
+        blob: switch (json['blob']) {
+          final String blob => blob,
+          _ => null,
+        },
+        whole: json['whole'] == true,
+        folds: {
+          if (json['folds'] case final Map<Object?, Object?> folds
+              when head != null)
+            for (final MapEntry(:key, :value) in folds.entries)
+              if ((key, value) case (
+                final String key,
+                [final int down, final int up],
+              ))
+                key: (open: (down: down, up: up), head: head, path: file),
+        },
+        diffs: {
+          if (json['diffs'] case final List<Object?> diffs)
+            ...diffs.whereType<String>(),
+        },
+      );
+    }
+    return null;
+  }
+
   /// The line where [file], its file now, holds it, [text] being its text
-  /// now ([linesMoved]).
-  CodeLines lineIn(ReviewFile file, List<String>? text) =>
+  /// now, and [then] the one the line was read in, where this holds none
+  /// ([linesMoved]).
+  CodeLines lineIn(ReviewFile file, List<String>? text, {List<String>? then}) =>
       file.blobAt(line.side) == blob
       ? line
-      : linesMoved(line, from: this.text, to: text);
+      : linesMoved(line, from: this.text ?? then, to: text);
+}
+
+/// The text [blob] names in the tree of [commit] of review [page], each of
+/// its lines, as History reads a commit's (S410): what a line the last
+/// window handed over was read in, once a commit since moved its file. None
+/// where the review no longer has that commit, or it can't be read, the line
+/// then standing at its number.
+Future<List<String>?> textThen(
+  Backend backend,
+  PageId page, {
+  required String? commit,
+  required String? blob,
+}) async {
+  if (commit == null || blob == null) return null;
+  try {
+    final texts = await backend.reviewCommitTexts(page, commit, [blob]);
+    return switch (texts[blob]) {
+      final text? => fileLinesOf(text),
+      null => null,
+    };
+  } on Exception {
+    return null;
+  }
 }
 
 /// The line you read in [layout]'s code, its view's top [pixels] down its
