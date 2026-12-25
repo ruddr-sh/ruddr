@@ -7,12 +7,14 @@
 
 #include <memory>
 
+#include "asking_channel.h"
+
 // How Windows marks the networks this PC is on (A444;
 // lib/src/shell/network_marks.dart, which says what the app does by them).
 // On `ruddr/networks`, `private` answers the interfaces, by their index,
-// whose network is marked Private or is a workplace's, read as it's asked.
-// What Windows refuses is an error.
+// whose network is marked Private or is a workplace's, read as it's asked,
+// through [asks]. What Windows refuses is an error.
 std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
-NetworkMarksChannel(flutter::BinaryMessenger* messenger);
+NetworkMarksChannel(flutter::BinaryMessenger* messenger, WindowsAsks* asks);
 
 #endif  // RUNNER_NETWORK_MARKS_H_

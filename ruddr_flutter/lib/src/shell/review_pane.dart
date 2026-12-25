@@ -5997,7 +5997,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 bar,
-                Container(height: 1, color: palette.line),
+                const ScreenHeadRule(),
                 Expanded(
                   child: Stack(
                     fit: StackFit.expand,

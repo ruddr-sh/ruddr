@@ -397,7 +397,7 @@ class StateStrip extends HookConsumerWidget {
     required this.chat,
     this.team = false,
     this.folded = false,
-    this.rule = false,
+    this.rule,
   });
 
   /// How tall it is under a desktop chat's header, its line with it.
@@ -411,9 +411,9 @@ class StateStrip extends HookConsumerWidget {
   /// Whether it gives its place to what opens there instead.
   final bool folded;
 
-  /// Whether the thread's top border stands in its place while it shows
-  /// none.
-  final bool rule;
+  /// What stands in its place while it shows none, if anything: the
+  /// thread's top border, under the phone's head.
+  final Widget? rule;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -481,14 +481,12 @@ class StateStrip extends HookConsumerWidget {
       line = null;
     }
     final strip = Fold(child: line);
-    if (!rule) return strip;
+    final rule = this.rule;
+    if (rule == null) return strip;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        strip,
-        if (line == null) Container(height: 1, color: Palette.of(context).line),
-      ],
+      children: [strip, if (line == null) rule],
     );
   }
 }

@@ -526,6 +526,7 @@ class ScanScreen extends HookConsumerWidget {
               // The phone's app bar, its ← and its words in the camera's
               // white.
               child: PhoneAppBar(
+                isHead: false,
                 onBack: () => Navigator.of(context).maybePop(),
                 ink: _words,
                 title: const Text(

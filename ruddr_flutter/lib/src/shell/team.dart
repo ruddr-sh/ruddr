@@ -34,6 +34,7 @@ import 'attention.dart';
 import 'chat_draws.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart' show ContextFigure, tokensLabel;
+import '../widgets/head_ground.dart';
 import 'interrupted.dart';
 import 'message_text.dart';
 import 'on_its_way.dart' show underWay;
@@ -666,11 +667,15 @@ class _TeamButtonState extends State<TeamButton> {
                   ),
                   child: Center(
                     widthFactor: 1,
-                    // Ringed on the header's page at rest, the phone's as the
-                    // desktop's, and on the hover's ground under the pointer.
+                    // Ringed on the header's ground at rest, the phone's as
+                    // the desktop's, and on the hover's under the pointer.
                     child: TeamAvatars(
                       members: widget.members,
-                      ring: Color.lerp(palette.page, palette.hoverRaised, t)!,
+                      ring: Color.lerp(
+                        HeadGround.of(context),
+                        palette.hoverRaised,
+                        t,
+                      )!,
                       size: widget.doors ? 20 : 16,
                       over: widget.doors ? 6 : 4,
                       fitSize: widget.doors ? 18 : null,

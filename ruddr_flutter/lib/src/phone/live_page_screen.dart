@@ -43,7 +43,6 @@ class LivePageScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     if (alone) {
       final asked = ref.read(liveNewPageProvider.notifier);
       return OverKeyboard(
@@ -56,7 +55,7 @@ class LivePageScreen extends ConsumerWidget {
               onBack: asked.close,
               title: NewPageField(key: ValueKey(('new', chat)), chat: chat),
             ),
-            Container(height: 1, color: palette.line),
+            const ScreenHeadRule(),
             Expanded(
               child: WebPagePane(chat: chat, expanded: false, alone: true),
             ),
@@ -103,7 +102,7 @@ class LivePageScreen extends ConsumerWidget {
                 if (page != null) LiveMore(page: page, appBar: true),
               ],
             ),
-            Container(height: 1, color: palette.line),
+            const ScreenHeadRule(),
             Expanded(child: WebPagePane(chat: chat, expanded: false)),
           ],
         ),

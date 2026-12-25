@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/reach.dart';
+import '../model/pairing.dart' show AppPairing;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -15,7 +16,9 @@ import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'mac_install.dart' show installOfferProvider;
 import 'on_its_way.dart' show WaitFace, secondsLeft, secondsLeftChange;
+import 'pairing_state.dart' show appPairingProvider;
 import 'time.dart';
+import 'window_frame.dart' show windowFrameProvider;
 
 // Out of reach (loading.md; design page 26, loading/p2 A, p3 A): when the
 // server can't be reached, the window's foot is painted in the warning's
@@ -46,6 +49,18 @@ class ServerReachState extends Notifier<ServerReach> {
   /// Opens every stream waiting to open again, at once.
   void tryNow() => ref.read(backendProvider).reach.tryNow();
 }
+
+/// Whether the phone's own screens say the server can't be reached: Home's
+/// foot, and the head of every screen over it ([UnreachedLine]). On a
+/// desktop, the window's start line says it, in the frame's foot under
+/// whatever shows (A401), so its narrow window's screens say nothing; nor
+/// does a phone paired with no PC, which has none to reach.
+final phoneUnreachedProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(windowFrameProvider) == null &&
+      ref.watch(appPairingProvider) != AppPairing.unpaired &&
+      ref.watch(serverReachProvider.select((reach) => reach.lost)),
+);
 
 /// The server the build talks to, as it names it; null where the window
 /// doesn't know it.
@@ -391,6 +406,12 @@ class FootSays extends StatelessWidget {
   );
 }
 
+/// What the phone's screens say while the server can't be reached.
+const _unreachedWords = "Can't reach your server";
+
+/// What they add on a Tailscale address ([onTailscale]).
+const _tailscaleWords = 'Tailscale may be off';
+
 /// What Home's foot says on the phone while the server can't be reached,
 /// in place of the machine's figures (page 26's `.pfoot .reach`): its icon
 /// in the warning's colour by "Can't reach your server", and under it, on
@@ -415,11 +436,77 @@ class UnreachedFoot extends HookConsumerWidget {
         behavior: HitTestBehavior.opaque,
         onTap: ref.read(serverReachProvider.notifier).tryNow,
         child: PhoneFootWords(
-          words: "Can't reach your server",
+          words: _unreachedWords,
           detail: [
-            if (tailscale) 'Tailscale may be off',
+            if (tailscale) _tailscaleWords,
             tryingAgain(reach, now),
           ].join(' · '),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the head of a phone's screen says under its title while the server
+/// can't be reached, as Home's foot does ([UnreachedFoot]; design page 124,
+/// A): the warning's icon, the same words, then when it tries again, or on
+/// a Tailscale address that Tailscale may be off, on one line, cut at its
+/// end. A tap opens every stream waiting to open again at once. Once the
+/// server answers, it says what it said last, as it fades out.
+class UnreachedLine extends HookConsumerWidget {
+  const UnreachedLine({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final now = ref.watch(serverReachProvider);
+    final last = useRef(now);
+    if (now.lost) last.value = now;
+    final reach = last.value;
+    final time = useTime(
+      ref.watch(clockProvider),
+      (now) => tryingAgainChanges(reach, now),
+    );
+    final detail = onTailscale(ref.watch(serverAddressProvider))
+        ? _tailscaleWords
+        : tryingAgain(reach, time);
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: ref.read(serverReachProvider.notifier).tryNow,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    text: _unreachedWords,
+                    children: [
+                      TextSpan(
+                        text: ' · $detail',
+                        style: TextStyle(
+                          color: palette.ink2,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    height: 1.25,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
