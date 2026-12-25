@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -18,6 +20,9 @@ import 'server_backend_test.dart' show backendOver;
 
 /// harbor's id on the server.
 const harbor = 3;
+
+/// Ship 2.1's chat's id on the server.
+const ship = 7;
 
 /// [routines], each its name, its words and whether it's on.
 List<(String, String, bool)> told(List<Routine> routines) => [
@@ -145,6 +150,87 @@ void main() {
 
       expect(routines.said.last, isEmpty);
     });
+  });
+
+  group(
+    "Given the server telling what goes with Ship 2.1's chat, The slow tests alone,",
+    () {
+      late FakeApi api;
+      late Heard<List<Routine>?> going;
+
+      setUp(() async {
+        api = FakeApi();
+        going = Heard(backendOver(api).watchRoutinesWith(const ChatId(ship)));
+        await pumpEventQueue();
+        api.routinesWithStreams[ship]!.last.add(
+          wire.RoutinesEvent(
+            kind: wire.RoutinesEventKind.snapshot,
+            routines: [
+              wire.Routine(
+                id: 1,
+                chatId: ship,
+                name: 'The slow tests',
+                instructions: 'Run the slow tests, and say what fails.',
+                runs: 'Every day at 02:00',
+                active: false,
+              ),
+            ],
+          ),
+        );
+        await pumpEventQueue();
+      });
+
+      test('when its agent sets another, '
+          'then both go with it, in the order they were set.', () async {
+        api.routinesWithStreams[ship]!.last.add(
+          wire.RoutinesEvent(
+            kind: wire.RoutinesEventKind.changed,
+            routine: wire.Routine(
+              id: 2,
+              chatId: ship,
+              name: "The relays' night",
+              instructions: 'Read what failed.',
+              runs: 'Every day at 08:00',
+              active: true,
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(told(going.said.last!), [
+          ('The slow tests', 'Every day at 02:00', false),
+          ("The relays' night", 'Every day at 08:00', true),
+        ]);
+      });
+
+      test('when its agent drops it, '
+          'then nothing goes with it.', () async {
+        api.routinesWithStreams[ship]!.last.add(
+          wire.RoutinesEvent(
+            kind: wire.RoutinesEventKind.removed,
+            routineId: 1,
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(going.said.last, isEmpty);
+      });
+    },
+  );
+
+  test("Given a server from before it could say what goes with a chat, "
+      'when that is watched, '
+      "then the app hears once that it can't, and asks no more.", () async {
+    final api = FakeApi();
+    final going = Heard(backendOver(api).watchRoutinesWith(const ChatId(ship)));
+    await pumpEventQueue();
+
+    api.routinesWithStreams[ship]!.last.add(null);
+    unawaited(api.routinesWithStreams[ship]!.last.close());
+    await pumpEventQueue();
+
+    expect(going.said, [null]);
+    expect(api.routinesWithStreams[ship], hasLength(1));
   });
 
   test('Given chats in no project, '

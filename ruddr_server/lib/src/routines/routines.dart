@@ -204,15 +204,38 @@ final class Routines implements OwedRuns {
   /// null: all of them first, in the order they were set, then each that
   /// changed, or went, until it's no longer listened to. An archived chat's
   /// are none of them.
-  Stream<RoutinesEvent> watch(int? projectId) async* {
+  Stream<RoutinesEvent> watch(int? projectId) => _followed(
+    () =>
+        (row) =>
+            _stands(row) && agents.chat(row.chatId)?.projectId == projectId,
+  );
+
+  /// The routines that go with chat [chatId] as it's deleted, as Delete's
+  /// question names them (S745): its own and, a coordinator's, its members'
+  /// ([AgentService.goingWith]), an archived chat's among them, though they
+  /// stopped with it. Told as [watch]'s; none for a chat this server
+  /// doesn't have.
+  Stream<RoutinesEvent> watchWith(int chatId) => _followed(() {
+    final going = agents.goingWith(chatId).toSet();
+    return (row) => row.deletedAt == null && going.contains(row.chatId);
+  });
+
+  /// The routines [among] has as it's asked, which it is each time one
+  /// moves: all of them first, then each that changed, or went.
+  Stream<RoutinesEvent> _followed(
+    bool Function(Routine row) Function() among,
+  ) async* {
     await _read.future;
     await agents.untilRead();
     yield* Stream.multi((watcher) {
-      Map<int, Routine> now() => {
-        for (final row in _rows.values)
-          if (_stands(row) && agents.chat(row.chatId)?.projectId == projectId)
-            row.id!: row,
-      };
+      Map<int, Routine> now() {
+        final has = among();
+        return {
+          for (final row in _rows.values)
+            if (has(row)) row.id!: row,
+        };
+      }
+
       var told = now();
       watcher.add(
         RoutinesEvent(
