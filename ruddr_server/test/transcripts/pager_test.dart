@@ -990,6 +990,175 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a Claude transcript of your message "Run these checks.", its call toolu_far, 200 calls of yours each with its output, then toolu_far\'s output, '
+    'and a pager looking 4 KiB ahead,',
+    () {
+      late TranscriptFile file;
+      late List<String> lines;
+      late List<int> starts;
+      const pager = TranscriptPager(adapter: claude, lookAhead: 4096);
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        file = TranscriptFile(key: 'far', path: '${folder.path}/far.jsonl');
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 24, 9, 0, seconds);
+        lines = [
+          claudePrompt('yours', 'Run these checks.', at(0)),
+          claudeToolUse('toolu_far', 'Bash', {'command': 'sleep 9'}, at(1)),
+          for (var n = 0; n < 200; n++) ...[
+            claudeToolUse('toolu_$n', 'Bash', {'command': 'echo $n'}, at(2)),
+            claudeOutput('out-$n', 'toolu_$n', '$n', at(3)),
+          ],
+          claudeOutput('far-out', 'toolu_far', 'slept', at(4)),
+        ];
+        await writeLines(file.path, lines);
+        var start = 0;
+        starts = [
+          for (final line in lines)
+            (start += utf8.encode(line).length + 1) -
+                utf8.encode(line).length -
+                1,
+          start,
+        ];
+      });
+
+      group(
+        'when its last 20 lines are read, then 10 lines that end 5 before them, then its first 10, as one page\'s stretches through one pass, its lines counted as they are parsed,',
+        () {
+          late CountedParses counted;
+          late List<TranscriptPage> stretches;
+
+          setUpAll(() async {
+            counted = CountedParses(claude);
+            final pass = PagesPass.ofOnePage();
+            final through = TranscriptPager(
+              adapter: pass.over(counted),
+              minItems: 1 << 30,
+              lookAhead: pager.lookAhead,
+            );
+            Future<TranscriptPage> stretch(int from, int to) => through.page(
+              [file],
+              before: PagePosition(0, starts[to]),
+              until: PagePosition(0, starts[from]),
+              pass: pass,
+            );
+            stretches = [
+              await stretch(lines.length - 20, lines.length),
+              await stretch(lines.length - 35, lines.length - 25),
+              await stretch(0, 10),
+            ];
+          });
+
+          test(
+            'then each line it parsed was parsed once, those between the stretches it looks ahead at among them (S727).',
+            () {
+              expect(counted.parses.values.toSet(), {1});
+            },
+          );
+
+          test(
+            'then the lines further between them than it looks ahead were never parsed (S727).',
+            () {
+              expect(counted.parses.containsKey(lines[200]), isFalse);
+            },
+          );
+
+          test(
+            'then toolu_far is drawn ended, as its output was read on the newest stretch (S727).',
+            () {
+              final far = [
+                for (final stretch in stretches)
+                  for (final item in stretch.items)
+                    if (item.toolCallId == 'toolu_far' &&
+                        item.kind == ChatItemKind.toolCall)
+                      item,
+              ];
+              expect(far.map((item) => item.running), [false]);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex transcript of a message of yours, a reading at 25,000 tokens, 120 messages of yours, then a compaction,',
+    () {
+      late TranscriptFile file;
+      late int secondAt;
+      late int compactionAt;
+      late int end;
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        file = TranscriptFile(key: 'codex', path: '${folder.path}/codex.jsonl');
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 24, 9, 0, seconds);
+        final first = codexPrompt('first', 'Check every case.', at(0));
+        final before = [
+          first,
+          codexTokenCount(25000, at(1)),
+          for (var n = 0; n < 120; n++)
+            codexPrompt('before-$n', 'Check case $n.', at(2)),
+        ];
+        final compaction = codexCompaction('compacted', at(3));
+        await writeLines(file.path, [...before, compaction]);
+        int bytesOf(Iterable<String> lines) =>
+            lines.fold(0, (sum, line) => sum + utf8.encode(line).length + 1);
+        secondAt = bytesOf([first]);
+        compactionAt = bytesOf(before);
+        end = bytesOf([...before, compaction]);
+      });
+
+      test(
+        'when its compaction is read, then its first line, as one page\'s stretches through one pass, '
+        'then the compaction tells the 25,000 tokens before it, of a line between the stretches (S727).',
+        () async {
+          final pass = PagesPass.ofOnePage();
+          final pager = TranscriptPager(
+            adapter: pass.over(codex),
+            minItems: 1 << 30,
+          );
+          final newest = await pager.page(
+            [file],
+            before: PagePosition(0, end),
+            until: PagePosition(0, compactionAt),
+            pass: pass,
+          );
+          await pager.page(
+            [file],
+            before: PagePosition(0, secondAt),
+            until: const PagePosition(0, 0),
+            pass: pass,
+          );
+
+          expect(newest.items.single.contextBefore, 25000);
+        },
+      );
+
+      test(
+        'when its compaction alone is read, as one page\'s stretch, and its pass ends, '
+        'then the compaction tells the 25,000 tokens before it (S727).',
+        () async {
+          final pass = PagesPass.ofOnePage();
+          final pager = TranscriptPager(
+            adapter: pass.over(codex),
+            minItems: 1 << 30,
+          );
+          final newest = await pager.page(
+            [file],
+            before: PagePosition(0, end),
+            until: PagePosition(0, compactionAt),
+            pass: pass,
+          );
+          await pager.endPass([file], pass);
+
+          expect(newest.items.single.contextBefore, 25000);
+        },
+      );
+    },
+  );
 }
 
 /// [pages] as they draw: each item whole, and where each ends.

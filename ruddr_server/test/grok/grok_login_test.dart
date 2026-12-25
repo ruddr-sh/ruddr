@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:ruddr_server/src/transcripts/chat_tail.dart'
+    show TailTurnFailed;
 import 'package:test/test.dart';
 
 import '../chats/support/fake_clock.dart';
@@ -112,10 +114,29 @@ void main() {
     }
 
     /// Writes [login] at [at], moves [world]'s clock to [then], and waits
-    /// for chat [chatId]'s relaunch, which reports in at rest on session
-    /// [session], its transcript [path], from [source], `startup` or
-    /// `resume`, as the server's mirror labels a Grok terminal
-    /// (TranscriptMirrors): the relaunch's terminal (mechanics only).
+    /// for chat [chatId]'s relaunch: its terminal, which has named no
+    /// session and has no status of its own yet (mechanics only).
+    Future<String> relaunchOnLogin(
+      ResumeWorld world,
+      int chatId, {
+      required String login,
+      required DateTime at,
+      required DateTime then,
+    }) async {
+      world.clock.moveTo(at);
+      await File(login).writeAsString('{}');
+      world.clock.moveTo(then);
+      await until(
+        () => runsFor(world, chatId).length == 2,
+        what: 'its relaunch',
+      );
+      return latestTerminalOf(world, chatId);
+    }
+
+    /// [relaunchOnLogin], once chat [chatId]'s relaunch names session [session], its
+    /// transcript [path], from [source], `startup` or `resume`, as the
+    /// server's mirror labels a Grok terminal (TranscriptMirrors): the
+    /// relaunch's terminal, no status of its own yet (mechanics only).
     Future<String> relaunchedOnLogin(
       ResumeWorld world,
       int chatId, {
@@ -126,21 +147,19 @@ void main() {
       required String path,
       required String source,
     }) async {
-      world.clock.moveTo(at);
-      await File(login).writeAsString('{}');
-      world.clock.moveTo(then);
-      await until(
-        () => runsFor(world, chatId).length == 2,
-        what: 'its relaunch',
+      final back = await relaunchOnLogin(
+        world,
+        chatId,
+        login: login,
+        at: at,
+        then: then,
       );
-      final back = latestTerminalOf(world, chatId);
       await world.chats.labelSession(
         back,
         sessionId: session,
         path: path,
         source: source,
       );
-      await world.status(back, 'idle');
       return back;
     }
 
@@ -211,6 +230,7 @@ void main() {
                 path: agent.path,
                 source: 'startup',
               );
+              await world.status(back, 'idle');
               relaunch = runsFor(world, agent.chatId).last;
               await until(
                 () => world.typedInto(back).contains(resumeNote),
@@ -259,6 +279,312 @@ void main() {
               expect(
                 world.decisions!.decisionIn(projectId, 'login/c1')?.state,
                 DecisionState.settled,
+              );
+            });
+          },
+        );
+      },
+    );
+
+    /// Has [back], chat [chatId]'s relaunch, name session [session] at
+    /// [path] once its tail is open with no transcript yet, as one that
+    /// takes its time to come up does: its tail reads that transcript from
+    /// its start then, and this completes once it told the stop there
+    /// (mechanics only).
+    Future<void> namesItsSessionLate(
+      ResumeWorld world,
+      int chatId,
+      String back, {
+      required String session,
+      required String path,
+    }) async {
+      final chats = world.chats;
+      await until(
+        () =>
+            chats.transcripts.queueEmpty(chatId) != null &&
+            !chats.list.follows(chatId),
+        what: 'its tail, with no transcript yet',
+      );
+      final told = chats.list.tailEvents.firstWhere(
+        (told) => told.chatId == chatId && told.event is TailTurnFailed,
+      );
+      await chats.labelSession(back, sessionId: session, path: path);
+      await untilDone(told, 'its tail telling the stop there');
+    }
+
+    /// Holds hc's answer to each launch in [world] from here until what
+    /// this returns completes, its terminal told of meanwhile, as hc may
+    /// tell it first (mechanics only).
+    Completer<void> holdsLaunchAnswer(ResumeWorld world) {
+      final let = Completer<void>();
+      addTearDown(() {
+        if (!let.isCompleted) let.complete();
+      });
+      final answer = world.chats.core.onCall;
+      world.chats.core.onCall = (method, params) {
+        final result = answer(method, params);
+        return method == 'terminal.run'
+            ? let.future.then((_) => result)
+            : result;
+      };
+      return let;
+    }
+
+    /// Completes once [world]'s auto resume took each stop told by now:
+    /// one of [other]'s, told after them, is held (mechanics only).
+    Future<void> stopsTaken(
+      ResumeWorld world,
+      ({String agentId, int chatId, String path}) other,
+    ) async {
+      await world.writes(other.path, [
+        claudeApiError(
+          'lost',
+          'API Error: Connection error.',
+          world.clock.now(),
+          error: 'server_error',
+        ),
+      ]);
+      await until(
+        () => world.interruptionOf(other.chatId) != null,
+        what: 'the other agent\'s stop held',
+      );
+    }
+
+    group(
+      'Given a Grok agent of a project launched logged out, its transcript stopping on its login, its session never made, and its check "Log Grok in" open,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+        late ({String agentId, int chatId, String path}) other;
+        late String login;
+        late int projectId;
+
+        setUpAll(() async {
+          login = '${(await scratchFolder()).path}/auth.json';
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
+            checks: true,
+            loginFiles: {AgentKind.grok: login},
+            homes: {AgentKind.grok: (await scratchFolder()).path},
+            loggedIn: whoamiOnceIn(login),
+          );
+          other = await world.idleAgent('grok-slow-other');
+          agent = await world.idleAgent('grok-slow', kind: AgentKind.grok);
+          projectId = world.chats.agents.chat(agent.chatId)!.projectId!;
+          await stopsOnSignIn(world, agent);
+        });
+
+        group(
+          'when you log Grok in at 06:14, its relaunch, on the same transcript, has that stop read before it first says it\'s idle, and its next turn gets through,',
+          () {
+            late String back;
+
+            setUpAll(() async {
+              back = await relaunchOnLogin(
+                world,
+                agent.chatId,
+                login: login,
+                at: DateTime.utc(2026, 12, 17, 6, 14),
+                then: DateTime.utc(2026, 12, 17, 6, 14, 30),
+              );
+              await namesItsSessionLate(
+                world,
+                agent.chatId,
+                back,
+                session: 'grok-slow',
+                path: agent.path,
+              );
+              await stopsTaken(world, other);
+              await world.status(back, 'idle');
+              await until(
+                () => world.typedInto(back).isNotEmpty,
+                what: 'the resume note in its relaunch',
+              );
+              await world.writes(
+                agent.path,
+                Kit.named('grok').lines('transcripts/turn.jsonl'),
+              );
+              await until(
+                () => world.interruptionOf(agent.chatId) == null,
+                what: 'its interruption over as its turn gets through',
+              );
+            });
+
+            test('then "Continue where you stopped." goes into it once.', () {
+              expect(world.typedInto(back), [resumeNote]);
+            });
+
+            test('then its check is settled, and no other opened.', () {
+              final decisions = world.decisions!;
+              expect(
+                (
+                  decisions.decisionIn(projectId, 'login/c1')?.state,
+                  decisions.decisionIn(projectId, 'login/c2'),
+                ),
+                (DecisionState.settled, null),
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Grok agent of a project launched logged out, its transcript stopping on its login, its session never made, and its check "Log Grok in" open,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+        late ({String agentId, int chatId, String path}) other;
+        late String login;
+        late int projectId;
+
+        setUpAll(() async {
+          login = '${(await scratchFolder()).path}/auth.json';
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
+            checks: true,
+            loginFiles: {AgentKind.grok: login},
+            homes: {AgentKind.grok: (await scratchFolder()).path},
+            loggedIn: whoamiOnceIn(login),
+          );
+          other = await world.idleAgent('grok-answer-other');
+          agent = await world.idleAgent('grok-answer', kind: AgentKind.grok);
+          projectId = world.chats.agents.chat(agent.chatId)!.projectId!;
+          await stopsOnSignIn(world, agent);
+        });
+
+        group(
+          'when you log Grok in at 06:14, hc tells of its relaunch, on the same transcript, and has that stop read before it answers the launch, and its next turn gets through,',
+          () {
+            late String back;
+
+            setUpAll(() async {
+              final answer = holdsLaunchAnswer(world);
+              back = await relaunchOnLogin(
+                world,
+                agent.chatId,
+                login: login,
+                at: DateTime.utc(2026, 12, 17, 6, 14),
+                then: DateTime.utc(2026, 12, 17, 6, 14, 30),
+              );
+              await namesItsSessionLate(
+                world,
+                agent.chatId,
+                back,
+                session: 'grok-answer',
+                path: agent.path,
+              );
+              await stopsTaken(world, other);
+              answer.complete();
+              await world.status(back, 'idle');
+              await until(
+                () => world.typedInto(back).isNotEmpty,
+                what: 'the resume note in its relaunch',
+              );
+              await world.writes(
+                agent.path,
+                Kit.named('grok').lines('transcripts/turn.jsonl'),
+              );
+              await until(
+                () => world.interruptionOf(agent.chatId) == null,
+                what: 'its interruption over as its turn gets through',
+              );
+            });
+
+            test('then "Continue where you stopped." goes into it once.', () {
+              expect(world.typedInto(back), [resumeNote]);
+            });
+
+            test('then its check is settled, and no other opened.', () {
+              final decisions = world.decisions!;
+              expect(
+                (
+                  decisions.decisionIn(projectId, 'login/c1')?.state,
+                  decisions.decisionIn(projectId, 'login/c2'),
+                ),
+                (DecisionState.settled, null),
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Grok agent of a project launched logged out, its transcript stopping on its login, its session never made, and its check "Log Grok in" open,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+        late ({String agentId, int chatId, String path}) other;
+        late String login;
+        late int projectId;
+
+        setUpAll(() async {
+          login = '${(await scratchFolder()).path}/auth.json';
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
+            checks: true,
+            loginFiles: {AgentKind.grok: login},
+            homes: {AgentKind.grok: (await scratchFolder()).path},
+            loggedIn: whoamiOnceIn(login),
+          );
+          other = await world.idleAgent('grok-quick-other');
+          agent = await world.idleAgent('grok-quick', kind: AgentKind.grok);
+          projectId = world.chats.agents.chat(agent.chatId)!.projectId!;
+          await stopsOnSignIn(world, agent);
+        });
+
+        group(
+          'when you log Grok in at 06:14, its relaunch says it\'s idle and goes on before it names its transcript, the same, and its next turn gets through,',
+          () {
+            late String back;
+
+            setUpAll(() async {
+              back = await relaunchOnLogin(
+                world,
+                agent.chatId,
+                login: login,
+                at: DateTime.utc(2026, 12, 17, 6, 14),
+                then: DateTime.utc(2026, 12, 17, 6, 14, 30),
+              );
+              await world.status(back, 'idle');
+              await until(
+                () => world.typedInto(back).isNotEmpty,
+                what: 'the resume note in its relaunch',
+              );
+              await namesItsSessionLate(
+                world,
+                agent.chatId,
+                back,
+                session: 'grok-quick',
+                path: agent.path,
+              );
+              await stopsTaken(world, other);
+              await world.writes(
+                agent.path,
+                Kit.named('grok').lines('transcripts/turn.jsonl'),
+              );
+              await until(
+                () => world.interruptionOf(agent.chatId) == null,
+                what: 'its interruption over as its turn gets through',
+              );
+            });
+
+            test('then "Continue where you stopped." goes into it once.', () {
+              expect(world.typedInto(back), [resumeNote]);
+            });
+
+            test('then its check is settled, and no other opened.', () {
+              final decisions = world.decisions!;
+              expect(
+                (
+                  decisions.decisionIn(projectId, 'login/c1')?.state,
+                  decisions.decisionIn(projectId, 'login/c2'),
+                ),
+                (DecisionState.settled, null),
               );
             });
           },
@@ -554,6 +880,7 @@ void main() {
                 path: agent.path,
                 source: 'resume',
               );
+              await world.status(back, 'idle');
               await until(
                 () => world.typedInto(back).contains(resumeNote),
                 what: 'the resume note in its relaunch',

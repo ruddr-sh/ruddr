@@ -720,7 +720,7 @@ final class Launched extends AttemptMove {
   final String terminal;
 
   /// Where the session's transcript ended as the launch resumed it (L274;
-  /// TerminalRec.resumedAt); null for one that resumed none.
+  /// TerminalRec.resumedAt); null for one that began a session of its own.
   final ({String path, int offset})? resumedAt;
 
   @override
