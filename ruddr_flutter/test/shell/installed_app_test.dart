@@ -56,4 +56,34 @@ void main() {
 
     expect(build, isNull);
   });
+
+  test(
+    'Given an app installed on Linux that writes down how it was started, '
+    'when Reopen starts it to chat 5, '
+    'then it is told to take the running one\'s place, before the view.',
+    () async {
+      final started = File('${folder.path}/started');
+      final app = File('${folder.path}/ruddr')
+        ..writeAsStringSync(
+          '#!/bin/sh\n'
+          'printf "%s\\n" "\$@" > "${started.path}.new"\n'
+          'mv "${started.path}.new" "${started.path}"\n',
+        );
+      await Process.run('chmod', ['+x', app.path]);
+      final written = folder
+          .watch()
+          .firstWhere(
+            (event) =>
+                event is FileSystemMoveEvent &&
+                event.destination == started.path,
+          )
+          .timeout(const Duration(seconds: 20));
+
+      await InstalledApp(app.path).start(['--chat=5']);
+      await written;
+
+      expect(started.readAsLinesSync(), [InstalledApp.replaces, '--chat=5']);
+    },
+    testOn: 'linux',
+  );
 }
