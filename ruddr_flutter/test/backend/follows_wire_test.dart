@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_model.dart';
 
 import '../support/fake_api.dart';
 import '../support/fixtures.dart' show FailedState;
+import '../support/messages_first.dart' show messagesFirst;
 import '../support/wire_fixtures.dart';
 import 'server_backend_test.dart' show backendOver, heard, snapshotOf;
 
@@ -188,11 +190,12 @@ void main() {
     "Given Retry fix at Claude's own dialog, its model's screen shown in the dialog's Allow?,",
     () {
       late FakeApi api;
+      late ServerBackend backend;
       late List<List<Chat>> lists;
 
       setUp(() async {
         api = FakeApi();
-        final backend = backendOver(api);
+        backend = backendOver(api);
         lists = heard(backend.watchChats());
         await pumpEventQueue();
         await api.list(
@@ -221,6 +224,22 @@ void main() {
 
         expect(lists.last.single.approvals.single.screen, FailedState.screen);
       });
+
+      test(
+        'when Retry fix is read by itself, sent with its messages first, its screen on its way, '
+        "then the dialog's Allow? still shows its screen.",
+        () async {
+          api.wholeModels[1] = messagesFirst(
+            wireModelOf(1, turn: wire.ChatTurn(items: [])),
+            key: 'first',
+          );
+
+          await backend.model(const ChatId(1));
+          await pumpEventQueue();
+
+          expect(lists.last.single.approvals.single.screen, FailedState.screen);
+        },
+      );
 
       test(
         'when its model comes again with no screen, its screen not named on its way, '

@@ -86,11 +86,15 @@ abstract interface class Backend {
     Map<ChatId, String> Function()? holds,
   });
 
-  /// [chat]'s model whole as it stands (S154, `chat.model`), in the
-  /// stream's shapes: read only as an archived chat opens, which the
-  /// models' stream doesn't list, or one behind others on it (A455). A
-  /// read, not a follow: nothing of the chat comes after it. One the server
-  /// doesn't have is refused.
+  /// [chat]'s model as it stands (S154, `chat.model`), in the stream's
+  /// shapes: read only as an archived chat opens, which the models' stream
+  /// doesn't list, or one behind others on it (A455). An archived one's is
+  /// whole, and nothing of it comes after. One the stream lists comes with
+  /// its messages, every other part on its way there
+  /// ([ChatModel.follows]), until the stream's own copy, which says by the
+  /// [ChatModel.answerKey] that it holds them all (S728); from a server
+  /// before that, it's whole, with no key. One the server doesn't have is
+  /// refused.
   Future<ChatModel> model(ChatId chat);
 
   /// The page of [chat]'s history that ends where [before] says, above its
