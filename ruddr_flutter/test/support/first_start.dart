@@ -479,7 +479,7 @@ Future<OpenApp> openAppOn(
     frame: FakeFrame(),
     overrides: [
       changesAtStartProvider.overrideWithValue(
-        const KnownChanges(firstHere: true),
+        const KnownChanges(awaitsServer: true),
       ),
       ...overrides,
     ],

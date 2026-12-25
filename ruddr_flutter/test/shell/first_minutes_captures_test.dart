@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show tryDemoProvider;
 import 'package:ruddr_flutter/src/shell/mac_install.dart';
+import 'package:ruddr_flutter/src/shell/server_setup.dart' show SetupFailed;
 import 'package:ruddr_flutter/src/shell/windows_processor.dart';
 import 'package:ruddr_flutter/src/shell/windows_version.dart';
 
@@ -12,6 +13,7 @@ import '../support/captures.dart';
 import '../support/desktop_roots.dart' show startFirstRoots;
 import '../support/first_minutes.dart';
 import '../support/mac_install.dart' show HeldOffer;
+import '../support/server_setup.dart';
 import '../support/system.dart';
 import '../support/wsl_pc.dart';
 import 'first_minutes_test.dart'
@@ -369,6 +371,60 @@ void main() {
       final size = await captureWindow(tester, 'first-ruddr.narrow');
 
       expect(size, narrow);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given a computer new to Ruddr, whose server couldn't be installed for want of a network, Ruddr closed since, and the light theme, "
+    'when Ruddr is opened again and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final computer = NewComputer();
+      final pc = WslPc(defaultName: 'Ubuntu', running: {'Ubuntu'});
+      final setup = FakeServerSetup()
+        ..failure = const SetupFailed('curl: (6) Could not resolve host');
+      await openOn(tester, pc, computer: computer, setup: setup);
+      await closeOn(tester, pc);
+
+      await openOn(
+        tester,
+        pc,
+        computer: computer,
+        setup: setup,
+        overrides: [triesDemo],
+      );
+      final size = await captureWindow(tester, 'first-again.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given a computer new to Ruddr, whose server couldn't be installed for want of a network, Ruddr closed since, and the dark theme, "
+    'when Ruddr is opened again and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final computer = NewComputer();
+      final pc = WslPc(defaultName: 'Ubuntu', running: {'Ubuntu'});
+      final setup = FakeServerSetup()
+        ..failure = const SetupFailed('curl: (6) Could not resolve host');
+      await openOn(tester, pc, computer: computer, setup: setup);
+      await closeOn(tester, pc);
+
+      await openOn(
+        tester,
+        pc,
+        computer: computer,
+        setup: setup,
+        overrides: [triesDemo],
+      );
+      final size = await captureWindow(tester, 'first-again.windows.dark');
+
+      expect(size, desktopDrawing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );

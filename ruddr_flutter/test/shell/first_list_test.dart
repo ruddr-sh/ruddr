@@ -86,7 +86,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr opened on a Mac from Downloads, a build of it run here before and its server not found,',
+    'Given Ruddr opened on a Mac from Downloads, a server of its having answered here before and none found,',
     () {
       late FakeBackend backend;
 
@@ -263,7 +263,7 @@ void main() {
   );
 
   group(
-    'Given a later start, a build of Ruddr run here before, its server holding Map tiles,',
+    "Given a later start, a server of Ruddr's having answered here before, which holds Map tiles,",
     () {
       late FakeBackend backend;
 

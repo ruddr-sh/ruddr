@@ -201,6 +201,55 @@ void main() {
     });
   });
 
+  group("Given a device where b1 ran, and no server of Ruddr's answered,", () {
+    Future<KnownChanges> starts(String build) => KnownChanges.load(
+      build: build,
+      asset: bakedAsset([l80]),
+      kept: kept,
+      now: firstRan,
+      platform: TargetPlatform.windows,
+    );
+    late KnownChanges first;
+
+    setUp(() async => first = await starts('b1'));
+
+    test('when b1 starts again, '
+        'then no server has answered here yet, still (A523).', () async {
+      final again = await starts('b1');
+
+      expect(again.awaitsServer, isTrue);
+    });
+
+    test('when b2 starts in its place, '
+        'then no server has answered here yet, still (A523).', () async {
+      final next = await starts('b2');
+
+      expect(next.awaitsServer, isTrue);
+    });
+
+    test('when a server answers with what it runs, and b1 starts again, '
+        'then one has answered here (A523).', () async {
+      const runs = ServerChanges(build: 'b1', changes: []);
+      await first.heard(runs).keepIn(kept);
+
+      final again = await starts('b1');
+
+      expect(again.awaitsServer, isFalse);
+    });
+
+    test(
+      "when a server that can't say what it runs answers, and b1 starts again, "
+      'then one has answered here (A523).',
+      () async {
+        await first.unsaid().keepIn(kept);
+
+        final again = await starts('b1');
+
+        expect(again.awaitsServer, isFalse);
+      },
+    );
+  });
+
   group(
     "Given a Mac that ran no build yet, and b1's download, which keeps nothing,",
     () {
@@ -218,8 +267,8 @@ void main() {
       });
 
       test('when it starts from Downloads, '
-          "then it's the first here (L561).", () {
-        expect(start.firstHere, isTrue);
+          'then no server has answered here yet (L561, A523).', () {
+        expect(start.awaitsServer, isTrue);
       });
 
       test('when it starts from Downloads, '
@@ -247,10 +296,13 @@ void main() {
         );
       });
 
-      test('when it starts from Downloads carrying L81 and L80, '
-          "then it isn't the first here (L561).", () {
-        expect(start.firstHere, isFalse);
-      });
+      test(
+        'when it starts from Downloads carrying L81 and L80, '
+        'then a server is taken to have answered here before (L561, A523).',
+        () {
+          expect(start.awaitsServer, isFalse);
+        },
+      );
 
       test('when it starts from Downloads carrying L81 and L80, '
           "then What's new shows nothing (A408).", () {
