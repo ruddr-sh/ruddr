@@ -164,9 +164,8 @@ abstract class UnitTry
   List<String> paths;
 
   /// How many of GitHub's machines it may take at the most, as [commit]'s
-  /// message says, fewer when it went alone on those there were (S692), and
-  /// how many it holds once pushed: [most], then those its run's jobs hold
-  /// still.
+  /// message says, fewer when it went on those free (S742), and how many it
+  /// holds once pushed: [most], then those its run's jobs hold still.
   int most;
 
   int machines;
@@ -190,7 +189,7 @@ abstract class UnitTry
   List<String>? units;
 
   /// When it stood first in its project's line, with too few machines free
-  /// for it (S692): 5 minutes on, nothing goes before it. Null till then.
+  /// for it (S692): 10 minutes on, nothing goes before it. Null till then.
   DateTime? firstAt;
 
   /// When its push went through; null while it waits for room, or for
@@ -689,9 +688,8 @@ class UnitTryTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<List<String>> paths;
 
   /// How many of GitHub's machines it may take at the most, as [commit]'s
-  /// message says, fewer when it went alone on those there were (S692), and
-  /// how many it holds once pushed: [most], then those its run's jobs hold
-  /// still.
+  /// message says, fewer when it went on those free (S742), and how many it
+  /// holds once pushed: [most], then those its run's jobs hold still.
   late final _is.ColumnInt most;
 
   late final _is.ColumnInt machines;
@@ -715,7 +713,7 @@ class UnitTryTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<List<String>> units;
 
   /// When it stood first in its project's line, with too few machines free
-  /// for it (S692): 5 minutes on, nothing goes before it. Null till then.
+  /// for it (S692): 10 minutes on, nothing goes before it. Null till then.
   late final _is.ColumnDateTime firstAt;
 
   /// When its push went through; null while it waits for room, or for
