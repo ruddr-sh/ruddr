@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/layout_table.dart';
 import '../widgets/line_box.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
@@ -401,6 +402,12 @@ class ChatWaits {
 
   bool get isEmpty => gold == 0 && ring == 0;
 
+  /// Its two counts in words, the gold's first, each while it counts any.
+  List<String> get told => [
+    if (gold > 0) '$gold ${gold == 1 ? 'needs' : 'need'} you',
+    if (ring > 0) '$ring not blocking',
+  ];
+
   /// The newest stop or Allow? of its team, which its line says in place
   /// of its latest ([askWords]; the owner, 2026-12-01: its line stays its
   /// chat's own; 2026-11-30: "Recent ones can be blocking current work",
@@ -633,7 +640,7 @@ class NeedRow extends HookConsumerWidget {
                 ),
                 SizedBox(width: sizes.rowSpacing),
                 Expanded(
-                  child: Table(
+                  child: LayoutTable(
                     columnWidths: const {
                       0: FlexColumnWidth(),
                       1: IntrinsicColumnWidth(),
@@ -751,11 +758,7 @@ class NeedCard extends HookConsumerWidget {
     final palette = Palette.of(context);
     final shows = DecisionShows.of(context, ref);
     final agent = ref.watch(agentProvider(chat.kind));
-    final counts = [
-      if (waits.gold > 0)
-        '${waits.gold} ${waits.gold == 1 ? 'needs' : 'need'} you',
-      if (waits.ring > 0) '${waits.ring} not blocking',
-    ].join(' · ');
+    final counts = waits.told.join(' · ');
     void opened(void Function() open) {
       onOpen();
       open();
