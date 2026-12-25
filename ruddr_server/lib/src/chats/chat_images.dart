@@ -26,6 +26,13 @@ import '../transcripts/transcript_place.dart';
 /// A note of yours on a project keeps its images in the same store, by the
 /// same names (L114): a note has no chat, so its folder is its own,
 /// `images/notes/<note>/` ([ImageFolder]).
+///
+/// A picture you pasted into a box is put up at once (S748; [putUp]), in one
+/// folder for all your drafts, `images/drafts/`, where a draft or a staged
+/// message holds it by its id. A message sent with it names that id in place
+/// of its bytes ([ChatImage.id]), and takes a copy of its own, so that the
+/// box can have it back when the message doesn't go. One that nothing has
+/// held for a while goes ([dropUnheld]).
 final class ChatImages {
   ChatImages({required String directory, DateTime Function()? now})
     : directory = directory.endsWith('/')
@@ -51,6 +58,9 @@ final class ChatImages {
 
   /// What an image's own name keeps.
   static final _unsafe = RegExp(r'[^A-Za-z0-9._-]+');
+
+  /// What an image's id has before its own name: when it came.
+  static final _came = RegExp(r'^\d{8}T\d{6}\.\d{3}Z-');
 
   /// The longest own name an id keeps, its end.
   static const _longestName = 120;
@@ -113,28 +123,117 @@ final class ChatImages {
         message: 'this server keeps no images',
       );
     }
-    check(images);
+    store.check(images);
   }
 
   /// Refuses [images] as [save] does, saving nothing.
   ///
-  /// Throws [AgentException] `invalid`.
-  static void check(List<ChatImage> images) {
+  /// Throws [AgentException] `invalid`, and `notFound` as [save] does.
+  void check(List<ChatImage> images) {
     for (final image in images) {
-      _formatOf(image);
+      if (image.id case final id?) {
+        _heldAt(id);
+      } else {
+        _formatOf(image.name, _bytesOf(image));
+      }
     }
+  }
+
+  /// Keeps [image], pasted into a box, among your drafts' pictures (S748),
+  /// refused as a message's is, and returns its id there.
+  ///
+  /// Throws [AgentException] `invalid`.
+  String putUp(ChatImage image) {
+    final path = saveIn(ImageFolder.drafts, [image]).single;
+    final id = idIn(ImageFolder.drafts, path)!;
+    used([id]);
+    return id;
+  }
+
+  /// Where your drafts' picture [id] is kept.
+  ///
+  /// Throws [AgentException] `notFound`, naming it, for one that isn't there.
+  File _heldAt(String id) {
+    final file = File(pathIn(ImageFolder.drafts, id));
+    if (_id.hasMatch(id) && file.existsSync()) return file;
+    throw AgentException(
+      kind: AgentErrorKind.notFound,
+      message: 'the server keeps no picture $id',
+    );
+  }
+
+  /// Refuses a draft that names one of [ids] the server doesn't keep.
+  ///
+  /// Throws [AgentException] `notFound`, naming it.
+  void checkHeld(Iterable<String> ids) => ids.forEach(_heldAt);
+
+  /// Your drafts' pictures [ids] were used now, as one put up, taken into a
+  /// draft, let go by one, or sent: each stays a while from here
+  /// ([dropUnheld]).
+  void used(Iterable<String> ids) {
+    for (final id in ids) {
+      if (!_id.hasMatch(id)) continue;
+      try {
+        File(pathIn(ImageFolder.drafts, id)).setLastModifiedSync(_now());
+      } on FileSystemException {
+        // Gone already.
+      }
+    }
+  }
+
+  /// Removes your drafts' pictures that aren't among [held] and were last
+  /// used [after] ago or more ([used]), only those of [ids] when given.
+  /// Returns how many went.
+  int dropUnheld(
+    Set<String> held, {
+    required Duration after,
+    Set<String>? ids,
+  }) {
+    final folder = Directory(_folderAt(ImageFolder.drafts));
+    if (!folder.existsSync()) return 0;
+    final since = _now().subtract(after);
+    var gone = 0;
+    for (final file in folder.listSync(followLinks: false)) {
+      final id = file.uri.pathSegments.last;
+      if (file is! File ||
+          !_id.hasMatch(id) ||
+          held.contains(id) ||
+          !(ids?.contains(id) ?? true) ||
+          file.lastModifiedSync().isAfter(since)) {
+        continue;
+      }
+      file.deleteSync();
+      gone++;
+    }
+    return gone;
+  }
+
+  /// [image]'s bytes: those it brings, or those of the picture of your
+  /// drafts it names (S748), whose use it is.
+  ///
+  /// Throws [AgentException] `notFound` for one the server keeps no more.
+  ByteData _bytesOf(ChatImage image) {
+    if (image.id case final id?) {
+      final bytes = _heldAt(id).readAsBytesSync();
+      used([id]);
+      return ByteData.sublistView(bytes);
+    }
+    return image.bytes;
   }
 
   /// Saves [images] in chat [chatId]'s folder, in order, and returns where
   /// each went. An image is a PNG, JPEG, GIF or WebP by its bytes, of at
   /// most [maxBytes]; one that isn't refuses them all, and none is saved.
   /// An own name whose extension isn't its format's gets that one, so the
-  /// agents read it as what it is. It saves at once, with nothing awaited:
+  /// agents read it as what it is. One of your drafts' pictures goes by its
+  /// id, and is copied from there (S748). It saves at once, with nothing
+  /// awaited:
   /// the message keeps its place among what goes into the agent (§22).
   /// With [typed], for a message going in now, it notes that message as
   /// [typed] does, at the time it saved them.
   ///
-  /// Throws [AgentException] `invalid`.
+  /// Throws [AgentException] `invalid`, or `notFound` for a picture of your
+  /// drafts the server keeps no more.
   List<String> save(
     int chatId,
     List<ChatImage> images, {
@@ -173,14 +272,20 @@ final class ChatImages {
     ImageFolder into,
     List<ChatImage> images,
   ) {
-    final formats = [for (final image in images) _formatOf(image)];
+    final whole = [
+      for (final image in images)
+        (name: _nameOf(image), bytes: _bytesOf(image)),
+    ];
+    final formats = [
+      for (final image in whole) _formatOf(image.name, image.bytes),
+    ];
     final folder = _folderAt(into);
     Directory(folder).createSync(recursive: true);
     // Each a millisecond after the one before: their names keep their order.
     final savedAt = _now().toUtc();
     var at = savedAt;
     final paths = <String>[];
-    for (final (index, image) in images.indexed) {
+    for (final (index, image) in whole.indexed) {
       final saved = _write(
         folder,
         at,
@@ -579,16 +684,20 @@ final class ChatImages {
         : own.substring(own.length - _longestName);
   }
 
-  /// [image]'s format, by its bytes.
+  /// The name [image] was pasted by: its own, or what your drafts' picture
+  /// was put up as (S748).
+  static String _nameOf(ChatImage image) =>
+      image.id?.replaceFirst(_came, '') ?? image.name;
+
+  /// The format of the image [name], by its [bytes].
   ///
   /// Throws [AgentException] `invalid` for one over [maxBytes], or one that
   /// isn't a PNG, JPEG, GIF or WebP.
-  static _Format _formatOf(ChatImage image) {
-    final bytes = image.bytes;
+  static _Format _formatOf(String name, ByteData bytes) {
     if (bytes.lengthInBytes > maxBytes) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
-        message: 'image ${image.name} is over 20 MB',
+        message: 'image $name is over 20 MB',
       );
     }
     bool holds(List<int> magic, [int at = 0]) {
@@ -612,15 +721,16 @@ final class ChatImages {
     return format ??
         (throw AgentException(
           kind: AgentErrorKind.invalid,
-          message: '${image.name} is not a PNG, JPEG, GIF or WebP image',
+          message: '$name is not a PNG, JPEG, GIF or WebP image',
         ));
   }
 }
 
 /// Whose images a folder of the store keeps, by its path under its
 /// [ChatImages.directory]: a chat's, in `17/`, a note's on a project, in
-/// `notes/<note>/`, since a note has no chat (L114), or a review's that no
-/// chat holds, in `pages/<page>/` (S567).
+/// `notes/<note>/`, since a note has no chat (L114), a review's that no
+/// chat holds, in `pages/<page>/` (S567), or your drafts', in `drafts/`
+/// (S748).
 extension type const ImageFolder._(String path) {
   /// Chat [chatId]'s.
   ImageFolder.chat(int chatId) : path = '$chatId';
@@ -633,13 +743,18 @@ extension type const ImageFolder._(String path) {
   /// into.
   ImageFolder.page(int pageId) : path = 'pages/$pageId';
 
+  /// Your drafts', all in one: one can stand in two of them, as words you
+  /// moved from one box to another.
+  static const drafts = ImageFolder._('drafts');
+
   /// Whose they are, as a refusal names them: `chat 17`, `note <id>`,
-  /// `page 4`.
+  /// `page 4`, `your drafts`.
   String get whose => switch (path) {
     final path when path.startsWith('notes/') =>
       'note ${path.substring('notes/'.length)}',
     final path when path.startsWith('pages/') =>
       'page ${path.substring('pages/'.length)}',
+    'drafts' => 'your drafts',
     final path => 'chat $path',
   };
 }

@@ -147,18 +147,35 @@ class ChatEndpoint extends Endpoint {
     yield* RuddrServices.chats.watch(chatId);
   }
 
-  /// Replaces chat [chatId]'s draft with [text], empty text clearing it:
-  /// the last write wins, from any device. Answers with the draft stored
-  /// and its number, which the chat's watchers get as a `draft` event.
-  Future<ChatDraft> setDraft(Session session, int chatId, String text) =>
-      RuddrServices.agents.setDraft(chatId, text);
+  /// Replaces chat [chatId]'s draft with [text], and its [images] in their
+  /// places, its [chips] and what the app keeps beside them, [extra], as
+  /// `drafts.set` takes them (S748); with no words and no picture, it's
+  /// cleared: the last write wins, from any device. An app from before gives
+  /// none of the three, and what the draft held of them stays. Answers with
+  /// the draft stored and its number, which the chat's watchers get as a
+  /// `draft` event; `notFound` for a picture the server keeps no more.
+  Future<ChatDraft> setDraft(
+    Session session,
+    int chatId,
+    String text, {
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
+  }) => RuddrServices.agents.setDraft(
+    chatId,
+    text,
+    images: images,
+    chips: chips,
+    extra: extra,
+  );
 
-  /// Stages [text], the words of chat [chatId]'s box, on top of its staged
+  /// Stages [text], the words of chat [chatId]'s box, with its [images],
+  /// [chips] and [extra] as [setDraft] takes them, on top of its staged
   /// messages, and clears its draft as a send does (S118; chat.md, Stage a
   /// message, send another, bring it back): one change, numbered as a
   /// draft's write is, whose number is the staged message's id. Answers
   /// with the draft stored, its staged messages with it, which the chat's
-  /// watchers get as a `draft` event. `invalid` for text with no words.
+  /// watchers get as a `draft` event. `invalid` for no words and no picture.
   ///
   /// With [sendId], the app's id for it, it's staged once (S714): a call of
   /// an id staged before stages nothing, once it was brought back or
@@ -169,8 +186,18 @@ class ChatEndpoint extends Endpoint {
     Session session,
     int chatId,
     String text, {
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
     String? sendId,
-  }) => RuddrServices.agents.stage(chatId, text, sendId: sendId);
+  }) => RuddrServices.agents.stage(
+    chatId,
+    text,
+    images: images,
+    chips: chips,
+    extra: extra,
+    sendId: sendId,
+  );
 
   /// Brings chat [chatId]'s staged message [stagedId] back as its draft
   /// (S118), the draft's words, when it holds any, staged in its place in

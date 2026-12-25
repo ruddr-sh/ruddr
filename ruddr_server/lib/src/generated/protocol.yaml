@@ -85,6 +85,11 @@ chats:
   - archiveByAgent:
   - deleteByAgent:
   - listByAgent:
+drafts:
+  - watch:
+  - set:
+  - putUp:
+  - image:
 decisions:
   - open:
   - ask:
