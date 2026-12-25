@@ -146,6 +146,7 @@ void main() {
             () async {
               final branch = _branchOf(await _asReviewer(team, review));
               await team.world.restart();
+              await team.world.tries.idle;
               await _ends(team, running, run: '91');
               await team.aMinutePasses();
 
@@ -237,6 +238,7 @@ void main() {
             () async {
               await _moves(team, numberIn(waiting.last));
               await team.world.restart();
+              await team.world.tries.idle;
               await _ends(team, _branchOf(running), run: '91');
               await team.aMinutePasses();
 
