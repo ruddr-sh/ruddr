@@ -1574,15 +1574,19 @@ final class ServerBackend implements Backend {
     for (final chat in await _api.resumeAll()) ChatId(chat),
   ];
 
-  /// None yet: no server tells it before S699's.
+  /// After a drop, the server's first event tells it again, and the last one
+  /// stands until it comes, so a pause cut in the middle counts on. A server
+  /// from before S699 has none to tell, and its sheet waits for each turn's
+  /// end.
   @override
-  Stream<PauseAllTold?> watchPauseAll() => Stream.value(null);
+  Stream<PauseAllTold?> watchPauseAll() => _watched(
+    _api.watchPauseAll,
+    last: (told) => told == null,
+  ).map((told) => told == null ? null : pauseAllToldOf(told));
 
-  /// Refused until a server has the switch (S700), which none tells of, so
-  /// that no app shows it.
   @override
-  Future<void> setResumesAfterRestart(bool on) async =>
-      throw const Refused('the server has no such switch');
+  Future<void> setResumesAfterRestart(bool on) =>
+      _refusedIn(() => _api.setResumesAfterRestart(on));
 
   /// Answered once its row says when: the rows say the rest (S146).
   @override

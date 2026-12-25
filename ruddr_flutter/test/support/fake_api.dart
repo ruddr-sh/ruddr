@@ -769,6 +769,32 @@ class FakeApi implements ServerApi {
     return resumedAll;
   }
 
+  /// Each opening of Pause all's stream, in order.
+  final pauseAllWatches = <StreamController<wire.PauseAllTold?>>[];
+
+  @override
+  Stream<wire.PauseAllTold?> watchPauseAll() {
+    final stream = StreamController<wire.PauseAllTold?>();
+    pauseAllWatches.add(stream);
+    return stream.stream;
+  }
+
+  /// Sends [told] on Pause all's stream opened last, and lets it arrive:
+  /// null as the client gives a server from before S699.
+  Future<void> tellPauseAll(wire.PauseAllTold? told) async {
+    pauseAllWatches.last.add(told);
+    await pumpEventQueue();
+  }
+
+  /// What `agents.setResumesAfterRestart()` throws, while it's set.
+  Object? resumesAfterRestartFailure;
+
+  @override
+  Future<void> setResumesAfterRestart(bool on) async {
+    calls.add(['setResumesAfterRestart', on]);
+    if (resumesAfterRestartFailure case final failure?) throw failure;
+  }
+
   @override
   Future<void> resumeInterrupted(int chatId) async =>
       calls.add(['resumeInterrupted', chatId]);
@@ -4023,7 +4049,7 @@ class FakeApi implements ServerApi {
   }
 
   /// Each stream opened until now, but the pairing's watches.
-  Iterable<StreamController<Object>> get _opened => [
+  Iterable<StreamController<Object?>> get _opened => [
     ...lists,
     for (final each in chats.values) ...each,
     ...modelStreams,
@@ -4034,6 +4060,7 @@ class FakeApi implements ServerApi {
     for (final each in states.values) ...each,
     for (final each in reviewStreams.values) ...each,
     ...machines,
+    ...pauseAllWatches,
     ...projectWatches,
     for (final watch in callWatches) watch.stream,
   ];
