@@ -1,27 +1,36 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
+import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/margin.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, SheetNav;
 import 'package:ruddr_flutter/src/shell/thread_row.dart'
     show ThreadLines, ThreadRow;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetTitle;
 
+import '../phone/files_test.dart' show inFileScreen, showFilesOnPhone;
+import '../phone/review_phone_test.dart' show phoneThreads;
 import '../support/app.dart' show showChat;
 import '../support/decision_panel.dart' show wordsIn;
+import '../support/files_fixtures.dart';
+import '../support/keys.dart' show findTip;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/reviews.dart';
 import '../support/same_threads.dart';
 import '../support/semantics.dart';
+import 'files_test.dart' show showKestrelFiles, socketPathRows;
 import 'page_settled_questions_test.dart' show p9Settled;
 import 'page_stands_for_questions_test.dart' show answeredA;
 
 // A page's threads are one list, on the desktop and the phone (AGENTS.md,
 // Code: what differs is the layout; A500): its margin and its sheet over it
 // say the same of each thread and each question, under the same filter, with
-// the same count.
+// the same count. A thread opened stands in one frame in the phone's sheet,
+// over a page, a file or a review's code (A534), with its card's words.
 
 /// Six threads down the page, one of each standing, the second of which you
 /// resolve as its last act.
@@ -34,7 +43,8 @@ const six = <Same>[
   (words: 'Round the corners.', stands: Stands.resolved),
 ];
 
-/// Two threads down the page, the second's last words not sent.
+/// Two threads, on a page, on a file's lines or on a review's, the first's
+/// agent answered, the second's last words not sent.
 const two = <Same>[
   (words: 'Which chats wait on you?', stands: Stands.waiting),
   (words: 'Say who is typing.', stands: Stands.notSent),
@@ -68,6 +78,97 @@ const said = (
     'The bar jumps as it opens. / On its way',
   ],
 );
+
+/// Opens the thread of [words], one of [threads] on the decisions page, whole
+/// in the phone's sheet over it.
+Future<void> openOverPage(
+  WidgetTester tester,
+  List<Same> threads,
+  String words,
+) async {
+  await startPhoneWithPage(tester, pageWith(threads), pageWebWith(threads));
+  await showChat(tester, PagesPage.chat.id);
+  await tester.tap(find.text('Open page'));
+  await letPageSettle(tester);
+  await openThreads(tester);
+  await tester.tap(find.descendant(of: anySheet, matching: find.text(words)));
+  await letPageSettle(tester);
+}
+
+/// Opens the thread of [words], one of [threads] on socket_path.dart, whole
+/// in the phone's sheet over it.
+Future<void> openOverFile(
+  WidgetTester tester,
+  List<Same> threads,
+  String words,
+) async {
+  await showFilesOnPhone(tester, fileWith(threads));
+  await openInTree(tester, socketPathRows);
+  await tester.tap(inFileScreen(findTip('Threads')));
+  await letPageSettle(tester);
+  await tester.tap(fileThreadRow(words));
+  await letPageSettle(tester);
+}
+
+/// Opens the thread of [words], one of [threads] on the review's picker,
+/// whole in the phone's sheet over its code.
+Future<void> openOverReview(
+  WidgetTester tester,
+  List<Same> threads,
+  String words,
+) async {
+  await openReviewOnPhone(tester, reviewWith(threads));
+  await tester.tap(phoneThreads);
+  await letPageSettle(tester);
+  await tester.tap(
+    inReviewList(find.textContaining(words, findRichText: true)),
+  );
+  await letPageSettle(tester);
+}
+
+/// Where the parts of the thread whole in the phone's sheet stand, from its
+/// head's top left: ‹ Threads, ‹, › and Resolve by their middles, and the
+/// room beside its box, on its left and its right.
+({Offset threads, Offset before, Offset after, Offset resolve, Offset box})
+partsIn(WidgetTester tester) {
+  Finder within(Finder finder) =>
+      find.descendant(of: anySheet, matching: finder);
+  final head = tester.getRect(within(find.byType(SheetNav)));
+  Offset middleOf(Finder part) {
+    final at = tester.getCenter(within(part)) - head.topLeft;
+    return Offset(at.dx.roundToDouble(), at.dy.roundToDouble());
+  }
+
+  final box = tester.getRect(within(find.byType(MessageBox)));
+  return (
+    threads: middleOf(find.bySemanticsLabel('Back to the threads')),
+    before: middleOf(findTip('The thread before')),
+    after: middleOf(findTip('The thread after')),
+    resolve: middleOf(findTip('Resolve')),
+    box: Offset(
+      (box.left - head.left).roundToDouble(),
+      (head.right - box.right).roundToDouble(),
+    ),
+  );
+}
+
+/// The one thread's card whole, a page's, a review's or a file's, in [place].
+Finder cardWhole(Finder place) => find.descendant(
+  of: place,
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        (widget is NoteCard && widget.look == ThreadCardLook.whole) ||
+        (widget is ThreadCard && widget.look == ThreadCardLook.whole),
+  ),
+);
+
+/// What [two]'s first says whole, on the page, on the file and on the review.
+const wholeOnPage =
+    'On “Rule 1” · its start · 14:00 / Which chats wait on you? / Design pages · 14:20 / It does now. / Reply…';
+const wholeOnFile =
+    'Which chats wait on you? / 1 reply · 14:59 / On “socket_path.dart 1” / Design pages · 14:01 / It does now. / Reply in Which chats wait on you?… / Design pages / answers, as it works here';
+const wholeOnReview =
+    'On “picker.dart 42” · 14:00 / Which chats wait on you? / Design pages · 14:20 / It does now. / Reply…';
 
 /// What [place] says as it lists the page's threads: its [head]'s title and
 /// count, its filters, and its lines under Open, then under Resolved.
@@ -247,4 +348,93 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    "Given the same two threads on a page, on a file's lines and on a review's, "
+    "when each one's first is opened whole in the phone's sheet, "
+    'then each sheet has ‹ Threads, ‹, ›, Resolve and its box in the same places (A534).',
+    (tester) async {
+      await openOverPage(tester, two, two[0].words);
+      final overPage = partsIn(tester);
+      await tester.pumpWidget(const SizedBox());
+      await openOverFile(tester, two, two[0].words);
+      final overFile = partsIn(tester);
+      await tester.pumpWidget(const SizedBox());
+      await openOverReview(tester, two, two[0].words);
+      final overReview = partsIn(tester);
+
+      expect(
+        (file: overFile, review: overReview),
+        (file: overPage, review: overPage),
+      );
+    },
+  );
+
+  group('Given two threads on the decisions page, the first answered,', () {
+    testWidgets("when the first is opened whole in the desktop's margin, "
+        'then its card says its words, its answer and its box.', (
+      tester,
+    ) async {
+      await startWithPage(tester, pageWith(two), pageWebWith(two));
+      await openPageExpanded(tester);
+      await openThreads(tester);
+      await tester.tap(
+        find.descendant(of: theMargin, matching: find.text(two[0].words)),
+      );
+      await letPageSettle(tester);
+
+      expect(wordsIn(tester, cardWhole(theMargin)).join(' / '), wholeOnPage);
+    });
+
+    testWidgets("when the first is opened whole in the phone's sheet, "
+        'then it says what its card in the margin does.', (tester) async {
+      await openOverPage(tester, two, two[0].words);
+
+      expect(wordsIn(tester, cardWhole(anySheet)).join(' / '), wholeOnPage);
+    });
+  });
+
+  group("Given two threads on a file's lines, the first answered,", () {
+    testWidgets("when the first is opened whole in the desktop's margin, "
+        'then its card says its words, its answer and its box.', (
+      tester,
+    ) async {
+      await showKestrelFiles(tester, fileWith(two));
+      await openInTree(tester, socketPathRows);
+      await tester.tap(
+        find.descendant(of: filesMargin, matching: find.text(two[0].words)),
+      );
+      await letPageSettle(tester);
+
+      expect(wordsIn(tester, cardWhole(filesMargin)).join(' / '), wholeOnFile);
+    });
+
+    testWidgets("when the first is opened whole in the phone's sheet, "
+        'then it says what its card in the margin does.', (tester) async {
+      await openOverFile(tester, two, two[0].words);
+
+      expect(wordsIn(tester, cardWhole(anySheet)).join(' / '), wholeOnFile);
+    });
+  });
+
+  group("Given two threads on a review's lines, the first answered,", () {
+    testWidgets(
+      "when the first is opened whole under its line in the desktop's code, "
+      'then its card says its words, its answer and its box.',
+      (tester) async {
+        await startWithReview(tester, reviewWith(two));
+        await openReviewOnFile(tester, 'picker.dart');
+        await openWhole(tester, noteCardOf('n1'));
+
+        expect(wordsIn(tester, noteCardOf('n1')).join(' / '), wholeOnReview);
+      },
+    );
+
+    testWidgets("when the first is opened whole in the phone's sheet, "
+        'then it says what its card under its line does.', (tester) async {
+      await openOverReview(tester, two, two[0].words);
+
+      expect(wordsIn(tester, cardWhole(anySheet)).join(' / '), wholeOnReview);
+    });
+  });
 }

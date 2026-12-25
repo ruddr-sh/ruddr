@@ -21,6 +21,7 @@ import '../widgets/follows_foot.dart';
 import '../widgets/giving_head.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hover_rest.dart';
+import '../widgets/least_height.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
@@ -1768,7 +1769,10 @@ class MarginThreadCard extends HookWidget {
       return Semantics(
         container: true,
         label: label,
-        child: DefaultTextStyle.merge(style: style, child: body),
+        child: DefaultTextStyle.merge(
+          style: style,
+          child: KindEdge(edge: edge, child: body),
+        ),
       );
     }
     final onFold = this.onFold;
@@ -1967,73 +1971,83 @@ class ThreadCardBody extends StatelessWidget {
     final box = this.box;
     final foot = this.foot;
     final EdgeInsets(:left, :top, :right, :bottom) = padding;
-    final body = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HeadClicks(
-          onHead: onHead,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(left, top, right, 0),
-            child: head,
-          ),
+    // Under its last part, no more than its place gives: none on the
+    // sheet, which has its own foot.
+    final last = math.min(gap, bottom);
+    // In less room than its head and its box take, as on the phone's sheet
+    // over the keyboard, its messages give way first, then its head (L122).
+    final body = GiveWay(
+      fills: false,
+      top: HeadClicks(
+        onHead: onHead,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(left, top, right, 0),
+          child: head,
         ),
-        Flexible(
-          child: _Over(
-            over: over,
-            child: FollowsFoot(
-              entries:
-                  before.length + entries.length + after.length + live.length,
-              calls: calls,
-              opensAtFoot: opensAtFoot,
-              toFoot: toFoot,
-              onToFoot: onToFoot,
-              onAway: onAway,
-              padding: EdgeInsets.fromLTRB(left, gap, right, gap),
-              // It rests on its newest entry as the chat does, so that what
-              // comes at its foot opens there (motion.md, *The thread*).
-              child: RestsOnFoot(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Where it stands, and goes, at once, as the face
-                    // where a chat's older history will come does: [over]
-                    // draws it leaving (design page 57, 3).
-                    if (above case final above?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: gap),
-                        child: above,
-                      ),
-                    GlideColumn(gap: gap, children: [...shown, ...live, ?band]),
-                  ],
-                ),
-              ),
+      ),
+      body: _Over(
+        over: over,
+        child: FollowsFoot(
+          entries: before.length + entries.length + after.length + live.length,
+          calls: calls,
+          opensAtFoot: opensAtFoot,
+          toFoot: toFoot,
+          onToFoot: onToFoot,
+          onAway: onAway,
+          padding: EdgeInsets.fromLTRB(left, gap, right, gap),
+          // It rests on its newest entry as the chat does, so that what
+          // comes at its foot opens there (motion.md, *The thread*).
+          child: RestsOnFoot(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Where it stands, and goes, at once, as the face
+                // where a chat's older history will come does: [over]
+                // draws it leaving (design page 57, 3).
+                if (above case final above?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: gap),
+                    child: above,
+                  ),
+                GlideColumn(gap: gap, children: [...shown, ...live, ?band]),
+              ],
             ),
           ),
         ),
-        // A peek's box waits for a click into its card, then opens in under
-        // its thread (patches/c6, rule 2; L127).
-        Fold(
-          fades: true,
-          child: box == null
-              ? null
-              : Padding(
-                  padding: EdgeInsets.fromLTRB(left, 0, right, gap),
-                  child: DefaultTextStyle.merge(
-                    style: TextStyle(color: Palette.of(context).ink),
-                    child: box,
+      ),
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // A peek's box waits for a click into its card, then opens in under
+          // its thread (patches/c6, rule 2; L127).
+          Fold(
+            fades: true,
+            child: box == null
+                ? null
+                : Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      left,
+                      0,
+                      right,
+                      foot == null ? last : gap,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: Palette.of(context).ink),
+                      child: box,
+                    ),
                   ),
-                ),
-        ),
-        if (foot != null)
-          Padding(
-            padding: EdgeInsets.fromLTRB(left, 0, right, gap),
-            child: foot,
           ),
-        // Its foot's room, what the gap after its last part leaves of it.
-        SizedBox(height: math.max(0, bottom - gap)),
-      ],
+          if (foot != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(left, 0, right, last),
+              child: foot,
+            ),
+          // Its foot's room, what the gap after its last part leaves of it.
+          SizedBox(height: math.max(0, bottom - gap)),
+        ],
+      ),
     );
     if (whole) return body;
     return LayoutBuilder(
@@ -2460,10 +2474,10 @@ class CardGround extends StatelessWidget {
 }
 
 /// What stands of a review's thread where no card holds it, as the phone's
-/// sheet holds a new note (review.md, *Round 6*'s *A note's card*; the
-/// coordinator on A362: "The phone takes the same parts"): its left side in
-/// its kind's colour, [edge], as a card's is ([CardGround.edge]); none
-/// where it has none.
+/// sheet holds one, a new note too (review.md, *Round 6*'s *A note's card*;
+/// the coordinator on A362: "The phone takes the same parts"): its left
+/// side in its kind's colour, [edge], as a card's is ([CardGround.edge]);
+/// none where it has none.
 class KindEdge extends StatelessWidget {
   const KindEdge({super.key, required this.edge, required this.child});
 

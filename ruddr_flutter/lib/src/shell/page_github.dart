@@ -373,6 +373,7 @@ class GitHubThreadCard extends HookConsumerWidget {
     this.look = ThreadCardLook.whole,
     this.focused = true,
     this.raised = false,
+    this.boxed = true,
     this.onOpen,
     this.onHead,
     this.onMore,
@@ -380,6 +381,11 @@ class GitHubThreadCard extends HookConsumerWidget {
 
   final PageId page;
   final ReviewThread thread;
+
+  /// Whether it stands in a card's box, or whole on the phone's sheet
+  /// itself ([SheetThread]), where its agent's replies are read as it
+  /// shows, as a note's are there.
+  final bool boxed;
 
   /// Open or whole.
   final ThreadCardLook look;
@@ -402,7 +408,8 @@ class GitHubThreadCard extends HookConsumerWidget {
       page,
       note,
       shows: true,
-      seesAll: note == null || note.unreadReplies.every(seen.contains),
+      seesAll:
+          !boxed || note == null || note.unreadReplies.every(seen.contains),
     );
     final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
     return _withSuggested(
@@ -416,10 +423,13 @@ class GitHubThreadCard extends HookConsumerWidget {
         look: look,
         focused: focused,
         raised: raised,
+        boxed: boxed,
         onOpen: onOpen ?? () {},
         line: const SizedBox.shrink(),
         body: ThreadCardBody(
-          padding: ThreadCardBody.notePadding,
+          padding: boxed
+              ? ThreadCardBody.notePadding
+              : ThreadCardBody.sheetPadding,
           // A chip of a chat's answers brings its newest reply into sight
           // (A236).
           toFoot: ask?.toFoot,
@@ -494,7 +504,7 @@ class GitHubThreadCard extends HookConsumerWidget {
 /// stay whole, and where they can't beside Note and Comment, those take a
 /// row of their own ([ChoiceHead]; L551).
 class _GitHubHead extends ConsumerWidget {
-  const _GitHubHead({super.key, required this.page, required this.thread});
+  const _GitHubHead({required this.page, required this.thread});
 
   final PageId page;
   final ReviewThread thread;
@@ -1349,107 +1359,6 @@ class CardFoot extends StatelessWidget {
       ),
     ],
   );
-}
-
-/// GitHub's thread [thread] on the phone's sheet (round 2's pthread;
-/// review.md, *The phone*): its head with Resolve, its lines as they
-/// were, its comments, what's here only and its draft, as its card holds
-/// them, then its box, the one
-/// on the sheet, with Draft comment under it. What comes in opens in at
-/// its end, as in the chat's thread; showing, its replies are read, while
-/// the pane is on show ([OnShow]).
-class SheetGitHubThread extends HookConsumerWidget {
-  const SheetGitHubThread({
-    super.key,
-    required this.page,
-    required this.thread,
-    required this.onBack,
-  });
-
-  final PageId page;
-  final ReviewThread thread;
-
-  /// What ‹ Threads does.
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.read(sidePanelProvider.notifier);
-    final note = thread.note;
-    final unread = _useReplies(ref, page, note, shows: true);
-    final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
-    final open = reviewThreadOpen(thread);
-    // Your notes among them, as a note's sheet has them ([SheetThread]).
-    final listed = openThreadsOf(ref, page);
-    final at = listed.indexOf(thread.key);
-    final entries = [
-      _GitHubHead(key: const ValueKey('on'), page: page, thread: thread),
-      ?_quoteOf(ref, page, thread),
-      ..._gitHubCommentsOf(ref, page, thread),
-      if (_draftIn(note) case final draft?)
-        PendingReply(
-          key: const ValueKey('draft'),
-          page: page,
-          note: note!,
-          draft: draft,
-          box: threadBoxOf(page, thread),
-        ),
-      ..._hereOnlyOf(context, ref, page, thread, unread: unread),
-    ];
-    return _withSuggested(
-      ref,
-      page,
-      thread,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SheetNav(
-            onBack: onBack,
-            at: at < 0 ? null : (at, listed.length),
-            resolved: open ? null : 'Resolved',
-            onStep: (by) => panel.showOnPage(
-              PageNoteShows(listed[(at + by) % listed.length]),
-            ),
-          ),
-          const SizedBox(height: sheetGap),
-          Flexible(
-            child: FollowsFoot(
-              entries: entries.length,
-              // A chip of a chat's answers brings its newest reply into sight
-              // (A236).
-              toFoot: ask?.toFoot,
-              onToFoot: ask?.onToFoot,
-              calls: {
-                for (final comment in thread.github!.comments)
-                  ('github', comment.id),
-                if (note != null) ..._callsIn(note),
-              },
-              padding: ThreadCardBody.sheetPadding,
-              child: Semantics(
-                container: true,
-                label: gitHubThreadLabelOf(thread),
-                child: GlideColumn(gap: _entriesGap, children: entries),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: onSheetSide),
-            child: _NoteField(
-              page: page,
-              box: threadBoxOf(page, thread),
-              note: note?.id,
-              github: thread.github!.id,
-              open: open,
-              drafts: true,
-              draft: _draftIn(note)?.id,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Resolves GitHub's thread [thread] on [page] here (S304; review.md, *A

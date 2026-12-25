@@ -94,91 +94,158 @@ class _RenderLeastHeight extends RenderAligningShiftedBox {
   }
 }
 
-/// [top] over [body] over [foot], all the room tall, [body] taking what the
-/// other two leave. Given less room than [top] and [foot] take, [body] gives
-/// way first, to nothing, and then [top] goes out of sight above, [foot]
-/// standing on the room's foot: nothing in it overflows (L122). [top] is as
-/// tall as it is, [foot] as tall as it is up to the room, which a box in it
-/// takes its lines from, and [body] as tall as it is given.
-class GiveWay extends CustomMultiChildLayout {
-  GiveWay({
+/// [top] over [body] over [foot], [body] taking what the other two leave.
+/// Given less room than [top] and [foot] take, [body] gives way first, to
+/// nothing, and then [top] goes out of sight above, [foot] standing on the
+/// room's foot: nothing in it overflows (L122). [top] is as tall as it is,
+/// and [foot] as tall as it is up to the room, which a box in it takes its
+/// lines from. It's all the room tall where it [fills] it, and [body] as
+/// tall as it is given; else as tall as its parts are, up to the room.
+class GiveWay
+    extends SlottedMultiChildRenderObjectWidget<GiveWayPart, RenderBox> {
+  const GiveWay({
     super.key,
-    required Widget top,
-    required Widget body,
-    required Widget foot,
-  }) : super(
-         delegate: _GiveWayLayout(),
-         children: [
-           LayoutId(id: _Part.top, child: top),
-           LayoutId(id: _Part.body, child: body),
-           LayoutId(id: _Part.foot, child: foot),
-         ],
-       );
+    required this.top,
+    required this.body,
+    required this.foot,
+    this.fills = true,
+  });
+
+  final Widget top;
+  final Widget body;
+  final Widget foot;
+  final bool fills;
 
   @override
-  RenderCustomMultiChildLayoutBox createRenderObject(BuildContext context) =>
-      _RenderGiveWay(delegate: delegate as _GiveWayLayout);
+  Iterable<GiveWayPart> get slots => GiveWayPart.values;
+
+  @override
+  Widget childForSlot(GiveWayPart slot) => switch (slot) {
+    GiveWayPart.top => top,
+    GiveWayPart.body => body,
+    GiveWayPart.foot => foot,
+  };
+
+  @override
+  SlottedContainerRenderObjectMixin<GiveWayPart, RenderBox> createRenderObject(
+    BuildContext context,
+  ) => _RenderGiveWay(fills);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderGiveWay).fills = fills;
 }
 
-enum _Part { top, body, foot }
+/// The parts of a [GiveWay], from its top down.
+enum GiveWayPart { top, body, foot }
 
-class _GiveWayLayout extends MultiChildLayoutDelegate {
-  /// How far [GiveWay.top] went out of sight as last laid out.
-  double shift = 0;
+class _RenderGiveWay extends RenderBox
+    with SlottedContainerRenderObjectMixin<GiveWayPart, RenderBox> {
+  _RenderGiveWay(this._fills);
 
-  @override
-  void performLayout(Size size) {
-    final loose = BoxConstraints.tightFor(width: size.width);
-    final top = layoutChild(_Part.top, loose).height;
-    final foot = layoutChild(
-      _Part.foot,
-      loose.copyWith(maxHeight: size.height),
-    ).height;
-    final body = math.max(0.0, size.height - top - foot);
-    layoutChild(_Part.body, BoxConstraints.tight(Size(size.width, body)));
-    shift = math.max(0.0, top + foot - size.height);
-    positionChild(_Part.top, Offset(0, -shift));
-    positionChild(_Part.body, Offset(0, top - shift));
-    positionChild(_Part.foot, Offset(0, size.height - foot));
+  bool _fills;
+  set fills(bool value) {
+    if (value == _fills) return;
+    _fills = value;
+    markNeedsLayout();
   }
-
-  /// Each build brings a new one, which keeps how far the last layout went
-  /// until the next.
-  @override
-  bool shouldRelayout(_GiveWayLayout oldDelegate) {
-    shift = oldDelegate.shift;
-    return false;
-  }
-}
-
-/// Clips what went out of sight above, and only then.
-class _RenderGiveWay extends RenderCustomMultiChildLayoutBox {
-  _RenderGiveWay({required _GiveWayLayout super.delegate});
 
   final _clip = LayerHandle<ClipRectLayer>();
 
-  bool get _past => (delegate as _GiveWayLayout).shift > 0;
+  /// Whether [GiveWay.top] went out of sight above, and is clipped there.
+  bool _past = false;
+
+  /// From its top down, as it paints them.
+  @override
+  Iterable<RenderBox> get children => [
+    for (final part in GiveWayPart.values) ?childForSlot(part),
+  ];
+
+  /// Its size within [constraints], and how tall each part is, each laid out
+  /// by [layout].
+  ({Size size, double top, double body, double foot}) _laid(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) layout,
+  ) {
+    final most = constraints.maxHeight;
+    final wide = BoxConstraints.tightFor(width: constraints.maxWidth);
+    final top = layout(childForSlot(GiveWayPart.top)!, wide).height;
+    final foot = layout(
+      childForSlot(GiveWayPart.foot)!,
+      wide.copyWith(maxHeight: most),
+    ).height;
+    final left = math.max(0.0, most - top - foot);
+    final body = layout(
+      childForSlot(GiveWayPart.body)!,
+      wide.copyWith(minHeight: _fills ? left : 0, maxHeight: left),
+    ).height;
+    final size = constraints.constrain(
+      Size(constraints.maxWidth, _fills ? most : top + body + foot),
+    );
+    return (size: size, top: top, body: body, foot: foot);
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _laid(constraints, ChildLayoutHelper.dryLayoutChild).size;
+
+  @override
+  void performLayout() {
+    final (:size, :top, :body, :foot) = _laid(
+      constraints,
+      ChildLayoutHelper.layoutChild,
+    );
+    this.size = size;
+    final shift = math.max(0.0, top + foot - size.height);
+    _past = shift > 0;
+    void place(GiveWayPart part, double at) =>
+        (childForSlot(part)!.parentData! as BoxParentData).offset = Offset(
+          0,
+          at,
+        );
+    place(GiveWayPart.top, -shift);
+    place(GiveWayPart.body, top - shift);
+    place(GiveWayPart.foot, top - shift + body);
+  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!_past) {
       _clip.layer = null;
-      super.paint(context, offset);
+      _paintParts(context, offset);
       return;
     }
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
       Offset.zero & size,
-      super.paint,
+      _paintParts,
       oldLayer: _clip.layer,
     );
   }
 
+  void _paintParts(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      context.paintChild(
+        child,
+        offset + (child.parentData! as BoxParentData).offset,
+      );
+    }
+  }
+
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      (Offset.zero & size).contains(position) &&
-      super.hitTestChildren(result, position: position);
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    if (!(Offset.zero & size).contains(position)) return false;
+    for (final child in children.toList().reversed) {
+      final hit = result.addWithPaintOffset(
+        offset: (child.parentData! as BoxParentData).offset,
+        position: position,
+        hitTest: (result, at) => child.hitTest(result, position: at),
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
 
   @override
   Rect? describeApproximatePaintClip(RenderObject child) =>

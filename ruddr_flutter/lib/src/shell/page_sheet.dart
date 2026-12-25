@@ -744,22 +744,76 @@ class _AboveFoot extends CustomClipper<Rect> {
 /// rest of [_grabRoom] under it.
 const _grab = SheetGrab(margin: EdgeInsets.only(top: 2, bottom: _grabRoom - 6));
 
-/// A note's thread in the sheet, on the phone (design page 9, *A thread*): its
-/// head, then the thread on the sheet itself, as its card in the margin
-/// holds it but with no box of its own, and its field, the one box
-/// (decisions.md, *A note is its thread*). Showing, its replies are read,
-/// while the pane is on show ([OnShow]).
-class SheetThread extends HookConsumerWidget {
+/// A thread whole on the phone's sheet, whatever it stands on, a page, a
+/// review's code or a file (design page 9, *A thread*; A534): its head,
+/// ‹ Threads, which it is of the [open] ones, [thread] among them, with ‹
+/// and › to those around it, or how it was [resolved] ([SheetNav]); then
+/// its [card], as a margin holds it but with no box of its own, its field
+/// the one box (decisions.md, *A note is its thread*), none until it's read.
+class ThreadOnSheet<K> extends StatelessWidget {
+  const ThreadOnSheet({
+    super.key,
+    required this.open,
+    required this.thread,
+    required this.resolved,
+    required this.onThread,
+    required this.onBack,
+    required this.card,
+  });
+
+  /// The open threads it stands among, in their list's order.
+  final List<K> open;
+
+  /// Which it is; null until it's read.
+  final K? thread;
+
+  /// What resolved it, as `Resolved in v2`; null while it's open.
+  final String? resolved;
+
+  /// Shows another of the [open] ones.
+  final ValueChanged<K> onThread;
+
+  /// What ‹ Threads does.
+  final VoidCallback onBack;
+
+  final Widget? card;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = open.indexWhere((each) => each == thread);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetNav(
+          onBack: onBack,
+          at: at < 0 ? null : (at, open.length),
+          resolved: resolved,
+          onStep: (by) => onThread(open[(at + by) % open.length]),
+        ),
+        const SizedBox(height: sheetGap),
+        if (card case final card?) Flexible(child: card),
+      ],
+    );
+  }
+}
+
+/// A page's thread on the phone's sheet ([ThreadOnSheet]): your note [note],
+/// or [github], GitHub's on a PR's lines (A197), each its one card, with no
+/// box. Showing, its replies are read, while the pane is on show ([OnShow]).
+class SheetThread extends ConsumerWidget {
   const SheetThread({
     super.key,
     required this.page,
     required this.note,
+    this.github,
     required this.onShowVersion,
     this.onBack,
   });
 
   final PageId page;
   final String note;
+  final ReviewThread? github;
 
   final VoidCallback onShowVersion;
 
@@ -769,84 +823,37 @@ class SheetThread extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = PageShowingScope.of(context, ref);
-    final view = ref.watch(pageViewProvider(page)).value;
-    final notes = view?.notes ?? const <PageNote>[];
-    final found = notes.where((each) => each.id == note).firstOrNull;
-    final unread = _useReplies(ref, page, found, shows: true);
-    final ask = footAskOf(ref, noteThread(page, note));
-    final open = openThreadsOf(ref, page);
-    final at = found == null
-        ? -1
-        : open.indexOf(ReviewThread.ofNote(found).key);
-    // Your note on a PR's lines holds a draft for GitHub, as its card in
-    // the margin does ([_NoteBody]).
-    final drafts = found != null && _holdsDraft(ref, page, found);
-    final sheet = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SheetNav(
-          onBack: onBack ?? () => panel.showOnPage(const PageList()),
-          at: at < 0 ? null : (at, open.length),
-          resolved: switch (found?.resolvedIn) {
-            null => null,
-            0 => 'Resolved',
-            final version => 'Resolved in v$version',
-          },
-          onStep: (by) =>
-              panel.showOnPage(PageNoteShows(open[(at + by) % open.length])),
+    final notes = ref.watch(pageViewProvider(page)).value?.notes;
+    final found = notes?.where((each) => each.id == note).firstOrNull;
+    final thread =
+        github ?? (found == null ? null : ReviewThread.ofNote(found));
+    return ThreadOnSheet<String>(
+      open: openThreadsOf(ref, page),
+      thread: thread?.key,
+      resolved: switch (thread) {
+        null => null,
+        _ when reviewThreadOpen(thread) => null,
+        ReviewThread(github: null, note: PageNote(resolvedIn: final version?))
+            when version > 0 =>
+          'Resolved in v$version',
+        _ => 'Resolved',
+      },
+      onThread: (key) => panel.showOnPage(PageNoteShows(key)),
+      onBack: onBack ?? () => panel.showOnPage(const PageList()),
+      card: switch (thread) {
+        null => null,
+        ReviewThread(github: null, :final note?) => NoteCard(
+          page: page,
+          note: note,
+          look: ThreadCardLook.whole,
+          focused: true,
+          boxed: false,
+          onFocus: () {},
+          onShowVersion: onShowVersion,
         ),
-        const SizedBox(height: sheetGap),
-        if (found != null) ...[
-          Flexible(
-            // At its foot, it follows what comes in (L69), and a chip of a
-            // chat's answers brings its newest reply into sight (A236).
-            child: FollowsFoot(
-              entries: found.thread.length,
-              calls: _callsIn(found),
-              toFoot: ask.toFoot,
-              onToFoot: ask.onToFoot,
-              padding: ThreadCardBody.sheetPadding,
-              child: Semantics(
-                container: true,
-                label: threadLabelOf(
-                  ref,
-                  found,
-                  noteOnOf(ref, page, found).element,
-                ),
-                child: _CardThread(
-                  page: page,
-                  note: found,
-                  unread: unread,
-                  drafts: drafts,
-                  onShowVersion: onShowVersion,
-                ),
-              ),
-            ),
-          ),
-          // A finding's thread is its reviewer's, read-only (S131).
-          if (!found.finding) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: onSheetSide),
-              child: _NoteField(
-                page: page,
-                box: noteBoxOf(page, found),
-                note: found.id,
-                open: found.open,
-                // A closed review's drafts stand, and it drafts no more
-                // (S291).
-                drafts: drafts && !_closedReview(ref, page),
-                draft: drafts ? _draftIn(found)?.id : null,
-              ),
-            ),
-          ],
-        ],
-      ],
+        _ => GitHubThreadCard(page: page, thread: thread, boxed: false),
+      },
     );
-    return found == null
-        ? sheet
-        : _withSuggested(ref, page, ReviewThread.ofNote(found), sheet);
   }
 }
 
