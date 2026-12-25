@@ -7,7 +7,6 @@
 
 #include "network_marks.h"
 
-#include <flutter/standard_method_codec.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
 #include <netlistmgr.h>
@@ -58,23 +57,14 @@ flutter::EncodableList PrivateInterfaces() {
 }  // namespace
 
 std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
-NetworkMarksChannel(flutter::BinaryMessenger* messenger) {
-  auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      messenger, "ruddr/networks",
-      &flutter::StandardMethodCodec::GetInstance());
-  channel->SetMethodCallHandler(
-      [](const flutter::MethodCall<flutter::EncodableValue>& call,
-         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
-             result) {
+NetworkMarksChannel(flutter::BinaryMessenger* messenger, WindowsAsks* asks) {
+  return AskingChannel(
+      messenger, "ruddr/networks", asks,
+      [](const flutter::MethodCall<flutter::EncodableValue>& call) -> Reply {
         if (call.method_name() != "private") {
-          result->NotImplemented();
-          return;
+          return [](auto& result) { result.NotImplemented(); };
         }
-        try {
-          result->Success(flutter::EncodableValue(PrivateInterfaces()));
-        } catch (const winrt::hresult_error& error) {
-          result->Error("windows", winrt::to_string(error.message()));
-        }
+        return [interfaces = flutter::EncodableValue(PrivateInterfaces())](
+                   auto& result) { result.Success(interfaces); };
       });
-  return channel;
 }
