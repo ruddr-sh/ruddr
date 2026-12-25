@@ -277,6 +277,67 @@ void main() {
       });
 
       test(
+        "when Ctrl+' is pressed in it, the key left of 1 on a Brazilian keyboard, "
+        "then the app hears the agent's terminal's key, and the page none.",
+        () async {
+          await page.pressKey("'", code: 'Backquote', keyCode: 192, ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['terminal'],
+            'page': 0,
+          });
+        },
+      );
+
+      test(
+        'when Ctrl+/ is pressed in it on a Brazilian keyboard, whose / is beside the right Shift, '
+        "then the app hears Keys' key, and the page none.",
+        () async {
+          await page.pressKey('/', code: 'IntlRo', keyCode: 193, ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['/'],
+            'page': 0,
+          });
+        },
+      );
+
+      test(
+        'when Ctrl+Shift+7, which types / on a German keyboard, is pressed in it, '
+        "then the app hears Keys' key, and the page none.",
+        () async {
+          await page.pressKey(
+            '/',
+            code: 'Digit7',
+            keyCode: 55,
+            ctrl: true,
+            shift: true,
+          );
+
+          expect(await heard(page), {
+            'app': ['/'],
+            'page': 0,
+          });
+        },
+      );
+
+      test('when Ctrl+Shift+/, which types ?, is pressed in it, '
+          "then the app hears Keys' key, and the page none.", () async {
+        await page.pressKey(
+          '?',
+          code: 'Slash',
+          keyCode: 191,
+          ctrl: true,
+          shift: true,
+        );
+
+        expect(await heard(page), {
+          'app': ['/'],
+          'page': 0,
+        });
+      });
+
+      test(
         'when Ctrl+Shift+L is pressed in it, '
         "then the app hears the theme's key, and the page none (navigation.md, *Ctrl+Shift+L turns the theme*).",
         () async {

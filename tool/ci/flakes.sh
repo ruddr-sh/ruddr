@@ -41,6 +41,8 @@ folder=$(realpath "$2")
 shift 2
 limit=${FLAKES_LIMIT:-20m}
 jobs=${RUDDR_TEST_JOBS:-2}
+# Told as server.sh tells its own, whose words say why (S754).
+dart_test=(dart --max-polymorphic-checks=1 test)
 cd "$(dirname "$0")/../.."
 # Ends what's left of the process group $1, a run's: a KILL 10 seconds after
 # the TERM, should it still be there. timeout waits for the run's script
@@ -74,7 +76,7 @@ for run in "$@"; do
   esac
   case $part:$run in
     tool:*)
-      command=(env -C tool dart test -j "$jobs"
+      command=(env -C tool "${dart_test[@]}" -j "$jobs"
         --file-reporter "json:$report" "${files[@]:-test}")
       ;;
     server:files:*)
@@ -82,11 +84,11 @@ for run in "$@"; do
         tool/ci/server.sh --alone 1 1 "${files[@]}")
       ;;
     client:*)
-      command=(env -C ruddr_client dart test -j "$jobs"
+      command=(env -C ruddr_client "${dart_test[@]}" -j "$jobs"
         --file-reporter "json:$report" "${files[@]:-test}")
       ;;
     server:alone:*)
-      command=(env -C ruddr_server dart test -j 1 -x here
+      command=(env -C ruddr_server "${dart_test[@]}" -j 1 -x here
         --file-reporter "json:$report" "${files[@]}")
       ;;
     server:*)
