@@ -860,7 +860,9 @@ def first_start(ends):
 
 
 def new_chat():
-    return ruddr.find(NEW_CHAT)
+    # Its box's words are faint under GNOME's question; the line over the box
+    # stands with them, and only there.
+    return ruddr.find(NEW_CHAT) or ruddr.find("first message starts this chat")
 
 
 # Pictures to paste.
