@@ -351,6 +351,64 @@ String claudePrompt(String id, String text, DateTime at) => jsonEncode({
   'message': {'content': text},
 });
 
+/// Your `/[name] [args]`, a skill or a command file of yours, as Claude Code
+/// 2.1.358 records one it takes on in its turn (S740's probe): its tags, marked
+/// as yours, no `command-args` for one with none.
+String claudeSkillCommand(
+  String id,
+  String name,
+  DateTime at, {
+  String? args,
+}) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'role': 'user',
+    'content': [
+      '<command-message>$name</command-message>',
+      '<command-name>/$name</command-name>',
+      if (args != null) '<command-args>$args</command-args>',
+    ].join('\n'),
+  },
+  'origin': {'kind': 'human'},
+  'turnOrigin': 'human',
+});
+
+/// Your `/[name] [args]`, a command Claude Code 2.1.358 runs itself, as it
+/// records one (S740's probe): its tags, on a line of Claude's own.
+String claudeOwnCommand(
+  String id,
+  String name,
+  DateTime at, {
+  String args = '',
+}) => jsonEncode({
+  'type': 'system',
+  'subtype': 'local_command',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'content':
+      '<command-name>/$name</command-name>\n'
+      '            <command-message>$name</command-message>\n'
+      '            <command-args>$args</command-args>',
+  'isMeta': false,
+});
+
+/// Your `/compact`, as Claude Code 2.1.358 records it once it compacted
+/// (S740's probe): its tags, on a user line that's marked as nobody's.
+String claudeCompactCommand(String id, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'role': 'user',
+    'content':
+        '<command-name>/compact</command-name>\n'
+        '            <command-message>compact</command-message>\n'
+        '            <command-args></command-args>',
+  },
+});
+
 /// A prompt of yours with [images] images, as Claude records one it took
 /// at rest (S72, probe 17): its [text], its placeholders first, then an
 /// image block for each; of [prompt], the prompt its next line names its

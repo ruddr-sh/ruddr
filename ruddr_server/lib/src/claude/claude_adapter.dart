@@ -3,6 +3,7 @@ import 'package:ruddr_client/cli_answer.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
+import '../transcripts/handover_note.dart' show handoverNoteIn;
 import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
@@ -141,6 +142,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (claudeLoopArgsOf(content) case final args?) {
         return claudeLoopEntry(args, id: id, at: at);
       }
+      final command = claudeCommandIn(content);
+      // A skill's or a command file's you sent, which the agent takes on in
+      // its turn (S740): your message, as typed.
+      if (command != null && isTakenOn(json)) {
+        return _sent(
+          messageEntry(id: id, at: at, text: command),
+          command,
+        );
+      }
       if (_isLocalCommand(content)) {
         // Its `/autocompact`'s output: the window its session runs with
         // now (S596).
@@ -150,7 +160,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
             at: at,
             auto: auto,
           ),
-          null => const Skipped(),
+          null => _ranItself(command, at),
         };
       }
       return _sent(
@@ -217,7 +227,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
     int images, {
     String? prompt,
   }) {
-    final sent = sentText(text.replaceFirst(leadingImagePlaceholders, ''));
+    // Without the note of a move that came ahead of it, never yours (S650).
+    final sent = handoverNoteIn(
+      sentText(text.replaceFirst(leadingImagePlaceholders, '')),
+    ).words;
     // Joined in Claude's box to other messages (L103, S697): your words,
     // their placeholders before them when a note came first, or your images
     // alone, with no words, beside another agent's message.
@@ -687,10 +700,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
                 : null,
           ),
         );
-      // Every turn's hook summary, and a local command's output: Claude
-      // Code's own records.
-      case 'stop_hook_summary' || 'local_command':
+      // Every turn's hook summary: Claude Code's own record.
+      case 'stop_hook_summary':
         return const Skipped();
+      // A local command, or its output.
+      case 'local_command':
+        return _ranItself(claudeCommandIn(stringOf(json['content']) ?? ''), at);
       // A loop's firing opens its turn (S531; L461).
       case 'scheduled_task_fire':
         if (id is! String) return const Skipped();
@@ -942,6 +957,16 @@ final class ClaudeAdapter implements TranscriptAdapter {
               : 'A background task $status'),
     );
   }
+
+  /// The line of a [command] Claude Code ran itself, written [at], such as
+  /// `/context` or `/compact`: it draws nothing and begins no turn, but
+  /// proves the message of yours that typed it ([Skipped.ran]; S740). A
+  /// `/goal` that sets, pauses or clears one is proven by the goal's own
+  /// line ([claudeGoalEntry]). [Skipped] alone for a line that names none.
+  static Skipped _ranItself(String? command, DateTime at) =>
+      command == null || command.startsWith('/goal ')
+      ? const Skipped()
+      : Skipped(ran: (text: command, at: at));
 
   /// A local command's echo, caveat or output, such as `/clear`'s, written
   /// as a user line: Claude Code's own record, not your message.

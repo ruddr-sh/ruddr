@@ -5,6 +5,7 @@ import 'package:ruddr_client/cli_answer.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
+import '../transcripts/handover_note.dart' show handoverNoteIn;
 import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
@@ -270,7 +271,10 @@ final class CodexAdapter implements TranscriptAdapter {
     if (paths.isEmpty) {
       return messageEntry(id: id, at: at, text: _texts(content));
     }
-    final words = _texts(content).replaceAll(_placeholder, '').trim();
+    // Without the note of a move that came ahead of it, never yours (S650).
+    final words = handoverNoteIn(
+      _texts(content).replaceAll(_placeholder, '').trim(),
+    ).words;
     return ItemEntry(
       chatItem(
         id: id,

@@ -1935,6 +1935,7 @@ final class ChatList {
             :final line,
             :final place,
             :final queued,
+            :final whole,
           ):
             agents.noteTaken(
               chatId,
@@ -1943,6 +1944,7 @@ final class ChatList {
               line: line,
               place: place,
               queued: queued,
+              whole: whole,
             );
           case TailTurnBegan(:final at, :final place, :final yours):
             agents.tellTurn(
@@ -2359,6 +2361,7 @@ final class ChatList {
         :final line,
         :final place,
         :final queued,
+        :final whole,
       ):
         agents.noteHolds(chatId, text, at: at, place: place);
         agents.noteTaken(
@@ -2368,6 +2371,7 @@ final class ChatList {
           line: line,
           place: place,
           queued: queued,
+          whole: whole,
         );
       // The version its program's newest line names (S147).
       case TailVersion(:final named):

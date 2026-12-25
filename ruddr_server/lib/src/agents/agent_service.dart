@@ -36,13 +36,10 @@ import '../transcripts/adapter.dart'
         messageItem,
         resumeLine,
         resumeNoteOf,
-        roleLine,
         roleNote,
-        routineRunIn,
         skillsNote,
         spacedLineForm,
-        typedNote,
-        withImageMarks;
+        typedNote;
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart'
     show QueuedMessage, TailEvent, TailItems, TailNoteIn;
@@ -52,8 +49,8 @@ import '../transcripts/goal_book.dart'
 import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/said_files.dart' show SaidMark;
-import '../transcripts/thread_routing.dart'
-    show ThreadIndex, markedWithThread, untagged;
+import '../transcripts/sent_form.dart';
+import '../transcripts/thread_routing.dart' show ThreadIndex, markedWithThread;
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
 import '../transcripts/transcript_service.dart' show transcriptsIn;
@@ -15511,9 +15508,9 @@ final class AgentService {
     final images = marks == null
         ? 0
         : RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
-    final typed = withImageMarks(
-      untagged(words.substring(marks?.end ?? 0)),
-      images,
+    final typed = typedWords(
+      words.substring(marks?.end ?? 0),
+      images: images,
     );
     final line = lineForm(typed);
     final ms = at.millisecondsSinceEpoch;
@@ -15592,7 +15589,7 @@ final class AgentService {
     final live = record?.liveTerminal;
     if (live == null || !record!.liveAsks.any((it) => it.isTurn)) return;
     for (final item in items) {
-      if (_takenText(item) case final text?) {
+      if (takenWords(item) case final text?) {
         final (:form, :before) = _formsOf(text);
         _report(
           chatId,
@@ -15629,7 +15626,8 @@ final class AgentService {
   /// (S296, [m.Took]): its transcript's [line], written [at], draws
   /// nothing, and proves the turn ask that typed it as a drawn message's
   /// line proves one ([transcriptTakes]), told while it has a turn ask
-  /// open.
+  /// open. So does a command of yours its agent ran itself, all its ask
+  /// asked for ([whole]; S740).
   void noteTaken(
     int chatId,
     String text, {
@@ -15637,6 +15635,7 @@ final class AgentService {
     required String line,
     required TranscriptPlace place,
     bool queued = false,
+    bool whole = false,
   }) {
     final record = _moves.recordOf(chatId);
     final live = record?.liveTerminal;
@@ -15651,6 +15650,7 @@ final class AgentService {
         at: at.toUtc(),
         queued: queued,
         line: line,
+        whole: whole,
         place: place,
       ),
     );
@@ -15744,7 +15744,7 @@ final class AgentService {
         messageItem(id: 'pulled', at: _now().toUtc(), text: text),
     ];
     for (final (index, item) in items.indexed) {
-      final words = _takenText(item);
+      final words = takenWords(item);
       if (words == null) continue;
       final (:form, :before) = _formsOf(words);
       _report(
@@ -15763,38 +15763,10 @@ final class AgentService {
 
   /// [item]'s message as its line reads ([lineForm]), for its record's
   /// proof (S207) and what it held ([transcriptHolds]); null for a line
-  /// that is none ([_takenText]).
-  static String? _takenLine(ChatItem item) => switch (_takenText(item)) {
+  /// that is none ([takenWords]).
+  static String? _takenLine(ChatItem item) => switch (takenWords(item)) {
     final text? => lineForm(text),
     null => null,
-  };
-
-  /// [item]'s message, before it's read in a line's form: yours or another
-  /// agent's, the server's resume as it was typed ([resumeNoteOf]), by its
-  /// line's label ([ChatItem.ruddrResume]), the role it typed
-  /// (other-agents/p8 B), whose line reads [roleLine], as [_lineOf] reads
-  /// it typed, a routine's run (S682), by its name and its instructions, or
-  /// the goal's or loop's command its line stands for, as the
-  /// box typed it (S531; GoalLine.typedAs): a `/goal` or `/loop` writes no
-  /// line of its words, but its agent's own trace (S529, D2); null for any
-  /// other line.
-  static String? _takenText(ChatItem item) => switch (item) {
-    ChatItem(goalLine: GoalLine(:final typedAs?)) => typedAs,
-    ChatItem(kind: ChatItemKind.notice, ruddrResume: true, :final text?) =>
-      resumeNoteOf(text),
-    ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
-    ChatItem(
-      kind: ChatItemKind.routineRun,
-      routine: RoutineLine(:final name),
-      :final text?,
-    ) =>
-      _runForm(name, text),
-    ChatItem(
-      kind: ChatItemKind.userText || ChatItemKind.fromAgent,
-      :final text?,
-    ) =>
-      withImageMarks(untagged(text), item.images?.length ?? 0),
-    _ => null,
   };
 
   /// What a turn ask that typed [text] is known by in its record (S207):
@@ -15842,11 +15814,9 @@ final class AgentService {
     }
     final read = _goingRead[chatId] ??= {};
     for (final item in items) {
-      if (item.kind != ChatItemKind.userText || item.text == null) continue;
-      if (!read.add(item.id)) continue;
-      final text = lineForm(
-        withImageMarks(untagged(item.text!), item.images?.length ?? 0),
-      );
+      if (item.kind != ChatItemKind.userText) continue;
+      final text = _takenLine(item);
+      if (text == null || !read.add(item.id)) continue;
       if (!item.queued) {
         final due = _goneQueued[chatId]?.entries
             .where((each) => each.value == text)
@@ -15902,32 +15872,20 @@ final class AgentService {
       formDigest(_lineOf(chatId, text));
 
   /// [text], typed into chat [chatId]'s agent, as its line reads (S72):
-  /// its words, then `[image]` for each of the chat's images it names, as
-  /// its line's are, whether the server shows them or not; the role it's
-  /// typed (other-agents/p8 B) as [roleLine], the line its block reads
-  /// as, whatever its body ([_takenLine]).
+  /// its words ([typedWords]), then `[image]` for each of the chat's images
+  /// it names, as its line's are, whether the server shows them or not.
   String _lineOf(int chatId, String text) => lineForm(_typedText(chatId, text));
 
   /// [text], typed into chat [chatId]'s agent, before it's read in a
   /// line's form ([_lineOf]).
-  String _typedText(int chatId, String text) {
-    if (isRoleNote(text)) return roleLine;
-    if (routineRunIn(text) case final run?) {
-      return _runForm(run.name, run.instructions);
-    }
-    return switch (images?.readBack(chatId, text)) {
-      (text: final words, :final ids) => withImageMarks(
-        untagged(words),
-        ids.length,
-      ),
-      null => untagged(text),
-    };
-  }
-
-  /// What a run of routine [name] with [instructions] is known by, typed
-  /// and as its line reads alike (S682).
-  static String _runForm(String name, String instructions) =>
-      '$name\n$instructions';
+  String _typedText(int chatId, String text) =>
+      switch (images?.readBack(chatId, text)) {
+        (text: final words, :final ids) => typedWords(
+          words,
+          images: ids.length,
+        ),
+        null => typedWords(text),
+      };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
   /// message its enqueue let go (HeldDequeue): it lets none go, and the

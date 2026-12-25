@@ -225,7 +225,8 @@ final class TailTurnBegan extends TailEvent {
 /// queue (S296): its [text] as its agent recorded it, and when its line
 /// was written ([at]). What proves the turn ask that typed it, as a drawn
 /// message's line proves one, known by its line's place [line], which a
-/// proof spends once (S207).
+/// proof spends once (S207). So does a command of yours its agent ran itself,
+/// [whole], which draws no line either, and began no turn (S740).
 final class TailNoteIn extends TailEvent {
   const TailNoteIn({
     required this.text,
@@ -233,6 +234,7 @@ final class TailNoteIn extends TailEvent {
     required this.line,
     required this.place,
     this.queued = false,
+    this.whole = false,
   });
 
   final String text;
@@ -240,6 +242,10 @@ final class TailNoteIn extends TailEvent {
   final TranscriptPlace place;
   final String line;
   final bool queued;
+
+  /// Whether it's all its message asked for, a command with no turn of its
+  /// own.
+  final bool whole;
 }
 
 /// Codex's interrupt stopped its turn, with no turn's end of its own
@@ -1248,6 +1254,7 @@ final class ChatTail {
       List<({String text, DateTime at})> notes,
       TailLine line, {
       bool queued = false,
+      bool whole = false,
     }) {
       if (notes.isEmpty) return;
       flush();
@@ -1259,6 +1266,7 @@ final class ChatTail {
             line: '$_key@${line.offset}${index == 0 ? '' : ':$index'}',
             place: _placeAt(line.offset),
             queued: queued,
+            whole: whole,
           ),
         );
       }
@@ -1458,6 +1466,9 @@ final class ChatTail {
         // typed it, after what the lines before it drew (S296).
         case Skipped() when noteLineOf(entry) != null:
           notesIn(noteLinesOf(entry), line);
+        // A command of yours its agent ran itself (S740).
+        case Skipped(:final ran?):
+          notesIn([ran], line, whole: true);
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in. What a queue's line took, it took
         // above.
