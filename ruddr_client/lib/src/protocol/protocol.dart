@@ -432,6 +432,7 @@ import 'transcripts/lost_connection_end.dart' as _i6lvuti1;
 import 'transcripts/lost_connection_line.dart' as _iv0tgx7g;
 import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
+import 'transcripts/stop_line.dart' as _iyno4158;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
 import 'transcripts/tool_kind.dart' as _ix9yl91h;
 import 'units/team_unit.dart' as _i3jseyln;
@@ -813,6 +814,7 @@ export 'transcripts/lost_connection_end.dart';
 export 'transcripts/lost_connection_line.dart';
 export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
+export 'transcripts/stop_line.dart';
 export 'transcripts/subscription_line.dart';
 export 'transcripts/tool_kind.dart';
 export 'units/team_unit.dart';
@@ -1209,6 +1211,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iv0tgx7g.LostConnectionLine>,
           _isc.getType<_i5wtag5m.MapDay>,
           _isc.getType<_i39r3be9.MapStretch>,
+          _isc.getType<_iyno4158.StopLine>,
           _isc.getType<_i9oje0rk.SubscriptionLine>,
           _isc.getType<_ix9yl91h.ToolKind>,
           _isc.getType<_i3jseyln.TeamUnit>,
@@ -1590,6 +1593,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iv0tgx7g.LostConnectionLine?>,
           _isc.getType<_i5wtag5m.MapDay?>,
           _isc.getType<_i39r3be9.MapStretch?>,
+          _isc.getType<_iyno4158.StopLine?>,
           _isc.getType<_i9oje0rk.SubscriptionLine?>,
           _isc.getType<_ix9yl91h.ToolKind?>,
           _isc.getType<_i3jseyln.TeamUnit?>,
@@ -2182,6 +2186,7 @@ class Protocol extends _isc.SerializationManager
           'LostConnectionLine',
           'MapDay',
           'MapStretch',
+          'StopLine',
           'SubscriptionLine',
           'ToolKind',
           'TeamUnit',
@@ -3333,6 +3338,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i39r3be9.MapStretch) {
       return _i39r3be9.MapStretch.fromJson(data) as T;
+    }
+    if (t == _iyno4158.StopLine) {
+      return _iyno4158.StopLine.fromJson(data) as T;
     }
     if (t == _i9oje0rk.SubscriptionLine) {
       return _i9oje0rk.SubscriptionLine.fromJson(data) as T;
@@ -4668,6 +4676,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i39r3be9.MapStretch?>()) {
       return (data != null ? _i39r3be9.MapStretch.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iyno4158.StopLine?>()) {
+      return (data != null ? _iyno4158.StopLine.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i9oje0rk.SubscriptionLine?>()) {
       return (data != null ? _i9oje0rk.SubscriptionLine.fromJson(data) : null)
@@ -6400,6 +6411,7 @@ class Protocol extends _isc.SerializationManager
       _iv0tgx7g.LostConnectionLine => 'LostConnectionLine',
       _i5wtag5m.MapDay => 'MapDay',
       _i39r3be9.MapStretch => 'MapStretch',
+      _iyno4158.StopLine => 'StopLine',
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
       _ix9yl91h.ToolKind => 'ToolKind',
       _i3jseyln.TeamUnit => 'TeamUnit',
@@ -7175,6 +7187,8 @@ class Protocol extends _isc.SerializationManager
         return 'MapDay';
       case _i39r3be9.MapStretch():
         return 'MapStretch';
+      case _iyno4158.StopLine():
+        return 'StopLine';
       case _i9oje0rk.SubscriptionLine():
         return 'SubscriptionLine';
       case _ix9yl91h.ToolKind():
@@ -8330,6 +8344,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'MapStretch') {
       return deserialize<_i39r3be9.MapStretch>(data['data']);
+    }
+    if (dataClassName == 'StopLine') {
+      return deserialize<_iyno4158.StopLine>(data['data']);
     }
     if (dataClassName == 'SubscriptionLine') {
       return deserialize<_i9oje0rk.SubscriptionLine>(data['data']);

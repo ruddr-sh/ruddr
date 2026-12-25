@@ -893,6 +893,7 @@ class Chat {
     this.agentId,
     this.hadTerminal = false,
     this.stop,
+    this.stoppedAt,
     this.word,
     this.status,
     this.since,
@@ -1108,6 +1109,11 @@ class Chat {
 
   /// Why its agent stopped, while it is [AgentState.stopped].
   final AgentStop? stop;
+
+  /// When its stop began, as its line in its thread has it once it's over,
+  /// which the server keeps (S747); null for a stop whose line it doesn't
+  /// keep, and from a server before it.
+  final DateTime? stoppedAt;
 
   /// The agent's own status word, as hc reports it, such as blocked.
   final String? word;
@@ -1619,8 +1625,9 @@ class Chat {
   bool get works => (turnOpen && !paused) || starting || runsInBackground;
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
-  /// [running], [command], [stop], [word], [status], [since], its context,
-  /// its compaction, its terminal, its pause or its stop's forward says
+  /// [running], [command], [stop], [stoppedAt], [word], [status], [since],
+  /// its context, its compaction, its terminal, its pause or its stop's
+  /// forward says
   /// changed: [step], [compactsAt], [agentId], [pausedAt], [compactingSince]
   /// and [stopForward] take null, as an agent that pauses, resumes or ends a
   /// compaction has them, and a stop that ends; so do [pick], [newsThread],
@@ -1647,6 +1654,7 @@ class Chat {
     DateTime? commandSince,
     bool? commandCode,
     AgentStop? stop,
+    DateTime? stoppedAt,
     String? word,
     String? status,
     DateTime? since,
@@ -1727,6 +1735,7 @@ class Chat {
     agentId: identical(agentId, _same) ? this.agentId : agentId as String?,
     hadTerminal: hadTerminal ?? this.hadTerminal,
     stop: stop ?? this.stop,
+    stoppedAt: stoppedAt ?? this.stoppedAt,
     word: word ?? this.word,
     status: status ?? this.status,
     since: since ?? this.since,

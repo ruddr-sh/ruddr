@@ -766,7 +766,8 @@ class FakeBackend implements Backend {
   /// Replaces the chats, as the server reports a change. Each Allow? that
   /// leaves its chat gets its line, as the server keeps it ([endApproval]),
   /// unless it has one: Allowed or Denied as [answer] took it, else No
-  /// answer.
+  /// answer. Each stop the rows date ([Chat.stoppedAt]) that's over gets its
+  /// line too (S747), but one over within 2 s.
   set chats(List<Chat> chats) {
     // A row told with an id past the last one given counts as given.
     _lastChat = chats.fold(
@@ -827,8 +828,21 @@ class FakeBackend implements Backend {
   /// The Allow?s whose lines were written, by their chat and id.
   final _lined = <(ChatId, String)>{};
 
-  /// Ends each Allow? of the chats now that [chats] no longer lists.
+  /// Ends each Allow? of the chats now that [chats] no longer lists, and each
+  /// of their agents' stops it dates that [chats] tells over.
   void _endGone(List<Chat> chats) {
+    final standing = {
+      for (final chat in chats)
+        if (chat.stopNeedsYou) (chat.id, chat.stoppedAt),
+    };
+    for (final chat in _chats) {
+      if (chat case Chat(stopNeedsYou: true, :final stoppedAt?)
+          when !standing.contains((chat.id, stoppedAt)) &&
+              _clock.now().difference(stoppedAt) >=
+                  const Duration(seconds: 2)) {
+        _endStop(chat, stoppedAt);
+      }
+    }
     final listed = {
       for (final chat in chats)
         for (final approval in chat.approvals) (chat.id, approval.id),
@@ -863,6 +877,41 @@ class FakeBackend implements Backend {
       ),
       end: end,
     );
+    _writeByTime(chat, line);
+  }
+
+  /// Writes the line of the stop [chat]'s agent stood in from [stoppedAt],
+  /// now over, as the server keeps it (S747): under its card's id, where it
+  /// began. A stop gets one line: a clean end has its own already
+  /// ([endCleanly]).
+  void _endStop(Chat chat, DateTime stoppedAt) {
+    final id = Stopped.idOf(stoppedAt);
+    if (_threads[chat.id]?.any((item) => item.id == id) ?? false) return;
+    _writeByTime(
+      chat.id,
+      Stopped(
+        id: id,
+        at: stoppedAt,
+        kept: true,
+        went: true,
+        agent: chat.kind,
+        stop: chat.stop ?? AgentStop.error,
+        interruption: chat.interruption,
+        startLimit: chat.startLimit,
+      ),
+    );
+  }
+
+  /// [chat]'s agent, as its row says it stopped, ended cleanly: its line
+  /// comes at once, then its row, as the server tells them (S747).
+  void endCleanly(Chat chat) {
+    _endStop(chat, chat.stoppedAt!);
+    chats = [for (final each in _chats) each.id == chat.id ? chat : each];
+  }
+
+  /// Writes [line], one of the server's records, to [chat]'s thread where its
+  /// time puts it, and to whoever watches it.
+  void _writeByTime(ChatId chat, ThreadItem line) {
     final thread = _threads.putIfAbsent(chat, () => []);
     final later = thread.indexWhere((item) => item.at.isAfter(line.at));
     thread.insert(later < 0 ? thread.length : later, line);
@@ -13981,6 +14030,7 @@ class FakeSession {
       agentId: session.agentId,
       hadTerminal: session.hadTerminal,
       stop: session.stop,
+      stoppedAt: session.stoppedAt,
       word: session.word,
       status: atWork ? session.status : null,
       since: session.since,

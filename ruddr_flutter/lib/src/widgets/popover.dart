@@ -3037,6 +3037,9 @@ class RightClickMenu extends HookWidget {
           onLongPressStart: enabled && phone
               ? (details) => ask(details.localPosition)
               : null,
+          // Flutter tells screen readers of a right-click as a press, which
+          // would do nothing.
+          excludeFromSemantics: !phone,
           child: child,
         ),
         if (enabled)

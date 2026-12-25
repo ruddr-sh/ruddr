@@ -25,6 +25,7 @@ import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 import '../transcripts/goal_line.dart' as _iswh75i2;
 import '../transcripts/lost_connection_line.dart' as _i7d996wz;
+import '../transcripts/stop_line.dart' as _il3hz2r7;
 import '../transcripts/subscription_line.dart' as _iu9wy5q0;
 import '../transcripts/tool_kind.dart' as _iqir2qds;
 
@@ -81,6 +82,7 @@ abstract class ChatItem
     this.approval,
     this.approvalEnd,
     this.wentAt,
+    this.stop,
     this.runsOn,
     this.subscriptionLine,
     this.agentSwitch,
@@ -146,6 +148,7 @@ abstract class ChatItem
     _icl7p5qt.ApprovalRequest? approval,
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
+    _il3hz2r7.StopLine? stop,
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     _iy4dxirs.AgentSwitch? agentSwitch,
@@ -270,6 +273,11 @@ abstract class ChatItem
       wentAt: jsonSerialization['wentAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wentAt']),
+      stop: jsonSerialization['stop'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_il3hz2r7.StopLine>(
+              jsonSerialization['stop'],
+            ),
       runsOn: jsonSerialization['runsOn'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
@@ -549,7 +557,12 @@ abstract class ChatItem
 
   _igfy4vhk.ApprovalEnd? approvalEnd;
 
+  /// When its Allow? went, or its stop was over.
   DateTime? wentAt;
+
+  /// A stop's line ([ChatItemKind.stopped], S747): why it stopped, and
+  /// which agent.
+  _il3hz2r7.StopLine? stop;
 
   /// A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
   /// model by its name.
@@ -674,6 +687,7 @@ abstract class ChatItem
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
+    _il3hz2r7.StopLine? stop = const _UndefinedChatItem$stop(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
@@ -743,6 +757,7 @@ abstract class ChatItem
       if (approval != null) 'approval': approval?.toJson(),
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
+      if (stop != null) 'stop': stop?.toJson(),
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJson(),
@@ -811,6 +826,7 @@ abstract class ChatItem
       if (approval != null) 'approval': approval?.toJsonForProtocol(),
       if (approvalEnd != null) 'approvalEnd': approvalEnd?.toJson(),
       if (wentAt != null) 'wentAt': wentAt?.toJson(),
+      if (stop != null) 'stop': stop?.toJsonForProtocol(),
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJsonForProtocol(),
@@ -858,6 +874,11 @@ class _UndefinedChatItem$pageEntry extends _is.UndefinedSentinel
 class _UndefinedChatItem$approval extends _is.UndefinedSentinel
     implements _icl7p5qt.ApprovalRequest {
   const _UndefinedChatItem$approval();
+}
+
+class _UndefinedChatItem$stop extends _is.UndefinedSentinel
+    implements _il3hz2r7.StopLine {
+  const _UndefinedChatItem$stop();
 }
 
 class _UndefinedChatItem$runsOn extends _is.UndefinedSentinel
@@ -936,6 +957,7 @@ class _ChatItemImpl extends ChatItem {
     _icl7p5qt.ApprovalRequest? approval,
     _igfy4vhk.ApprovalEnd? approvalEnd,
     DateTime? wentAt,
+    _il3hz2r7.StopLine? stop,
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     _iy4dxirs.AgentSwitch? agentSwitch,
@@ -999,6 +1021,7 @@ class _ChatItemImpl extends ChatItem {
          approval: approval,
          approvalEnd: approvalEnd,
          wentAt: wentAt,
+         stop: stop,
          runsOn: runsOn,
          subscriptionLine: subscriptionLine,
          agentSwitch: agentSwitch,
@@ -1068,6 +1091,7 @@ class _ChatItemImpl extends ChatItem {
     _icl7p5qt.ApprovalRequest? approval = const _UndefinedChatItem$approval(),
     Object? approvalEnd = _Undefined,
     DateTime? wentAt = const _is.$UndefinedDateTime(),
+    _il3hz2r7.StopLine? stop = const _UndefinedChatItem$stop(),
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
@@ -1162,6 +1186,7 @@ class _ChatItemImpl extends ChatItem {
           ? approvalEnd
           : this.approvalEnd,
       wentAt: wentAt is _is.UndefinedSentinel ? this.wentAt : wentAt,
+      stop: stop is _is.UndefinedSentinel ? this.stop?.copyWith() : stop,
       runsOn: runsOn is _is.UndefinedSentinel
           ? this.runsOn?.copyWith()
           : runsOn,

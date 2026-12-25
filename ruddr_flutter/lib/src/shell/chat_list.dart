@@ -26,6 +26,7 @@ import '../widgets/floating.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/hover_rest.dart';
+import '../widgets/layout_table.dart';
 import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart' show EndCut;
 import '../widgets/pending_dim.dart';
@@ -1370,6 +1371,7 @@ class ChatRow extends HookConsumerWidget {
     // dot calls for no one (agents.md, *Its mark*; L217).
     final mark = rowMarkOf(ref, chat);
     final marked = callsYou(mark);
+    final state = stateSaid(chat, mark);
     // Its card beside it, of what waits there, on the desktop, as the
     // pointer rests on it with Ctrl not held, which shows its chat instead
     // (L141). It grows from the row as it shows, and folds back there as it
@@ -1543,7 +1545,7 @@ class ChatRow extends HookConsumerWidget {
           Expanded(
             // The page's grid: the time takes the room it needs at the
             // end of the first line, and the message ends under the name.
-            child: Table(
+            child: LayoutTable(
               columnWidths: const {
                 0: FlexColumnWidth(),
                 1: IntrinsicColumnWidth(),
@@ -1561,34 +1563,44 @@ class ChatRow extends HookConsumerWidget {
                         // A new chat with no folder yet has none.
                         final project = named && chat.project.isNotEmpty;
                         final name = project ? '${chat.name} ' : chat.name;
-                        return LineBox(
-                          fontSize: sizes.rowName,
-                          child: TailFade(
-                            shown: shown,
-                            from: name.length,
-                            child: Text.rich(
-                              TextSpan(
-                                text: name,
-                                style: TextStyle(
-                                  fontSize: sizes.rowName,
-                                  fontWeight: marked
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  // Muted until its agent titles it.
-                                  color: chat.titled ? null : palette.ink3,
-                                ),
-                                children: [
-                                  if (project)
-                                    TextSpan(
-                                      text: '· ${chat.project}',
-                                      style: muted.copyWith(
-                                        fontWeight: FontWeight.w400,
+                        return Semantics(
+                          // Its project where the row shows it, then its
+                          // state, which its avatar shows.
+                          label: [
+                            chat.name,
+                            if (project) chat.project,
+                            ?state,
+                          ].join(', '),
+                          excludeSemantics: true,
+                          child: LineBox(
+                            fontSize: sizes.rowName,
+                            child: TailFade(
+                              shown: shown,
+                              from: name.length,
+                              child: Text.rich(
+                                TextSpan(
+                                  text: name,
+                                  style: TextStyle(
+                                    fontSize: sizes.rowName,
+                                    fontWeight: marked
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    // Muted until its agent titles it.
+                                    color: chat.titled ? null : palette.ink3,
+                                  ),
+                                  children: [
+                                    if (project)
+                                      TextSpan(
+                                        text: '· ${chat.project}',
+                                        style: muted.copyWith(
+                                          fontWeight: FontWeight.w400,
+                                        ),
                                       ),
-                                    ),
-                                ],
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         );
@@ -1602,39 +1614,54 @@ class ChatRow extends HookConsumerWidget {
                       alignment: Alignment.centerRight,
                       child: Padding(
                         padding: EdgeInsets.only(left: sizes.rowSpacing),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Fold(
-                              axis: Axis.horizontal,
-                              child: waits.gold == 0
-                                  ? null
-                                  : Padding(
-                                      padding: const EdgeInsets.only(right: 4),
-                                      child: CountBadge(waits.gold, gold: true),
-                                    ),
-                            ),
-                            Fold(
-                              axis: Axis.horizontal,
-                              child: waits.ring == 0
-                                  ? null
-                                  : Padding(
-                                      padding: const EdgeInsets.only(right: 4),
-                                      child: CountBadge(waits.ring),
-                                    ),
-                            ),
-                            Text(
-                              time,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: muted.copyWith(
-                                fontSize: FontSizes.xs,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                        child: Semantics(
+                          // What its counts are of, after its time.
+                          label: [
+                            if (time.isNotEmpty) time,
+                            ...waits.told,
+                          ].join(', '),
+                          excludeSemantics: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Fold(
+                                axis: Axis.horizontal,
+                                child: waits.gold == 0
+                                    ? null
+                                    : Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 4,
+                                        ),
+                                        child: CountBadge(
+                                          waits.gold,
+                                          gold: true,
+                                        ),
+                                      ),
                               ),
-                            ),
-                          ],
+                              Fold(
+                                axis: Axis.horizontal,
+                                child: waits.ring == 0
+                                    ? null
+                                    : Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 4,
+                                        ),
+                                        child: CountBadge(waits.ring),
+                                      ),
+                              ),
+                              Text(
+                                time,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: muted.copyWith(
+                                  fontSize: FontSizes.xs,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

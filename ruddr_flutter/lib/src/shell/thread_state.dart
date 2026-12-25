@@ -1100,10 +1100,7 @@ class ThreadNotifier extends Notifier<Thread> {
         ThreadPage(
           items: [
             for (final item in now.items.sublist(from, end))
-              if (!_liveOnly(item) &&
-                  item is! Asked &&
-                  item is! Stopped &&
-                  item is! ApprovalLine)
+              if (!_liveOnly(item) && !isWindows(item) && item is! ApprovalLine)
                 item,
           ],
           before: before,
@@ -1122,7 +1119,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// when the chat opens again (A514). An Allow? that waits for your answer
   /// sits under everything, since what it asks about can come after it,
   /// until its line comes, which takes its place at once, whether or not its
-  /// row still lists it; a stop sits where its time puts it.
+  /// row still lists it; a stop sits where its time puts it, until its line
+  /// takes its place so too.
   static List<ThreadItem> _place(
     List<ThreadItem> items,
     List<ThreadItem> pieces,
@@ -1131,19 +1129,24 @@ class ThreadNotifier extends Notifier<Thread> {
       for (final item in items)
         if (item is ApprovalLine) item.approval.id,
     };
+    final over = {
+      for (final item in items)
+        if (item case Stopped(kept: true, :final id)) id,
+    };
     return [
       ..._merge(
         [
           for (final item in items)
-            if (item is! Asked &&
-                item is! Stopped &&
+            if (!isWindows(item) &&
                 !(item is Pause && item.starting) &&
                 !_waitsToGoIn(item))
               item,
         ],
         [
           for (final piece in pieces)
-            if (piece is Stopped || piece is Pause) piece,
+            if (piece is Pause ||
+                (piece is Stopped && !over.contains(piece.id)))
+              piece,
         ]..sort((a, b) => a.at.compareTo(b.at)),
       ),
       ...items.where(_waitsToGoIn),
@@ -1214,7 +1217,7 @@ class ThreadNotifier extends Notifier<Thread> {
     if (_lines.isEmpty) return items;
     final held = {for (final item in items) item.id};
     final from = items
-        .where((item) => !_liveOnly(item) && item is! Asked && item is! Stopped)
+        .where((item) => !_liveOnly(item) && !isWindows(item))
         .firstOrNull
         ?.at;
     final placed = [
@@ -2166,8 +2169,9 @@ class ThreadNotifier extends Notifier<Thread> {
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
     final fresh = <String>{};
-    // The lines of Allow?s that went, new to the thread, which take their
-    // places by their time, where their cards were (SPEC §10).
+    // The lines of Allow?s that went and of stops that are over, new to the
+    // thread, which take their places by their time, where their cards were
+    // (SPEC §10).
     final lines = <ThreadItem>[];
     for (final brought in change.items) {
       // A take of a call answered before reads as answered.
@@ -2186,7 +2190,7 @@ class ThreadNotifier extends Notifier<Thread> {
       if (at >= 0) {
         next[at] = item;
         continue;
-      } else if (item is ApprovalLine ||
+      } else if (isPlacedByTime(item) ||
           item is ThreadLine ||
           _movedAway(item) != null) {
         // A thread's line stands under what it started from, by its
@@ -2282,10 +2286,11 @@ class ThreadNotifier extends Notifier<Thread> {
       };
 
   /// Whether [item] takes its place by its time wherever the thread held it,
-  /// among what an older page brings: the line of an Allow? that went (SPEC
-  /// §10), or of a page's move from this chat, where its card stood (S114).
+  /// among what an older page brings: the line of an Allow? that went or of a
+  /// stop that's over ([isPlacedByTime]), or of a page's move from this chat,
+  /// where its card stood (S114).
   bool _placedByTime(ThreadItem item) =>
-      item is ApprovalLine || _movedAway(item) != null;
+      isPlacedByTime(item) || _movedAway(item) != null;
 
   /// The queued copy of yours [id] went, and its message hasn't come for
   /// as long as one the agent took waits ([_taking]), or the newest page,
@@ -3104,7 +3109,7 @@ class ThreadNotifier extends Notifier<Thread> {
     // way takes what its result answered it, on this page or another.
     final had = {
       for (final item in items)
-        if (item is! Asked && item is! Stopped && !_isLeft(item, left))
+        if (!isWindows(item) && !_isLeft(item, left))
           item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
     };
     final held = {for (final item in standing) item.id};
@@ -3268,8 +3273,7 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Whether [item] is of what pages hold, which the window's own pieces and
   /// what only the live tail brings are not.
-  static bool _paged(ThreadItem item) =>
-      !_liveOnly(item) && item is! Asked && item is! Stopped;
+  static bool _paged(ThreadItem item) => !_liveOnly(item) && !isWindows(item);
 
   /// Reads the page after what's read away from the foot (A106), as you
   /// scroll down to it: the next stretch of the chat's map, by its cursor,
@@ -3479,18 +3483,23 @@ final class _Again {
 /// The window's own pieces of each chat's thread: its Allow?s and its
 /// agent's stops, which the transcript doesn't hold (SPEC §10). An Allow?
 /// lasts while it waits, and the line the server keeps of it takes its place
-/// once it went (S31). A stop lasts as long as the window, and one that went
-/// stays, as gone, so a chat you come back to still shows it. Your Start
+/// once it went (S31). So does a stop, whose line the server keeps where its
+/// row dates it (S747; [Chat.stoppedAt]). One it doesn't lasts as long as the
+/// window, and stays once it went, as gone, so a chat you come back to still
+/// shows it; but one Ruddr gave up on after its tries of a lost connection or
+/// capacity, whose own line says so (S244). Your Start
 /// fresh on its way stands where its line comes, as its row says it, until
 /// the server's line takes its place (A426).
 final attentionsProvider =
     NotifierProvider<Attentions, Map<ChatId, List<ThreadItem>>>(Attentions.new);
 
 class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
-  /// The id of the stop each chat's agent is in, while it lasts.
-  final _stops = <ChatId, String>{};
+  /// The id of the stop each chat's agent is in, while it lasts, and whether
+  /// its line, once it went, is the server's.
+  final _stops = <ChatId, ({String id, bool lined})>{};
 
-  /// How many stops were drawn, which numbers the next.
+  /// How many stops with no date of the server's were drawn, which numbers
+  /// the next.
   var _made = 0;
 
   @override
@@ -3552,8 +3561,9 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
   };
 
   /// [items], [chat]'s pieces so far, with its Allow?s and stop as they are
-  /// now: each one that came follows the rest, an Allow? that went leaves,
-  /// as its line takes its place, and a stop that went stays, as gone.
+  /// now: each one that came follows the rest, and one that went leaves, as
+  /// its line takes its place, but a stop with no line of the server's, which
+  /// stays, as gone.
   List<ThreadItem> _piecesOf(List<ThreadItem> items, Chat chat) {
     final now = ref.read(clockProvider).now();
     final asked = {
@@ -3562,6 +3572,18 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
     // Claude's own dialog stands for the stop it caused.
     final stopped = chat.stopNeedsYou;
     final stop = _stops[chat.id];
+    final standing = switch (chat.stoppedAt) {
+      _ when !stopped => null,
+      final at? => (id: Stopped.idOf(at), lined: true),
+      null => (
+        id: stop?.id ?? 'stop:${_made++}',
+        lined: switch (chat.interruption?.cause) {
+          InterruptionCause.connection ||
+          InterruptionCause.capacity => chat.stop == AgentStop.interrupted,
+          _ => false,
+        },
+      ),
+    };
     final next = <ThreadItem>[
       for (final item in items)
         ?switch (item) {
@@ -3575,31 +3597,24 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
             Pause(starting: true) => item,
             _ => null,
           },
-          Stopped(went: false) when item.id == stop =>
-            stopped
-                ? Stopped(
-                    id: item.id,
-                    at: item.at,
-                    stop: chat.stop ?? AgentStop.error,
-                    screen: chat.attention,
-                    forward: chat.stopForward,
-                    interruption: chat.interruption,
-                    startLimit: chat.startLimit,
-                  )
-                : Stopped(
-                    id: item.id,
-                    at: item.at,
-                    stop: item.stop,
-                    screen: item.screen,
-                    forward: item.forward,
-                    went: true,
-                    interruption: item.interruption,
-                    startLimit: item.startLimit,
-                  ),
+          Stopped(went: false) when item.id == stop?.id => switch (standing) {
+            // The one it was in, as its row says it now.
+            (:final id, lined: _) => _stopOf(chat, id: id, at: item.at),
+            null when stop!.lined => null,
+            null => Stopped(
+              id: item.id,
+              at: item.at,
+              stop: item.stop,
+              screen: item.screen,
+              forward: item.forward,
+              went: true,
+              interruption: item.interruption,
+              startLimit: item.startLimit,
+            ),
+          },
           _ => item,
         },
     ];
-    if (!stopped) _stops.remove(chat.id);
     for (final approval in asked.values) {
       next.add(Asked(approval));
     }
@@ -3607,21 +3622,33 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
         when line.starting && !next.any((each) => each.id == line.id)) {
       next.add(line);
     }
-    if (stopped && !_stops.containsKey(chat.id)) {
-      final id = 'stop:${_made++}';
-      _stops[chat.id] = id;
-      next.add(
-        Stopped(
-          id: id,
-          at: chat.interruption?.waitsForYouSince ?? chat.since ?? now,
-          stop: chat.stop ?? AgentStop.error,
-          screen: chat.attention,
-          forward: chat.stopForward,
-          interruption: chat.interruption,
-          startLimit: chat.startLimit,
-        ),
-      );
+    if (standing == null) {
+      _stops.remove(chat.id);
+    } else {
+      _stops[chat.id] = standing;
+      if (!next.any((each) => each.id == standing.id)) {
+        next.add(
+          _stopOf(
+            chat,
+            id: standing.id,
+            at: chat.interruption?.waitsForYouSince ?? chat.since ?? now,
+          ),
+        );
+      }
     }
     return next;
   }
+
+  /// The stop [chat]'s agent is in, as its row says it, under [id]: from when
+  /// the server dates it, else from [at], as its card was drawn.
+  Stopped _stopOf(Chat chat, {required String id, required DateTime at}) =>
+      Stopped(
+        id: id,
+        at: chat.stoppedAt ?? at,
+        stop: chat.stop ?? AgentStop.error,
+        screen: chat.attention,
+        forward: chat.stopForward,
+        interruption: chat.interruption,
+        startLimit: chat.startLimit,
+      );
 }

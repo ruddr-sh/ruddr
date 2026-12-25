@@ -1087,6 +1087,8 @@ Future<Serverpod> run(
       ...agents.moveLinesOf(chatId),
       // The features its role turns off that its agent doesn't have (S631).
       ...agents.unknownFeatureLinesOf(chatId),
+      // Its agent's stops that are over (S747).
+      ...agents.stopLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),

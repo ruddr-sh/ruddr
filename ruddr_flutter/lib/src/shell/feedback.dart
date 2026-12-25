@@ -174,6 +174,10 @@ class AnswerSheet extends HookConsumerWidget {
   /// Its head, and the label of what opens it.
   static const title = 'Send feedback';
 
+  /// Its two boxes' heads, which name them.
+  static const _answers = 'The answer';
+  static const _wrong = "What's wrong with it?";
+
   /// What the quote's place says with no answer to quote.
   static const noAnswer = "Open the chat it's in first";
 
@@ -288,6 +292,7 @@ class AnswerSheet extends HookConsumerWidget {
       final answer? => MessageBox(
         draft: const ('feedback', 'quote'),
         hint: '',
+        label: _answers,
         look: BoxLook.quickNote,
         words: const _QuoteWords(),
         takesImages: false,
@@ -321,6 +326,7 @@ class AnswerSheet extends HookConsumerWidget {
     final words = MessageBox(
       draft: const ('feedback', 'words'),
       hint: '',
+      label: _wrong,
       look: BoxLook.quickNote,
       words: const _YourWords(),
       focus: wordsFocus,
@@ -356,11 +362,11 @@ class AnswerSheet extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Bug and Idea's row of kinds joins here (feedback/p1, p2).
-        label('The answer', aside: "Cut what you don't want to send"),
+        label(_answers, aside: "Cut what you don't want to send"),
         const SizedBox(height: 7),
         quote,
         const SizedBox(height: 16),
-        label("What's wrong with it?"),
+        label(_wrong),
         const SizedBox(height: 7),
         words,
         line,

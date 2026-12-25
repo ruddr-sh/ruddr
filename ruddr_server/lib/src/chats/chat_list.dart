@@ -1124,9 +1124,13 @@ final class ChatList {
         unit: _unitOf?.call(chatId),
       ),
     );
+    final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
     _update(
       chatId,
-      named.copyWith(stopped: _stopOf(chatId, hasAgent: row.agentId != null)),
+      named.copyWith(
+        stopped: stopped,
+        stoppedAt: _stoppedAtOf(chatId, stopped),
+      ),
     );
     // Detached (S67): it leaves its coordinator's team.
     if (row.coordinatorChatId != chat.coordinatorChatId) {
@@ -1416,6 +1420,13 @@ final class ChatList {
         final kind => kind,
       };
 
+  /// When [chatId]'s stop began, as its line has it (S747), [stopped] being
+  /// what its row says: one that stands, or a clean end, whose line its chat
+  /// has already, for as long as its row says it.
+  DateTime? _stoppedAtOf(int chatId, AgentStop? stopped) =>
+      agents.stoppedAtOf(chatId) ??
+      (stopped == AgentStop.exited ? agents.cleanEndAtOf(chatId) : null);
+
   /// Whether [chatId]'s agent ended on an exit its program made itself
   /// ([m.Ended.exited]).
   bool _exitedItself(int chatId) => switch (agents.recordOf(chatId)?.stand) {
@@ -1438,11 +1449,13 @@ final class ChatList {
     final row = _rows[chatId]!;
     final live = agent != null && agent.live;
     final step = live ? _tails[chatId]?.step : null;
+    final stopped = _stopOf(chatId, hasAgent: agent != null);
     final next = row.copyWith(
       agentId: agent?.id,
       status: _withWords(row, agent?.status, wordsOf(step)),
       step: _stepOf(row, agent?.status, step),
-      stopped: _stopOf(chatId, hasAgent: agent != null),
+      stopped: stopped,
+      stoppedAt: _stoppedAtOf(chatId, stopped),
       pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
       stopForward: asks?.stopForwardOf(chatId),
     );
@@ -1564,7 +1577,7 @@ final class ChatList {
   /// whether its turn is open, a pause's too (S379), when its newest was
   /// over (A480), its newest event for you with the news it moves, in one
   /// change
-  /// ([AgentService.forYou]), and why it stopped (S213).
+  /// ([AgentService.forYou]), and why it stopped (S213) and when (S747).
   void _onMoved(AgentMovedEvent event) {
     final chatId = event.chatId;
     final row = _rows[chatId];
@@ -1581,6 +1594,7 @@ final class ChatList {
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
     final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
+    final stoppedAt = _stoppedAtOf(chatId, stopped);
     // Where its process runs, and what was picked, as a relaunch moves it
     // (S221).
     final subscription = agents.subscriptionNameOf(chatId);
@@ -1597,6 +1611,7 @@ final class ChatList {
         row.forYouAt == forYouAt &&
         row.newsAt == newsAt &&
         row.stopped == stopped &&
+        row.stoppedAt == stoppedAt &&
         row.subscription == subscription &&
         row.subscriptionPick == subscriptionPick &&
         row.contextWindow == window) {
@@ -1615,6 +1630,7 @@ final class ChatList {
         forYouAt: forYouAt,
         newsAt: newsAt,
         stopped: stopped,
+        stoppedAt: stoppedAt,
         subscription: subscription,
         subscriptionPick: subscriptionPick,
         contextWindow: window,
@@ -3170,6 +3186,7 @@ final class ChatList {
     final columns = _stateOf(chat.id!);
     final read = _restored[chat.id];
     final running = _runningOf(chat.id!);
+    final stopped = _stopOf(chat.id!, hasAgent: false);
     return _withContext(
       chat.id!,
       ChatListRow(
@@ -3187,7 +3204,8 @@ final class ChatList {
         cwd: chat.cwd,
         agentKind: chat.agentKind,
         hadTerminal: _hadTerminal(chat),
-        stopped: _stopOf(chat.id!, hasAgent: false),
+        stopped: stopped,
+        stoppedAt: _stoppedAtOf(chat.id!, stopped),
         pendingApprovals: [],
         createdAt: chat.createdAt,
         coordinatorChatId: chat.coordinatorChatId,

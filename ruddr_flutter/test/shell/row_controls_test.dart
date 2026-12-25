@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsNode;
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart' show rowGround;
 import 'package:ruddr_flutter/src/shell/code_path.dart';
@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadCardLook;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/layout_table.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
@@ -648,39 +649,27 @@ void main() {
 
     testWidgets(
       'when a screen reader reads the rail, '
-      "then it finds Search's row, which it can press, holding its time and its line, as before.",
+      "then it finds Search's row, which it can press, saying its name, its project, its line and its time.",
       (tester) async {
         final semantics = tester.ensureSemantics();
         await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-        // What the row says is its words' table, in what takes its tap.
-        final row = tester
-            .getSemantics(
-              find.descendant(of: search, matching: find.byType(Table)),
-            )
-            .parent!;
-        final words = <String>[];
-        void read(SemanticsNode node) {
-          if (node.label.isNotEmpty) words.add(node.label);
-          node.visitChildren((child) {
-            read(child);
-            return true;
-          });
-        }
-
-        read(row);
-        final pressed = row.getSemanticsData().hasAction(SemanticsAction.tap);
+        final row = tester.getSemantics(
+          find.descendant(of: search, matching: find.byType(LayoutTable)),
+        );
+        final heard = (
+          pressed: row.getSemanticsData().hasAction(SemanticsAction.tap),
+          words: row.label,
+        );
         semantics.dispose();
 
-        expect(pressed, isTrue);
-        // Its name too, once a screen reader finds it (today it doesn't).
-        expect(
-          words,
-          containsAllInOrder([
-            '14:29',
-            'Two layouts are ready, captured at both widths in light and dark.',
-          ]),
-        );
+        expect(heard, (
+          pressed: true,
+          words:
+              'Search, Larch\n'
+              'Two layouts are ready, captured at both widths in light and dark.\n'
+              '14:29',
+        ));
       },
     );
   });

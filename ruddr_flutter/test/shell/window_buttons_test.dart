@@ -10,6 +10,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 /// The window's button that draws [glyph].
@@ -30,6 +31,18 @@ Color groundOf(WidgetTester tester, GlyphData glyph) => tester
 Finder tipOf(GlyphData glyph, String tip) =>
     find.ancestor(of: buttonOf(glyph), matching: findTip(tip));
 
+/// What a screen reader hears of the window's three buttons.
+List<String> buttonsHeard(WidgetTester tester) => [
+  for (final glyph
+      in find
+          .descendant(
+            of: find.byType(WindowButtons),
+            matching: find.byType(Glyph),
+          )
+          .evaluate())
+    tester.getSemantics(find.byWidget(glyph.widget)).label,
+];
+
 /// Brings a mouse onto what [finder] finds, and rests it there.
 Future<TestGesture> restMouseOn(WidgetTester tester, Finder finder) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -40,7 +53,25 @@ Future<TestGesture> restMouseOn(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given a desktop window that is not maximized,', () {
+    testWidgets(
+      'when the app starts, '
+      'then a screen reader hears its buttons as Minimize, Maximize and Close.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.atRest),
+          frame: FakeFrame(),
+        );
+
+        expect(buttonsHeard(tester), ['Minimize', 'Maximize', 'Close']);
+      },
+    );
+
     testWidgets('when the app starts, '
         "then minimize's tip says Minimize.", (tester) async {
       setDesktopDrawingSize(tester);

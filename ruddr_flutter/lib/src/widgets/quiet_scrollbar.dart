@@ -823,6 +823,8 @@ class _Takes extends StatelessWidget {
         ..onCancel = onDragEnd;
       return RawGestureDetector(
         behavior: HitTestBehavior.opaque,
+        // The pointer's alone: a screen reader scrolls the view itself.
+        excludeFromSemantics: true,
         gestures: {
           if (onTrack case final onTrack?)
             TapGestureRecognizer:

@@ -64,6 +64,7 @@ import 'agent_rows.dart';
 import 'agent_views.dart';
 import 'hc_word.dart';
 import 'chat_rows.dart';
+import 'chat_stops.dart';
 import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'credential_files.dart';
@@ -145,6 +146,7 @@ typedef _MoveWrites = ({
   Chat chat,
   _Besides? besides,
   CompactionWrites? history,
+  StopWrite? stop,
   Future<void> Function(Session db, Transaction tx)? sends,
 });
 
@@ -553,6 +555,27 @@ final class AgentService {
   /// [turnBeganInRun]): its run, by its stop, and whether Ruddr's resume
   /// began it, a try's.
   final _turnsInRun = <int, ({DateTime run, bool isTry})>{};
+
+  /// Each chat's agent's stops (S747).
+  late final _stops = ChatStops(seenAfter: dialogAfter);
+
+  /// The lines of [chatId]'s agent's stops that are over (S747; chat.md),
+  /// oldest first: one each, where it began.
+  List<ChatItem> stopLinesOf(int chatId) => _stops.linesOf(chatId);
+
+  /// When the stop chat [chatId]'s agent stands in began, as its line has it
+  /// once it's over (S747; ChatListRow.stoppedAt); null for none its chat
+  /// keeps.
+  DateTime? stoppedAtOf(int chatId) => _stops.standingOf(chatId)?.at;
+
+  /// When chat [chatId]'s agent ended cleanly, as its line has it, which its
+  /// chat has already (S747; [m.AgentMachine.endedCleanly]); null for one
+  /// that didn't, or whose end its chat keeps none of.
+  DateTime? cleanEndAtOf(int chatId) => switch (recordOf(chatId)) {
+    final record? when m.AgentMachine.endedCleanly(record) =>
+      _stops.latestOf(chatId)?.at,
+    _ => null,
+  };
 
   /// Each chat's version moves' lines (S147), oldest first: its moves onto
   /// a newer Claude Code or Codex that came back, or were kept failed.
@@ -1014,6 +1037,11 @@ final class AgentService {
       for (final run in lostConnections) {
         (_lostConnections[run.chatId] ??= []).add(run);
       }
+      _stops.load(
+        await withSession(
+          (session) => ChatStop.db.find(session, orderBy: (t) => t.id),
+        ),
+      );
       final versionLines = await withSession(
         (session) => VersionMove.db.find(session, orderBy: (t) => t.id),
       );
@@ -1031,6 +1059,7 @@ final class AgentService {
       // row kept here holds the rest.
       if (AgentRows.storedOf(chat) case final record?) {
         _moves.keep(chat.id!, _sendFormsNow(chat.id!, record, untyped));
+        _stops.adopt(chat.id!, record, startLimit: startLimit);
         _restored.add(chat.id!);
       }
     }
@@ -2183,6 +2212,7 @@ final class AgentService {
     final chatId = it.chatId;
     final chat = _chats[chatId];
     if (chat == null) return null;
+    final now = _now().toUtc();
     return (
       it: it,
       chat: chat,
@@ -2196,7 +2226,15 @@ final class AgentService {
       history: compactionLog?.writesOf(
         chatId,
         it.moved.record,
-        _now().toUtc(),
+        now,
+      ),
+      // The stop it begins, turns into another or ends (S747).
+      stop: _stops.writeOf(
+        chatId,
+        before: it.before,
+        after: it.moved.record,
+        at: now,
+        startLimit: startLimit,
       ),
       // What it proved of the app's sends (S307): handed to the lane before
       // hc types it, or typed by its own line, in the same write.
@@ -2222,7 +2260,7 @@ final class AgentService {
     // meanwhile.
     final wrote = <int, Chat>{};
     RecordWrite write(_MoveWrites writes) {
-      final (:it, :chat, :besides, history: _, :sends) = writes;
+      final (:it, :chat, :besides, history: _, stop: _, :sends) = writes;
       final now = wrote[it.chatId] = _chats[it.chatId] ?? chat;
       return (
         chat: besides?.row(now) ?? now,
@@ -2235,8 +2273,12 @@ final class AgentService {
 
     final owed = [for (final writes in moves) ?writes.history];
     var histories = const <CompactionWrites>[];
-    Future<void> Function(Transaction tx) history(Session db) =>
-        (tx) async => histories = await CompactionLog.write(db, tx, owed);
+    final stopped = [for (final writes in moves) ?writes.stop];
+    var stops = const <StopWrite>[];
+    Future<void> Function(Transaction tx) history(Session db) => (tx) async {
+      histories = await CompactionLog.write(db, tx, owed);
+      stops = await ChatStops.write(db, tx, stopped);
+    };
     // One by itself gives its row back, not a list of one: by it the tests
     // that hold a chat's store tell it from the other writes.
     if (moves case [final one]) {
@@ -2252,7 +2294,8 @@ final class AgentService {
         ),
       );
     }
-    for (final (:it, chat: _, :besides, history: _, sends: _) in moves) {
+    for (final (:it, chat: _, :besides, history: _, stop: _, sends: _)
+        in moves) {
       final chatId = it.chatId;
       _owedBesides.remove(chatId);
       // Its launches' own are in: none is written again; nor its session.
@@ -2274,13 +2317,20 @@ final class AgentService {
         }
       }
     }
+    for (final written in stops) {
+      _stops.keep(written);
+      // Over, its line takes its card's place.
+      if (written.line case final line? when !_liveLines.isClosed) {
+        _liveLines.add((chatId: written.row.chatId, line: line));
+      }
+    }
   }
 
   /// Keeps in memory what [writes] took beside its record, stored or not,
   /// and owes its chat's watchers its row when its projection moved
   /// ([_owedAnnounce]).
   void _keepMoved(_MoveWrites writes) {
-    final (:it, chat: _, :besides, history: _, sends: _) = writes;
+    final (:it, chat: _, :besides, history: _, stop: _, sends: _) = writes;
     final (:chatId, :before, :moved, move: _) = it;
     final now = _chats[chatId];
     if (now == null) return;
@@ -7211,6 +7261,7 @@ final class AgentService {
     _owedBesides.remove(chat.id);
     _sessionOwed.remove(chat.id);
     compactionLog?.forget(chat.id!);
+    _stops.forget(chat.id!);
     _chats.remove(chat.id);
     await _deleteChat(chat);
   }
@@ -11084,6 +11135,7 @@ final class AgentService {
       _owedBesides.remove(chatId);
       _sessionOwed.remove(chatId);
       compactionLog?.forget(chatId);
+      _stops.forget(chatId);
       for (final key in [..._timers.keys]) {
         if (key.$1 == chatId) _timers.remove(key)?.cancel();
       }
@@ -11210,6 +11262,12 @@ final class AgentService {
           transaction: tx,
         );
         await ApprovalLine.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        // Its agent's stops (S747).
+        await ChatStop.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,

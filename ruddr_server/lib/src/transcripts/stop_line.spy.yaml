@@ -1,0 +1,17 @@
+### A chat's line of a stop of its agent, once it's over (S747; chat.md),
+### from the server's records (ChatStop), as its card said it: "Stopped on an
+### error", "Its program exited". Every field is nullable (SPEC §12.1).
+class: StopLine
+fields:
+  ### Why it stopped; null for one its [cause] says.
+  kind: AgentStop?
+  ### The interruption that waited for you, for a model its plan leaves out
+  ### (S506); null for a stop of its [kind].
+  cause: InterruptionCause?
+  ### That model, as the agent names it.
+  model: String?
+  ### The agent that stopped, whose name its line says, whatever its chat
+  ### runs now (S650).
+  agentKind: AgentKind?
+  ### How long its start was given, in seconds, for one that told nothing.
+  startLimitSeconds: int?

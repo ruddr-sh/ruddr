@@ -10,6 +10,7 @@ import '../support/focus.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
+import '../support/semantics.dart';
 
 // A chat's row counts each question, as its head's badge counts them and
 // its card lists them, a page's under the page (shell.md, *What waits rides
@@ -66,6 +67,8 @@ FakeBackend designPagesWaits({
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages with one check waiting on you, c13, and four not blocking, P9 and P10 on the decisions page, c12 and c1 alone,',
     () {
@@ -111,6 +114,19 @@ void main() {
 
         expect(countsOn(tester, 'Design pages'), 'gold 1, ring 4');
       });
+
+      testWidgets(
+        'when the desktop lists All, '
+        "then Design pages' row tells a screen reader that 1 needs you and 4 don't block, after its time.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          expect(
+            rowHeard(tester, 'Design pages'),
+            endsWith(', 1 needs you, 4 not blocking'),
+          );
+        },
+      );
 
       testWidgets('when the desktop lists Focus, '
           "then Design pages' row counts 1 on gold and 4 on its ring.", (

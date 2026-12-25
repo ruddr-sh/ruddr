@@ -13,6 +13,7 @@ void main() {
     () {
       late String checkout;
       late Map<String, Set<String>> locked;
+      late Set<String> released;
 
       setUpAll(() async {
         checkout = await newScratch('notices');
@@ -23,6 +24,7 @@ void main() {
           'pubspec.lock',
         ).copy('$checkout/ruddr_server/pubspec.lock');
         locked = {};
+        released = {};
         for (final package in ['ruddr_server', 'ruddr_client']) {
           await _fetchPackages('$checkout/$package');
           final lock = File('$checkout/$package/pubspec.lock');
@@ -32,6 +34,7 @@ void main() {
           ).allMatches(lock.readAsStringSync())) {
             (locked[held[1]!] ??= {}).add(held[2]!);
           }
+          released.addAll(await _releasedBy('$checkout/$package'));
         }
       });
 
@@ -94,17 +97,13 @@ void main() {
           ]);
         });
 
-        test('then no package that only its tests use is named.', () {
-          expect(
-            {for (final (:names, text: _) in notices) ...names}.intersection({
-              'test',
-              'test_api',
-              'lints',
-              'serverpod_cli',
-            }),
-            isEmpty,
-          );
-        });
+        test(
+          'then of the packages locked, it names those that pub itself says a release takes, and none that only development does.',
+          () {
+            final named = {for (final (:names, text: _) in notices) ...names};
+            expect(named.intersection(locked.keys.toSet()), released);
+          },
+        );
 
         test(
           'then the libraries it carries have theirs: iroh\'s crates, SQLite and relic\'s Zig.',
@@ -203,6 +202,25 @@ Future<void> _fetchPackages(String folder) async {
     '--offline',
   ], workingDirectory: folder);
   if (got.exitCode != 0) throw StateError('$folder: ${got.stderr}');
+}
+
+/// The packages that the one in [folder] takes outside its development, as pub
+/// lists them.
+Future<Set<String>> _releasedBy(String folder) async {
+  final listed = await Process.run(Platform.resolvedExecutable, [
+    'pub',
+    'deps',
+    '--no-dev',
+    '--style=compact',
+  ], workingDirectory: folder);
+  if (listed.exitCode != 0) throw StateError('$folder: ${listed.stderr}');
+  return {
+    for (final package in RegExp(
+      r'^- (\w+) ',
+      multiLine: true,
+    ).allMatches('${listed.stdout}'))
+      package[1]!,
+  };
 }
 
 /// The words of a notice's [text], without the line that says what it's of.

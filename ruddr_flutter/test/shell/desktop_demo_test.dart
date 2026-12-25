@@ -1,6 +1,6 @@
 import 'dart:io' show File;
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodCall;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
@@ -28,7 +28,6 @@ import 'package:ruddr_flutter/src/shell/system_notifications.dart'
     show systemNotificationsProvider;
 import 'package:ruddr_flutter/src/shell/theme_choice.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
-import 'package:ruddr_flutter/src/shell/window_place.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart' show wslDistroAtStartProvider;
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart' show ToggleSwitch;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -54,6 +53,7 @@ import '../support/motion.dart' show eachFrame, motionLimit, stepsEachFrameTo;
 import '../support/registry.dart';
 import '../support/side_lines.dart' show dragMouse, railLineOf;
 import '../support/system.dart' show setReducedMotion, setSystemBrightness;
+import '../support/system_window.dart';
 import '../support/server_setup.dart' show FakeServerSetup;
 import '../support/wsl_pc.dart';
 import 'feedback_test.dart' show answerSheet, sendIt;
@@ -68,7 +68,7 @@ import 'first_minutes_test.dart'
         ruddrOnWindows,
         signInToCodex,
         windows;
-import 'window_frame_test.dart' show answerScreens, reportWindow, windowChannel;
+import 'window_frame_test.dart' show reportWindow;
 
 // Try a demo opens in the desktop's window too, from each stop of a first
 // start, with Leave at its foot (A402; startup.md, *The first minutes*;
@@ -176,33 +176,6 @@ class _KeptTheme extends ThemeChoiceFile {
 
   @override
   Future<void> write(ThemeChoice choice) async => written.add(choice);
-}
-
-/// A place file that holds in memory what it's given to keep.
-class _KeptPlace extends PlaceFile {
-  _KeptPlace() : super(File('kept-in-memory'));
-
-  final written = <WindowPlace>[];
-
-  @override
-  Future<WindowPlace?> read() async => null;
-
-  @override
-  Future<void> write(WindowPlace place) async => written.add(place);
-}
-
-/// Answers window_manager as a restored window at rest would, at 0, 0, 1280
-/// by 800, until the test ends.
-void answerWindowAt(WidgetTester tester) {
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(
-    windowChannel,
-    (MethodCall call) async => switch (call.method) {
-      'getBounds' => {'x': 0.0, 'y': 0.0, 'width': 1280.0, 'height': 800.0},
-      _ => false,
-    },
-  );
-  addTearDown(() => messenger.setMockMethodCallHandler(windowChannel, null));
 }
 
 void main() {
@@ -970,13 +943,16 @@ void main() {
 
     testWidgets('when Try a demo is clicked and the window moves, '
         'then the window keeps no place of it.', (tester) async {
-      answerWindowAt(tester);
-      answerScreens(tester);
-      final places = _KeptPlace();
+      final window = SystemWindow()..answers(tester);
+      final places = KeptPlaces(null);
       final frame = await DesktopFrame.start(places: places);
+      addTearDown(frame.dispose);
       await startFirstRoots(tester, backend, frame: frame);
+      await frame.show();
+      await tester.pump(const Duration(seconds: 1));
       await tryTheDemo(tester);
 
+      window.bounds = const Rect.fromLTWH(20, 60, 1280, 800);
       await reportWindow(tester, 'moved');
       await tester.pump();
 
