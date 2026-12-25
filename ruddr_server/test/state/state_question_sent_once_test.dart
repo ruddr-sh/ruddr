@@ -4,10 +4,14 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/held_messages.dart';
+import '../chats/support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/state_world.dart';
 
 /// Your question on a block, sent with the app's id for it, is taken once
@@ -244,6 +248,7 @@ void main() {
       () {
         late StateWorld world;
         late Teammate coordinator;
+        late String path;
 
         setUp(() async {
           world = await StateWorld.start(
@@ -259,6 +264,11 @@ void main() {
             title: 'Build',
             markdown: 'Running checks',
           );
+          path = await world.chats.recordFor(
+            coordinator.agent,
+            const [],
+            session: 's307-sent-once',
+          );
           await world.chats.report(coordinator.agent.id, 'working');
           var dropped = false;
           world.chats.terminals.answeringSend = (_, _) {
@@ -271,7 +281,7 @@ void main() {
         group(
           'when you ask "Which checks?" on build with the send id "a1", '
           'and once hc is back, send it again with that id, '
-          'and the server types "Build passed." into its agent after it,',
+          'and its agent answers it and rests, "Build passed." going in after,',
           () {
             late List<String> typed;
 
@@ -283,14 +293,17 @@ void main() {
                 'Which checks?',
                 sendId: 'a1',
               );
+              await untilHeld(sessionBuilder, coordinator.chatId, [
+                (
+                  '<ruddr-watch>\nbuild question q1 · “Which checks?”\n</ruddr-watch>',
+                  HeldState.going,
+                ),
+              ]);
               await until(
                 () =>
-                    world.logLines.any(
-                      (line) => line.contains("didn't take its questions"),
-                    ) &&
                     world.chats.core.connections >= 2 &&
                     world.chats.agents.gateway.connected,
-                what: 'q1\'s typing lost, and hc connected again',
+                what: 'hc connected again',
               );
               await endpoints.state.ask(
                 asOwner(sessionBuilder),
@@ -298,6 +311,22 @@ void main() {
                 'build',
                 'Which checks?',
                 sendId: 'a1',
+              );
+              final at = DateTime.now().toUtc();
+              await appendLines(path, [
+                claudePrompt(
+                  'question',
+                  '<ruddr-watch>\nbuild question q1 · “Which checks?”\n</ruddr-watch>',
+                  at,
+                ),
+                claudeReply('answer', 'Unit tests.', at, tokens: 21000),
+                claudeTurnEnd('answer-end', at),
+              ]);
+              await world.chats.report(coordinator.agent.id, 'idle');
+              await untilHeld(sessionBuilder, coordinator.chatId, []);
+              await until(
+                () => world.chats.agents.takesTyping(coordinator.chatId),
+                what: 'its agent taking what comes next',
               );
               await typedAfterAll(world, coordinator, 'build', 'Build passed.');
               typed = world.typedInto(coordinator.agent.id);

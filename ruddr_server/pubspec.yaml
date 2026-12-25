@@ -27,7 +27,7 @@ dependencies:
   # heartbeat, as hc does, since 0.5.2, its socket in a short folder when
   # the tests' TMPDIR is long since 0.5.3 (S484). Its typist, since 0.7.0,
   # types words and their Enter apart (S661).
-  hc_client: ^0.7.0
+  hc_client: ^0.8.0
   http: ^1.6.0
   # Anywhere's endpoint (S479; anywhere.md, The binding): iroh's QUIC
   # between the server's Ed25519 key and a phone's, pinned to one exact

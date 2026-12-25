@@ -86,7 +86,9 @@ abstract final class _Recovery {
 
   /// hc's word on [terminal], as hc tells it again: its status and asks, its
   /// first status its launch's join, its error dated while it lasts. Back
-  /// after a lost connection, with [heard], it counts as a report.
+  /// after a lost connection, with [heard], it counts as a report; so does
+  /// its work found by a start, which tells it worked since what the server
+  /// before typed into it (S750).
   static void _word(
     _Step s,
     TerminalRec terminal,
@@ -109,8 +111,11 @@ abstract final class _Recovery {
         (it == AgentState.working && shells);
     final rests = resting(status, found.shells);
     final works = status == AgentState.working && !found.shells;
-    final was = resting(terminal.status, terminal.shells);
-    final moved = heard && known && ((rests && !was) || (works && was));
+    // A record as stored keeps no word of hc's, only what it last counted.
+    final was = heard
+        ? resting(terminal.status, terminal.shells)
+        : terminal.lastReady > terminal.lastWorking;
+    final moved = heard && known && rests && !was || works && was;
     final reports = moved ? terminal.reports + 1 : null;
     s.terminal(
       terminal.copyWith(

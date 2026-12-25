@@ -109,7 +109,9 @@ final class ChatWorld {
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
   /// A start that tells nothing is called after [startLimit], a launch whose
   /// answer was lost waits [attentionAfter] for its terminal, and an agent
-  /// blocked on a dialog of its own shows it [dialogAfter] later.
+  /// blocked on a dialog of its own shows it [dialogAfter] later. What went
+  /// into an agent with hc's answer lost is looked for [settleAfter] later
+  /// (S750).
   /// With [outside], sessions come in from its homes (§8.5). With
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
@@ -178,6 +180,7 @@ final class ChatWorld {
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     Duration startLimit = m.AgentMachine.noStatusAfter,
     Duration attentionAfter = const Duration(seconds: 20),
+    Duration settleAfter = const Duration(seconds: 10),
     Duration dialogAfter = defaultDialogAfter,
     Duration pasteHold = const Duration(seconds: 10),
     Duration compactionLimit = m.AgentMachine.notSeenWithin,
@@ -269,6 +272,7 @@ final class ChatWorld {
       asksTrust: keeps?.asksIn,
       startLimit: startLimit,
       attentionAfter: attentionAfter,
+      settleAfter: settleAfter,
       dialogAfter: dialogAfter,
       pasteHold: pasteHold,
       outside: outside,

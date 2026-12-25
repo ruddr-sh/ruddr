@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/pull_world.dart' show claudeScreen;
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -873,7 +874,7 @@ void main() {
     );
 
     group(
-      'Given an idle Claude chat whose last turn ended, a lane whose lost answers settle after 300 ms, and an hc that types its first /compact and loses its answer,',
+      'Given an idle Claude chat whose last turn ended, its box empty, a lane whose lost answers settle after 300 ms, and an hc that types its first /compact and loses its answer,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -897,6 +898,7 @@ void main() {
             agent.chatId,
             (row) => row.lastTurnEndedAt != null,
           );
+          world.terminals.screens[agent.id] = claudeScreen('');
           losesFirstCompactAnswer(world, agent);
         });
 
@@ -941,7 +943,7 @@ void main() {
     );
 
     group(
-      'Given an idle Claude chat whose last turn ended, at a context of 40,000 tokens, a lane whose lost answers settle after one second, and an hc that types its first /compact and loses its answer,',
+      'Given an idle Claude chat whose last turn ended, its box empty, at a context of 40,000 tokens, a lane whose lost answers settle after one second, and an hc that types its first /compact and loses its answer,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -964,6 +966,7 @@ void main() {
             agent.chatId,
             (row) => row.lastTurnEndedAt != null,
           );
+          world.terminals.screens[agent.id] = claudeScreen('');
           losesFirstCompactAnswer(world, agent);
         });
 

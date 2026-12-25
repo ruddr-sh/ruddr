@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
+import '../agents/support/pull_world.dart' show claudeScreen;
 import '../agents/support/timer_gate.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
@@ -17,7 +18,7 @@ void main() {
     'Settling a message left going',
     (builder, _) {
       /// A world whose chat, paused to resume [session], had "First" going
-      /// into its resumed agent, reporting the session's transcript, as
+      /// into its resumed agent, its box empty, reporting the session's transcript, as
       /// the server stopped, hc never answering; its transcript held the
       /// lines [held] before. Returns the world, the resumed agent and the
       /// transcript's path.
@@ -41,6 +42,7 @@ void main() {
           path: path,
           source: 'resume',
         );
+        world.terminals.screens[resumed.id] = claudeScreen('');
         await until(() => world.typedInto(resumed.id).contains('First'));
         await untilHeld(builder, paused.chatId, [('First', HeldState.going)]);
         await world.close();

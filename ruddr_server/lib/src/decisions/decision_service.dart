@@ -359,6 +359,9 @@ final class DecisionService {
   /// The chats whose notes go into their agent typed, until hc answers.
   final _typing = <int>{};
 
+  /// Each chat's notes going in, until hc's answer is kept ([_typing]).
+  final _goingIn = KeyedSerial<int>('notes going in');
+
   /// Each chat as its notes' typing ends, hc's answer kept.
   final _typingEnded = StreamController<int>.broadcast(sync: true);
 
@@ -697,6 +700,12 @@ final class DecisionService {
     }
     _linesOwed.clear();
     await reviews._close();
+    // What goes in now is kept as given before the next start owes it again
+    // (S750): the agents' own stop, meanwhile, ends the wait for hc.
+    await _goingIn.idle.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => const [],
+    );
     await _mainReads.idle;
     await _making.idle;
     await _writes.idle;
@@ -2087,30 +2096,33 @@ final class DecisionService {
         },
       );
       if (going == null) return;
-      var taken = false;
-      try {
-        if (await going.text() case final text?) {
-          taken = await agents.typeFor(chatId, text, yours: yoursAlone);
+      final taken = await _goingIn.run(chatId, () async {
+        var taken = false;
+        try {
+          if (await going.text() case final text?) {
+            taken = await agents.typeFor(chatId, text, yours: yoursAlone);
+          }
+        } on Object catch (error) {
+          _log('chat $chatId\'s agent didn\'t take its notes: $error');
         }
-      } on Object catch (error) {
-        _log('chat $chatId\'s agent didn\'t take its notes: $error');
-      }
-      try {
-        if (taken) {
-          Future<void>? linesGiven;
-          await _write(() async {
-            await going.given();
-            linesGiven = _linesGiven.run(going.linesGiven);
-          });
-          // Beside the writes, which wait for no other lock (L589): until
-          // it's kept, the chat is typed nothing more, so no line goes
-          // twice.
-          await linesGiven;
+        try {
+          if (taken) {
+            Future<void>? linesGiven;
+            await _write(() async {
+              await going.given();
+              linesGiven = _linesGiven.run(going.linesGiven);
+            });
+            // Beside the writes, which wait for no other lock (L589): until
+            // it's kept, the chat is typed nothing more, so no line goes
+            // twice.
+            await linesGiven;
+          }
+        } finally {
+          _typing.remove(chatId);
+          if (!_typingEnded.isClosed) _typingEnded.add(chatId);
         }
-      } finally {
-        _typing.remove(chatId);
-        if (!_typingEnded.isClosed) _typingEnded.add(chatId);
-      }
+        return taken;
+      });
       // Marked as they went, its agent takes them once it's back, woken for
       // yours as a paused one is (S685).
       if (!taken && yoursAlone) unawaited(_wakeFor(chatId));

@@ -35,7 +35,8 @@ final class StateWorld {
   /// first, as `run` starts them, and the items wait on theirs. Its chats
   /// read the time from [chatsNow] when given. The server's [home],
   /// when given, holds the folders of its chats in no project (S353), for
-  /// its chats and its projects alike.
+  /// its chats and its projects alike. What went into an agent with hc's
+  /// answer lost is looked for [settleAfter] later (S750).
   static Future<StateWorld> start(
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
@@ -43,6 +44,7 @@ final class StateWorld {
     bool withDecisions = false,
     DateTime Function()? chatsNow,
     String? home,
+    Duration settleAfter = const Duration(seconds: 10),
   }) async {
     late final StateWorld world;
     final projects = ProjectService(
@@ -57,6 +59,7 @@ final class StateWorld {
       roles: await teamRoles(),
       projects: projects,
       home: home,
+      settleAfter: settleAfter,
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));

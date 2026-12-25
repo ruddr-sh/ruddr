@@ -224,6 +224,9 @@ final class StateService {
   /// answers.
   final _typing = <int>{};
 
+  /// Each chat's questions going in, until hc's answer is kept ([_typing]).
+  final _goingIn = KeyedSerial<int>('questions going in');
+
   /// The chats whose agent was ready again while their questions went in.
   final _readyMeanwhile = <int>{};
 
@@ -369,6 +372,12 @@ final class StateService {
     await _marking;
     await _ready?.cancel();
     await _decisionChanges?.cancel();
+    // What goes in now is kept as given before the next start owes it again
+    // (S750): the agents' own stop, meanwhile, ends the wait for hc.
+    await _goingIn.idle.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () => const [],
+    );
     await _writes.idle;
     await _changes.close();
     await _numbered.close();
@@ -1366,9 +1375,8 @@ final class StateService {
       _neverGiven.add((row.id!, _numberOf(entry.id)));
       return (entry, true);
     });
-    // A repeat types nothing: the first was typed as it was taken, and
-    // what hc may have typed without saying so waits for its agent to be
-    // ready again ([_typeOwed]).
+    // A repeat types nothing: the first was typed as it was taken
+    // ([_typeOwed]).
     if (taken) unawaited(_typeOwed(chatId));
     return asked;
   }
@@ -2590,27 +2598,28 @@ final class StateService {
         return owed;
       });
       if (owed == null) return;
-      var taken = false;
-      // Whether hc may have typed them though it never said so: its
-      // answer lost, or not a refusal of its own.
-      var mayHave = false;
-      try {
-        taken = await agents.typeFor(
-          chatId,
-          typedNote(owed.lines),
-          yours: true,
-        );
-      } on Object catch (error) {
-        mayHave = !_refusedOutright(error);
-        _log('chat $chatId\'s agent didn\'t take its questions: $error');
-      }
-      await _write(() async {
+      final taken = await _goingIn.run(chatId, () async {
+        var taken = false;
         try {
-          if (taken) await _typed(owed.upTo);
-          if (taken || mayHave) _given(owed.upTo);
-        } finally {
-          _typing.remove(chatId);
+          taken = await agents.typeFor(
+            chatId,
+            typedNote(owed.lines),
+            yours: true,
+          );
+        } on Object catch (error) {
+          _log('chat $chatId\'s agent didn\'t take its questions: $error');
         }
+        await _write(() async {
+          try {
+            if (taken) {
+              await _typed(owed.upTo);
+              _given(owed.upTo);
+            }
+          } finally {
+            _typing.remove(chatId);
+          }
+        });
+        return taken;
       });
       // What came while they went in goes next; what hc didn't take, once
       // the agent is ready again, as it may have been meanwhile.
@@ -2620,21 +2629,9 @@ final class StateService {
     }
   }
 
-  /// Whether hc refused [error]'s typing outright, as for a blocked or a
-  /// finished agent, typing none of it: an answer of its own, never a
-  /// lost one ([AgentService.typeFor]).
-  static bool _refusedOutright(Object error) =>
-      error is AgentException &&
-      const {
-        AgentErrorKind.blocked,
-        AgentErrorKind.stopped,
-        AgentErrorKind.notFound,
-        AgentErrorKind.invalid,
-      }.contains(error.kind);
-
   /// Your questions that [upTo] names, by their block's row and the
-  /// latest of them, as gone into their agent, or as maybe gone, their
-  /// images kept from here ([_neverGiven]).
+  /// latest of them, as gone into their agent, their images kept from here
+  /// ([_neverGiven]).
   void _given(Map<int, int> upTo) => _neverGiven.removeWhere(
     (question) => question.$2 <= (upTo[question.$1] ?? 0),
   );
