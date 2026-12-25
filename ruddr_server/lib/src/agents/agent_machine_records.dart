@@ -1393,7 +1393,7 @@ enum CompactionPhase {
 /// by its name, with its focus, what comes for it once its `/compact` is
 /// typed held behind it: S165, rollback/p1 A, S296), a unit before it's
 /// handed, or a pick before its commands.
-enum CompactionFor { you, idle, role, pause, member, unit, pick }
+enum CompactionFor { you, idle, role, pause, member, unit, pick, resume }
 
 /// One ask a compaction answers, as asked: its [cause], its [focus], and,
 /// for a unit's, the [unit] it's for. Nothing renames it.
@@ -1451,9 +1451,16 @@ final class CompactionRec extends AgentRec {
     this.waitsAfter = 0,
     this.handed = false,
     this.back = false,
+    this.tells,
   });
 
   final int attempt;
+
+  /// A resume's (S708): the move that brought its agent back, whose line,
+  /// "Continue where you stopped." or what its pause ended, goes in once this
+  /// one is over, ahead of what's held behind it. Null for one that owes
+  /// none.
+  final MoveKind? tells;
 
   /// Each ask it answers, the first first: never empty.
   final List<CompactionAsk> asks;
@@ -1495,7 +1502,8 @@ final class CompactionRec extends AgentRec {
   /// worked on it once a working report came after.
   final int reportsAt;
 
-  /// A role's `RoleCompactSkipped` while it's owed; once handed, its limit
+  /// A role's `RoleCompactSkipped` while it's owed, and a resume's once hc
+  /// refused it; once handed, its limit
   /// (`CompactionLate`).
   final Deadline? deadline;
 
@@ -1521,6 +1529,8 @@ final class CompactionRec extends AgentRec {
   bool asked(CompactionFor cause) => asks.any((it) => it.cause == cause);
 
   /// Whether what comes for its agent waits behind it until it ends: its
+  /// resume did (S708), as what brought it back goes in after, let go once
+  /// it can't go in, its subscription out of room or hc refusing it; its
   /// role asked it (S133), which its skip ends within
   /// [AgentMachine.roleCompactWithin] while it's owed, or its coordinator
   /// did (S165) and its `/compact` went to hc ([wentIn]; S296, R2), which
@@ -1532,9 +1542,14 @@ final class CompactionRec extends AgentRec {
   /// what comes meanwhile goes in, and it goes in after.
   bool get holds =>
       asked(CompactionFor.role) ||
+      asked(CompactionFor.resume) ||
       (asked(CompactionFor.member) &&
           (wentIn || back) &&
           (phase == CompactionPhase.asked || phase == CompactionPhase.typed));
+
+  /// Whether it's to go in first as its agent is back, what comes for it
+  /// waiting: a resume's (S708), or one a pause or a relaunch met ([back]).
+  bool get goesFirst => back || asked(CompactionFor.resume);
 
   /// Whether it goes in ahead of what's held for its agent: it holds it, a
   /// pause or a relaunch met it ([back]), or a pick asked it, whose
@@ -1566,6 +1581,7 @@ final class CompactionRec extends AgentRec {
     int? waitsAfter,
     bool? handed,
     bool? back,
+    Object? tells = _keep,
   }) => CompactionRec(
     id,
     attempt: attempt ?? this.attempt,
@@ -1574,6 +1590,7 @@ final class CompactionRec extends AgentRec {
     waitsAfter: waitsAfter ?? this.waitsAfter,
     handed: handed ?? this.handed,
     back: back ?? this.back,
+    tells: identical(tells, _keep) ? this.tells : tells as MoveKind?,
     phase: phase ?? this.phase,
     terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
     ask: ask ?? this.ask,
@@ -1603,6 +1620,7 @@ final class CompactionRec extends AgentRec {
     if (waitsAfter != 0) 'waitsAfter': waitsAfter,
     if (handed) 'handed': true,
     if (back) 'back': true,
+    'tells': ?tells?.name,
   };
 
   /// A compaction as stored: one before S190 named one cause and its
@@ -1632,6 +1650,10 @@ final class CompactionRec extends AgentRec {
       waitsAfter: json['waitsAfter'] as int? ?? 0,
       handed: json['handed'] == true,
       back: json['back'] == true,
+      tells: switch (json['tells']) {
+        final String kind => MoveKind.values.byName(kind),
+        _ => null,
+      },
     );
   }
 
@@ -1813,6 +1835,14 @@ final class PauseRec extends AgentRec {
     this.asksStep = false,
     this.stepOver = false,
     this.tookTry = false,
+    this.compactsFirst = false,
+    this.cut = false,
+    this.cutting = false,
+    this.cutLate = false,
+    this.given,
+    this.cutAt,
+    this.cutIn,
+    this.cutCalls = const {},
   });
 
   final int attempt;
@@ -1872,6 +1902,28 @@ final class PauseRec extends AgentRec {
   /// it goes on from there as it's back, as one its pause cut does.
   final bool tookTry;
 
+  /// Whether Pause all was pulled with Compact large contexts first (S708;
+  /// handbrake/p2 C): its agent, over the threshold, finishes its step as
+  /// every other, compacts, then stops, with no limit but Pause now's
+  /// ([hurriedAt]). Kept until its agent is back, as its sheet tells it.
+  final bool compactsFirst;
+
+  /// Whether it stopped its agent's turn to compact it (S708), at its step's
+  /// end or its minute: that turn goes on once its agent is back, whose line
+  /// says so, with the [cutCalls] it was at. [cutting] until its server
+  /// answers ([CutTurn]), at its terminal's report count [cutAt]: a turn that
+  /// starts after it is stopped too, by hc's word or by its transcript's
+  /// past [cutIn], where it was asked. [cutLate] once as long as its pull
+  /// [given] it is over again before that turn could be stopped: its server
+  /// stops it where it is by then, a command it runs too, if it can.
+  final bool cut;
+  final bool cutting;
+  final bool cutLate;
+  final Duration? given;
+  final int? cutAt;
+  final Place? cutIn;
+  final Set<String> cutCalls;
+
   /// Whether what comes for its agent from any other than you waits until
   /// it's back (S685), as for a paused one: from its pull on. Not the
   /// weekly pause's, which nobody pulled: a turn calls it off.
@@ -1928,6 +1980,14 @@ final class PauseRec extends AgentRec {
     bool? asksStep,
     bool? stepOver,
     bool? tookTry,
+    bool? compactsFirst,
+    bool? cut,
+    bool? cutting,
+    bool? cutLate,
+    Duration? given,
+    int? cutAt,
+    Place? cutIn,
+    Set<String>? cutCalls,
   }) => PauseRec(
     id,
     attempt: attempt,
@@ -1944,6 +2004,14 @@ final class PauseRec extends AgentRec {
     asksStep: asksStep ?? this.asksStep,
     stepOver: stepOver ?? this.stepOver,
     tookTry: tookTry ?? this.tookTry,
+    compactsFirst: compactsFirst ?? this.compactsFirst,
+    cut: cut ?? this.cut,
+    cutting: cutting ?? this.cutting,
+    cutLate: cutLate ?? this.cutLate,
+    given: given ?? this.given,
+    cutAt: cutAt ?? this.cutAt,
+    cutIn: cutIn ?? this.cutIn,
+    cutCalls: cutCalls ?? this.cutCalls,
     goal: goal ?? this.goal,
     step: step ?? this.step,
     compacts: identical(compacts, _keep) ? this.compacts : compacts as bool?,
@@ -1983,6 +2051,14 @@ final class PauseRec extends AgentRec {
     if (asksStep) 'asksStep': true,
     if (stepOver) 'stepOver': true,
     if (tookTry) 'tookTry': true,
+    if (compactsFirst) 'compactsFirst': true,
+    if (cut) 'cut': true,
+    if (cutting) 'cutting': true,
+    if (cutLate) 'cutLate': true,
+    'givenMs': ?given?.inMilliseconds,
+    'cutAt': ?cutAt,
+    'cutIn': ?cutIn?.toJson(),
+    if (cutCalls.isNotEmpty) 'cutCalls': [...cutCalls],
   };
 
   static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
@@ -2009,6 +2085,17 @@ final class PauseRec extends AgentRec {
     asksStep: json['asksStep'] == true,
     stepOver: json['stepOver'] == true,
     tookTry: json['tookTry'] == true,
+    compactsFirst: json['compactsFirst'] == true,
+    cut: json['cut'] == true,
+    cutting: json['cutting'] == true,
+    cutLate: json['cutLate'] == true,
+    given: switch (json['givenMs']) {
+      final int ms => Duration(milliseconds: ms),
+      _ => null,
+    },
+    cutAt: json['cutAt'] as int?,
+    cutIn: Place.fromJson(json['cutIn']),
+    cutCalls: {...?(json['cutCalls'] as List?)?.cast<String>()},
   );
 }
 

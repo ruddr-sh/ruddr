@@ -635,7 +635,12 @@ const _apart = {
 const _flutterIcons = 'MaterialIcons';
 
 /// The name each font's licence stands under, where it isn't its family's.
-const _fontNames = {_flutterIcons: 'Material Icons', 'Seti': 'Seti UI'};
+const _fontNames = {
+  _flutterIcons: 'Material Icons',
+  'Seti': 'Seti UI',
+  // Cut from JuliaMono (tool/signs.dart), whose license reserves its name.
+  'Ruddr Signs': 'JuliaMono',
+};
 
 /// What one platform or another alone holds, that [entries] name: all the
 /// Windows web view has of others by name, and one or more of each other

@@ -476,6 +476,7 @@ void main() {
         await startOnKestrel(tester, backend);
         backend.loseServer(after: const Duration(seconds: 3));
         await deliver(tester);
+        await tester.pump(motionLimit);
 
         await tester.tap(find.text("Can't reach the server"));
         await tester.pump();

@@ -939,14 +939,40 @@ final class PauseStepOver extends AttemptMove {
   String get name => 'pauseStepOver';
 }
 
-/// Two minutes after a role's compaction was owed, its `/compact` hadn't
-/// gone in: the move rests without it.
+/// The turn a pause cuts to compact its agent ([CutTurn]; S708), once its
+/// agent's stop key was pressed: whether it [stopped], and the commands and
+/// the runs of its subagents it was at, as [WorkLeft.running] names each. One
+/// that had ended by itself, no key [pressed], cut nothing.
+final class TurnCut extends AttemptMove {
+  const TurnCut(
+    super.attempt, {
+    required this.stopped,
+    this.pressed = true,
+    this.calls = const {},
+  });
+
+  final bool stopped;
+  final bool pressed;
+  final Set<String> calls;
+
+  @override
+  Cause get cause => Cause(
+    Asker.server,
+    stopped ? 'its turn stopped, to compact it' : 'its turn didn\'t stop',
+  );
+
+  @override
+  String get name => 'turnCut';
+}
+
+/// Two minutes after a role's compaction was owed, or hc refused a resume's
+/// (S708), its `/compact` hadn't gone in: its agent goes on without it.
 final class RoleCompactSkipped extends AttemptMove {
   const RoleCompactSkipped(super.attempt);
 
   @override
   Cause get cause =>
-      const Cause(Asker.server, 'its transcripts unread in 2 minutes');
+      const Cause(Asker.server, 'its `/compact` not in within 2 minutes');
 
   @override
   String get name => 'roleCompactSkipped';
@@ -1425,10 +1451,15 @@ final class Pause extends AgentMove {
     this.now = false,
     this.sessionLeft,
     this.by,
+    this.compactsFirst = false,
   });
 
   final PauseCause why;
   final bool now;
+
+  /// Whether one over the threshold compacts before it stops, past its
+  /// minute too (S708; [PauseRec.compactsFirst]): Pause all's, asked to.
+  final bool compactsFirst;
 
   /// When its agent stops at the latest (S699; [PauseRec.by]), the same for
   /// every agent of the pull: a minute after yours, Pause all's or a
@@ -1627,6 +1658,24 @@ final class Held extends AgentMove {
 
   @override
   String get name => 'held';
+}
+
+/// What's held for it, counted anew (S168): its batches [gone] close, and
+/// each message that waits still is held again, [yours] or not as [Held]
+/// says, in one move, so none of them reads as gone in between (S708).
+final class HeldAnew extends AgentMove {
+  const HeldAnew({required this.gone, required this.yours});
+
+  final List<int> gone;
+
+  /// Whether each message that waits still is yours, oldest first.
+  final List<bool> yours;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'held, counted anew');
+
+  @override
+  String get name => 'heldAnew';
 }
 
 /// Compact now.
@@ -2006,6 +2055,27 @@ final class Interrupt extends AgentEffect {
 
   @override
   String toString() => 'Interrupt($terminal)';
+}
+
+/// Stops the turn of the agent on terminal [terminal], the pause of [attempt]
+/// compacting it before it stops (S708), answered by [TurnCut].
+final class CutTurn extends AgentEffect {
+  const CutTurn(this.attempt, this.terminal);
+
+  final int attempt;
+  final String terminal;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CutTurn &&
+      other.attempt == attempt &&
+      other.terminal == terminal;
+
+  @override
+  int get hashCode => Object.hash(attempt, terminal);
+
+  @override
+  String toString() => 'CutTurn($attempt, $terminal)';
 }
 
 /// What [TypeIn] types.

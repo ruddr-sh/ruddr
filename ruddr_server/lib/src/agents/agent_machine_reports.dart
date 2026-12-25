@@ -139,6 +139,18 @@ abstract final class _Reports {
         'no pause asks it',
         (it, _) => _Handle.pauseStepOver(it),
       ),
+      final TurnCut cut => _one(
+        switch (record.openPause) {
+          final it? when it.attempt == cut.attempt && it.cutting => it,
+          _ => null,
+        },
+        'no pause cuts its turn',
+        (it, _) => _Handle.turnCut(
+          it,
+          cut,
+          reports: record.liveTerminal?.reports ?? 0,
+        ),
+      ),
       RoleCompactSkipped() => _one(
         _armed(record.compactions, (it) => it.deadline, move),
         'its compaction went in',
@@ -178,6 +190,7 @@ abstract final class _Reports {
       NoSession(:final attempt) ||
       PauseCompacts(:final attempt) ||
       PauseStepOver(:final attempt) ||
+      TurnCut(:final attempt) ||
       CompactionLate(:final attempt) ||
       RoleCompactSkipped(:final attempt) => attempt,
       _ => null,
@@ -1635,6 +1648,7 @@ abstract final class _Handle {
       owedAt: it.owedAt,
       waitsAfter: waitsAfter,
       back: it.back,
+      tells: it.tells,
     );
   }
 
@@ -1830,8 +1844,39 @@ abstract final class _Handle {
 
   static PauseRec pauseStepOver(PauseRec it) => it.copyWith(stepOver: true);
 
+  /// Its turn stopped to compact it, or not, and then it stops with no
+  /// compaction (S708); one that had ended by itself wasn't cut.
+  static PauseRec turnCut(
+    PauseRec it,
+    TurnCut cut, {
+    required int reports,
+  }) => it.copyWith(
+    cutting: false,
+    cutAt: reports,
+    cut: cut.pressed || it.cutAt != null,
+    cutCalls: {...it.cutCalls, ...cut.calls},
+    compacts: it.step == PauseStep.compaction && !cut.stopped
+        ? false
+        : it.compacts,
+  );
+
   static CompactionRec skipped(CompactionRec it) =>
-      it.copyWith(phase: CompactionPhase.skipped, deadline: null);
+      it.goesFirst && !it.asked(CompactionFor.role)
+      ? letsGo(it)
+      : it.copyWith(phase: CompactionPhase.skipped, deadline: null);
+
+  /// [it], which couldn't go in as its agent came back, lets go of what it
+  /// held (S708): its asks but the resume's wait on for their rest, as each
+  /// does with no pause or relaunch met, and with none it's over.
+  static CompactionRec letsGo(CompactionRec it) {
+    final asks = [
+      for (final ask in it.asks)
+        if (ask.cause != CompactionFor.resume) ask,
+    ];
+    return asks.isEmpty
+        ? it.copyWith(phase: CompactionPhase.skipped, deadline: null)
+        : it.copyWith(asks: asks, back: false, deadline: null);
+  }
 
   // An interruption's and a held batch's.
 

@@ -26,9 +26,9 @@ import 'support/pause_world.dart';
 
 /// A compaction across a pause (S190; compaction.md, Each compactor): an ask
 /// the pause meets is kept, its focus with it (compaction-path/p4 A); over
-/// the threshold the pause's own `/compact` takes it, else it goes first
-/// once the agent is back. The switch off stops the pause's own
-/// (compaction-path/p3 A). A pause after a Codex compaction marks once the
+/// the threshold the `/compact` of a Pause all that compacts first takes it
+/// (S708), else it goes first once the agent is back. The switch off stops
+/// the pause's own (compaction-path/p3 A). A pause after a Codex compaction marks once the
 /// note of its focus, proven by its own line, has had its turn, and a
 /// restart's settle reads that line too, typing the note once (S296).
 void main() {
@@ -63,16 +63,17 @@ void main() {
     Future<Object?> outcomeOf(Future<void> future) =>
         future.then<Object?>((_) => null, onError: (Object error) => error);
 
-    /// Pauses [agent], working, and ends its turn in its transcript at
-    /// [path] at [tokens], hc then saying idle; returns the pause under way
-    /// (mechanics only).
+    /// Pauses [agent], working, with [pause], and ends its turn in its
+    /// transcript at [path] at [tokens], hc then saying idle; returns the
+    /// pause under way (mechanics only).
     Future<Future<Object?>> pausedAtItsTurnEnd(
       PauseWorld world,
       AgentView agent,
       String path, {
+      required Future<void> Function() pause,
       required int tokens,
     }) async {
-      final pausing = outcomeOf(world.pauses.pause(agent.chatId));
+      final pausing = outcomeOf(pause());
       final end = DateTime.now().toUtc();
       await appendLines(path, [
         claudeReply('reply-2', 'Done.', end, tokens: tokens),
@@ -135,6 +136,7 @@ void main() {
               world,
               agent,
               path,
+              pause: () => world.pauses.pause(agent.chatId),
               tokens: 120000,
             );
             typedAsItPaused = world.typedInto(agent.id);
@@ -161,7 +163,7 @@ void main() {
     );
 
     group(
-      'Given a working Claude chat at 200,000 tokens reporting session "s190-over", its coordinator\'s ask with the focus "Keep the plan." owed,',
+      'Given a Claude chat at 200,000 tokens writing its reply, reporting session "s190-over", its coordinator\'s ask with the focus "Keep the plan." owed,',
       () {
         late PauseWorld world;
         late AgentView agent;
@@ -175,6 +177,9 @@ void main() {
             tokens: 200000,
             state: 'working',
           );
+          // Its working row gone, as it writes.
+          world.terminals.screens[agent.id] =
+              '❯ Write it.\n\n● The parser reads each line\n';
           await world.compactor.compactMember(
             agent.chatId,
             focus: 'Keep the plan.',
@@ -182,7 +187,7 @@ void main() {
         });
 
         group(
-          'when you pause it at its turn\'s end, and its compaction lands,',
+          'when Pause all takes it at its turn\'s end, compacting large contexts first, and its compaction lands,',
           () {
             late List<String> typed;
             late Object? outcome;
@@ -192,6 +197,14 @@ void main() {
                 world,
                 agent,
                 path,
+                pause: () async {
+                  await world.pauses.pauseAll(compactFirst: true);
+                  await world.agents.until(
+                    agent.chatId,
+                    (record) => record.phase == m.AgentPhase.paused,
+                    timeout: hangAfter,
+                  );
+                },
                 tokens: 200000,
               );
               await until(() => world.typedInto(agent.id).isNotEmpty);
@@ -268,17 +281,22 @@ void main() {
           );
         });
 
-        group('when you pause it,', () {
-          late Object? outcome;
+        group('when Pause all takes it, compacting large contexts first,', () {
+          late m.AgentRecord? paused;
           late List<String> typed;
 
           setUpAll(() async {
-            outcome = await outcomeOf(world.pauses.pause(agent.chatId));
+            await world.pauses.pauseAll(compactFirst: true);
+            paused = await world.agents.until(
+              agent.chatId,
+              (record) => record.phase == m.AgentPhase.paused,
+              timeout: hangAfter,
+            );
             typed = world.typedInto(agent.id);
           });
 
           test('then it pauses with no /compact typed.', () {
-            expect([outcome, typed], [isNull, isEmpty]);
+            expect([paused != null, typed], [true, isEmpty]);
           });
         });
       },

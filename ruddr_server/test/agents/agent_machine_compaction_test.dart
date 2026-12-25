@@ -159,11 +159,11 @@ void main() {
       );
 
       test(
-        'when you pause it, its pause compacting it once the Allow? is answered, '
+        'when Pause all takes it, compacting it once the Allow? is answered, '
         'then the pause\'s /compact answers both, the idle rule\'s first.',
         () {
           run.askAll([
-            const Pause(),
+            const Pause(why: PauseCause.pauseAll, compactsFirst: true),
             const Reported('t1', AgentState.idle),
           ]);
           run.ask(PauseCompacts(run.attempt, compacts: true));
@@ -445,11 +445,11 @@ void main() {
       });
 
       test(
-        'when you pause it, its pause compacting it, '
+        'when Pause all takes it, its pause compacting it, '
         'then the pause\'s bare /compact answers the coordinator\'s ask first, its focus kept for its note, none typed (S483 A).',
         () {
           run.askAll([
-            const Pause(),
+            const Pause(why: PauseCause.pauseAll, compactsFirst: true),
             const TurnEnded('t1'),
             const Reported('t1', AgentState.idle),
           ]);
@@ -516,13 +516,13 @@ void main() {
   );
 
   group(
-    'Given an agent resting on "t1" whose Pause all compacts it, its /compact handed to hc,',
+    'Given an agent resting on "t1" whose Pause all compacts it first, its /compact handed to hc,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.restingOn('t1')
-          ..ask(const Pause(why: PauseCause.pauseAll));
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run.ask(PauseCompacts(run.attempt, compacts: true));
         run.askAll([
           Handed('t1', ask: run.lastAsk, at: run.now),

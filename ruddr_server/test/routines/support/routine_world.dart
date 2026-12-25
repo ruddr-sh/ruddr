@@ -293,9 +293,18 @@ final class RoutineWorld {
 
   /// The routines told of project [projectId], none for the chats in no
   /// project, from now on, their first event in.
-  Future<List<RoutinesEvent>> watched(int? projectId) async {
+  Future<List<RoutinesEvent>> watched(int? projectId) =>
+      _told(routines.watch(projectId));
+
+  /// The routines told to go with chat [chatId] as it's deleted (S745),
+  /// from now on, their first event in.
+  Future<List<RoutinesEvent>> watchedWith(int chatId) =>
+      _told(routines.watchWith(chatId));
+
+  /// What [events] tell from now on, their first in.
+  Future<List<RoutinesEvent>> _told(Stream<RoutinesEvent> events) async {
     final told = <RoutinesEvent>[];
-    final watch = routines.watch(projectId).listen(told.add);
+    final watch = events.listen(told.add);
     addTearDown(watch.cancel);
     await until(() => told.isNotEmpty, what: 'the routines\' snapshot');
     return told;

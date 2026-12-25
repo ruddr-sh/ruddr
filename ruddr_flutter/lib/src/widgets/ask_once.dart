@@ -13,6 +13,7 @@ import 'escape_order.dart';
 import 'fold.dart';
 import 'pointer_gate.dart';
 import 'popover.dart';
+import 'room_to_come.dart';
 import 'tip.dart';
 import 'wheel_glide.dart';
 import 'whole_pixels.dart';
@@ -34,6 +35,7 @@ class AskOnce extends StatefulWidget {
     super.key,
     required this.title,
     required this.words,
+    this.room,
     this.more,
     required this.yes,
     this.look = ButtonLook.negative,
@@ -48,6 +50,11 @@ class AskOnce extends StatefulWidget {
 
   final String title;
   final String words;
+
+  /// [words] with a part still on its way at its longest, whose room they
+  /// keep until it comes ([RoomToCome]), as Delete's of the chat's routines
+  /// (S745); none with nothing on its way.
+  final String? room;
 
   /// Words of a paragraph of their own under [words], as Delete's that the
   /// chat's session stays its agent's.
@@ -443,7 +450,7 @@ class _AskedOnceState extends State<AskedOnce> {
         ),
       ),
       const SizedBox(height: PopPanel.gap),
-      Text(ask.words, style: words),
+      RoomToCome(ask.words, room: ask.room, style: words),
       if (ask.more case final more?) ...[
         const SizedBox(height: PopPanel.gap),
         Text(more, style: words),

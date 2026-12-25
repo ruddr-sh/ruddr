@@ -30,9 +30,45 @@ final class PauseSteps {
   final ChatList list;
 
   /// Returns once the step chat [chatId]'s agent is on is over, or once its
-  /// pause no longer [waits] for it. What it's on is read again as its
-  /// transcript, its words or its record move, never on a timer.
-  Future<void> untilOver(int chatId, {required bool Function() waits}) async {
+  /// pause no longer [waits] for it.
+  Future<void> untilOver(int chatId, {required bool Function() waits}) =>
+      _until(chatId, waits: waits, over: () => true);
+
+  /// Whether chat [chatId]'s agent's turn can be stopped for it to compact
+  /// (S708): told at once in a turn it took a step in, one it runs still
+  /// too, else once its first step there is over, or that turn is; or, once
+  /// its pause no longer [waits] for that, of the step it's on then, as one
+  /// its minute cuts. Stopped before that step, Claude and
+  /// Grok put the message that began its turn back in their box, out of
+  /// their session, where a `/compact` would join it (the probe, on 2.1.358
+  /// and 2.0.25).
+  Future<bool> untilCuttable(
+    int chatId, {
+    required bool Function() waits,
+  }) async {
+    if (await _inStep(chatId)) return true;
+    bool over() =>
+        list.tookStep(chatId) || (agents.recordOf(chatId)?.turnOver ?? true);
+    await _until(chatId, waits: waits, over: over);
+    return over() || await _inStep(chatId);
+  }
+
+  /// Whether chat [chatId]'s agent took a step in its turn, or runs its
+  /// first: Grok's transcript holds a call once it ended alone, and its
+  /// words to hc name it.
+  Future<bool> _inStep(int chatId) async {
+    await list.readToEnd(chatId);
+    return list.tookStep(chatId) || await _stepOf(chatId) == AgentStep.call;
+  }
+
+  /// Returns once chat [chatId]'s agent is on no step and [over] says so
+  /// too, or once its pause no longer [waits]. What it's on is read again as
+  /// its transcript, its words or its record move, never on a timer.
+  Future<void> _until(
+    int chatId, {
+    required bool Function() waits,
+    required bool Function() over,
+  }) async {
     // A message of its own came whole since: one its screen still shows is
     // that one, drawn a moment longer.
     var landed = false;
@@ -69,12 +105,12 @@ final class PauseSteps {
         // result, its words.
         await list.readToEnd(chatId);
         final step = await _stepOf(chatId);
-        final over = switch (step) {
+        final stepOver = switch (step) {
           AgentStep.none => landed || !writes || !_works(chatId),
           AgentStep.message => landed,
           AgentStep.call || AgentStep.compaction => false,
         };
-        if (over) return;
+        if (stepOver && over()) return;
         writes =
             step == AgentStep.message || (writes && step == AgentStep.none);
         if (waits()) await moved.future;

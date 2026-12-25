@@ -76,6 +76,7 @@ String? _causeWords(CompactionCause? cause, {String? unit}) => switch (cause) {
   CompactionCause.unit => unit == null ? 'for a unit' : 'for $unit',
   CompactionCause.pick => 'for a pick',
   CompactionCause.role => 'for its role',
+  CompactionCause.resume => 'to resume',
   null => null,
 };
 
