@@ -76,3 +76,20 @@ Chat withAskAdded(Chat row, AskRec Function(int id) ask) {
     ),
   );
 }
+
+/// [row] with one more compaction on its stored record, [compaction] given
+/// the id it takes, as a test writes a record by hand between two servers:
+/// one whose history its server didn't write (S713).
+Chat withCompactionAdded(Chat row, CompactionRec Function(int id) compaction) {
+  final stored = AgentRows.storedOf(row)!;
+  return row.copyWith(
+    agentRecord: jsonEncode(
+      stored
+          .copyWith(
+            nextId: stored.nextId + 1,
+            compactions: [...stored.compactions, compaction(stored.nextId)],
+          )
+          .toJson(),
+    ),
+  );
+}

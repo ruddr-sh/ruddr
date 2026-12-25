@@ -44,6 +44,14 @@ import 'support/resume_world.dart';
 
 typedef _Agent = ({String agentId, int chatId, String path});
 
+/// The chats' rows among what a write gave: one's, as a move of its record
+/// stored by itself gives, or several's, as a start's recovery gives (S713).
+List<Chat> _chatsIn(Object? written) => switch (written) {
+  final Chat row => [row],
+  final List<Chat> rows => rows,
+  _ => const [],
+};
+
 /// Whether [row] stores its chat's record with its latest terminal lost,
 /// its restart waiting on a read of its transcript (S452;
 /// m.TerminalRec.lossUnread).
@@ -600,18 +608,20 @@ void main() {
                     waitsForHc: false,
                     agentSessions:
                         <T>(Future<T> Function(Session) action) async {
-                          final row = await action(builder.build());
-                          if (row is Chat &&
-                              row.id == agent.chatId &&
-                              !lossStoring.isCompleted &&
-                              _storesLossUnread(row)) {
+                          final written = await action(builder.build());
+                          if (!lossStoring.isCompleted &&
+                              _chatsIn(written).any(
+                                (row) =>
+                                    row.id == agent.chatId &&
+                                    _storesLossUnread(row),
+                              )) {
                             lossStoring.complete();
                             await untilDone(
                               firstRead.future,
                               'the list\'s first read of its transcripts',
                             );
                           }
-                          return row;
+                          return written;
                         },
                   ),
                 );
@@ -2809,18 +2819,19 @@ void main() {
                   // store (mechanics only).
                   waitsForHc: false,
                   agentSessions: <T>(Future<T> Function(Session) action) async {
-                    final row = await action(builder.build());
-                    if (row is Chat &&
-                        row.id == agent.chatId &&
-                        !lossStoring.isCompleted &&
-                        _storesLossUnread(row)) {
+                    final written = await action(builder.build());
+                    if (!lossStoring.isCompleted &&
+                        _chatsIn(written).any(
+                          (row) =>
+                              row.id == agent.chatId && _storesLossUnread(row),
+                        )) {
                       lossStoring.complete();
                       await untilDone(
                         firstRead.future,
                         'the list\'s first read of its transcripts',
                       );
                     }
-                    return row;
+                    return written;
                   },
                 );
                 await untilDone(lossStoring.future, 'its loss\'s store');

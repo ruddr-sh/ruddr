@@ -5,6 +5,19 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'agent_machine.dart';
 
+/// What a move of a chat's record writes ([AgentRows.store]): the chat's
+/// row, whose rest isn't written but its [also], what the move brings beside
+/// its state, as a launch's model and role; its [record], its machine's move
+/// of it (S168), and its log's rows, [logs]; and what it proved of the app's
+/// [sends] (S307; SendOnce.writesOf).
+typedef RecordWrite = ({
+  Chat chat,
+  AgentRecord record,
+  List<MoveLog> logs,
+  List<Column> Function(ChatTable t)? also,
+  Future<void> Function(Session db, Transaction tx)? sends,
+});
+
 /// A chat row's writes of its agent's state (S167, S168): each move of its
 /// record ([AgentMoves]) stored in its row's `agentRecord`, with its log's
 /// rows ([AgentLog]), in one transaction. The record is the agent's state
@@ -30,40 +43,68 @@ final class AgentRows {
   static String stateOf(AgentRecord record) =>
       record.stand.toJson()['state']! as String;
 
-  /// Stores [record], its machine's move of chat [chat]'s record (S168),
-  /// with [logs] as its log's rows, in one transaction: all of it, or
-  /// none. [chat] gives the rest of its row, which isn't written, but its
-  /// [also]: what the move brings beside its state, as a launch's model
-  /// and role. A record stored is what its row holds of its state: the
-  /// columns S170's migration packed of it go, if a failed fill left them
-  /// ([fill]). [history] writes what it moved of its compactions' history
-  /// in the same transaction (CompactionLog), and [sends] what it proved
-  /// of the app's sends (S307; SendOnce.writesOf). Returns the row as
-  /// stored.
+  /// Stores [write], what a move of a chat's record writes, in one
+  /// transaction: all of it, or none; with what [history] writes in it, what
+  /// it moved of its compactions' history (CompactionLog). A record stored is
+  /// what its row holds of its state: the columns S170's migration packed of
+  /// it go, if a failed fill left them ([fill]). Returns the row as stored.
   Future<Chat> store(
     Session db,
-    Chat chat,
-    AgentRecord record,
-    List<MoveLog> logs, {
-    List<Column> Function(ChatTable t)? also,
+    RecordWrite write, {
     Future<void> Function(Transaction tx)? history,
-    Future<void> Function(Transaction tx)? sends,
+  }) async => (await storeAll(db, [write], history: history)).single;
+
+  /// Stores [writes], each a chat's as [store] stores it, in one
+  /// transaction: all of it, or none; and what [history] writes for them. What
+  /// a restart recovers of its agents goes so (S713), in as many trips to the
+  /// database for many chats as for one, since each trip waits for a turn of
+  /// the server's loop, busiest then; but one more for each that brings
+  /// something beside its state, [RecordWrite.also] or [RecordWrite.sends].
+  /// Returns the rows as stored, in their order.
+  Future<List<Chat>> storeAll(
+    Session db,
+    List<RecordWrite> writes, {
+    Future<void> Function(Transaction tx)? history,
   }) => db.db.transaction((tx) async {
-    final stored = await Chat.db.updateRow(
-      db,
-      chat.copyWith(
-        agentRecord: jsonEncode(record.toJson()),
-        columnsBefore: null,
-      ),
-      columns: (t) => [t.agentRecord, t.columnsBefore, ...?also?.call(t)],
-      transaction: tx,
+    Chat rowOf(RecordWrite write) => write.chat.copyWith(
+      agentRecord: jsonEncode(write.record.toJson()),
+      columnsBefore: null,
     );
-    for (final log in logs) {
-      await AgentLog.db.insertRow(db, logRow(chat.id!, log), transaction: tx);
+    final plain = [
+      for (final write in writes)
+        if (write.also == null) rowOf(write),
+    ];
+    final stored = {
+      for (final row in await Chat.db.update(
+        db,
+        plain,
+        columns: (t) => [t.agentRecord, t.columnsBefore],
+        transaction: tx,
+      ))
+        row.id: row,
+    };
+    if (stored.length != plain.length) {
+      throw StateError('a chat whose record moved is in the database no more');
     }
+    for (final write in writes) {
+      if (write.also case final also?) {
+        stored[write.chat.id] = await Chat.db.updateRow(
+          db,
+          rowOf(write),
+          columns: (t) => [t.agentRecord, t.columnsBefore, ...also(t)],
+          transaction: tx,
+        );
+      }
+    }
+    await AgentLog.db.insert(db, [
+      for (final write in writes)
+        for (final log in write.logs) logRow(write.chat.id!, log),
+    ], transaction: tx);
     await history?.call(tx);
-    await sends?.call(tx);
-    return stored;
+    for (final write in writes) {
+      await write.sends?.call(db, tx);
+    }
+    return [for (final write in writes) stored[write.chat.id]!];
   });
 
   /// Inserts [row], a new chat's, with [record], its machine's first move
