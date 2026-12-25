@@ -2,7 +2,14 @@
 ### name the app gave it, such as `pasted-1432.png`, and its bytes. The
 ### server saves it under its data directory, in the chat's folder, and the
 ### agent gets its path.
+###
+### One that was put up as it was pasted (S748; drafts.putUp) goes by its
+### [id], with no bytes, and the server saves it from there.
 class: ChatImage
 fields:
   name: String
+  ### Its bytes; empty for one that goes by its [id], which are never read.
   bytes: ByteData
+  ### Its id among the pictures of your drafts; null for one that brings its
+  ### bytes.
+  id: String?
