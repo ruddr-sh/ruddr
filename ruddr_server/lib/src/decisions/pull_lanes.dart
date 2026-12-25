@@ -9,26 +9,37 @@ part of 'decision_service.dart';
 /// **Reads.** The project's repository on GitHub is its folder's remote
 /// ([ProjectService.gitHubOf]). While a device watches it, its open PRs
 /// are read as the first watch opens and again every
-/// [DecisionService.pullEvery], conditionally, so an unchanged list costs
-/// a 304 (github.md, *When*; the coordinator's answer 4, S556). A PR new
-/// to the list, or whose `updated_at` or head moved, has its parts read
-/// again: its timeline, for whose move it is ([moveOf]); its files, for
-/// its review load; its head's check runs and commit statuses, for its CI
-/// ([checksOf]); its reviews, for yours pending; and the issues its body
-/// closes ([closedBy]). Every open PR's head has its check runs and
-/// statuses read again each time, and so have the issues it closes,
-/// conditionally, as a check that starts, ends or runs again, or an issue
-/// that closes, is commented or labelled, moves no PR's `updated_at`; and
-/// a PR whose load was counted without git, as its fetch failed, is
-/// fetched and counted again until git counts it. Each part of a read
-/// goes alone: the list, your login, each moved PR's timeline, reviews,
-/// files and CI, each held PR's CI and load, each linked issue. What the
-/// list no longer holds goes as soon as the list is read, its pins with
-/// it; what a part last read well stands until it reads well again, and
-/// the next read reads it again (S556, round 3): a PR new to the list
-/// waits for a read that gives each of its parts, and with your login
-/// never read the PRs read as no one's, nothing your move ([PullYou]).
-/// Only the list's own read refuses a watch, for what no retry changes
+/// [DecisionService.pullEvery] ([_readAll]). What a reading costs goes by
+/// what moved, never by how many PRs stand still (S720;
+/// `docs/probes/s720-prs-in-the-hour.md`):
+///
+/// - **What moved** is one conditional call, the repository's issues and PRs
+///   updated since the copy's last ([IssueCopyRead.pullsSince]): a push, a
+///   word, a label or a close each moves its `updated_at`. The first reading
+///   lists the open PRs whole, and so does one whose count GitHub's own
+///   doesn't match twice ([_countOf]).
+/// - **A PR new to the copy, or that moved,** has its parts read again, many
+///   PRs a question of GraphQL's ([pullPartsQuery]): its timeline, for whose
+///   move it is ([moveOf]); its files, for its review load; its head's
+///   checks, for its CI; and its reviews, for yours pending. What a question
+///   doesn't hold whole, a longer timeline or list of files, is read by
+///   REST.
+/// - **CI** moves with no sign of it, so the heads that stand still are asked
+///   by turns, a question of them a reading ([_ciDue]), each head once as
+///   the view opens. One whose review a device looks at isn't: its review
+///   reads it, and tells its row, so the two count alike ([checksRead]).
+/// - **The issues it closes** ([closedBy]) are read as it's read, then taken
+///   from what moved.
+///
+/// Each reading spares GitHub's hour: with a fifth of it left, the reading
+/// waits for the next, as one GitHub is out of reach for. Each question goes
+/// alone, one after another. One that GitHub fails leaves its PRs as they
+/// were last read, and the next reading asks them again: how far the copy
+/// has read moves only once all that moved was taken (S556, round 3). A PR
+/// new to the list waits for a read that gives each of its parts, and with
+/// your login never read the PRs read as no one's, nothing your move
+/// ([PullYou]). What's closed goes as soon as it's read, its pins with it.
+/// Only the first call's refusal refuses a watch, for what no retry changes
 /// ([_lasting]): gh with no login, GitHub's 401, 403 or 404, as the
 /// server's refusal ([AgentException]). One GitHub gets over by itself, as
 /// a 503, leaves the watch on what it has, or loading, until a read goes
@@ -36,7 +47,7 @@ part of 'decision_service.dart';
 ///
 /// **Review load.** Each read PR's head and its base branch are fetched
 /// into the repository's clone its review reads ([ReviewService._cloneOf]),
-/// once for all the PRs that moved, and its files are set apart as its
+/// once for each question's PRs, and its files are set apart as its
 /// review sets them ([ReviewService._apartIn]: S160's rules and its
 /// `.gitattributes`), so a row's load and its review's count the same.
 /// Files GitHub left uncounted, past its diff's limit, are counted with
@@ -97,8 +108,14 @@ final class _PullLanes {
   /// for none more.
   final _queued = <int>{};
 
-  /// How many PRs' parts are read at once.
-  static const _partsAtOnce = 4;
+  /// How many PRs' loads are counted at once, in the clone.
+  static const _loadsAtOnce = 4;
+
+  /// How many heads that stand still have their CI asked in a reading: a
+  /// question of them ([pullChecksAtOnce]). Up to half of them are those
+  /// whose checks run, or whose PR moved within [_justMoved].
+  static const _liveAtMost = pullChecksAtOnce ~/ 2;
+  static const _justMoved = Duration(hours: 1);
 
   /// The rules a PR's parts are read by, kept with it ([PullCopy.rules]):
   /// whose move it is ([moveOf]), its load ([loadOf]; S160's generated
@@ -549,6 +566,7 @@ final class _PullLanes {
             repository,
             copiedYou: copy.read?.login,
             readAt: copy.read?.pullsReadAt,
+            since: copy.read?.pullsSince,
           )
           ..pulls.addAll({for (final pull in copy.pulls) pull.number: pull})
           ..pins.addAll({for (final pin in pins) pin.number: pin.place})
@@ -586,7 +604,12 @@ final class _PullLanes {
         final project = await _ready(projectId);
         // Begun again when its repository moved.
         first = _readings[projectId];
-        await _readAll(projectId, project, calls);
+        await _readAll(
+          projectId,
+          project,
+          calls,
+          opening: first != null && !first.ended.isCompleted,
+        );
         // Its repository moved as it was read: that one's own read follows.
         if (!_holds(projectId, project)) return;
         // Not that of a watch opened since this read began.
@@ -637,28 +660,33 @@ final class _PullLanes {
   };
 
   /// Reads project [projectId]'s open PRs, [project]'s, its calls counted
-  /// in [calls], and each one's parts that moved; keeps each PR in its
-  /// repository's copy as it's read, and tells every watch each row that
-  /// changed, came or went, then its reach. What a part last read well
-  /// stands until it reads well again; only the list's own read stops the
-  /// read.
+  /// in [calls]: what moved ([_movedOf]), then the parts of each PR that did,
+  /// or isn't held as it stands ([_readParts]), the issues' cards, and the CI
+  /// of the heads that stand still, by turns, of each as the view is
+  /// [opening] ([_readChecks]). Keeps each PR in its repository's copy as
+  /// it's read, and tells every watch each row that changed, came or went,
+  /// then its reach. One GitHub is out of reach for, its hour nearly spent
+  /// among that, ends the reading where it is; one it refuses leaves out
+  /// what it was asked of. What a part last read well stands until it reads
+  /// well again.
   ///
-  /// Throws [AgentException] `invalid` as GitHub refused its list for good,
+  /// Throws [AgentException] `invalid` as GitHub refused what moved for good,
   /// gh's missing login included ([_lasting]), its words as GitHub's client
   /// said them, so a watch takes the server's refusal; and
-  /// [GitHubException] for a list GitHub fails to give now, which the next
+  /// [GitHubException] for one GitHub fails to give now, which the next
   /// read reads again, or refuses with a copy of it to show.
   Future<void> _readAll(
     int projectId,
     _ProjectPulls project,
-    GitHubCalls calls,
-  ) async {
+    GitHubCalls calls, {
+    required bool opening,
+  }) async {
     final repository = project.repository;
     final copies = _reviews._issueLists;
     final github = _PullReads(_decisions.github!, repository, calls);
-    final GitHubPages list;
+    final _MovedPulls moved;
     try {
-      list = await github.readPages('pulls?state=open&per_page=100');
+      moved = await _movedOf(project, github);
     } on GitHubException catch (error) {
       // Its repository moved as it was read: that one's own read follows.
       if (!_holds(projectId, project)) return;
@@ -670,42 +698,551 @@ final class _PullLanes {
     }
     final you = await _youIn(projectId, project, github);
     project.you = you.login;
-    final open = <int, Map<String, Object?>>{
-      for (final item in list.items.whereType<Map<String, Object?>>())
-        if (item['number'] case final int number) number: item,
-    };
-    // New to the list, or its `updated_at` or head moved, or a part of it
-    // last read as it stood before, or as someone else than you are now.
-    bool held(Map<String, Object?> item) =>
-        switch (project.pulls[item['number']]) {
-          final held? =>
-            held.whole &&
-                held.rules == _rules &&
-                held.readAs == you.login &&
-                held.updatedAt == item['updated_at'] &&
-                held.head == _headOf(item),
-          null => false,
-        };
-    final moved = [
-      for (final item in open.values)
-        if (!held(item)) item,
-    ];
-    // Held, but its load counted without git: fetched and counted again.
-    final recounted = [
-      for (final item in open.values)
-        if (held(item) && !project.pulls[item['number']]!.countedByGit) item,
-    ];
-    if (moved.isNotEmpty || recounted.isNotEmpty) {
-      await _fetch(repository, [...moved, ...recounted]);
+    if (!_holds(projectId, project)) return;
+    // What closed goes first: a PR's part that GitHub fails to give keeps no
+    // closed row, nor its pin.
+    await _close(projectId, project, {
+      for (final number in {...project.pulls.keys, ...project.pins.keys})
+        if (moved.closed.contains(number) ||
+            (moved.whole && !moved.pulls.containsKey(number)))
+          number,
+    });
+    final due = _partsDue(project, moved, you);
+    // Whether all that moved was taken, so the copy reads on from there.
+    var all = true;
+    try {
+      all = await _readParts(projectId, project, github, due, you);
+      all =
+          await _readCards(
+            projectId,
+            project,
+            github,
+            moved,
+            read: due.toSet(),
+          ) &&
+          all;
+      final count = await _readChecks(
+        projectId,
+        project,
+        github,
+        read: due.toSet(),
+        opening: opening,
+      );
+      if (all && count != null) _countOf(project, count, whole: moved.whole);
+    } on GitHubException catch (error) {
+      all = false;
+      _decisions._log(
+        'project $projectId\'s PRs: not all of them read now: $error',
+      );
     }
-    // What the list no longer holds goes first: a PR's part that GitHub
-    // fails to give keeps no closed row, nor its pin.
-    final gone = [
-      for (final number in project.pulls.keys)
-        if (!open.containsKey(number)) number,
+    // Left partway, as the server closes or the repository moved.
+    if (_closed || !_holds(projectId, project)) return;
+    if (all) project.since = moved.since;
+    // GitHub answered all the way: the copy matches it.
+    if (!calls.lost) {
+      project.readAt = await copies.pullsRead(
+        repository.toLowerCase(),
+        login: you.login,
+        since: project.since,
+      );
+    }
+    project.read = true;
+    _reached(projectId, project, !calls.lost);
+    _tellList(projectId);
+  }
+
+  /// What moved of [project]'s PRs, and of its repository's issues, since
+  /// the copy's last reading, in one conditional call: those updated since,
+  /// the PRs among them. The open PRs whole, by GraphQL, a page at a time,
+  /// for a copy never read, one that holds none, or whose count doesn't
+  /// match GitHub's ([_countOf]).
+  ///
+  /// Throws [GitHubException] as GitHub's client does, and a 404's for a
+  /// repository GitHub doesn't let you read.
+  Future<_MovedPulls> _movedOf(_ProjectPulls project, _PullReads github) async {
+    final since = project.since;
+    final whole = since == null || project.pulls.isEmpty || project.recount;
+    final pulls = <int, ({String? updatedAt, String? head})>{};
+    final closed = <int>{};
+    final issues = <int, Map<String, Object?>>{};
+    var latest = since;
+    void later(String? at) {
+      if (at != null && (latest == null || at.compareTo(latest!) > 0)) {
+        latest = at;
+      }
+    }
+
+    if (since != null) {
+      final listed = await github.readPages(
+        'issues?state=all&sort=updated&direction=asc'
+        '&since=${Uri.encodeQueryComponent(since)}&per_page=100',
+      );
+      for (final item in listed.items.whereType<Map<String, Object?>>()) {
+        final number = item['number'];
+        if (number is! int) continue;
+        final at = item['updated_at'] as String?;
+        later(at);
+        if (!item.containsKey('pull_request')) {
+          issues[number] = item;
+        } else if (item['state'] == 'open') {
+          pulls[number] = (updatedAt: at, head: null);
+        } else {
+          closed.add(number);
+        }
+      }
+    }
+    if (whole) {
+      pulls.clear();
+      String? after;
+      do {
+        final page = standingIn(
+          await github.ask(standingPullsQuery, variables: {'after': after}),
+        );
+        if (page == null) {
+          throw GitHubException(
+            GitHubFailure.refused,
+            'GitHub has no repository ${github.repository} you can read',
+            status: HttpStatus.notFound,
+          );
+        }
+        pulls.addAll(page.pulls);
+        after = page.after;
+      } while (after != null);
+      if (since == null) {
+        for (final each in pulls.values) {
+          later(each.updatedAt);
+        }
+      }
+      project.recount = false;
+    }
+    return (
+      pulls: pulls,
+      whole: whole,
+      closed: closed,
+      issues: issues,
+      since: latest,
+    );
+  }
+
+  /// The PRs of [project] whose parts a reading asks, the latest moved
+  /// first: those of [moved] new to it, or whose `updated_at` or head isn't
+  /// the one held; those held whose part last read as it stood before, or as
+  /// someone else than [you] are now, or that another question saw moved;
+  /// and, a question of them by turns, those whose load counts without git,
+  /// as their fetch failed, until git counts it.
+  static List<int> _partsDue(
+    _ProjectPulls project,
+    _MovedPulls moved,
+    PullYou you,
+  ) {
+    final uncounted = [
+      for (final pull in project.pulls.values)
+        if (!pull.countedByGit) pull.number,
+    ]..sort(project.byTurn);
+    final due = <int>{
+      for (final MapEntry(key: number, value: now) in moved.pulls.entries)
+        if (switch (project.pulls[number]) {
+          final held? =>
+            held.updatedAt != now.updatedAt ||
+                (now.head != null && held.head != now.head),
+          null => true,
+        })
+          number,
+      for (final pull in project.pulls.values)
+        if (!pull.whole ||
+            pull.rules != _rules ||
+            pull.readAs != you.login ||
+            project.behind.contains(pull.number))
+          pull.number,
+      ...uncounted.take(pullPartsAtOnce),
+    };
+    String movedAt(int number) =>
+        moved.pulls[number]?.updatedAt ??
+        project.pulls[number]?.updatedAt ??
+        '';
+    return due.toList()..sort((a, b) => movedAt(b).compareTo(movedAt(a)));
+  }
+
+  /// Asks GitHub [question] of [things], [atOnce] of them at a time, one
+  /// question after another, and gives [take] each answer with those it's
+  /// about; whether each was answered, and taken as it says. A question that
+  /// GitHub refuses, as one too large for it is, is asked again of half as
+  /// many, so one thing it can't give keeps no other; that one alone is left
+  /// out, and three in a row end it, as GitHub fails them all. None is asked
+  /// once project [projectId]'s PRs aren't [project]'s, its repository moved.
+  ///
+  /// Throws [GitHubException] once GitHub is out of reach.
+  Future<bool> _askEach<T>(
+    int projectId,
+    _ProjectPulls project,
+    _PullReads github,
+    List<T> things, {
+    required int atOnce,
+    required String Function(List<T> some) question,
+    required Future<bool> Function(List<T> some, Map<String, Object?> data)
+    take,
+  }) async {
+    var all = true;
+    var size = atOnce;
+    var refused = 0;
+    for (var at = 0; at < things.length;) {
+      if (_closed || !_holds(projectId, project)) return false;
+      final some = things.skip(at).take(size).toList();
+      final Map<String, Object?> data;
+      try {
+        data = await github.ask(question(some));
+      } on GitHubException catch (error) {
+        if (error.failure != GitHubFailure.refused) rethrow;
+        _decisions._log(
+          'project $projectId\'s PRs: a question about ${some.length} '
+          'refused: $error',
+        );
+        if (some.length > 1) {
+          size = some.length ~/ 2;
+          continue;
+        }
+        all = false;
+        if (++refused == 3) return false;
+        at++;
+        continue;
+      }
+      refused = 0;
+      at += some.length;
+      size = math.min(size * 2, atOnce);
+      if (!await take(some, data)) all = false;
+    }
+    return all;
+  }
+
+  /// Reads the parts of the PRs [due] of [project], as [you]: a page of them
+  /// a question, their heads fetched, the first failures of those that fail
+  /// and the cards of the issues they close read, then each kept and told;
+  /// whether each was read whole.
+  Future<bool> _readParts(
+    int projectId,
+    _ProjectPulls project,
+    _PullReads github,
+    List<int> due,
+    PullYou you,
+  ) => _askEach(
+    projectId,
+    project,
+    github,
+    due,
+    atOnce: pullPartsAtOnce,
+    question: pullPartsQuery,
+    take: (some, data) async {
+      final open = <int, Map<String, Object?>>{
+        for (final number in some)
+          if (foundIn(data, 'p$number') case final pull? when isOpenPull(pull))
+            number: pull,
+      };
+      // Closed since what moved was read.
+      await _close(projectId, project, {
+        for (final number in some)
+          if (!open.containsKey(number)) number,
+      });
+      if (open.isEmpty) return true;
+      final items = {
+        for (final MapEntry(key: number, value: pull) in open.entries)
+          number: listedPullOf(pull),
+      };
+      await _fetch(github.repository, [...items.values]);
+      final failures = await _failuresOf(projectId, project, github, [
+        for (final MapEntry(key: number, value: pull) in open.entries)
+          if (countedChecksOf(pull).failed > 0) ?_headOf(items[number]!),
+      ]);
+      final cards = await _cardsAsked(projectId, project, github, {
+        for (final item in items.values)
+          ...closedBy(item['body'] as String?, github.repository),
+      });
+      var all = true;
+      final read = <PullCopy>[];
+      final pool = Pool(_loadsAtOnce);
+      await Future.wait([
+        for (final MapEntry(key: number, value: pull) in open.entries)
+          pool.withResource(() async {
+            if (!_holds(projectId, project)) return;
+            try {
+              final now = await _pullOf(
+                github,
+                items[number]!,
+                pull,
+                you,
+                held: project.pulls[number],
+                failures: failures,
+                cards: cards,
+              );
+              if (_closed) return;
+              project
+                ..pulls[number] = now
+                ..behind.remove(number)
+                ..asked(number);
+              read.add(now);
+              if (!now.whole) all = false;
+              _tellRow(projectId, project, now);
+            } on GitHubException catch (error) {
+              if (error.failure != GitHubFailure.refused) rethrow;
+              all = false;
+              _decisions._log(
+                'project $projectId\'s PR #$number: not read now: $error',
+              );
+            }
+          }),
+      ]);
+      await pool.close();
+      if (_holds(projectId, project)) {
+        await _reviews._issueLists.keepPulls(read);
+      }
+      return all;
+    },
+  );
+
+  /// The first check that failed of each of [heads], by its commit, a
+  /// question of them at a time; by REST for one with more suites than a
+  /// question reads. None for one GitHub refuses to give now.
+  ///
+  /// Throws [GitHubException] once GitHub is out of reach.
+  Future<Map<String, String?>> _failuresOf(
+    int projectId,
+    _ProjectPulls project,
+    _PullReads github,
+    List<String> heads,
+  ) async {
+    final failures = <String, String?>{};
+    await _askEach(
+      projectId,
+      project,
+      github,
+      {...heads}.toList(),
+      atOnce: firstFailuresAtOnce,
+      question: firstFailuresQuery,
+      take: (some, data) async {
+        for (final (at, head) in some.indexed) {
+          final commit = foundIn(data, 'c$at');
+          if (commit == null) continue;
+          final (:name, :whole) = failuresIn(commit);
+          failures[head] = whole
+              ? name
+              : (await _checksOf(github, head)).failing;
+        }
+        return true;
+      },
+    );
+    return failures;
+  }
+
+  /// The cards of the issues [numbers], a question of them at a time: null
+  /// for a PR's number, or one that's none's, and none for one GitHub
+  /// refuses to give now.
+  ///
+  /// Throws [GitHubException] once GitHub is out of reach.
+  Future<Map<int, PullRequestIssue?>> _cardsAsked(
+    int projectId,
+    _ProjectPulls project,
+    _PullReads github,
+    Set<int> numbers,
+  ) async {
+    final cards = <int, PullRequestIssue?>{};
+    await _askEach(
+      projectId,
+      project,
+      github,
+      numbers.toList(),
+      atOnce: issueCardsAtOnce,
+      question: issueCardsQuery,
+      take: (some, data) async {
+        for (final number in some) {
+          cards[number] = _cardOf(issueIn(foundIn(data, 'i$number')));
+        }
+        return true;
+      },
+    );
+    return cards;
+  }
+
+  /// Takes the issues that [moved] in the cards of [project]'s PRs but those
+  /// just [read], whose own reading asked them, and in the glances of them
+  /// watched now (S569); each card asked, for a copy whose cards were never
+  /// followed. Tells and keeps each PR whose cards moved; whether each card
+  /// was read.
+  ///
+  /// Throws [GitHubException] once GitHub is out of reach.
+  Future<bool> _readCards(
+    int projectId,
+    _ProjectPulls project,
+    _PullReads github,
+    _MovedPulls moved, {
+    required Set<int> read,
+  }) async {
+    final cards = <int, PullRequestIssue?>{};
+    for (final MapEntry(key: number, value: issue) in moved.issues.entries) {
+      cards[number] = _cardOf(issue);
+      _reviews._glances.issueRead(github.repository, number, issue);
+    }
+    final kept = [
+      for (final pull in project.pulls.values)
+        if (!read.contains(pull.number)) pull,
     ];
+    var all = true;
+    if (project.since == null) {
+      final asked = {for (final pull in kept) ...pull.closing};
+      cards.addAll(await _cardsAsked(projectId, project, github, asked));
+      all = asked.every(cards.containsKey);
+    }
+    if (_closed || !_holds(projectId, project)) return false;
+    await _took(projectId, project, [
+      for (final pull in kept)
+        if (_cardsOf(pull.closing, cards, held: pull.closes) case final closes
+            when !_sameIssues(closes, pull.closes))
+          pull..closes = closes,
+    ]);
+    return all;
+  }
+
+  /// Reads the CI of [project]'s heads whose turn it is ([_ciDue]), but
+  /// those just [read], a question of them at a time, and the first failure
+  /// of those that fail and moved; tells and keeps each PR whose CI did. One
+  /// that the question shows moved past what's held, its head or its
+  /// `updated_at`, has its parts asked by the next reading. How many PRs the
+  /// repository has open, as GitHub counts them; null when nothing was
+  /// asked.
+  ///
+  /// Throws [GitHubException] once GitHub is out of reach.
+  Future<int?> _readChecks(
+    int projectId,
+    _ProjectPulls project,
+    _PullReads github, {
+    required Set<int> read,
+    required bool opening,
+  }) async {
+    int? count;
+    await _askEach(
+      projectId,
+      project,
+      github,
+      _ciDue(project, read: read, opening: opening),
+      atOnce: pullChecksAtOnce,
+      question: pullChecksQuery,
+      take: (some, data) async {
+        count = openCountIn(data) ?? count;
+        final closed = <int>{};
+        final moved = <PullCopy, ({int checks, int done, int failed})>{};
+        for (final number in some) {
+          project.asked(number);
+          final pull = project.pulls[number];
+          final now = foundIn(data, 'p$number');
+          if (pull == null) continue;
+          if (now == null || !isOpenPull(now)) {
+            closed.add(number);
+          } else if (now['headRefOid'] != pull.head ||
+              now['updatedAt'] != pull.updatedAt) {
+            project.behind.add(number);
+          } else {
+            final counts = countedChecksOf(now);
+            if (counts != _countsOf(pull) ||
+                (counts.failed > 0 && pull.failingCheck == null)) {
+              moved[pull] = counts;
+            }
+          }
+        }
+        await _close(projectId, project, closed);
+        final failures = await _failuresOf(projectId, project, github, [
+          for (final MapEntry(key: pull, value: counts) in moved.entries)
+            if (counts.failed > 0) pull.head,
+        ]);
+        await _took(projectId, project, [
+          for (final MapEntry(key: pull, value: counts) in moved.entries)
+            // Its review may have read it meanwhile, and one whose failure
+            // GitHub didn't give stands as it was: its next turn asks it.
+            if (!_reviews._checks.looksAtHead(github.repository, pull.head) &&
+                (counts.failed == 0 || failures.containsKey(pull.head)))
+              pull
+                ..checks = counts.checks
+                ..doneChecks = counts.done
+                ..failedChecks = counts.failed
+                ..failingCheck = counts.failed == 0
+                    ? null
+                    : failures[pull.head],
+        ]);
+        return true;
+      },
+    );
+    return count;
+  }
+
+  /// The PRs of [project] whose head's CI a reading asks, those just [read]
+  /// and those whose review reads it left out: each as the view is
+  /// [opening], else a question of them, those whose checks run or that
+  /// moved within [_justMoved] first, up to half of it, then those asked
+  /// longest ago.
+  List<int> _ciDue(
+    _ProjectPulls project, {
+    required Set<int> read,
+    required bool opening,
+  }) {
+    final since = _decisions._now().toUtc().subtract(_justMoved);
+    final live = <int>[];
+    final still = <int>[];
+    for (final pull in project.pulls.values) {
+      if (read.contains(pull.number) ||
+          _reviews._checks.looksAtHead(project.repository, pull.head)) {
+        continue;
+      }
+      final moves =
+          pull.doneChecks < pull.checks ||
+          (DateTime.tryParse(pull.updatedAt ?? '')?.isAfter(since) ?? false);
+      (moves ? live : still).add(pull.number);
+    }
+    live.sort(project.byTurn);
+    still.sort(project.byTurn);
+    if (opening) return [...live, ...still];
+    final turn = [
+      ...live.take(_liveAtMost),
+      ...still.take(pullChecksAtOnce - math.min(live.length, _liveAtMost)),
+    ];
+    return [
+      ...turn,
+      ...live.skip(_liveAtMost).take(pullChecksAtOnce - turn.length),
+    ];
+  }
+
+  /// Notes that GitHub counts [count] open PRs in [project]'s repository, by
+  /// a reading that took all that moved, of the open PRs [whole] or not.
+  /// It counts as many past those held as when they were last listed whole;
+  /// two readings in a row that find it otherwise, as one PR's move never
+  /// reached the copy, have the next list them whole again.
+  static void _countOf(
+    _ProjectPulls project,
+    int count, {
+    required bool whole,
+  }) {
+    final past = count - project.pulls.length;
+    if (whole) {
+      project.past = past;
+    } else if (past != project.past && past == project.miscounted) {
+      project.recount = true;
+    }
+    project.miscounted = past == project.past ? null : past;
+  }
+
+  /// Drops [numbers], closed, from project [projectId]'s PRs, [project]'s,
+  /// their pins with them, and from its repository's copy, each row told
+  /// gone.
+  Future<void> _close(
+    int projectId,
+    _ProjectPulls project,
+    Set<int> numbers,
+  ) async {
+    final repository = project.repository;
+    final gone = {
+      for (final number in numbers)
+        if (project.pulls.remove(number) != null) number,
+    };
     for (final number in gone) {
-      project.pulls.remove(number);
+      project
+        ..behind.remove(number)
+        ..turns.remove(number);
       _tell(
         projectId,
         project,
@@ -713,129 +1250,38 @@ final class _PullLanes {
       );
     }
     if (gone.isNotEmpty) {
-      await copies.dropPulls(repository.toLowerCase(), open: {...open.keys});
+      await _reviews._issueLists.dropPulls(repository.toLowerCase(), gone);
     }
-    final unpinned = [
-      for (final number in project.pins.keys)
-        if (!open.containsKey(number)) number,
-    ];
-    if (unpinned.isNotEmpty) {
-      await _decisions.withSession(
-        (session) => PullRequestPin.db.deleteWhere(
-          session,
-          where: (t) =>
-              t.projectId.equals(projectId) &
-              t.repository.equals(repository) &
-              t.number.inSet(unpinned.toSet()),
-        ),
-      );
-      unpinned.forEach(project.pins.remove);
-    }
-    // Each part of the read goes alone: a moved PR, a held PR's CI, its
-    // load, a linked issue. One GitHub fails to give stands as it was
-    // last read, one new to the list not yet, and the next read reads it
-    // again; the others go on, and so does the read's end. None is read
-    // once its project's repository moved.
-    Future<void> part(String what, Future<void> Function() read) async {
-      if (!_holds(projectId, project)) return;
-      try {
-        await read();
-      } on GitHubException catch (error) {
-        _decisions._log('project $projectId\'s $what: not read now: $error');
-      }
-    }
+    final unpinned = numbers.where(project.pins.containsKey).toSet();
+    if (unpinned.isEmpty) return;
+    await _decisions.withSession(
+      (session) => PullRequestPin.db.deleteWhere(
+        session,
+        where: (t) =>
+            t.projectId.equals(projectId) &
+            t.repository.equals(repository) &
+            t.number.inSet(unpinned),
+      ),
+    );
+    unpinned.forEach(project.pins.remove);
+  }
 
-    final kept = [
-      for (final pull in [...project.pulls.values])
-        if (open.containsKey(pull.number) &&
-            !moved.any((item) => item['number'] == pull.number))
-          pull,
+  /// Tells project [projectId]'s watches the rows of [pulls], held of
+  /// [project], that moved with no reading of their parts, and keeps them.
+  Future<void> _took(
+    int projectId,
+    _ProjectPulls project,
+    List<PullCopy> pulls,
+  ) async {
+    final held = [
+      for (final pull in pulls)
+        if (identical(project.pulls[pull.number], pull)) pull,
     ];
-    // The kept PRs whose row a part moved, told once all are read.
-    final changed = <PullCopy>{};
-    // The cards of the issues the kept PRs close, each read once.
-    final cards = <int, PullRequestIssue?>{};
-    final pool = Pool(_partsAtOnce);
-    await Future.wait([
-      for (final item in moved)
-        pool.withResource(
-          () => part('PR #${item['number']}', () async {
-            final pull = await _pullOf(
-              github,
-              item,
-              you,
-              held: project.pulls[item['number']],
-            );
-            if (_closed) return;
-            project.pulls[pull.number] = pull;
-            _tellRow(projectId, project, pull);
-            await copies.keepPulls([pull]);
-          }),
-        ),
-      for (final pull in kept)
-        pool.withResource(
-          () => part('PR #${pull.number}\'s CI', () async {
-            final ci = await _checksOf(github, pull.head);
-            if (ci == _ciOf(pull)) return;
-            _takeChecks(pull, ci);
-            changed.add(pull);
-          }),
-        ),
-      for (final pull in kept)
-        if (!pull.countedByGit)
-          pool.withResource(
-            () => part('PR #${pull.number}\'s load', () async {
-              final (:load, :withGit) = await _loadOf(
-                github,
-                pull.number,
-                pull.head,
-              );
-              if (!withGit) return;
-              pull
-                ..lines = load.lines
-                ..files = load.files
-                ..generatedLines = load.generatedLines
-                ..uncounted = load.uncounted
-                ..countedByGit = true;
-              changed.add(pull);
-            }),
-          ),
-      for (final number in {
-        for (final pull in kept) ...pull.closing,
-      })
-        pool.withResource(
-          () => part('issue #$number', () async {
-            cards[number] = await _issueOf(github, number);
-          }),
-        ),
-    ]);
-    for (final pull in kept) {
-      final closes = _cardsOf(pull.closing, cards, held: pull.closes);
-      if (_sameIssues(closes, pull.closes)) continue;
-      pull.closes = closes;
-      changed.add(pull);
-    }
-    if (!_closed) {
-      for (final pull in changed) {
-        if (project.pulls[pull.number] == pull) {
-          _tellRow(projectId, project, pull);
-        }
-      }
-      await copies.keepPulls([...changed]);
-    }
-    await pool.close();
-    // Left partway, as the server closes or the repository moved.
     if (_closed || !_holds(projectId, project)) return;
-    // GitHub answered all the way: the copy matches it.
-    if (!calls.lost) {
-      project.readAt = await copies.pullsRead(
-        repository.toLowerCase(),
-        you.login,
-      );
+    for (final pull in held) {
+      _tellRow(projectId, project, pull);
     }
-    project.read = true;
-    _reached(projectId, project, !calls.lost);
-    _tellList(projectId);
+    await _reviews._issueLists.keepPulls(held);
   }
 
   /// A read of [project], project [projectId]'s PRs, ended, [reached]
@@ -930,22 +1376,27 @@ final class _PullLanes {
     ));
   }
 
-  /// PR [item] of its repository's list, its parts read by [github]: its
-  /// timeline, for whose move it is; its reviews, for yours pending; its
-  /// files, for its load; its head's CI; and the issues it closes
-  /// ([_issuesOf]). A part GitHub fails to give now stands as [held], the
-  /// PR as last read, had it, and the next read reads the PR again
-  /// ([PullCopy.whole]); with none held, as the PR is new to the list, it
-  /// waits for a read that gives each part, but for the issues', whose
-  /// cards come as they read.
+  /// PR [pull], as [pullPartsQuery] gives its parts, [item] as REST lists
+  /// it: its timeline, for whose move it is; its reviews, for yours pending;
+  /// its files, for its load; its head's CI, by its checks' counts and
+  /// [failures], or by its review's own read while a device looks at it; and
+  /// the issues it closes, by [cards] ([_cardsOf]). What the question didn't
+  /// hold whole is read by [github]'s REST. A part GitHub refuses to give
+  /// now stands as [held], the PR as last read, had it, and the next reading
+  /// reads the PR again ([PullCopy.whole]); with none held, as the PR is new
+  /// to the list, it waits for a read that gives each part, but for the
+  /// issues', whose cards come as they read.
   ///
   /// Throws [GitHubException] as GitHub's client does, for a part of a PR
-  /// none held.
+  /// none held, and for each once GitHub is out of reach.
   Future<PullCopy> _pullOf(
     _PullReads github,
     Map<String, Object?> item,
+    Map<String, Object?> pull,
     PullYou you, {
     required PullCopy? held,
+    required Map<String, String?> failures,
+    required Map<int, PullRequestIssue?> cards,
   }) async {
     final repository = github.repository;
     final number = item['number']! as int;
@@ -963,7 +1414,7 @@ final class _PullLanes {
       try {
         return await read();
       } on GitHubException catch (error) {
-        if (held == null) rethrow;
+        if (held == null || error.failure != GitHubFailure.refused) rethrow;
         _decisions._log(
           '$repository#$number\'s $what: not read now, as last read: $error',
         );
@@ -973,12 +1424,16 @@ final class _PullLanes {
     }
 
     final move = await part('timeline', () async {
-      final timeline = await github.readPages(
-        'issues/$number/timeline?per_page=100',
-      );
+      final last = timelineOf(pull);
       return moveOf(
         author: author,
-        events: eventsOf(timeline.items),
+        events: eventsOf(
+          last.whole
+              ? last.events
+              : (await github.readPages(
+                  'issues/$number/timeline?per_page=100',
+                )).items,
+        ),
         you: you,
         requested: [
           for (final reviewer in item['requested_reviewers'] as List? ?? [])
@@ -992,27 +1447,40 @@ final class _PullLanes {
         draft: item['draft'] == true,
       );
     }, _moveOn);
-    final reviewPending = await part('reviews', () async {
-      final reviews = await github.readPages(
-        'pulls/$number/reviews?per_page=100',
+    final (:load, :withGit) = await part('files', () async {
+      final first = filesListedOf(pull);
+      return _loadOf(
+        repository,
+        number,
+        head,
+        first.whole
+            ? first.files
+            : (await github.readPages(
+                'pulls/$number/files?per_page=100',
+              )).items,
       );
-      return reviews.items.any(
-        (review) =>
-            review is Map<String, Object?> &&
-            review['state'] == 'PENDING' &&
-            switch (review['user']) {
-              {'login': final String login} => login == you.login,
-              _ => false,
-            },
+    }, (held) => (load: _loadOn(held), withGit: held.countedByGit));
+    final ci = await part('CI', () async {
+      if (_reviews._checks.looksAtHead(repository, head)) {
+        return _checksOf(github, head);
+      }
+      final counts = countedChecksOf(pull);
+      if (counts.failed > 0 && !failures.containsKey(head)) {
+        throw const GitHubException(
+          GitHubFailure.refused,
+          'which check failed first wasn\'t given',
+        );
+      }
+      return (
+        checks: counts.checks,
+        done: counts.done,
+        failed: counts.failed,
+        failing: counts.failed == 0 ? null : failures[head],
       );
-    }, (held) => held.reviewPending);
-    final (:load, :withGit) = await part(
-      'files',
-      () => _loadOf(github, number, head),
-      (held) => (load: _loadOn(held), withGit: held.countedByGit),
-    );
-    final ci = await part('CI', () => _checksOf(github, head), _ciOf);
+    }, _ciOf);
     final closing = closedBy(item['body'] as String?, repository);
+    if (!closing.every(cards.containsKey)) whole = false;
+    final begun = pendingIn(pull, login: you.login);
     return PullCopy(
       repository: repository.toLowerCase(),
       number: number,
@@ -1025,11 +1493,7 @@ final class _PullLanes {
       association: item['author_association'] as String?,
       draft: item['draft'] == true,
       closing: closing,
-      closes: await _issuesOf(
-        github,
-        closing,
-        held: held?.closes ?? const [],
-      ),
+      closes: _cardsOf(closing, cards, held: held?.closes ?? const []),
       openedAt: switch (item['created_at']) {
         final String at => DateTime.parse(at).toUtc(),
         _ => DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
@@ -1048,8 +1512,9 @@ final class _PullLanes {
       doneChecks: ci.done,
       failedChecks: ci.failed,
       failingCheck: ci.failing,
-      reviewPending: reviewPending,
-      pendingComments: reviewPending ? held?.pendingComments : null,
+      reviewPending: begun,
+      // How many it holds, only its own read tells (S709).
+      pendingComments: begun ? held?.pendingComments : null,
       whole: whole,
       readAs: you.login,
       rules: _rules,
@@ -1071,6 +1536,12 @@ final class _PullLanes {
     uncounted: pull.uncounted,
   );
 
+  static ({int checks, int done, int failed}) _countsOf(PullCopy pull) => (
+    checks: pull.checks,
+    done: pull.doneChecks,
+    failed: pull.failedChecks,
+  );
+
   static PullChecks _ciOf(PullCopy pull) => (
     checks: pull.checks,
     done: pull.doneChecks,
@@ -1085,20 +1556,19 @@ final class _PullLanes {
     ..failedChecks = checks.failed
     ..failingCheck = checks.failing;
 
-  /// PR [number]'s review load at [head]: the files [github] lists, set
-  /// apart as its review sets them, those GitHub left uncounted counted
-  /// with git, in its repository's clone; all of them with git once
-  /// GitHub's list stops at its most. Without git, as its head isn't
-  /// fetched, GitHub's files alone, by the rules that need no git, and
-  /// [withGit] false, so the next read counts it again.
+  /// The review load of [repository]'s PR [number] at [head]: the files
+  /// GitHub [listed], set apart as its review sets them, those it left
+  /// uncounted counted with git, in the repository's clone; all of them with
+  /// git once GitHub's list stops at its most. Without git, as its head
+  /// isn't fetched, GitHub's files alone, by the rules that need no git, and
+  /// [withGit] false, so a later read counts it again.
   Future<({_PullLoad load, bool withGit})> _loadOf(
-    _PullReads github,
+    String repository,
     int number,
     String head,
+    List<Object?> listed,
   ) async {
-    final repository = github.repository;
-    final listed = await github.readPages('pulls/$number/files?per_page=100');
-    var files = filesOf(listed.items);
+    var files = filesOf(listed);
     final folder = _cloneOf(repository);
     final git = _reviews._git;
     try {
@@ -1110,7 +1580,7 @@ final class _PullLanes {
         if (base == null) {
           throw ReviewGitException('PR #$number\'s head isn\'t fetched');
         }
-        final capped = listed.items.length >= filesListedAtMost;
+        final capped = listed.length >= filesListedAtMost;
         if (capped) {
           files = [
             for (final file in await git.numstat(folder, base, head))
@@ -1191,25 +1661,6 @@ final class _PullLanes {
       jsonEncode([for (final card in a) card.toJson()]) ==
       jsonEncode([for (final card in b) card.toJson()]);
 
-  /// [numbers], issues of [github]'s repository, as their badges' cards
-  /// show them, by [_cardsOf]: each read now, one GitHub can't give now as
-  /// [held] had it, and the next read reads it again.
-  Future<List<PullRequestIssue>> _issuesOf(
-    _PullReads github,
-    List<int> numbers, {
-    required List<PullRequestIssue> held,
-  }) async {
-    final cards = <int, PullRequestIssue?>{};
-    for (final number in numbers) {
-      try {
-        cards[number] = await _issueOf(github, number);
-      } on GitHubException catch (error) {
-        _decisions._log('${github.repository}#$number: not read now: $error');
-      }
-    }
-    return _cardsOf(numbers, cards, held: held);
-  }
-
   /// The cards of the issues [numbers], in their order: each as [cards],
   /// those read now, give it, none for a PR; one not read now, as GitHub
   /// failed to give it, as [held], the cards last read, had it, none for
@@ -1226,36 +1677,30 @@ final class _PullLanes {
         ...held.where((card) => card.number == number),
   ];
 
-  /// Issue [number] of [github]'s repository, as its badge's card shows
-  /// it; null for a PR.
-  ///
-  /// Throws [GitHubException] as GitHub's client does.
-  Future<PullRequestIssue?> _issueOf(_PullReads github, int number) async {
-    final issue = (await github.read('issues/$number')).json;
-    // Its glance, while one is watched, is read again once it moved
-    // (S569).
-    if (issue case final Map<String, Object?> read) {
-      _reviews._glances.issueRead(github.repository, number, read);
-    }
-    if (issue case {
-      'title': final String title,
-      'state': final String state,
-      'created_at': final String at,
-    } when !issue.containsKey('pull_request')) {
-      return PullRequestIssue(
-        number: number,
-        title: title,
-        open: state == 'open',
-        comments: issue['comments'] as int? ?? 0,
-        labels: [
-          for (final label in issue['labels'] as List? ?? [])
-            if (label case {'name': final String name}) name,
-        ],
-        openedAt: DateTime.parse(at).toUtc(),
-      );
-    }
-    return null;
-  }
+  /// [issue], as GitHub gives one, as its badge's card shows it; null for
+  /// a PR, or none.
+  static PullRequestIssue? _cardOf(Map<String, Object?>? issue) =>
+      switch (issue) {
+        {
+          'number': final int number,
+          'title': final String title,
+          'state': final String state,
+          'created_at': final String at,
+        }
+            when !issue.containsKey('pull_request') =>
+          PullRequestIssue(
+            number: number,
+            title: title,
+            open: state == 'open',
+            comments: issue['comments'] as int? ?? 0,
+            labels: [
+              for (final label in issue['labels'] as List? ?? [])
+                if (label case {'name': final String name}) name,
+            ],
+            openedAt: DateTime.parse(at).toUtc(),
+          ),
+        _ => null,
+      };
 
   /// The lane [pull] stands in, by its author's association and
   /// [project]'s list.
@@ -1511,8 +1956,22 @@ typedef _PullLoad = ({
   bool uncounted,
 });
 
+/// What moved of a repository's PRs and issues since its copy's last reading
+/// (S720; [_PullLanes._movedOf]): its open [pulls], each with when it last
+/// moved, and its head when they're listed [whole], every open one; the PRs
+/// [closed]; the [issues], as REST gives each; and how far it read, the
+/// latest `updated_at` of them all.
+typedef _MovedPulls = ({
+  Map<int, ({String? updatedAt, String? head})> pulls,
+  bool whole,
+  Set<int> closed,
+  Map<int, Map<String, Object?>> issues,
+  String? since,
+});
+
 /// A read's calls of GitHub about the PRs of [repository], as `owner/name`,
-/// each path under it, counted in [calls] (S672).
+/// each path under it, counted in [calls] (S672), and each sparing GitHub's
+/// hour (S720), as they go by themselves.
 final class _PullReads {
   _PullReads(this._github, this.repository, this.calls);
 
@@ -1520,13 +1979,29 @@ final class _PullReads {
   final String repository;
   final GitHubCalls calls;
 
-  Future<GitHubRead> read(String path) =>
-      _github.read('/repos/$repository/$path', calls: calls);
+  Future<GitHubPages> readPages(String path) => _github.readPages(
+    '/repos/$repository/$path',
+    calls: calls,
+    sparing: true,
+  );
 
-  Future<GitHubPages> readPages(String path, {String? listOf}) => _github
-      .readPages('/repos/$repository/$path', listOf: listOf, calls: calls);
+  /// GraphQL's answer to [question] about the repository, `\$owner` and
+  /// `\$name` its own: null for each thing in it that GitHub doesn't find.
+  Future<Map<String, Object?>> ask(
+    String question, {
+    Map<String, Object?> variables = const {},
+  }) {
+    final [owner, name] = repository.split('/');
+    return _github.graphql(
+      question,
+      variables: {'owner': owner, 'name': name, ...variables},
+      nullsMissing: true,
+      calls: calls,
+      sparing: true,
+    );
+  }
 
-  Future<String> login() => _github.login(calls: calls);
+  Future<String> login() => _github.login(calls: calls, sparing: true);
 }
 
 /// A watched project's first reading of its PRs (S556; S672): from its
@@ -1563,6 +2038,7 @@ final class _ProjectPulls {
     this.repository, {
     required this.copiedYou,
     required this.readAt,
+    required this.since,
   });
 
   final String repository;
@@ -1592,6 +2068,33 @@ final class _ProjectPulls {
 
   /// When the copy last matched GitHub; null before its first read ended.
   DateTime? readAt;
+
+  /// How far the copy has read what moved ([IssueCopyRead.pullsSince]).
+  String? since;
+
+  /// The PRs whose parts the next reading asks, as another question showed
+  /// them moved past what's held (S720).
+  final behind = <int>{};
+
+  /// When each PR's head had its CI asked last, by its number, in turns
+  /// counted since the server started; none for one not asked yet.
+  final turns = <int, int>{};
+  var _turn = 0;
+
+  /// Notes that PR [number]'s head had its CI asked now.
+  void asked(int number) => turns[number] = ++_turn;
+
+  /// Orders PRs by their turn: the one asked longest ago first.
+  int byTurn(int a, int b) => (turns[a] ?? 0).compareTo(turns[b] ?? 0);
+
+  /// How many more open PRs GitHub counts than it lists, as they were last
+  /// listed whole; and than are held, as the last reading found, null when
+  /// that's the same ([_PullLanes._countOf]).
+  var past = 0;
+  int? miscounted;
+
+  /// Whether the next reading lists the open PRs whole.
+  var recount = false;
 
   /// Whether its last read since the server started reached GitHub; null
   /// before one.

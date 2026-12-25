@@ -1256,8 +1256,7 @@ void main() {
           'Good to go.',
         );
         final events = await harbor.watch();
-        const list = '${HarborPulls.api}/pulls?state=open&per_page=100';
-        final lists = harbor.github.requestsOf(list).length;
+        final lists = harbor.github.questions('StandingPulls').length;
         final was = rowsHeld(events)[11]!.reviewPending;
         final sheet = await harbor.world.reviews.postSheet(review.id!);
         await harbor.world.reviews.post(
@@ -1275,7 +1274,7 @@ void main() {
           [
             was,
             rowsHeld(events)[11]!.reviewPending,
-            harbor.github.requestsOf(list).length,
+            harbor.github.questions('StandingPulls').length,
           ],
           [true, false, lists],
         );

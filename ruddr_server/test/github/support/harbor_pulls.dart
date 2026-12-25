@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
@@ -7,6 +9,7 @@ import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../../chats/support/chat_world.dart' show scratchGit;
 import '../../chats/support/model_world.dart';
 import '../../decisions/support/decision_world.dart';
 import '../../hc/support/waits.dart';
@@ -207,6 +210,86 @@ final class HarborPulls {
           'statuses': pull.statuses,
         }, modified: updated);
     }
+    _putList(repository, updated);
+  }
+
+  /// Puts open PRs [numbers] on GitHub at once, among harbor's others, each
+  /// "Mend pier" and its number, by tove, a CONTRIBUTOR, opened and last
+  /// updated a minute before the next, the last at [updated], its one commit
+  /// writing a file of its own, its one check, "test", passed (S720): for a
+  /// repository with hundreds, which [put] would take minutes for.
+  Future<void> putMany(
+    Iterable<int> numbers, {
+    required DateTime updated,
+  }) async {
+    final importing = await Process.start(
+      'git',
+      ['fast-import', '--quiet', '--force'],
+      workingDirectory: bare,
+      environment: scratchGit,
+    );
+    for (final number in numbers) {
+      importing.stdin.write(
+        'commit refs/pull/$number/head\n'
+        'committer Tove <tove@example.com> '
+        '${updated.millisecondsSinceEpoch ~/ 1000} +0000\n'
+        'data 4\nfeat\n'
+        'from $main\n'
+        'M 100644 inline lib/pier_$number.dart\n'
+        'data 5\nmoor\n\n',
+      );
+    }
+    await importing.stdin.close();
+    final said = await importing.stderr.transform(utf8.decoder).join();
+    if (await importing.exitCode != 0) throw StateError(said);
+    final refs = await gitIn(bare, [
+      'for-each-ref',
+      '--format=%(refname) %(objectname)',
+      'refs/pull',
+    ]);
+    for (final line in refs.trim().split('\n')) {
+      final [ref, head] = line.split(' ');
+      heads[int.parse(ref.split('/')[2])] = head;
+    }
+    final listed = _listed[repository] ??= {};
+    for (final (at, number) in numbers.toList().reversed.indexed) {
+      final moved = updated.subtract(Duration(minutes: at));
+      listed[number] = listedPullShape(
+        repository: repository,
+        number: number,
+        title: 'Mend pier $number',
+        author: 'tove',
+        association: 'CONTRIBUTOR',
+        at: moved,
+        updated: moved,
+        head: heads[number]!,
+        headRef: 'pier-$number',
+        base: main,
+        baseRef: 'main',
+        cloneUrl: bare,
+      );
+      github
+        ..putList('$api/issues/$number/timeline', [], modified: moved)
+        ..putList('$api/pulls/$number/files', [
+          pullFileShape('lib/pier_$number.dart', added: 1),
+        ], modified: moved)
+        ..putList('$api/pulls/$number/reviews', [], modified: moved)
+        ..putCheckRuns('$api/commits/${heads[number]}/check-runs', [
+          checkRunShape('test', conclusion: 'success', completed: moved),
+        ], modified: moved);
+    }
+    _putList(repository, updated);
+  }
+
+  /// Harbor's open PR [number] has the title [title] on GitHub from
+  /// [updated] on, nothing else of it moved (S720).
+  void rename(int number, String title, {required DateTime updated}) {
+    final listed = _listed[repository]!;
+    listed[number] = {
+      ...listed[number]!,
+      'title': title,
+      'updated_at': gitHubTime(updated),
+    };
     _putList(repository, updated);
   }
 

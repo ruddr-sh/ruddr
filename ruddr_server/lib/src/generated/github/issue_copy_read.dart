@@ -24,6 +24,7 @@ abstract class IssueCopyRead
     required this.repository,
     this.readAt,
     this.pullsReadAt,
+    this.pullsSince,
     this.since,
     this.login,
     this.yours,
@@ -36,6 +37,7 @@ abstract class IssueCopyRead
     required String repository,
     DateTime? readAt,
     DateTime? pullsReadAt,
+    String? pullsSince,
     String? since,
     String? login,
     DateTime? yours,
@@ -55,6 +57,7 @@ abstract class IssueCopyRead
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['pullsReadAt'],
             ),
+      pullsSince: jsonSerialization['pullsSince'] as String?,
       since: jsonSerialization['since'] as String?,
       login: jsonSerialization['login'] as String?,
       yours: jsonSerialization['yours'] == null
@@ -88,6 +91,11 @@ abstract class IssueCopyRead
   /// ended.
   DateTime? pullsReadAt;
 
+  /// How far they've read what moved: the latest `updated_at` of a pull
+  /// request or an issue taken, as GitHub wrote it, which the next reading
+  /// asks for what moved since (S720); null before a reading took it all.
+  String? pullsSince;
+
   /// The latest `updated_at` the copy has read, of an issue or a comment,
   /// as GitHub wrote it: the next read asks for what changed since.
   String? since;
@@ -115,6 +123,7 @@ abstract class IssueCopyRead
     String? repository,
     DateTime? readAt = const _is.$UndefinedDateTime(),
     DateTime? pullsReadAt = const _is.$UndefinedDateTime(),
+    String? pullsSince,
     String? since,
     String? login,
     DateTime? yours = const _is.$UndefinedDateTime(),
@@ -129,6 +138,7 @@ abstract class IssueCopyRead
       'repository': repository,
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (pullsReadAt != null) 'pullsReadAt': pullsReadAt?.toJson(),
+      if (pullsSince != null) 'pullsSince': pullsSince,
       if (since != null) 'since': since,
       if (login != null) 'login': login,
       if (yours != null) 'yours': yours?.toJson(),
@@ -178,6 +188,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
     required String repository,
     DateTime? readAt,
     DateTime? pullsReadAt,
+    String? pullsSince,
     String? since,
     String? login,
     DateTime? yours,
@@ -188,6 +199,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
          repository: repository,
          readAt: readAt,
          pullsReadAt: pullsReadAt,
+         pullsSince: pullsSince,
          since: since,
          login: login,
          yours: yours,
@@ -204,6 +216,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
     String? repository,
     DateTime? readAt = const _is.$UndefinedDateTime(),
     DateTime? pullsReadAt = const _is.$UndefinedDateTime(),
+    Object? pullsSince = _Undefined,
     Object? since = _Undefined,
     Object? login = _Undefined,
     DateTime? yours = const _is.$UndefinedDateTime(),
@@ -217,6 +230,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
       pullsReadAt: pullsReadAt is _is.UndefinedSentinel
           ? this.pullsReadAt
           : pullsReadAt,
+      pullsSince: pullsSince is String? ? pullsSince : this.pullsSince,
       since: since is String? ? since : this.since,
       login: login is String? ? login : this.login,
       yours: yours is _is.UndefinedSentinel ? this.yours : yours,
@@ -249,6 +263,11 @@ class IssueCopyReadUpdateTable extends _is.UpdateTable<IssueCopyReadTable> {
         table.pullsReadAt,
         value,
       );
+
+  _is.ColumnValue<String, String> pullsSince(String? value) => _is.ColumnValue(
+    table.pullsSince,
+    value,
+  );
 
   _is.ColumnValue<String, String> since(String? value) => _is.ColumnValue(
     table.since,
@@ -294,6 +313,10 @@ class IssueCopyReadTable extends _is.Table<int?> {
       'pullsReadAt',
       this,
     );
+    pullsSince = _is.ColumnString(
+      'pullsSince',
+      this,
+    );
     since = _is.ColumnString(
       'since',
       this,
@@ -328,6 +351,11 @@ class IssueCopyReadTable extends _is.Table<int?> {
   /// ended.
   late final _is.ColumnDateTime pullsReadAt;
 
+  /// How far they've read what moved: the latest `updated_at` of a pull
+  /// request or an issue taken, as GitHub wrote it, which the next reading
+  /// asks for what moved since (S720); null before a reading took it all.
+  late final _is.ColumnString pullsSince;
+
   /// The latest `updated_at` the copy has read, of an issue or a comment,
   /// as GitHub wrote it: the next read asks for what changed since.
   late final _is.ColumnString since;
@@ -350,6 +378,7 @@ class IssueCopyReadTable extends _is.Table<int?> {
     repository,
     readAt,
     pullsReadAt,
+    pullsSince,
     since,
     login,
     yours,

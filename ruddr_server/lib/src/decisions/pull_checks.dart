@@ -5,8 +5,10 @@ part of 'decision_service.dart';
 typedef _HeadChecks = ({List<ReviewChecksRow> rows, Map<String, int> jobs});
 
 /// The checks of the PRs' heads (S698; github.md, *PR lanes and a
-/// project's PRs*): the one read of them, a PR's row in its lane and its
-/// review both take ([readHead]), so the two count alike.
+/// project's PRs*), each with its name and its end, as a review draws them
+/// ([readHead]). A PR's row in its lane takes its counts from its review's
+/// read while a device looks at it, so the two count alike, and else by a
+/// question about many heads (S720; [_PullLanes._readChecks]).
 ///
 /// **A review's** are read while a device looks at it ([read]): as it
 /// opens, and with each read of its PR, every [DecisionService.pullEvery],
@@ -128,6 +130,19 @@ final class _PullChecks {
     await _reads.idle;
     await _heads.idle;
   }
+
+  /// Whether a device looks at an open review of the PR in [repository], as
+  /// `owner/name`, whose head it reads is [head]: its own read tells the
+  /// PR's row its checks, so the lanes leave them to it (S720).
+  bool looksAtHead(String repository, String head) =>
+      _reviews._github._pulls.entries.any(
+        (entry) =>
+            entry.value.headSha == head &&
+            '${entry.value.address.owner}/${entry.value.address.repository}'
+                    .toLowerCase() ==
+                repository.toLowerCase() &&
+            _looksAt(entry.key),
+      );
 
   /// Whether a device looks at review [pageId], still open.
   bool _looksAt(int pageId) =>

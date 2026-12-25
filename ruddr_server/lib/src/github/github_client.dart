@@ -98,8 +98,9 @@ final class GitHubPages {
 /// The calls that the reads given it made of GitHub (S672), as a first
 /// reading of a project's PRs counts its own.
 final class GitHubCalls {
-  /// How many were made, a page of a list each: a 304 too, and one that the
-  /// rate limit held, but not an answer that the poll interval kept.
+  /// How many were made, a page of a list or a question of GraphQL's each: a
+  /// 304 too, and one that the rate limit held, but not an answer that the
+  /// poll interval kept.
   var made = 0;
 
   /// How many of them failed.
@@ -109,6 +110,12 @@ final class GitHubCalls {
   /// limit held the call, or gh's login was missing or refused. An answer
   /// with another error isn't that.
   var lost = false;
+
+  /// Counts one more, that failed as [error].
+  void fell(GitHubException error) {
+    failed += 1;
+    lost = lost || error.failure != GitHubFailure.refused;
+  }
 
   /// Counts [other]'s too.
   void add(GitHubCalls other) {
@@ -153,7 +160,9 @@ enum _Hour {
 /// review wait on the one they use. A secondary limit is told for the
 /// account, so it stops every call, for its Retry-After, else a minute
 /// doubling while it repeats. The log says each once, and again when GitHub
-/// answers.
+/// answers. A read that spares the hour (S720), as a project's PRs', which
+/// goes by itself every minute, waits for the next one once a fifth of its
+/// own is left, so that what you press, and every other read, has that.
 ///
 /// A write, Post's (S150, S258; github.md, What Post sends) or your star
 /// (S642; stars.md), goes once: only a 401, for which GitHub wrote nothing,
@@ -290,6 +299,13 @@ final class GitHubClient {
   /// one that says it's spent the longest counts, whatever another says.
   final _spent = <_Hour, DateTime>{};
 
+  /// What each hour has left, of how much and until when, as the answer that
+  /// left it least says ([_spent]).
+  final _room = <_Hour, ({int left, int limit, DateTime reset})>{};
+
+  /// The part of an hour that a read that spares it leaves: a fifth.
+  static const _spares = 5;
+
   /// Secondary limits naming no wait, in a row.
   var _secondaryLimits = 0;
 
@@ -297,10 +313,11 @@ final class GitHubClient {
   String? _trouble;
 
   /// Your login, from `GET /user`; asked again once gh's token changes.
-  /// [calls] counts the call it makes, none for a login it holds.
-  Future<String> login({GitHubCalls? calls}) async {
+  /// [calls] counts the call it makes, none for a login it holds, which
+  /// waits as a [read]'s with [sparing].
+  Future<String> login({GitHubCalls? calls, bool sparing = false}) async {
     final login = _login ??= () async {
-      final user = await read('/user', calls: calls);
+      final user = await read('/user', calls: calls, sparing: sparing);
       return (user.json as Map<String, Object?>)['login'] as String;
     }();
     try {
@@ -344,10 +361,15 @@ final class GitHubClient {
   }
 
   /// Reads [url], a path of the API or one of its own URLs, its call
-  /// counted in [calls].
-  Future<GitHubRead> read(String url, {GitHubCalls? calls}) async {
+  /// counted in [calls]. With [sparing], it waits for the next hour, as one
+  /// the rate limit holds, once a fifth of this one is left (S720).
+  Future<GitHubRead> read(
+    String url, {
+    GitHubCalls? calls,
+    bool sparing = false,
+  }) async {
     final resolved = _resolve(url);
-    final kept = await _get(resolved, calls);
+    final kept = await _get(resolved, calls, sparing: sparing);
     return GitHubRead._(_answered('read $resolved', [kept.body]), kept);
   }
 
@@ -355,18 +377,20 @@ final class GitHubClient {
   /// next: its answer's, or the last one's for a 304 that carries none, as
   /// the notifications' don't. Each page is the list, or, with [listOf], an
   /// object whose field [listOf] holds its part of it, as a compare's
-  /// `commits` (S374). [calls] counts a call a page.
+  /// `commits` (S374). [calls] counts a call a page, and each waits as a
+  /// [read]'s with [sparing].
   Future<GitHubPages> readPages(
     String url, {
     String? listOf,
     GitHubCalls? calls,
+    bool sparing = false,
   }) async {
     final resolved = _resolve(url);
     final pages = <_Kept>[];
     final seen = <Uri>{};
     Uri? next = resolved;
     while (next != null && seen.add(next)) {
-      final kept = await _get(next, calls);
+      final kept = await _get(next, calls, sparing: sparing);
       pages.add(kept);
       next = kept.next;
     }
@@ -433,17 +457,45 @@ final class GitHubClient {
   /// null there, as `nodes(ids:)` answers an id it can't resolve (S374's
   /// probe); and, with [nullsRefused], for whatever reason it gives there,
   /// as `FORBIDDEN` for a repository whose organization asks for its SSO
-  /// (S673).
+  /// (S673). One that refuses the repository so, and isn't taken, has
+  /// REST's status for it, 403.
+  ///
+  /// [calls] counts it, and it waits as a [read] does with [sparing].
   Future<Map<String, Object?>> graphql(
     String query, {
     Map<String, Object?> variables = const {},
     bool nullsMissing = false,
     bool nullsRefused = false,
+    GitHubCalls? calls,
+    bool sparing = false,
+  }) async {
+    calls?.made++;
+    try {
+      return await _answerTo(
+        query,
+        variables,
+        nullsMissing: nullsMissing,
+        nullsRefused: nullsRefused,
+        sparing: sparing,
+      );
+    } on GitHubException catch (error) {
+      calls?.fell(error);
+      rethrow;
+    }
+  }
+
+  /// GraphQL's answer to [query], as [graphql] says.
+  Future<Map<String, Object?>> _answerTo(
+    String query,
+    Map<String, Object?> variables, {
+    required bool nullsMissing,
+    required bool nullsRefused,
+    required bool sparing,
   }) async {
     final answer = await _postJson('/graphql', {
       'query': query,
       'variables': variables,
-    });
+    }, sparing: sparing);
     if (answer
         case {
           'errors': final List errors,
@@ -458,6 +510,10 @@ final class GitHubClient {
       throw GitHubException(
         GitHubFailure.refused,
         'GitHub\'s GraphQL answered errors: $said',
+        status:
+            errors.any((error) => error is Map && error['type'] == 'FORBIDDEN')
+            ? HttpStatus.forbidden
+            : null,
       );
     }
     if (answer case {'data': final Map<String, Object?> data}) return data;
@@ -479,11 +535,17 @@ final class GitHubClient {
       error['path'] is List &&
       (error['path'] as List).isNotEmpty;
 
-  /// POSTs [body], as JSON, to [path], as [post] says.
-  Future<Object?> _postJson(String path, Map<String, Object?> body) {
+  /// POSTs [body], as JSON, to [path], as [post] says, [sparing] the hour as
+  /// a [read] does.
+  Future<Object?> _postJson(
+    String path,
+    Map<String, Object?> body, {
+    bool sparing = false,
+  }) {
     final json = jsonEncode(body);
     return _write(
       path,
+      sparing: sparing,
       (url, token) => _http.post(
         url,
         headers: {..._headers(token), 'content-type': 'application/json'},
@@ -494,13 +556,15 @@ final class GitHubClient {
 
   /// GitHub's answer, a 2xx, as JSON, null for one with no body, to the
   /// write [send] makes of [path] with gh's token: sent once, and once more
-  /// after a 401 when that token changed, as [post] says.
+  /// after a 401 when that token changed, as [post] says. With [sparing],
+  /// it waits as a [read] does.
   Future<Object?> _write(
     String path,
-    Future<http.Response> Function(Uri url, String token) send,
-  ) async {
+    Future<http.Response> Function(Uri url, String token) send, {
+    bool sparing = false,
+  }) async {
     final url = _resolve(path);
-    _holdForLimit(url);
+    _holdForLimit(url, sparing: sparing);
     final token = await _tokenNow();
     var response = await _reaching(() => send(url, token));
     if (response.statusCode == HttpStatus.unauthorized) {
@@ -520,8 +584,9 @@ final class GitHubClient {
   }
 
   /// Throws while a limit holds [url]'s call: its own hour, spent, or a
-  /// secondary one, whichever ends later.
-  void _holdForLimit(Uri url) {
+  /// secondary one, whichever ends later; and, [sparing] the hour, once a
+  /// fifth of it is left.
+  void _holdForLimit(Uri url, {bool sparing = false}) {
     final hour = _Hour.of(url);
     final (until, calls) = switch ((_spent[hour], _waitUntil)) {
       (final spent?, final wait) when wait == null || !wait.isAfter(spent) => (
@@ -530,37 +595,53 @@ final class GitHubClient {
       ),
       (_, final wait) => (wait, 'calls'),
     };
-    if (until == null || !_now().isBefore(until)) return;
-    throw GitHubException(
-      GitHubFailure.rateLimited,
-      'GitHub\'s rate limit holds $calls until ${until.toIso8601String()}',
-      until: until,
-    );
+    if (until != null && _now().isBefore(until)) {
+      throw GitHubException(
+        GitHubFailure.rateLimited,
+        'GitHub\'s rate limit holds $calls until ${until.toIso8601String()}',
+        until: until,
+      );
+    }
+    if (!sparing) return;
+    if (_room[hour] case (:final left, :final limit, :final reset)?
+        when left * _spares <= limit && _now().isBefore(reset)) {
+      throw GitHubException(
+        GitHubFailure.rateLimited,
+        '$left of $limit are left of GitHub\'s ${hour.api} hour: they\'re '
+        'left for the rest until ${reset.toIso8601String()}',
+        until: reset,
+      );
+    }
   }
 
   /// [url]'s answer: GitHub's, its call counted in [calls], or the one kept
-  /// while the poll interval holds.
-  Future<_Kept> _get(Uri url, GitHubCalls? calls) async {
+  /// while the poll interval holds. With [sparing], it waits as a [read]
+  /// does.
+  Future<_Kept> _get(
+    Uri url,
+    GitHubCalls? calls, {
+    required bool sparing,
+  }) async {
     final before = _kept[url];
     if (before?.pollAfter case final after? when _now().isBefore(after)) {
       return before!;
     }
     calls?.made++;
     try {
-      return await _answerOf(url, before);
+      return await _answerOf(url, before, sparing: sparing);
     } on GitHubException catch (error) {
-      if (calls != null) {
-        calls
-          ..failed += 1
-          ..lost = calls.lost || error.failure != GitHubFailure.refused;
-      }
+      calls?.fell(error);
       rethrow;
     }
   }
 
   /// GitHub's answer to [url], [before] the one kept of it.
-  Future<_Kept> _answerOf(Uri url, _Kept? before) async {
-    _holdForLimit(url);
+  Future<_Kept> _answerOf(
+    Uri url,
+    _Kept? before, {
+    required bool sparing,
+  }) async {
+    _holdForLimit(url, sparing: sparing);
     final token = await _tokenNow();
     var response = await _send(url, token, before);
     if (response.statusCode == HttpStatus.unauthorized) {
@@ -714,7 +795,7 @@ final class GitHubClient {
   /// Throws for [response], [url]'s answer that's neither a 2xx nor a 304
   /// kept.
   Never _refused(Uri url, http.Response response) {
-    _limitUsedUp(url, response.headers);
+    _noteLeft(url, response.headers);
     throw GitHubException(
       GitHubFailure.refused,
       'GitHub answered ${response.statusCode}: ${_message(response)}',
@@ -735,15 +816,24 @@ final class GitHubClient {
       _spent.remove(hour);
       _log('GitHub answers ${hour.api} calls again');
     }
-    _limitUsedUp(url, headers);
+    _noteLeft(url, headers);
   }
 
-  /// Stops the calls of [url]'s hour until its reset when [headers], an
-  /// answer's, say none are left.
-  void _limitUsedUp(Uri url, Map<String, String> headers) {
-    if (headers['x-ratelimit-remaining'] != '0') return;
-    if (_reset(headers) case final reset?) {
-      _spentUntil(_Hour.of(url), reset, said: 'is used up (${_left(headers)})');
+  /// Notes what [headers], an answer's, say is left of [url]'s hour, unless
+  /// another answer said less of one that hasn't ended ([_room]); and stops
+  /// its calls until its reset when none are.
+  void _noteLeft(Uri url, Map<String, String> headers) {
+    final hour = _Hour.of(url);
+    final left = int.tryParse(headers['x-ratelimit-remaining'] ?? '');
+    final reset = _reset(headers);
+    if (left == null || reset == null) return;
+    final held = _room[hour];
+    if (held == null || left <= held.left || !_now().isBefore(held.reset)) {
+      final limit = int.tryParse(headers['x-ratelimit-limit'] ?? '');
+      _room[hour] = (left: left, limit: limit ?? 0, reset: reset);
+    }
+    if (left == 0) {
+      _spentUntil(hour, reset, said: 'is used up (${_left(headers)})');
     }
   }
 

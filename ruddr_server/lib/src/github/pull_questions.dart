@@ -1,0 +1,493 @@
+/// The questions that a reading of a project's PRs asks GitHub's GraphQL
+/// (S720; `docs/probes/s720-prs-in-the-hour.md`), each about many PRs at
+/// once, and their answers in REST's shape, which the rules of a row read
+/// (whose_move.dart, pull_facts.dart): so a row says the same whichever of
+/// GitHub's APIs gave a part of it.
+///
+/// GitHub counts a question's lists, not what they hold: a point is a
+/// hundred lists. Every part of 25 PRs is 2 points, as are the checks'
+/// counts of 100. It stops a question after 10 s, or once it's too large, so
+/// each has its most PRs.
+library;
+
+import 'pull_facts.dart';
+
+/// How many PRs [standingPullsQuery] lists a page, and how many each of the
+/// other questions holds at most, by the probe: every part of 50 took up to
+/// 9 s, and of 100 was refused.
+const pullsStandingAtOnce = 100;
+const pullPartsAtOnce = 25;
+const pullChecksAtOnce = 100;
+const firstFailuresAtOnce = 10;
+const issueCardsAtOnce = 100;
+
+/// How many of a head's suites [firstFailuresQuery] reads: a head with more
+/// has its check runs read by REST.
+const suitesReadAtMost = 20;
+
+/// The open PRs of a repository, the latest opened first, a page after
+/// `$after`: when each last moved, and its head.
+const standingPullsQuery =
+    '''
+query StandingPulls(\$owner: String!, \$name: String!, \$after: String) {
+  repository(owner: \$owner, name: \$name) {
+    pullRequests(states: OPEN, first: $pullsStandingAtOnce, after: \$after,
+        orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number updatedAt headRefOid }
+    }
+  }
+}''';
+
+/// Every part of PRs [numbers], each under `p<number>` ([listedPullOf],
+/// [timelineOf], [filesListedOf], [countedChecksOf], [pendingIn]).
+String pullPartsQuery(Iterable<int> numbers) =>
+    '''
+query PullParts(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) {
+${_each(numbers, 'p', 'pullRequest', 'parts')}
+  }
+}
+fragment parts on PullRequest {
+  number state title body isDraft createdAt updatedAt authorAssociation
+  headRefOid baseRefName baseRepository { url }
+  author { __typename login avatarUrl }
+  reviewRequests(first: 100) {
+    nodes {
+      requestedReviewer {
+        __typename
+        ... on User { login }
+        ... on Bot { login }
+        ... on Mannequin { login }
+        ... on Team { slug }
+      }
+    }
+  }
+  pending: reviews(states: PENDING, first: 1) {
+    nodes { author { __typename login } }
+  }
+  timelineItems(last: 100, itemTypes: [PULL_REQUEST_REVIEW, ISSUE_COMMENT,
+      PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT,
+      REVIEW_REQUESTED_EVENT]) {
+    pageInfo { hasPreviousPage }
+    nodes {
+      __typename
+      ... on PullRequestReview {
+        author { __typename login } state submittedAt commit { oid }
+      }
+      ... on IssueComment { author { __typename login } createdAt }
+      ... on PullRequestCommit {
+        commit { oid committedDate author { name email } }
+      }
+      ... on HeadRefForcePushedEvent {
+        actor { __typename login } createdAt afterCommit { oid }
+      }
+      ... on ReviewRequestedEvent {
+        createdAt
+        requestedReviewer {
+          __typename
+          ... on User { login }
+          ... on Bot { login }
+          ... on Mannequin { login }
+        }
+      }
+    }
+  }
+  files(first: 100) {
+    totalCount
+    nodes { path additions deletions changeType }
+  }
+  ...checks
+}
+$_checks''';
+
+/// How many PRs the repository has open (`open`), and of PRs [numbers],
+/// each under `p<number>`, its head, when it last moved and the counts of
+/// its head's checks ([countedChecksOf]).
+String pullChecksQuery(Iterable<int> numbers) =>
+    '''
+query PullChecks(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) {
+    open: pullRequests(states: OPEN) { totalCount }
+${_each(numbers, 'p', 'pullRequest', 'standing')}
+  }
+}
+fragment standing on PullRequest { state updatedAt headRefOid ...checks }
+$_checks''';
+
+/// The checks that failed of the commits [heads], each under `c<its place>`
+/// ([failuresIn]).
+String firstFailuresQuery(List<String> heads) =>
+    '''
+query FirstFailures(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) {
+${[
+      for (final (at, head) in heads.indexed) '    c$at: object(oid: "$head") { ...failures }',
+    ].join('\n')}
+  }
+}
+fragment failures on Commit {
+  status { contexts { context state createdAt } }
+  checkSuites(first: $suitesReadAtMost) {
+    totalCount
+    nodes {
+      checkRuns(first: 100, filterBy: {checkType: LATEST,
+          conclusions: [FAILURE, TIMED_OUT, STARTUP_FAILURE]}) {
+        nodes { name status conclusion completedAt }
+      }
+    }
+  }
+}''';
+
+/// The cards of the issues [numbers], each under `i<number>`, none for a
+/// PR's ([issueIn]).
+String issueCardsQuery(Iterable<int> numbers) =>
+    '''
+query IssueCards(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) {
+${_each(numbers, 'i', 'issueOrPullRequest', 'card')}
+  }
+}
+fragment card on Issue {
+  number title state createdAt
+  comments { totalCount }
+  labels(first: 100) { nodes { name } }
+}''';
+
+String _each(Iterable<int> numbers, String as, String field, String part) => [
+  for (final number in numbers)
+    '    $as$number: $field(number: $number) { ...$part }',
+].join('\n');
+
+/// The counts of a head's checks, by their states: never the checks
+/// themselves, as a head can have hundreds.
+const _checks = '''
+fragment checks on PullRequest {
+  commits(last: 1) {
+    nodes {
+      commit {
+        statusCheckRollup {
+          contexts(first: 1) {
+            checkRunCount
+            checkRunCountsByState { state count }
+            statusContextCount
+            statusContextCountsByState { state count }
+          }
+        }
+      }
+    }
+  }
+}''';
+
+/// Copilot's logins as GraphQL gives them, its agent's and its reviewer's:
+/// REST has both as `Copilot`.
+const _copilots = {'copilot-swe-agent', 'copilot-pull-request-reviewer'};
+
+/// The login of [actor] as REST writes it, a bot's with its `[bot]`; null
+/// for an account that's gone.
+String? _loginOf(Object? actor) => switch (actor) {
+  {'__typename': 'Bot', 'login': final String login}
+      when _copilots.contains(login) =>
+    'Copilot',
+  {'__typename': 'Bot', 'login': final String login} => '$login[bot]',
+  {'login': final String login} => login,
+  _ => null,
+};
+
+Map<String, Object?>? _userOf(Object? actor) => switch (_loginOf(actor)) {
+  final login? => {
+    'login': login,
+    if (actor case {'avatarUrl': final String url}) 'avatar_url': url,
+  },
+  null => null,
+};
+
+List<Map<String, Object?>> _nodesOf(Object? list) => [
+  if (list case {'nodes': final List<Object?> nodes})
+    ...nodes.whereType<Map<String, Object?>>(),
+];
+
+/// The page of open PRs that [data], [standingPullsQuery]'s answer, holds:
+/// each one's number with when it last moved and its head, and where the
+/// next page starts, none for the last. Null for a repository GitHub
+/// doesn't let you read.
+({
+  Map<int, ({String? updatedAt, String? head})> pulls,
+  String? after,
+})?
+standingIn(Map<String, Object?> data) => switch (data) {
+  {'repository': {'pullRequests': final Map<String, Object?> page}} => (
+    pulls: {
+      for (final node in _nodesOf(page))
+        node['number']! as int: (
+          updatedAt: node['updatedAt'] as String?,
+          head: node['headRefOid'] as String?,
+        ),
+    },
+    after: switch (page['pageInfo']) {
+      {'hasNextPage': true, 'endCursor': final String cursor} => cursor,
+      _ => null,
+    },
+  ),
+  _ => null,
+};
+
+/// What [data], an answer about many of a repository's PRs, issues or
+/// commits, holds under [name]; null for one it couldn't find.
+Map<String, Object?>? foundIn(Map<String, Object?> data, String name) =>
+    switch (data['repository']) {
+      final Map<String, Object?> repository =>
+        repository[name] as Map<String, Object?>?,
+      _ => null,
+    };
+
+/// How many PRs are open, by [pullChecksQuery]'s answer [data]; null when it
+/// doesn't say.
+int? openCountIn(Map<String, Object?> data) => switch (foundIn(data, 'open')) {
+  {'totalCount': final int count} => count,
+  _ => null,
+};
+
+/// Whether [pull], as either question gives one, is still open.
+bool isOpenPull(Map<String, Object?> pull) => pull['state'] == 'OPEN';
+
+/// [pull], as [pullPartsQuery] gives one, in the shape of an open PR of
+/// REST's list (`pulls?state=open`).
+Map<String, Object?> listedPullOf(Map<String, Object?> pull) {
+  final requested = [
+    for (final request in _nodesOf(pull['reviewRequests']))
+      request['requestedReviewer'],
+  ];
+  return {
+    'number': pull['number'],
+    'title': pull['title'],
+    'body': pull['body'],
+    'draft': pull['isDraft'],
+    'created_at': pull['createdAt'],
+    'updated_at': pull['updatedAt'],
+    'author_association': pull['authorAssociation'],
+    'user': _userOf(pull['author']),
+    'head': {'sha': pull['headRefOid']},
+    'base': {
+      'ref': pull['baseRefName'],
+      'repo': switch (pull['baseRepository']) {
+        {'url': final String url} => {'clone_url': url},
+        _ => null,
+      },
+    },
+    'requested_reviewers': [
+      for (final reviewer in requested) ?_userOf(reviewer),
+    ],
+    'requested_teams': [
+      for (final reviewer in requested)
+        if (reviewer case {'slug': final String slug}) {'slug': slug},
+    ],
+  };
+}
+
+/// [pull]'s timeline, as [pullPartsQuery] gives its last 100 events, in the
+/// shape of REST's (`issues/{n}/timeline`), oldest first, and whether
+/// they're [whole].
+({List<Map<String, Object?>> events, bool whole}) timelineOf(
+  Map<String, Object?> pull,
+) {
+  final items = pull['timelineItems'];
+  return (
+    whole: switch (items) {
+      {'pageInfo': {'hasPreviousPage': true}} => false,
+      _ => true,
+    },
+    events: [
+      for (final item in _nodesOf(items))
+        switch (item['__typename']) {
+          'PullRequestReview' => {
+            'event': 'reviewed',
+            'user': _userOf(item['author']),
+            'submitted_at': item['submittedAt'],
+            'state': item['state'],
+            'commit_id': _oidOf(item['commit']),
+          },
+          'IssueComment' => {
+            'event': 'commented',
+            'user': _userOf(item['author']),
+            'created_at': item['createdAt'],
+          },
+          'PullRequestCommit' => switch (item['commit']) {
+            final Map<String, Object?> commit => {
+              'event': 'committed',
+              'sha': commit['oid'],
+              'committer': {'date': commit['committedDate']},
+              'author': commit['author'],
+            },
+            _ => const {},
+          },
+          'HeadRefForcePushedEvent' => {
+            'event': 'head_ref_force_pushed',
+            'actor': _userOf(item['actor']),
+            'created_at': item['createdAt'],
+            'commit_id': _oidOf(item['afterCommit']),
+          },
+          'ReviewRequestedEvent' => {
+            'event': 'review_requested',
+            'created_at': item['createdAt'],
+            'requested_reviewer': _userOf(item['requestedReviewer']),
+          },
+          _ => const {},
+        },
+    ],
+  );
+}
+
+String? _oidOf(Object? commit) => switch (commit) {
+  {'oid': final String oid} => oid,
+  _ => null,
+};
+
+/// [pull]'s files, as [pullPartsQuery] gives its first 100, in the shape of
+/// REST's (`pulls/{n}/files`), and whether they're [whole]. GraphQL names no
+/// file's path before a rename, and says of a file it gave no diff only that
+/// it has no line added or removed, which is what tells one left uncounted.
+({List<Map<String, Object?>> files, bool whole}) filesListedOf(
+  Map<String, Object?> pull,
+) {
+  final listed = _nodesOf(pull['files']);
+  return (
+    whole: switch (pull['files']) {
+      {'totalCount': final int count} => count <= listed.length,
+      _ => true,
+    },
+    files: [
+      for (final file in listed)
+        {
+          'filename': file['path'],
+          'status': switch (file['changeType']) {
+            'RENAMED' => 'renamed',
+            'DELETED' => 'removed',
+            'ADDED' => 'added',
+            _ => 'modified',
+          },
+          'additions': file['additions'],
+          'deletions': file['deletions'],
+          'changes':
+              (file['additions'] as int? ?? 0) +
+              (file['deletions'] as int? ?? 0),
+        },
+    ],
+  );
+}
+
+/// Whether your review of [pull], as [pullPartsQuery] gives it, waits
+/// unsubmitted: GitHub names a pending review to its author alone.
+bool pendingIn(Map<String, Object?> pull, {required String? login}) =>
+    _nodesOf(pull['pending']).any(
+      (review) => login != null && _loginOf(review['author']) == login,
+    );
+
+/// The states that a check not done yet stands in, a run's and a status's.
+const _running = {
+  'QUEUED',
+  'IN_PROGRESS',
+  'PENDING',
+  'WAITING',
+  'REQUESTED',
+};
+
+/// The states that fail a check, a run's and a status's, as [checkRowsOf]
+/// reads them of REST's.
+const _failed = {'FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'};
+
+/// How many checks the head of [pull] has, how many are done and how many
+/// failed, as either question gives them, by [checksOf]'s count. The first
+/// that failed is another question's ([firstFailuresQuery]).
+({int checks, int done, int failed}) countedChecksOf(
+  Map<String, Object?> pull,
+) {
+  final counts = switch (_nodesOf(pull['commits']).lastOrNull) {
+    {
+      'commit': {
+        'statusCheckRollup': {'contexts': final Map<String, Object?> counts},
+      },
+    } =>
+      counts,
+    // A head with no check has no roll-up.
+    _ => const <String, Object?>{},
+  };
+  int of(Set<String> states) => [
+    for (final list in [
+      counts['checkRunCountsByState'],
+      counts['statusContextCountsByState'],
+    ])
+      for (final each in list as List? ?? const <Object?>[])
+        if (each case {
+          'state': final String state,
+          'count': final int count,
+        } when states.contains(state))
+          count,
+  ].fold(0, (sum, count) => sum + count);
+  final checks =
+      (counts['checkRunCount'] as int? ?? 0) +
+      (counts['statusContextCount'] as int? ?? 0);
+  return (
+    checks: checks,
+    done: checks - of(_running),
+    failed: of(_failed),
+  );
+}
+
+/// The first check that failed of [commit], as [firstFailuresQuery] gives
+/// one, by its name, as [checksOf] picks it; null for none. Not [whole] when
+/// it has more suites than were read.
+({String? name, bool whole}) failuresIn(Map<String, Object?> commit) {
+  final suites = commit['checkSuites'];
+  return (
+    whole: switch (suites) {
+      {'totalCount': final int count} => count <= suitesReadAtMost,
+      _ => true,
+    },
+    name: checksOf(
+      checkRowsOf(
+        [
+          for (final suite in _nodesOf(suites))
+            for (final run in _nodesOf(suite['checkRuns']))
+              {
+                'name': run['name'],
+                'status': 'completed',
+                'conclusion': '${run['conclusion']}'.toLowerCase(),
+                'completed_at': run['completedAt'],
+              },
+        ],
+        [
+          if (commit['status'] case {
+            'contexts': final List<Object?> contexts,
+          })
+            for (final status in contexts.whereType<Map<String, Object?>>())
+              {
+                'context': status['context'],
+                'state': '${status['state']}'.toLowerCase(),
+                'updated_at': status['createdAt'],
+              },
+        ],
+      ),
+    ).failing,
+  );
+}
+
+/// [issue], as [issueCardsQuery] gives one, in the shape of REST's
+/// (`issues/{n}`); null for a PR's, which it gives nothing of.
+Map<String, Object?>? issueIn(Map<String, Object?>? issue) =>
+    issue == null || issue['number'] == null
+    ? null
+    : {
+        'number': issue['number'],
+        'title': issue['title'],
+        'state': '${issue['state']}'.toLowerCase(),
+        'created_at': issue['createdAt'],
+        'comments': switch (issue['comments']) {
+          {'totalCount': final int count} => count,
+          _ => 0,
+        },
+        'labels': [
+          for (final label in _nodesOf(issue['labels']))
+            {'name': label['name']},
+        ],
+      };

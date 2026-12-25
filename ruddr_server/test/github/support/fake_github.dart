@@ -8,6 +8,8 @@ import 'package:test/test.dart';
 
 import '../../support/executables.dart' show writeExecutable;
 import '../../support/scratch_files.dart' show takeAway;
+import 'graphql_answers.dart';
+import 'graphql_pulls.dart';
 
 /// A request the fake GitHub got: its method, its path with its query, its
 /// headers, their names in lower case, and its body as it came.
@@ -34,7 +36,8 @@ typedef PostedToGitHub = ({
 ///
 /// - Every answer to a token it accepts carries the rate limit's headers,
 ///   of the hour it counts in: REST's calls ([remaining]), or GraphQL's
-///   points ([points]), one a question here (S724). A 200 or a 404 of REST's
+///   points ([points]; S724), one a question here, or a question about PRs'
+///   as GitHub counts it (S720). A 200 or a 404 of REST's
 ///   uses one call and a 304 none; with none left, it answers 403 with
 ///   GitHub's message. With no point left, GraphQL answers 200 with no data
 ///   and an error of type `RATE_LIMITED`, or as [spentType] spells it.
@@ -83,8 +86,10 @@ typedef PostedToGitHub = ({
 ///   and an error, as GitHub answers one (S374).
 /// - A repository's issues put with [putRepoIssue] (S579) answer as
 ///   GitHub's issues endpoints do: `GET …/issues?state=all&since=…` lists
-///   those updated at or after `since`, PRs never among them here, the
-///   least recently updated first with `direction=asc`;
+///   those updated at or after `since`, the open PRs of its list
+///   ([putList] of `…/pulls`) among them, those it no longer holds closed,
+///   and an issue put alone at its own path, as last put (S720), the least
+///   recently updated first with `direction=asc`;
 ///   `GET …/issues/comments?since=…` their comments written or edited
 ///   since, each with its `issue_url`; `GET …/issues/{n}/comments` one's
 ///   own; and GraphQL's `issues(states: OPEN …)`, 100 a page, the most
@@ -92,6 +97,10 @@ typedef PostedToGitHub = ({
 ///   finds no repository that holds none, nor [putRepository]'s, as
 ///   GitHub answers one you can't read: a null `repository` and its
 ///   NOT_FOUND.
+/// - A question of a named operation (S720), as `query PullParts`, is
+///   answered with what it asks alone, of the PRs, the issues and the
+///   checks put for REST's paths, so both of GitHub's APIs answer of the
+///   same ones ([graphqlRepository]).
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -206,16 +215,121 @@ final class FakeGitHub {
         request,
   ].length;
 
+  /// The questions it got of the operation [name], as `PullParts`, in order
+  /// (S720).
+  List<GitHubRequest> questions(String name) => [
+    for (final request in requests)
+      if (_named(request.path, request.body) == '/graphql#$name') request,
+  ];
+
+  /// The PRs that the question [body] holds asks, by their numbers.
+  static List<int> _pullsIn(String body) => pullsAskedBy(
+    (jsonDecode(body) as Map<String, Object?>)['query'] as String? ?? '',
+  );
+
+  /// The PRs each question of the operation [name] asked, by their numbers,
+  /// in order (S720), past the first [past] requests.
+  List<List<int>> pullsAsked(String name, {int past = 0}) => [
+    for (final request in requests.skip(past))
+      if (_named(request.path, request.body) == '/graphql#$name')
+        _pullsIn(request.body),
+  ];
+
+  /// [path], or for a question of a named operation, `/graphql#` and its
+  /// name, as [answerNext] and [holdsOnly] tell one from another.
+  static String _named(String path, String body) {
+    if (path != '/graphql') return path;
+    final name = operationOf(
+      (jsonDecode(body) as Map<String, Object?>)['query'] as String? ?? '',
+    );
+    return name == null ? path : '$path#$name';
+  }
+
+  /// Which questions GitHub stops, by their operation's name and the PRs they
+  /// ask, answering 502, as it stops one too large for it (S720); none unless
+  /// given.
+  bool Function(String name, List<int> pulls)? stops;
+
+  /// Each repository's PRs that its list held once and holds no longer, by
+  /// their numbers: closed, last updated as the list without them was.
+  final _closedPulls = <String, Map<int, Map<String, Object?>>>{};
+
+  /// [repository]'s PRs, by their numbers, as its list holds them, and those
+  /// closed since.
+  Map<int, Map<String, Object?>> _pullsOf(String repository) => {
+    ...?_closedPulls[repository],
+    for (final pull in _lists['/repos/$repository/pulls']?.items ?? const [])
+      if (pull case {'number': final int number})
+        number: pull as Map<String, Object?>,
+  };
+
+  /// [repository]'s issue put alone at `…/issues/[number]`, last updated as
+  /// it was put, when that's later than it says; null for none.
+  Map<String, Object?>? _issueAlone(String repository, int number) {
+    final held = _resources['/repos/$repository/issues/$number'];
+    if (held == null) return null;
+    final issue = jsonDecode(held.body);
+    if (issue is! Map<String, Object?>) return null;
+    final at = DateTime.tryParse('${issue['updated_at']}');
+    return {
+      ...issue,
+      if (at == null || at.isBefore(held.modified))
+        'updated_at': gitHubTime(held.modified),
+    };
+  }
+
+  /// [repository]'s issues, by their numbers, and its PRs as its issues' list
+  /// gives each, with a `pull_request` (S720).
+  Map<int, Map<String, Object?>> _issuesAndPullsOf(String repository) {
+    final alone = RegExp(
+      '^/repos/$repository/issues/'
+      r'(\d+)$',
+    );
+    return {
+      for (final path in _resources.keys)
+        if (alone.firstMatch(path) case final match?)
+          int.parse(match[1]!): ?_issueAlone(repository, int.parse(match[1]!)),
+      for (final MapEntry(key: number, value: held)
+          in (_repoIssues[repository] ?? const {}).entries)
+        number: held.issue,
+      for (final MapEntry(key: number, value: pull) in _pullsOf(
+        repository,
+      ).entries)
+        number: {
+          for (final field in const [
+            'number',
+            'title',
+            'user',
+            'body',
+            'draft',
+            'created_at',
+            'updated_at',
+            'author_association',
+          ])
+            field: pull[field],
+          'state': pull['state'] ?? 'open',
+          'comments': 0,
+          'labels': const <Object?>[],
+          'pull_request': {'html_url': pull['html_url']},
+        },
+    };
+  }
+
   /// The answer to a read of a repository's issues put with [putRepoIssue]
-  /// at [uri]: its list since, its comments since, or one's comments; null
-  /// for none of them.
+  /// at [uri]: its list since, its PRs among them, its comments since, or
+  /// one's comments; null for none of them.
   ({String body, DateTime modified, String? link, bool notifications})?
   _repoIssuesRead(Uri uri) {
     final match = RegExp(
       r'^/repos/([^/]+/[^/]+)/issues(?:/(comments)|/(\d+)/comments)?$',
     ).firstMatch(uri.path);
-    final held = match == null ? null : _repoIssues[match[1]];
-    if (match == null || held == null) return null;
+    if (match == null) return null;
+    final repository = match[1]!;
+    final listed = match[2] == null && match[3] == null
+        ? _issuesAndPullsOf(repository).values.toList()
+        : const <Map<String, Object?>>[];
+    if (_repoIssues[repository] == null && listed.isEmpty) return null;
+    final held = _repoIssues[repository] ?? const {};
     final query = uri.queryParameters;
     final since = switch (query['since']) {
       final String at => DateTime.parse(at),
@@ -236,10 +350,10 @@ final class FakeGitHub {
       ]..sort((a, b) => updated(a).compareTo(updated(b)));
     } else {
       items = [
-        for (final issue in held.values)
-          if ((query['state'] == 'all' || issue.issue['state'] == 'open') &&
-              !updated(issue.issue).isBefore(since))
-            issue.issue,
+        for (final issue in listed)
+          if ((query['state'] == 'all' || issue['state'] == 'open') &&
+              !updated(issue).isBefore(since))
+            issue,
       ]..sort((a, b) => updated(a).compareTo(updated(b)));
       if (query['direction'] != 'asc') {
         items.setAll(0, items.reversed.toList());
@@ -250,6 +364,7 @@ final class FakeGitHub {
       body: page.body,
       modified: [
         DateTime.utc(1970),
+        for (final issue in listed) updated(issue),
         for (final issue in held.values) ...[
           updated(issue.issue),
           for (final comment in issue.comments) updated(comment),
@@ -359,7 +474,8 @@ final class FakeGitHub {
   Future<void>? holdsAnswers;
 
   /// Which requests [holdsAnswers] holds, by their paths, as one slow part
-  /// of a read does; each one unless given.
+  /// of a read does, a question's with its operation's name, as
+  /// `/graphql#PullParts` (S720); each one unless given.
   bool Function(String path)? holdsOnly;
 
   /// REST's hour: calls an hour, how many are left, and when it resets.
@@ -424,12 +540,34 @@ final class FakeGitHub {
   }
 
   /// Puts the list of [items] at [path], a path with no query, last modified
-  /// at [modified], read a page at a time.
+  /// at [modified], read a page at a time. A PR that a repository's list
+  /// holds no longer is closed since, on GitHub (S720).
   void putList(
     String path,
     List<Object?> items, {
     required DateTime modified,
-  }) => _lists[path] = (items: [...items], modified: modified);
+  }) {
+    if (RegExp(r'^/repos/([^/]+/[^/]+)/pulls$').firstMatch(path)?[1]
+        case final repository?) {
+      final before = _pullsOf(repository);
+      final listed = {
+        for (final item in items)
+          if (item case {'number': final int number}) number,
+      };
+      _closedPulls[repository] = {
+        for (final MapEntry(key: number, value: pull) in before.entries)
+          if (!listed.contains(number))
+            number: {
+              ...pull,
+              if (pull['state'] != 'closed') ...{
+                'state': 'closed',
+                'updated_at': gitHubTime(modified),
+              },
+            },
+      };
+    }
+    _lists[path] = (items: [...items], modified: modified);
+  }
 
   /// Puts [compare], a compare in GitHub's shape, at [path], a path with no
   /// query, last modified at [modified], its `commits` read a page at a
@@ -461,8 +599,9 @@ final class FakeGitHub {
     modified: modified,
   );
 
-  /// Answers the next request, or the next to [path] (with its query), with
-  /// [status], [headers] and [body], as GitHub's secondary limit might.
+  /// Answers the next request, or the next to [path] (with its query; or a
+  /// question's operation, as `/graphql#PullParts`), with [status],
+  /// [headers] and [body], as GitHub's secondary limit might.
   /// Rate limit's headers come only from [headers].
   void answerNext(
     int status, {
@@ -476,17 +615,21 @@ final class FakeGitHub {
     body: body == null ? null : jsonEncode(body),
   ));
 
-  /// Loses the answer to the next request to [path] (with its query): its
+  /// Loses the answer to the next request to [path] (with its query; or a
+  /// question's operation, as [answerNext] names one): its
   /// connection closes before any answer, as one lost on its way back
   /// does. With [taken], GitHub took its write first, as Post review's
   /// writes are taken; else it took nothing. [then] runs once it's lost.
+  /// With [after], as many requests to it are answered before.
   void loseNextAnswer(
     String path, {
     required bool taken,
+    int after = 0,
     void Function()? then,
-  }) => _lost.add((path: path, taken: taken, then: then));
+  }) => _lost.add((path: path, taken: taken, after: after, then: then));
 
-  final _lost = <({String path, bool taken, void Function()? then})>[];
+  final _lost =
+      <({String path, bool taken, int after, void Function()? then})>[];
 
   /// A notification thread in GitHub's shape: [id] on a pull request of
   /// acme/rocket-sled, updated at [updatedAt].
@@ -566,13 +709,19 @@ final class FakeGitHub {
       headers: headers,
       body: body,
     ));
-    if (holdsAnswers case final held? when holdsOnly?.call(path) ?? true) {
+    final named = _named(path, body);
+    if (holdsAnswers case final held? when holdsOnly?.call(named) ?? true) {
       await held;
     }
     final response = request.response;
-    final lost = _lost.indexWhere((lost) => lost.path == path);
-    if (lost >= 0) {
-      final (path: _, :taken, :then) = _lost.removeAt(lost);
+    final lost = _lost.indexWhere(
+      (lost) => lost.path == path || lost.path == named,
+    );
+    if (lost >= 0 && _lost[lost].after > 0) {
+      final (:path, :taken, :after, :then) = _lost[lost];
+      _lost[lost] = (path: path, taken: taken, after: after - 1, then: then);
+    } else if (lost >= 0) {
+      final (path: _, :taken, after: _, :then) = _lost.removeAt(lost);
       if (taken && request.method == 'POST') {
         _postReview(request.uri.path, body);
       }
@@ -580,8 +729,15 @@ final class FakeGitHub {
       (await response.detachSocket(writeHeaders: false)).destroy();
       return;
     }
+    if (named.split('#') case [
+      _,
+      final name,
+    ] when stops?.call(name, _pullsIn(body)) ?? false) {
+      response.statusCode = HttpStatus.badGateway;
+      return close();
+    }
     final canned = _next.indexWhere(
-      (next) => next.path == null || next.path == path,
+      (next) => next.path == null || next.path == path || next.path == named,
     );
     if (canned >= 0) {
       final next = _next.removeAt(canned);
@@ -642,7 +798,8 @@ final class FakeGitHub {
     if (request.method == 'POST') {
       if (request.uri.path == '/graphql') {
         final spent = points == 0;
-        if (!spent) points--;
+        final asked = spent ? null : _answerNamed(body);
+        if (!spent) points = math.max(0, points - (asked?.points ?? 1));
         response.headers
           ..set('x-ratelimit-limit', '5000')
           ..set('x-ratelimit-remaining', '$points')
@@ -662,6 +819,14 @@ final class FakeGitHub {
                   'message': 'API rate limit exceeded for user ID 1.',
                 },
               ],
+            }),
+          );
+        } else if (asked != null) {
+          response.headers.contentType = ContentType.json;
+          response.write(
+            jsonEncode({
+              'data': asked.data,
+              if (asked.errors.isNotEmpty) 'errors': asked.errors,
             }),
           );
         } else {
@@ -968,6 +1133,52 @@ final class FakeGitHub {
     _lists[path] = (
       items: change(list?.items ?? const []),
       modified: list?.modified ?? DateTime.utc(2026, 11, 29, 12),
+    );
+  }
+
+  /// GraphQL's answer to the question [body] asks, of a named operation, of
+  /// a repository's PRs (S720); null for one with no name.
+  GraphqlAnswer? _answerNamed(String body) {
+    final request = jsonDecode(body) as Map<String, Object?>;
+    final question = request['query'] as String? ?? '';
+    final given = request['variables']! as Map<String, Object?>;
+    if (operationOf(question) == null) return null;
+    final repository = '${given['owner']}/${given['name']}';
+    final api = '/repos/$repository';
+    List<Object?> statuses(String head) => switch (jsonDecode(
+      _resources['$api/commits/$head/status?per_page=100']?.body ?? '{}',
+    )) {
+      {'statuses': final List<Object?> statuses} => statuses,
+      _ => const [],
+    };
+    List<Object?> runs(String head) {
+      final paged = _paged['$api/commits/$head/check-runs']?.object;
+      final alone =
+          _resources['$api/commits/$head/check-runs?per_page=100']?.body;
+      return switch (alone == null ? paged : jsonDecode(alone)) {
+        {'check_runs': final List<Object?> runs} => runs,
+        _ => const [],
+      };
+    }
+
+    return answerTo(
+      question,
+      variables: given,
+      root: {
+        'repository': (Map<String, Object?> args) =>
+            _lists.containsKey('$api/pulls') ||
+                _repoIssues.containsKey(repository)
+            ? graphqlRepository(
+                pulls: _pullsOf(repository),
+                issue: (number) =>
+                    _repoIssues[repository]?[number]?.issue ??
+                    _issueAlone(repository, number),
+                list: (path) => _lists['$api/$path']?.items ?? const [],
+                runs: runs,
+                statuses: statuses,
+              )
+            : null,
+      },
     );
   }
 
