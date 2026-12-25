@@ -12,7 +12,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
-import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart' show onPhoneProvider;
@@ -37,11 +36,10 @@ import 'composer_text.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'mentions.dart';
-import 'new_chat.dart' show chatKeysProvider;
 import 'open_chat.dart';
+import 'queue_back.dart' show pullBackInto;
 import 'search_engine.dart';
 import 'staged.dart';
-import 'thread_state.dart' show boxOf;
 import 'time.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
@@ -58,6 +56,9 @@ final composerDraftsProvider =
 class ComposerDrafts extends Notifier<Map<Object?, String>> {
   @override
   Map<Object?, String> build() => const {};
+
+  /// What [chat]'s composer holds; none for one nothing was written in.
+  String wordsIn(Object? chat) => state[chat] ?? '';
 
   /// Keeps [text] as what [chat]'s composer holds, as you typed it, which
   /// goes to the server once you pause (chat.md, *Your draft follows you*).
@@ -165,7 +166,7 @@ class Composer extends StatelessWidget {
     this.ready,
     this.interrupt,
     this.queued,
-    this.pull,
+    this.pullsFrom,
     this.stage,
     this.bringBack,
     this.beside,
@@ -214,11 +215,10 @@ class Composer extends StatelessWidget {
   /// isn't in it.
   final bool Function()? queued;
 
-  /// Pulls what you sent back out of the agent's queue, as Up does in
-  /// Claude's own box, and answers with its words and its images, or null
-  /// when none came back, for Up with nothing written while [queued] says
+  /// The chat whose agent's queue Up takes back into the box, as it does in
+  /// Claude's own ([pullBackInto]), with nothing written while [queued] says
   /// something waits: null where nothing can wait, as in a new chat.
-  final Future<PulledBack?> Function()? pull;
+  final ChatId? pullsFrom;
 
   /// Stages what you wrote on the chat's staged list (S118): null where
   /// nothing stages, as in a new chat before its agent starts.
@@ -272,7 +272,7 @@ class Composer extends StatelessWidget {
           ready: ready,
           interrupt: interrupt,
           queued: queued,
-          pull: pull,
+          pullsFrom: pullsFrom,
           onStage: stage,
           onBringBack: bringBack,
           beside: beside,
@@ -1204,7 +1204,7 @@ class MessageBox extends HookConsumerWidget {
     this.ready,
     this.interrupt,
     this.queued,
-    this.pull,
+    this.pullsFrom,
     this.onStage,
     this.onBringBack,
     this.beside,
@@ -1327,9 +1327,9 @@ class MessageBox extends HookConsumerWidget {
   /// ([Composer.queued]).
   final bool Function()? queued;
 
-  /// Pulls what you sent back out of the agent's queue, for Up with nothing
-  /// written ([Composer.pull]).
-  final Future<PulledBack?> Function()? pull;
+  /// The chat whose agent's queue Up takes back into the box, with nothing
+  /// written ([Composer.pullsFrom]).
+  final ChatId? pullsFrom;
 
   /// Stages what you wrote, for a right-click on Send, a long press on it on
   /// the phone, or Ctrl+S, while it holds words ([Composer.stage]); its
@@ -1848,22 +1848,19 @@ class MessageBox extends HookConsumerWidget {
       place(draft, [YourImage(name: pastedImageName(at, bytes), bytes: bytes)]);
     }
 
-    // What Up pulls back comes into the composer of the chat it was pulled
-    // from ([pullBackInto]).
-    Future<void> pullBack() => pullBackInto(ref, draft, pull!);
-
     // Up on the desktop, with nothing written while something you sent
     // waits in the agent's queue, pulls it back to edit (shell.md, *Up
     // takes the queue back*); else it moves the caret, as it does.
     KeyEventResult up(KeyEvent event) {
+      final from = pullsFrom;
       if (event is! KeyDownEvent ||
           !desktop ||
-          pull == null ||
+          from == null ||
           controller.text.isNotEmpty ||
           !(queued?.call() ?? false)) {
         return KeyEventResult.ignored;
       }
-      unawaited(pullBack());
+      unawaited(pullBackInto(ref, draft, from));
       return KeyEventResult.handled;
     }
 
@@ -2590,64 +2587,4 @@ class SendButton extends StatelessWidget {
     reach: reach,
     near: near,
   );
-}
-
-/// Brings what [pull] pulls back of a chat's queue into the composer whose
-/// words [draft] keys, as Up does in it and a tap on the queued line does
-/// on the phone ([editQueued]; shell.md, *Up takes the queue back*): ahead
-/// of anything written or added since, as a message that didn't go does,
-/// its words in the field, and its images as chips again. Images alone
-/// bring no words back. A pull refused, as for a Codex agent, or one that
-/// found nothing, leaves the composer as it was. What comes back lands in
-/// [draft]'s words even once the composer that asked is gone, as you left
-/// the chat before the server answered: the server has emptied the queue
-/// by then.
-Future<void> pullBackInto(
-  WidgetRef ref,
-  Object? draft,
-  Future<PulledBack?> Function() pull,
-) async {
-  // Read before the answer, which may come after [ref]'s widget went.
-  final drafts = ref.read(composerDraftsProvider.notifier);
-  try {
-    if (await pull() case (:final text, images: final back)?) {
-      drafts.restore(draft, text, images: back);
-    }
-  } on Refused {
-    // Nothing came back.
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while pulling back the queue'),
-      ),
-    );
-  }
-}
-
-/// A tap on the queued line, on the phone (navigation.md, *Doors, menus and
-/// keys*, the phone): what you queued in [chat] comes back into its
-/// composer to edit, or, from a reply queued in its thread [thread], into
-/// that thread's box, as Up brings it into the box it's pressed in on the
-/// desktop ([pullBackInto]), and that box takes the keys, the keyboard
-/// rising, there as it shows again if you left it meanwhile. What comes
-/// back is the agent's whole queue, as Up gives it: the chat's messages and
-/// its threads' replies, whichever box takes them (chat.md, *A queued
-/// message comes back into the box*).
-Future<void> editQueued(
-  WidgetRef ref,
-  ChatId chat, {
-  ChatThreadId? thread,
-}) async {
-  // Read before the answer, which may come after the line went with its
-  // chat.
-  final typeIn = ref.read(typeInProvider.notifier);
-  await pullBackInto(
-    ref,
-    boxOf(chat, thread, ref.read(chatKeysProvider)),
-    () => pullBackFrom(ref.read(backendProvider), chat),
-  );
-  typeIn.ask(chat, thread: thread);
 }

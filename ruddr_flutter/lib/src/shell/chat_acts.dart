@@ -84,6 +84,39 @@ Touch<Chat> resuming(ChatId chat) => Touch(
   shows: (row) => row.resuming || (!row.paused && !row.pausing),
 );
 
+/// [chat]'s agent's stop key pressed in the turn it's at since [since]
+/// (SPEC §9.6; A519): stopping from the frame you press it, until its row
+/// says that turn ended, or that what you queued began the next.
+Touch<Chat> stoppingTurn(ChatId chat, {required DateTime? since}) {
+  bool ended(Chat row) => !row.turnOpen || row.turnSince != since;
+  return Touch(
+    chatActs,
+    chat,
+    makes: (row) => ended(row) ? row : row.copyWith(stopping: true),
+    shows: ended,
+  );
+}
+
+/// [row]'s agent asked to compact (compaction.md, *Each compactor*; A519):
+/// asked from the frame you ask, until its row says its compaction started,
+/// which waits for its next rest, or that one came and went, as its context
+/// holds less than it did, or that its agent stopped with its terminal gone,
+/// which the server compacts no more.
+Touch<Chat> compactingNow(Chat row) {
+  final held = row.context?.tokens;
+  bool started(Chat row) =>
+      row.compactingSince != null ||
+      row.archived ||
+      (row.state == AgentState.stopped && row.agentId == null) ||
+      (held != null && (row.context?.tokens ?? held) < held);
+  return Touch(
+    chatActs,
+    row.id,
+    makes: (row) => started(row) ? row : row.copyWith(compactAsked: true),
+    shows: started,
+  );
+}
+
 /// [chat]'s agent, stopped, asked to go on on its session from its stop's
 /// card (unbuilt/p1 (4)): the card takes no other press until the row says
 /// it stopped no more, and nothing else shows until then.

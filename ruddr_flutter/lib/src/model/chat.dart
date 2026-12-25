@@ -910,6 +910,8 @@ class Chat {
     this.compactsAt,
     this.pausedAt,
     this.pausing = false,
+    this.stopping = false,
+    this.compactAsked = false,
     this.compactingSince,
     this.resuming = false,
     this.inPauseAll = false,
@@ -1184,6 +1186,17 @@ class Chat {
   /// turn ending, its compaction, then its terminal's end.
   final bool pausing;
 
+  /// Whether your Stop is on its way to the turn it's at, from the frame you
+  /// press it until that turn ends (A519): never the server's, only your
+  /// act's on it.
+  final bool stopping;
+
+  /// Whether your Compact now is on its way, from the frame you press it
+  /// until its compaction starts, which waits for its agent's next rest
+  /// (A519; compaction.md, *Each compactor*): never the server's, only your
+  /// act's on it.
+  final bool compactAsked;
+
   /// When a `/compact` the server typed went in, whatever asked for it (you,
   /// the idle rule or its pause), until its compaction is done (S50); null
   /// otherwise, as for one typed in its terminal.
@@ -1201,6 +1214,8 @@ class Chat {
     Chat(pausing: true, turnOpen: true) => Underway.turnEnding,
     Chat(pausing: true) => Underway.pausing,
     Chat(compactingSince: _?) => Underway.compacting,
+    // Asked at rest, it goes in at once.
+    Chat(compactAsked: true, turnOpen: false) => Underway.compacting,
     _ => null,
   };
 
@@ -1645,6 +1660,8 @@ class Chat {
     bool? hadTerminal,
     Object? pausedAt = _same,
     bool? pausing,
+    bool? stopping,
+    bool? compactAsked,
     Object? compactingSince = _same,
     bool? resuming,
     bool? inPauseAll,
@@ -1732,6 +1749,8 @@ class Chat {
         ? this.pausedAt
         : pausedAt as DateTime?,
     pausing: pausing ?? this.pausing,
+    stopping: stopping ?? this.stopping,
+    compactAsked: compactAsked ?? this.compactAsked,
     compactingSince: identical(compactingSince, _same)
         ? this.compactingSince
         : compactingSince as DateTime?,

@@ -1055,6 +1055,52 @@ class ReviewRow {
   int get hashCode => Object.hash(key, group, changes, marked);
 }
 
+/// A review's row of a file or a commit, [key], of [changes], with [marked]
+/// reviewed, as the server counts it (S115, S160): a [generatedFile] stands
+/// Generated whatever its marks, counting each of its changes; another
+/// counts its changes outside [generated], generated code's, and stands
+/// Waiting on you while it [waits], else To review while a change it counts
+/// is left, else Reviewed; but one of generated code alone stands Generated
+/// until each of its changes is marked.
+ReviewRow reviewRowOf(
+  String key,
+  List<String> changes, {
+  required Set<String> marked,
+  required Set<String> generated,
+  bool waits = false,
+  bool generatedFile = false,
+}) {
+  final counted = generatedFile
+      ? changes
+      : [
+          for (final change in changes)
+            if (!generated.contains(change)) change,
+        ];
+  return ReviewRow(
+    key: key,
+    group: generatedFile
+        ? ReviewGroup.generated
+        : waits
+        ? ReviewGroup.waitingOnYou
+        : counted.isEmpty && changes.isNotEmpty
+        ? changes.every(marked.contains)
+              ? ReviewGroup.reviewed
+              : ReviewGroup.generated
+        : counted.every(marked.contains)
+        ? ReviewGroup.reviewed
+        : ReviewGroup.toReview,
+    changes: counted.length,
+    marked: counted.where(marked.contains).length,
+  );
+}
+
+/// The ids of [files]' changes of generated code (S160).
+Set<String> generatedChangesOf(Iterable<ReviewFile> files) => {
+  for (final file in files)
+    if (file.generated)
+      for (final change in file.changes) change.id,
+};
+
 /// A review's rows, by file or by commit, in the review's order, each found
 /// by its key ([rowOf]): a row that moves is replaced in its place, the
 /// others the rows they were ([withRows]; S626).
@@ -1220,6 +1266,30 @@ class ReviewState {
     Object.hashAllUnordered(resolvedBases),
     box,
     ask,
+  );
+
+  /// It with the changes [marked] whole and the [parts] marked, and its
+  /// [files]' and [commits]' rows as those marks leave them.
+  ReviewState withMarks({
+    required Set<String> marked,
+    required Set<String> parts,
+    required ReviewRows files,
+    required ReviewRows commits,
+  }) => ReviewState(
+    head: head,
+    seenHead: seenHead,
+    seenAt: seenAt,
+    seen: seen,
+    marked: Set.unmodifiable(marked),
+    parts: Set.unmodifiable(parts),
+    since: since,
+    files: files,
+    commits: commits,
+    changed: changed,
+    places: places,
+    resolvedBases: resolvedBases,
+    box: box,
+    ask: ask,
   );
 
   /// Whether [note]'s lines changed since its commit, as its card says:
@@ -1748,6 +1818,126 @@ class Review implements ReviewHead {
 
   /// It where [state] stands, as a move of its state tells.
   Review standing(ReviewState state) => _with(state: state);
+
+  /// It with your marks on [changes], by their ids, or with [marked] false
+  /// taken back, as the server makes it (S115): with the changes that make
+  /// the same change as one of them, wherever they stand (S201), and each
+  /// row of a file or a commit that holds one counted again, one that waits
+  /// on you staying so ([reviewRowOf]). Given [parts], the parts marked
+  /// through tests' marks stand as it says ([ReviewTestFile.markedThrough]),
+  /// but for those of a change marked whole; else those of a change taken
+  /// back go with it (S518). What the server tells next says the same.
+  Review marking(
+    Iterable<String> changes, {
+    required bool marked,
+    Set<String>? parts,
+  }) {
+    final asked = changes.toSet();
+    final all = [for (final file in files) ...file.changes];
+    final same = {
+      for (final change in all)
+        if (asked.contains(change.id)) ?change.same,
+    };
+    final named = {
+      ...asked,
+      for (final change in all)
+        if (same.contains(change.same)) change.id,
+    };
+    final marks = marked
+        ? {...state.marked, ...named}
+        : state.marked.difference(named);
+    final generated = generatedChangesOf(files);
+    ReviewRow counted(ReviewRow row, List<String> of, {bool file = false}) =>
+        reviewRowOf(
+          row.key,
+          of,
+          marked: marks,
+          generated: generated,
+          waits: row.group == ReviewGroup.waitingOnYou,
+          generatedFile: file,
+        );
+    return standing(
+      state.withMarks(
+        marked: marks,
+        parts: {
+          for (final part in parts ?? state.parts)
+            if (part.substring(0, part.indexOf('@')) case final change
+                when !marks.contains(change) &&
+                    (parts != null || !named.contains(change)))
+              part,
+        },
+        files: state.files.withRows([
+          for (final file in files)
+            if (file.changes.any((change) => named.contains(change.id)))
+              if (state.files.rowOf(file.path) case final row?)
+                counted(row, [
+                  for (final change in file.changes) change.id,
+                ], file: file.generated),
+        ]),
+        commits: state.commits.withRows([
+          for (final commit in commits)
+            if (commit.changes case final lens? when lens.any(named.contains))
+              if (state.commits.rowOf(commit.key) case final row?)
+                counted(row, lens),
+        ]),
+      ),
+    );
+  }
+
+  /// It with your mark on commit [key], or with [marked] false taken back,
+  /// as [marking] makes it of the changes it wrote lines in; its row alone
+  /// while its lens isn't read (S224), which the server reads as it takes
+  /// the mark, and tells then.
+  Review markingCommit(String key, {required bool marked}) {
+    final commit = commitOf(key);
+    if (commit?.changes case final changes?) {
+      return marking(changes, marked: marked);
+    }
+    final row = commit == null ? null : state.commits.rowOf(commit.key);
+    if (row == null || row.group == ReviewGroup.waitingOnYou) return this;
+    return standing(
+      state.withMarks(
+        marked: state.marked,
+        parts: state.parts,
+        files: state.files,
+        commits: state.commits.withRows([
+          ReviewRow(
+            key: row.key,
+            group: marked ? ReviewGroup.reviewed : ReviewGroup.toReview,
+            changes: row.changes,
+            marked: row.marked,
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// Whether each of [changes] it still holds stands [marked] whole, or
+  /// none of them does with [marked] false: a new head holds none of a
+  /// change it moved, which nothing is left to mark in.
+  bool marksStand(Iterable<String> changes, {required bool marked}) {
+    final asked = changes.toSet();
+    return files.every(
+      (file) => file.changes.every(
+        (change) =>
+            !asked.contains(change.id) ||
+            state.marked.contains(change.id) == marked,
+      ),
+    );
+  }
+
+  /// Whether commit [key] stands [marked], as [marksStand] says it of its
+  /// changes, or by its row's group while its lens isn't read; one it no
+  /// longer holds does.
+  bool commitMarkStands(String key, {required bool marked}) {
+    final commit = commitOf(key);
+    if (commit == null) return true;
+    if (commit.changes case final changes?) {
+      return marksStand(changes, marked: marked);
+    }
+    final row = state.commits.rowOf(commit.key);
+    return row == null || (row.group == ReviewGroup.reviewed) == marked;
+  }
 
   /// It with its PR's own parts as gh read them again, [github], as a
   /// `github` event tells (S258); as it is for none, as a new head's event

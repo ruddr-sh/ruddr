@@ -197,23 +197,6 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
       fieldForm(text, [for (final image in mark(chat, images)) image.mark]);
 }
 
-/// What Up brings back into a chat's composer (shell.md, *Up takes the
-/// queue back*): the words of the messages you queued, and their images,
-/// which wait as chips again (S72).
-typedef PulledBack = ({String text, List<YourImage> images});
-
-/// Pulls [chat]'s queue back through [backend], as Up does in Claude's own
-/// box, with the images its messages carried ([keptImagesOf]); null when
-/// nothing came back.
-Future<PulledBack?> pullBackFrom(Backend backend, ChatId chat) async {
-  final pulled = await backend.pullQueue(chat);
-  if (pulled == null) return null;
-  return (
-    text: pulled.text,
-    images: await keptImagesOf(backend, chat, pulled.images),
-  );
-}
-
 /// Chat [chat]'s images [ids], which words of yours carried and the server
 /// keeps, read back through [backend] to wait in a box again, each named
 /// as it was sent, in order.

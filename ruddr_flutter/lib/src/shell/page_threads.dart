@@ -844,16 +844,6 @@ Set<String> _useReplies(
   );
 }
 
-/// Deletes your note or write [note] on [page] as it waits for Send notes
-/// (S81): one the server refuses, as one sent meanwhile, is reported.
-Future<void> _deleteIn(WidgetRef ref, PageId page, String? note) async {
-  if (note == null) return;
-  await _reported(
-    ref.read(backendProvider).deletePageNote(page, note),
-    'while deleting a note',
-  );
-}
-
 /// Resolves your note [note] on [page] as you (L117), the same resolve its
 /// agent's `ruddr note resolve` makes, an act of yours ([resolvingNote];
 /// A425): in the frame you ask, its card folds into Resolved, and the
@@ -880,20 +870,6 @@ Future<void> _resolveIn(
   return _reported(going, 'while resolving a note');
 }
 
-/// Turns [page]'s notes the other way, as its switch does (S81): to at
-/// once, what waits goes.
-Future<void> _turnNotes(WidgetRef ref, AgentPage page) => _reported(
-  ref
-      .read(backendProvider)
-      .setPageNotes(
-        page.id,
-        page.notes == PageNotes.together
-            ? PageNotes.atOnce
-            : PageNotes.together,
-      ),
-  "while turning a page's notes",
-);
-
 /// Ctrl+Enter's ask for Ask an agent on a review no chat holds, by its
 /// page, where Send notes' place holds Ask an agent (S567): each ask one
 /// more, which opens its sheet under that button, else under ⋯ where the
@@ -913,13 +889,6 @@ class AskAgentKey extends Notifier<int> {
   /// Ctrl+Enter asked for Ask an agent's sheet.
   void ask() => state++;
 }
-
-/// Send notes on [page] (S81), as its button, its item and its key do
-/// ([Keys.sendNotes]; A205).
-Future<void> sendNotesOn(WidgetRef ref, PageId page) => _reported(
-  ref.read(backendProvider).sendPageNotes(page),
-  "while sending a page's notes",
-);
 
 /// Waits for [future], reporting what it throws, as [doing].
 Future<void> _reported(Future<void> future, String doing) async {
@@ -968,7 +937,9 @@ class _NotesSwitch extends ConsumerWidget {
       ghost: true,
       height: sheet ? 40 : 28,
       glyphSize: sheet ? SheetSizes.glyph : 14,
-      onPressed: () => unawaited(_turnNotes(ref, page)),
+      onPressed: () => ref
+          .read(pageActionsProvider)
+          .turnNotes(page.id, turnedNotes(page.notes)),
     );
   }
 }
@@ -1049,13 +1020,13 @@ class _SendNotes extends ConsumerWidget {
           child: _BarButton(
             height: height,
             glyph: Glyphs.send,
-            label: 'Send notes',
+            label: sendNotesLabel,
             shows: shows,
             count: count,
             on: false,
             gold: true,
             keys: Keys.sendNotes,
-            onPressed: () => unawaited(sendNotesOn(ref, page.id)),
+            onPressed: () => ref.read(pageActionsProvider).sendNotes(page.id),
           ),
         ),
       },

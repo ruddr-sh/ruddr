@@ -584,6 +584,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// says what became of it ([_noLine]).
   final _heldSends = <String, YourMessage>{};
 
+  /// What you queued here that Up is taking back, by id, out of the thread
+  /// from the frame of the press ([queueLeaves]; A519), each with what hears
+  /// that it stands in the queue again after all.
+  final _leaving = <String, (YourMessage, void Function(Set<String>))>{};
+
   /// Whether the server is caught up with the chat, as the thread follows
   /// it while something of yours waits on it ([_followCatchingUp]).
   ProviderSubscription<bool>? _catchingUp;
@@ -659,6 +664,7 @@ class ThreadNotifier extends Notifier<Thread> {
     _backs.clear();
     _drafts.clear();
     _heldSends.clear();
+    _leaving.clear();
     _catchingUp = null;
     _answers.clear();
     _lines.clear();
@@ -1360,6 +1366,38 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
+  /// What you queued here that waits in the agent's own queue, which Up
+  /// takes back: none the server keeps for its agent ([YourMessage.held]).
+  List<YourMessage> get inQueue => [
+    for (final item in state.items)
+      if (item case final YourMessage message
+          when message.queued && !message.held)
+        message,
+  ];
+
+  /// Up takes back what you queued here (shell.md, *Up takes the queue
+  /// back*; A519): it leaves from the frame of the press, as what the server
+  /// says was pulled back does. What of it stands in the queue after all
+  /// comes back in it: what [queueStands] says, and what the server lists
+  /// queued again after a dropped connection, which [stands] hears.
+  void queueLeaves({required void Function(Set<String> ids) stands}) {
+    final queued = inQueue;
+    if (queued.isEmpty) return;
+    final ids = [for (final message in queued) message.id];
+    _take(ThreadChange(gone: ids, pulled: ids), news: true);
+    for (final message in queued) {
+      _leaving[message.id] = (message, stands);
+    }
+  }
+
+  /// Those of [ids] that Up took from here weren't pulled back: each stands
+  /// in the queue again, but one the server said went since.
+  void queueStands(Set<String> ids) {
+    if (!ref.mounted) return;
+    final back = [for (final id in ids) ?_leaving.remove(id)?.$1];
+    if (back.isNotEmpty) _take(ThreadChange(items: back), news: true);
+  }
+
   /// Takes [queued], every message queued now, in place of those the thread
   /// had queued. One of yours that isn't among them went while the window
   /// couldn't hear: it waits for its line, which comes with the newest page
@@ -1367,6 +1405,19 @@ class ThreadNotifier extends Notifier<Thread> {
   /// come back ([_gone]), and what is new pairs by order ([_pair]).
   void _requeue(List<ThreadItem> queued) {
     _stopWaiting();
+    // What Up was taking back as the connection dropped, the list has the
+    // last word on.
+    final leaving = {..._leaving};
+    _leaving.clear();
+    final stands = <void Function(Set<String>), Set<String>>{};
+    for (final item in queued) {
+      if (leaving[item.id] case (_, final heard)?) {
+        stands.putIfAbsent(heard, () => {}).add(item.id);
+      }
+    }
+    for (final MapEntry(key: heard, value: ids) in stands.entries) {
+      heard(ids);
+    }
     final now = {for (final item in queued) item.id: item};
     final known = {for (final item in state.items) item.id};
     final left = <String, String>{
@@ -2077,6 +2128,7 @@ class ThreadNotifier extends Notifier<Thread> {
   void _take(ThreadChange change, {required bool news}) {
     // One that brings none, such as a draft's, leaves the thread as it is.
     if (change.items.isEmpty && change.gone.isEmpty) return;
+    change.gone.forEach(_leaving.remove);
     // A page on its way holds an older take of each of them.
     final heard = [for (final item in change.items) item.id, ...change.gone];
     for (final MapEntry(key: page, value: since) in _heard.entries) {
@@ -2122,6 +2174,14 @@ class ThreadNotifier extends Notifier<Thread> {
       final item = answeredBy(brought, _answers);
       // A copy of yours that went in doesn't come back (SPEC §21).
       if (_gone.contains(item.id)) continue;
+      // Told again as Up takes it back, it stays out of the queue.
+      if (_leaving[item.id] case (_, final stands)?) {
+        if (item case YourMessage(queued: true)) {
+          _leaving[item.id] = (item, stands);
+          continue;
+        }
+        _leaving.remove(item.id);
+      }
       final at = next.indexWhere((old) => old.id == item.id);
       if (at >= 0) {
         next[at] = item;

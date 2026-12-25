@@ -46,6 +46,7 @@ import 'message_images.dart' show PageImages;
 import 'message_text.dart'
     show SuggestedLines, launchLinkProvider, suggestionOf;
 import 'on_show.dart';
+import 'page_acts.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
@@ -3404,7 +3405,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final place = ref.read(reviewPlaceProvider(widget.page));
     final front = standingIn(sections, review.state.marked, place.at).at;
     if (front == null) return;
-    unawaited(_mark([front.id], true));
+    _mark([front.id], true);
     // With the same change's every place (S201).
     final marked = {...review.state.marked, ...review.sameAs(front)};
     final all = [for (final section in sections) ...section.changes];
@@ -3434,33 +3435,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (left != null) places.go(left.id);
   }
 
-  Future<void> _mark(List<String> changes, bool marked) {
+  /// Your marks here ([PageActions]), each what moves the review's progress
+  /// next (A135's ruling).
+  PageActions _yours() {
     _yourMarks++;
-    return _quietly(
-      ref.read(backendProvider).markReview(widget.page, changes, marked),
-      "while marking a review's changes",
-    );
+    return ref.read(pageActionsProvider);
   }
+
+  void _mark(List<String> changes, bool marked) =>
+      _yours().mark(widget.page, changes, marked: marked);
 
   /// The marks of what the code's head shows and of the list's rows, whole,
   /// or taken back: a file's, by its path; a commit's, by its key; and those
   /// of the changes it names, a unit's or a folder's.
-  void _markFile(String path, bool marked) => unawaited(
-    _yoursQuietly(
-      ref.read(backendProvider).markReviewFile(widget.page, path, marked),
-      "while marking a review's file",
-    ),
-  );
+  void _markFile(String path, bool marked) =>
+      _yours().markFile(widget.page, path, marked: marked);
 
-  void _markCommit(String commit, bool marked) => unawaited(
-    _yoursQuietly(
-      ref.read(backendProvider).markReviewCommit(widget.page, commit, marked),
-      "while marking a review's commit",
-    ),
-  );
-
-  void _markChanges(List<String> changes, bool marked) =>
-      unawaited(_mark(changes, marked));
+  void _markCommit(String commit, bool marked) =>
+      _yours().markCommit(widget.page, commit, marked: marked);
 
   /// How many times you marked the review's changes, or took a mark back,
   /// here: what moves its progress next is yours (A135's ruling).
@@ -4513,13 +4505,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   int _linesInView() =>
       (MediaQuery.sizeOf(context).height / _layout.metrics.line).ceil() + 2;
 
-  /// [_quietly], for a mark of yours: what moves the review's progress
-  /// next is yours (A135's ruling).
-  Future<void> _yoursQuietly(Future<void> mark, String doing) {
-    _yourMarks++;
-    return _quietly(mark, doing);
-  }
-
   Future<void> _quietly(Future<void> future, String doing) async {
     try {
       await future;
@@ -5049,7 +5034,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         onBack: null,
         onMarkFile: _markFile,
         onMarkCommit: _markCommit,
-        onMarkChanges: _markChanges,
+        onMarkChanges: _mark,
         path: review == null
             ? null
             : ValueListenableBuilder(
@@ -5155,7 +5140,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onCursor: _codeFocus.requestFocus,
             onMark: (change, marked) {
               _codeFocus.requestFocus();
-              unawaited(_mark([change.id], marked));
+              _mark([change.id], marked);
             },
             onDiff: (change, shows) {
               _codeFocus.requestFocus();
@@ -5390,7 +5375,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               places.showSince();
               _foldBesideChat();
             },
-            onMark: _markChanges,
+            onMark: _mark,
             // A file's mark in the tree marks it as the head's does, or
             // takes its mark back (A363), and so does a commit's row's
             // (A504).
@@ -5761,7 +5746,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           onBack: null,
           onMarkFile: _markFile,
           onMarkCommit: _markCommit,
-          onMarkChanges: _markChanges,
+          onMarkChanges: _mark,
         ),
         Expanded(
           child: Stack(
@@ -5832,8 +5817,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           _ => null,
                         },
                         takenKind: _kindOf(review),
-                        onMark: (change, marked) =>
-                            unawaited(_mark([change.id], marked)),
+                        onMark: (change, marked) => _mark([change.id], marked),
                         onDiff: _showDiff,
                         onNote: _startNote,
                         onThread: _openThread,
@@ -6380,25 +6364,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       textOf: _textOf,
       takesKeys: widget.expanded,
       onMark: (path, calls, marked) {
-        _yourMarks++;
-        unawaited(
-          _quietly(
-            ref
-                .read(backendProvider)
-                .markReviewTests(widget.page, path, calls, marked),
-            "while marking a review's tests",
-          ),
-        );
+        final file = tests.files.where((each) => each.path == path).firstOrNull;
+        if (file == null) return;
+        _yours().markTests(widget.page, file, calls, marked: marked);
       },
-      onMarkFile: (path, marked) {
-        _yourMarks++;
-        unawaited(
-          _quietly(
-            ref.read(backendProvider).markReviewFile(widget.page, path, marked),
-            "while marking a review's file",
-          ),
-        );
-      },
+      onMarkFile: _markFile,
       onOpenAt: (path, line, side) {
         final lines = (file: path, first: line, last: line, side: side);
         void go() => _goToLines(lines, again: go, pulses: true);

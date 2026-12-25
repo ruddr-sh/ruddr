@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart';
@@ -17,6 +18,7 @@ import '../phone/emergency_screen.dart' show PhoneTerminal, TerminalKeysRow;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
 import 'live_terminal.dart';
+import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'on_show.dart' show OnShow;
 import 'open_chat.dart' show openChatIdProvider, typeInProvider;
 import 'screen_view.dart' show KeyedTerminal, useTerminalKeys;
@@ -32,12 +34,62 @@ import 'window_keys.dart' show Keys;
 
 /// Chat [ChatId]'s terminals of yours, its team's, as the server lists them
 /// (S378): a member's chat lists its coordinator's, each chat's oldest
-/// first. One the server refuses fails it, and it stays failed.
+/// first. One the server refuses fails it, and it stays failed. A terminal
+/// you start stands for its place until this lists it ([chatTerminalActs];
+/// A519).
 final chatTerminalsProvider = StreamProvider.autoDispose
     .family<List<ChatTerminal>, ChatId>(
-      (ref, chat) => ref.watch(backendProvider).watchChatTerminals(chat),
+      (ref, chat) => heldWithActs(
+        ref,
+        chatTerminalActs,
+        ref.watch(backendProvider).watchChatTerminals(chat),
+        (listed) => listed,
+        (terminal) => terminal.address,
+        withList: (_, made, {required heard}) => made,
+        whole: true,
+      ),
       retry: (_, _) => null,
     );
+
+/// A terminal of yours chat [chat] starts, on its way (A519; [Act.what]):
+/// the place [tab] stands for behind its door until the server lists it.
+typedef StartingTerminal = ({ChatId chat, String tab});
+
+/// The place of the terminal chat [ChatId] starts, on its way from the press
+/// until its list holds it; null with none.
+final startingTerminalProvider = Provider.autoDispose.family<String?, ChatId>(
+  (ref, chat) => ref.watch(
+    actsProvider.select(
+      (acts) => [
+        for (final act in acts)
+          if (act.what case StartingTerminal(
+            chat: final of,
+            :final tab,
+          ) when of == chat)
+            tab,
+      ].lastOrNull,
+    ),
+  ),
+);
+
+/// Whether chat [ChatId]'s door shows the place of the terminal it starts,
+/// whose face stands there: not once you picked another tab meanwhile.
+final showsStartingProvider = Provider.autoDispose.family<bool, ChatId>((
+  ref,
+  chat,
+) {
+  final starting = ref.watch(startingTerminalProvider(chat));
+  return starting != null &&
+      ref.watch(
+        shownTerminalsProvider.select((shown) => shown[chat] == starting),
+      );
+});
+
+/// The place a terminal that starts stands for ([StartingTerminal.tab]):
+/// each its own, no terminal's address.
+String _placeOf(int start) => 'starting:$start';
+
+bool _isPlace(String? tab) => tab?.startsWith('starting:') ?? false;
 
 /// The tab each chat's door showed as the window Reopen replaced left it,
 /// by its chat, as it handed it over (A257); none by default.
@@ -58,10 +110,35 @@ class ShownTerminals extends Notifier<Map<ChatId, String>> {
     if (state[chat] == address) return;
     state = {...state, chat: address};
   }
+
+  var _starts = 0;
+
+  /// Shows the place of a terminal [chat] starts, and gives it with the tab
+  /// it takes the place of ([goBack]).
+  ({String tab, String? was}) starts(ChatId chat) {
+    final was = state[chat];
+    final tab = _placeOf(++_starts);
+    show(chat, tab);
+    return (tab: tab, was: was);
+  }
+
+  /// Shows [address] in the place of [tab] behind [chat]'s door, the tab it
+  /// left for none, unless you picked another meanwhile. Whether it did.
+  bool take(ChatId chat, {required String tab, required String? address}) {
+    if (state[chat] != tab) return false;
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key != chat) key: value,
+      chat: ?address,
+    };
+    return true;
+  }
 }
 
 /// The terminal chat [ChatId]'s door shows: the one you left showing while
-/// it's listed, else the first; null while the chat has none.
+/// it's listed, else the first; null while the chat has none, or while one
+/// it starts stands for its place ([showsStartingProvider]), whose terminal,
+/// the last listed, shows once it's here.
 final shownTerminalProvider = Provider.autoDispose
     .family<ChatTerminal?, ChatId>((ref, chat) {
       final listed =
@@ -70,6 +147,8 @@ final shownTerminalProvider = Provider.autoDispose
       final shown = ref.watch(
         shownTerminalsProvider.select((shown) => shown[chat]),
       );
+      if (ref.watch(showsStartingProvider(chat))) return null;
+      if (_isPlace(shown)) return listed.lastOrNull;
       return listed.where((each) => each.address == shown).firstOrNull ??
           listed.firstOrNull;
     });
@@ -322,6 +401,33 @@ class _TerminalTab extends StatelessWidget {
   }
 }
 
+/// What shows behind chat [chat]'s door to its terminals, the terminal its
+/// tab shows as [builder] builds it, in the panel or the phone's sheet: from
+/// New terminal's press until that terminal is here, the face, in its place,
+/// saying it starts, with no wait before it (A519; loading.md).
+class StartingTerminalFace extends ConsumerWidget {
+  const StartingTerminalFace({
+    super.key,
+    required this.chat,
+    required this.builder,
+  });
+
+  final ChatId chat;
+  final WidgetBuilder builder;
+
+  /// What it says.
+  static const label = 'Starting a terminal';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => WaitsFor(
+    wait: ref.watch(showsStartingProvider(chat))
+        ? const ViewReading(label)
+        : null,
+    atOnce: true,
+    builder: builder,
+  );
+}
+
 /// What Terminals shows in the side panel (A257; design page 38, section
 /// 5's D): the terminal chat [chat]'s door shows, while [active], the
 /// agent's terminal view reused ([KeyedTerminal]) on the panel's ground,
@@ -340,11 +446,18 @@ class TerminalsShows extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final none = ref.watch(
-      chatTerminalsProvider(chat).select((listed) => listed.value?.isEmpty),
-    );
+    // One it starts is on its way, though none is listed yet.
+    final starting = ref.watch(startingTerminalProvider(chat)) != null;
+    final none =
+        !starting &&
+        (ref.watch(
+              chatTerminalsProvider(
+                chat,
+              ).select((listed) => listed.value?.isEmpty),
+            ) ??
+            false);
     useEffect(() {
-      if (none != true) return null;
+      if (!none) return null;
       // After the frame that read it, as a panel can't change while the
       // window builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -356,10 +469,15 @@ class TerminalsShows extends HookConsumerWidget {
     final shown = ref.watch(shownTerminalProvider(chat));
     // Only while it's on show, its kind the panel's, is its terminal
     // watched, as you looking at it (A280's OnShow).
-    if (shown == null || !OnShow.of(context)) return const SizedBox.shrink();
-    return YourTerminalView(
-      key: ValueKey(shown.address),
-      terminal: YourTerminal(shown.address, chat: chat),
+    if (!OnShow.of(context)) return const SizedBox.shrink();
+    return StartingTerminalFace(
+      chat: chat,
+      builder: (context) => shown == null
+          ? const SizedBox.shrink()
+          : YourTerminalView(
+              key: ValueKey(shown.address),
+              terminal: YourTerminal(shown.address, chat: chat),
+            ),
     );
   }
 }
@@ -478,12 +596,15 @@ class TerminalsSheet extends HookConsumerWidget {
             child: TerminalTabs(chat: chat, phone: true),
           ),
           Expanded(
-            child: shown == null
-                ? const SizedBox.shrink()
-                : PhoneYourTerminal(
-                    key: ValueKey(shown.address),
-                    terminal: YourTerminal(shown.address, chat: chat),
-                  ),
+            child: StartingTerminalFace(
+              chat: chat,
+              builder: (context) => shown == null
+                  ? const SizedBox.shrink()
+                  : PhoneYourTerminal(
+                      key: ValueKey(shown.address),
+                      terminal: YourTerminal(shown.address, chat: chat),
+                    ),
+            ),
           ),
         ],
       ),
