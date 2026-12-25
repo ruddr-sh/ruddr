@@ -16,12 +16,13 @@ import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
-import 'files_state.dart' show FilesHanded, FilesPlace;
+import 'files_state.dart' show FilesHanded, FilesPlace, FilesSpot, FilesSpots;
 import 'project_work.dart' show CodeShows;
 import 'live_pages.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'rail_state.dart';
+import 'review_left.dart' show ReviewSpot;
 import 'review_state.dart';
 import 'view_keeper.dart';
 import 'whats_new.dart';
@@ -177,11 +178,13 @@ class InstalledApp implements Install {
 /// chat, as `--page@12=4`, and the panel of the project's view the chat
 /// area shows, named for its project and the view, as `--review@3/code=31`
 /// (A255); for a review a panel holds, where you stand in it, as [places]
-/// has it by its page (A251); and the rail's view (A255): the [project]
+/// has it by its page (A251), and where its code stands, as [spots] has it
+/// by its page (L630); and the rail's view (A255): the [project]
 /// open in Projects, while the rail shows it, the [page] of it the chat
 /// area shows, and what its Code shows, as [code] names it; where each
 /// Files that shows stands (A278): its Code's, [files], and each chat's
-/// Code door's in a panel, as [doors] has it by its chat; and the
+/// Code door's in a panel, as [doors] has it by its chat, and where the file
+/// open there stands, [fileSpot] and as [doorSpots] has it (L630); and the
 /// [decision] on its own screen, over the chat or the project's view, as
 /// the phone's frame a narrow window takes shows one, with its [history]
 /// over it, and a version over that, as navigation.md's levels stand
@@ -200,7 +203,10 @@ List<String> reopenArgs({
   CodeShows code = CodeShows.work,
   FilesPlace? files,
   Map<ChatId, FilesPlace> doors = const {},
+  FilesSpot? fileSpot,
+  Map<ChatId, FilesSpot> doorSpots = const {},
   Map<PageId, ReviewPlace> places = const {},
+  Map<PageId, ReviewSpot> spots = const {},
   Map<ChatId, String> terminals = const {},
 }) => [
   if (chat != null) ...[
@@ -214,7 +220,14 @@ List<String> reopenArgs({
       if (version != null) '--decision-screen-version=$version',
     ],
   ],
-  ..._panelArgs(panel, places: places, doors: doors, terminals: terminals),
+  ..._panelArgs(
+    panel,
+    places: places,
+    spots: spots,
+    doors: doors,
+    doorSpots: doorSpots,
+    terminals: terminals,
+  ),
   if (project != null) ...[
     '--project=${project.value}',
     if (page != null) '--project-page=${page.name}',
@@ -223,6 +236,7 @@ List<String> reopenArgs({
       if (files != null)
         ..._filesArgs(
           files,
+          spot: fileSpot,
           of: 'project',
           flag: (name, [value]) => value == null ? '--$name' : '--$name=$value',
         ),
@@ -234,7 +248,9 @@ List<String> reopenArgs({
         panel,
         of: of,
         places: places,
+        spots: spots,
         doors: doors,
+        doorSpots: doorSpots,
         terminals: terminals,
       ),
 ];
@@ -242,9 +258,11 @@ List<String> reopenArgs({
 /// [place]'s flags, as Reopen hands a Files over (A278), each named [of]
 /// and what it holds, as [flag] writes it: the worktree picked, the chat
 /// whose worktree it reads, the file open, the tree's folders open, and the
-/// line in front of you; none for what it doesn't hold.
+/// line in front of you, and where the file stands, as [spot] has it (L630);
+/// none for what it doesn't hold.
 List<String> _filesArgs(
   FilesPlace place, {
+  required FilesSpot? spot,
   required String of,
   required String Function(String name, [Object? value]) flag,
 }) => [
@@ -255,6 +273,7 @@ List<String> _filesArgs(
   if (place.open.isNotEmpty)
     flag('$of-folders', jsonEncode([...place.open]..sort())),
   if (place.line case final line?) flag('$of-line', line),
+  if (spot != null) flag('$of-stands', jsonEncode(spot)),
 ];
 
 /// Where a Files stands as [named] names it with the flags of [of]
@@ -281,22 +300,31 @@ FilesPlace? _filesIn(Map<String, String> named, {required String of}) {
   );
 }
 
+/// Where the file open in the Files [named] names with the flags of [of]
+/// stands ([_filesArgs]; L630); null for none.
+FilesSpot? _filesSpotIn(Map<String, String> named, {required String of}) =>
+    FilesSpot.handed(
+      _jsonIn(named['$of-stands']),
+      path: _filesIn(named, of: of)?.file,
+    );
+
+/// What the JSON [text] holds; null for none, or for one this build can't
+/// read.
+Object? _jsonIn(String? text) {
+  if (text == null) return null;
+  try {
+    return jsonDecode(text);
+  } on FormatException {
+    return null;
+  }
+}
+
 /// The folders [named] lists ([_filesArgs]); none for a list this build
 /// can't read.
-Set<String> _foldersIn(String? named) {
-  if (named == null) return const {};
-  try {
-    if (jsonDecode(named) case final List<Object?> folders) {
-      return {
-        for (final folder in folders)
-          if (folder is String) folder,
-      };
-    }
-  } on FormatException {
-    // Read as none.
-  }
-  return const {};
-}
+Set<String> _foldersIn(String? named) => switch (_jsonIn(named)) {
+  final List<Object?> folders => {...folders.whereType<String>()},
+  _ => const {},
+};
 
 /// How a flag names [owner], what a panel belongs to: a chat by its id, as
 /// `12`, and a project's view by its project's id and the view, as
@@ -324,14 +352,16 @@ Object? _ownerNamed(String key) {
 
 /// [panel]'s flags, as Reopen hands it over, each named for [of], what it
 /// belongs to, when it is another's than the open chat's, where you stand
-/// in the review it holds as [places] has it, where its Code door's Files
-/// stand as [doors] has it (A278), and the tab its terminals show as
+/// in the review it holds as [places] and [spots] have it, where its Code
+/// door's Files stand as [doors] and [doorSpots] have it (A278), and the tab its terminals show as
 /// [terminals] has it: none for one that holds nothing.
 List<String> _panelArgs(
   SidePanel panel, {
   Object? of,
   required Map<PageId, ReviewPlace> places,
+  required Map<PageId, ReviewSpot> spots,
   required Map<ChatId, FilesPlace> doors,
+  required Map<ChatId, FilesSpot> doorSpots,
   required Map<ChatId, String> terminals,
 }) {
   if (!panel.open) return const [];
@@ -396,7 +426,7 @@ List<String> _panelArgs(
     // Where the chat's Files stand (A278).
     if (panel.code case CodeHeld(shows: CodeShows.files, of: final chat?))
       if (doors[chat] case final place?)
-        ..._filesArgs(place, of: 'code', flag: flag),
+        ..._filesArgs(place, spot: doorSpots[chat], of: 'code', flag: flag),
     // The chat whose Code door gave its review the window in the project's
     // Code, where Collapse docks it again (A255).
     if (panel.code.from case final chat?) flag('code-from', chat.value),
@@ -412,11 +442,16 @@ List<String> _panelArgs(
       // of, and the unit a team's is narrowed to (A297).
       if (places[review] case final place?) ...[
         if (place.key case final key?) flag('review-key', key.name),
-        if (place.shows case final shows?) flag('review-shows', _named(shows)),
+        if (place.shows ?? spots[review]?.shows case final shows?)
+          flag('review-shows', _named(shows)),
         if (place.before case final before?)
           flag('review-before', _named(before)),
         if (place.scope case final unit?) flag('review-scope', unit),
       ],
+      // And where its code stands (L630), what it shows named above, whether
+      // you picked it or it opened on it.
+      if (spots[review] case final spot?)
+        flag('review-stands', jsonEncode(spot)),
     ],
   ];
 }
@@ -471,9 +506,10 @@ ReviewShows? _shownIn(String? named) {
 /// project's Code shows (A255); each side panel, open, by what it belongs
 /// to: the open chat's, or none's while none is open, each other chat's,
 /// and the project's view's; and where you stand in each review they hold,
-/// by its page (A251); the tab each chat's terminals they hold show, by its
+/// by its page (A251), and where its code stands (L630); the tab each chat's terminals they hold show, by its
 /// chat (A257); where each Files that shows stands, Code's by its project
-/// and a Code door's by its chat (A278); and the decision on its own
+/// and a Code door's by its chat (A278), and the file open there (L630); and
+/// the decision on its own
 /// screen, with what shows of its history over it (A255). What [args] don't
 /// name, or name as this build can't read, it opens without.
 ({
@@ -486,6 +522,8 @@ ReviewShows? _shownIn(String? named) {
   FilesHanded files,
   Map<Object?, SidePanel> panels,
   Map<PageId, ReviewPlace> places,
+  Map<PageId, ReviewSpot> spots,
+  FilesSpots fileSpots,
   Map<ChatId, String> terminals,
 })
 startViewOf(List<String> args) {
@@ -563,6 +601,27 @@ startViewOf(List<String> args) {
       for (final (owner: _, :flags, :panel) in handed)
         ...?_placeIn(flags, panel?.code.review),
     },
+    spots: {
+      for (final (owner: _, :flags, :panel) in handed)
+        ?panel?.code.review: ?ReviewSpot.handed(
+          _jsonIn(flags['review-stands']),
+          shows: _shownIn(flags['review-shows']),
+        ),
+    },
+    fileSpots: (
+      code: {
+        if (project != null && named.containsKey('project-files'))
+          project: ?_filesSpotIn(named, of: 'project'),
+      },
+      doors: {
+        for (final (owner: _, :flags, :panel) in handed)
+          if (panel?.code case CodeHeld(
+            shows: CodeShows.files,
+            of: final chat?,
+          ))
+            chat: ?_filesSpotIn(flags, of: 'code'),
+      },
+    ),
     terminals: {
       for (final (owner: _, :flags, :panel) in handed)
         if ((panel?.terminalsOf, flags['terminal']) case (

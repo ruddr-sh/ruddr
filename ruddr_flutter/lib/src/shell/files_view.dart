@@ -43,6 +43,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
+import 'code_left.dart';
 import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
@@ -96,10 +97,12 @@ import 'window_keys.dart' show windowKey, windowKeysWork;
 import 'pages_elsewhere.dart';
 import 'path_tree.dart';
 import 'project_work.dart';
-import 'decisions_state.dart' show sidePanelProvider;
+import 'decisions_state.dart' show PageSpot, sidePanelProvider;
 import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
+import 'review_left.dart' show codeLineRead, codeRowShowing;
+import 'review_state.dart' show linesMoved;
 import 'time.dart' show clockProvider;
 import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
 import 'side_widths.dart';
@@ -1423,6 +1426,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// growing as it moves: what changed alone, its rows again only for
   /// another text.
   void _layOut(FilesShown? read, CodePeekHeld<String>? peek) {
+    // Another text of the file, as the one kept from before gives way to it
+    // as you come back, or as Save writes it: the line you read stands where
+    // it stood (L630).
+    final was = _readFor?.file.hash;
+    if (was != null && read != null && read.file.hash != was && _inCode) {
+      _back ??= _spotHere();
+    }
     if (!identical(read, _readFor) || _laidFor == null) {
       final text = read?.file.text;
       if (read == null || text != _readFor?.file.text || _plain.isEmpty) {
@@ -1450,12 +1460,124 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     if (laidFor == _laidFor) return;
     _laidFor = laidFor;
     final settled = withPeek(_plain, peekSettled(peek));
-    if (!moves) return _layout.lay(settled);
-    _layout.lay(withPeek(_plain, peekGrowing(peek)), settled: settled);
+    if (moves) {
+      _layout.lay(withPeek(_plain, peekGrowing(peek)), settled: settled);
+    } else {
+      _layout.lay(settled);
+    }
+    if (_scroll.hasClients) _standBack();
   }
 
   /// The go to a line it went for last.
   int _wentFor = -1;
+
+  /// Where you left the file open in these Files (L630), and how many times
+  /// one had been opened there as this one last was.
+  late final FilesLeft _left = ref.read(filesLeftProvider(widget.files));
+  late int _opens = ref.read(filesOpensProvider(widget.files));
+
+  /// Where its code stands again as you come back to it, until it's on
+  /// screen.
+  FilesSpot? _back;
+
+  /// Says that the code moved, for the window to keep where it stands.
+  late final CodeMoves _moves = ref.read(codeMovesProvider);
+
+  /// The file comes back where you left it, if nothing opened one in these
+  /// Files since: in its code, at the line you read; a Markdown file's page
+  /// as far down as it was, unless its view was kept, which stands there.
+  void _comeBack(FilesPlace place) {
+    final spot = _left.at(widget.path, _opens);
+    if (spot == null) return;
+    if (spot.line != null) _back = spot;
+    _wentFor = place.goes;
+    final page = _page;
+    if (page == null) return;
+    final editing = page.life.editing;
+    if (!editing.holds) {
+      editing.mode = spot.line == null ? PageMode.read : PageMode.markdown;
+    }
+    if (spot.line == null && page.life.shown == null) {
+      page.life.handOver(PageSpot(y: spot.y));
+    }
+  }
+
+  /// Stands the code as it comes on screen where you left it, the line you
+  /// read as far down the view as it stood, wherever an edit since moved it,
+  /// from the first frame it's laid out in.
+  void _standBack() {
+    final spot = _back;
+    final number = spot?.line;
+    if (spot == null || number == null) return;
+    _back = null;
+    final file = _readFor?.file;
+    final line = (
+      file: widget.path,
+      first: number,
+      last: number,
+      side: CodeSide.head,
+    );
+    final index = codeRowShowing(
+      _rows,
+      file == null || file.hash == spot.hash
+          ? line
+          : linesMoved(line, from: spot.text, to: file.lines),
+    );
+    if (index == null) return;
+    holdCodeRow(
+      _layout,
+      _scroll,
+      codeRowKeyOf(_rows, index),
+      at: spot.y,
+      until: Future<void>.value(),
+    );
+  }
+
+  /// Where the file stands now, in its code or as its page; none before it
+  /// stands where you left it, or shows.
+  FilesSpot? _spotHere() {
+    final page = _page;
+    if (page != null && !_inCode) {
+      return page.life.shown == null
+          ? null
+          : FilesSpot(path: widget.path, opens: _opens, y: page.life.y);
+    }
+    final file = _readFor?.file;
+    if (_back != null || file == null || !_scroll.hasClients) return null;
+    final position = _scroll.position;
+    if (!position.hasPixels || !position.hasViewportDimension) return null;
+    final read = codeLineRead(
+      _layout,
+      position.pixels,
+      tall: position.viewportDimension,
+      under: _layout.metrics.top + _cursor.keptOver,
+    );
+    if (read == null) return null;
+    return FilesSpot(
+      path: widget.path,
+      opens: _opens,
+      line: read.line.first,
+      y: read.at,
+      hash: file.hash,
+      text: file.lines,
+    );
+  }
+
+  @override
+  void deactivate() {
+    // Where it stands as it goes, its view still laid out, is where you left
+    // it.
+    _left
+      ..spot = _spotHere() ?? _left.spot
+      ..forget(_spotHere);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _left.tell(_spotHere);
+  }
 
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
 
@@ -1500,7 +1622,17 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     _leaveEscapes;
     final place = ref.read(filesPlaceProvider(widget.files));
     _wentFor = place.goes - 1;
-    _scroll.addListener(_colourInView);
+    _scroll
+      ..addListener(_colourInView)
+      ..addListener(_moves.moved);
+    _layout.addListener(_moves.moved);
+    _pageScroll.addListener(_moves.moved);
+    _left.tell(_spotHere);
+    // This one opened again; another's opening is that one's.
+    ref.listenManual(filesOpensProvider(widget.files), (_, opens) {
+      final open = ref.read(filesPlaceProvider(widget.files)).file;
+      if (open == widget.path) _opens = opens;
+    });
     _cursor.addListener(_cursorMoved);
     if (filesReadsAsPage(widget.path)) {
       final page = _pages.take(_at);
@@ -1513,6 +1645,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       if (!editing.holds && place.line != null && place.focused == null) {
         editing.mode = PageMode.markdown;
       }
+      _comeBack(place);
       _modeWas = editing.mode;
       _rested.addListener(_putLayerSoon);
       HardwareKeyboard.instance.addHandler(_key);
@@ -1529,6 +1662,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ref.listenManual(filesShownProvider(_at), (_, shown) {
         if (shown.value case final shown?) unawaited(page.read(shown.file));
       }, fireImmediately: true);
+    } else {
+      _comeBack(place);
     }
   }
 
@@ -2749,9 +2884,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           ),
         ),
       );
+      final stands = CodeStands(onComes: _standBack, child: code);
       inner = switch (_page) {
-        final page? => _asPage(page, code, name),
-        null => code,
+        final page? => _asPage(page, stands, name),
+        null => stands,
       };
     }
     final body = WaitsFor(

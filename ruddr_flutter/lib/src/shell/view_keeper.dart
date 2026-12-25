@@ -11,8 +11,15 @@ import '../model/chat.dart';
 import '../model/page.dart' show PageId;
 import '../model/project.dart';
 import 'chat_terminals.dart' show shownTerminalsProvider;
+import 'code_left.dart' show codeMovesProvider;
 import 'decisions_state.dart';
-import 'files_state.dart' show filesPlaceProvider;
+import 'files_state.dart'
+    show
+        filesLeftProvider,
+        filesOpensProvider,
+        FilesOf,
+        filesPlaceProvider,
+        FilesSpot;
 import 'handed_view.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
@@ -20,6 +27,7 @@ import 'phone_decision.dart';
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'reopen.dart' show reopenArgs;
+import 'review_left.dart' show reviewLeftProvider;
 import 'review_state.dart';
 
 /// The page the side panel that shows holds, as [read] reads it, whose place
@@ -30,10 +38,12 @@ PageId? pageInPanel(T Function<T>(ProviderListenable<T> provider) read) =>
 /// The window's view as it stands, as [reopenArgs] says it, for a Reopen and
 /// for the next start alike: the open chat or the project's view, the rail's
 /// own, and each side panel as it was left, as [read] reads them, the page
-/// in the one that shows standing at [spot].
+/// in the one that shows standing at [spot]; and, with [code], where the
+/// code of each review and each Files stands (L630).
 List<String> viewArgs(
   T Function<T>(ProviderListenable<T> provider) read, {
   PageSpot? spot,
+  bool code = false,
 }) {
   final chat = read(openChatProvider);
   final chats = read(chatsProvider).value ?? const <Chat>[];
@@ -66,13 +76,32 @@ List<String> viewArgs(
         owner: handed(owner),
     ?view: handed(view),
   };
-  final code = project == null
+  final codeShows = project == null
       ? CodeShows.work
       : read(codeShowsProvider(project));
   // Where each Files that shows stands (A278): Code's, and each chat's Code
   // door's in a panel, by the chat and its project.
   ProjectId? projectOf(ChatId chat) =>
       chats.where((each) => each.id == chat).firstOrNull?.projectId;
+  final reviews = [
+    for (final held in [panel, ...other.values]) held.code.review,
+  ].whereType<PageId>();
+  final files = project == null || codeShows != CodeShows.files
+      ? null
+      : (project: project, chat: null);
+  final doors = <ChatId, FilesOf>{
+    for (final held in [panel, ...other.values])
+      if (held.code case CodeHeld(shows: CodeShows.files, of: final chat?))
+        if (projectOf(chat) case final project?)
+          chat: (project: project, chat: chat),
+  };
+  // Where the file open in [files] stands, as its view tells it now.
+  FilesSpot? stands(FilesOf files) => !code
+      ? null
+      : read(filesLeftProvider(files)).handedAt(
+          read(filesPlaceProvider(files)).file,
+          read(filesOpensProvider(files)),
+        );
   return reopenArgs(
     chat: chat?.id,
     archived: chat?.archived ?? false,
@@ -84,22 +113,27 @@ List<String> viewArgs(
     other: other,
     project: project,
     page: view?.$2,
-    code: code,
-    files: project == null || code != CodeShows.files
-        ? null
-        : read(filesPlaceProvider((project: project, chat: null))),
+    code: codeShows,
+    files: files == null ? null : read(filesPlaceProvider(files)),
+    fileSpot: files == null ? null : stands(files),
     doors: {
-      for (final held in [panel, ...other.values])
-        if (held.code case CodeHeld(shows: CodeShows.files, of: final chat?))
-          if (projectOf(chat) case final project?)
-            chat: read(filesPlaceProvider((project: project, chat: chat))),
+      for (final MapEntry(key: chat, value: door) in doors.entries)
+        chat: read(filesPlaceProvider(door)),
     },
-    // Where you stand in each review a panel holds (A251).
+    doorSpots: {
+      for (final MapEntry(key: chat, value: door) in doors.entries)
+        chat: ?stands(door),
+    },
+    // Where you stand in each review a panel holds (A251), and its code.
     places: {
-      for (final review in [
-        for (final held in [panel, ...other.values]) held.code.review,
-      ].whereType<PageId>())
-        review: read(reviewPlaceProvider(review)),
+      for (final review in reviews) review: read(reviewPlaceProvider(review)),
+    },
+    spots: {
+      if (code)
+        for (final review in reviews)
+          review: ?read(
+            reviewLeftProvider(review),
+          ).handedAt(read(reviewPlaceProvider(review))),
     },
     // The tab each chat's terminals show (A257).
     terminals: read(shownTerminalsProvider),
@@ -120,7 +154,8 @@ final _cameInProvider = Provider<bool>(
       ref.watch(projectsProvider.select((projects) => projects.hasValue)),
 );
 
-/// The window's view as it changes, but for how far down a page stands;
+/// The window's view as it changes, but for how far down a page or a file's
+/// code stands, which each says of itself as it moves;
 /// null until it came in.
 final _viewProvider = Provider<List<String>?>(
   (ref) => ref.watch(_cameInProvider) ? viewArgs(ref.watch) : null,
@@ -141,9 +176,11 @@ class ViewKeeper {
       if (!listEquals(was, now)) _moved();
     }, fireImmediately: true);
     final spots = _ref.read(pageSpotsProvider)..addListener(_moved);
+    final code = _ref.read(codeMovesProvider)..addListener(_moved);
     final closing = AppLifecycleListener(onExitRequested: _beforeExit);
     _ref.onDispose(() {
       spots.removeListener(_moved);
+      code.removeListener(_moved);
       closing.dispose();
       _rest?.cancel();
     });
@@ -167,8 +204,8 @@ class ViewKeeper {
     _rest = Timer(rest, _keep);
   }
 
-  /// Keeps the view as it stands, its page where its pane last heard it, if
-  /// it isn't the one kept.
+  /// Keeps the view as it stands, its page where its pane last heard it and
+  /// its code where it stands, if it isn't the one kept.
   void _keep() {
     _rest?.cancel();
     if (_handed || !_ref.read(_cameInProvider)) return;
@@ -179,7 +216,7 @@ class ViewKeeper {
               _ref
                   .read(sidePanelsProvider)[_ref.read(panelOwnerProvider)]
                   ?.spot;
-    final args = viewArgs(_ref.read, spot: spot);
+    final args = viewArgs(_ref.read, spot: spot, code: true);
     final file = _ref.read(handedViewProvider)!;
     if (!listEquals(args, file.held)) file.keep(args);
   }
@@ -200,7 +237,7 @@ class ViewKeeper {
   Future<List<String>> handOver({PageSpot? spot}) async {
     _handed = true;
     final args = _ref.read(_cameInProvider)
-        ? viewArgs(_ref.read, spot: spot)
+        ? viewArgs(_ref.read, spot: spot, code: true)
         : _ref.read(startArgsProvider);
     final file = _ref.read(handedViewProvider)?..keep(args);
     await file?.written;
