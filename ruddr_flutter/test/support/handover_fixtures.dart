@@ -68,16 +68,59 @@ abstract final class HandoverPage {
       ),
   ]);
 
+  /// The four agents' models and efforts as their lists name them, no
+  /// default of any known, as where none ran with nothing named (A526).
+  static const noDefaults = [
+    AgentModels(
+      agent: AgentKind.claude,
+      models: ['Haiku', 'Opus'],
+      efforts: ['low', 'high', 'max'],
+      listed: [
+        ListedModel('Haiku', ['low', 'high', 'max']),
+        ListedModel('Opus', ['low', 'high', 'max']),
+        ListedModel('Haiku 4.5', []),
+      ],
+    ),
+    AgentModels(
+      agent: AgentKind.codex,
+      models: ['luna', 'sol'],
+      efforts: ['low', 'high', 'xhigh'],
+      listed: [
+        ListedModel('luna', ['low', 'high', 'xhigh']),
+        ListedModel('sol', ['low', 'high', 'xhigh']),
+      ],
+    ),
+    AgentModels(
+      agent: AgentKind('grok'),
+      models: ['Composer', '4.7 256k'],
+      efforts: ['low', 'high'],
+      listed: [
+        ListedModel('Composer', ['low', 'high']),
+        ListedModel('4.7 256k', ['low', 'high']),
+      ],
+    ),
+    AgentModels(
+      agent: AgentKind('antigravity'),
+      models: ['Hydrogen', 'Helium'],
+      efforts: ['low', 'medium', 'high'],
+      listed: [
+        ListedModel('Hydrogen', ['low', 'medium']),
+        ListedModel('Helium', ['low', 'medium', 'high']),
+      ],
+    ),
+  ];
+
   /// A backend at [now] with [chat] in Design pages' place, its thread
   /// design page 12's, its server's registry [agents], [subscriptions] as
   /// Claude's, your [roles], and Codex's own model and effort [codexOwn]
-  /// in place of the fake's.
+  /// in place of the fake's, or each agent's [models] in place of them all.
   static FakeBackend backend(
     Chat chat, {
     required Agents agents,
     List<Subscription> subscriptions = const [],
     List<Role> roles = FakeBackend.shippedRoles,
-    required RunsOn codexOwn,
+    required RunsOn? codexOwn,
+    List<AgentModels>? models,
   }) {
     final backend = FakeBackend(
       chats: [chat, ...PickerPage.others],
@@ -88,7 +131,7 @@ abstract final class HandoverPage {
       clock: drawingClock(now),
     );
     backend.models = [
-      for (final lists in backend.models)
+      for (final lists in models ?? backend.models)
         lists.agent == AgentKind.codex
             ? AgentModels(
                 agent: lists.agent,

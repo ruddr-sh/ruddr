@@ -542,8 +542,10 @@ final class RoleChoice {
 }
 
 /// Another agent picked to take the chat over with its next message (S650;
-/// other-agents.md, *A chat moves to another agent*): [kind], on [pick],
-/// null for its own default, in [role], null for none, on subscription
+/// other-agents.md, *A chat moves to another agent*): [kind], on [model],
+/// by its id, at [effort], each null for what it starts on by itself, as a
+/// new chat's launch leaves it out (A526), in [role], null for none, on
+/// subscription
 /// [subscription], its id, null for Main and for an agent that takes none,
 /// which you picked or it kept, or the server chose ([chosen]) and chooses
 /// again as it moves. [back] when the chat had [kind] before: its launch
@@ -552,7 +554,8 @@ final class RoleChoice {
 final class NextChoice {
   const NextChoice(
     this.kind, {
-    this.pick,
+    this.model,
+    this.effort,
     this.role,
     this.subscription,
     this.chosen = false,
@@ -561,7 +564,8 @@ final class NextChoice {
   });
 
   final AgentKind kind;
-  final RunsOn? pick;
+  final String? model;
+  final String? effort;
   final String? role;
   final int? subscription;
   final bool chosen;
@@ -570,7 +574,8 @@ final class NextChoice {
 
   Map<String, Object?> toJson() => {
     'kind': kind.name,
-    'pick': ?pick?.toJson(),
+    'model': ?model,
+    'effort': ?effort,
     'role': ?role,
     'subscription': ?subscription,
     if (chosen) 'chosen': true,
@@ -581,7 +586,9 @@ final class NextChoice {
   static NextChoice? fromJson(Object? json) => switch (json) {
     final Map<Object?, Object?> json => NextChoice(
       AgentKind.values.byName(json['kind']! as String),
-      pick: _runsOn(json['pick']),
+      // One kept before A526 holds both under `pick`.
+      model: json['model'] as String? ?? _runsOn(json['pick'])?.model,
+      effort: json['effort'] as String? ?? _runsOn(json['pick'])?.effort,
       role: json['role'] as String?,
       subscription: json['subscription'] as int?,
       chosen: json['chosen'] == true,

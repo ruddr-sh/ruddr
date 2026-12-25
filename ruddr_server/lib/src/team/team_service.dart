@@ -881,10 +881,10 @@ final class TeamService {
   /// on its card does ([AgentService.pickAgent]), in the role it has: its
   /// unit, its lane and its reviewer stay. A [model] or an [effort] left
   /// out is the server's: what that agent kept when the member had it,
-  /// else what a new chat of it starts on. Its own agent takes the pick
-  /// back. Returns the CLI's line, as `reviewer moves to Codex · sol ·
-  /// high with its next message, chat 18`, or `reviewer stays with
-  /// Claude, chat 18`.
+  /// else what a new chat of it starts on, unnamed while nobody knows it.
+  /// Its own agent takes the pick back. Returns the CLI's line, as
+  /// `reviewer moves to Codex · sol · high with its next message, chat 18`,
+  /// or `reviewer stays with Claude, chat 18`.
   ///
   /// Throws [AgentException]: `invalid` for a caller that's a member, an
   /// agent Ruddr runs none of, or a model or an effort its lists don't
@@ -914,28 +914,14 @@ final class TeamService {
       ];
       throw _invalid('no agent $agent: there are ${kinds.join(', ')}');
     }
-    // A model or an effort named alone takes the other as the server
-    // would choose it.
-    final unsaid = model == null && effort == null
-        ? null
-        : await agents.unsaidRunsOn(chatId, kind, role: member.role);
-    final runsOn = model == null && effort == null
-        ? null
-        : switch ((model ?? unsaid?.model, effort ?? unsaid?.effort)) {
-            (final model?, final effort?) => RunsOn(
-              model: model,
-              effort: effort,
-            ),
-            (null, _) => throw _invalid(
-              '${kind.name} runs on no model known yet: give its model',
-            ),
-            (_, null) => throw _invalid(
-              '${kind.name} runs at no effort known yet: give its effort',
-            ),
-          };
     await agents.pickAgent(
       chatId,
-      NextAgent(agentKind: kind, runsOn: runsOn, role: member.role),
+      NextAgent(
+        agentKind: kind,
+        model: model,
+        effort: effort,
+        role: member.role,
+      ),
       by: Asker.agent,
     );
     final next = agents.nextAgentOf(chatId);
@@ -943,10 +929,17 @@ final class TeamService {
       return '$name stays with ${AgentService.programNameOf(kind)}, '
           'chat $chatId';
     }
-    final on = next.runsOn;
-    return '$name moves to ${AgentService.programNameOf(kind)}'
-        '${on == null ? '' : ' · ${runsOnWords(on.model, on.effort)}'} '
-        'with its next message, chat $chatId';
+    // What it names of the two, each as far as it's known (A526).
+    final on = [
+      AgentService.programNameOf(kind),
+      if (next.runsOn case final on?)
+        runsOnWords(on.model, on.effort)
+      else ...[
+        ?next.model,
+        ?next.effort,
+      ],
+    ].join(' · ');
+    return '$name moves to $on with its next message, chat $chatId';
   }
 
   /// Who a coordinator's pick for its member was by, as its line names it.

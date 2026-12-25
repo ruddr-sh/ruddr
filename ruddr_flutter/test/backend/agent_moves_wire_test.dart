@@ -136,6 +136,34 @@ void main() {
     },
   );
 
+  test(
+    "Given Retry fix's row on Claude, Codex waiting to take it over on astra, its effort unknown, "
+    'when the app maps it, '
+    'then the chat has Codex waiting on astra by its id, with no effort.',
+    () {
+      final chat = chatOf(
+        _retryFixOn(
+          wire.AgentKind.claude,
+          wire.RunsOn(model: 'Opus', effort: 'high'),
+          next: wire.NextAgent(
+            agentKind: wire.AgentKind.codex,
+            model: 'astra',
+            modelId: 'gpt-astra',
+          ),
+        ),
+      );
+
+      expect(
+        chat.nextAgent,
+        const NextAgent(
+          AgentKind.codex,
+          runsOn: StartsOn(model: 'astra', id: 'gpt-astra'),
+          role: null,
+        ),
+      );
+    },
+  );
+
   test("Given the server's line of a move from Claude to Codex on sol · high, "
       'when the app maps it, '
       'then it is a switch from Claude to Codex, on sol · high.', () {
@@ -190,6 +218,53 @@ void main() {
         ]);
       },
     );
+
+    test(
+      "when Codex is picked for Retry fix on astra alone by its tab's id, "
+      'then the server is asked for Codex on that id, with no effort.',
+      () async {
+        await backend.pickAgent(
+          retryFix,
+          const NextAgent(
+            AgentKind.codex,
+            runsOn: StartsOn(model: 'astra', id: 'gpt-astra'),
+            role: null,
+          ),
+        );
+
+        expect(_agentPicks(api), [
+          [
+            retryFix.value,
+            wire.NextAgent(
+              agentKind: wire.AgentKind.codex,
+              model: 'gpt-astra',
+            ).toJson(),
+          ],
+        ]);
+      },
+    );
+
+    test('when Codex is picked for Retry fix at high alone, '
+        'then the server is asked for Codex at high, with no model.', () async {
+      await backend.pickAgent(
+        retryFix,
+        const NextAgent(
+          AgentKind.codex,
+          runsOn: StartsOn(effort: 'high'),
+          role: null,
+        ),
+      );
+
+      expect(_agentPicks(api), [
+        [
+          retryFix.value,
+          wire.NextAgent(
+            agentKind: wire.AgentKind.codex,
+            effort: 'high',
+          ).toJson(),
+        ],
+      ]);
+    });
 
     test(
       'when Codex is picked for Retry fix and the server refuses it with "Codex has no week left", '

@@ -222,7 +222,7 @@ void main() {
                     '**Codex**\n'
                     'One more finding.\n'
                     '\n'
-                    '- Ruddr: Switched from Codex to Claude\n',
+                    '- Ruddr: Switched from Codex to Claude · Haiku\n',
                   );
                 },
               );
@@ -477,7 +477,7 @@ void main() {
                     ),
                     (
                       before: 'One more finding.',
-                      first: '- Ruddr: Switched from Codex to Claude',
+                      first: '- Ruddr: Switched from Codex to Claude · Haiku',
                     ),
                   );
                 },
@@ -489,7 +489,7 @@ void main() {
                   expect(
                     untimed(said),
                     endsWith(
-                      '- Ruddr: Switched from Codex to Claude\n'
+                      '- Ruddr: Switched from Codex to Claude · Haiku\n'
                       '\n'
                       '**You**\n'
                       'Back to you.\n'

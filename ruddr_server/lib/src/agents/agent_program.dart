@@ -150,6 +150,11 @@ abstract base class AgentProgram {
   /// that runs it (LaunchRecipe.forAgent).
   List<String> launchArgv(LaunchAsked asked);
 
+  /// Whether its launch names its model and its effort in one word, as
+  /// Antigravity's slug does, so that neither goes alone: the server fills
+  /// in the other (ModelLists.filledIn; A526).
+  bool get namesBothInOne => false;
+
   /// Whether its launch names the new session it starts, which the server
   /// picks for it ([LaunchAsked.newSession]), as Grok's `-s` does (S317).
   /// Else the agent picks its own.

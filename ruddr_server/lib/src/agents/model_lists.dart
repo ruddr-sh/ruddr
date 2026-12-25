@@ -594,6 +594,49 @@ final class ModelLists {
     return nearestEffort(takes, effort, _levelsOf(agent));
   }
 
+  /// The model, by its id, and the effort [agent] starts on where [model],
+  /// by its id or its name, or [effort] is named, each as far as it's known
+  /// (A526): what neither names is [unsaid]'s, what the agent kept or its
+  /// role's, else its own default's ([ownOf]), an effort as [model] takes it
+  /// ([effortNear]). None known, it stays null, and the agent starts on its
+  /// own; but one whose launch names both in one word
+  /// (AgentProgram.namesBothInOne) starts on neither alone: a model goes at
+  /// its lowest effort, as a pick with no effort to compare does (picker.md,
+  /// *Effort*), and an effort with the first main model that takes it. All
+  /// null, all stay so.
+  ({String? model, String? effort}) filledIn(
+    AgentKind agent, {
+    String? model,
+    String? effort,
+    ({String? model, String? effort}) unsaid = (model: null, effort: null),
+  }) {
+    final at = model ?? unsaid.model;
+    final to = effort ?? unsaid.effort;
+    if (at == null && to == null) return (model: null, effort: null);
+    final own = ownOf(agent);
+    final both = programOf(agent)?.namesBothInOne ?? false;
+    if (at == null) {
+      return (
+        model:
+            own?.id ??
+            own?.model ??
+            (both
+                ? mainOf(agent)
+                      .where((tab) => effortsOf(agent, tab.name).contains(to))
+                      .firstOrNull
+                      ?.id
+                : null),
+        effort: to,
+      );
+    }
+    if (effort != null) return (model: at, effort: effort);
+    final near = to ?? own?.effort ?? (both ? noEffort : null);
+    return (
+      model: at,
+      effort: near == null ? null : effortNear(agent, at, near),
+    );
+  }
+
   /// Every effort [agent]'s models take, lowest first ([effortLevels],
   /// L274), as the app ranks them: its main models' together, models.yaml's
   /// while its list was never read, settle only what no model's own list

@@ -84,6 +84,37 @@ String agentTip(Chat chat, AgentDescriptor agent, {AgentDescriptor? next}) {
   return [?chat.role, agent.name, if (runsOn != null) runsOn.label].join(' · ');
 }
 
+/// Why the server refused the last pick on a chat's card, in its words, for
+/// the card's foot to say (A526): until your next pick there, or until the
+/// card closes, as nothing else reads it.
+final pickRefusalProvider = NotifierProvider.autoDispose
+    .family<PickRefusal, String?, ChatId>(PickRefusal.new);
+
+class PickRefusal extends Notifier<String?> {
+  PickRefusal(this.chat);
+
+  final ChatId chat;
+
+  /// Your last pick there, which alone says why it was refused.
+  Object? _last;
+
+  @override
+  String? build() => null;
+
+  /// Your next pick, which takes what the one before it said away: what
+  /// [refused] knows it by.
+  Object picked() {
+    state = null;
+    return _last = Object();
+  }
+
+  /// Says that [pick] was refused for [reason], unless another came after
+  /// it, or the card closed meanwhile.
+  void refused(Object pick, String reason) {
+    if (identical(pick, _last)) state = reason;
+  }
+}
+
 /// What a running chat's card's foot says while [next] waits to take it
 /// over from [own] (A458; design page 112's `#chat-picked`), on the phone
 /// as on the desktop.
@@ -388,9 +419,11 @@ class AgentCard extends ConsumerWidget {
     // named what it runs on (A348): your pick on its way waits on its row
     // from the frame you pick it ([picking]; A426); what the next agent
     // starts on.
-    final shown = next != null
+    final StartsOn? shown = next != null
         ? next.runsOn
         : row?.pick ?? row?.runsOn ?? _refusedOn(row, lists);
+    // Why the server refused your last pick here, in its words (A526).
+    final refused = ref.watch(pickRefusalProvider(chat));
     // The roles it can be given, null while they're read, and the one
     // marked: what you picked, or what waits, else its own (L215); the one
     // the next agent runs in.
@@ -522,24 +555,29 @@ class AgentCard extends ConsumerWidget {
       effort: shown?.effort,
       // A model that takes no effort is picked with none (S324). A pick
       // carries the id its tab showed (L428); the next agent's goes with
-      // it (A458).
+      // it (A458), alone where the card marks nothing beside it, for the
+      // server to fill in or its agent to start on by itself (A526).
       onModel: (model, effort) {
-        final runsOn = RunsOn(model, effort ?? '', id: lists?.idOf(model));
+        final id = lists?.idOf(model);
         if (next != null) {
-          actions.pickAgent(chat, next.on(runsOn));
+          actions.pickAgent(
+            chat,
+            next.on(StartsOn(model: model, effort: effort, id: id)),
+          );
         } else {
-          actions.pick(chat, runsOn);
+          actions.pick(chat, RunsOn(model, effort ?? '', id: id));
         }
       },
       onEffort: (effort) {
-        // The next agent's effort waits for its model, which the server
-        // names as it answers.
-        if (shown == null) return;
-        final runsOn = RunsOn(shown.model, effort, id: shown.id);
         if (next != null) {
-          actions.pickAgent(chat, next.on(runsOn));
-        } else {
-          actions.pick(chat, runsOn);
+          actions.pickAgent(
+            chat,
+            next.on(
+              StartsOn(model: shown?.model, effort: effort, id: shown?.id),
+            ),
+          );
+        } else if (shown?.model case final model?) {
+          actions.pick(chat, RunsOn(model, effort, id: shown?.id));
         }
       },
       // It opens in place as a second subscription comes, and folds as it
@@ -560,9 +598,11 @@ class AgentCard extends ConsumerWidget {
             )
           : null,
       foot: TextSpan(
-        text: next != null
-            ? takesOverFoot(agents.of(next.kind), agents.of(own))
-            : subscriptionWords ?? '$picked Other chats keep theirs.',
+        text:
+            refused ??
+            (next != null
+                ? takesOverFoot(agents.of(next.kind), agents.of(own))
+                : subscriptionWords ?? '$picked Other chats keep theirs.'),
       ),
     );
   }
@@ -963,7 +1003,9 @@ class RunsOnCard extends ConsumerWidget {
                             picked,
                             lists.effortWith(
                               picked,
-                              lists.effortAt(model, effort),
+                              effort == null
+                                  ? null
+                                  : lists.effortAt(model, effort),
                             ),
                           );
                         }
