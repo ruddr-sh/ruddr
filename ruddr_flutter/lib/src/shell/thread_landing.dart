@@ -107,7 +107,9 @@ void landOnCard(
   required DecisionShows shows,
 }) {
   final beside = shows == DecisionShows.besideChat;
-  if (!beside) {
+  if (shows == DecisionShows.ownScreen) {
+    openThreadOver(ref, chat);
+  } else if (!beside) {
     openItem(ref, chat, shows: shows);
   } else {
     final panel = ref.read(sidePanelProvider.notifier);

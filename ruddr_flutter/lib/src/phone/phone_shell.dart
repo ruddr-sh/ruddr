@@ -10,28 +10,26 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart';
 import '../model/decision.dart';
+import '../model/page.dart';
 import '../model/pairing.dart';
+import '../model/project.dart';
 import '../shell.dart' show Shell;
 import '../shell/bring_in.dart';
-import '../shell/chat_draws.dart' show OfChat;
 import '../shell/chat_area.dart' show viewRise;
+import '../shell/chat_draws.dart' show OfChat;
 import '../shell/chat_models.dart';
 import '../shell/decisions_state.dart';
 import '../shell/files_state.dart';
 import '../shell/first_minutes.dart'
     show FirstMinutesView, firstMinutesProvider;
 import '../shell/input_while_shown.dart';
-import '../shell/issue_linked.dart' show issueLinkedProvider;
-import '../shell/issue_view.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/news.dart';
-import '../shell/pages_state.dart';
 import '../shell/pairing_state.dart';
-import '../shell/project_work.dart' show CodeShows, codeShowsProvider;
-import '../shell/phone_decision.dart';
+import '../shell/phone_line.dart';
 import '../shell/quick_note.dart';
 import '../shell/rail_state.dart';
 import '../shell/status_bar.dart' show StartLineFoot;
@@ -53,7 +51,7 @@ import 'decision_screen.dart';
 import 'emergency_screen.dart';
 import 'file_screen.dart';
 import 'home.dart';
-import '../shell/web_page_pane.dart' show NewPageAsked, liveNewPageProvider;
+import '../shell/web_page_pane.dart' show liveNewPageProvider;
 import 'decision_history_screen.dart';
 import 'issue_screen.dart';
 import 'live_page_screen.dart';
@@ -74,24 +72,16 @@ import 'roles_screen.dart';
 /// between them ([BetweenBars]), so a menu's sheet over it spans the screen
 /// too: its scrim under the status bar, its ground under the navigation bar.
 ///
-/// What is open pushes its screen: a chat whose row you tap, or the new chat
-/// that + opens, and over a chat its agent's screen, from Open screen on its
-/// card. A member's chat comes over its coordinator's, which Back goes back
-/// to. Over them, a chat's pages or its decisions, from its app bar's doors
-/// (navigation.md, *The phone*), a page full screen, from its card, the
-/// pages, or one of its questions, as the side panel holds them (L56), and
-/// a live page on its own screen, from a link, an artifact's line or the
-/// pages (A93). A
-/// decision comes over all of them, from its row on Home, its card in its
-/// chat (decisions-app.md, A39's answers), a page's list or the chat's
-/// decisions, and what's under it takes nothing while it shows, nor what's
-/// under a page or the chat's lists. Back, from the app bar's ← or
-/// Android's, takes the top one off and closes it. A screen takes the
-/// keyboard, clicks and taps only while what is open shows it, as the
+/// Its screens are the phone's line ([phoneLineProvider]; navigation.md, *One
+/// history holds where you came from*; A521): each thing you open, a chat, a
+/// project's view, an issue, a page, a site, a decision or a list of a
+/// chat's, slides in over the screen you opened it from, and Back, from the
+/// app bar's ← or Android's, takes it off and shows that one as you left it.
+/// What's under the one that shows takes nothing. A screen takes the
+/// keyboard, clicks and taps only while it's the one that shows, as the
 /// desktop's chat area does, so one on its way out takes none, its menus and
-/// sheets included, and a chat takes none while its agent's screen is asked
-/// for or over it. Back gives the chat its keyboard again, if it had it as
-/// the screen was asked for.
+/// sheets included. Back gives the chat its keyboard again, if it had it as
+/// what stood over it was asked for.
 ///
 /// Every screen and sheet draws at [zoom] times its sizes, as the shell
 /// page's phone does (app.css's `.ph-screen`), while Android's bars, and a
@@ -114,12 +104,30 @@ final _restsOnPairingProvider = Provider<bool>(
       ref.watch(pairScreenProvider) == null,
 );
 
+/// The chat what shows is of, its thread or anything over it, and whether
+/// the list holds it; null for what's of none.
+final _chatShownProvider = Provider<(ChatId?, {bool listed})>((ref) {
+  final chat = switch (ref.watch(phoneTopProvider.select((top) => top.owner))) {
+    final ChatId id => id,
+    _ => null,
+  };
+  return (
+    chat,
+    listed: ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.any((each) => each.id == chat) ?? false,
+      ),
+    ),
+  );
+});
+
 class _PhoneShellState extends ConsumerState<PhoneShell> {
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
     super.initState();
+    _frame.comes();
     // Resting on Pair with your PC, nothing over it, it tells its root
     // once what took it there has moved (A387): Scan or Type it slid out,
     // or Pair with your PC faded in as a reset took Home's place.
@@ -130,8 +138,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     );
   }
 
+  /// What says that the window has the phone's frame, while this stands.
+  late final _frame = ref.read(phoneFrameProvider);
+
   @override
   void dispose() {
+    _frame.goes();
     _resting?.call();
     super.dispose();
   }
@@ -162,9 +174,6 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   static const _scan = ValueKey(ScanScreen);
   static const _type = ValueKey(TypeItScreen);
 
-  /// The agent's screen over its chat: one at most, as on the desktop.
-  static const _screen = ValueKey(EmergencyScreen);
-
   /// Bring in, over Home (design page 17's phone).
   static const _bringIn = ValueKey(BringInScreen);
 
@@ -175,46 +184,30 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   static const _template = ValueKey(TemplateScreen);
   static const _instructions = ValueKey(RoleInstructionsScreen);
 
-  /// A chat's pages, and a page full screen, over what opened them (L56);
-  /// the pages from the chat's app bar's Pages.
-  static const _pages = ValueKey(PagesScreen);
-  static const _page = ValueKey(PageScreen);
+  /// How many of the screens under the one that shows stay built, hidden
+  /// and still, each as you left it; one further down is drawn anew as Back
+  /// reaches it, where its view keeps its place.
+  static const _built = 6;
 
-  /// A chat's code, a file of its Files over it, and a review over it
-  /// (A156).
-  static const _code = ValueKey(ChatCodeScreen);
-  static const _codeFile = ValueKey((ChatCodeScreen, FilesFileScreen));
-  static const _review = ValueKey(ReviewScreen);
+  /// The key of each screen's page in the line, for as long as it stands
+  /// there: a review's is the one it was on its way in.
+  final _keys = <PhonePlace, PhonePlaceKey>{};
 
-  /// A chat's live page on its own screen, over the chat's pages (A93).
-  static const _web = ValueKey(LivePageScreen);
+  /// Each screen's page as it was built last, which comes again while it
+  /// stands further down than right under the one that shows, so that news
+  /// of what it shows builds nothing there.
+  final _pages = <PhonePlace, PhonePage>{};
 
-  /// A new page asked for alone in a chat, on its own screen, over the
-  /// chat's pages or the chat (A114).
-  static const _newPage = ValueKey(NewPageAsked);
+  /// Each screen's content, the same as long as it stands in the line.
+  final _screenAt = <PhonePlace, Widget>{};
 
-  /// A chat's decisions, from its app bar's Decisions (navigation.md, *The
-  /// phone*).
-  static const _decisions = ValueKey(DecisionsScreen);
+  /// The places of the line as it was built last, the one on top last.
+  var _line = const <PhonePlace>[];
 
-  /// A chat's threads, from its app bar's Threads (threads.md, *The
-  /// phone*).
-  static const _threads = ValueKey(ThreadsScreen);
-
-  /// One of the open project's views, from its row in Projects.
-  static const _project = ValueKey(ProjectScreen);
-
-  /// A file of its Code's Files, over the tree it was picked from (A118).
-  static const _file = ValueKey(FilesFileScreen);
-
-  /// An issue, over its project's view, or over the chat whose agent linked
-  /// it, its threads too (A473).
-  static const _issue = ValueKey(IssueScreen);
-
-  /// A decision's history over it, from History in its ⋮, and a version
-  /// over that, from Show (A114).
-  static const _history = ValueKey(DecisionHistoryScreen);
-  static const _version = ValueKey(DecisionVersionScreen);
+  /// Which time each place was last opened again from further down the line
+  /// ([PhonePage.comes]), and how many there were.
+  final _comes = <PhonePlace, int>{};
+  var _again = 0;
 
   /// The chats shown as it last built, by what each is known by, the one on
   /// top last, with the page each showed in.
@@ -299,22 +292,20 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
   }
 
-  /// Keeps the chats [shown] no longer shows, the last of them showed on
-  /// top: one Back took off, showing what's under it, slides out first; one
-  /// another took the place of, at once. [opened] is what's open now, and
-  /// [chats] the chat of each shown.
+  /// Keeps the chats [shown] no longer shows: one that [left], which Back
+  /// took off, showing what's under it, slides out first; any other goes at
+  /// once. [chats] has the chat of each shown.
   void _keep(
     Map<Object?, PhonePage> shown, {
     required Map<Object?, ChatId> chats,
-    required Object? opened,
+    required Object? left,
   }) {
-    final top = _shown.keys.lastOrNull;
     for (final MapEntry(key: known, value: page) in _shown.entries) {
       if (shown.containsKey(known)) continue;
       if (_chats[known] case final chat?) {
         _models[known] = (chat, ref.read(chatModelsProvider)[chat]);
       }
-      if (known == top && (opened == null || _shown.containsKey(opened))) {
+      if (known == left) {
         _going[known] = page.hide(
           slides: true,
           onHidden: () => setState(() => _gone(known)),
@@ -409,227 +400,127 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     });
     final pairing = ref.watch(pairScreenProvider);
     final draft = ref.watch(newChatProvider);
-    // Which chat is open, and whose member it is: its screen reads the rest.
-    final chat = ref.watch(
-      openChatProvider.select(
-        (chat) =>
-            chat == null ? null : (id: chat.id, coordinator: chat.coordinator),
-      ),
-    );
     final keys = ref.watch(chatKeysProvider);
-    final screen = ref.watch(openScreenProvider);
-    final decision = ref.watch(phoneDecisionProvider);
-    final history = switch (ref.watch(phoneHistoryProvider)) {
-      final history? when history.id == decision => history,
-      _ => null,
-    };
-    final view = ref.watch(openPageProvider);
-    // The project whose Code's Files has a file open over its tree.
-    final FilesOf? filed = switch (view) {
-      (final project, ProjectPage.code)
-          when ref.watch(codeShowsProvider(project.id)) == CodeShows.files &&
-              ref.watch(
-                    filesPlaceProvider((
-                      project: project.id,
-                      chat: null,
-                    )).select((place) => place.file),
-                  ) !=
-                  null =>
-        (project: project.id, chat: null),
-      _ => null,
-    };
     final bringing = ref.watch(
       bringInProvider.select((shown) => shown != null),
     );
     // Roles and teams, and how deep in it you are.
     final roles = ref.watch(rolesViewProvider.select(_rolesLevel));
-    final panel = ref.watch(sidePanelProvider);
-    final page = panel.pageShown;
-    final web = panel.webShown;
-    // An issue, over its project's view, or, where its agent linked it, over
-    // its chat: what opens over that one goes back to it alone (A473).
-    final issue = ref.watch(phoneIssueProvider);
-    final linked = issue?.linked ?? false;
-    // A review, or one the server is opening, where it will stand (A132),
-    // over its chat's code, as Code holds them (A156), or over the issue its
-    // agent linked.
-    final review = panel.reviewPageShown;
-    final reviewing = panel.reviewAsked;
-    final coded = panel.shows == PanelKind.code && !linked
-        ? panel.code.of
-        : null;
-    // The chat's own Files, whose file stands over its Code door's tree as
-    // the project's stands over Code's (A156).
-    final codeFiles = coded == null
-        ? null
-        : ref.watch(_codeFilesProvider(coded));
-    final codeFiled =
-        codeFiles != null &&
-            panel.codeFilesShown == coded &&
-            ref.watch(
-                  filesPlaceProvider(codeFiles).select((place) => place.file),
-                ) !=
-                null
-        ? codeFiles
-        : null;
-    final newPage = newPageOn(panel);
-    // Over the chat's pages from + in their head, else over the chat.
-    final newOverPages = ref.watch(
-      liveNewPageProvider.select((asked) => asked?.overPages ?? false),
-    );
-    // A page, or a live page, stands over its chat's pages, which Back goes
-    // up to however it opened (navigation.md, *‹ goes up one level*; A79):
-    // the list it was picked from, or else the chat's ([pagesBackOf]); over
-    // a project's Pages, picked from them, or an issue the chat's agent
-    // linked, over those alone (A473).
-    final owner = ref.watch(panelOwnerProvider);
-    final pages = newPage != null
-        ? (newOverPages ? newPage : null)
-        : page == null && web == null
-        ? pagesListedOn(panel)
-        : linked
-        ? null
-        : _overProjectPages(panel, owner)
-        ? null
-        : pagesBackOf(
-            panel,
-            owner,
-            pageChat: page == null
-                ? null
-                : ref.watch(agentPageProvider(page))?.chat,
-          );
-    final listed = decisionsListedOn(panel);
-    // The chat's threads stay under the issue opened from a link in them,
-    // whatever opens over it.
-    final threaded = linked ? panel.threadsOf : panel.threadsShown;
     final palette = Palette.of(context);
-    // What's under a decision takes nothing while it shows, nor what's
-    // under an issue, a page or a chat's lists.
-    bool undecided(WidgetRef ref) => ref.read(phoneDecisionProvider) == null;
-    bool uncovered(WidgetRef ref) {
-      final panel = ref.read(sidePanelProvider);
-      return undecided(ref) &&
-          ref.read(phoneIssueProvider) == null &&
-          pagesListedOn(panel) == null &&
-          decisionsListedOn(panel) == null &&
-          panel.threadsShown == null &&
-          panel.pageShown == null &&
-          panel.webShown == null &&
-          panel.reviewAsked == null &&
-          panel.reviewPageShown == null &&
-          panel.codeShown == null &&
-          newPageOn(panel) == null;
+    final duration = Motion.of(context).long;
+    // The line, Home first and the screen that shows on top, those far down
+    // it left out.
+    final top = ref.watch(phoneTopProvider.select((top) => top.place));
+    final under = ref.watch(phoneUnderProvider).all;
+    final line = [
+      for (final (at, step) in under.indexed)
+        if (at > 0 && at >= under.length - _built) step.place,
+      if (top != homePlace) top,
+    ];
+    // What shows of a chat goes as its chat is deleted, as Back takes it off.
+    ref.listen(_chatShownProvider, (was, now) {
+      if (now case (
+        final chat?,
+        listed: false,
+      ) when was?.$1 == chat && was!.listed) {
+        ref.read(phoneLineProvider.notifier).deleted(chat);
+      }
+    });
+    // So does an issue, once its project reads another repository.
+    ref.listen(phoneTopProvider.select((top) => top.place), (was, now) {
+      if (was?.$1 == PhoneKind.issue && now.$1 == PhoneKind.view) {
+        ref.read(phoneLineProvider.notifier).went(was!);
+      }
+    });
+    final asked = _line.lastOrNull;
+    for (final place in line) {
+      // A review takes its place on the screen it was on its way in.
+      _keys[place] ??=
+          place.$1 == PhoneKind.review && asked?.$1 == PhoneKind.reviewAsked
+          ? _keys.remove(asked) ?? PhonePlaceKey(place.$1)
+          : PhonePlaceKey(place.$1);
     }
-
+    // A place opened again comes to the top over what showed, where Back
+    // takes that off.
+    if (top != asked && _line.contains(top) && line.contains(asked)) {
+      _comes[top] = ++_again;
+    }
+    // Each chat of the line that's listed: its screen reads the rest.
+    bool listed(ChatId id) => ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.any((each) => each.id == id) ?? false,
+      ),
+    );
+    final chats = <PhonePlace, ChatId>{
+      for (final place in line)
+        if (place case (PhoneKind.chat, final ChatId id) when listed(id))
+          place: id,
+    };
+    // Those further down than right under the top stay as they were drawn.
+    bool nearTop(int at) => at >= line.length - 2;
     // A new chat keeps its key once it starts, so its chat carries on in
     // the screen it opened in.
-    final open = switch ((draft, chat)) {
-      (final draft?, _) => (
-        known: draft.key,
-        screen: ChatScreen(known: draft.key, chat: draft.chat.id, draft: draft),
-      ),
-      (null, final chat?) => (
-        known: keys[chat.id] ?? chat.id,
-        screen: _screenOf(keys[chat.id] ?? chat.id, chat.id),
-      ),
-      (null, null) => null,
+    Object? knownAt(PhonePlace place) => switch (place) {
+      (PhoneKind.chat, final ChatId id) => keys[id] ?? id,
+      (_, final key) => key,
     };
-    // The open chat's agent's screen, over it.
-    final screenOver = draft == null && chat != null && screen == chat.id;
-    // What stands over the open chat as a screen of its own covers its
-    // thread, which you don't see then (round 2 of design page 2, rlist 4
-    // and 5; A67b's review): its agent's screen, a project's view, its
-    // pages, a page, an issue or a decision. A member's chat covers its
-    // coordinator's.
-    final chatCovered =
-        roles != null ||
-        screenOver ||
-        view != null ||
-        issue != null ||
-        pages != null ||
-        listed != null ||
-        page != null ||
-        review != null ||
-        reviewing != null ||
-        coded != null ||
-        web != null ||
-        newPage != null ||
-        decision != null;
-    // A member's chat comes over its coordinator's, when the window has it.
-    final under = switch ((draft, chat?.coordinator)) {
-      (null, final coordinator?)
-          when ref.watch(
-            chatsProvider.select(
-              (chats) =>
-                  chats.value?.any((each) => each.id == coordinator) ?? false,
-            ),
-          ) =>
-        coordinator,
-      _ => null,
-    };
-    // The chats shown, by what each is known by, the one on top last.
     final showing = <Object?, ChatId>{
-      keys[under] ?? under: ?under,
-      if (open != null && draft == null && chat != null) open.known: chat.id,
+      for (final MapEntry(key: place, value: chat) in chats.entries)
+        knownAt(place): chat,
     };
     _comeBack(showing);
-    final underPage = under == null
-        ? null
-        : PhonePage(
-            key: _pageKey(keys[under] ?? under),
-            duration: Motion.of(context).long,
-            onBack: _closed,
-            child: BetweenBars(
-              // It takes nothing while its member's chat is over it, and as
-              // much as any chat once Back shows it.
-              child: InputWhileShown(
-                shows: (ref) =>
-                    uncovered(ref) && chatAreaShows(ref, keys[under] ?? under),
-                child: _KeyboardBack(
-                  child: ThreadCover(
-                    covered: true,
-                    child: _visiting(
-                      keys[under] ?? under,
-                      _screenOf(keys[under] ?? under, under),
-                    ),
-                  ),
-                ),
+    final pages = <PhonePlace, PhonePage>{};
+    for (final (at, place) in line.indexed) {
+      final kept = nearTop(at) ? null : _pages[place];
+      final page =
+          kept ??
+          switch (place) {
+            (PhoneKind.newChat, _) when draft != null => _chatPage(
+              place,
+              known: draft.key,
+              screen: ChatScreen(
+                known: draft.key,
+                chat: draft.chat.id,
+                draft: draft,
               ),
+              covered: roles != null,
+              duration: duration,
+              // It goes as Back takes it off, where a chat's is kept.
+              kept: false,
             ),
-          );
-    final openPage = open == null
-        ? null
-        : PhonePage(
-            key: _pageKey(open.known),
-            duration: Motion.of(context).long,
-            // A new chat's goes as Back takes it off; a chat's is kept.
-            onBack: draft == null ? _closed : null,
-            child: BetweenBars(
-              // Nothing typed or tapped reaches its chat once it leaves: with
-              // Back, for another chat or a new one, for its agent's screen,
-              // as its chat goes from the list, or as it takes its new chat's
-              // key.
-              child: InputWhileShown(
-                shows: (ref) =>
-                    uncovered(ref) && chatAreaShows(ref, open.known),
-                child: _KeyboardBack(
-                  child: ThreadCover(
-                    covered: chatCovered,
-                    child: _visiting(open.known, open.screen),
-                  ),
-                ),
+            (PhoneKind.chat, _) => switch (chats[place]) {
+              final chat? => _chatPage(
+                place,
+                known: knownAt(place),
+                screen: _screenOf(knownAt(place), chat),
+                // Its threads leave it in sight, as the news of it goes
+                // (threads.md).
+                covered:
+                    roles != null ||
+                    (place != top && top != (PhoneKind.threads, chat)),
+                duration: duration,
               ),
-            ),
-          );
+              // It isn't listed yet.
+              null => null,
+            },
+            _ => _pageAt(place, duration: duration),
+          };
+      if (page != null) pages[place] = page;
+    }
     _keep(
-      {
-        if (under != null && underPage != null) keys[under] ?? under: underPage,
-        if (open != null && openPage != null && draft == null)
-          open.known: openPage,
-      },
+      {for (final place in chats.keys) knownAt(place): ?pages[place]},
       chats: showing,
-      opened: open?.known,
+      left: _line.isNotEmpty && (top == homePlace || _line.contains(top))
+          ? knownAt(_line.last)
+          : null,
     );
+    _pages
+      ..clear()
+      ..addAll(pages);
+    _keys.removeWhere((place, _) => !line.contains(place));
+    _comes.removeWhere((place, _) => !line.contains(place));
+    _screenAt.removeWhere((place, _) => !line.contains(place));
+    _line = line;
     return ColoredBox(
       color: palette.page,
       child: Column(
@@ -661,12 +552,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         key: _bringIn,
                         duration: Motion.of(context).long,
                         child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a decision is over it.
+                          // Nothing reaches it once it leaves, with Back.
                           child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                ref.read(bringInProvider) != null,
+                            shows: (ref) => ref.read(bringInProvider) != null,
                             child: const BringInScreen(),
                           ),
                         ),
@@ -674,8 +562,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                     // The chats left last, hidden where they stand
                     // (A131).
                     for (final known in _kept.left.reversed) ?_keptPages[known],
-                    ?underPage,
-                    ?openPage,
+                    ...pages.values,
                     // Those Back took off, sliding out over what shows.
                     ..._going.values,
                     if (roles != null)
@@ -684,13 +571,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         duration: Motion.of(context).long,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back,
-                          // or while what it picked or a decision is over
-                          // it.
+                          // or while what it picked is over it.
                           child: InputWhileShown(
                             shows: (ref) =>
-                                undecided(ref) &&
                                 _rolesLevel(ref.read(rolesViewProvider)) ==
-                                    _RolesLevel.lists,
+                                _RolesLevel.lists,
                             child: const RolesScreen(),
                           ),
                         ),
@@ -702,13 +587,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         duration: Motion.of(context).long,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back,
-                          // or while its instructions or a decision are
-                          // over it.
+                          // or while its instructions are over it.
                           child: InputWhileShown(
                             shows: (ref) =>
-                                undecided(ref) &&
                                 _rolesLevel(ref.read(rolesViewProvider)) ==
-                                    _RolesLevel.picked,
+                                _RolesLevel.picked,
                             child: const TemplateScreen(),
                           ),
                         ),
@@ -719,333 +602,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         duration: Motion.of(context).long,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back or
-                          // Done, or while a decision is over it.
+                          // Done.
                           child: InputWhileShown(
                             shows: (ref) =>
-                                undecided(ref) &&
                                 _rolesLevel(ref.read(rolesViewProvider)) ==
-                                    _RolesLevel.instructions,
+                                _RolesLevel.instructions,
                             child: const RoleInstructionsScreen(),
-                          ),
-                        ),
-                      ),
-                    if (chat != null && screenOver)
-                      PhonePage(
-                        key: _screen,
-                        duration: Motion.of(context).long,
-                        // Its chat carries on under it, so what arrives
-                        // there meanwhile is there in full as Back takes the
-                        // screen off, and opens in no more.
-                        opaque: false,
-                        child: BetweenBars(
-                          // No key or tap reaches its agent once it leaves:
-                          // with Back, for another chat or a new one, or as
-                          // its chat goes from the list.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                uncovered(ref) &&
-                                chatAreaShows(
-                                  ref,
-                                  keys[chat.id] ?? chat.id,
-                                  screen: true,
-                                ),
-                            child: OfChat(
-                              chat: chat.id,
-                              builder: (context, chat) => EmergencyScreen(
-                                known: keys[chat.id] ?? chat.id,
-                                chat: chat,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (view case (final project, final shown))
-                      PhonePage(
-                        key: _project,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // for a chat or a new one, or while a decision
-                          // or a page is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                uncovered(ref) &&
-                                !_fileOver(ref, (
-                                  project: project.id,
-                                  chat: null,
-                                )) &&
-                                switch (ref.read(openPageProvider)) {
-                                  (final open, final page) =>
-                                    open.id == project.id && page == shown,
-                                  null => false,
-                                },
-                            child: ProjectScreen(
-                              key: ValueKey((project.id, shown)),
-                              project: project,
-                              page: shown,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (filed != null)
-                      PhonePage(
-                        key: _file,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a decision or a page is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                uncovered(ref) && _fileOver(ref, filed),
-                            child: FilesFileScreen(files: filed),
-                          ),
-                        ),
-                      ),
-                    if (pages != null)
-                      PhonePage(
-                        key: _pages,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a page or a live page is over it.
-                          child: InputWhileShown(
-                            shows: (ref) {
-                              final panel = ref.read(sidePanelProvider);
-                              return undecided(ref) &&
-                                  panel.pageShown == null &&
-                                  panel.webShown == null &&
-                                  newPageOn(panel) == null &&
-                                  pagesListedOn(panel) == pages;
-                            },
-                            child: PagesScreen(chat: pages),
-                          ),
-                        ),
-                      ),
-                    if (listed != null)
-                      PhonePage(
-                        key: _decisions,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a decision is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                decisionsListedOn(
-                                      ref.read(sidePanelProvider),
-                                    ) ==
-                                    listed,
-                            child: DecisionsScreen(chat: listed),
-                          ),
-                        ),
-                      ),
-                    if (threaded != null)
-                      PhonePage(
-                        key: _threads,
-                        duration: Motion.of(context).long,
-                        // Its chat carries on under it, as under its
-                        // agent's screen: what a thread opening or closing
-                        // there marks in its messages comes and goes as it
-                        // does, and what arrives meanwhile is there in
-                        // full as Back takes the screen off.
-                        opaque: false,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while an issue its agent linked is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                ref.read(phoneIssueProvider) == null &&
-                                ref.read(sidePanelProvider).threadsShown ==
-                                    threaded,
-                            child: ThreadsScreen(chat: threaded),
-                          ),
-                        ),
-                      ),
-                    if (issue case (:final project, :final opened, linked: _))
-                      PhonePage(
-                        key: _issue,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a decision, a review or a live page is
-                          // over it.
-                          child: InputWhileShown(
-                            shows: (ref) {
-                              final panel = ref.read(sidePanelProvider);
-                              final shown = ref.read(phoneIssueProvider);
-                              return undecided(ref) &&
-                                  shown?.project.id == project.id &&
-                                  shown?.opened.number == opened.number &&
-                                  panel.pageShown == null &&
-                                  panel.webShown == null &&
-                                  panel.codeShown == null &&
-                                  panel.reviewAsked == null &&
-                                  panel.reviewPageShown == null;
-                            },
-                            child: IssueScreen(
-                              key: ValueKey((project.id, opened.number)),
-                              project: project,
-                              opened: opened,
-                              onBack: _closeIssue,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (page != null)
-                      PhonePage(
-                        key: _page,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a question is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                ref.read(sidePanelProvider).pageShown == page,
-                            child: PageScreen(page: page),
-                          ),
-                        ),
-                      ),
-                    if (coded != null)
-                      PhonePage(
-                        key: _code,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a file or a review is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                ref.read(sidePanelProvider).codeShown ==
-                                    coded &&
-                                (codeFiles == null ||
-                                    !_fileOver(ref, codeFiles)),
-                            child: ChatCodeScreen(chat: coded),
-                          ),
-                        ),
-                      ),
-                    if (codeFiled != null)
-                      PhonePage(
-                        key: _codeFile,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a decision is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) && _fileOver(ref, codeFiled),
-                            child: FilesFileScreen(files: codeFiled),
-                          ),
-                        ),
-                      ),
-                    if (review != null || reviewing != null)
-                      PhonePage(
-                        key: _review,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a question is over it.
-                          child: InputWhileShown(
-                            shows: (ref) {
-                              final shown = ref.read(sidePanelProvider);
-                              return undecided(ref) &&
-                                  shown.reviewPageShown == review &&
-                                  shown.reviewAsked == reviewing;
-                            },
-                            // A review on its way, until it takes its
-                            // place, on the same screen.
-                            child: switch ((review, reviewing)) {
-                              (final review?, _) => ReviewScreen(
-                                review: review,
-                              ),
-                              (null, ReviewAsked(:final chat)) =>
-                                ReviewOnItsWayScreen(chat: chat),
-                              (null, null) => const SizedBox.shrink(),
-                            },
-                          ),
-                        ),
-                      ),
-                    if (web != null)
-                      PhonePage(
-                        key: _web,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a decision is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                ref.read(sidePanelProvider).webShown != null,
-                            child: LivePageScreen(chat: panel.webFrom),
-                          ),
-                        ),
-                      ),
-                    if (newPage != null)
-                      PhonePage(
-                        key: _newPage,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // as its page opens, or while a decision is
-                          // over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                undecided(ref) &&
-                                newPageOn(ref.read(sidePanelProvider)) ==
-                                    newPage,
-                            child: LivePageScreen(chat: newPage, alone: true),
-                          ),
-                        ),
-                      ),
-                    if (decision != null)
-                      PhonePage(
-                        // Another decision slides in over it, as answering
-                        // passes on to the next (design page 2's round 2).
-                        key: _DecisionKey(decision),
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                ref.read(phoneDecisionProvider) == decision &&
-                                ref.read(phoneHistoryProvider) == null,
-                            child: DecisionScreen(
-                              key: ValueKey(decision),
-                              id: decision,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (history != null)
-                      PhonePage(
-                        key: _history,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back,
-                          // or while a version is over it.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                ref.read(phoneHistoryProvider) == history &&
-                                history.version == null,
-                            child: DecisionHistoryScreen(id: history.id),
-                          ),
-                        ),
-                      ),
-                    if (history case (:final id, version: final version?))
-                      PhonePage(
-                        key: _version,
-                        duration: Motion.of(context).long,
-                        child: BetweenBars(
-                          // Nothing reaches it once it leaves, with Back.
-                          child: InputWhileShown(
-                            shows: (ref) =>
-                                ref.read(phoneHistoryProvider) == history,
-                            child: DecisionVersionScreen(
-                              key: ValueKey((id, version)),
-                              id: id,
-                              version: version,
-                            ),
                           ),
                         ),
                       ),
@@ -1112,7 +674,6 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // The sheet or the question open over them goes too, as Machine's, which
     // Unpair was asked from (S574), each as it closes.
     _navigator.currentState?.popUntil((route) => route is! PopupRoute);
-    ref.read(phoneDecisionProvider.notifier).close();
     ref.read(liveNewPageProvider.notifier).close();
     ref.read(newChatProvider.notifier).leave();
     ref.read(openChatIdProvider.notifier).close();
@@ -1120,30 +681,125 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
     ref.read(sidePanelProvider.notifier).close();
+    ref.read(phoneLineProvider.notifier).forget();
   }
 
-  /// Closes the issue that shows, back to its project's view or to the chat
-  /// whose agent linked it (A473).
-  void _closeIssue() {
-    switch (ref.read(phoneIssueProvider)) {
-      case (project: _, opened: _, linked: true):
-        ref.read(issueLinkedProvider.notifier).back();
-      case (:final project, opened: _, linked: false):
-        ref.read(issueOpenedProvider(project.id).notifier).back();
-      case null:
-    }
+  /// The page of the chat known by [known], at [place] in the line: its
+  /// [screen], its thread [covered] while anything stands over it. A chat's
+  /// is [kept] once Back takes it off (A131).
+  PhonePage _chatPage(
+    PhonePlace place, {
+    required Object? known,
+    required ChatScreen screen,
+    required bool covered,
+    required Duration duration,
+    bool kept = true,
+  }) => PhonePage(
+    key: _pageKey(known),
+    duration: duration,
+    comes: _comes[place] ?? 0,
+    onBack: kept ? _closed : null,
+    child: BetweenBars(
+      // Nothing typed or tapped reaches its chat once it leaves, however it
+      // does, or while another screen stands over it.
+      child: InputWhileShown(
+        shows: (ref) {
+          final (kind, _) = ref.read(phoneTopProvider).place;
+          return (kind == PhoneKind.chat || kind == PhoneKind.newChat) &&
+              chatAreaShows(ref, known);
+        },
+        child: _KeyboardBack(
+          child: ThreadCover(covered: covered, child: _visiting(known, screen)),
+        ),
+      ),
+    ),
+  );
+
+  /// The page of any other screen of the line, at [place].
+  PhonePage _pageAt(PhonePlace place, {required Duration duration}) =>
+      PhonePage(
+        key: _keys[place]!,
+        duration: duration,
+        comes: _comes[place] ?? 0,
+        // A chat carries on under its agent's screen, and under its threads:
+        // what arrives there meanwhile, and what a thread opening or closing
+        // marks in its messages, is there in full as Back takes the screen
+        // off.
+        opaque:
+            place.$1 != PhoneKind.agentScreen && place.$1 != PhoneKind.threads,
+        child: _screenAt[place] ??= BetweenBars(
+          // Nothing reaches it once it leaves, or while another screen stands
+          // over it.
+          child: InputWhileShown(
+            shows: (ref) =>
+                ref.read(phoneTopProvider).place == place &&
+                switch (ref.read(_chatShownProvider)) {
+                  (null, listed: _) => true,
+                  (_, :final listed) => listed,
+                },
+            child: StandsAt(
+              place: place,
+              child: _screenFor(ref.read(phoneTopProvider), place),
+            ),
+          ),
+        ),
+      );
+
+  /// What shows at [place] in the line, [top] the screen that shows.
+  Widget _screenFor(PhoneStep top, PhonePlace place) {
+    PhoneStep step() => top.place == place
+        ? top
+        : ref
+              .read(phoneUnderProvider)
+              .all
+              .firstWhere((step) => step.place == place);
+    return switch (place) {
+      (PhoneKind.agentScreen, final ChatId id) => OfChat(
+        chat: id,
+        builder: (context, chat) => EmergencyScreen(
+          known: ref.read(chatKeysProvider)[id] ?? id,
+          chat: chat,
+        ),
+      ),
+      (PhoneKind.view, (final ProjectId id, final ProjectPage page)) =>
+        _OfProject(
+          project: id,
+          builder: (project) => ProjectScreen(project: project, page: page),
+        ),
+      (PhoneKind.issue, (final ProjectId id, _)) => _OfProject(
+        project: id,
+        builder: (project) => IssueScreen(
+          project: project,
+          opened: step().issue!,
+          onBack: ref.read(phoneLineProvider.notifier).back,
+        ),
+      ),
+      (PhoneKind.file, final FilesOf files) => FilesFileScreen(files: files),
+      (PhoneKind.pages, final ChatId chat) => PagesScreen(chat: chat),
+      (PhoneKind.decisions, final ChatId chat) => DecisionsScreen(chat: chat),
+      (PhoneKind.threads, final ChatId chat) => ThreadsScreen(chat: chat),
+      (PhoneKind.code, final ChatId chat) => ChatCodeScreen(chat: chat),
+      (PhoneKind.page, final PageId page) => PageScreen(page: page),
+      (PhoneKind.site, final chat) => LivePageScreen(chat: chat as ChatId?),
+      (PhoneKind.newPage, final ChatId chat) => LivePageScreen(
+        chat: chat,
+        alone: true,
+      ),
+      (PhoneKind.decision, final DecisionId id) => DecisionScreen(id: id),
+      (PhoneKind.history, final DecisionId id) => DecisionHistoryScreen(id: id),
+      (PhoneKind.version, (final DecisionId id, final int version)) =>
+        DecisionVersionScreen(id: id, version: version),
+      (PhoneKind.review, final PageId review) => ReviewScreen(review: review),
+      (PhoneKind.reviewAsked, _) => ReviewOnItsWayScreen(
+        chat: step().panel.reviewShown,
+      ),
+      _ => const SizedBox.shrink(),
+    };
   }
 
-  /// Back took [page] off, up one level (navigation.md, *‹ goes up one
-  /// level*; A79): what it showed closes, the agent's screen back to its
-  /// chat, an issue back to its list or its chat, a new page back to what it
-  /// stood over, as Escape puts it away, a decision's version back to its history and its history back to it,
-  /// a member's chat back to its coordinator's under it, a decision
-  /// back to the chat's decisions under it, a page or a live page back to
-  /// the chat's pages ([pagesBackOf]), or else to what opened it, an issue
-  /// the chat's agent linked or a project's Pages among them ([_overProjectPages]), as the chat's pages
-  /// and its decisions go back to their chat, and a chat so that Home holds
-  /// none open.
+  /// Back took [page] off: one of the line's, for the screen under it as you
+  /// left it ([PhoneLine.back]); Bring in, Roles and teams or a way to pair,
+  /// for what it stood over.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
     if (page.key == _scan || page.key == _type) {
@@ -1176,79 +832,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(rolesViewProvider.notifier).stopEditing();
       return;
     }
-    if (page.key == _history || page.key == _version) {
-      ref.read(phoneHistoryProvider.notifier).up();
-      return;
-    }
-    if (page.key is _DecisionKey) {
-      ref.read(phoneDecisionProvider.notifier).close();
-      return;
-    }
-    if (page.key == _newPage) {
-      ref.read(liveNewPageProvider.notifier).close();
-      return;
-    }
-    if (page.key == _decisions || page.key == _threads || page.key == _code) {
-      ref.read(sidePanelProvider.notifier).close();
-      return;
-    }
-    // A review goes back to its chat's code, or to what opened it.
-    if (page.key == _review) {
-      ref.read(sidePanelProvider.notifier).leave();
-      return;
-    }
-    if (page.key == _project) {
-      ref.read(railProvider.notifier).leavePage();
-      return;
-    }
-    if (page.key == _issue) return _closeIssue();
-    if (page.key == _file) {
-      if (ref.read(openPageProvider) case (final project, _)) {
-        ref
-            .read(
-              filesPlaceProvider((project: project.id, chat: null)).notifier,
-            )
-            .closeFile();
-      }
-      return;
-    }
-    if (page.key == _codeFile) {
-      if (ref.read(sidePanelProvider).code.of case final chat?) {
-        if (ref.read(_codeFilesProvider(chat)) case final files?) {
-          ref.read(filesPlaceProvider(files).notifier).closeFile();
-        }
-      }
-      return;
-    }
-    if (page.key == _page || page.key == _web || page.key == _pages) {
-      final panel = ref.read(sidePanelProvider.notifier);
-      if (page.key == _pages ||
-          _overProjectPages(
-            ref.read(sidePanelProvider),
-            ref.read(panelOwnerProvider),
-          ) ||
-          !panel.backToPages()) {
-        panel.close();
-      }
-      return;
-    }
-    final chat = ref.read(openChatProvider);
-    final keys = ref.read(chatKeysProvider);
-    final coordinator = chat?.coordinator;
-    if (page.key == _screen) {
-      ref.read(openScreenProvider.notifier).close();
-    } else if (ref.read(newChatProvider) != null) {
-      ref.read(newChatProvider.notifier).leave();
-    } else if (chat != null &&
-        coordinator != null &&
-        page.key == _pageKey(keys[chat.id] ?? chat.id) &&
-        (ref.read(chatsProvider).value ?? const []).any(
-          (each) => each.id == coordinator,
-        )) {
-      ref.read(openChatIdProvider.notifier).open(coordinator);
-    } else {
-      ref.read(openChatIdProvider.notifier).close();
-    }
+    // One that went by itself, as another took its place, isn't Back's.
+    final top = ref.read(phoneTopProvider).place;
+    final shown = switch (top) {
+      (PhoneKind.chat, final ChatId id) => _pageKey(
+        ref.read(chatKeysProvider)[id] ?? id,
+      ),
+      (PhoneKind.newChat, final key) => _pageKey(key),
+      _ => _keys[top],
+    };
+    if (page.key == shown) ref.read(phoneLineProvider.notifier).back();
   }
 }
 
@@ -1264,52 +857,37 @@ _RolesLevel? _rolesLevel(RolesAndTeams? shown) => switch (shown) {
   _ => _RolesLevel.picked,
 };
 
-/// Whether [files] show a file over their tree (A118), as read when
-/// asked: the project's Code's while it shows its Files, or a chat's Code
-/// door's while it does (A156).
-bool _fileOver(WidgetRef ref, FilesOf files) =>
-    switch (files) {
-      (:final project, chat: null) =>
-        ref.read(codeShowsProvider(project)) == CodeShows.files,
-      (project: _, :final chat?) =>
-        ref.read(sidePanelProvider).codeFilesShown == chat,
-    } &&
-    ref.read(filesPlaceProvider(files)).file != null;
+/// The page of a screen of the line's, [kind] of it, for one time it stands
+/// there: opened again as it slides out, it's another.
+class PhonePlaceKey extends UniqueKey {
+  PhonePlaceKey(this.kind);
 
-/// Chat [ChatId]'s own Files, in its project, for its Code door (A156);
-/// null for a chat of no project's.
-final _codeFilesProvider = Provider.autoDispose.family<FilesOf?, ChatId>(
-  (ref, chat) => switch (ref.watch(
-    chatsProvider.select(
-      (chats) =>
-          chats.value?.where((each) => each.id == chat).firstOrNull?.projectId,
-    ),
-  )) {
-    final project? => (project: project, chat: chat),
-    null => null,
-  },
-);
+  final PhoneKind kind;
+}
 
-/// Whether the page or live page in [panel] stands over a project's Pages,
-/// [owner], as picked from them, or over its Code, as a row of its work
-/// opened it (A115): Back goes up to that list, which looks as a chat's
-/// Pages does, with none of its chat's between, so that it lands on Pages
-/// or Code once (L154). The desktop's bar still goes back to the chat's
-/// pages in its panel, beside the project's Pages ([pagesBackOf]).
-bool _overProjectPages(SidePanel panel, Object? owner) =>
-    panel.pagesOf == null &&
-    owner is (Object?, ProjectPage) &&
-    (owner.$2 == ProjectPage.pages || owner.$2 == ProjectPage.code);
+/// What [builder] builds of project [project], as the list has it.
+class _OfProject extends ConsumerWidget {
+  const _OfProject({required this.project, required this.builder});
+
+  final ProjectId project;
+  final Widget Function(Project project) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final row = ref.watch(
+      projectsProvider.select(
+        (projects) =>
+            projects.value?.where((each) => each.id == project).firstOrNull,
+      ),
+    );
+    return row == null ? const SizedBox.shrink() : builder(row);
+  }
+}
 
 /// The page of a chat's screen, by what the chat is known by and how many
 /// times its screen was drawn anew (A131).
 class _ChatPageKey extends ValueKey<(Object?, int)> {
   const _ChatPageKey(super.value);
-}
-
-/// The page of decision [value] over what opened it: one at most.
-class _DecisionKey extends ValueKey<DecisionId> {
-  const _DecisionKey(super.value);
 }
 
 /// [child], a chat's screen under its gate ([InputWhileShown]), whose

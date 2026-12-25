@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart';
+import 'package:ruddr_flutter/src/shell/phone_line.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 
 import 'calls.dart' show containerOf;
@@ -61,14 +61,18 @@ String desktopShows(WidgetTester tester) {
   };
 }
 
-/// What the phone's screen shows: a decision, else what the side panel holds
-/// there, a page's threads up in its sheet, else the chat or the project's
-/// view, or Home. Its file reads semantics, which name the sheet.
+/// What the phone's screen shows: what the side panel holds there, a page's
+/// threads up in its sheet, else an issue, a file or a chat's agent's screen,
+/// else the chat or the project's view, or Home. Its file reads semantics,
+/// which name the sheet.
 String phoneShows(WidgetTester tester) {
   final window = containerOf(tester);
-  return switch (window.read(phoneDecisionProvider)) {
-    final decision? => _decision(window, decision),
-    null =>
+  return switch (window.read(phoneTopProvider).place) {
+    (PhoneKind.issue, (_, final int number)) => '#$number',
+    (PhoneKind.file, _) => window.read(phoneTopProvider).file!,
+    (PhoneKind.agentScreen, final ChatId chat) =>
+      "${_of(_chat(window, chat))} agent's screen",
+    _ =>
       _panel(window, threads: theSheet.evaluate().isNotEmpty) ?? _area(window),
   };
 }

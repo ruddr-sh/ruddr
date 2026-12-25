@@ -6,11 +6,12 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhonePlaceKey;
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
+import 'package:ruddr_flutter/src/shell/phone_line.dart' show PhoneKind;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
@@ -50,7 +51,24 @@ List<String> phoneStack(WidgetTester tester) => [
           .pages)
     switch (page.key) {
       ValueKey<Type>(:final value) => '$value',
-      ValueKey<DecisionId>() => 'DecisionScreen',
+      PhonePlaceKey(:final kind) => switch (kind) {
+        PhoneKind.agentScreen => 'EmergencyScreen',
+        PhoneKind.view => 'ProjectScreen',
+        PhoneKind.issue => 'IssueScreen',
+        PhoneKind.file => 'FilesFileScreen',
+        PhoneKind.pages => 'PagesScreen',
+        PhoneKind.decisions => 'DecisionsScreen',
+        PhoneKind.threads => 'ThreadsScreen',
+        PhoneKind.code => 'ChatCodeScreen',
+        PhoneKind.page => 'PageScreen',
+        PhoneKind.site => 'LivePageScreen',
+        PhoneKind.newPage => 'NewPageAsked',
+        PhoneKind.decision => 'DecisionScreen',
+        PhoneKind.history => 'DecisionHistoryScreen',
+        PhoneKind.version => 'DecisionVersionScreen',
+        PhoneKind.review || PhoneKind.reviewAsked => 'ReviewScreen',
+        PhoneKind.home || PhoneKind.chat || PhoneKind.newChat => '$kind',
+      },
       _ => 'ChatScreen',
     },
 ];

@@ -6,6 +6,7 @@ import '../model/project.dart';
 import 'bring_in.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'phone_line.dart';
 import 'roles_view.dart';
 
 // The rail's two views (shell.md, *A Projects view*): Chats, every chat by
@@ -114,7 +115,7 @@ class RailViews extends Notifier<RailState> {
   void openProject(ProjectId project, {bool overview = true}) =>
       _open(project, overview: overview);
 
-  void _open(ProjectId? project, {required bool overview}) {
+  void _open(ProjectId? project, {required bool overview}) => ref.opening(() {
     ref.read(newChatProvider.notifier).leave();
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
@@ -123,7 +124,7 @@ class RailViews extends Notifier<RailState> {
       project: project ?? state.project,
       page: overview ? ProjectPage.overview : null,
     );
-  }
+  });
 
   /// Shows Chats, if it doesn't already, and in the chat area what Chats
   /// left there: the chat that was open, if any, or a new one.
@@ -146,12 +147,16 @@ class RailViews extends Notifier<RailState> {
     return true;
   }
 
-  void _show(ProjectId? project, ProjectPage page) {
+  void _show(ProjectId? project, ProjectPage page) => ref.opening(() {
     ref.read(newChatProvider.notifier).leave();
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
     state = RailState(view: RailView.projects, project: project, page: page);
-  }
+  });
+
+  /// Shows [rail] again, as the phone's Back goes back to where it stood so
+  /// ([PhoneLine.back]).
+  void backTo(RailState rail) => state = rail;
 
   /// Leaves the project's view the chat area shows, for a chat or a new
   /// one.

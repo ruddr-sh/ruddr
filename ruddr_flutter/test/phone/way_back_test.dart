@@ -136,30 +136,26 @@ void main() {
     expect(way, ['P13', 'Design pages', 'Home']);
   });
 
-  testWidgets(
-    "Given P8 open from kestrel's Decisions, "
-    'when its title is tapped, where it was asked, and Back pressed until Home, '
-    'then you go from its chat to Home, past P8 and the view.',
-    (tester) async {
-      await pickInKestrel(tester, DecisionsPage.backend(), 'P8');
-      await tapAndSettle(
-        tester,
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is HeadLink && widget.label == 'Where it was asked',
-        ),
-      );
+  testWidgets("Given P8 open from kestrel's Decisions, "
+      'when its title is tapped, where it was asked, and Back pressed until Home, '
+      'then you go back to P8 first, then the view.', (tester) async {
+    await pickInKestrel(tester, DecisionsPage.backend(), 'P8');
+    await tapAndSettle(
+      tester,
+      find.byWidgetPredicate(
+        (widget) => widget is HeadLink && widget.label == 'Where it was asked',
+      ),
+    );
 
-      final way = await backToHome(tester);
+    final way = await backToHome(tester);
 
-      expect(way, ['Design pages', 'Home']);
-    },
-  );
+    expect(way, ['Design pages', 'P8', "kestrel's Decisions", 'Home']);
+  });
 
   testWidgets(
     "Given kestrel's Decisions, P9 there a question of Design pages' page, "
     'when P9 is picked and Back pressed until Home, '
-    "then you go back to the page's threads, the page, Design pages' Pages, then the view.",
+    "then you go back to the page's threads, the page, then the view.",
     (tester) async {
       await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await showProject(
@@ -181,7 +177,6 @@ void main() {
         'P9 on Decisions page',
         "Decisions page's threads",
         'Decisions page',
-        "Design pages' Pages",
         "kestrel's Decisions",
         'Home',
       ]);
@@ -270,9 +265,7 @@ void main() {
 
   testWidgets("Given Larch's Overview, The week's posts among its routines, "
       'when that routine is tapped and Back pressed until Home, '
-      'then you go back to its chat, then Home, past the Overview.', (
-    tester,
-  ) async {
+      'then you go back to its chat, then the Overview.', (tester) async {
     await startPhoneOnOverview(
       tester,
       RoutinesPage.backend(),
@@ -284,12 +277,12 @@ void main() {
 
     final way = await backToHome(tester);
 
-    expect(way, ["The week's posts", 'Marketing', 'Home']);
+    expect(way, ["The week's posts", 'Marketing', "Larch's Overview", 'Home']);
   });
 
   testWidgets("Given Larch's Overview, "
       "when Search's row is tapped and Back pressed until Home, "
-      'then you go from Search to Home, past the Overview.', (tester) async {
+      'then you go back to the Overview first.', (tester) async {
     await startPhoneOnOverview(
       tester,
       FakeBackend(chats: ChatState.chats),
@@ -300,12 +293,12 @@ void main() {
 
     final way = await backToHome(tester);
 
-    expect(way, ['Search', 'Home']);
+    expect(way, ['Search', "Larch's Overview", 'Home']);
   });
 
   testWidgets("Given Search's chat, its agent's reply naming @Retry fix, "
       "when Retry fix's chip is tapped and Back pressed until Home, "
-      'then you go from Retry fix to Home, past Search.', (tester) async {
+      'then you go back to Search first.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(
       tester,
@@ -328,7 +321,7 @@ void main() {
 
     final way = await backToHome(tester);
 
-    expect(way, ['Retry fix', 'Home']);
+    expect(way, ['Retry fix', 'Search', 'Home']);
   });
 
   testWidgets("Given Search's team sheet open over its chat, "

@@ -506,6 +506,41 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given the artifact's web page open from Design pages on the phone, its view painting a while after it shows again, as WebView2 does, and Search open over it, "
+    'when Design pages opens again, '
+    'then each frame until its view paints draws what the window drew of the web page as it went (A521).',
+    (tester) async {
+      final web = siteWeb()..sitePaintsLate = true;
+      await startPhoneWithPage(
+        tester,
+        artifactBackend(),
+        web,
+        overrides: [OpenedLinks().override],
+      );
+      await showChat(tester, PagesPage.chat.id);
+      await tester.tap(artifactLine);
+      await letPageSettle(tester);
+      await showChat(tester, ChatState.search.id);
+      await letPageSettle(tester);
+      int drawn() => find.byType(WindowShotView).evaluate().length;
+
+      openChat(tester, PagesPage.chat.id);
+      await tester.pump();
+      final frames = [
+        drawn(),
+        ...await eachFrame(tester, const Duration(milliseconds: 100), drawn),
+      ];
+      web.shownSite.paint();
+      await letPageSettle(tester);
+
+      expect(
+        (until: frames.toSet().join(', '), after: drawn()),
+        (until: '1', after: 0),
+      );
+    },
+  );
+
   group(
     "Given the decisions page open from Cadernos on the phone, under the phone's zoom, its view painting a while after it shows again, as WebView2 does, "
     'and Triage open,',

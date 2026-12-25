@@ -210,19 +210,21 @@ class PageViews {
 
   /// As the panel's owner goes from [was] to [now]: each view of the one
   /// that goes keeps what the window draws of it, while it still stands
-  /// there, and one back before its pane went keeps nothing, but one its
-  /// pane lent, which it builds again as it takes it back; then each wakes
-  /// or sleeps.
+  /// there, which stands over one back before its pane went until it paints,
+  /// but for one its pane lent, which it builds again as it takes it back;
+  /// then each wakes or sleeps.
   void _moved(Object? was, Object? now) {
     final lent = {for (final each in _lent.values) each.life};
-    for (final MapEntry(key: life, value: (owner, _)) in _shown.entries) {
-      if (owner == was && was != now) {
-        life.shoot();
-      } else if (owner == now && !lent.contains(life)) {
-        life.stays();
+    if (was != now) {
+      for (final MapEntry(key: life, value: (owner, _)) in _shown.entries) {
+        if (owner == was) life.shoot(onShow: true);
       }
     }
     _wake();
+    // Awake again, each says once it paints.
+    for (final MapEntry(key: life, value: (owner, _)) in _shown.entries) {
+      if (owner == now && !lent.contains(life)) life.stays();
+    }
   }
 
   /// As the chat's preview goes, from [was]'s to [now]'s or none: each view

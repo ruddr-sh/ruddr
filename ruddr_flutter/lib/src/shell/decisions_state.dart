@@ -23,11 +23,10 @@ import 'out_of_reach.dart' show serverReachProvider;
 import 'pages_elsewhere.dart'
     show PagesElsewhere, openPageElsewhere, pagesThereProvider;
 import 'pages_state.dart';
-import 'phone_decision.dart';
+import 'phone_line.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
-import 'issue_linked.dart' show issueOverChatProvider;
 import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
@@ -1135,12 +1134,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// It's your click on [decision], or on what names it, so a page's
   /// question opens its page as your click does ([openPage]); where the
   /// panel goes by itself, it's [bring].
-  void open(DecisionId decision, {Place? from, bool atThread = false}) => _show(
-    decision,
-    openPage,
-    how: Opened(from ?? AreaPlace(ref.read(panelOwnerProvider))),
-    atThread: atThread,
-  );
+  ///
+  /// On the phone each thing it opens stands on a screen of its own, over
+  /// the one that showed ([PhoneLine.opening]).
+  void open(DecisionId decision, {Place? from, bool atThread = false}) =>
+      ref.opening(
+        () => _show(
+          decision,
+          openPage,
+          how: Opened(from ?? AreaPlace(ref.read(panelOwnerProvider))),
+          atThread: atThread,
+        ),
+      );
 
   /// Shows [decision] as [open] does, as the panel goes to it by itself,
   /// along with the chat you clicked for ([landOnCard]). A page's question
@@ -1309,13 +1314,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// already; [from], the chat it was opened from, whose sites stand in the
   /// head. It shows [from]'s current live page ([openLivePage]), the one at
   /// [url] once none is (L105).
-  void openWeb(Uri url, {ChatId? from}) => _web(url, from, keepsPage: true);
+  void openWeb(Uri url, {ChatId? from}) =>
+      ref.opening(() => _web(url, from, keepsPage: true));
 
   /// Asks for a new page in [chat] alone under Pages ([SidePanel.newPageOf]),
   /// in place of what it held, as a web page opens, its field in the
   /// panel's head with none of the chat's live pages under it (live.md, *A
   /// new page*; [LiveNewPage.ask]).
-  void askNewPage(ChatId chat) => _web(null, chat, keepsPage: false);
+  void askNewPage(ChatId chat) =>
+      ref.opening(() => _web(null, chat, keepsPage: false));
 
   /// Shows the page of Ruddr's the panel holds in place of the site on
   /// screen, whose tab stays beside it, as a click on its title does then
@@ -1383,7 +1390,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// has the app draw no pages it opens in your browser too ([_clicked]);
   /// where the panel goes by itself, it's [bringPage].
   void openPage(PageId page, {PageShows shows = const PageList()}) =>
-      _clicked(page, shows: shows, pagesOf: null);
+      ref.opening(() => _clicked(page, shows: shows, pagesOf: null));
 
   /// Shows page [page] as [openPage] does, as the panel goes to it by itself
   /// ([bring]): it opens in no browser, and where the app draws none, its
@@ -1394,11 +1401,13 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Lists [chat]'s pages under Pages, docked beside the chat, in place of
   /// the page it held (design page 9, *The chat's pages*, How it behaves
   /// 1).
-  void listPages(ChatId chat) => _panel = state._listing(chat, expanded: false);
+  void listPages(ChatId chat) =>
+      ref.opening(() => _panel = state._listing(chat, expanded: false));
 
   /// Lists [chat]'s decisions under Decisions, in place of the decision it
   /// held (navigation.md, *A door is its list*).
-  void listDecisions(ChatId chat) => _panel = state._listingDecisions(chat);
+  void listDecisions(ChatId chat) =>
+      ref.opening(() => _panel = state._listingDecisions(chat));
 
   /// Goes through [kind]'s door in [chat]'s header (navigation.md, *A door
   /// is its list, with your place kept*): from the other kind, back to where
@@ -1466,10 +1475,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Shows [chat]'s code under Code, its work or its files as you left
   /// them, docked beside the chat, in place of the review it held (A156).
-  void listCode(ChatId chat) => _panel = state._showing(
-    kind: PanelKind.code,
-    expanded: false,
-    code: state.code._listing(chat),
+  void listCode(ChatId chat) => ref.opening(
+    () => _panel = state._showing(
+      kind: PanelKind.code,
+      expanded: false,
+      code: state.code._listing(chat),
+    ),
   );
 
   /// Shows [shows] of the chat's code Code holds: its work or its files.
@@ -1492,12 +1503,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     PageShows shows = const PageList(),
     bool alone = false,
   }) {
-    _panel = state._showing(
-      kind: PanelKind.code,
-      code: state.code._reviewing(
-        review,
-        of: _codeOf(state, ref.read(agentPageProvider(review))?.chat),
-        shows: shows,
+    ref.opening(
+      () => _panel = state._showing(
+        kind: PanelKind.code,
+        code: state.code._reviewing(
+          review,
+          of: _codeOf(state, ref.read(agentPageProvider(review))?.chat),
+          shows: shows,
+        ),
       ),
     );
     if (shows case PageNoteShows(:final note)) {
@@ -1530,26 +1543,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   bool _isReview(PageId page) =>
       ref.read(agentPageProvider(page))?.review ?? false;
 
-  /// Goes back from what opened over an issue the chat's agent linked, on
-  /// the phone, to that issue, with what the issue stands over as it was:
-  /// the chat, or its threads (A473). Whether one stands there.
-  bool _backToIssue() {
-    if (ref.read(issueOverChatProvider) == null) return false;
-    _panel = state._underIssue;
-    return true;
-  }
-
   /// Goes back from the review to the chat's work Code holds, its Work
   /// whichever of its code it last showed, docked or with the window as the
   /// panel is (review.md, *Round 4*: "‹ goes back to the chat's work");
   /// whether it had one to go back to. A project's Code's review has none:
   /// its Code shows its Work under it, as its ‹ says, for the panel to
   /// close on.
-  /// From one opened over an issue the chat's agent linked, on the phone, it
-  /// goes back to that issue ([_backToIssue]).
   bool backToCode() {
     _closeReviewCard();
-    if (_backToIssue()) return true;
     final chat = state.code.of;
     if (chat == null) {
       if (ref.read(panelOwnerProvider) case (
@@ -1623,6 +1624,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// it is*): on the phone, the file's screen at its lines. Whether its
   /// chat had a project to go to.
   bool openFilesAt(ChatId chat, FilesLines lines, ChatThreadId thread) {
+    var opened = false;
+    ref.opening(
+      () => opened = _openFilesAt(chat, lines, thread),
+      straight: true,
+    );
+    return opened;
+  }
+
+  bool _openFilesAt(ChatId chat, FilesLines lines, ChatThreadId thread) {
     final project = _projectCodeOf(chat);
     if (project == null) return false;
     final places = ref.read(
@@ -1653,18 +1663,23 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Shows chat [chat]'s threads, as a page's margin (threads.md).
   void listThreads(ChatId chat) =>
-      _panel = state._threading(chat, const ThreadList());
+      ref.opening(() => _panel = state._threading(chat, const ThreadList()));
 
   /// Shows [thread], chat [chat]'s, whole in its card, from its line in
   /// the chat, its head or N more; or, [panel], given the whole panel.
   void openThread(ChatId chat, ChatThreadId thread, {bool panel = false}) =>
-      _panel = state._threading(chat, ThreadFocus(thread, panel: panel));
+      ref.opening(
+        () =>
+            _panel = state._threading(chat, ThreadFocus(thread, panel: panel)),
+      );
 
   /// Puts a new thread's card on top of chat [chat]'s threads, from its
   /// message [from], by its id: Reply in thread's, or Start a thread's on
   /// the [words] you selected in it (docs.md, *A note on words*).
   void replyInThread(ChatId chat, String from, {QuotedWords? words}) =>
-      _panel = state._threading(chat, ThreadReply(from, words: words));
+      ref.opening(
+        () => _panel = state._threading(chat, ThreadReply(from, words: words)),
+      );
 
   /// Shows what [shows] says of the threads Threads holds.
   void showThreads(ThreadShows shows) {
@@ -1721,18 +1736,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Opens page [page], picked from the list that shows, as the panel is:
   /// its bar goes back to the list (How it behaves 2).
-  void pickPage(PageId page) =>
-      _clicked(page, shows: const PageList(), pagesOf: state.pagesOf);
+  void pickPage(PageId page) => ref.opening(
+    () => _clicked(page, shows: const PageList(), pagesOf: state.pagesOf),
+  );
 
   /// Goes back from the page or the web page to the chat's pages
   /// ([pagesBackOf]): the list it was picked from, the list of the chat
   /// whose panel it is in, or, in a project view's, the list of the chat
   /// its page belongs to, docked or with the window as the panel is.
-  /// Whether it had one to go back to. Opened over an issue the chat's agent
-  /// linked, on the phone, it goes back to that issue, with what the issue
-  /// stands over as it was: the chat, or its threads (A473).
+  /// Whether it had one to go back to.
   bool backToPages() {
-    if (_backToIssue()) return true;
     final page = state.agentPage;
     final chat = pagesBackOf(
       state,
@@ -1768,10 +1781,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// thread, a question or a note being written in it open or not, for its
   /// chat's pages ([backToPages]), the margin and what it holds going with
   /// it, a note's words kept by its box; and, with nowhere to go back to,
-  /// the panel closing as ✕ closes it.
+  /// the panel closing as ✕ closes it. On the phone, for the screen under it
+  /// ([PhoneLine.back]), whatever it is, but for a thread.
   void leave() {
     final shown = state;
     if (!shown.open) return;
+    if (shown.shows != PanelKind.threads || shown.threadShows is ThreadList) {
+      if (ref.backOnPhone()) return;
+    }
     switch (shown.shows) {
       case PanelKind.code when shown.code.reviewing != null:
         _leaveReview();
@@ -1978,7 +1995,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   }
 
   /// Shows what [kind] holds, while it has something.
-  void choose(PanelKind kind) => _panel = state._showing(kind: kind);
+  void choose(PanelKind kind) =>
+      ref.opening(() => _panel = state._showing(kind: kind));
 
   /// Closes the panel, docked again for the next one it shows.
   void close() {
@@ -1996,17 +2014,19 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   KeyedRead<Object?> reviewOnItsWay(ChatId? chat, {bool expand = false}) {
     final held = state.code;
     final of = _codeOf(state, chat);
-    _panel = state._showing(
-      kind: PanelKind.code,
-      expanded: expand || state.expanded,
-      code: CodeHeld(
-        of: of,
-        shows: of == held.of ? held.shows : CodeShows.work,
-        review: of == held.of ? held.review : null,
-        reviewShows: held.reviewShows,
-        reviewGoes: held.reviewGoes,
-        reviewThreads: held.reviewThreads,
-        reviewing: ReviewAsked(chat),
+    ref.opening(
+      () => _panel = state._showing(
+        kind: PanelKind.code,
+        expanded: expand || state.expanded,
+        code: CodeHeld(
+          of: of,
+          shows: of == held.of ? held.shows : CodeShows.work,
+          review: of == held.of ? held.review : null,
+          reviewShows: held.reviewShows,
+          reviewGoes: held.reviewGoes,
+          reviewThreads: held.reviewThreads,
+          reviewing: ReviewAsked(chat),
+        ),
       ),
     );
     return ref
@@ -2034,11 +2054,6 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           shows: const PageList(),
         ),
       ),
-      // Asked for in an issue the chat's agent linked, on the phone.
-      null
-          when ref.read(issueOverChatProvider) != null &&
-              asked.key == ref.read(panelOwnerProvider) =>
-        shown._underIssue,
       null => shown._showing(code: shown.code._with(reviewing: null)),
     };
     ref
@@ -2050,7 +2065,6 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Leaves the review on its way, ending its request: what Code held
   /// under it shows again, or the panel closes on nothing.
   void _leaveReview() {
-    if (_backToIssue()) return;
     final without = state._showing(code: state.code._with(reviewing: null));
     _panel = without.open ? without : const SidePanel();
   }
@@ -2115,7 +2129,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// history state).
   void history() {
     if (state.decision == null) return;
-    _panel = state._showing(page: PanelPage.history);
+    ref.opening(() => _panel = state._showing(page: PanelPage.history));
   }
 
   /// Shows [version] of the decision, from its history, read-only (the
@@ -2129,9 +2143,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         ?.where((each) => each.id == decision)
         .firstOrNull
         ?.latestVersion;
-    _panel = version == latest
-        ? state._showing(page: PanelPage.decision)
-        : state._showing(page: PanelPage.version, version: version);
+    ref.opening(
+      () => _panel = version == latest
+          ? state._showing(page: PanelPage.decision)
+          : state._showing(page: PanelPage.version, version: version),
+    );
   }
 
   /// Goes back from a version to the history, and from the history to the
@@ -2478,17 +2494,6 @@ extension _Changes on SidePanel {
     terminalsOf: terminalsOf,
     routines: routines,
   );
-
-  /// It without what opened over an issue its chat's agent linked, on the
-  /// phone: the chat's threads as they stood, where the issue was opened
-  /// from them, else nothing (A473).
-  SidePanel get _underIssue => threadsOf == null
-      ? const SidePanel()
-      : SidePanel(
-          kind: PanelKind.threads,
-          threadsOf: threadsOf,
-          threadShows: threadShows,
-        );
 
   /// It without its page, which has gone, as [owner]'s: the site on screen
   /// beside it, else the chat's list it
@@ -3634,7 +3639,6 @@ class PassedOnNotifier extends Notifier<PassedOn?> {
     // this don't depend on.
     ref.listen(sidePanelsProvider, (_, _) => moved());
     ref.listen(panelOwnerProvider, (_, _) => moved());
-    ref.listen(phoneDecisionProvider, (_, _) => moved());
     return null;
   }
 
@@ -3658,11 +3662,13 @@ class PassedOnNotifier extends Notifier<PassedOn?> {
     );
   }
 
-  /// Whether the panel or the phone's screen shows decision [id].
+  /// Whether the panel shows decision [id], or the phone's screens do, its
+  /// history over it too.
   bool _shows(DecisionId id) {
     final panel = ref.read(sidePanelProvider);
-    return ref.read(phoneDecisionProvider) == id ||
-        panel.decisionShown == id && panel.page == PanelPage.decision ||
+    return panel.decisionShown == id &&
+            (panel.page == PanelPage.decision ||
+                ref.read(phoneFrameProvider).stands) ||
         panel.pageShown != null && panel.pageShows == PageQuestionShows(id);
   }
 }

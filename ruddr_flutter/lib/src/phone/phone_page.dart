@@ -15,6 +15,7 @@ class PhonePage extends Page<void> {
     this.opaque = true,
     this.hidden = false,
     this.slides = true,
+    this.comes = 0,
     this.onHidden,
     this.onBack,
     required this.child,
@@ -41,6 +42,10 @@ class PhonePage extends Page<void> {
   /// Whether it slides as it is hidden or shows again; else at once.
   final bool slides;
 
+  /// Which time it was opened again from further down the stack, each a
+  /// higher one: it slides in anew, over what showed, as it stood (A521).
+  final int comes;
+
   /// Told once it has slid out of sight.
   final VoidCallback? onHidden;
 
@@ -59,6 +64,7 @@ class PhonePage extends Page<void> {
     opaque: opaque,
     hidden: true,
     slides: slides,
+    comes: comes,
     onHidden: onHidden,
     onBack: onBack,
     child: child,
@@ -117,6 +123,10 @@ class _PhoneRoute extends PageRoute<void> {
   /// Whether it is kept out of sight as its page has it ([PhonePage.hidden]).
   var _hidden = false;
 
+  /// The last time it was opened again, as its page had it
+  /// ([PhonePage.comes]).
+  late var _comes = _page.comes;
+
   @override
   void changedInternalState() {
     super.changedInternalState();
@@ -126,6 +136,10 @@ class _PhoneRoute extends PageRoute<void> {
       ?..duration = _page.duration
       ..reverseDuration = _page.duration;
     _hide(_page.hidden);
+    if (_page.comes > _comes) {
+      _comes = _page.comes;
+      unawaited(controller?.forward(from: 0));
+    }
   }
 
   /// Hides it, or shows it again, as its page has it (A131).

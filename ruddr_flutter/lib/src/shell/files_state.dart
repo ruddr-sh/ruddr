@@ -17,6 +17,7 @@ import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
 import 'code_left.dart';
 import 'find_field.dart';
+import 'phone_line.dart' show PhoneLineOf;
 import 'sent_once.dart' show goingProvider;
 
 // Code's Files in the window (A118; A129; review.md, *Round 3*, Files;
@@ -232,7 +233,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
         if (building) {
           place = handed;
         } else if (state == waiting) {
-          state = handed;
+          ref.opening(() => state = handed);
         } else {
           return false;
         }
@@ -319,7 +320,10 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// row shows; at [line], the code going there, as a found line does, no
   /// thread's card focused, as a go to a line is no thread's (A269's
   /// answer 4; A301's).
-  void openFile(String path, {int? line}) {
+  void openFile(String path, {int? line}) =>
+      ref.opening(() => _openFile(path, line: line));
+
+  void _openFile(String path, {int? line}) {
     final folders = path.split('/')..removeLast();
     state = state._with(
       file: path,

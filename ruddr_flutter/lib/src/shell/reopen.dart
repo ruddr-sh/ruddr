@@ -21,7 +21,6 @@ import 'project_work.dart' show CodeShows;
 import 'live_pages.dart';
 import 'new_chat.dart' show NewChatPlace;
 import 'pages_state.dart';
-import 'phone_decision.dart';
 import 'rail_state.dart';
 import 'review_left.dart' show ReviewSpot;
 import 'review_state.dart';
@@ -195,19 +194,14 @@ class InstalledApp implements Install {
 /// area shows, and what its Code shows, as [code] names it; where each
 /// Files that shows stands (A278): its Code's, [files], and each chat's
 /// Code door's in a panel, as [doors] has it by its chat, and where the file
-/// open there stands, [fileSpot] and as [doorSpots] has it (L630); and the
-/// [decision] on its own screen, over the chat or the project's view, as
-/// the phone's frame a narrow window takes shows one, with its [history]
-/// over it, and a version over that, as navigation.md's levels stand
-/// (A255); and for a chat's terminals a panel holds, the tab that shows, as
+/// open there stands, [fileSpot] and as [doorSpots] has it (L630); and for a
+/// chat's terminals a panel holds, the tab that shows, as
 /// [terminals] has it by its chat (A257). Each is a flag of its own, so
 /// that a build that reads some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   bool archived = false,
   NewChatPlace? newChat,
-  DecisionId? decision,
-  PhoneHistory? history,
   SidePanel panel = const SidePanel(),
   Map<Object?, SidePanel> other = const {},
   ProjectId? project,
@@ -231,13 +225,6 @@ List<String> reopenArgs({
       '--new-chat-project=${project.value}'
     else if (newChat.folder != noProjectFolder)
       '--new-chat-folder=${newChat.folder}',
-  ],
-  if (decision != null) ...[
-    '--decision-screen=${decision.value}',
-    if (history case (:final id, :final version) when id == decision) ...[
-      '--decision-screen-history',
-      if (version != null) '--decision-screen-version=$version',
-    ],
   ],
   ..._panelArgs(
     panel,
@@ -543,17 +530,13 @@ ReviewShows? _shownIn(String? named) {
 /// and the project's view's; and where you stand in each review they hold,
 /// by its page (A251), and where its code stands (L630); the tab each chat's terminals they hold show, by its
 /// chat (A257); where each Files that shows stands, Code's by its project
-/// and a Code door's by its chat (A278), and the file open there (L630); the
-/// decision on its own screen, with what shows of its history over it
-/// (A255); and where each decision they hold was opened from (A520). What
-/// [args] don't
+/// and a Code door's by its chat (A278), and the file open there (L630); and
+/// where each decision they hold was opened from (A520). What [args] don't
 /// name, or name as this build can't read, it opens without.
 ({
   ChatId? chat,
   bool archived,
   NewChatPlace? newChat,
-  DecisionId? decision,
-  PhoneHistory? history,
   RailState rail,
   Map<ProjectId, CodeShows> code,
   FilesHanded files,
@@ -583,14 +566,30 @@ startViewOf(List<String> args) {
     final id? => ChatId(id),
     null => null,
   };
-  final decision = switch (int.tryParse(named['decision-screen'] ?? '')) {
-    final id? => DecisionId(id),
-    null => null,
-  };
   final project = switch (int.tryParse(named['project'] ?? '')) {
     final id? => ProjectId(id),
     null => null,
   };
+  // A window before A521 held the decision on the phone's frame apart from
+  // the panels, over what the chat area showed: it's that one's.
+  if (int.tryParse(named['decision-screen'] ?? '') case final decision?) {
+    final version = int.tryParse(named['decision-screen-version'] ?? '');
+    final page = ProjectPage.values.asNameMap()[named['project-page']];
+    final flags = project == null || page == null
+        ? named
+        : others[(project, page)] ??= {};
+    flags
+      ..['panel'] = PanelKind.decisions.name
+      ..['decision'] = '$decision'
+      ..['decision-shows'] =
+          (version != null
+                  ? PanelPage.version
+                  : named.containsKey('decision-screen-history')
+                  ? PanelPage.history
+                  : PanelPage.decision)
+              .name
+      ..['decision-version'] = '${version ?? ''}';
+  }
   final handed = [
     for (final MapEntry(key: other, value: flags) in others.entries)
       if (other is! ChatId || other != chat)
@@ -607,13 +606,6 @@ startViewOf(List<String> args) {
               null => null,
             },
             folder: named['new-chat-folder'] ?? noProjectFolder,
-          )
-        : null,
-    decision: decision,
-    history: decision != null && named.containsKey('decision-screen-history')
-        ? (
-            id: decision,
-            version: int.tryParse(named['decision-screen-version'] ?? ''),
           )
         : null,
     rail: project == null

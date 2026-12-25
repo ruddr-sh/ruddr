@@ -294,6 +294,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return CodeStands(
       onComes: () => _codeComes(shows, goes),
       onLeaves: () => _codeLeaves(layout, review, shows, places, goes),
+      rests: _phone,
       child: code,
     );
   }
@@ -5750,6 +5751,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         onList: _toThreads,
         noting: _composing && _newOnItself,
         onNoting: page?.dropped ?? false ? null : _noteOnItself,
+        // What stands over its list, a file or a lens, is a step of its own
+        // over it, as a file is over its tree: ← goes back to the list, the
+        // sheet over it put away, as the system's Back does once it has
+        // (A521).
+        onBack: shows == null
+            ? null
+            : () {
+                _putSheetAway();
+                ref.read(reviewPlaceProvider(widget.page).notifier).back();
+              },
         onTitle: null,
         title: review == null ? null : reviewTitleRunsOf(review),
         // How it closed, merged or closed, whole after its project (S291).

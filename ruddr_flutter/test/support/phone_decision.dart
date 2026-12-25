@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_item.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart';
+import 'package:ruddr_flutter/src/shell/phone_line.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'app.dart';
@@ -85,30 +88,45 @@ Future<void> showPhoneDecision(
 }
 
 /// Opens decision [id] on its own screen, as its row or its card does, and
-/// lets it slide in.
+/// lets it slide in. A page's question, which those open on its page, has one
+/// where a window hands it over so.
 Future<void> openPhoneDecision(WidgetTester tester, DecisionId id) async {
-  ProviderScope.containerOf(
-    tester.element(find.byType(RuddrApp)),
-  ).read(phoneDecisionProvider.notifier).open(id);
+  final app = ProviderScope.containerOf(tester.element(find.byType(RuddrApp)));
+  final panel = app.read(sidePanelProvider.notifier);
+  final onPage = (app.read(decisionsProvider).value ?? const <Decision>[]).any(
+    (each) => each.id == id && each.onPage,
+  );
+  if (onPage) {
+    app
+        .read(phoneLineProvider.notifier)
+        .opening(
+          () => panel.giveBack(
+            app.read(panelOwnerProvider),
+            SidePanel(decision: id),
+          ),
+        );
+  } else {
+    panel.open(id);
+  }
   await tester.pump();
   await settle(tester);
 }
 
-/// Opens decision [id] on its own screen over [chat]'s, as a call for it
-/// does as you tap it on the phone ([openOnPhoneWith], which [openItem]
-/// opens it with), without letting it slide in.
-void openOverChat(WidgetTester tester, DecisionId id, ChatId chat) =>
-    openOnPhoneWith(
-      ProviderScope.containerOf(tester.element(find.byType(RuddrApp))).read,
-      id,
-      chat: chat,
-    );
+/// Opens decision [id] on its own screen over [chat]'s, or with none, [chat],
+/// as a call for it does as you tap it on the phone ([openItem]), without
+/// letting it slide in.
+void openOverChat(WidgetTester tester, DecisionId? id, ChatId chat) => openItem(
+  tester.element(find.byType(PhoneShell)) as WidgetRef,
+  chat,
+  decision: id,
+  shows: DecisionShows.ownScreen,
+);
 
 /// Opens decision [id] over [chat]'s as [openOverChat] does, and lets it
 /// slide in.
 Future<void> showOverChat(
   WidgetTester tester,
-  DecisionId id,
+  DecisionId? id,
   ChatId chat,
 ) async {
   openOverChat(tester, id, chat);

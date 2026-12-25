@@ -12,6 +12,7 @@ import '../widgets/primary_key.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
+import 'on_show.dart';
 import 'page_edit.dart';
 import 'page_web.dart';
 
@@ -78,11 +79,14 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 
   /// Keeps what the window draws of the view now, as it leaves the screen,
   /// to stand in its place once its view is built again, until it paints;
-  /// nothing while it shows its page in part.
-  void shoot() {
+  /// nothing while it shows its page in part, nor, where only what's [onShow]
+  /// counts, while something stands over it, which is what the window draws
+  /// there ([OnShow]).
+  void shoot({bool onShow = false}) {
     _leaving?.dispose();
     _leaving = null;
     if (!_whole) return;
+    if (onShow && !(_shownIn?._onShow ?? false)) return;
     // Of the box it stands in once back, inside its view's Unzoomed, so
     // that it's drawn in the space it was taken in: the view's own box,
     // outside it, holds the app's zoom, the desktop's or the phone's, and
@@ -93,11 +97,15 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
     }
   }
 
-  /// Back on the screen before its view was built again: what the window
-  /// drew of it as it left goes.
+  /// Awake again with its view built all along, as the phone keeps a page or
+  /// a site under another screen (A521): its view slept meanwhile, so what
+  /// the window drew of it as it left stands over it until it paints, as
+  /// over one built again.
   void stays() {
-    _leaving?.dispose();
-    _leaving = null;
+    if (_leaving == null || _shownIn == null) return;
+    _standIn();
+    // It may be told as the window builds.
+    scheduleMicrotask(_redraw);
   }
 
   /// Suspends it while it's out of sight (WebView2's TrySuspend), each of
@@ -169,6 +177,12 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   /// over it until it paints, within a second.
   void _built(_LifeViewState shown) {
     _shownIn = shown;
+    _standIn();
+  }
+
+  /// What the window drew of it as it left stands over its view until it
+  /// paints, within a second.
+  void _standIn() {
     final shot = _leaving;
     _leaving = null;
     if (shot == null) return;
@@ -1000,6 +1014,9 @@ class _LifeViewState extends State<_LifeView> {
   void _changed() {
     if (mounted) setState(() {});
   }
+
+  /// Whether it's on show now, nothing standing over it.
+  bool get _onShow => mounted && OnShow.now(context);
 
   @override
   void didChangeDependencies() {

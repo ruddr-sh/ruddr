@@ -71,17 +71,20 @@ Future<int> buildsHolding<T extends Widget>(
 }
 
 /// How many times a widget built while [during] ran that is a [T] or
-/// stands under one, out of sight too (A181).
+/// stands under one, out of sight too (A181): only of the [T]s that are
+/// [which], when given (A521).
 Future<int> buildsUnder<T extends Widget>(
-  Future<void> Function() during,
-) async {
+  Future<void> Function() during, {
+  bool Function(T widget)? which,
+}) async {
+  bool counts(Widget widget) => widget is T && (which?.call(widget) ?? true);
   var builds = 0;
   final was = debugOnRebuildDirtyWidget;
   debugOnRebuildDirtyWidget = (element, builtOnce) {
-    var under = element.widget is T;
+    var under = counts(element.widget);
     if (!under) {
       element.visitAncestorElements(
-        (ancestor) => !(under = ancestor.widget is T),
+        (ancestor) => !(under = counts(ancestor.widget)),
       );
     }
     if (under) builds++;

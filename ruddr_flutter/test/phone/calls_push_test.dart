@@ -15,8 +15,8 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
-import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 
 import '../support/android_notifications.dart';
 import '../support/app.dart';
@@ -138,7 +138,7 @@ void main() {
     await tester.pump();
 
     expect(
-      containerOf(tester).read(phoneDecisionProvider),
+      containerOf(tester).read(sidePanelProvider).decisionShown,
       DecisionsPage.search.id,
     );
   });
@@ -164,7 +164,7 @@ void main() {
       await startWithPush(tester, callsBackend(), push);
       containerOf(
         tester,
-      ).read(phoneDecisionProvider.notifier).open(DecisionsPage.search.id);
+      ).read(sidePanelProvider.notifier).open(DecisionsPage.search.id);
       await deliver(tester);
 
       push.tap(CallsPage.retryPush.item);
@@ -174,7 +174,7 @@ void main() {
       expect(
         (
           container.read(openChatIdProvider),
-          container.read(phoneDecisionProvider),
+          container.read(sidePanelProvider).decisionShown,
         ),
         (ChatState.retryFix.id, null),
       );

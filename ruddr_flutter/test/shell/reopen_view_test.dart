@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
+import 'package:ruddr_flutter/src/shell/reopen.dart' show startViewOf;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
@@ -433,6 +434,27 @@ void main() {
               .length,
         },
         {'kind': PanelKind.pages, 'head': 1},
+      );
+    },
+  );
+
+  test(
+    "Given the flags a phone's window kept before A521, P8's history on its own screen over Design pages' chat, "
+    'when Ruddr starts with them, '
+    "then the chat's panel holds P8, at its history.",
+    () {
+      final flags = [
+        '--chat=${DecisionsPage.designPages.id.value}',
+        '--decision-screen=${DecisionsPage.p8.id.value}',
+        '--decision-screen-history',
+      ];
+
+      final Object? chat = DecisionsPage.designPages.id;
+      final panel = startViewOf(flags).panels[chat];
+
+      expect(
+        (decision: panel?.decisionShown, page: panel?.page),
+        (decision: DecisionsPage.p8.id, page: PanelPage.history),
       );
     },
   );
