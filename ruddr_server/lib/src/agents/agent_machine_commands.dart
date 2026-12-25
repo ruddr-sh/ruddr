@@ -1841,6 +1841,7 @@ abstract final class _Commands {
         readies: ready ? 1 : 0,
         // It ran outside Ruddr, which read no turn of it there (S695).
         turnedBefore: true,
+        cameInAt: s.record.latestTerminal?.cameInAt,
       ),
     );
     s.record = s.record.copyWith(endedAt: null);

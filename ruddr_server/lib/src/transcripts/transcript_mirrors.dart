@@ -141,14 +141,44 @@ final class TranscriptMirrors {
   /// has what it waits for tried for at once; nor for one at that version
   /// already, one with no transcript here, or an agent with no mirror. A
   /// read that fails is logged, and tried again at the next.
-  Future<void> catchUp(AgentKind kind, String session) async {
+  Future<void> catchUp(AgentKind kind, String session) =>
+      _catchUp(kind, session);
+
+  /// Brings [session]'s transcript, one of [kind]'s, to what its agent keeps
+  /// of it now, as a launch is about to bring it in (S737), or back from a
+  /// terminal of yours that took it up: as [catchUp] does, but written from
+  /// the first line where there's none yet. Returns
+  /// where it ends then, before its agent adds a line; null for a session
+  /// nothing could be written of, as while what its reader runs on is yet to
+  /// come.
+  Future<({String path, int offset})?> comingIn(
+    AgentKind kind,
+    String session,
+  ) async {
+    await _catchUp(kind, session, begins: true);
+    final file = File(fileOf(session));
+    try {
+      return (path: file.path, offset: await file.length());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// [catchUp], and with [begins] of a session with no transcript here too,
+  /// or one that went on elsewhere since.
+  Future<void> _catchUp(
+    AgentKind kind,
+    String session, {
+    bool begins = false,
+  }) async {
     final program = programOf(kind);
     final mirror = program?.mirror;
     final home = homes[kind];
     if (program == null || mirror == null || home == null) return;
     final version = mirror.linesVersion;
     bool done() =>
-        _follows.containsKey(session) || _caughtUp[session] == version;
+        _follows.containsKey(session) ||
+        (!begins && _caughtUp[session] == version);
     if (_follows[session] case (
       :final follow,
       address: _,
@@ -162,11 +192,11 @@ final class TranscriptMirrors {
       final transcript = File(fileOf(session));
       final marker = File(versionOf(session));
       try {
-        if (!await transcript.exists()) return;
+        if (!begins && !await transcript.exists()) return;
         final held = await marker.exists()
             ? int.tryParse((await marker.readAsString()).trim())
             : null;
-        if (held != null && held >= version) {
+        if (!begins && held != null && held >= version) {
           _caughtUp[session] = version;
           return;
         }
@@ -178,6 +208,22 @@ final class TranscriptMirrors {
             ) ??
             const [];
         var lines = await read();
+        // The end of its last turn too, which a rest hc reports tells else:
+        // it rested where it ran, and hc wasn't there to say so (S737). None
+        // of one that took no message but those its transcript holds.
+        if (begins) {
+          final told = mirror.sentIn(await _linesOf(transcript)).length;
+          final taken = mirror.sentIn([for (final it in lines) jsonEncode(it)]);
+          if (told > 0 && taken.length <= told) return;
+          await _readRest(
+            program,
+            home,
+            session,
+            MirrorRest(state: 'idle', at: _now().toUtc(), files: const {}),
+            unwritten: lines,
+          );
+          lines = await read();
+        }
         // A follow that started meanwhile gives them as they are now.
         if (_follows.containsKey(session)) return;
         // Read again once the rests that waited are read, their lines among

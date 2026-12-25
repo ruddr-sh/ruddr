@@ -1342,13 +1342,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       );
     }
     if (added.isEmpty) return;
-    if (images == null) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'this server keeps no images',
-      );
-    }
-    ChatImages.check(added);
+    ChatImages.checkIn(images, added);
   }
 
   /// The bytes of note [noteId]'s image [imageId], from the note's own

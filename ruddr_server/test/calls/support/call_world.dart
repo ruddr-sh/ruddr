@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/agents/outside_sessions.dart'
+    show OutsideSessions;
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart'
     show PushData, PushWords;
@@ -29,7 +31,8 @@ final class CallWorld {
   /// when given, and it returns before hc's first snapshot unless
   /// [waitsForHc] (ChatWorld.start); a start that tells nothing is called
   /// after [startLimit]. With [typesNotes], what an
-  /// agent is owed is typed in.
+  /// agent is owed is typed in. The sessions that ran outside the app are
+  /// [outside]'s.
   static Future<CallWorld> start(
     TestSessionBuilder sessionBuilder, {
     bool calling = true,
@@ -38,6 +41,7 @@ final class CallWorld {
     bool typesNotes = false,
     FakeHcCore? core,
     bool waitsForHc = true,
+    OutsideSessions? outside,
   }) async {
     final world = CallWorld._(
       await DecisionWorld.start(
@@ -47,6 +51,7 @@ final class CallWorld {
         typesNotes: typesNotes,
         core: core,
         waitsForHc: waitsForHc,
+        outside: outside,
       ),
       sessionBuilder,
       // The calls of the worlds before this one, on the same database.

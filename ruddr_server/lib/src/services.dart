@@ -17,9 +17,11 @@ import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'chats/picks.dart';
+import 'chats/place_drafts.dart';
 import 'decisions/decision_service.dart';
 import 'feedback/answer_reports.dart';
 import 'feedback/reported_answers.dart';
+import 'generated/protocol.dart' show DraftPlace;
 import 'machine/app_restart.dart';
 import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
@@ -144,6 +146,25 @@ abstract final class RuddrServices {
       _chatModels ?? (throw StateError('the chats\' models are not running'));
 
   static set chatModels(ChatModels? service) => _chatModels = service;
+
+  static PlaceDrafts? _drafts;
+
+  /// What you're writing in every box but a chat's own and an issue's, and
+  /// all the boxes' pictures (S748). Throws [StateError] before `run` set it
+  /// up.
+  static PlaceDrafts get drafts =>
+      _drafts ?? (throw StateError('the drafts are not set up'));
+
+  static set drafts(PlaceDrafts? drafts) => _drafts = drafts;
+
+  /// What [send] gives, a message sent from your box at [box], which it
+  /// empties once it's taken ([PlaceDrafts.sending]); one that names no box,
+  /// as an app before S748 sends, asks nothing of the drafts.
+  static Future<T> sentFrom<T>(
+    DraftPlace? box,
+    String? sendId,
+    Future<T> Function() send,
+  ) => box == null ? send() : drafts.sending(box, sendId, send);
 
   static ChatTerminals? _terminals;
 

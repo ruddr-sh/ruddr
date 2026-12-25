@@ -7,6 +7,8 @@ import 'package:pool/pool.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/agents/outside_sessions.dart'
+    show OutsideSessions;
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -163,6 +165,7 @@ final class DecisionWorld {
     String? credentials,
     Future<int?> Function()? startsOn,
     String? home,
+    OutsideSessions? outside,
     TeamUnits? teamUnits,
     Future<void> Function()? warmingPace,
     bool follows = true,
@@ -185,6 +188,7 @@ final class DecisionWorld {
       waitsForHc: waitsForHc,
       now: chatsNow,
       projects: projects,
+      outside: outside,
       roles: roles,
       startLimit: startLimit,
       images: images,

@@ -36,6 +36,12 @@ fields:
   avatarUrl: String?
   ### Whether it was closed as GitHub last gave it (S709); null as [title].
   closed: bool?
+  ### The pictures of [draft] in their places, the chips you picked in it
+  ### and what the app keeps beside it (S748; ChatDraft), written with it;
+  ### null for none.
+  draftImages: List<DraftImage>?
+  draftChips: List<MessageChip>?
+  draftExtra: String?
 indexes:
   issue_yours_idx:
     fields: projectId, repository, number
