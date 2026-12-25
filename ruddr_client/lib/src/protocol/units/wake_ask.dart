@@ -17,7 +17,9 @@ import '../units/wake_kind.dart' as _iiqwh2v0;
 /// ends, another agent rests, a set time comes (S297), or a try it asked
 /// for ends (S679). It fires once, in the transaction of what fires it: its
 /// line is owed to the agent that asked as a unit's line is, and goes in
-/// once, typed as a line of a `<ruddr-watch>` message.
+/// once, typed as a line of a `<ruddr-watch>` message. One the server
+/// writes itself, that the code of a review of the agent's can't be read
+/// (S712), is fired as it's written.
 abstract class WakeAsk
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   WakeAsk._({
@@ -93,7 +95,7 @@ abstract class WakeAsk
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
   /// the agent's, as `reviewer` or `chat:12`, the time's, as `11:00`, or
-  /// the try's, as `try 12`.
+  /// the try's, as `try 12`; a review's, its topic (S712).
   String target;
 
   /// A time's: when it fires (S297).

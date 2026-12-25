@@ -41,13 +41,14 @@ final class _ReviewGives {
 
   /// Opens project [projectId]'s review of its repository's PR #[number]
   /// (S567): the one it has, as it stands, one dropped or closed brought
-  /// back as [ReviewService.reopen] brings one back; else a new one, read
-  /// as an agent's open reads it ([ReviewService._pullReview]), held by
-  /// no chat. Returns its page.
+  /// back as [ReviewService.reopen] brings one back; else a new one, as
+  /// GitHub says what the PR is ([ReviewService._pullReview]), its code
+  /// read after, as an agent's open reads it (S712), held by no chat.
+  /// Returns its page.
   ///
   /// Throws [AgentException] `invalid` for a project with no repository
   /// on GitHub, a topic another page holds, a server that reads no
-  /// GitHub, or a PR gh or git can't read.
+  /// GitHub, or a PR gh can't read, `unavailable` where another go may.
   Future<Page> openPull(int projectId, int number) async {
     await _decisions._read.future;
     final repository = await _decisions.reviews._lanes._repositoryOf(
@@ -65,8 +66,8 @@ final class _ReviewGives {
     if (await _heldOf(projectId, topic, address) case final page?) {
       return page;
     }
-    // Read before the decisions' write, which never waits on git.
-    final review = await _reviews._pullReview(address, topic);
+    // Read before the decisions' write, which never waits on GitHub.
+    final review = await _reviews._pullReview(address);
     final opened = await _decisions._write(() async {
       if (_pages._pageOf(projectId, topic) != null) return null;
       return _pages._openWithNoFile(

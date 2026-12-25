@@ -42,11 +42,13 @@ fields:
   url: String?
   ### A PR's title, as GitHub gives it; a team's, The team's work (S131).
   title: String?
-  ### A PR's worktree at its head, in the server's clone's `.ruddr/`;
-  ### a local branch's there, while it's checked out nowhere (S283).
+  ### A PR's worktree at its head, in the server's clone's `.ruddr/`,
+  ### null until its code came in, which its first read brings (S712); a
+  ### local branch's there, while it's checked out nowhere (S283).
   worktree: String?
   ### Where its changes start: the commit where its branch left the one
-  ### it's against (their merge base), as GitHub diffs a PR.
+  ### it's against (their merge base), as GitHub diffs a PR; a PR's head
+  ### until its code came in (S712).
   base: String
   ### The commit its branch is at, as last read.
   head: String
@@ -85,7 +87,8 @@ fields:
   box: ReviewBox, default=note
   ### What its card draws of it (chat-open/p1 A), worked out as each push is
   ### read and kept here, so a chat that points at it reads it with no git,
-  ### even the first after a restart. Null until its first read.
+  ### even the first after a restart; a PR's as it's opened, by what
+  ### GitHub says of it (S712). Null until its first read.
   card: ChatReview?
   ### The ask its box holds (S567; github.md, *Pull requests,
   ### Collaborators*: "The box holds the ask"), as you last wrote it, set

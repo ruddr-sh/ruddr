@@ -498,6 +498,7 @@ import 'units/unit_status.dart' as _ifp8tk3f;
 import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
 import 'units/unit_try.dart' as _i2h80x4f;
+import 'units/unread_cause.dart' as _ii8dchqw;
 import 'units/wake_ask.dart' as _ixdf9z7o;
 import 'units/wake_kind.dart' as _ikwwsa28;
 export 'account/ruddr_account.dart';
@@ -935,6 +936,7 @@ export 'units/unit_status.dart';
 export 'units/unit_step.dart';
 export 'units/unit_step_kind.dart';
 export 'units/unit_try.dart';
+export 'units/unread_cause.dart';
 export 'units/wake_ask.dart';
 export 'units/wake_kind.dart';
 
@@ -1387,6 +1389,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ilhkkugp.UnitStep>,
           _is.getType<_ixpy1uf2.UnitStepKind>,
           _is.getType<_i2h80x4f.UnitTry>,
+          _is.getType<_ii8dchqw.UnreadCause>,
           _is.getType<_ixdf9z7o.WakeAsk>,
           _is.getType<_ikwwsa28.WakeKind>,
           _is.getType<_irb0gbfv.RuddrAccount?>,
@@ -1825,6 +1828,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ilhkkugp.UnitStep?>,
           _is.getType<_ixpy1uf2.UnitStepKind?>,
           _is.getType<_i2h80x4f.UnitTry?>,
+          _is.getType<_ii8dchqw.UnreadCause?>,
           _is.getType<_ixdf9z7o.WakeAsk?>,
           _is.getType<_ikwwsa28.WakeKind?>,
           _is.getType<_imtqc230.MachinePlan?>,
@@ -2494,6 +2498,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'UnitStep',
           'UnitStepKind',
           'UnitTry',
+          'UnreadCause',
           'WakeAsk',
           'WakeKind',
         ],
@@ -9748,6 +9753,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String',
         ),
         _isp.ColumnDefinition(
+          name: 'cause',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:UnreadCause?',
+        ),
+        _isp.ColumnDefinition(
           name: 'wakesAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
@@ -11200,6 +11211,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i2h80x4f.UnitTry) {
       return _i2h80x4f.UnitTry.fromJson(data) as T;
+    }
+    if (t == _ii8dchqw.UnreadCause) {
+      return _ii8dchqw.UnreadCause.fromJson(data) as T;
     }
     if (t == _ixdf9z7o.WakeAsk) {
       return _ixdf9z7o.WakeAsk.fromJson(data) as T;
@@ -12737,6 +12751,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i2h80x4f.UnitTry?>()) {
       return (data != null ? _i2h80x4f.UnitTry.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ii8dchqw.UnreadCause?>()) {
+      return (data != null ? _ii8dchqw.UnreadCause.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ixdf9z7o.WakeAsk?>()) {
       return (data != null ? _ixdf9z7o.WakeAsk.fromJson(data) : null) as T;
@@ -14677,6 +14694,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ilhkkugp.UnitStep => 'UnitStep',
       _ixpy1uf2.UnitStepKind => 'UnitStepKind',
       _i2h80x4f.UnitTry => 'UnitTry',
+      _ii8dchqw.UnreadCause => 'UnreadCause',
       _ixdf9z7o.WakeAsk => 'WakeAsk',
       _ikwwsa28.WakeKind => 'WakeKind',
       _ => null,
@@ -15573,6 +15591,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'UnitStepKind';
       case _i2h80x4f.UnitTry():
         return 'UnitTry';
+      case _ii8dchqw.UnreadCause():
+        return 'UnreadCause';
       case _ixdf9z7o.WakeAsk():
         return 'WakeAsk';
       case _ikwwsa28.WakeKind():
@@ -16910,6 +16930,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'UnitTry') {
       return deserialize<_i2h80x4f.UnitTry>(data['data']);
+    }
+    if (dataClassName == 'UnreadCause') {
+      return deserialize<_ii8dchqw.UnreadCause>(data['data']);
     }
     if (dataClassName == 'WakeAsk') {
       return deserialize<_ixdf9z7o.WakeAsk>(data['data']);

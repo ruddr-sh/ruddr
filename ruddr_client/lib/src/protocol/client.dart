@@ -4610,9 +4610,10 @@ class EndpointReviews extends _isc.EndpointRef {
   /// A click on a PR's row (S567; github-prs/p3 A): opens project
   /// [projectId]'s review of its repository's PR #[number], the one it
   /// has, as it stands, else a new one held by no chat, yours alone,
-  /// which starts nothing. Returns its page: its `chatId` 0 while no chat
-  /// holds it, else that chat's, which Ask an agent offers. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// which starts nothing: once GitHub says what the PR is, its code read
+  /// after, which [get] waits for (S712). Returns its page: its `chatId` 0
+  /// while no chat holds it, else that chat's, which Ask an agent offers.
+  /// An agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_i2vynv2w.Page> openPull(
     int projectId,
     int number,
@@ -4707,7 +4708,9 @@ class EndpointReviews extends _isc.EndpointRef {
   /// `--repo <path>`, of that local branch instead (S283), of the
   /// repository the CLI runs in, at [cwd], or of the one at [repo], or of
   /// the branch checked out there, against [base], `--base <ref>`, when
-  /// given. Returns the CLI's line, as `review-picker · review`.
+  /// given. Returns the CLI's line, as `review-picker · review`, a PR's
+  /// once GitHub says what it is, or at once for one open already, its
+  /// code read after (S712).
   _ida.Future<String> openFor(
     String token,
     String? url, {

@@ -201,6 +201,11 @@ final class HeldGit {
           '# on a path it can\'t read.\n'
           'failing=\$(cat "\$RUDDR_HOLD/failing" 2>/dev/null)\n'
           'if [ -n "\$failing" ] && [ "\$last" = "\$failing" ]; then\n'
+          '  if [ -e "\$RUDDR_HOLD/unreached" ]; then\n'
+          '    ms=\$(wc -l < "\$RUDDR_HOLD/calls")\n'
+          '    echo "fatal: Failed to connect to github.com port 443 after \$ms ms" >&2\n'
+          '    exit 128\n'
+          '  fi\n'
           '  echo "fatal: no such path \$last" >&2\n'
           '  exit 128\n'
           'fi\n'
@@ -311,6 +316,15 @@ final class HeldGit {
   /// as each blame of a file, forward and in reverse, names it last.
   Future<void> fail(String last) =>
       File('$_folder/failing').writeAsString(last);
+
+  /// Fails every call from now on whose last argument is [last], as git's
+  /// fetch does with GitHub out of its reach (S712): in new words each time,
+  /// "Failed to connect to github.com port 443 after 134 ms", as curl counts
+  /// how long it tried.
+  Future<void> failToConnect(String last) async {
+    await File('$_folder/unreached').writeAsString('');
+    await fail(last);
+  }
 
   /// Whether the read held waits.
   bool get held => File('$_folder/held').existsSync();

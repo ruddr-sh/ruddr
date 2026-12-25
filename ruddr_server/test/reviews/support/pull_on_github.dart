@@ -63,6 +63,10 @@ final class PullOnGitHub {
   /// Its review's topic.
   static const topic = 'pr-rocket-sled-7';
 
+  /// The last word of git's fetch of its code, by which a [HeldGit] holds
+  /// or fails that fetch (S712).
+  static const fetch = '+refs/heads/main:refs/ruddr/pull/7/base';
+
   /// GitHub's thread [id] on lib/sled.dart's line [line] of its head, its
   /// one comment [body] by [who], the PR's only one, as gh reads it.
   void threadOn({
@@ -153,7 +157,10 @@ final class PullOnGitHub {
 /// first [onto.holds] of [commits], as one retargeted there, in place of
 /// main. Your git email is [email] in every folder, when given (S374), as
 /// `user.email` gives it, none without; and the units a team's land made
-/// of a commit are [teamUnits]', when given.
+/// of a commit are [teamUnits]', when given. The server's git is [git]
+/// when given, as one that holds or fails its fetch
+/// ([PullOnGitHub.fetch]), and with [wakes] the lines it writes for an
+/// agent are typed in, as [DecisionWorld.start]'s.
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
@@ -165,6 +172,8 @@ Future<PullOnGitHub> pullOnGitHub(
   ({String branch, int holds})? onto,
   String? email,
   TeamUnits? teamUnits,
+  HeldGit? git,
+  bool wakes = false,
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -202,19 +211,23 @@ Future<PullOnGitHub> pullOnGitHub(
   final github = await FakeGitHub.start(token: 'gho_reviews', login: login);
   final modified = DateTime.utc(2026, 11, 29, 9);
   const api = PullOnGitHub.api;
-  final shape = pullShape(
-    repository: PullOnGitHub.repository,
-    number: PullOnGitHub.number,
-    title: 'Tune the sled\'s brakes',
-    author: author,
-    at: DateTime.utc(2026, 11, 29, 8, 30),
-    body: description,
-    head: shas.last,
-    headRef: 'brakes',
-    base: base,
-    baseRef: onto?.branch ?? 'main',
-    cloneUrl: bare,
-  );
+  final shape = {
+    ...pullShape(
+      repository: PullOnGitHub.repository,
+      number: PullOnGitHub.number,
+      title: 'Tune the sled\'s brakes',
+      author: author,
+      at: DateTime.utc(2026, 11, 29, 8, 30),
+      body: description,
+      head: shas.last,
+      headRef: 'brakes',
+      base: base,
+      baseRef: onto?.branch ?? 'main',
+      cloneUrl: bare,
+    ),
+    'commits': shas.length - held,
+    'changed_files': 1,
+  };
   final commitShapes = [
     for (final (index, sha) in shas.indexed)
       if (index >= held)
@@ -243,9 +256,11 @@ Future<PullOnGitHub> pullOnGitHub(
     github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
     typesNotes: typesNotes,
     pullEvery: pullEvery,
+    git: git?.git ?? 'git',
     // Git's configuration from its environment, which every folder's
     // reads take.
     gitEnvironment: {
+      ...?git?.environment,
       if (email != null) ...{
         'GIT_CONFIG_COUNT': '1',
         'GIT_CONFIG_KEY_0': 'user.email',
@@ -253,6 +268,7 @@ Future<PullOnGitHub> pullOnGitHub(
       },
     },
     teamUnits: teamUnits,
+    wakes: wakes,
   );
   return PullOnGitHub._(
     world: world,
