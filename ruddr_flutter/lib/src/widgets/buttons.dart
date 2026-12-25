@@ -655,8 +655,8 @@ class Button extends StatelessWidget {
           ],
           if (keys case final keys?) ...[
             const SizedBox(width: 8),
-            Text(
-              keyName(keys),
+            KeyWords(
+              keys,
               style: Button._labelStyle(
                 small,
               ).copyWith(color: ink.withValues(alpha: ink.a * .62)),

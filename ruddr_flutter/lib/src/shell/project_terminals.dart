@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -11,7 +12,9 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_layout.dart';
 import '../widgets/popover.dart' show RightClickMenu;
+import '../widgets/tip.dart' show keyName;
 import '../widgets/whole_line.dart';
 import 'chat_menu.dart' show ChatMenu;
 import 'chat_terminals.dart' show PrintedDot, showChatTerminals;
@@ -20,6 +23,7 @@ import 'project_view.dart'
     show ProjectTree, TreeGroup, TreeRowFrame, archivedLatestFirst, columnsIn;
 import 'team.dart' show listedChats, sinceWhen;
 import 'time.dart';
+import 'window_keys.dart' show Keys;
 
 // A project's Terminals (A258; terminal.md, *A chat's own terminals*, p8 A;
 // design page 38 v10, section 8's A): every chat's terminals of yours,
@@ -177,13 +181,14 @@ DateTime? _labelsChange(ChatTerminal terminal, DateTime now) {
 /// rest says so, and where one starts, as it starts from its chat, never
 /// here (github.md, *A view that holds nothing says so with its face at
 /// rest*; A474): in its chat's menu, or by its key where there's one.
-class ProjectTerminals extends ConsumerWidget {
+class ProjectTerminals extends HookConsumerWidget {
   const ProjectTerminals({super.key, required this.project});
 
   final Project project;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    useValueListenable(KeyLayout.now);
     final read = ref.watch(
       projectTerminalsProvider(project.id).select(readingOf),
     );
@@ -223,8 +228,8 @@ class ProjectTerminals extends ConsumerWidget {
                   'No terminals',
                   where: phone
                       ? "New terminal in a chat's ⋮ starts one"
-                      : "New terminal in a chat's ⋯, or Ctrl+Shift+`, starts "
-                            'one',
+                      : "New terminal in a chat's ⋯, or "
+                            '${keyName(Keys.newTerminal)}, starts one',
                 )
               : null),
       builder: (_) => ProjectTree(
