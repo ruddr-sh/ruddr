@@ -2156,6 +2156,14 @@ abstract interface class Backend {
   /// (S269). A code the server refuses is [Refused].
   Future<void> pairWith(String code);
 
+  /// Pairs this desktop's app in the place of the one that holds its
+  /// computer's pairing ([AppPairing.heldHere]; A537), as your click on Pair
+  /// this app asks: that one's pairing ends, and your phones stay paired.
+  /// Done once [pairing] says that it's paired, an answer lost on its way
+  /// asked for again by itself, or that another still holds it. What the
+  /// server refuses is [Refused].
+  Future<void> pairThisApp();
+
   /// Pairs the phone with the PC [qr] names, on the Wi-Fi (phone.md, *On
   /// your own Wi-Fi*; A309): with its code, at the first of its ways in
   /// that answers, over an https that takes its key alone; then it keeps

@@ -4115,8 +4115,8 @@ class EndpointPages extends _isc.EndpointRef {
 /// Pairing the apps that answer as you (S269; platform.md, *Answering as
 /// you*): each gets its own token here, which every call to the server
 /// carries (S446). Its watch and a claim with a code take none, and from
-/// this machine alone ([fromThisMachine]) the open claim and a reset take
-/// none either. Errors are [AgentException]s.
+/// this machine alone ([fromThisMachine]) the open claim, a claim in
+/// another's place and a reset take none either. Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointPairing extends _isc.EndpointRef {
   EndpointPairing(_isc.EndpointCaller caller) : super(caller);
@@ -4157,6 +4157,11 @@ class EndpointPairing extends _isc.EndpointRef {
   /// network; none while it isn't bound. [claim] stays as it was, for an
   /// app from before, which reads its answer as the token alone.
   ///
+  /// The app names a [secret] of its own, one for each claim, which it sends
+  /// again each time it asks that claim again (A537): asked again before any
+  /// call came with the token, its answer lost on the way, it's given a token
+  /// again, the code it named spent or not.
+  ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
   /// elsewhere, the tailnet's included.
   _ida.Future<_iblvfvhk.PairingToken> claimWithKeys(
@@ -4164,6 +4169,7 @@ class EndpointPairing extends _isc.EndpointRef {
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) => caller.callServerEndpoint<_iblvfvhk.PairingToken>(
     'pairing',
     'claimWithKeys',
@@ -4172,6 +4178,29 @@ class EndpointPairing extends _isc.EndpointRef {
       'code': code,
       'endpointId': endpointId,
       'model': model,
+      'secret': secret,
+    },
+  );
+
+  /// Pairs the desktop app on [platform] that calls in the place of the one
+  /// that holds the open claim (A537; platform.md, *Answering as you*), as
+  /// your click on Pair this app asks: the pairing from before ends, its app
+  /// told so first, and every other app stays paired, your phones among
+  /// them. Its [secret] is a claim's, as [claimWithKeys] takes one, by which
+  /// an answer that's lost is asked for again. Returns its token, as
+  /// [claimWithKeys] does.
+  ///
+  /// Throws [AgentException] `unauthorized` for one from elsewhere, the
+  /// tailnet's included, and for an app that isn't a desktop's.
+  _ida.Future<_iblvfvhk.PairingToken> claimInstead(
+    _iqu4gab7.DevicePlatform platform, {
+    String? secret,
+  }) => caller.callServerEndpoint<_iblvfvhk.PairingToken>(
+    'pairing',
+    'claimInstead',
+    {
+      'platform': platform,
+      'secret': secret,
     },
   );
 
