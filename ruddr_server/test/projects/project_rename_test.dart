@@ -12,6 +12,7 @@ import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles;
+import '../units/support/half_made_git.dart';
 import 'support/rename_world.dart';
 
 /// A project's rename (S129; projects/p1 A; agents.md, Rename): its name
@@ -663,6 +664,78 @@ void main() {
             test('then the project\'s git directory is ruddlet\'s.', () {
               expect(gitDir, '$renamed/.git');
             });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given project herdlet, a git repository with a linked worktree beside it, herdlet-light, and the server\'s work running there,',
+      () {
+        late RenameWorld world;
+        late HalfMadeGit git;
+        late Completer<void> land;
+
+        setUp(() async {
+          git = await HalfMadeGit.make();
+          world = await RenameWorld.start(
+            builder,
+            name: 'herdlet',
+            git: git.path,
+          );
+          final light = '${world.parent}/herdlet-light';
+          await RenameWorld.git(world.folder, [
+            'worktree',
+            'add',
+            '-q',
+            '--detach',
+            light,
+          ]);
+          land = Completer<void>();
+          addTearDown(() {
+            if (!land.isCompleted) land.complete();
+          });
+          unawaited(
+            world.work.run(
+              light,
+              ReviewWorktrees.landOf(const ['S1']),
+              () => land.future,
+            ),
+          );
+        });
+
+        test(
+          'when you rename it to ruddlet, and another program half makes a worktree as it begins, whole once git died on it, '
+          'then the rename waits for the work in herdlet-light (S703).',
+          () async {
+            final half = '${world.folder}/.git/worktrees/theirs';
+            final renaming = world.renames.rename(
+              world.projectId,
+              'ruddlet',
+              underWay: () {
+                Directory(half).createSync();
+                File('$half/locked').writeAsStringSync('initializing\n');
+                File('$half/gitdir').writeAsStringSync('/nowhere/.git\n');
+                File('$half/commondir').writeAsStringSync('');
+              },
+            );
+            await until(() => git.died.isNotEmpty, what: 'git dying on it');
+            await File('$half/commondir').writeAsString('../..\n');
+            FileSystemEntityType folder() =>
+                FileSystemEntity.typeSync(world.folder, followLinks: false);
+            await until(
+              () =>
+                  folder() == FileSystemEntityType.link ||
+                  world.events.any(
+                    (event) => event.project?.renaming?.waitsFor != null,
+                  ),
+              what: 'the rename waiting for the work, or moving the folder',
+            );
+            final meanwhile = folder();
+            land.complete();
+            await renaming;
+
+            expect(meanwhile, FileSystemEntityType.directory);
           },
         );
       },

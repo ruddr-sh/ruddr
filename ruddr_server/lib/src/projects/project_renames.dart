@@ -7,6 +7,7 @@ import '../generated/protocol.dart';
 import '../starts/starts.dart';
 import '../threads/thread_service.dart';
 import '../units/team_settings.dart';
+import '../worktree_turns.dart';
 import 'agent_keeps.dart';
 import 'folder_moves.dart';
 import 'folder_work.dart';
@@ -487,7 +488,10 @@ final class ProjectRenames {
 
   /// The linked worktrees of [folder]'s repository, as git lists them.
   Future<List<String>> _worktreesOf(String folder) async {
-    final listed = await _git(folder, ['worktree', 'list', '--porcelain']);
+    final listed = await WorktreeTurns.here.list(
+      folder,
+      () => _git(folder, ['worktree', 'list', '--porcelain']),
+    );
     if (listed.exitCode != 0) return const [];
     final paths = [
       for (final line in '${listed.stdout}'.split('\n'))
@@ -538,6 +542,8 @@ final class ProjectRenames {
       }
     });
     if (inside.isNotEmpty) {
+      // In no turn of its repository's worktrees ([WorktreeTurns]): a repair
+      // reads no record another git has half made, as a list does.
       final repaired = await _git(to, ['worktree', 'repair', ...inside]);
       if (repaired.exitCode != 0) {
         throw AgentException(

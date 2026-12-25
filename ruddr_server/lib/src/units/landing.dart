@@ -11,6 +11,7 @@ import '../git_folder.dart';
 import '../server_clock.dart';
 import '../shell_word.dart';
 import '../starts/starts.dart';
+import '../worktree_turns.dart';
 import 'job_flakes.dart';
 import 'land_runner.dart';
 import 'part_paths.dart' show changedArguments, changedIn;
@@ -688,8 +689,14 @@ final class Landing {
 
   /// The worktree of [cwd]'s repository that has [branch] checked out;
   /// null for none.
+  ///
+  /// Throws [LandException] with git's words when it can't tell (S703).
   Future<String?> holderOf(String cwd, String branch) async {
-    final listed = await _git(cwd, ['worktree', 'list', '--porcelain']);
+    final listed = await WorktreeTurns.here.list(
+      cwd,
+      () => _git(cwd, ['worktree', 'list', '--porcelain']),
+    );
+    if (listed.exitCode != 0) throw LandException(_words(listed));
     String? path;
     for (final line in '${listed.stdout}'.split('\n')) {
       if (line.startsWith('worktree ')) {
@@ -1281,12 +1288,11 @@ final class Landing {
   ///
   /// Throws [LandException] with git's words.
   Future<void> fetch(String cwd, String branch) async {
-    final fetched = await _git(cwd, [
-      'fetch',
-      '-q',
-      await _remoteOf(cwd, branch),
-      'refs/heads/$branch',
-    ]);
+    final remote = await _remoteOf(cwd, branch);
+    final fetched = await WorktreeTurns.here.fetch(
+      cwd,
+      () => _git(cwd, ['fetch', '-q', remote, 'refs/heads/$branch']),
+    );
     if (fetched.exitCode != 0) throw LandException(_words(fetched));
   }
 

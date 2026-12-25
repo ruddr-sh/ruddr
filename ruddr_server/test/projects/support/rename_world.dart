@@ -73,13 +73,14 @@ final class RenameWorld {
   /// roles a team starts members in, and [sessionWithin] how long after
   /// its terminal started an agent may report its session. With
   /// [decisions], the chats' world runs the decisions' service, which a
-  /// chat's delete needs (PauseWorld.start).
+  /// chat's delete needs (PauseWorld.start). The renames run [git].
   static Future<RenameWorld> start(
     TestSessionBuilder builder, {
     required String name,
     Roles? roles,
     Duration sessionWithin = const Duration(minutes: 1),
     bool decisions = false,
+    String git = 'git',
   }) async {
     final scratch = await Directory('/dev/shm').createTemp('rename.');
     addTearDown(() => scratch.delete(recursive: true));
@@ -87,8 +88,14 @@ final class RenameWorld {
     final parent = '$root/work';
     final folder = '$parent/$name';
     await Directory(folder).create(recursive: true);
-    await git(folder, ['init', '-q']);
-    await git(folder, ['commit', '-q', '--allow-empty', '-m', 'One']);
+    await RenameWorld.git(folder, ['init', '-q']);
+    await RenameWorld.git(folder, [
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'One',
+    ]);
     final claudeHome = '$root/claude';
     final claudeConfig = '$root/claude.json';
     final claudeTemp = '$root/tmp/claude-1000';
@@ -162,6 +169,7 @@ final class RenameWorld {
       work: work,
       teamSettings: teamSettings,
       threads: threads,
+      git: git,
       environment: scratchGit,
       log: chats.logLines.add,
     );

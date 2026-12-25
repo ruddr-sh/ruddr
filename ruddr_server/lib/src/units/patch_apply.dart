@@ -18,10 +18,22 @@ typedef PatchGit =
 /// the repository's top, or with git's words the files whose own changes
 /// don't apply (S443).
 final class PatchConflict implements Exception {
-  const PatchConflict(this.message, {this.files = const [], this.output});
+  const PatchConflict(this.message, {this.files = const [], this.output})
+    : refused = true;
+
+  /// Git's own failure as it applied a patch (S703), in its words.
+  const PatchConflict.ofGit(this.message)
+    : files = const [],
+      output = null,
+      refused = false;
 
   final String message;
   final List<String> files;
+
+  /// Whether the patch was refused; false when git failed for a reason of
+  /// its own, as an index another git holds or a full disk, which says
+  /// nothing of the patch (S703).
+  final bool refused;
 
   /// What the tool that couldn't make its migration again printed, whole
   /// (L540; [MigrationRemakeFolder.said]); null when none failed.
@@ -72,7 +84,8 @@ final class PatchConflict implements Exception {
 /// refused, as before.
 ///
 /// Throws [PatchConflict] when it doesn't apply: the files it conflicts
-/// in, else git's words. Its index, and applied to files and index, its
+/// in, else git's words, a failure of git's own among them, told apart
+/// ([PatchConflict.refused]). Its index, and applied to files and index, its
 /// files too, are put back as they were before it, so nothing of it stays.
 Future<AppliedPatch> applyPatch(
   PatchGit git,
@@ -97,6 +110,16 @@ Future<AppliedPatch> applyPatch(
       final applied = await git([...exact, 'apply', into, '--3way', patch]);
       if (applied.exitCode != 0) {
         final conflicts = await _unmerged(git);
+        if (conflicts.isEmpty &&
+            await _failedItself(
+              git,
+              applied,
+              patch,
+              before: before,
+              scratch: scratch.path,
+            )) {
+          throw PatchConflict.ofGit(_words(applied));
+        }
         throw PatchConflict(
           switch (conflicts) {
             [] => _words(applied),
@@ -146,6 +169,66 @@ Future<AppliedPatch> applyPatch(
   } finally {
     await scratch.delete(recursive: true);
   }
+}
+
+/// Whether [applied], an apply of [patch] that failed, is a failure of
+/// [git]'s own (S703), which says nothing of the patch. Git ends with 1 for
+/// a patch it refuses by its lines, and with another both for what stopped
+/// it, as an index another git holds, and for a patch it refuses by its
+/// names ([_namesRefused], on [before], the index from before it, in
+/// [scratch]) or can't read at all.
+Future<bool> _failedItself(
+  PatchGit git,
+  ProcessResult applied,
+  String patch, {
+  required String before,
+  required String scratch,
+}) async =>
+    applied.exitCode != 1 &&
+    (await git(['apply', '--numstat', '-z', patch])).exitCode == 0 &&
+    !await _namesRefused(git, patch, before: before, scratch: scratch);
+
+/// Whether a git index can't hold a file at a path [patch] changes, beside
+/// the rest of [before], the index the patch was to apply to (S703): a file
+/// where that holds a folder, or in what it holds as a file, or a path git
+/// takes for none, as one in `.git` or outside the repository. Git's own
+/// index says so, asked for each path alone on a copy of [before] in
+/// [scratch], the patch's own paths out of it first, as a file it moves or
+/// deletes makes room: no worktree, no lock and no object is in it, which
+/// could fail for a reason of its own.
+Future<bool> _namesRefused(
+  PatchGit git,
+  String patch, {
+  required String before,
+  required String scratch,
+}) async {
+  final names = {
+    ...await _namesIn(git, patch),
+    ...await _namesIn(git, patch, reversed: true),
+  };
+  // An object's name of this repository's, whichever: the index takes it as
+  // it is.
+  final named = await git(['hash-object', '--', patch]);
+  if (named.exitCode != 0) return false;
+  final object = '${named.stdout}'.trim();
+  final others = '$scratch/others';
+  await File(before).copy(others);
+  for (final name in names) {
+    // Fails for a path git takes for none, which it holds nowhere.
+    await git(['update-index', '--force-remove', '--', name], index: others);
+  }
+  final asked = '$scratch/asked';
+  for (final name in names) {
+    await File(others).copy(asked);
+    final held = await git([
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      '100644,$object,$name',
+    ], index: asked);
+    if (held.exitCode != 0) return true;
+  }
+  return false;
 }
 
 /// What [applyPatch] did: whether it applied three-way, not as it stood,
@@ -231,6 +314,7 @@ Future<RemadeMigration?> _migrationOf(
       index: index,
       before: before,
       cached: cached,
+      scratch: scratch,
     );
     return RemadeMigration(
       replaced: own.versions,
@@ -252,6 +336,7 @@ Future<RemadeMigration?> _migrationOf(
     index: index,
     before: before,
     cached: cached,
+    scratch: scratch,
   );
   final tree = await _treeOf(git);
   return remakes.locked(() async {
@@ -423,7 +508,8 @@ Future<RemadeMigration> _madeAgain(
 /// Applies [patch] three-way through [git], [into] its index, or its
 /// files too, without the files [leaving] matches (S496); its index, the
 /// file [index], and files put back as [before] held them, and
-/// [conflict] thrown, when it doesn't apply so.
+/// [conflict] thrown, when it doesn't apply so; or git's own failure
+/// (S703).
 Future<void> _applyLeaving(
   PatchGit git,
   List<String> exact,
@@ -434,6 +520,7 @@ Future<void> _applyLeaving(
   required String index,
   required String before,
   required bool cached,
+  required String scratch,
 }) async {
   final applied = await git([
     ...exact,
@@ -444,8 +531,15 @@ Future<void> _applyLeaving(
     patch,
   ]);
   if (applied.exitCode == 0) return;
+  final itself = await _failedItself(
+    git,
+    applied,
+    patch,
+    before: before,
+    scratch: scratch,
+  );
   await _back(git, index, before, cached: cached);
-  throw conflict;
+  throw itself ? PatchConflict.ofGit(_words(applied)) : conflict;
 }
 
 /// Why a patch's migration isn't made again over [follows] (S496): its
@@ -497,7 +591,7 @@ Future<String?> squashedTree(PatchGit git, String onto, String head) async {
   ]);
   // 1 is a merge that conflicts, its tree written with its markers.
   if (merged.exitCode == 1) return null;
-  if (merged.exitCode != 0) throw PatchConflict(_words(merged));
+  if (merged.exitCode != 0) throw PatchConflict.ofGit(_words(merged));
   return '${merged.stdout}'.split('\n').first.trim();
 }
 
@@ -520,7 +614,7 @@ Future<List<String>> _asWritten(PatchGit git) async {
     r'^merge\..+\.driver$',
   ]);
   // 1 is git's "none set".
-  if (listed.exitCode > 1) throw PatchConflict(_words(listed));
+  if (listed.exitCode > 1) throw PatchConflict.ofGit(_words(listed));
   final drivers = {
     for (final key in '${listed.stdout}'.split('\n'))
       if (key.trim().isNotEmpty) key.trim(),
@@ -543,7 +637,7 @@ const _gitMerge = 'git merge-file -q --marker-size=%L %A %O %B';
 /// Throws [PatchConflict] with git's words when it can't be written.
 Future<String> _treeOf(PatchGit git, {String? index}) async {
   final tree = await git(['write-tree'], index: index);
-  if (tree.exitCode != 0) throw PatchConflict(_words(tree));
+  if (tree.exitCode != 0) throw PatchConflict.ofGit(_words(tree));
   return '${tree.stdout}'.trim();
 }
 
@@ -568,7 +662,7 @@ Future<void> _back(
     '--reset',
     await _treeOf(git, index: before),
   ]);
-  if (back.exitCode != 0) throw PatchConflict(_words(back));
+  if (back.exitCode != 0) throw PatchConflict.ofGit(_words(back));
 }
 
 /// The files of [patch] whose own changes don't apply (S443), for git's
