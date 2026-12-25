@@ -744,10 +744,6 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
     final panel = PageShowingScope.of(context, ref);
     final view = ref.watch(pageViewProvider(page)).value;
     final reading = ref.watch(pageReadingProvider(page));
-    final listed = {
-      for (final listed in ref.watch(listedDecisionsProvider))
-        listed.decision.id: listed.question,
-    };
     final written = view?.notes ?? const <PageNote>[];
     final focused = switch (shows) {
       PageNoteShows(:final note) => note,
@@ -828,25 +824,17 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
     // A question's card, as it shows among the others and as it folds away
     // once settled; a settled one's saying what settled it.
     Widget openQuestionCard(Decision question, {required bool unfolded}) =>
-        switch (pageStandsOf(
-          question,
-          ref.watch(agentNameProvider(question.chat)),
-          late: ref.watch(answerLateProvider(question.id)),
-        )) {
-          (:final stands, :final after) => _QuestionCard(
-            question: question,
-            text: listed[question.id] ?? questionTextOf(ref, question),
-            stands: question.open ? stands : settledStandsOf(question),
-            on: [
-              onLineOf(
-                reading.questionsOn[question.id],
-                reading.nameOf(question.pageAt ?? ''),
-              ),
-              if (question.open) ?after else ?settledTitleOf(question),
-            ].where((part) => part.isNotEmpty).join(' · '),
-            unfolded: unfolded,
-            onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
-          ),
+        switch (questionSaysOf(ref, page, question)) {
+          (:final text, :final stands, :final on, :final yours) =>
+            _QuestionCard(
+              question: question,
+              text: text,
+              stands: stands,
+              on: on,
+              yours: yours,
+              unfolded: unfolded,
+              onOpen: () => panel.showOnPage(PageQuestionShows(question.id)),
+            ),
         };
 
     return MarginCards(
@@ -1077,7 +1065,6 @@ class NoteCard extends HookConsumerWidget {
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
     final row = ref.watch(agentPageProvider(page));
-    final replies = standsOf(note, row);
     final whole = look == ThreadCardLook.whole;
     final open = look == ThreadCardLook.open;
     final (:seen, :onSeen) = _useSeen();
@@ -1088,7 +1075,6 @@ class NoteCard extends HookConsumerWidget {
       shows: whole || open,
       seesAll: !readsWhenSeen || note.unreadReplies.every(seen.contains),
     );
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     // The margin's one card, a chat's thread's too (threads.md, *One core*;
     // A187), folded in page 9's own look; in a review, its left side in its
     // kind's colour (review-r6/p3 A).
@@ -1108,42 +1094,13 @@ class NoteCard extends HookConsumerWidget {
         onFold: onFold,
         line: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 2,
-            children: [
-              Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: MessageLine(
-                      note.words,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        height: 1.45,
-                        color: faded ? palette.ink3 : palette.ink,
-                      ),
-                    ),
-                  ),
-                  ?ThreadReplies.of(replies, unread: note.unread, style: small),
-                  // Your act on it past its wait (A425's answer 2).
-                  if (ref.watch(pageThreadLateProvider((page, note.id))))
-                    Text('On its way', style: small),
-                ],
-              ),
-              if (on case final on?)
-                Text(
-                  on,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: small,
-                ),
-            ],
+          child: ThreadLines(
+            text: note.words,
+            end: ThreadEnd.of(
+              threadSaysOf(ref, page, ReviewThread.ofNote(note)),
+            ),
+            on: on,
+            faded: faded,
           ),
         ),
         body: _NoteBody(
@@ -1364,7 +1321,6 @@ class NoteFold extends ConsumerWidget {
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
         ?.words;
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final words = MessageLine(
       note.words,
       maxLines: 1,
@@ -1437,10 +1393,9 @@ class NoteFold extends ConsumerWidget {
                       ),
                     ] else
                       Expanded(child: words),
-                    ?ThreadReplies.of(
-                      note.open ? standsOf(note, row) : resolvedLabel,
-                      unread: note.unread,
-                      style: small,
+                    ?ThreadEnd.folded(
+                      threadSaysOf(ref, page, ReviewThread.ofNote(note)),
+                      open: note.open,
                     ),
                   ],
                 ),
@@ -1490,7 +1445,7 @@ class _NoteHead extends HookConsumerWidget {
             // Your act on it past its wait, in its time's place (A425's
             // answer 2).
             if (ref.watch(pageThreadLateProvider((page, note.id))))
-              'On its way'
+              ThreadEnd.lateLabel
             else
               stampLabel(at, now),
           ].join(' · '),
@@ -2376,6 +2331,7 @@ class _QuestionCard extends ConsumerWidget {
     required this.text,
     required this.stands,
     required this.on,
+    required this.yours,
     required this.onOpen,
     this.unfolded = false,
   });
@@ -2386,13 +2342,15 @@ class _QuestionCard extends ConsumerWidget {
   /// Where it stands, beside its title ([pageStandsOf]).
   final String stands;
   final String on;
+
+  /// Whether it waits on you, its icon in the accent ([questionSaysOf]).
+  final bool yours;
   final VoidCallback onOpen;
   final bool unfolded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final more = _questionMore(
       question,
       ref.watch(decisionViewProvider(question.id)).value,
@@ -2415,50 +2373,22 @@ class _QuestionCard extends ConsumerWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  child: DefaultTextStyle.merge(
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 2,
-                      children: [
-                        Row(
-                          spacing: 10,
-                          children: [
-                            // Muted once it waits on its agent (round 2's
-                            // `.ico.dim`), and once settled.
-                            Glyph(
-                              Glyphs.decide,
-                              size: 13,
-                              color:
-                                  question.onAgent ||
-                                      question.answerWaits ||
-                                      !question.open
-                                  ? palette.ink3
-                                  : palette.accent,
-                            ),
-                            Expanded(
-                              child: MessageLine(
-                                text,
-                                lead: '${question.codeLabel} · ',
-                                style: TextStyle(
-                                  fontSize: FontSizes.s,
-                                  height: 1.45,
-                                  fontWeight: FontWeight.w500,
-                                  color: question.open
-                                      ? palette.ink
-                                      : palette.ink3,
-                                ),
-                              ),
-                            ),
-                            Text(stands, style: small),
-                          ],
-                        ),
-                        Text(on, style: small),
-                      ],
+                  child: ThreadLines(
+                    leading: Glyph(
+                      Glyphs.decide,
+                      size: 13,
+                      color: yours ? palette.accent : palette.ink3,
                     ),
+                    text: text,
+                    lead: '${question.codeLabel} · ',
+                    end: ThreadEnd.of((
+                      stands: stands,
+                      unread: false,
+                      late: false,
+                    )),
+                    on: on,
+                    faded: !question.open,
+                    weight: FontWeight.w500,
                   ),
                 ),
                 Fold(child: unfolded ? more : null),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -8,6 +9,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -36,6 +38,48 @@ import 'time.dart';
 /// How wide Conversation's items stand at the most (round 4's `.cnv-b`).
 const conversationWidth = 760.0;
 
+/// Takes [scroll], the list the box of a new note on review [page] itself
+/// stands first in, to its top as Note opens the box, while the list is
+/// [here], from wherever it stood, as a landing does ([jumpThenGlide]):
+/// from the click itself, so that the first frame draws them both on their
+/// way, and under reduced motion both there. The box, [open], takes [focus]
+/// once the list is there, so that its field's own reveal never takes the
+/// list elsewhere (A159).
+void useNoteBoxAtTop(
+  WidgetRef ref,
+  PageId page, {
+  required ScrollController scroll,
+  required bool here,
+  required bool open,
+  required FocusNode? focus,
+}) {
+  final context = useContext();
+  final stays = useRef(open)..value = open;
+  final landing = useRef(false);
+  void focuses() {
+    if (context.mounted && stays.value) focus?.requestFocus();
+  }
+
+  bool onItself(ReviewCard? card) => card is ReviewNoteBox && card.onItself;
+  ref.listen(reviewCardProvider(page), (was, now) {
+    if (!here || onItself(was) || !onItself(now) || !scroll.hasClients) return;
+    final position = scroll.position;
+    final top = position.minScrollExtent;
+    if (position.pixels <= top) return;
+    landing.value = true;
+    jumpThenGlide(position, top, Motion.of(context).medium).then((_) {
+      landing.value = false;
+      focuses();
+    });
+  });
+  useEffect(() {
+    if (open && !landing.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => focuses());
+    }
+    return null;
+  }, [open]);
+}
+
 /// [review]'s Conversation, a PR's, in the code's place (round 4's `.cnv`):
 /// what stands at its [top], the threads on the review itself and Note's
 /// box (review.md, *Note*: "its thread stands at the top of Conversation");
@@ -45,17 +89,24 @@ const conversationWidth = 760.0;
 /// its wheel gliding, built only as far as it shows, what comes opening in
 /// at its place and what goes folding away (motion.md, *Lists*). Each of
 /// [top] needs a key of its own.
-class ReviewConversation extends StatelessWidget {
+class ReviewConversation extends HookConsumerWidget {
   const ReviewConversation({
     super.key,
     required this.review,
     this.top = const [],
+    this.noting = false,
+    this.newNoteFocus,
     this.onThread,
     this.controller,
   });
 
   final Review review;
   final List<Widget> top;
+
+  /// Whether a new note's box stands first in [top], and what takes the
+  /// focus in it, once its list is at its top ([useNoteBoxAtTop]).
+  final bool noting;
+  final FocusNode? newNoteFocus;
   final ValueChanged<ReviewGitHubThread>? onThread;
   final ScrollController? controller;
 
@@ -63,9 +114,19 @@ class ReviewConversation extends StatelessWidget {
   static const gap = 14.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final own = useWheelGlideController();
+    final scroll = controller ?? own;
+    useNoteBoxAtTop(
+      ref,
+      review.page,
+      scroll: scroll,
+      here: true,
+      open: noting,
+      focus: newNoteFocus,
+    );
     final talk = review.github?.talk ?? const <ReviewTalk>[];
     final keys = talkKeysOf(talk);
     // Each part at most as wide as round 4's `.cnv-b`, at its start.
@@ -85,7 +146,7 @@ class ReviewConversation extends StatelessWidget {
       child: ColoredBox(
         color: palette.page,
         child: GlideScrollView.slivers(
-          controller: controller,
+          controller: scroll,
           scrollbar: true,
           padding: phone
               ? const EdgeInsets.fromLTRB(14, 0, 14, 24)

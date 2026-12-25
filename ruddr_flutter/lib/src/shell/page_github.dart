@@ -247,10 +247,7 @@ class GitHubThreadFold extends ConsumerWidget {
     // Where it stands by its last word, GitHub's comments and its note's
     // entries together, the review telling your comments (A205's ruling).
     final of = ref.watch(reviewShownProvider(page)).value?.github;
-    final stands = !open
-        ? resolvedLabel
-        : reviewThreadStandsOf(thread, of, row);
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final says = threadSaysOf(ref, page, thread, of: of);
     return Semantics(
       container: true,
       button: true,
@@ -334,18 +331,8 @@ class GitHubThreadFold extends ConsumerWidget {
                     ),
                     if (reviewThreadDrafted(thread, of))
                       const DraftChip()
-                    // Your Resolve here past its wait, where it stands
-                    // (A425's answer 2).
-                    else if (ref.watch(
-                      pageThreadLateProvider((page, github.id)),
-                    ))
-                      Text(_lateLabel, style: small)
                     else
-                      ?ThreadReplies.of(
-                        stands,
-                        unread: note?.unread ?? false,
-                        style: small,
-                      ),
+                      ?ThreadEnd.folded(says, open: open),
                   ],
                 ),
               ),
@@ -497,10 +484,6 @@ class GitHubThreadCard extends HookConsumerWidget {
   }
 }
 
-/// What a GitHub thread says of your Resolve here past its wait, folded or
-/// open (A425's answer 2).
-const _lateLabel = 'On its way';
-
 /// GitHub's thread's head in its card (round 4's `.th-h`): GitHub's mark,
 /// its lines and GitHub's tag, with Resolve while it's open, which resolves
 /// it here and leaves GitHub's thread as it is ([Backend.resolveHere]),
@@ -539,13 +522,16 @@ class _GitHubHead extends ConsumerWidget {
       style: labelled,
     );
     final onItsWay = Text(
-      _lateLabel,
+      ThreadEnd.lateLabel,
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
     Widget row(List<Widget> children) =>
         Row(mainAxisSize: MainAxisSize.min, spacing: _gap, children: children);
     final least = row([
-      if (late) Tip(tip: _lateLabel, onPhoneTap: true, child: mark) else mark,
+      if (late)
+        Tip(tip: ThreadEnd.lateLabel, onPhoneTap: true, child: mark)
+      else
+        mark,
       Flexible(child: lines),
     ]);
     return CardHead.choosing(
@@ -1377,10 +1363,14 @@ class SheetGitHubThread extends HookConsumerWidget {
     super.key,
     required this.page,
     required this.thread,
+    required this.onBack,
   });
 
   final PageId page;
   final ReviewThread thread;
+
+  /// What ‹ Threads does.
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1389,10 +1379,9 @@ class SheetGitHubThread extends HookConsumerWidget {
     final unread = _useReplies(ref, page, note, shows: true);
     final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
     final open = reviewThreadOpen(thread);
-    // The open threads as the list has them, which ‹ and › step through,
-    // your notes among them, as a note's sheet does ([SheetThread]).
-    final listed = sheetThreadsOf(ref, page).open;
-    final at = listed.indexWhere((each) => each.thread?.key == thread.key);
+    // Your notes among them, as a note's sheet has them ([SheetThread]).
+    final listed = openThreadsOf(ref, page);
+    final at = listed.indexOf(thread.key);
     final entries = [
       _GitHubHead(key: const ValueKey('on'), page: page, thread: thread),
       ?_quoteOf(ref, page, thread),
@@ -1416,11 +1405,11 @@ class SheetGitHubThread extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SheetNav(
-            onBack: () => panel.showOnPage(const PageList()),
+            onBack: onBack,
             at: at < 0 ? null : (at, listed.length),
             resolved: open ? null : 'Resolved',
             onStep: (by) => panel.showOnPage(
-              PageNoteShows(sheetKeyOf(listed[(at + by) % listed.length])),
+              PageNoteShows(listed[(at + by) % listed.length]),
             ),
           ),
           const SizedBox(height: sheetGap),

@@ -13,6 +13,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'review_github_threads_test.dart' show inSheetThread;
+import 'review_phone_test.dart' show phoneThreads;
 
 // The head of a PR's review's GitHub thread on the phone's sheet, as it runs
 // short of room (L551): by the desktop's rule, its lines read whole beside
@@ -37,17 +38,14 @@ Future<void> openThreadOnSheet(
   await letPageSettle(tester);
 }
 
-/// Taps the sheet's Resolved, one thread under it, then that thread's row,
+/// Taps Threads, its Resolved, one thread under it, then that thread's row,
 /// which opens it on the sheet again.
 Future<void> openFromResolved(WidgetTester tester) async {
-  await tester.tap(inReviewSheet(find.text('Resolved · 1')));
+  await tester.tap(phoneThreads);
   await letPageSettle(tester);
-  final row = inReviewSheet(
-    find.textContaining(
-      'Why return when the model is picked already?',
-      findRichText: true,
-    ),
-  );
+  await tester.tap(inReviewList(find.text('RESOLVED')));
+  await letPageSettle(tester);
+  final row = inReviewList(findWords('Lines 42–43  picker.dart'));
   await tester.ensureVisible(row);
   await letPageSettle(tester);
   await tester.tap(row);

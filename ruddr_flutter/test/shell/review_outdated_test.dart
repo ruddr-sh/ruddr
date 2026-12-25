@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart' show Offset, ScrollableState, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
-    show CodeSide, Review, ReviewFolder, ReviewSource;
+    show CodeSide, Review, ReviewFolder, ReviewSource, shortSha;
 import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
@@ -737,31 +737,26 @@ void main() {
 
       testWidgets(
         'when Threads is clicked in its list, '
-        'then its row names line 12 of picker.dart, then outdated, whole within the list.',
+        'then its row names line 12 of picker.dart, and says it changed since the first commit, before its words.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await showThreads(tester);
 
-          final marker = inReviewList(find.text(' · outdated'));
           expect(
             (
               named: inReviewList(
                 findWords('Line 12  picker.dart'),
               ).evaluate().length,
-              after:
-                  tester.getTopLeft(marker).dx >=
-                  tester
-                      .getTopRight(
-                        inReviewList(findWords('Line 12  picker.dart')),
-                      )
-                      .dx,
-              whole:
-                  tester.getTopRight(marker).dx <=
-                  tester.getTopRight(reviewList).dx,
+              says: inReviewList(
+                find.text(
+                  'changed since ${shortSha(ReviewPage.first)} · ${ReviewPage.changedNote.words}',
+                  findRichText: true,
+                ),
+              ).evaluate().length,
             ),
-            (named: 1, after: true, whole: true),
+            (named: 1, says: 1),
           );
         },
       );
@@ -882,7 +877,7 @@ void main() {
 
       testWidgets(
         'when line 41 is clicked, Ctrl K pressed and picker typed, '
-        'then Go to lists your note under Threads by line 12 of picker.dart, outdated.',
+        'then Go to lists your note under Threads by line 12 of picker.dart, changed since the first commit.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -895,7 +890,7 @@ void main() {
           expect(
             goToShown(tester),
             contains(
-              'Line 12 · [picker].dart · outdated | Why chosen and not picked?',
+              'Line 12 · [picker].dart · changed since ${shortSha(ReviewPage.first)} | Why chosen and not picked?',
             ),
           );
         },

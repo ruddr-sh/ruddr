@@ -505,10 +505,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// list in the code's place, nor, on lines, behind Conversation, but
   /// scrolled out of the code's view too, whose lines a commit would move
   /// under you; nor a new note's box whose file left the review. A new
-  /// note's box on a branch's review itself stands in the list's Threads;
-  /// on the phone, each stands in the sheet.
+  /// note's box on a branch's review itself stands in the list's Threads. On
+  /// the phone, a thread and a box on lines stand in the sheet.
   bool _cardDrawn() {
-    if (_phone) return _listOpen || _composing;
+    if (_phone && !(_composing && _newOnItself)) {
+      return _threadUp || _composing;
+    }
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (review == null) return false;
     final conversation = _shown is ReviewConversationShows;
@@ -869,10 +871,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// commit's file in History is written at that commit (A296).
   String? _newAt;
   final _focus = FocusNode();
-
-  /// Note's asks for its box at the top of the phone's sheet, which take
-  /// the sheet's list there and give the box [_focus] there.
-  late final _noteAsks = NoteAsks(_focus);
 
   /// The code's, which hears Space once you clicked in it.
   final _codeFocus = FocusNode();
@@ -1350,9 +1348,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     _pulse.duration = Motion.of(context).long;
     pacePeek();
-    if (!_listOpenSet) {
-      _listOpenSet = true;
-      _listOpen = _phone && widget.shows is! PageList;
+    if (!_boxTaken) {
+      _boxTaken = true;
       // A new note's box open stands as it was written, in this pane as in
       // the one before it.
       if (_card case final ReviewNoteBox box) _takeBox(box);
@@ -1365,11 +1362,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (widget.expanded && !oldWidget.expanded) _takeKeys();
     // Given the window or docked again, the list stands as each has it.
     if (widget.expanded != oldWidget.expanded) _listBeside.chosen = null;
-    // What's picked for it to show opens in the phone's sheet, as on a
-    // page.
-    if (widget.goes != oldWidget.goes) {
-      _listOpen = _phone && widget.shows is! PageList;
-    } else if (widget.shows != oldWidget.shows) {
+    if (widget.goes == oldWidget.goes && widget.shows != oldWidget.shows) {
       _showNoteWhole();
     }
   }
@@ -1415,10 +1408,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       case final ReviewNoteBox box:
         setState(() => _takeBox(box));
         // One on lines opens under their last line, given the window or
-        // docked; the phone's sheet gives the focus to one on the review
-        // itself once it's there.
-        if (!_phone && !box.onItself) _growThread(null, to: 1);
-        if (!_phone || !box.onItself) {
+        // docked; one on the review itself takes the focus where its box
+        // stands ([useNoteBoxAtTop]).
+        if (!box.onItself) {
+          if (!_phone) _growThread(null, to: 1);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted && _composing) _focus.requestFocus();
           });
@@ -1951,18 +1944,38 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Shows where the threads on the review itself stand: Conversation, a
   /// PR's, else the list on Threads.
   void _showItselfThreads() {
-    if (!_ofPull) return _showThreads();
+    if (!_ofPull) {
+      // The list comes at its top, where the box stands.
+      ref
+              .read(reviewListPlacesProvider(widget.page))
+              .of(
+                ReviewKey.threads,
+                ref.read(reviewScopedProvider(widget.page)).value?.scope,
+              )
+              .spot
+              .offset =
+          0;
+      return _showThreads();
+    }
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     if (ref.read(reviewPlaceProvider(widget.page)).shows
         is! ReviewConversationShows) {
       places.showConversation();
     }
     _foldBesideChat();
+    _foldOverCode();
+  }
+
+  /// The list Threads brought over what the code's place shows, on the
+  /// phone, gives way to it ([_listOver]).
+  void _foldOverCode() {
+    if (_listOverAt != null) setState(() => _listOverAt = null);
   }
 
   /// Turns the list to Threads and shows it, beside the code given the
   /// window, in the code's place beside a chat.
   void _showThreads() {
+    if (_phone) return _showListOnThreads();
     ref.read(reviewPlaceProvider(widget.page).notifier).pick(ReviewKey.threads);
     if (!_listShown) setState(() => _listBeside.chosen = true);
   }
@@ -2333,8 +2346,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// doesn't (L278).
   final _listBeside = ListBeside();
 
-  /// Whether the room the review has holds its list beside its code.
-  bool get _besideNow => _listBeside.beside ?? widget.expanded;
+  /// Whether the room the review has holds its list beside its code, as a
+  /// phone's never does.
+  bool get _besideNow => !_phone && (_listBeside.beside ?? widget.expanded);
 
   /// Whether the list shows: beside the code where the room holds both, in
   /// the code's place where it doesn't.
@@ -2342,8 +2356,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Whether the list stands in the code's place, over the card open there:
   /// where the room doesn't hold both, while it shows, or while the code's
-  /// place holds nothing you picked ([_picked]).
-  bool get _listInPlace => !_besideNow && (_listShown || !_picked);
+  /// place holds nothing you picked ([_picked]); on the phone, until you
+  /// pick, or as Threads brought it over the code ([_listOver]).
+  bool get _listInPlace => _phone
+      ? _shown == null || _listOver(ref.read(reviewPlaceProvider(widget.page)))
+      : !_besideNow && (_listShown || !_picked);
 
   /// Whether the code's place holds what you picked, as the last build read
   /// it: a file's code, a thread alone, or a closed review's thread, which
@@ -2398,9 +2415,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     setState(() => _listBeside.chosen = false);
   }
 
-  // ---- On the phone (A103): the threads in the page's sheet.
+  // ---- On the phone (A103; A500): a thread in the page's sheet, and all
+  // of them in the list's Threads.
 
-  /// Whether it shows on the phone, its threads in the sheet.
+  /// Whether it shows on the phone, a thread you open in the sheet.
   bool get _phone =>
       !widget.expanded && FormFactor.of(context) == FormFactor.phone;
 
@@ -2414,44 +2432,59 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ).select((held) => version != null && held != null && held != version),
   );
 
-  /// Whether the sheet holds the threads, or the one picked: once Threads
-  /// brings it, a thread is picked, or a tap on its lines opens it.
-  bool _listOpen = false;
-
   /// Where the phone's sheet's top stands, for the code to keep the lines
   /// you write on above it ([ReviewPhoneCode.sheetTop]).
   final _sheetTop = ValueNotifier<double?>(null);
-  bool _listOpenSet = false;
 
-  /// Threads, on the phone: brings the sheet with the threads, or puts it
-  /// away, whatever it holds, a new note's box too, one on lines or on the
-  /// review itself (A213).
-  void _toggleList() {
-    if (_listOpen || _composing) return _putSheetAway();
-    setState(() => _listOpen = true);
+  /// Whether it took the new note's box open as it was first built.
+  bool _boxTaken = false;
+
+  /// Whether the sheet holds a thread, the one picked.
+  bool get _threadUp => _phone && widget.shows is! PageList;
+
+  /// Where you stood in the code as Threads brought the list over it, by
+  /// how many times you went to a place ([ReviewPlace.goes]): a pick in the
+  /// list goes to one, which brings the code to the front again.
+  int? _listOverAt;
+
+  /// Whether the list stands over the code, which Back brings back as you
+  /// left it.
+  bool _listOver(ReviewPlace place) =>
+      _phone && place.shows != null && _listOverAt == place.goes;
+
+  /// Threads, on the phone, and ‹ Threads on a thread in the sheet: the
+  /// list on its Threads, the one list of them, over the code where that
+  /// shows (A500). A note being written closes, its words kept (A213).
+  void _toThreads() {
+    _closeComposer();
+    _putThreadAway();
+    _showListOnThreads();
   }
 
-  /// Puts the sheet away: what it showed goes with it.
-  void _putListAway() {
-    setState(() => _listOpen = false);
-    if (widget.shows is! PageList) {
-      ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
-    }
+  void _showListOnThreads() {
+    ref.read(reviewPlaceProvider(widget.page).notifier).pick(ReviewKey.threads);
+    setState(
+      () => _listOverAt = ref.read(reviewPlaceProvider(widget.page)).goes,
+    );
+  }
+
+  /// Puts the thread in the sheet away.
+  void _putThreadAway() {
+    if (widget.shows is PageList) return;
+    ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
   }
 
   /// Puts the sheet away whatever it holds, as a swipe down of it or a tap
-  /// above it does: a note being written, a thread or the list.
+  /// above it does: a note being written, or a thread.
   void _putSheetAway() {
     _closeComposer();
-    _putListAway();
+    _putThreadAway();
   }
 
   /// Opens the thread of note [note] in the sheet, as a tap on its lines
   /// does.
-  void _openThread(String note) {
-    setState(() => _listOpen = true);
-    ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
-  }
+  void _openThread(String note) =>
+      ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
 
   /// Your pick of the thread [note] names from the list, as its row in
   /// Threads is on the desktop, and as its line in the chat is anywhere
@@ -2562,17 +2595,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The system's Back, on the phone, steps down before it leaves: the note
-  /// being written, the thread back to the list, the sheet away, the code
-  /// back to the review's list, then a team's narrowed to a unit back whole
-  /// (A297), as Escape does.
+  /// being written, the thread back to the list, as ‹ Threads does, the list
+  /// back to the code it stands over, the code back to the review's list,
+  /// then a team's narrowed to a unit back whole (A297), as Escape does.
   void _phoneBack() {
     if (_composing) return _closeComposer();
-    if (_listOpen && widget.shows is! PageList) {
-      return ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
-    }
-    if (_listOpen) return _putListAway();
+    if (_threadUp) return _toThreads();
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    if (_listOver(place)) return setState(() => _listOverAt = null);
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
-    if (ref.read(reviewPlaceProvider(widget.page)).shows == null &&
+    if (place.shows == null &&
         ref.read(reviewScopedProvider(widget.page)).value?.scope != null) {
       return places.unscope();
     }
@@ -2612,7 +2644,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     _clock.dispose();
     _layout.dispose();
-    _noteAsks.dispose();
     _focus.dispose();
     _codeFocus.dispose();
     _paneFocus.dispose();
@@ -2639,7 +2670,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Escape, a level of the review's own (A79): a lens on the bar, Since
   /// your review or Landed since main, back to what it lensed over, then,
   /// beside a chat, the list shown in the code's place folded back into its
-  /// button, and on the phone the code back to the list, then a team's
+  /// button, and on the phone the list back to the code it stands over, and
+  /// the code back to the list, then a team's
   /// narrowed to a unit back whole (A297); a thread open inline folds back
   /// first, as the panel's levels and the page's are the panel's. The
   /// sheet's threads stand on the phone alone.
@@ -2655,6 +2687,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return false;
     }
     final place = ref.read(reviewPlaceProvider(widget.page));
+    if (_listOver(place)) {
+      setState(() => _listOverAt = null);
+      return true;
+    }
     if (onTheBar(place.shows) || (_phone && place.shows != null)) {
       ref.read(reviewPlaceProvider(widget.page).notifier).back();
       return true;
@@ -2991,23 +3027,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Note, on the bar: starts a note on the review itself, its box first
   /// in the list's Threads, focused, the list showing on Threads, or at
   /// Conversation's top on a PR's review, Conversation showing (review.md,
-  /// *Note*); or in the phone's sheet over its threads; or puts it away
-  /// while it's written.
+  /// *Note*); or puts it away while it's written.
   void _noteOnItself() {
     if (_composing && _newOnItself) return _closeComposer();
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
     if (!ref.read(reviewScopedProvider(widget.page)).hasValue) return;
-    // On the phone, the sheet's list goes to its top as the box opens in
-    // there, and the box takes the focus once it's there.
-    if (_phone) {
-      _noteAsks.ask();
-      setState(() => _listOpen = true);
-    }
     final panel = ref.read(sidePanelProvider.notifier);
     if (widget.shows is! PageList) panel.focusOnPage(const PageList());
     // Its box is the review's card in place of the one open (A213).
     ref.read(reviewCardProvider(widget.page).notifier).open(ReviewNoteBox());
-    if (!_phone) _showItselfThreads();
+    _showItselfThreads();
   }
 
   /// Puts the new note's box away, its words kept for the next: the
@@ -3174,14 +3203,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final note = entry.note;
     if (note == null) {
       cards.close(box);
-      if (phone && mounted) _putListAway();
+      if (phone && mounted) _putThreadAway();
       return;
     }
     // As a card stands only on a note the review holds, its thread opens
     // once the review's notes bring it, the box holding till then.
     await _noteCame(container, page, note, box);
     if (container.read(reviewCardProvider(page)) != box) return;
-    if (phone && mounted) setState(() => _listOpen = true);
     if (container.read(sidePanelProvider).reviewPageShown == page) {
       container
           .read(sidePanelProvider.notifier)
@@ -5389,7 +5417,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             openNote:
                 _threadOpen ?? (review.closed == null ? null : placed.first),
             onThread: (note) {
-              if (_phone) return _openThread(note);
+              // On the phone, in the sheet, the code going to its lines,
+              // where it has any (A103).
+              if (_phone) {
+                return ref
+                    .read(sidePanelProvider.notifier)
+                    .showOnPage(PageNoteShows(note));
+              }
               // A PR's on the review itself opens alone from here, as every
               // thread on the review itself does (review.md, *Round 5*'s
               // *Threads*), though it stands at Conversation's top.
@@ -5407,7 +5441,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onWaiting: _openWaiting,
             // A PR's Note's box stands at Conversation's top (S258;
             // review.md, *Note*).
-            newNote: !_phone && !review.ofPull && _composing && _newOnItself
+            // The phone's bar has no room for them, as the desktop's has.
+            notesHead: _phone && page != null
+                ? ReviewNotesHead(page: page, ofPull: review.ofPull)
+                : null,
+            noThreads: _phone
+                ? 'Long-press a line of its code to pin a note to it.'
+                : null,
+            newNoteFocus: _focus,
+            newNote: !review.ofPull && _composing && _newOnItself
                 ? _newOnItselfInList(agent)
                 : null,
             yourMarks: _yourMarks,
@@ -5646,9 +5688,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The review on the phone (A103; round 2's pcontents and pthread): the
-  /// page's phone bar, the review's title over its project, with Threads; its list, a pick cross-fading to the phone's code, which
-  /// Back brings back; and the page's sheet over them, holding the threads,
-  /// the one picked or a new note.
+  /// page's phone bar, the review's title over its project, with Threads;
+  /// its list, a pick cross-fading to the phone's code, which Back brings
+  /// back; and the page's sheet over them, holding the thread picked or a
+  /// new note on lines.
   Widget _phoneView({
     required ViewWait? wait,
     required ViewWait? lensWait,
@@ -5667,6 +5710,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final over = ref.watch(reviewPlaceProvider(widget.page).select(_listOver));
     final project = page?.project;
     final projectName = project == null
         ? null
@@ -5687,8 +5731,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         page: page,
         shown: null,
         threads: threads,
-        listOpen: _listOpen,
-        onList: _toggleList,
+        listOpen:
+            review != null &&
+            (shows == null || over) &&
+            ref.watch(
+              reviewPlaceProvider(
+                widget.page,
+              ).select((place) => place.keyedIn(review) == ReviewKey.threads),
+            ),
+        onList: _toThreads,
         noting: _composing && _newOnItself,
         onNoting: page?.dropped ?? false ? null : _noteOnItself,
         onTitle: null,
@@ -5805,8 +5856,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                         taken: _composing ? _new : null,
                         sheetTop: _sheetTop,
                         replyOn: switch (widget.shows) {
-                          PageNoteShows(:final note)
-                              when _listOpen && review != null =>
+                          PageNoteShows(:final note) when review != null =>
                             switch (_threadNamed(note)) {
                               final thread? => reviewThreadLinesOf(
                                 thread,
@@ -5844,26 +5894,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ),
         boxed: false,
       ),
-      _ when !_listOpen => null,
-      // Note's box at the top of its threads, for one on the review
-      // itself.
-      PageList() => PageThreadList(
-        key: const ValueKey(PageList()),
-        page: widget.page,
-        newNote: _composing && _newOnItself
-            ? _newNoteCard(
-                agent: agent,
-                element: reviewLinesLabel(reviewItselfPath),
-              )
-            : null,
-        asks: _noteAsks,
-      ),
       // GitHub's thread on a PR's lines (A197).
       PageNoteShows(:final note) => switch (_threadNamed(note)) {
         final thread? when thread.github != null => SheetGitHubThread(
           key: ValueKey(widget.shows),
           page: widget.page,
           thread: thread,
+          onBack: _toThreads,
         ),
         // Your note, in a GitHub thread the review hasn't read too, by its
         // number.
@@ -5872,47 +5909,76 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           page: widget.page,
           note: thread?.note?.id ?? note,
           onShowVersion: () {},
+          onBack: _toThreads,
         ),
       },
-      PageQuestionShows() => null,
+      PageList() || PageQuestionShows() => null,
     };
-    // The list or the code, built here once for the wait over them, which
-    // builds again alone as its chat's agent writes (A211).
-    final phoneBody = AnimatedSwitcher(
+    Widget crossFading(Widget? child) => AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: shows == null
-          ? KeyedSubtree(
-              key: const ValueKey('list'),
-              // A PR's Post review over its foot (round 2's `pfoot`), Ask an
-              // agent beside it while none holds it (A472), or a closed
-              // review's Reopen in its place (S334).
-              child: review != null && (review.ofPull || review.closed != null)
-                  ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        list,
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 12,
-                          child: PhoneReviewFoot(page: widget.page),
-                        ),
-                      ],
-                    )
-                  : list,
+      child: child,
+    );
+    final listed = KeyedSubtree(
+      key: const ValueKey('list'),
+      // A PR's Post review over its foot (round 2's `pfoot`), Ask an agent
+      // beside it while none holds it (A472), or a closed review's Reopen in
+      // its place (S334).
+      child: review != null && (review.ofPull || review.closed != null)
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                list,
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
+                  child: PhoneReviewFoot(page: widget.page),
+                ),
+              ],
             )
-          : onChecks
-          ? ReviewChecksView(key: const ValueKey('checks'), review: review)
-          : KeyedSubtree(key: const ValueKey('code'), child: code),
+          : list,
+    );
+    // The list or the code, built here once for the wait over them, which
+    // builds again alone as its chat's agent writes (A211); and the list
+    // over the code, which stays under it as you left it (A500).
+    final phoneBody = Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          excluding: over,
+          child: crossFading(
+            shows == null
+                ? listed
+                : onChecks
+                ? ReviewChecksView(
+                    key: const ValueKey('checks'),
+                    review: review,
+                  )
+                : KeyedSubtree(key: const ValueKey('code'), child: code),
+          ),
+        ),
+        IgnorePointer(
+          ignoring: !over,
+          child: crossFading(
+            over
+                ? ColoredBox(
+                    key: const ValueKey('over'),
+                    color: palette.page,
+                    child: listed,
+                  )
+                : null,
+          ),
+        ),
+      ],
     );
     return PopScope(
       // Back steps down before it leaves ([_phoneBack]).
       canPop:
-          !_listOpen && !_composing && shows == null && review?.scope == null,
+          !_threadUp && !_composing && shows == null && review?.scope == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _phoneBack();
       },
@@ -6122,6 +6188,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (!_phone && _opensAlone(note)) return;
     final lines = found == null ? null : reviewThreadLinesOf(found, review);
     if (lines == null || review == null) return;
+    _foldOverCode();
     _goToLines(
       lines,
       again: again,
@@ -6391,9 +6458,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final panel = ref.read(sidePanelProvider.notifier);
     return ReviewConversation(
       review: review,
-      // On the phone, they stand in the page's sheet, as A103 built them.
+      // On the phone, one opens in the page's sheet, from the list.
+      newNoteFocus: _focus,
+      noting: _composing && _newOnItself,
       top: [
-        if (_composing && _newOnItself && !_phone)
+        if (_composing && _newOnItself)
           KeyedSubtree(
             key: const ValueKey(('itself', 'new')),
             child: _newOnItselfInList(agent),

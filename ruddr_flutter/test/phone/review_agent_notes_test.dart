@@ -43,7 +43,7 @@ void main() {
 
       testWidgets(
         'when Open review and Threads are tapped, '
-        "then the sheet lists it, the agent's words with a dot as one you haven't read.",
+        "then its list has it, the agent's words with a dot as one you haven't read.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -53,13 +53,13 @@ void main() {
           expect(
             (
               words: countIn(
-                reviewSheet,
+                reviewList,
                 find.text(
                   'A second pick of the same model keeps it again.',
                   findRichText: true,
                 ),
               ),
-              dots: countIn(reviewSheet, find.byType(UnreadDot)),
+              dots: countIn(reviewList, find.byType(UnreadDot)),
             ),
             (words: 1, dots: 1),
           );

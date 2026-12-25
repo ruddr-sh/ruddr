@@ -770,7 +770,7 @@ void main() {
 
   testWidgets(
     "Given #5602's review on the phone with your note on the picker waiting, no chat holding it, "
-    "when you open its Threads, tap Ask an agent in their sheet and tap Docs pass, "
+    "when you open its Threads, tap Ask an agent under them and tap Docs pass, "
     'then Docs pass holds the review, your note sent with the ask.',
     (tester) async {
       final backend = HarborAsk.backend(thread: [HarborAsk.note]);

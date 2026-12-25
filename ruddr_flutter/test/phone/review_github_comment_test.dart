@@ -443,7 +443,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and Post's sheet holding no reply, as the server reads it, "
-    "when its list's Threads and the thread's row are tapped, Comment on the sheet's box's switch, \"It keeps nothing.\" sent from it, Android's Back pressed twice, and Post review at the list's foot tapped, "
+    "when its list's Threads and the thread's row are tapped, Comment on the sheet's box's switch, \"It keeps nothing.\" sent from it, Android's Back pressed, and Post review at the list's foot tapped, "
     "then Post's sheet lists that reply, on the picker's line 43, among the replies it sends.",
     (tester) async {
       await openReviewOnPhone(
@@ -456,9 +456,7 @@ void main() {
       await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
       await sendOnSheet(tester, 'It keeps nothing.');
 
-      // Back from the sheet, then from Threads to the whole list.
-      await tester.binding.handlePopRoute();
-      await letPageSettle(tester);
+      // Back from the sheet, to the list on its Threads (A500).
       await tester.binding.handlePopRoute();
       await letPageSettle(tester);
       await tester.tap(postAtFoot);

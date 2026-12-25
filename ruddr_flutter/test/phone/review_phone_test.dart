@@ -4,8 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show PageThreadList, SheetThread;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show SheetThread;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
@@ -55,8 +54,9 @@ Finder get phoneThreads => inReview(
   ),
 ).first;
 
-/// The sheet's Send notes: the button whose icon is its arrow up.
-Finder get sheetSendNotes => inReviewSheet(
+/// Send notes, first in the list's Threads (A500): the button whose icon is
+/// its arrow up.
+Finder get listSendNotes => inReviewList(
   find.ancestor(
     of: find.byWidgetPredicate(
       (widget) => widget is Glyph && widget.data == Glyphs.send,
@@ -685,7 +685,7 @@ void main() {
 
       testWidgets(
         "when Open review and the picker's row are tapped, line 42 is tapped, and Android's Back is pressed, "
-        'then the sheet goes back to the threads, your note among them.',
+        "then the sheet goes, and the review's list stands on its Threads, your note among them.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
@@ -697,19 +697,19 @@ void main() {
 
           expect(
             (
-              threads: inReviewSheet(
-                find.textContaining('Threads', findRichText: true),
-              ).evaluate().isNotEmpty,
-              reply: inReviewSheet(find.byType(EditableText)).evaluate().length,
+              sheet: inReviewSheet(find.byType(Text)).evaluate().length,
+              note: inReviewList(
+                find.textContaining(ReviewPage.note.words!, findRichText: true),
+              ).hitTestable().evaluate().length,
             ),
-            (threads: true, reply: 0),
+            (sheet: 0, note: 1),
           );
         },
       );
 
       testWidgets(
         'when Open review and Threads are tapped, '
-        'then the sheet comes up on the threads, Send notes saying your note waits.',
+        'then its list stands on Threads, Send notes first in it, saying your note waits.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -718,9 +718,9 @@ void main() {
 
           expect(
             [
-              find.descendant(of: sheetSendNotes, matching: find.text('1')),
+              find.descendant(of: listSendNotes, matching: find.text('1')),
               find.descendant(
-                of: sheetSendNotes,
+                of: listSendNotes,
                 matching: find.text('Send notes'),
               ),
             ].map((each) => each.evaluate().length),
@@ -735,7 +735,7 @@ void main() {
         await tester.tap(phoneThreads);
         await letPageSettle(tester);
 
-        await tester.tap(sheetSendNotes);
+        await tester.tap(listSendNotes);
         await letPageSettle(tester);
 
         expect(backend.notesSent, [ReviewPage.id]);
@@ -760,32 +760,35 @@ void main() {
                 ))
                   each.note,
               ].join(', '),
-              lists: inReviewSheet(
-                find.byType(PageThreadList),
-              ).evaluate().length,
               words: inReviewSheet(
                 find.textContaining(ReviewPage.note.words!),
               ).evaluate().length,
             ),
-            (threads: 'n1', lists: 0, words: 1),
+            (threads: 'n1', words: 1),
           );
         },
       );
 
-      testWidgets('when Open review and Threads are tapped, '
-          'then the sheet’s list says your note is on picker.dart 42–43.', (
-        tester,
-      ) async {
-        await openReviewOnPhone(tester, backend);
+      testWidgets(
+        'when Open review and Threads are tapped, '
+        'then the list says your note is on lines 42 to 43 of picker.dart, no sheet over it (A500).',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
 
-        await tester.tap(phoneThreads);
-        await letPageSettle(tester);
+          await tester.tap(phoneThreads);
+          await letPageSettle(tester);
 
-        expect(
-          inReviewSheet(find.text('On “picker.dart 42–43”')),
-          findsOneWidget,
-        );
-      });
+          expect(
+            (
+              rows: inReviewList(
+                findWords('Lines 42–43  picker.dart'),
+              ).evaluate().length,
+              sheet: inReviewSheet(find.byType(Text)).evaluate().length,
+            ),
+            (rows: 1, sheet: 0),
+          );
+        },
+      );
     },
   );
 
@@ -1045,7 +1048,9 @@ void main() {
 
       await tester.tap(phoneThreads);
       await letPageSettle(tester);
-      await tester.tap(inReviewSheet(find.textContaining('Why forty?')));
+      await tester.tap(
+        inReviewList(find.textContaining('Why forty?', findRichText: true)),
+      );
       await letPageSettle(tester);
       await tester.binding.handlePopRoute();
       await letPageSettle(tester);
@@ -1084,7 +1089,9 @@ void main() {
 
       await tester.tap(phoneThreads);
       await letPageSettle(tester);
-      await tester.tap(inReviewSheet(find.textContaining('Why one fifty?')));
+      await tester.tap(
+        inReviewList(find.textContaining('Why one fifty?', findRichText: true)),
+      );
       await letPageSettle(tester);
       await tester.binding.handlePopRoute();
       await letPageSettle(tester);
@@ -1127,7 +1134,9 @@ void main() {
           tester.widget<ReviewPhoneCode>(phoneCode).scroll.offset;
       final from = scrolled();
 
-      await tester.tap(inReviewSheet(find.textContaining('Why one fifty?')));
+      await tester.tap(
+        inReviewList(find.textContaining('Why one fifty?', findRichText: true)),
+      );
       final offsets = <double>[];
       for (var frame = 0; frame < 30; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -1165,7 +1174,9 @@ void main() {
         (tester) async {
           await _openThreadsOf(tester, backend);
 
-          await tester.tap(inReviewSheet(find.textContaining('Why sixty?')));
+          await tester.tap(
+            inReviewList(find.textContaining('Why sixty?', findRichText: true)),
+          );
           final flashes = <double?>[];
           for (var frame = 0; frame < 40; frame++) {
             await tester.pump(Motion.full.short ~/ 4);
@@ -1185,7 +1196,9 @@ void main() {
         (tester) async {
           await _openThreadsOf(tester, backend);
 
-          await tester.tap(inReviewSheet(find.textContaining('Why sixty?')));
+          await tester.tap(
+            inReviewList(find.textContaining('Why sixty?', findRichText: true)),
+          );
           final frames = <({int pane, int code, double? flash})>[];
           for (var frame = 0; frame < 40; frame++) {
             var code = 0;
@@ -1233,7 +1246,9 @@ void main() {
         ),
       );
 
-      await tester.tap(inReviewSheet(find.textContaining('Why sixty?')));
+      await tester.tap(
+        inReviewList(find.textContaining('Why sixty?', findRichText: true)),
+      );
       final flashes = <double?>[];
       for (var frame = 0; frame < 20; frame++) {
         await tester.pump(Motion.full.short ~/ 4);
@@ -1377,7 +1392,17 @@ void main() {
       });
 
       testWidgets('when the review opens and Threads is tapped, '
-          'then its sheet lists the thread under Waiting on you.', (
+          'then its list has the thread under Waiting on you.', (tester) async {
+        await openReviewOnPhone(tester, backend);
+
+        await tester.tap(phoneThreads);
+        await letPageSettle(tester);
+
+        expect(inReviewList(find.text('WAITING ON YOU')), findsOneWidget);
+      });
+
+      testWidgets('when the review opens and Threads is tapped, '
+          "then the list's Send notes counts the 1 follow-up waiting to go.", (
         tester,
       ) async {
         await openReviewOnPhone(tester, backend);
@@ -1385,24 +1410,11 @@ void main() {
         await tester.tap(phoneThreads);
         await letPageSettle(tester);
 
-        expect(inReviewSheet(find.text('WAITING ON YOU')), findsOneWidget);
+        expect(
+          find.descendant(of: listSendNotes, matching: find.text('1')),
+          findsOneWidget,
+        );
       });
-
-      testWidgets(
-        'when the review opens and Threads is tapped, '
-        'then its sheet\'s Send notes counts the 1 follow-up waiting to go.',
-        (tester) async {
-          await openReviewOnPhone(tester, backend);
-
-          await tester.tap(phoneThreads);
-          await letPageSettle(tester);
-
-          expect(
-            find.descendant(of: sheetSendNotes, matching: find.text('1')),
-            findsOneWidget,
-          );
-        },
-      );
     },
   );
 
@@ -1450,7 +1462,7 @@ void main() {
 
       testWidgets(
         'when it opens and Threads is tapped, '
-        'then Threads counts the thread, its sheet lists it under Waiting on you, and Send notes counts your reply.',
+        'then Threads counts the thread, its list has it under Waiting on you, and Send notes counts your reply.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           final badge = find
@@ -1464,11 +1476,11 @@ void main() {
           expect(
             (
               badge: badge,
-              waiting: inReviewSheet(
+              waiting: inReviewList(
                 find.text('WAITING ON YOU'),
               ).evaluate().length,
               sends: find
-                  .descendant(of: sheetSendNotes, matching: find.text('1'))
+                  .descendant(of: listSendNotes, matching: find.text('1'))
                   .evaluate()
                   .length,
             ),
@@ -1479,7 +1491,7 @@ void main() {
 
       testWidgets(
         'when it opens and Threads is tapped, '
-        "then the thread's row in its sheet doesn't say it's not sent, his comment its last word.",
+        "then the thread's row in its list doesn't say it's not sent, his comment its last word.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -1488,10 +1500,10 @@ void main() {
 
           expect(
             (
-              rows: inReviewSheet(
-                find.textContaining('tvaldez: '),
+              rows: inReviewList(
+                find.textContaining('tvaldez: ', findRichText: true),
               ).evaluate().length,
-              notSent: inReviewSheet(find.text('Not sent')).evaluate().length,
+              notSent: inReviewList(find.text('Not sent')).evaluate().length,
             ),
             (rows: 1, notSent: 0),
           );
@@ -1505,7 +1517,7 @@ void main() {
 const _sixty = 'pickSixty();';
 
 /// Opens [backend]'s review on the phone, its picker, and its threads in
-/// the sheet, as a tap on each does, and waits out what each moves.
+/// its list over it, as a tap on each does, and waits out what each moves.
 Future<void> _openThreadsOf(WidgetTester tester, FakeBackend backend) async {
   await openReviewOnPhone(tester, backend);
   await openOnPhone(tester, 'picker.dart');

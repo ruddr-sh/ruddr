@@ -5,11 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/decision.dart' show Decision;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show NoteCard, PageSheet, SheetRow;
+    show NoteCard, PageSheet;
+import 'package:ruddr_flutter/src/shell/thread_row.dart'
+    show ThreadLines, ThreadRow;
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
 import 'decision_panel.dart' show wordsIn;
@@ -34,6 +37,14 @@ enum Stands {
   /// Your last words didn't go to its agent.
   notSent,
 
+  /// Your last words went, and wait for its agent to take them: a page's
+  /// alone here.
+  queued,
+
+  /// Your words are its last, and what it's on is gone from the page: a
+  /// page's alone here.
+  gone,
+
   /// Its agent answered, and it was resolved.
   resolved,
 }
@@ -41,25 +52,33 @@ enum Stands {
 /// One of the threads: your first [words] in it, and where it [stands].
 typedef Same = ({String words, Stands stands});
 
-/// Your words that didn't go, and its agent's answer, in those that have them.
+/// Your last words, not sent or queued, and its agent's answer, in those that
+/// have them.
 const _unsent = 'And on the phone?';
 const _answer = 'It does now.';
 
 /// [threads] on the decisions page, each its element in turn down the page,
-/// its notes going together, so that words wait for Send notes there.
-FakeBackend pageWith(List<Same> threads) {
+/// its notes going together, so that words wait for Send notes there, and
+/// its [questions], P9 and P10 as they stand.
+FakeBackend pageWith(
+  List<Same> threads, {
+  List<Decision> questions = const [],
+}) {
   DateTime at(int minute) => DateTime(2026, 11, 6, 14, minute);
-  // Each note's own number, then its answer's, and yours that didn't go
-  // after them all.
+  // Each note's own number, then its answer's; after them all, yours that
+  // went and wait for its agent, then yours that didn't go.
   final numbers = [for (final index in threads.indexed) 2 * index.$1 + 1];
-  final sent = 2 * threads.length;
-  return PagesPage.backend(
-    row: PagesPage.page.copyWith(
-      notes: PageNotes.together,
-      sentUpTo: sent,
-      watchedUpTo: sent,
-      seenVersion: 1,
-    ),
+  final taken = 2 * threads.length;
+  final sent = taken + threads.length;
+  final row = PagesPage.page.copyWith(
+    notes: PageNotes.together,
+    sentUpTo: sent,
+    watchedUpTo: taken,
+    seenVersion: 1,
+  );
+  final backend = PagesPage.backend(
+    row: row,
+    questions: questions,
     view: AgentPageView(
       page: PagesPage.id,
       version: 1,
@@ -84,11 +103,11 @@ FakeBackend pageWith(List<Same> threads) {
               note: 'n${numbers[index]}',
               words: _answer,
             ),
-          if (same.stands == Stands.notSent)
+          if (same.stands case Stands.notSent || Stands.queued)
             PageEntry(
               kind: PageEntryKind.write,
               at: at(40 + index),
-              id: 'n${sent + index + 1}',
+              id: 'n${(same.stands == Stands.queued ? taken : sent) + index + 1}',
               note: 'n${numbers[index]}',
               words: _unsent,
             ),
@@ -104,15 +123,27 @@ FakeBackend pageWith(List<Same> threads) {
       ],
     ),
   );
+  // Words that went are given to a live agent at once.
+  if (threads.any((same) => same.stands == Stands.queued)) {
+    backend
+      ..notesHeldFor.add(PagesPage.chat.id)
+      ..agentPages = [row];
+  }
+  return backend;
 }
 
-/// The web side of [pageWith]'s page, whose elements stand 60 points apart.
-FakePageWeb pageWebWith(List<Same> threads) =>
-    FakePageWeb()
-      ..notePlaces.addAll({
-        for (final (index, _) in threads.indexed)
-          'n${2 * index + 1}': Rect.fromLTWH(24, 40 + 60.0 * index, 300, 22),
-      });
+/// The web side of [pageWith]'s page, whose elements stand 60 points apart,
+/// but for those gone from it.
+FakePageWeb pageWebWith(List<Same> threads) => FakePageWeb()
+  ..notePlaces.addAll({
+    for (final (index, same) in threads.indexed)
+      if (same.stands != Stands.gone)
+        'n${2 * index + 1}': Rect.fromLTWH(24, 40 + 60.0 * index, 300, 22),
+  })
+  ..goneNotes.addAll({
+    for (final (index, same) in threads.indexed)
+      if (same.stands == Stands.gone) 'n${2 * index + 1}',
+  });
 
 /// [threads] on socket_path.dart's lines in kestrel's Files, each a line of
 /// its own in turn down the file, told in another order than the lines'.
@@ -128,7 +159,10 @@ FakeBackend fileWith(List<Same> threads) {
         openedAt: at(59 - index),
         replies: switch (same.stands) {
           Stands.waiting || Stands.resolved => 1,
-          Stands.answered || Stands.notSent => 0,
+          Stands.answered ||
+          Stands.notSent ||
+          Stands.queued ||
+          Stands.gone => 0,
         },
         lastAt: at(59 - index),
         lastByAgent: same.stands == Stands.waiting,
@@ -191,7 +225,7 @@ Future<void> resolveLate(
 /// stands and a dot while it's unread, but for what it's on, which a page
 /// names by its element and a file by its lines.
 List<String> rowsSaid(WidgetTester tester) => [
-  for (final element in find.byType(SheetRow).evaluate())
+  for (final element in find.byType(ThreadRow).evaluate())
     if (find.byElementPredicate((each) => each == element) case final row)
       [
         ...wordsIn(tester, row).where((words) => !words.startsWith('On “')),
@@ -233,3 +267,26 @@ List<String> cardsSaid(WidgetTester tester, Finder margin) {
   ]..sort((a, b) => a.top.compareTo(b.top));
   return [for (final card in said) card.words];
 }
+
+/// What every thread and question listed in [place] says ([ThreadLines]), a
+/// margin's folded cards and a sheet's rows alike, by its words: its words,
+/// where it stands, and a dot while it's unread; but for what it's on,
+/// which a margin's card says only away from it.
+List<String> linesSaid(WidgetTester tester, Finder place) => [
+  for (final element
+      in find
+          .descendant(of: place, matching: find.byType(ThreadLines))
+          .evaluate())
+    if (find.byElementPredicate((each) => each == element) case final lines)
+      [
+        ...wordsIn(
+          tester,
+          lines,
+        ).where((words) => words != (element.widget as ThreadLines).on),
+        if (find
+            .descendant(of: lines, matching: find.byType(UnreadDot))
+            .evaluate()
+            .isNotEmpty)
+          '•',
+      ].join(' / '),
+]..sort();

@@ -159,6 +159,7 @@ class _PageSheetState extends State<PageSheet>
       // Down, it lets what it held go, and rests again.
       if (status.isDismissed && mounted) {
         _rests.reset();
+        _filter.value = ThreadsFilter.open;
         setState(() {});
       }
     });
@@ -167,6 +168,9 @@ class _PageSheetState extends State<PageSheet>
   /// list, which hands it a pull past the list's top (A96).
   late final SheetRests _rests;
   late final _scroll = SheetScroll(this);
+
+  /// Which threads its list shows ([_InPageSheet]).
+  final _filter = ValueNotifier(ThreadsFilter.open);
   late final _lineShows = ReverseAnimation(_rests.pulled);
 
   /// How dim the page under it is: as far as it's pulled up, and as far as
@@ -262,6 +266,7 @@ class _PageSheetState extends State<PageSheet>
   @override
   void dispose() {
     _scroll.dispose();
+    _filter.dispose();
     _rests.dispose();
     _laidOut.dispose();
     _rise.dispose();
@@ -386,6 +391,7 @@ class _PageSheetState extends State<PageSheet>
             sheet: this,
             child: _InPageSheet(
               scroll: _scroll,
+              filter: _filter,
               child: _SheetRoom(
                 tallest: _pulledUp
                     ? _rests.full - bar
@@ -646,18 +652,29 @@ class _SheetTopState extends State<SheetTop> {
   Widget build(BuildContext context) => const SizedBox.expand();
 }
 
-/// What the page's sheet on the phone tells what it holds (A96): the scroll
-/// of its list, which hands the sheet a pull past the list's top.
+/// What the page's sheet on the phone tells what it holds: the scroll of
+/// its list, which hands the sheet a pull past the list's top (A96), and
+/// which threads the list shows, kept as you go into one and back, Open
+/// each time the sheet comes up (A500).
 class _InPageSheet extends InheritedWidget {
-  const _InPageSheet({required this.scroll, required super.child});
+  const _InPageSheet({
+    required this.scroll,
+    required this.filter,
+    required super.child,
+  });
 
   final SheetScroll scroll;
+  final ValueNotifier<ThreadsFilter> filter;
 
   static SheetScroll? scrollOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_InPageSheet>()?.scroll;
 
+  static ValueNotifier<ThreadsFilter>? filterOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InPageSheet>()?.filter;
+
   @override
-  bool updateShouldNotify(_InPageSheet oldWidget) => scroll != oldWidget.scroll;
+  bool updateShouldNotify(_InPageSheet oldWidget) =>
+      scroll != oldWidget.scroll || filter != oldWidget.filter;
 }
 
 /// How tall the page's sheet on the phone is at the most for what it
@@ -738,12 +755,16 @@ class SheetThread extends HookConsumerWidget {
     required this.page,
     required this.note,
     required this.onShowVersion,
+    this.onBack,
   });
 
   final PageId page;
   final String note;
 
   final VoidCallback onShowVersion;
+
+  /// What ‹ Threads does: back to the sheet's list for none.
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -753,10 +774,10 @@ class SheetThread extends HookConsumerWidget {
     final found = notes.where((each) => each.id == note).firstOrNull;
     final unread = _useReplies(ref, page, found, shows: true);
     final ask = footAskOf(ref, noteThread(page, note));
-    // The open threads as the list has them, which ‹ and › step through, a
-    // PR's review's on GitHub among them (A197).
-    final open = [for (final each in sheetThreadsOf(ref, page).open) each];
-    final at = open.indexWhere((each) => each.note?.id == note);
+    final open = openThreadsOf(ref, page);
+    final at = found == null
+        ? -1
+        : open.indexOf(ReviewThread.ofNote(found).key);
     // Your note on a PR's lines holds a draft for GitHub, as its card in
     // the margin does ([_NoteBody]).
     final drafts = found != null && _holdsDraft(ref, page, found);
@@ -765,16 +786,15 @@ class SheetThread extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SheetNav(
-          onBack: () => panel.showOnPage(const PageList()),
+          onBack: onBack ?? () => panel.showOnPage(const PageList()),
           at: at < 0 ? null : (at, open.length),
           resolved: switch (found?.resolvedIn) {
             null => null,
             0 => 'Resolved',
             final version => 'Resolved in v$version',
           },
-          onStep: (by) => panel.showOnPage(
-            PageNoteShows(sheetKeyOf(open[(at + by) % open.length])),
-          ),
+          onStep: (by) =>
+              panel.showOnPage(PageNoteShows(open[(at + by) % open.length])),
         ),
         const SizedBox(height: sheetGap),
         if (found != null) ...[

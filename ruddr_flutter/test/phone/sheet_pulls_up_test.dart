@@ -242,31 +242,40 @@ void main() {
           (rose: true, scrolled: 0.0),
         );
       });
+    },
+  );
 
-      testWidgets(
-        "when its list is pulled up from its top past the page's top, "
-        'then the sheet takes the page under its app bar and its list scrolls the rest.',
-        (tester) async {
-          await show(tester);
+  testWidgets(
+    'Given the decisions page full screen on the phone with your forty notes, its threads up in the sheet, more than the page holds, '
+    "when its list is pulled up from its top past the page's top, "
+    'then the sheet takes the page under its app bar and its list scrolls the rest.',
+    (tester) async {
+      await openFromCard(
+        tester,
+        webWith(n4: n4OnPhone, n1: n1OnPhone),
+        backend: PagesPage.backend(
+          row: PagesPage.page.copyWith(seenVersion: 1),
+          view: PagesPage.v1FortyNotes,
+          questions: [PagesPage.p9],
+        ),
+      );
 
-          final gesture = await pullAndHold(
-            tester,
-            firstRow,
-            toTheTop(tester) - 80,
-          );
-          final top = sheetTopOf(tester);
-          final scrolled = listOf(tester).pixels;
-          await gesture.up();
+      final gesture = await pullAndHold(
+        tester,
+        firstRow,
+        toTheTop(tester) - 80,
+      );
+      final top = sheetTopOf(tester);
+      final list = listOf(tester);
+      final (scrolled, end) = (list.pixels, list.maxScrollExtent);
+      await gesture.up();
 
-          expect(
-            (
-              under:
-                  (top - pulledTopOf(tester)).abs() < precisionErrorTolerance,
-              scrolled: scrolled > 0,
-            ),
-            (under: true, scrolled: true),
-          );
-        },
+      expect(
+        (
+          under: (top - pulledTopOf(tester)).abs() < precisionErrorTolerance,
+          scrolled: scrolled > 0 && scrolled < end,
+        ),
+        (under: true, scrolled: true),
       );
     },
   );

@@ -10,7 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart' show chatsProvider;
 import '../model/files.dart' show FilesEntry;
-import '../model/page.dart' show AgentPage, PageEntryKind, PageId;
+import '../model/page.dart' show PageEntryKind, PageId;
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
@@ -35,23 +35,22 @@ import 'chat_avatar.dart';
 import 'code_path.dart' show FileMark;
 import 'info_run.dart' show FileName;
 import 'list_groups.dart';
-import 'message_text.dart' show messageLineSpans;
 import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
-import 'page_pane.dart' show ThreadReplies, reviewThreadStandsOf;
-import 'pages_state.dart'
-    show agentPageProvider, noteStandingOf, pageThreadLateProvider;
+import 'page_pane.dart' show ThreadEnd, threadSaysOf;
+import 'pages_state.dart' show agentPageProvider, noteStandingOf;
 import 'path_tree.dart';
 import 'project_prs.dart' show checksOf;
 import 'review_checks.dart' show CheckMark;
 import 'review_code.dart' show CodeLines, ReviewCheck, pathAt;
 import 'review_history.dart';
-import 'review_conversation.dart' show DraftChip;
+import 'review_conversation.dart' show DraftChip, useNoteBoxAtTop;
 import 'review_state.dart';
 import 'review_tests.dart' show reviewScopedTestsProvider;
 import 'review_threads.dart';
 import 'side_widths.dart' show SideWidths;
 import 'state_panel.dart' show StateMarker;
+import 'thread_row.dart';
 import 'time.dart';
 
 // A review's list, a column at its code's left (review.md, *Its list, a
@@ -105,7 +104,10 @@ const _phoneFile = 13.5;
 /// ([standsOf]), or its check once resolved; the one open, [openNote], is
 /// selected, and a click opens it, [onThread]. The box of a new note on the
 /// review itself, [newNote], stands first while it's written. The key says
-/// how many wait on you after its name.
+/// how many wait on you after its name. It's the one list of them, on the
+/// phone too, where Send notes and the notes' switch stand first in it
+/// ([notesHead]), and with none it says how to start one ([noThreads];
+/// A500).
 ///
 /// Its Commits (round 4; A154): History's head
 /// ([onHistory]), All changes or Since your review ([onAll], [onSince]),
@@ -160,7 +162,10 @@ class ReviewList extends HookConsumerWidget {
     this.onThread,
     this.openNote,
     this.onWaiting,
+    this.notesHead,
     this.newNote,
+    this.newNoteFocus,
+    this.noThreads,
     this.yourMarks = 0,
     this.onConversation,
     this.onChecks,
@@ -195,9 +200,19 @@ class ReviewList extends HookConsumerWidget {
   /// Post review on the phone (round 2's `pfoot`).
   final double footRoom;
 
+  /// What stands first in Threads on the phone, whose bar has no room for
+  /// it (A500): Send notes and the notes' switch ([ReviewNotesHead]).
+  final Widget? notesHead;
+
   /// The box of a new note on the review itself, first in Threads while
-  /// it's written; none on the phone, whose threads stand in its sheet.
+  /// it's written, and what takes the focus in it, once the list is at its
+  /// top ([useNoteBoxAtTop]).
   final Widget? newNote;
+  final FocusNode? newNoteFocus;
+
+  /// What Threads says with no thread in it, on the phone: how to start
+  /// one.
+  final String? noThreads;
 
   /// Opens the thread of the note it names, as a click on its row in
   /// Threads does; and the one open now.
@@ -396,8 +411,24 @@ class ReviewList extends HookConsumerWidget {
     final List<Widget> parts;
     if (keyed == ReviewKey.threads) {
       parts = [
+        if (notesHead case final head?)
+          KeyedSubtree(key: const ValueKey(('threads', 'notes')), child: head),
         if (newNote case final box?)
           KeyedSubtree(key: const ValueKey(('threads', 'new')), child: box),
+        if (noThreads case final none?
+            when standing.values.every((held) => held.isEmpty))
+          Padding(
+            key: const ValueKey(('threads', 'none')),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Text(
+              none,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                height: 1.4,
+                color: palette.ink3,
+              ),
+            ),
+          ),
         for (final group in Standing.values)
           if (standing[group] case final held? when held.isNotEmpty) ...[
             if (group == Standing.settled)
@@ -425,7 +456,7 @@ class ReviewList extends HookConsumerWidget {
                     thread: thread,
                     lines: lines,
                     outdated: outdated,
-                    page: pageRow,
+                    page: review.page,
                     github: review.github,
                   ),
               ],
@@ -566,6 +597,15 @@ class ReviewList extends HookConsumerWidget {
         ),
       );
     }, [listed, stood.rows, keyed, review.scope]);
+    final scroll = useWheelGlideController(spot: stood.spot);
+    useNoteBoxAtTop(
+      ref,
+      review.page,
+      scroll: scroll,
+      here: keyed == ReviewKey.threads && !review.ofPull,
+      open: newNote != null,
+      focus: newNoteFocus,
+    );
     final heads = useMemoized(HeadRoom.new);
     // Another key's rows are another view: they come whole, where you left
     // them, fading in (motion.md, *The rule*).
@@ -612,7 +652,7 @@ class ReviewList extends HookConsumerWidget {
           onMark: onMark,
           onMarkFile: onMarkFile,
           child: GlideScrollView.slivers(
-            spot: stood.spot,
+            controller: scroll,
             slivers: [
               // What's left, Tests and the keys stay over the list as it
               // scrolls, on every key, and on a view too short for them the
@@ -1841,18 +1881,18 @@ class ReviewScopeChip extends StatelessWidget {
   }
 }
 
-/// A thread's row in Threads (round 4's `.thr`): its icon, then its lines
-/// and its file's name, where they stand now, or as written, then
-/// `· outdated`, for one outdated (A196; page 4's Threads), or The review
-/// for one on the review itself, none (A159), over [thread]'s words and its
-/// latest reply's, cut short, ending
-/// with where it stands on [page], its row, as its folded line says it
-/// ([standsOf]), a dot before it while a reply is one you haven't read, or
-/// a green check once resolved, its words muted then. GitHub's thread on
-/// a PR's lines (A197) has GitHub's mark, The file for one on the whole
-/// file, its first comment's words, its author's before them, and Draft
-/// at its end while a draft for GitHub stands in it. Your Resolve of it
-/// past its wait says On its way in its check's place (A425's answer 2).
+/// A thread's row in Threads (round 4's `.thr`), the one row a page's list
+/// has ([ThreadRow]), its place first: its icon, its lines and its file's
+/// name, where they stand now, or as written once they changed, or The
+/// review for one on the review itself, none (A159); over what it says,
+/// after `changed since` its commit once they changed (A500), [thread]'s
+/// words and its latest reply's, cut short; ending with where it stands on
+/// [page] ([threadSaysOf]), a green check once resolved, its words muted
+/// then. GitHub's thread on a PR's lines (A197) has GitHub's mark, The file
+/// for one on the whole file, its first comment's words, its author's
+/// before them, and Draft at its end while a draft for GitHub stands in it.
+/// Your Resolve of it past its wait says On its way in its check's place
+/// (A425's answer 2).
 class _ThreadRow extends ConsumerWidget {
   const _ThreadRow({
     super.key,
@@ -1867,9 +1907,9 @@ class _ThreadRow extends ConsumerWidget {
   final CodeLines? lines;
 
   /// Whether it's outdated (S284), its lines changed or its file gone: it
-  /// names its lines as they were written, marked so.
+  /// names its lines as they were written, and since which commit.
   final bool outdated;
-  final AgentPage? page;
+  final PageId page;
 
   /// The PR's review on GitHub, which tells your comments from others' in
   /// its last word ([reviewThreadStandsOf]).
@@ -1880,12 +1920,7 @@ class _ThreadRow extends ConsumerWidget {
     final palette = Palette.of(context);
     final note = thread.note;
     final github = thread.github;
-    final late = switch ((page, github?.id ?? note?.id)) {
-      (final page?, final thread?) => ref.watch(
-        pageThreadLateProvider((page.id, thread)),
-      ),
-      _ => false,
-    };
+    final says = threadSaysOf(ref, page, thread, of: this.github);
     final (int, int, String)? named = switch (lines) {
       (:final first, :final last, :final file, side: _) => (first, last, file),
       null when outdated || github != null => switch (reviewThreadWrittenOf(
@@ -1910,114 +1945,64 @@ class _ThreadRow extends ConsumerWidget {
     };
     final path = named?.$3 ?? github?.path;
     final file = path?.split('/').last;
+    final since = outdated ? threadChangedSince(thread) : null;
     final open = reviewThreadOpen(thread);
-    // Its first words, GitHub's first comment's, its author's before them,
-    // and its latest reply's.
-    final first = switch (github?.comments.firstOrNull) {
-      final comment? => '${comment.who}: ${comment.body}',
-      null => note?.words ?? '',
-    };
-    final latest = note?.thread
-        .where((entry) => entry.kind == PageEntryKind.reply)
-        .lastOrNull
-        ?.words;
-    final stands = reviewThreadStandsOf(thread, this.github, page);
-    final drafted = reviewThreadDrafted(thread, this.github);
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    return _Row(
-      label: [at, ?file, if (outdated) 'outdated'].join(', '),
-      group: null,
+    return ThreadRow(
+      order: ThreadOrder.placeFirst,
+      glyph: github != null ? Glyphs.pullRequest : Glyphs.thread,
+      // GitHub's first comment's, its author's before it.
+      text: switch (github?.comments.firstOrNull) {
+        final comment? => '${comment.who}: ${comment.body}',
+        null => note?.words ?? '',
+      },
+      latest: note?.thread
+          .where((entry) => entry.kind == PageEntryKind.reply)
+          .lastOrNull
+          ?.words,
+      on: [at, ?file, ?since].join(', '),
+      since: since,
+      faded: !open,
       selected: _ThreadOpen.isOpen(context, thread.key),
       onTap: () => _ThreadOpen.pick(context, thread.key),
-      leading: Padding(
-        padding: const EdgeInsets.only(top: 1),
-        child: Glyph(
-          github != null ? Glyphs.pullRequest : Glyphs.thread,
-          size: 14,
-          color: palette.ink3,
-        ),
-      ),
-      // Each message's words as its bubble reads them, never their marks
-      // ([MessageLine]).
-      sub: Text.rich(
+      end: open && !says.late && reviewThreadDrafted(thread, this.github)
+          ? const DraftChip()
+          : open || says.late
+          ? ThreadEnd.folded(says, open: open)
+          : Glyph(Glyphs.check, size: 12, color: palette.positive),
+      place: Text.rich(
         TextSpan(
           children: [
-            for (final (at, words) in [first, ?latest].indexed) ...[
-              if (at > 0) const TextSpan(text: ' '),
-              ...messageLineSpans(
-                words,
-                palette: palette,
-                fontSize: FontSizes.xs,
+            TextSpan(
+              text: at,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: open ? palette.ink : palette.ink4,
+              ),
+            ),
+            // Its file's name after its mark (review.md, *File icons*).
+            if (path != null && file != null) ...[
+              const TextSpan(text: '  '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FileMark(path: path, size: 13),
+                ),
+              ),
+              TextSpan(
+                text: file,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: 11,
+                  color: palette.ink3,
+                ),
               ),
             ],
           ],
         ),
-        style: TextStyle(color: open ? palette.ink2 : palette.ink4),
-      ),
-      trailing: late
-          ? Text('On its way', style: small)
-          : !open
-          ? Glyph(Glyphs.check, size: 12, color: palette.positive)
-          : drafted
-          ? const DraftChip()
-          // As a page's list and a fold say it.
-          : ThreadReplies.of(
-              stands,
-              unread: note?.unread ?? false,
-              style: small,
-            ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Flexible(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: at,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: open ? palette.ink : palette.ink4,
-                    ),
-                  ),
-                  // Its file's name after its mark (review.md, *File
-                  // icons*).
-                  if (path != null && file != null) ...[
-                    const TextSpan(text: '  '),
-                    WidgetSpan(
-                      alignment: PlaceholderAlignment.middle,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: FileMark(path: path, size: 13),
-                      ),
-                    ),
-                    TextSpan(
-                      text: file,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: 11,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          // Its lines since changed, as page 4's Threads marks it, whole
-          // after its file, whose name the row's width cuts first.
-          if (outdated)
-            Text(
-              ' · outdated',
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(color: palette.ink3),
-            ),
-        ],
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }
