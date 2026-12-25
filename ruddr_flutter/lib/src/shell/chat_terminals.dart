@@ -387,6 +387,7 @@ class _TerminalTab extends StatelessWidget {
                     child: IconButtonGhost(
                       glyph: Glyphs.x,
                       label: 'End the terminal',
+                      firstClickOnly: true,
                       least: true,
                       onPressed: onEnd,
                     ),

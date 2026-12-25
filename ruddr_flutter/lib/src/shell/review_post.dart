@@ -604,6 +604,7 @@ class PostSheet<T extends Object> extends HookWidget {
               ),
               Button(
                 label: postLabel,
+                firstClickOnly: true,
                 look: ButtonLook.ink,
                 tall: phone,
                 count: sheet == null ? null : countOf(sheet),

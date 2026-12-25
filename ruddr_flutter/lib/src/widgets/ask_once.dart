@@ -436,6 +436,7 @@ class _AskedOnceState extends State<AskedOnce> {
     );
     final yes = Button(
       label: ask.yes,
+      firstClickOnly: true,
       look: ask.look,
       tall: centred,
       onPressed: _doing || ask.off != null ? null : _yes,

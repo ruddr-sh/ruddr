@@ -9,6 +9,7 @@ import '../model/chat.dart';
 import '../model/links.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/first_click.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import 'chat_pages.dart' show ListedRow;
@@ -251,20 +252,22 @@ class _RemoveLink extends StatelessWidget {
         button: true,
         label: label,
         child: TouchTarget(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: palette.hoverRaised,
-                  borderRadius: BorderRadius.circular(Radii.control(26)),
+          child: FirstClickOnly(
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised,
+                    borderRadius: BorderRadius.circular(Radii.control(26)),
+                  ),
+                  child: Glyph(Glyphs.x, size: 12, color: palette.ink2),
                 ),
-                child: Glyph(Glyphs.x, size: 12, color: palette.ink2),
               ),
             ),
           ),

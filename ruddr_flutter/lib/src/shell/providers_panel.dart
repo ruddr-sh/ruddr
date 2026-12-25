@@ -2148,6 +2148,7 @@ class ResetSheet extends ConsumerWidget {
     final reset = Button(
       label: 'Reset now',
       look: ButtonLook.ink,
+      firstClickOnly: true,
       tall: phone,
       onPressed: nothing
           ? null

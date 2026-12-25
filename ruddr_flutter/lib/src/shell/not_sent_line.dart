@@ -162,7 +162,12 @@ class _StandsLine extends StatelessWidget {
               AmongWords(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
-                child: QueueLink(label: act, style: who, onTap: onAct),
+                child: QueueLink(
+                  label: act,
+                  style: who,
+                  firstClickOnly: true,
+                  onTap: onAct,
+                ),
               ),
             ],
           ),

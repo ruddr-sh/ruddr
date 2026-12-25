@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/first_click.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -695,7 +696,7 @@ void main() {
   group(
     'Given your message queued in Design pages, whose agent is slow to stop,',
     () {
-      testWidgets('when you tap Interrupt and send twice, '
+      testWidgets('when you tap Interrupt and send twice, half a second apart, '
           'then the stop key is pressed each time.', (tester) async {
         final backend = SlowStops(
           chats: ChatState.chats,
@@ -711,6 +712,7 @@ void main() {
 
         await tester.tap(find.text('Interrupt and send'));
         await tester.pump();
+        await tester.pump(Clicks.within);
         await tester.tap(find.text('Interrupt and send'));
         await tester.pump();
 
@@ -720,42 +722,44 @@ void main() {
         ]);
       });
 
-      testWidgets('when you tap Interrupt and send and the agent takes it, '
-          'then a message queued after it can press the stop key again.', (
-        tester,
-      ) async {
-        final backend = SlowStops(
-          chats: ChatState.chats,
-          threads: {
-            ChatState.designPages.id: [
-              asked('Draw the Projects view.'),
-              queued('live:q:1', 'And the same in dark theme.'),
+      testWidgets(
+        'when you tap Interrupt and send and the agent takes it, '
+        'then half a second later a message queued after it can press the stop key again.',
+        (tester) async {
+          final backend = SlowStops(
+            chats: ChatState.chats,
+            threads: {
+              ChatState.designPages.id: [
+                asked('Draw the Projects view.'),
+                queued('live:q:1', 'And the same in dark theme.'),
+              ],
+            },
+          );
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          await tester.tap(find.text('Interrupt and send'));
+          await tester.pump();
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              taken('m:1', 'And the same in dark theme.'),
+              queued('live:q:2', 'Then the phone width.'),
             ],
-          },
-        );
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.designPages.id);
-        await tester.tap(find.text('Interrupt and send'));
-        await tester.pump();
+            gone: ['live:q:1'],
+          );
+          await deliver(tester);
+          await tester.pump(motionLimit);
+          await tester.pump(Clicks.within);
+          await tester.tap(find.text('Interrupt and send'));
+          await tester.pump();
 
-        backend.write(
-          ChatState.designPages.id,
-          [
-            taken('m:1', 'And the same in dark theme.'),
-            queued('live:q:2', 'Then the phone width.'),
-          ],
-          gone: ['live:q:1'],
-        );
-        await deliver(tester);
-        await tester.pump(motionLimit);
-        await tester.tap(find.text('Interrupt and send'));
-        await tester.pump();
-
-        expect(backend.interrupted, [
-          ChatState.designPages.id,
-          ChatState.designPages.id,
-        ]);
-      });
+          expect(backend.interrupted, [
+            ChatState.designPages.id,
+            ChatState.designPages.id,
+          ]);
+        },
+      );
 
       testWidgets(
         'when you tap Interrupt and send and return from a new chat to tap it again, '
@@ -844,7 +848,7 @@ void main() {
         expect(tester.takeException(), isA<StateError>());
       });
 
-      testWidgets('when you tap Interrupt and send twice, '
+      testWidgets('when you tap Interrupt and send twice, half a second apart, '
           'then the stop key is tried each time.', (tester) async {
         final backend = FailingStops(
           chats: ChatState.chats,
@@ -861,6 +865,7 @@ void main() {
         await tester.tap(find.text('Interrupt and send'));
         await tester.pump();
         tester.takeException();
+        await tester.pump(Clicks.within);
         await tester.tap(find.text('Interrupt and send'));
         await tester.pump();
         tester.takeException();

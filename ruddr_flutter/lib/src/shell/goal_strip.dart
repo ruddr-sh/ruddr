@@ -257,6 +257,7 @@ class GoalStrip extends ConsumerWidget {
                 for (final action in actions)
                   Button(
                     label: action.label,
+                    firstClickOnly: true,
                     look: ButtonLook.ghost,
                     small: true,
                     onPressed: () => action.go(),

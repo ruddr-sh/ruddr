@@ -587,6 +587,7 @@ class RoutineOpened extends HookConsumerWidget {
             children: [
               Button(
                 label: 'Delete',
+                firstClickOnly: true,
                 glyph: Glyphs.trash,
                 look: ButtonLook.ghostDanger,
                 tall: phone,

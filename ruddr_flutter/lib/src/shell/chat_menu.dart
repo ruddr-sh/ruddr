@@ -1437,6 +1437,7 @@ class DeleteSheet extends ConsumerWidget {
                 ),
                 Button(
                   label: 'Delete',
+                  firstClickOnly: true,
                   look: ButtonLook.negative,
                   tall: phone,
                   onPressed: () {

@@ -297,6 +297,7 @@ class _StagedRow extends HookConsumerWidget {
         IconButtonGhost(
           glyph: Glyphs.trash,
           label: 'Discard it',
+          firstClickOnly: true,
           small: !phone,
           onPressed: () => notifier.discard(chat, staged),
         ),

@@ -141,6 +141,7 @@ class IconButtonGhost extends StatelessWidget {
     this.pressed,
     this.turning = false,
     this.shown,
+    this.firstClickOnly = false,
     this.onPressed,
   });
 
@@ -194,6 +195,9 @@ class IconButtonGhost extends StatelessWidget {
   /// one that always shows.
   final bool? shown;
 
+  /// Whether it takes a click only as its first ([Control.firstClickOnly]).
+  final bool firstClickOnly;
+
   final VoidCallback? onPressed;
 
   @override
@@ -203,6 +207,7 @@ class IconButtonGhost extends StatelessWidget {
     final side = sideOf(small: small, least: least);
     return Control(
       onTap: onPressed,
+      firstClickOnly: firstClickOnly,
       shown: shown,
       label: label,
       tip: tip ?? label,
@@ -323,6 +328,7 @@ class Button extends StatelessWidget {
     this.fill = 0,
     this.cuts = false,
     this.onPress,
+    this.firstClickOnly = false,
     this.onPressed,
   });
 
@@ -353,6 +359,9 @@ class Button extends StatelessWidget {
   /// called off, with false, as a hold counts it: anywhere the button takes
   /// a touch, its touch room on the phone included.
   final ValueChanged<bool>? onPress;
+
+  /// Whether it takes a click only as its first ([Control.firstClickOnly]).
+  final bool firstClickOnly;
 
   /// How much of it a hold has filled, from its start, under its words
   /// (app.css's `.btn.hold::before`): a primary or an ink one in its words'
@@ -555,6 +564,7 @@ class Button extends StatelessWidget {
     return Control(
       onTap: onPressed,
       onPress: onPress,
+      firstClickOnly: firstClickOnly,
       value: count?.toString(),
       // Its words are no part of a selection around it, such as the
       // thread's.

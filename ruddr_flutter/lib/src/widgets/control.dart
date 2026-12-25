@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'first_click.dart';
 import 'shown_fade.dart';
 import 'state_fade.dart';
 import 'tip.dart';
@@ -32,6 +33,7 @@ class Control extends StatefulWidget {
     this.onSecondaryTap,
     this.onLongPress,
     this.onPress,
+    this.firstClickOnly = false,
     this.onHover,
     this.onMove,
     this.restsOnMove = false,
@@ -77,6 +79,11 @@ class Control extends StatefulWidget {
   /// off, with false, as a hold counts it: anywhere it takes a touch, its
   /// touch room on the phone included.
   final ValueChanged<bool>? onPress;
+
+  /// Whether it takes a click only as its first, never a double click's
+  /// second ([FirstClickOnly]), as one that stops, deletes or sends something
+  /// at once, and that your own click can bring under the pointer.
+  final bool firstClickOnly;
 
   /// Told when the pointer comes over it, and when it leaves.
   final ValueChanged<bool>? onHover;
@@ -476,6 +483,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
         child: control,
       );
     }
+    if (widget.firstClickOnly) control = FirstClickOnly(child: control);
     return TouchTarget(
       active: widget.touches && (shown ?? true),
       least: widget.least,

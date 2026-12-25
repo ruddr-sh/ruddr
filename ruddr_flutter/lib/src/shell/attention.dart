@@ -655,6 +655,7 @@ class _CardFoot extends ConsumerWidget {
                   if (approval != null) ...[
                     Button(
                       label: 'Allow',
+                      firstClickOnly: true,
                       look: ButtonLook.primary,
                       small: true,
                       onPressed: answerable
@@ -663,6 +664,7 @@ class _CardFoot extends ConsumerWidget {
                     ),
                     Button(
                       label: 'Deny',
+                      firstClickOnly: true,
                       small: true,
                       onPressed: answerable
                           ? () =>
@@ -677,6 +679,7 @@ class _CardFoot extends ConsumerWidget {
                   if (resumesStop case final stop?)
                     Button(
                       label: 'Resume',
+                      firstClickOnly: true,
                       look: ButtonLook.primary,
                       small: true,
                       onPressed: resuming
@@ -688,6 +691,7 @@ class _CardFoot extends ConsumerWidget {
                   if (resumes)
                     Button(
                       label: 'Resume',
+                      firstClickOnly: true,
                       look: ButtonLook.primary,
                       small: true,
                       onPressed: () => unawaited(

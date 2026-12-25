@@ -881,6 +881,7 @@ class PausingSheet extends HookConsumerWidget {
       );
       final now = Button(
         label: 'Pause now',
+        firstClickOnly: true,
         glyph: Glyphs.pause,
         look: ButtonLook.danger,
         tall: phone,
