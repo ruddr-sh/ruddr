@@ -8599,6 +8599,8 @@ class ReviewMarkBox extends StatelessWidget {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            // The box over it says its press.
+            excludeFromSemantics: true,
             onTap: () => onMark(!marked),
             child: StateFade(
               on: front,

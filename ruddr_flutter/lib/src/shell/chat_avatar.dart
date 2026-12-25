@@ -54,6 +54,18 @@ bool callsYou(AvatarMark? mark) => switch (mark) {
   AvatarMark.interrupted || null => false,
 };
 
+/// What screen readers hear of what [chat]'s avatar shows in a row, its
+/// [mark] first, then whether its agent works or is paused; null for one at
+/// rest, which shows neither.
+String? stateSaid(Chat chat, AvatarMark? mark) => switch (mark) {
+  AvatarMark.need => 'Needs you',
+  AvatarMark.stop => 'Stopped',
+  AvatarMark.interrupted => 'Interrupted',
+  null when chat.works => 'Working',
+  null when chat.restsPaused => 'Paused',
+  null => null,
+};
+
 /// A chat's agent as its avatar shows it: in its project's colours, moving
 /// while its agent works ([Chat.works]): its own turn, as its machine tells
 /// it, or a command it left running in the background, quiet once

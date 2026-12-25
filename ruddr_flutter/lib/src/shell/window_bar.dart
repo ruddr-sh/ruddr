@@ -194,45 +194,56 @@ class _WindowButtonState extends State<_WindowButton> {
     );
     return Tip(
       tip: widget.tip,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => _pressing(true),
-          onTapUp: (_) => _pressing(false),
-          onTapCancel: () => _pressing(false),
-          onTap: widget.onTap,
-          // A touch lights it as the pointer does.
-          child: StateFade(
-            on: _hovered || _pressed,
-            builder: (context, lit, _) => StateFade(
-              on: _pressed,
-              builder: (context, press, _) {
-                final under = Color.lerp(ground, pressed, press)!;
-                return SizedBox(
-                  width: _WindowButton.width,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: under.withValues(alpha: under.a * lit)),
-                      // A glyph that changes cross-fades (motion.md).
-                      Center(
-                        child: AnimatedSwitcher(
-                          duration: Motion.of(context).short,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          child: Glyph(
-                            widget.data,
-                            key: ValueKey(widget.data),
-                            color: Color.lerp(rest, widget.glyph ?? rest, lit),
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: widget.tip,
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => _pressing(true),
+            onTapUp: (_) => _pressing(false),
+            onTapCancel: () => _pressing(false),
+            onTap: widget.onTap,
+            // A touch lights it as the pointer does.
+            child: StateFade(
+              on: _hovered || _pressed,
+              builder: (context, lit, _) => StateFade(
+                on: _pressed,
+                builder: (context, press, _) {
+                  final under = Color.lerp(ground, pressed, press)!;
+                  return SizedBox(
+                    width: _WindowButton.width,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(
+                          color: under.withValues(alpha: under.a * lit),
+                        ),
+                        // A glyph that changes cross-fades (motion.md).
+                        Center(
+                          child: AnimatedSwitcher(
+                            duration: Motion.of(context).short,
+                            switchInCurve: Motion.curve,
+                            switchOutCurve: Motion.reverseCurve,
+                            child: Glyph(
+                              widget.data,
+                              key: ValueKey(widget.data),
+                              color: Color.lerp(
+                                rest,
+                                widget.glyph ?? rest,
+                                lit,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
