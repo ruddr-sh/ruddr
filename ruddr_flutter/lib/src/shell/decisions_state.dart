@@ -35,6 +35,7 @@ import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
 import 'routines_state.dart' show chatRoutinesProvider;
 import 'sent_once.dart';
+import 'trail.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
 // read as its panel or its row needs it, the side panel that shows one, and
@@ -479,9 +480,9 @@ class SidePanel {
   /// The decision it holds, or null while it holds none.
   final DecisionId? decision;
 
-  /// The chat whose decisions Decisions lists in [decision]'s place, from
-  /// the chat's Decisions (navigation.md, *A door is its list*), and while
-  /// it holds one, the list it was picked from. Null for none.
+  /// The chat whose decisions Decisions lists, from the chat's Decisions
+  /// (navigation.md, *A door is its list*); null while it holds a decision,
+  /// whose way back is the trail's ([trailProvider]).
   final ChatId? decisionsOf;
 
   final bool expanded;
@@ -716,10 +717,9 @@ class SidePanel {
   DecisionId? get decisionShown =>
       shows == PanelKind.decisions ? decision : null;
 
-  /// The chat whose list of decisions shows, while Decisions does and it
-  /// holds no decision.
+  /// The chat whose list of decisions shows, while Decisions does.
   ChatId? get decisionsShown =>
-      shows == PanelKind.decisions && decision == null ? decisionsOf : null;
+      shows == PanelKind.decisions ? decisionsOf : null;
 
   /// It as it is, its page to open where [spot] says, as the chat area or a
   /// window left it (A54, A60), or at what it shows of it when [spot] is
@@ -847,16 +847,6 @@ bool pagesBackToView(Object? owner) =>
         owner.$2 == ProjectPage.pullRequests ||
         owner.$2 == ProjectPage.issues);
 
-/// The chat whose decisions the decision in [panel] goes back to, by its ‹
-/// or Escape: the list it was picked from, or passed on from one picked
-/// there. Null for a decision opened anywhere else, from the chat (its card
-/// or line, Needs you, a notification or a link) or from a project's
-/// Decisions, which goes back to where it was opened, the panel closing
-/// (the owner, 2026-11-19: "The decision panel should be the destination
-/// when the decision was opened from there"; L175).
-ChatId? decisionsBackOf(SidePanel panel) =>
-    panel.decision == null ? null : panel.decisionsOf;
-
 /// Where Escape goes up to from a page, one level at a time (navigation.md,
 /// *‹ goes up one level*; A79); the page bar's ‹ leaves the page from any
 /// of them (L115).
@@ -956,8 +946,11 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
       for (final MapEntry(key: owner, value: started) in start.entries) {
         var panel = state[owner];
         if (panel == null) continue;
-        if (started.decision == panel.decision && gone(panel.decision)) {
-          panel = panel._withoutDecision();
+        if (panel.decision case final id?
+            when started.decision == id && gone(id)) {
+          panel = panel._withoutDecision(
+            ref.read(trailProvider.notifier).of((holder: owner, id: id)).from,
+          );
         }
         if (panel.pageShows case PageQuestionShows(
           :final question,
@@ -993,6 +986,9 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   void _put(Object? owner, SidePanel given) {
     final panel = _asCode(owner, given);
     if (state[owner] == panel) return;
+    if (state[owner]?.decision case final left? when left != panel.decision) {
+      ref.read(trailProvider.notifier).left((holder: owner, id: left));
+    }
     state = {
       for (final MapEntry(:key, :value) in state.entries)
         if (key != owner) key: value,
@@ -1091,36 +1087,6 @@ final sidePanelProvider = NotifierProvider<SidePanelNotifier, SidePanel>(
   SidePanelNotifier.new,
 );
 
-/// Where the decision in the panel of what [owner] is goes back to by its ‹
-/// and Escape, as ‹'s tip says it (navigation.md, *Doors, menus and keys*,
-/// rule 1; L175): Back to Decisions, to the chat's list it was picked from
-/// ([decisionsBackOf]); else to what the chat area shows under the panel,
-/// as the panel closes: the chat, by its name, as Back to Design pages, or
-/// a project's view, as Back to Decisions from the project's. Each panel
-/// says its own, so that one on its way out, as a new chat comes, still
-/// says where it went back to as it stood (A280).
-final decisionBackProvider = Provider.family<String, Object?>((ref, owner) {
-  final back = ref.watch(
-    sidePanelsProvider.select(
-      (panels) => decisionsBackOf(panels[owner] ?? const SidePanel()),
-    ),
-  );
-  if (back != null) return 'Back to Decisions';
-  return switch (owner) {
-    final ChatId id => switch (ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == id).firstOrNull?.name,
-      ),
-    )) {
-      final name? => 'Back to $name',
-      null => 'Back',
-    },
-    (_, final ProjectPage view) => 'Back to ${view.label}',
-    _ => 'Back',
-  };
-});
-
 class SidePanelNotifier extends Notifier<SidePanel> {
   @override
   SidePanel build() {
@@ -1139,34 +1105,37 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// window, its thread's column as it was. One it shows already keeps what
   /// you had seen of it as it opened. A page's question opens its page
   /// instead, the question beside the drawing (decisions.md, *Questions as
-  /// decisions on the page*). With [keepList], picked from the chat's list
-  /// the panel shows, or passed on from a decision picked there, it goes
-  /// back to that list; else it forgets the list, and goes back to where it
-  /// was opened ([decisionsBackOf]; L175). [atThread], it brings its
-  /// thread's newest reply into sight, as a chip of a chat's answers does
-  /// (A236): expanded, its thread's column opens, and docked, its view goes
-  /// to its foot ([footAsksProvider]).
+  /// decisions on the page*). It goes back to where it was opened [from],
+  /// the chat area under the panel unless given ([trailProvider]; L175).
+  /// [atThread], it brings its thread's newest reply into sight, as a chip
+  /// of a chat's answers does (A236): expanded, its thread's column opens,
+  /// and docked, its view goes to its foot ([footAsksProvider]).
   ///
   /// It's your click on [decision], or on what names it, so a page's
   /// question opens its page as your click does ([openPage]); where the
   /// panel goes by itself, it's [bring].
-  void open(
-    DecisionId decision, {
-    bool keepList = false,
-    bool atThread = false,
-  }) => _show(decision, openPage, keepList: keepList, atThread: atThread);
+  void open(DecisionId decision, {Place? from, bool atThread = false}) => _show(
+    decision,
+    openPage,
+    how: Opened(from ?? AreaPlace(ref.read(panelOwnerProvider))),
+    atThread: atThread,
+  );
 
-  /// Shows [decision] as [open] does, as the panel goes to it by itself:
-  /// past one you answered ([passOn]), or along with the chat you clicked
-  /// for ([landOnCard]). A page's question brings its page ([bringPage]).
-  void bring(DecisionId decision, {bool keepList = false}) =>
-      _show(decision, bringPage, keepList: keepList);
+  /// Shows [decision] as [open] does, as the panel goes to it by itself,
+  /// along with the chat you clicked for ([landOnCard]). A page's question
+  /// brings its page ([bringPage]).
+  void bring(DecisionId decision) => _show(
+    decision,
+    bringPage,
+    how: Opened(AreaPlace(ref.read(panelOwnerProvider))),
+  );
 
-  /// [open] and [bring], a page's question going to its page by [toPage].
+  /// Shows [decision], open as [how] says, a page's question going to its
+  /// page by [toPage].
   void _show(
     DecisionId decision,
     void Function(PageId page, {PageShows shows}) toPage, {
-    bool keepList = false,
+    required Opened how,
     bool atThread = false,
   }) {
     if (atThread) {
@@ -1189,6 +1158,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         return toPage(page.id, shows: PageQuestionShows(decision));
       }
     }
+    ref.read(trailProvider.notifier).opened((
+      holder: ref.read(panelOwnerProvider),
+      id: decision,
+    ), how);
     _panel = SidePanel(
       decision: decision,
       expanded: state.expanded,
@@ -1203,7 +1176,6 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       pagesOf: state.pagesOf,
       webPage: state.webPage,
       webFrom: state.webFrom,
-      decisionsOf: keepList ? state.decisionsOf : null,
       threadsOf: state.threadsOf,
       threadShows: state.threadShows,
       code: state.code,
@@ -1266,7 +1238,6 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       answered: answered,
       answer: answer,
       to: next.id,
-      from: answered,
       left: left.length,
       onPage: true,
     );
@@ -1298,27 +1269,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         shown.page != PanelPage.decision) {
       return false;
     }
-    final passed = ref.read(passedOnProvider.notifier);
-    final place = placeOf(ref.read, answered);
-    final from = passesFrom(ref.read, answered);
-    final next = nextOnYou(place, answered);
-    if (next == null) {
-      if (leaves) leave();
-      return leaves;
-    }
-    // It goes back where the one you answered would have (L175).
-    bring(next.id, keepList: true);
-    // Once the panel shows it, as the band goes once it shows another.
-    final pages = ref.read(agentPagesProvider).value;
-    passed.state = PassedOn(
-      answered: answered,
-      answer: answer,
-      to: next.id,
-      from: from,
-      left: leftOnYou(place, answered, pages),
-      withNotes: answersWithNotes(pages ?? const [], answered),
+    return passesOn(
+      ref.read,
+      answered,
+      answer,
+      holder: ref.read(panelOwnerProvider),
+      leaves: leaves,
+      back: leave,
+      shows: (next, how) => _show(next, bringPage, how: how),
     );
-    return true;
   }
 
   /// Shows the site at [url] under Pages, in place of the list it held
@@ -1769,22 +1728,22 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return true;
   }
 
-  /// Goes back from the decision to the chat's decisions it was picked from
-  /// ([decisionsBackOf]; navigation.md, *‹ goes up one level*; A79, L175),
-  /// docked or with the window as the panel is. Whether it had one to go
-  /// back to: one opened anywhere else has none.
-  bool backToDecisions() {
-    final chat = decisionsBackOf(state);
-    if (chat == null) return false;
-    _panel = state._listingDecisions(chat);
-    return true;
-  }
+  /// Goes back from [decision] to where it was opened from
+  /// ([trailProvider]; navigation.md, *‹ goes up one level*; A79, L175): the
+  /// chat's decisions it was picked from, docked or with the window as the
+  /// panel is, or the chat area, the panel closing.
+  void _backFrom(DecisionId decision) => switch (ref
+      .read(trailProvider.notifier)
+      .of((holder: ref.read(panelOwnerProvider), id: decision))
+      .from) {
+    DecisionsPlace(:final chat) => listDecisions(chat),
+    AreaPlace() => close(),
+  };
 
   /// Leaves what the panel shows for where it came from, as its bar's ‹
   /// does from any depth (L115; the owner, 2026-11-14: "back and Esc are
   /// different"): a decision, its history or a version of it open or not,
-  /// for the chat's decisions it was picked from ([backToDecisions]), else
-  /// for where it was opened, the panel closing (L175); a page, its margin, a
+  /// for where it was opened from ([_backFrom]; L175); a page, its margin, a
   /// thread, a question or a note being written in it open or not, for its
   /// chat's pages ([backToPages]), the margin and what it holds going with
   /// it, a note's words kept by its box; and, with nowhere to go back to,
@@ -1798,7 +1757,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       case PanelKind.code when shown.code.review != null:
         if (!backToCode()) close();
       case PanelKind.decisions when shown.decision != null:
-        if (!backToDecisions()) close();
+        _backFrom(shown.decision!);
       case PanelKind.pages
           when shown.agentPage != null || shown.webPage != null:
         if (!backToPages()) close();
@@ -1813,8 +1772,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Goes up one level from what the panel shows, as Escape does
   /// (navigation.md, *‹ goes up one level*; A79): a version to its history,
-  /// the history to its decision, the decision to the chat's decisions it
-  /// was picked from, else to where it was opened, the panel closing
+  /// the history to its decision, the decision to where it was opened from
   /// (L175), the expanded one's thread column no level of its own; on a page, a
   /// question or a focused thread in the margin to its cards, the cards to
   /// the page, and the page, as a web page, to its chat's pages; and a
@@ -1849,9 +1807,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         }
       case PanelKind.decisions when shown.decision != null:
         if (shown.page != PanelPage.decision) return back();
-        collapseOr(() {
-          if (!backToDecisions()) close();
-        });
+        collapseOr(() => _backFrom(shown.decision!));
       // A site on screen goes up to the chat's Pages, the page of Ruddr's
       // beside it as well (live.md, *Round 2*).
       case PanelKind.pages when shown.webPage != null:
@@ -2480,10 +2436,14 @@ extension _Changes on SidePanel {
   );
 
   /// It listing [chat]'s decisions under Decisions, in place of the
-  /// decision it held, what Pages holds kept.
-  SidePanel _listingDecisions(ChatId chat) => SidePanel(
+  /// decision it held, what Pages holds kept, [kind]'s showing.
+  SidePanel _listingDecisions(
+    ChatId chat, {
+    PanelKind kind = PanelKind.decisions,
+  }) => SidePanel(
     expanded: expanded,
     agentPage: agentPage,
+    kind: kind,
     pageShows: pageShows,
     pageGoes: pageGoes,
     pageThreads: pageThreads,
@@ -2558,20 +2518,20 @@ extension _Changes on SidePanel {
     },
   );
 
-  /// It without its decision, which has gone: the chat's decisions it was
-  /// picked from, in its place, else its page, a web page or the chat's
-  /// pages, else nothing.
-  SidePanel _withoutDecision() {
-    if (decisionsOf == null &&
-        held.every((kind) => kind == PanelKind.decisions)) {
+  /// It without its decision, which has gone and was opened [from]: the
+  /// chat's decisions it was picked from, in its place, else its page, a web
+  /// page or the chat's pages, else nothing.
+  SidePanel _withoutDecision(Place from) {
+    if (from case DecisionsPlace(:final chat)) {
+      return _listingDecisions(chat, kind: kind);
+    }
+    if (held.every((kind) => kind == PanelKind.decisions)) {
       return const SidePanel();
     }
     return SidePanel(
       expanded: expanded,
       agentPage: agentPage,
-      kind: decisionsOf != null
-          ? kind
-          : hasPages
+      kind: hasPages
           ? PanelKind.pages
           : hasThreads
           ? PanelKind.threads
@@ -2586,7 +2546,6 @@ extension _Changes on SidePanel {
       pagesOf: pagesOf,
       webPage: webPage,
       webFrom: webFrom,
-      decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
       code: code,
@@ -3549,8 +3508,7 @@ String? waitsWords(
 
 /// What the side panel passed on from as you answered (design page 2's
 /// round 2, p2): the decision you [answered], with what, [answer], as `A`;
-/// the one it passed [to]; the one the passes that brought you to [to]
-/// began from, [from] ([passesFrom]); and how many were on you there as it did,
+/// the one it passed [to]; and how many were on you there as it did,
 /// [left], where you answered it, a page's questions counted once, or on
 /// its page, [onPage]; and whether your answer waits with its page's notes
 /// for Send notes, [withNotes] (S136). Its band stands over [to] while it
@@ -3562,7 +3520,6 @@ class PassedOn {
     required this.answered,
     required this.answer,
     required this.to,
-    required this.from,
     required this.left,
     this.onPage = false,
     this.withNotes = false,
@@ -3576,7 +3533,6 @@ class PassedOn {
   final Decision answered;
   final String answer;
   final DecisionId to;
-  final Decision from;
   final int left;
   final bool onPage;
   final bool withNotes;
@@ -3674,7 +3630,6 @@ class PassedOnNotifier extends Notifier<PassedOn?> {
       answered: passed.answered,
       answer: passed.answer,
       to: passed.to,
-      from: passed.from,
       left: passed.left,
       onPage: passed.onPage,
       withNotes: passed.withNotes,
@@ -3735,56 +3690,83 @@ int _byOpening(Decision a, Decision b) {
   return opened != 0 ? opened : a.id.value.compareTo(b.id.value);
 }
 
-/// The decisions of the place you answered [answered] in, which your answer
-/// passes on within (navigation.md, *Your answer passes on where you opened
-/// it*), as [read] reads what the chat area shows ([panelOwnerProvider]): a
-/// project's view, its project's, older ones included; a chat, the one
-/// its passes began from ([passesFrom]) and those the chat opened after
-/// it, as its Decisions lists them ([chatDecisionsProvider]); and
-/// elsewhere, as a notification's screen on the phone, or where [answered]
+/// Passes on from [answered], which [holder] has open ([OpenDecision]), as
+/// you give it [answer]: to the next one on you where you opened it
+/// ([placeOf], [nextOnYou]), which [shows] shows there, taking its place in
+/// the trail; or, with none left there, [back] to where it was opened from,
+/// but only once it [leaves]. On both devices the same (navigation.md, *Your
+/// answer passes on where you opened it*). Whether it passed on, or left.
+bool passesOn(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Decision answered,
+  String answer, {
+  required Object? holder,
+  required bool leaves,
+  required VoidCallback back,
+  required void Function(DecisionId next, Opened how) shows,
+}) {
+  final how = read(
+    trailProvider.notifier,
+  ).of((holder: holder, id: answered.id));
+  final place = placeOf(read, answered, how);
+  final next = nextOnYou(place, answered);
+  if (next == null) {
+    if (leaves) back();
+    return leaves;
+  }
+  shows(next.id, how.passedOn(answered.id));
+  // Once it shows, as the band goes once another does.
+  final pages = read(agentPagesProvider).value;
+  read(passedOnProvider.notifier).state = PassedOn(
+    answered: answered,
+    answer: answer,
+    to: next.id,
+    left: leftOnYou(place, answered, pages),
+    withNotes: answersWithNotes(pages ?? const [], answered),
+  );
+  return true;
+}
+
+/// The decisions of the place you opened [answered] from, [opened], which
+/// your answer passes on within (navigation.md, *Your answer passes on where
+/// you opened it*): a project's view, its project's, older ones included; a
+/// chat or its Decisions, the one your answers there began with
+/// ([Opened.began]) and those the chat opened after it, as its Decisions
+/// lists them ([chatDecisionsProvider]); and elsewhere, or where [answered]
 /// isn't among them, its own chat's, from that one on too (the owner,
-/// 2026-11-16, L151).
+/// 2026-11-16: "Only move automatically to pending decisions from after the
+/// one that was opened from the chat, not prior"; L151, L280). The newest
+/// first, a pass to the newest after it still reaches those the chat opened
+/// between, once that one is answered.
 List<Decision> placeOf(
   T Function<T>(ProviderListenable<T> provider) read,
   Decision answered,
+  Opened opened,
 ) {
-  final from = passesFrom(read, answered);
+  final all = read(decisionsProvider).value ?? const <Decision>[];
+  final began =
+      all.where((each) => each.id == opened.began).firstOrNull ?? answered;
   List<Decision> fromItOn(List<Decision> decisions) => [
     for (final decision in decisions)
-      if (_byOpening(decision, from) >= 0) decision,
+      if (_byOpening(decision, began) >= 0) decision,
   ];
-  switch (read(panelOwnerProvider)) {
-    case (final ProjectId project, ProjectPage _)
+
+  switch (opened.from) {
+    case AreaPlace(owner: (final ProjectId project, ProjectPage _))
         when answered.project == project:
       return [
-        for (final decision
-            in read(decisionsProvider).value ?? const <Decision>[])
+        for (final decision in all)
           if (decision.project == project) decision,
       ];
-    case final ChatId chat:
+    case AreaPlace(owner: final ChatId chat) || DecisionsPlace(:final chat):
       final decisions = read(chatDecisionsProvider(chat));
       if (decisions.any((decision) => decision.id == answered.id)) {
         return fromItOn(decisions);
       }
+    case AreaPlace():
   }
   return fromItOn(read(chatDecisionsProvider(answered.chat)));
 }
-
-/// The decision the passes that brought you to [answered] began from, the
-/// one you opened from the chat, which a chat passes on from (the owner,
-/// 2026-11-16: "Only move automatically to pending decisions from after the
-/// one that was opened from the chat, not prior"; L151, L280): while
-/// [answered] shows as passed to ([passedOnProvider]), where that pass
-/// began; else [answered] itself. The newest first, a pass from it to the
-/// newest after it still reaches those it opened between, once that one is
-/// answered.
-Decision passesFrom(
-  T Function<T>(ProviderListenable<T> provider) read,
-  Decision answered,
-) => switch (read(passedOnProvider)) {
-  PassedOn(:final to, :final from) when to == answered.id => from,
-  _ => answered,
-};
 
 /// Where answering [answered] passes on to, of [place], the decisions of
 /// where you answered it ([placeOf]): the newest one there that is on you,

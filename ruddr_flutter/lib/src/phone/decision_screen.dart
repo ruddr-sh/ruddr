@@ -13,8 +13,8 @@ import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
-import '../shell/pages_state.dart' show answersWithNotes;
 import '../shell/phone_decision.dart';
+import '../shell/trail.dart' show ownScreen;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -194,39 +194,36 @@ bool _passOn(
       container.read(phoneDecisionProvider) != answered.id) {
     return false;
   }
+  void closesOver() {
+    if (screen != null && screen.isActive && !screen.isCurrent) {
+      navigator.popUntil((route) => route == screen);
+    }
+  }
+
   final panel = container.read(sidePanelProvider.notifier);
-  final onPage = panel.onPageShown(answered.id);
-  final place = placeOf(container.read, answered);
-  final next = onPage ? null : nextOnYou(place, answered);
-  if (!leaves && (onPage ? !panel.leftOnPage(answered) : next == null)) {
-    return false;
-  }
-  if (screen != null && screen.isActive && !screen.isCurrent) {
-    navigator.popUntil((route) => route == screen);
-  }
-  if (onPage) {
+  if (panel.onPageShown(answered.id)) {
+    if (!leaves && !panel.leftOnPage(answered)) return false;
+    closesOver();
     // From an option's page too, which Back would take to the question's.
     navigator.pop();
     panel.passOnPage(answered, answer);
     return true;
   }
-  final from = passesFrom(container.read, answered);
-  if (next == null) {
-    navigator.pop();
-    return true;
-  }
-  openOnPhoneWith(container.read, next.id);
-  // Once it shows, as the line goes once another does.
-  final pages = container.read(agentPagesProvider).value;
-  container.read(passedOnProvider.notifier).state = PassedOn(
-    answered: answered,
-    answer: answer,
-    to: next.id,
-    from: from,
-    left: leftOnYou(place, answered, pages),
-    withNotes: answersWithNotes(pages ?? const [], answered),
+  return passesOn(
+    container.read,
+    answered,
+    answer,
+    holder: ownScreen,
+    leaves: leaves,
+    back: () {
+      closesOver();
+      navigator.pop();
+    },
+    shows: (next, how) {
+      closesOver();
+      openOnPhoneWith(container.read, next, how: how);
+    },
   );
-  return true;
 }
 
 /// The app bar's words (`.ab-t`), the decision's head as the phone lays it
