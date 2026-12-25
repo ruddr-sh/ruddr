@@ -10,6 +10,7 @@ import '../model/review.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
@@ -350,6 +351,7 @@ class PageCardQuestion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final letter = TextSize.box(context, _letter, fontSize: 10.5, height: 1);
     return Container(
       margin: const EdgeInsets.fromLTRB(_inCard, 0, _inCard, 8),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -375,28 +377,27 @@ class PageCardQuestion extends StatelessWidget {
             ),
           ),
           ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth:
-                  lettersAcross * _letter + (lettersAcross - 1) * _between,
+            constraints: BoxConstraints(
+              maxWidth: lettersAcross * letter + (lettersAcross - 1) * _between,
             ),
             child: Wrap(
               alignment: WrapAlignment.end,
               spacing: _between,
               runSpacing: _between,
               children: [
-                for (final letter in letters)
+                for (final each in letters)
                   Container(
-                    width: _letter,
-                    height: _letter,
+                    width: letter,
+                    height: letter,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: palette.well,
                       borderRadius: BorderRadius.circular(
-                        Radii.control(_letter),
+                        Radii.control(letter),
                       ),
                     ),
                     child: Text(
-                      letter,
+                      each,
                       style: TextStyle(
                         fontSize: 10.5,
                         height: 1,

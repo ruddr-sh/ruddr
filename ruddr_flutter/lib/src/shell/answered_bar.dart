@@ -9,6 +9,7 @@ import '../model/page.dart' show PageId;
 import '../model/review.dart' show reviewLinesLabel, reviewLinesOf;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart' show GlideColumn;
@@ -251,6 +252,7 @@ class AnsweredChip extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, height);
     final name = answeredNameOf(ref, thread);
     final hovered = useState(false);
     return TouchTarget(
@@ -268,7 +270,7 @@ class AnsweredChip extends HookConsumerWidget {
               child: StateFade(
                 on: hovered.value,
                 builder: (context, t, row) => Container(
-                  height: height,
+                  height: tall,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: Color.lerp(

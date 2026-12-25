@@ -957,42 +957,80 @@ class AskCtrlC extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Its question on a second line where the phone's text is larger, its
-    // row as tall as it needs.
     final larger = TextSize.larger(context);
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: height,
-        maxHeight: larger ? double.infinity : height,
-      ),
-      child: Row(
-        children: [
-          Flexible(
-            child: Text(
-              'Send Ctrl+C to the agent?',
-              maxLines: larger ? 3 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.m,
-                color: Palette.of(context).ink2,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Button(
-            label: 'Send',
-            look: ButtonLook.ink,
-            small: true,
-            onPressed: () => onAnswer(true),
-          ),
-          const SizedBox(width: 8),
-          Button(
-            label: 'Cancel',
-            small: true,
-            onPressed: () => onAnswer(false),
-          ),
-        ],
-      ),
+    final style = DefaultTextStyle.of(context).style.merge(
+      TextStyle(fontSize: FontSizes.m, color: Palette.of(context).ink2),
     );
+    final asks = Text(
+      _asks,
+      maxLines: larger ? null : 1,
+      overflow: larger ? null : TextOverflow.ellipsis,
+      style: style,
+    );
+    final send = Button(
+      label: 'Send',
+      look: ButtonLook.ink,
+      small: true,
+      onPressed: () => onAnswer(true),
+    );
+    final cancel = Button(
+      label: 'Cancel',
+      small: true,
+      onPressed: () => onAnswer(false),
+    );
+    final beside = Row(
+      children: [
+        Flexible(child: asks),
+        const SizedBox(width: _toButtons),
+        send,
+        const SizedBox(width: _between),
+        cancel,
+      ],
+    );
+    if (!larger) return SizedBox(height: height, child: beside);
+    // With the phone's text larger, on two lines beside its buttons, or, where
+    // they leave it too little, over them (A497).
+    return LayoutBuilder(
+      builder: (context, room) => _fitsBeside(context, style, room.maxWidth)
+          ? ConstrainedBox(
+              constraints: BoxConstraints(minHeight: height),
+              child: beside,
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                asks,
+                FootButtons(children: [send, cancel]),
+              ],
+            ),
+    );
+  }
+
+  static const _asks = 'Send Ctrl+C to the agent?';
+
+  /// The room between it and its buttons, and between them.
+  static const _toButtons = 12.0;
+  static const _between = 8.0;
+
+  /// Whether its question, in [style], takes two lines at the most beside
+  /// its buttons, in [room].
+  static bool _fitsBeside(BuildContext context, TextStyle style, double room) {
+    final words = TextPainter(
+      text: TextSpan(text: _asks, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 2,
+    );
+    final left =
+        room -
+        _toButtons -
+        _between -
+        Button.widthOf(context, 'Send', small: true) -
+        Button.widthOf(context, 'Cancel', small: true);
+    final fits = left > 0 && !(words..layout(maxWidth: left)).didExceedMaxLines;
+    words.dispose();
+    return fits;
   }
 }

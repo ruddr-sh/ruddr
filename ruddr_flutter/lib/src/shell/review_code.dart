@@ -6594,6 +6594,20 @@ class CodeGutter {
 
   /// Where its text starts across the line.
   double get textStart => boxFrom + box + number + sign;
+
+  /// This with its numbers' and signs' columns and its rows [times] as
+  /// large, as the phone's text grows; its box stays.
+  CodeGutter grownBy(double times) => times == 1
+      ? this
+      : CodeGutter._(
+          boxFrom: boxFrom,
+          box: box,
+          number: number * times,
+          numberPad: numberPad,
+          sign: sign * times,
+          row: row * times,
+          end: end,
+        );
 }
 
 /// A desktop line of code as one render object (A134; `.cl`), in a line's
@@ -8836,9 +8850,13 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   @override
   ScrollController get followedScroll => widget.scroll;
 
-  /// A column of its type and its file's head's height, as measured last,
-  /// at the scale and in the type they were.
-  (TextScaler, TextStyle, double, double, CodeEnds)? _measured;
+  /// A column of its type, its file's head's height and how many times its
+  /// type at 100 % it stands, as measured last, at the scale and in the type
+  /// they were.
+  (TextScaler, TextStyle, double, double, CodeEnds, double)? _measured;
+
+  /// Its lines' gutter, as large as its type stands.
+  CodeGutter _gutter = CodeGutter.phone;
 
   @override
   void initState() {
@@ -8960,16 +8978,21 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   /// and stand past their spaces in, how tall a file's head stands in
   /// [around], the type around it, as [ReviewHeadRow] lays it out: its
   /// room over and under its words, as tall as the tallest of them; and the
-  /// room show diff takes past a line's text ([CodeDiffSwitch.roomIn]).
-  (double, double, CodeEnds) _measuresAt(TextScaler scaler, TextStyle around) {
+  /// room show diff takes past a line's text ([CodeDiffSwitch.roomIn]), and
+  /// how many times as tall as at 100 % its rows stand, as its type does.
+  (double, double, CodeEnds, double) _measuresAt(
+    TextScaler scaler,
+    TextStyle around,
+  ) {
     if (_measured case (
       final at,
       final type,
       final column,
       final head,
       final ends,
+      final grown,
     ) when at == scaler && type == around) {
-      return (column, head, ends);
+      return (column, head, ends, grown);
     }
     double tall(TextStyle style) {
       final painter = TextPainter(
@@ -8991,8 +9014,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
           tall(const TextStyle(fontSize: FontSizes.s)),
         );
     final ends = codeEndsIn(around, scaler);
-    _measured = (scaler, around, column, head, ends);
-    return (column, head, ends);
+    final grown = TextSize.times(context, ReviewPhoneCode._size);
+    _gutter = CodeGutter.phone.grownBy(grown);
+    _measured = (scaler, around, column, head, ends, grown);
+    return (column, head, ends, grown);
   }
 
   /// [row]'s text as the phone draws it, past its spaces under its own
@@ -9055,6 +9080,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       diffOf: widget.diffOf,
     );
     return ReviewPhoneLine(
+      gutter: _gutter,
       row: row,
       span: _spanOf(row, palette),
       rows: widget.layout.rowsAt(row),
@@ -9083,13 +9109,13 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final (column, head, ends) = _measuresAt(
+    final (column, head, ends, grown) = _measuresAt(
       scaler,
       DefaultTextStyle.of(context).style,
     );
     final layout = widget.layout;
     final across = widget.across;
-    const gutter = CodeGutter.phone;
+    final gutter = _gutter;
     return Semantics(
       container: true,
       label: "The review's code",
@@ -9116,6 +9142,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 ),
                 metrics: CodeMetrics.phone(
                   head: head,
+                  grown: grown,
                   foot: widget.foot,
                   room: widget.around == null,
                 ),
@@ -9238,7 +9265,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         ).light,
         faded: fadedIn(widget.bright, folding.first, widget.written),
         fading: _came.of(folding.first.file.path),
-        gutter: CodeGutter.phone,
+        gutter: _gutter,
       ),
       final CodeHead head => ReviewHeadRow(
         head,
@@ -9256,13 +9283,13 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       ),
       final CodeComing coming => ReviewComingRow(
         coming,
-        gutter: CodeGutter.phone,
+        gutter: _gutter,
         of: widget.comingOf?.call(coming.file.path),
       ),
-      final CodeFileEnd end => ReviewFileEndRow(end, gutter: CodeGutter.phone),
+      final CodeFileEnd end => ReviewFileEndRow(end, gutter: _gutter),
       final CodeReviewed reviewed => ReviewRemovedRow(
         reviewed,
-        gutter: CodeGutter.phone,
+        gutter: _gutter,
         onMark: (marks) => widget.onMark(reviewed.change, marks),
         onDiff: () => widget.onOpen(reviewed),
       ),
@@ -9306,12 +9333,12 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 left: 0,
                 right: 0,
                 top: 0,
-                height: ReviewPhoneCode.foldHeight,
+                height: widget.layout.metrics.fold,
                 child: _DividerOver(
                   folding: folding,
                   child: ReviewRemovedRow(
                     CodeReviewed(row.file, change, same: row.same),
-                    gutter: CodeGutter.phone,
+                    gutter: _gutter,
                     onMark: (_) {},
                     onDiff: () {},
                   ),
@@ -9357,7 +9384,7 @@ class _CodeOpenedState extends State<CodeOpened> {
 }
 
 /// A line of the phone's code (`.pcode .cl`), drawn as one piece as the
-/// desktop's is ([LinePaint], at the phone's own sizes, [CodeGutter.phone]):
+/// desktop's is ([LinePaint], at the phone's own sizes, [gutter]):
 /// its gutter, the change's box on its first line, its number and its
 /// sign, a bar down the gutter's end while it's one of a thread's lines
 /// (`.rng`); its text past its spaces, in the rows its pane wraps it into
@@ -9366,6 +9393,7 @@ class _CodeOpenedState extends State<CodeOpened> {
 class ReviewPhoneLine extends StatelessWidget {
   const ReviewPhoneLine({
     super.key,
+    this.gutter = CodeGutter.phone,
     required this.row,
     required this.marked,
     required this.faded,
@@ -9386,6 +9414,9 @@ class ReviewPhoneLine extends StatelessWidget {
   });
 
   final CodeLine row;
+
+  /// Its gutter and how tall its rows are, as large as its type stands.
+  final CodeGutter gutter;
   final bool marked;
 
   /// How far it shows as accepted, how far its box stands checked, and what
@@ -9449,7 +9480,7 @@ class ReviewPhoneLine extends StatelessWidget {
               side: side,
             )),
       child: LinePaint(
-        gutter: CodeGutter.phone,
+        gutter: gutter,
         ground: lineGroundOf(line, palette, taken: taken),
         fadesGround: taken == null,
         band: bandOf(line, palette, taken: taken != null),

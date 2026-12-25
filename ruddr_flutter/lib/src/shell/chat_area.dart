@@ -15,6 +15,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -1063,19 +1064,32 @@ class ChatBody extends HookConsumerWidget {
               ),
             ),
     );
+    final overThread = Expanded(
+      child: StateOverThread(
+        chat: chat,
+        child: ThreadView(chat: chat),
+      ),
+    );
     final thread = draft == null
-        // The chat's state opens over its thread.
-        ? Column(
-            children: [
-              card,
-              Expanded(
-                child: StateOverThread(
-                  chat: chat,
-                  child: ThreadView(chat: chat),
-                ),
-              ),
-            ],
-          )
+        // The chat's state opens over its thread. With the phone's text
+        // larger, its card, taller than the room as it begins to fold away,
+        // is cut at the room's foot (A497).
+        ? TextSize.larger(context)
+              ? LayoutBuilder(
+                  builder: (context, room) => Column(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: room.maxHeight),
+                        child: SingleChildScrollView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          child: card,
+                        ),
+                      ),
+                      overThread,
+                    ],
+                  ),
+                )
+              : Column(children: [card, overThread])
         // The hint that your first message starts it stands at the foot.
         // Where the room under the head is less than it and the card need,
         // as over the phone's keyboard, they scroll together. The room is

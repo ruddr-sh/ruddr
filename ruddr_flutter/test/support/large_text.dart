@@ -170,8 +170,9 @@ Rect _seen(RenderObject box, Rect at, Rect window) {
     _shows(seen);
     child = parent, parent = parent.parent!
   ) {
-    // Words with no room to stand whole, which aren't drawn.
+    // Words with no room to stand whole, or faded out, which aren't drawn.
     if (parent is RenderWholeOrNone && parent.size.isEmpty) return Rect.zero;
+    if (parent is RenderOpacity && parent.opacity == 0) return Rect.zero;
     if (parent.describeApproximatePaintClip(child) case final clip?) {
       seen = seen.intersect(
         MatrixUtils.transformRect(parent.getTransformTo(null), clip),

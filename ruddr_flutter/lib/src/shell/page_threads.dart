@@ -686,29 +686,47 @@ class _SheetTitleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final page = this.page;
-    // Its words where the rows' stand.
-    final title = SheetTitle(
-      title: WholeLine(
-        child: Text.rich(
-          TextSpan(
-            children: [
-              const TextSpan(text: 'Threads'),
-              if (count != null)
-                TextSpan(
-                  text: '  $count',
-                  style: TextStyle(
-                    fontSize: SheetSizes.words,
-                    fontWeight: FontWeight.w500,
-                    color: Palette.of(context).ink3,
-                  ),
+    final words = WholeLine(
+      child: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'Threads'),
+            if (count != null)
+              TextSpan(
+                text: '  $count',
+                style: TextStyle(
+                  fontSize: SheetSizes.words,
+                  fontWeight: FontWeight.w500,
+                  color: Palette.of(context).ink3,
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
+    );
+    final send = page == null
+        ? null
+        : _SendNotes(
+            page: page,
+            count: toSend,
+            shows: true,
+            height: TextSize.box(context, 28, height: 1),
+          );
+    // Send notes stands under Threads where the phone's text, larger, holds
+    // the two no more on a line (A497).
+    final stacks = send != null && TextSize.larger(context);
+    // Its words where the rows' stand.
+    final title = SheetTitle(
+      title: stacks
+          ? OverflowBar(
+              spacing: 10,
+              alignment: MainAxisAlignment.spaceBetween,
+              children: [words, send],
+            )
+          : words,
       trailing: [
         if (page != null) ...[
-          _SendNotes(page: page, count: toSend, shows: true),
+          if (!stacks) ?send,
           _NotesSwitch(page: page, sheet: true),
         ],
       ],

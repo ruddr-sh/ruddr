@@ -347,7 +347,8 @@ class PauseSteps extends HookConsumerWidget {
                       ),
               ),
               const SizedBox(height: 16),
-              Row(
+              FootButtons(
+                apart: true,
                 children: [
                   CrossFade(
                     alignment: Alignment.centerLeft,
@@ -371,7 +372,6 @@ class PauseSteps extends HookConsumerWidget {
                             onPressed: onClose,
                           ),
                   ),
-                  const Spacer(),
                   CrossFade(
                     alignment: Alignment.centerRight,
                     child: step == PauseAllStep.paused

@@ -155,6 +155,7 @@ import 'composer.dart'
         whyNotSent;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, FirstNoteOn;
 import '../widgets/whole_line.dart';
+import '../theme/text_size.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';
@@ -1895,6 +1896,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             pageWidth: pageWidth,
                             marginLeft: marginLeft,
                             sheet: sheetAt,
+                            sheetFirst: _sheetFirstLineIn(context),
                             moving: moving,
                             moment: _moments,
                           ),

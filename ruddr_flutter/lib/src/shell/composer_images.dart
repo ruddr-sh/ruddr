@@ -14,6 +14,7 @@ import '../model/chat.dart';
 import '../model/phone_platform.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
@@ -490,20 +491,21 @@ class ImageChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 28);
     final ratio = MediaQuery.devicePixelRatioOf(context);
     // Its picture's place, which it opens from.
     late BuildContext thumb;
     final chip = Container(
-      height: 28,
+      height: tall,
       padding: const EdgeInsets.fromLTRB(3, 0, 6, 0),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.control(28)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
       ),
       // Its ring inside its edge, as the page's inset shadow, so it takes
       // no room.
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.control(28)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
         border: PixelBorder.allOf(context, color: palette.line),
       ),
       child: Row(
@@ -525,12 +527,12 @@ class ImageChip extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: palette.surface,
                     borderRadius: BorderRadius.circular(
-                      Radii.inside(Radii.control(28), 3),
+                      Radii.inside(Radii.control(tall), 3),
                     ),
                   ),
                   foregroundDecoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(
-                      Radii.inside(Radii.control(28), 3),
+                      Radii.inside(Radii.control(tall), 3),
                     ),
                     border: PixelBorder.allOf(context, color: palette.line),
                   ),

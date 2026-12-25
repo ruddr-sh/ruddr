@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../model/change.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_list.dart';
@@ -249,44 +250,51 @@ class _Node extends HookConsumerWidget {
               ),
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                node.name ?? when ?? '',
-                style: TextStyle(
-                  fontSize: place._size,
-                  height: Fonts.height,
-                  fontWeight: FontWeight.w600,
-                  color: palette.ink,
-                ),
+          // On one line, a little smaller where it's too narrow for it.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    node.name ?? when ?? '',
+                    style: TextStyle(
+                      fontSize: place._size,
+                      height: Fonts.height,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                  if (node.name != null && when != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      when,
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        height: Fonts.height,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ],
+                  if (node.commit.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      node.commit,
+                      style: TextStyle(
+                        fontFamily: Fonts.mono,
+                        fontSize: FontSizes.xs,
+                        height: Fonts.height,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (node.name != null && when != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  when,
-                  style: TextStyle(
-                    fontSize: FontSizes.xs,
-                    height: Fonts.height,
-                    color: palette.ink3,
-                  ),
-                ),
-              ],
-              if (node.commit.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Text(
-                  node.commit,
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: FontSizes.xs,
-                    height: Fonts.height,
-                    color: palette.ink3,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ],
       ),
@@ -349,12 +357,14 @@ class RestLine extends StatelessWidget {
                   const SizedBox(
                     width: ChangeLine.wordsIn - ChangeLine._iconRoom,
                   ),
-                  Text(
-                    smallerChanges(count),
-                    style: TextStyle(
-                      fontSize: place._size,
-                      height: Fonts.height,
-                      color: color,
+                  Flexible(
+                    child: Text(
+                      smallerChanges(count),
+                      style: TextStyle(
+                        fontSize: place._size,
+                        height: Fonts.height,
+                        color: color,
+                      ),
                     ),
                   ),
                 ],
@@ -506,7 +516,12 @@ class _TimelineGoesOnState extends State<TimelineGoesOn> {
     final palette = Palette.of(context);
     final place = widget.place;
     final button = widget.onTap != null;
-    final height = place._footHeight;
+    final height = TextSize.box(
+      context,
+      place._footHeight,
+      fontSize: place._size,
+      height: 1,
+    );
     return Unselected(
       child: MouseRegion(
         cursor: button ? SystemMouseCursors.click : MouseCursor.defer,
@@ -553,15 +568,23 @@ class _TimelineGoesOnState extends State<TimelineGoesOn> {
                         ),
                       ),
                     ),
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontSize: place._size,
-                        height: 1,
-                        fontWeight: button ? FontWeight.w500 : FontWeight.w400,
-                        color: button
-                            ? Color.lerp(palette.ink2, palette.ink, t)
-                            : palette.ink3,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          widget.label,
+                          style: TextStyle(
+                            fontSize: place._size,
+                            height: 1,
+                            fontWeight: button
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                            color: button
+                                ? Color.lerp(palette.ink2, palette.ink, t)
+                                : palette.ink3,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -719,24 +742,26 @@ class WhatsNewSheet extends HookConsumerWidget {
               ? Row(
                   key: const ValueKey('older'),
                   children: [
-                    TimelineGoesOn(
-                      label: release == null
-                          ? 'Older builds as you scroll'
-                          : 'Older releases as you scroll',
-                      place: place,
+                    Flexible(
+                      child: TimelineGoesOn(
+                        label: release == null
+                            ? 'Older builds as you scroll'
+                            : 'Older releases as you scroll',
+                        place: place,
+                      ),
                     ),
                   ],
                 )
               : const SizedBox(key: ValueKey('end'), height: 0))
-        : Row(
+        : FootButtons(
             key: const ValueKey('foot'),
+            apart: true,
             children: [
               TimelineGoesOn(
                 label: 'All changes',
                 place: place,
                 onTap: allChanges,
               ),
-              const Spacer(),
               Button(
                 label: 'Close',
                 look: ButtonLook.ink,
@@ -886,25 +911,40 @@ class WindowSheetHead extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      Expanded(
-        child: _HeadWords(title: title, about: about),
-      ),
-      // The phone's × has more room of its own around it.
-      if (door case final door?) ...[
-        door,
-        SizedBox(width: Popover.inSheet(context) ? 4 : 14),
+  Widget build(BuildContext context) {
+    // Its door stands under its words with the phone's text larger, which
+    // leaves the title too little beside it (A497).
+    final under = door != null && TextSize.larger(context);
+    final row = Row(
+      crossAxisAlignment: under
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: _HeadWords(title: title, about: about),
+        ),
+        // The phone's × has more room of its own around it.
+        if (door case final door? when !under) ...[
+          door,
+          SizedBox(width: Popover.inSheet(context) ? 4 : 14),
+        ],
+        IconButtonGhost(
+          glyph: Glyphs.x,
+          label: 'Close',
+          small: !Popover.inSheet(context),
+          onPressed: onClose,
+        ),
       ],
-      IconButtonGhost(
-        glyph: Glyphs.x,
-        label: 'Close',
-        small: !Popover.inSheet(context),
-        onPressed: onClose,
-      ),
-    ],
-  );
+    );
+    if (!under) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Align(alignment: AlignmentDirectional.centerEnd, child: door),
+      ],
+    );
+  }
 }
 
 /// A sheet's [title], and beside it, fainter, what it's [about], as how many
@@ -931,6 +971,28 @@ class _HeadWords extends StatelessWidget {
         color: palette.ink,
       ),
     );
+    final said = [
+      for (final each in about)
+        Text(
+          each,
+          style: TextStyle(
+            fontSize: phone ? 14 : FontSizes.s,
+            height: Fonts.height,
+            color: palette.ink3,
+          ),
+        ),
+    ];
+    // With the phone's text larger, what it's about stands under it: beside
+    // it, too little of the line is left (A496).
+    if (TextSize.larger(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          words,
+          if (about.isNotEmpty) Wrap(spacing: 10, children: said),
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -941,22 +1003,7 @@ class _HeadWords extends StatelessWidget {
         if (about.isEmpty) Flexible(child: words) else words,
         if (about.isNotEmpty) ...[
           const SizedBox(width: 10),
-          Flexible(
-            child: Wrap(
-              spacing: 10,
-              children: [
-                for (final each in about)
-                  Text(
-                    each,
-                    style: TextStyle(
-                      fontSize: phone ? 14 : FontSizes.s,
-                      height: Fonts.height,
-                      color: palette.ink3,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          Flexible(child: Wrap(spacing: 10, children: said)),
         ],
       ],
     );

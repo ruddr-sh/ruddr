@@ -8,9 +8,14 @@ part of 'page_pane.dart';
 /// desktop's, for the tap that closes it (L122).
 const _aboveSheet = 48.0;
 
+/// The most of the page's room the sheet covers at rest where the phone's
+/// text is larger: the page stays in sight above it.
+const _mostOfPage = .75;
+
 /// How tall the sheet is at the most, on the phone, from the foot of the
 /// page's [room] (design page 9, *Its threads*): its lower half, above which
-/// a note's element is brought; in a window shorter than a desktop's, as on
+/// a note's element is brought, or as much more of it as the phone's text is
+/// larger, up to [_mostOfPage] (A497); in a window shorter than a desktop's, as on
 /// a phone turned sideways, all but [_aboveSheet] of it, whatever it holds,
 /// so that a page's question opens whole there; and while the [keyboard] is
 /// up, all it leaves, the keyboard taking the [_aboveSheet] first as it
@@ -22,7 +27,11 @@ double _sheetHeightIn(
   double keyboard = 0,
 }) => _inShortWindow(context)
     ? math.max(0.0, room - math.max(keyboard, _aboveSheet))
-    : room / 2;
+    : math.min(
+        room * math.min(_mostOfPage, TextSize.times(context, FontSizes.m) / 2),
+        // Over the keyboard, no more than it leaves of the page.
+        math.max(room / 2, room - keyboard),
+      );
 
 /// Whether the window is shorter than a desktop's, as a phone turned
 /// sideways is ([_sheetHeightIn]).
@@ -82,15 +91,15 @@ const _navUnder = 4.0;
 
 /// How far down the sheet its thread's first line stands, at its middle
 /// (a card's `.on`), which the light line rises from.
-const _sheetFirstLine =
+double _sheetFirstLineIn(BuildContext context) =>
     _sheetTop +
     _grabRoom +
     sheetGap +
-    _navHeight +
+    TextSize.box(context, _navHeight) +
     _navUnder +
     sheetGap +
     onSheetTop +
-    FontSizes.xs * 1.35 / 2;
+    TextSize.line(context, FontSizes.xs, height: 1.35) / 2;
 
 /// The sheet a page's threads come up in on the phone, over the page's lower
 /// half, the page in sight above it (design page 9, *Its
@@ -904,11 +913,12 @@ class SheetNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, _navHeight);
     final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 0, 2, _navUnder),
       child: SizedBox(
-        height: _navHeight,
+        height: tall,
         child: Row(
           spacing: 10,
           children: [

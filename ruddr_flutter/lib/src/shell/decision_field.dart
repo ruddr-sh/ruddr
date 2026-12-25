@@ -13,6 +13,7 @@ import '../model/page.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
@@ -837,12 +838,13 @@ class PinChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 20);
     return Container(
-      height: 20,
+      height: tall,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.control(20)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
         border: PixelBorder.allOf(context, color: palette.line2),
       ),
       child: Row(

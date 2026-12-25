@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -14,6 +15,7 @@ import '../model/project.dart';
 import '../model/quoted_words.dart' show QuotedWords;
 import '../model/role.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
@@ -536,7 +538,11 @@ class AskSheet extends HookConsumerWidget {
                 draft: draftKey,
                 words: words,
                 hint: '',
-                look: BoxLook.quickNote.upTo(6),
+                // As tall at most as six lines at 100 %, so that the rest of
+                // the sheet keeps its room over the keyboard (A497).
+                look: BoxLook.quickNote.upTo(
+                  math.max(2, 6 ~/ TextSize.times(context, FontSizes.m)),
+                ),
                 takesImages: false,
                 clip: false,
                 chips: false,

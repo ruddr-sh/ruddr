@@ -1311,16 +1311,18 @@ class CodeMetrics {
     foot: 0,
   );
 
-  /// The phone's, its file's head [head] tall, as its type lays it out,
+  /// The phone's, its file's head [head] tall, as its type lays it out, its
+  /// lines and dividers [grown] times as tall as at 100 %, as its type is,
   /// with [foot] under its last row; with no [room] over and under its rows,
   /// History's, whose rows stand among its own ([ReviewPhoneCode.around]).
   const CodeMetrics.phone({
     required double head,
+    double grown = 1,
     double foot = ReviewPhoneCode.roomUnder,
     bool room = true,
   }) : this._(
-         line: ReviewPhoneCode.lineHeight,
-         fold: ReviewPhoneCode.foldHeight,
+         line: ReviewPhoneCode.lineHeight * grown,
+         fold: ReviewPhoneCode.foldHeight * grown,
          top: room ? ReviewPhoneCode.top : 0,
          foot: room ? foot : 0,
          head: head,

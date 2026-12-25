@@ -2173,6 +2173,9 @@ class CardHead extends StatelessWidget {
   static const height = 20.0;
   static double heightIn(BuildContext context) => TextSize.box(context, height);
 
+  /// How far in its [title] stands past its [lead].
+  static const _led = 21.0;
+
   @override
   Widget build(BuildContext context) => Unselected(
     child: Semantics(
@@ -2190,21 +2193,40 @@ class CardHead extends StatelessWidget {
             null => null,
           },
         ),
-        null => SizedBox(
-          height: heightIn(context),
-          child: Row(
-            spacing: 8,
-            children: [
-              ?lead,
-              Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: title),
+        // Where it stands goes under its title with the phone's text
+        // larger, which leaves the title too little beside it (A497).
+        null when stands != null && TextSize.larger(context) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _line(context),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: lead == null ? 0 : _led,
               ),
-              ?stands,
-              for (final action in actions) OwnClick(child: action),
-            ],
-          ),
+              child: stands,
+            ),
+          ],
         ),
+        null => _line(context, stands: stands),
       },
+    ),
+  );
+
+  /// Its line: its [lead], its [title], then where it [stands] and its
+  /// [actions].
+  Widget _line(BuildContext context, {Widget? stands}) => SizedBox(
+    height: heightIn(context),
+    child: Row(
+      spacing: 8,
+      children: [
+        ?lead,
+        Expanded(
+          child: Align(alignment: Alignment.centerLeft, child: title),
+        ),
+        ?stands,
+        for (final action in actions) OwnClick(child: action),
+      ],
     ),
   );
 }
