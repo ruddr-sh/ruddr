@@ -29,6 +29,7 @@ import 'rail_state.dart';
 import 'reopen.dart' show reopenArgs;
 import 'review_left.dart' show reviewLeftProvider;
 import 'review_state.dart';
+import 'trail.dart' show trailProvider;
 
 /// The page the side panel that shows holds, as [read] reads it, whose place
 /// [viewArgs] takes.
@@ -137,6 +138,8 @@ List<String> viewArgs(
     },
     // The tab each chat's terminals show (A257).
     terminals: read(shownTerminalsProvider),
+    // Where the decision each panel holds was opened from (A520).
+    trail: read(trailProvider),
   );
 }
 

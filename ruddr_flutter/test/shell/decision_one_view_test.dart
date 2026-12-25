@@ -516,7 +516,6 @@ void main() {
           answered: DecisionsPage.p17,
           answer: 'A',
           to: DecisionsPage.p8.id,
-          from: DecisionsPage.p17,
           left: 2,
         ),
       );

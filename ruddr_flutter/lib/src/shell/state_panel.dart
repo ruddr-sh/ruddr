@@ -32,11 +32,11 @@ import 'chat_models.dart' show partComingProvider;
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import '../model/thread.dart'
     show AgentMessage, Bubble, ThreadItem, YourMessage;
-import 'decision_card.dart' show openDecisionFromChat;
 import 'message_text.dart';
 import 'news.dart' show ThreadCover;
 import 'on_show.dart' show OnShow, useSeen;
 import 'open_chat.dart';
+import 'open_item.dart' show openDecisionHere;
 import 'queue_link.dart';
 import 'state_strip.dart';
 import 'state_today.dart';
@@ -1140,7 +1140,7 @@ class _Said extends ConsumerWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   onRead();
-                  openDecisionFromChat(context, ref, waits.decision);
+                  openDecisionHere(context, ref, waits.decision);
                 },
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

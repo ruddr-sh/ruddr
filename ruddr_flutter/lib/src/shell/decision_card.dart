@@ -34,25 +34,6 @@ import 'open_item.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 
-/// Opens decision [id] from its chat, as its card's Open decision does: on
-/// its own screen over the chat on the phone (decisions-app.md, A39's
-/// answers), or a page's question its page full screen (L56), and in the
-/// side panel on the desktop. [atThread], it brings its thread's newest
-/// reply into sight, wherever it shows already, as a chip of the chat's
-/// answers does (A236; [SidePanels.open]).
-void openDecisionFromChat(
-  BuildContext context,
-  WidgetRef ref,
-  DecisionId id, {
-  bool atThread = false,
-}) {
-  if (FormFactor.of(context) != FormFactor.phone) {
-    return ref.read(sidePanelProvider.notifier).open(id, atThread: atThread);
-  }
-  if (atThread) ref.read(footAsksProvider.notifier).ask(decisionThread(id));
-  openOnPhone(ref, id);
-}
-
 /// Whether decision [DecisionId] is a page's question, which gets no card in
 /// its chat: the page's card stands for it (round 2 of design page 2, rnext
 /// 4). False while the window hasn't read it.
@@ -81,7 +62,7 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// *Cards*); once its agent withdraws it, it folds the same way, saying
 /// Withdrawn (S83). Try it waits for a project's harness. On the phone, Open
 /// decision opens the decision on its own screen over the chat
-/// ([openDecisionFromChat]). Until the window has read the decision, it
+/// ([openDecisionHere]). Until the window has read the decision, it
 /// stands as still bars while the decision is on its way, and fills in
 /// place as it comes ([CardComes]); one that doesn't come draws nothing.
 class DecisionCardView extends ConsumerWidget {
@@ -127,7 +108,7 @@ class DecisionCardView extends ConsumerWidget {
       color: palette.ink3,
     );
 
-    void open() => openDecisionFromChat(context, ref, id);
+    void open() => openDecisionHere(context, ref, id);
     void note() {
       open();
       ref.read(decisionFieldProvider(id).notifier).askForKeys();
@@ -597,7 +578,7 @@ class DecisionLineView extends ConsumerWidget {
     final VoidCallback? open =
         decision == null || (resting && entry.kind == DecisionEntryKind.patch)
         ? null
-        : () => openDecisionFromChat(context, ref, id);
+        : () => openDecisionHere(context, ref, id);
     final InfoLineRow row;
     switch (entry.kind) {
       case DecisionEntryKind.note:

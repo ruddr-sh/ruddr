@@ -1,0 +1,135 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/phone_decision.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+
+import 'calls.dart' show containerOf;
+import 'pages.dart' show letPageSettle, theSheet;
+
+// The way back from what you opened, as the window says it at each step, for
+// the table of every way to open something (A520).
+
+/// Presses Escape until it changes nothing: what the desktop shows before
+/// the first, and after each, as `P8 beside Design pages`, then
+/// `Design pages`.
+Future<List<String>> escapeToTheEnd(WidgetTester tester) async {
+  final shown = [desktopShows(tester)];
+  while (true) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await letPageSettle(tester);
+    final now = desktopShows(tester);
+    if (now == shown.last) return shown;
+    shown.add(now);
+  }
+}
+
+/// Presses Android's Back until Home shows: what the phone's screen shows
+/// before the first, and after each, as `P8`, `Design pages`, then `Home`.
+Future<List<String>> backToHome(WidgetTester tester) async {
+  final shown = [phoneShows(tester)];
+  while (shown.last != 'Home') {
+    // Every way back there is ends within these.
+    if (shown.length > 9) throw StateError('Never Home: $shown');
+    await tester.binding.handlePopRoute();
+    await letPageSettle(tester);
+    shown.add(phoneShows(tester));
+  }
+  return shown;
+}
+
+/// What the desktop shows: what its chat area does, and what the side panel
+/// holds beside it, while it's open.
+String desktopShows(WidgetTester tester) {
+  final window = containerOf(tester);
+  final area = _area(window);
+  final panel = _panel(
+    window,
+    threads: window.read(sidePanelProvider).pageThreads,
+  );
+  final expanded = window.read(sidePanelProvider).expanded;
+  return switch (panel) {
+    final panel? when expanded => '$panel, given the window, over $area',
+    final panel? => '$panel beside $area',
+    null => area,
+  };
+}
+
+/// What the phone's screen shows: a decision, else what the side panel holds
+/// there, a page's threads up in its sheet, else the chat or the project's
+/// view, or Home. Its file reads semantics, which name the sheet.
+String phoneShows(WidgetTester tester) {
+  final window = containerOf(tester);
+  return switch (window.read(phoneDecisionProvider)) {
+    final decision? => _decision(window, decision),
+    null =>
+      _panel(window, threads: theSheet.evaluate().isNotEmpty) ?? _area(window),
+  };
+}
+
+String _area(ProviderContainer window) =>
+    switch (window.read(panelOwnerProvider)) {
+      final ChatId chat => _chat(window, chat),
+      (final ProjectId project, final ProjectPage page) =>
+        '${_of(_project(window, project))} ${page.label}',
+      _ => 'Home',
+    };
+
+/// What the side panel holds; a page's [threads] up beside or over it.
+String? _panel(ProviderContainer window, {required bool threads}) {
+  final panel = window.read(sidePanelProvider);
+  if (!panel.open) return null;
+  return switch (panel) {
+    SidePanel(decisionShown: final id?, :final page) => switch (page) {
+      PanelPage.decision => _decision(window, id),
+      PanelPage.history => "${_decision(window, id)}'s history",
+      PanelPage.version => '${_decision(window, id)} as it was',
+    },
+    SidePanel(decisionsShown: final chat?) =>
+      '${_of(_chat(window, chat))} Decisions',
+    SidePanel(pageShown: final id?, :final pageShows) => switch (pageShows) {
+      PageQuestionShows(:final question) =>
+        '${_decision(window, question)} on ${_page(window, id)}',
+      PageNoteShows() => 'a thread on ${_page(window, id)}',
+      PageList() when threads => "${_page(window, id)}'s threads",
+      PageList() => _page(window, id),
+    },
+    SidePanel(pagesShown: final chat?) => '${_of(_chat(window, chat))} Pages',
+    SidePanel(webShown: final site?) => '$site',
+    SidePanel(reviewPageShown: != null) => 'a review',
+    SidePanel(codeShown: final chat?) => '${_of(_chat(window, chat))} Code',
+    SidePanel(routines: (:final of, :final name), routinesShown: != null) =>
+      name ?? '${_of(_chat(window, of))} routines',
+    _ => panel.shows.name,
+  };
+}
+
+String _chat(ProviderContainer window, ChatId id) =>
+    window.read(chatsProvider).value!.firstWhere((each) => each.id == id).name;
+
+String _project(ProviderContainer window, ProjectId id) => window
+    .read(projectsProvider)
+    .value!
+    .firstWhere((each) => each.id == id)
+    .name;
+
+String _decision(ProviderContainer window, DecisionId id) => window
+    .read(decisionsProvider)
+    .value!
+    .firstWhere((each) => each.id == id)
+    .codeLabel;
+
+String _page(ProviderContainer window, PageId id) => window
+    .read(agentPagesProvider)
+    .value!
+    .firstWhere((each) => each.id == id)
+    .titleLabel;
+
+/// [name] as what's its is said, as `kestrel's` or `Design pages'`.
+String _of(String name) => name.endsWith('s') ? "$name'" : "$name's";
