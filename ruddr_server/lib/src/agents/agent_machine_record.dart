@@ -947,6 +947,12 @@ final class AgentRecord {
 
   MoveRec? get openMove => moves.where((it) => it.open).lastOrNull;
 
+  /// Whether a move or a pause of its waits for its terminal's end, which it
+  /// asked: asked again while that terminal runs on, its call maybe gone
+  /// with hc's connection, or refused (S753).
+  bool get waitsForEnd =>
+      openMove?.step == MoveStep.stopping || openPause?.step == PauseStep.stop;
+
   /// Whether Pause all holds it paused (S696; §21): its done pause is Pause
   /// all's, and Resume all hasn't let go of it. Nothing but your word
   /// brings it back.

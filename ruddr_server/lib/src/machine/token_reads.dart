@@ -413,7 +413,7 @@ final class TokenReads {
       if (terminal.live) {
         await gateway.endTerminal(address, within: stopWait);
       } else {
-        await gateway.rm(address);
+        await gateway.removeTerminal(address);
       }
     } on HcException catch (error) {
       // Gone already: nothing is left of it.

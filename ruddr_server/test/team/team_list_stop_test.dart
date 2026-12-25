@@ -237,7 +237,7 @@ void main() {
 
           test(
             'when the coordinator stops it, '
-            'then it ends nothing and says it had ended, hc\'s exited terminal its agent still.',
+            'then it ends that replacement, its agent since it runs, and says it stopped it (S753).',
             () async {
               final stopped = await world.team.stop(
                 coordinator.token,
@@ -254,7 +254,10 @@ void main() {
                         method,
                   ],
                 ],
-                [false, isEmpty],
+                [
+                  true,
+                  ['terminal.kill'],
+                ],
               );
             },
           );

@@ -2490,6 +2490,13 @@ final class AgentService {
         when !_views.containsKey(address)) {
       if (gateway.terminals[address] case final terminal?) _update(terminal);
     }
+    // Its next terminal is in: the one before it leaves the fleet, and hc
+    // too, whatever its own end came to (S753).
+    if (after.liveTerminal?.address case final address?
+        when address != before?.liveTerminal?.address) {
+      _dropEndedOf(chatId);
+      _removeOthersOf(chatId);
+    }
     // Its move onto a newer version came back, or was kept failed: its
     // line (S147).
     _versionMoved(chatId, before, after);
@@ -3185,7 +3192,9 @@ final class AgentService {
   /// one: its program, then its terminal, once it ended or [stopWait] has
   /// passed (S104). Its end comes back as hc reports it. One a pause or a
   /// move ends keeps first what it ran with, its turn ended and nothing
-  /// more typed: its resume passes it (S48).
+  /// more typed: its resume passes it (S48). One hc refused to end, or that
+  /// runs on after it, is ended again after [stopWait], while its record
+  /// waits for it (S753).
   Future<void> _endTerminal(int chatId, String terminal) async {
     // Its removal is this end's from here, for whoever else would remove
     // it ([_removeEnded]), as a pause's paused entry does (L495).
@@ -3233,6 +3242,20 @@ final class AgentService {
         _ownEnds.remove(terminal);
       }
       removed.complete(removes);
+      if (!removes) {
+        _againLater(terminal, () {
+          if (!(gateway.terminals[terminal]?.live ?? false)) {
+            unawaited(_removeEnded(terminal));
+            return;
+          }
+          final record = _moves.recordOf(chatId);
+          if (record != null &&
+              record.waitsForEnd &&
+              record.liveTerminal?.address == terminal) {
+            unawaited(_runLogged(chatId, m.EndTerminal(terminal)));
+          }
+        });
+      }
     }
   }
 
@@ -3297,10 +3320,11 @@ final class AgentService {
     }
     _dialogs.clear();
 
-    for (final timer in _settles.values) {
+    for (final timer in [..._settles.values, ..._endsAgain.values]) {
       timer.cancel();
     }
     _settles.clear();
+    _endsAgain.clear();
     _held.clear();
     for (final timer in _timers.values) {
       timer.cancel();
@@ -5720,9 +5744,19 @@ final class AgentService {
 
   static final _chatAddress = RegExp(r'^chat:(\d{1,9})$');
 
-  /// The fleet's agent of [chatId], or null when it has none now.
-  AgentView? agentOf(int chatId) =>
-      _views.values.where((view) => view.chatId == chatId).firstOrNull;
+  /// Chat [chatId]'s agent in the fleet, the one way to ask for it (S753):
+  /// the terminal its record names, running or ended, whatever other of its
+  /// chat's hc holds, as one before it whose end is under way. While its
+  /// record names none, as its launch waits for hc's answer, the one that
+  /// runs, else the one that ended last. Null when it has none now.
+  AgentView? agentOf(int chatId) {
+    final views = _views.values.where((view) => view.chatId == chatId);
+    if (views.isEmpty) return null;
+    if (_stateOf(chatId).hcAddress case final own?) {
+      return views.where((view) => view.id == own).firstOrNull;
+    }
+    return views.where((view) => view.live).firstOrNull ?? views.last;
+  }
 
   /// Each line only the live tail brings, since the transcript doesn't hold
   /// it (§12.3): a session coming in that waits to stop outside, or didn't
@@ -7178,16 +7212,9 @@ final class AgentService {
     final chatId = chat.id!;
     _log('chat $chatId\'s agent didn\'t load its session: ${why.message}');
     try {
-      if (gateway.terminals[address]?.live ?? true) {
-        await gateway.kill(address);
-      }
+      await gateway.closeTerminal(address, within: stopWait);
     } on Object catch (error) {
       _log('could not stop $address: $error');
-    }
-    try {
-      await gateway.rm(address);
-    } on Object catch (error) {
-      _log('could not remove $address: $error');
     }
     try {
       if (shown) {
@@ -9316,13 +9343,11 @@ final class AgentService {
     }
   }
 
-  /// [chatId]'s live agent, the chat's own, or null.
-  AgentView? _liveAgentOf(int chatId) => _views.values
-      .where(
-        (view) =>
-            view.chatId == chatId && view.live && _isAgentOf(view.id, chatId),
-      )
-      .firstOrNull;
+  /// [chatId]'s live agent ([agentOf]), or null.
+  AgentView? _liveAgentOf(int chatId) => switch (agentOf(chatId)) {
+    final view? when view.live => view,
+    _ => null,
+  };
 
   /// The agent's screen as text, and when it was read, for the screen view
   /// (SPEC §12.3), which asks every second while it's open.
@@ -14217,6 +14242,8 @@ final class AgentService {
           recovering.whenComplete(() {
             _squaring--;
             if (!_resynced.isClosed) _resynced.add(null);
+            // What an end cut short left in hc, a server's before too.
+            _moves.records.keys.toList().forEach(_removeOthersOf);
             // What a server before left in its agent's box, its Enter to come
             // (S661).
             _held.keys.toList().forEach(_enterInBox);
@@ -14254,6 +14281,10 @@ final class AgentService {
         _lookAtTrust(terminal);
         _reportTerminal(terminal);
       case HcChanged(:final terminal, :final type):
+        // Its chat's no more, and ended since: hc lets it go (S753).
+        if (chatIdOf(terminal) case final chatId? when !terminal.live) {
+          _removeOthersOf(chatId);
+        }
         _update(terminal);
         _keepWorked(terminal);
         _lookAtTrust(terminal);
@@ -14654,8 +14685,7 @@ final class AgentService {
   bool _isTheChats(HcTerminal terminal) {
     final chatId = chatIdOf(terminal);
     if (_loading.contains(chatId)) return false;
-    final own = _stateOf(chatId).hcAddress;
-    return own == null || own == terminal.address;
+    return chatId == null || isAgentOf(chatId, terminal.address);
   }
 
   /// The chat that keeps its agent when [terminal] is a second one on a
@@ -16445,10 +16475,14 @@ final class AgentService {
 
   /// Whether [address] is [chatId]'s agent in the fleet: its view names the
   /// chat, and the chat's row names no other terminal.
-  bool _isAgentOf(String address, int chatId) {
-    if (_views[address]?.chatId != chatId) return false;
-    final owner = _stateOf(chatId).hcAddress;
-    return owner == null || owner == address;
+  bool _isAgentOf(String address, int chatId) =>
+      _views[address]?.chatId == chatId && isAgentOf(chatId, address);
+
+  /// Whether [address], a terminal of chat [chatId]'s, is its agent's, or
+  /// may be (S753): its row names it, or no terminal yet.
+  bool isAgentOf(int chatId, String address) {
+    final own = _stateOf(chatId).hcAddress;
+    return own == null || own == address;
   }
 
   /// Takes [address] out of the fleet, telling the apps if it was in it.
@@ -16466,17 +16500,19 @@ final class AgentService {
   }
 
   /// Whether [terminal], ended, is still [chatId]'s to show (S104): the one
-  /// its row names, so its own exit reads as one; or one a launch, a resume
-  /// or a relaunch of it waits to hear of, whose answer may be lost or not
-  /// written yet. Any other, as a paused chat's from before, is not.
+  /// its row names, so its own exit reads as one; or, with none of its
+  /// running, one a launch, a resume or a relaunch of it waits to hear of,
+  /// whose answer may be lost or not written yet. Any other, as a paused
+  /// chat's from before, or one before the one that runs (S753), is not.
   bool _showsEnded(int chatId, HcTerminal terminal) {
     final state = _stateOf(chatId);
-    return _chats[chatId] != null &&
-        (state.hcAddress == terminal.address ||
-            _launchingNow(chatId) ||
-            state.launchUnanswered ||
-            state.resuming ||
-            state.relaunching);
+    if (_chats[chatId] == null) return false;
+    if (state.hcAddress == terminal.address) return true;
+    if (_moves.recordOf(chatId)?.liveTerminal != null) return false;
+    return _launchingNow(chatId) ||
+        state.launchUnanswered ||
+        state.resuming ||
+        state.relaunching;
   }
 
   /// Takes out of the fleet each ended terminal of [chatId]'s it no longer
@@ -16492,24 +16528,60 @@ final class AgentService {
     }
   }
 
+  /// Removes from hc each ended terminal of chat [chatId]'s but its own
+  /// ([_removeEnded]), while its own runs (S753): one before it, left there
+  /// by an end that stopped halfway, a server's before this one's too.
+  void _removeOthersOf(int chatId) {
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (live == null || _closed) return;
+    for (final terminal in gateway.terminals.values.toList()) {
+      if (terminal.live ||
+          terminal.address == live.address ||
+          chatIdOf(terminal) != chatId ||
+          // A second one's, which its own end removes ([_keep]).
+          _stoppingSeconds.contains(terminal.address)) {
+        continue;
+      }
+      unawaited(_removeEnded(terminal.address));
+    }
+  }
+
   /// Removes the ended terminal at [address] from hc, as a pause's own end
   /// does (S104): nothing for none, or one that runs. A failed removal is
-  /// logged: the fleet shows it no more anyway. One the server ends itself
-  /// is that end's to remove ([_ownEnds]), once, as hc's word of it may
-  /// come after this asks (L495): this removes it only once that end has
-  /// failed to.
+  /// logged, and tried again after [stopWait], while hc holds it (S753): the
+  /// fleet shows it no more anyway. One the server ends itself is that end's
+  /// to remove ([_ownEnds]), once, as hc's word of it may come after this
+  /// asks (L495): this removes it only once that end has failed to.
   Future<void> _removeEnded(String? address) async {
     if (address == null) return;
     final end = _ownEnds[address];
     if (end != null && await end.future) return;
     final terminal = gateway.terminals[address];
-    if (terminal == null || terminal.live) return;
+    if (_closed || terminal == null || terminal.live) return;
     try {
-      await gateway.rm(address);
+      await gateway.removeTerminal(address);
     } on Object catch (error) {
+      if (error case HcException(kind: 'not_found')) return;
       _log('could not remove $address: $error');
+      _againLater(address, () => unawaited(_removeEnded(address)));
     }
   }
+
+  /// Runs [ask], what hc refused of the terminal at [address], its end
+  /// ([_endTerminal]) or its removal ([_removeEnded]), after [stopWait]
+  /// (S753): hc tells of nothing that would have it asked again.
+  void _againLater(String address, void Function() ask) {
+    if (_closed) return;
+    _endsAgain[address]?.cancel();
+    _endsAgain[address] = Timer(stopWait, () {
+      _endsAgain.remove(address);
+      if (!_closed) ask();
+    });
+  }
+
+  /// Each terminal whose end or removal is asked again, by its address
+  /// ([_againLater]).
+  final _endsAgain = <String, Timer>{};
 
   AgentView? _viewOf(HcTerminal terminal) {
     // A subscription's read with no message (S223, TokenReads), or a new

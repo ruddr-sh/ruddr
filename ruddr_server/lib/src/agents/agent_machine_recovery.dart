@@ -221,10 +221,7 @@ abstract final class _Recovery {
     // stand (S168); but a stop under way is asked again, its call maybe
     // gone with hc's connection, as before (choice_reconnect_test).
     if (!restart) {
-      if (record.openMove?.step == MoveStep.stopping ||
-          record.openPause?.step == PauseStep.stop) {
-        s.effect(EndTerminal(live.address));
-      }
+      if (record.waitsForEnd) s.effect(EndTerminal(live.address));
       return;
     }
     // A `/compact` asked but never handed to hc went with the server's

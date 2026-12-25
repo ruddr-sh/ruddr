@@ -1292,6 +1292,7 @@ Future<Serverpod> run(
   // parts name it (S163): a member's unit in hand, a land's runs, and the
   // language servers, Files' and the reviews' one pool, with the reviews
   // each serves.
+  machine.isAgentOf = agents.isAgentOf;
   machine.known = () => MachineKnown(
     unitOf: units.inHandOf,
     lands: units.landRuns,
