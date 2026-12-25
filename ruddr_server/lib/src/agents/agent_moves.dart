@@ -303,6 +303,8 @@ final class AgentMoves {
     // batch open whose messages went in kept its agent at work for good.
     // And so is each step of its pause (S699): a restart that finds its
     // terminal gone knows by its mark that its pause ended it.
+    // And so is each stop it begins, turns into another or ends (S747): its
+    // chat's line is written with it.
     return before.openPause?.step != moved.record.openPause?.step ||
         before.phase != moved.record.phase ||
         before.held != moved.record.held ||
@@ -327,6 +329,8 @@ final class AgentMoves {
         before.latestTerminal?.lossUnread !=
             moved.record.latestTerminal?.lossUnread ||
         AgentMachine.rowOf(before) != AgentMachine.rowOf(moved.record) ||
+        AgentMachine.standingStopOf(before) !=
+            AgentMachine.standingStopOf(moved.record) ||
         _compactionsMoved(before.compactions, moved.record.compactions) ||
         _proof(before) != _proof(moved.record);
   }

@@ -239,6 +239,13 @@ enum ChatItemKind implements _is.SerializableModel {
   /// at `at`: its name, and when it was due where that's another moment, in
   /// routine. It's what Ruddr typed into its agent, never your message.
   routineRun,
+
+  /// A stop of its agent, once it's over (S747; chat.md): from the server's
+  /// records (ChatStop), at `at`, when it began; why it stopped and which
+  /// agent in stop, and when it was over in wentAt. One that stands is its
+  /// row's card, never a line, and gives way to its line by the id both
+  /// have: `stop:<ms>`, by its row's stoppedAt.
+  stopped,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -331,6 +338,8 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.routine;
       case 'routineRun':
         return ChatItemKind.routineRun;
+      case 'stopped':
+        return ChatItemKind.stopped;
       case 'unknown':
         return ChatItemKind.unknown;
       default:
