@@ -280,6 +280,8 @@ final class PauseWorld {
         ...agents.pickLinesOf(chatId),
         ...agents.moveLinesOf(chatId),
         ...agents.unknownFeatureLinesOf(chatId),
+        // Its agent's stops that are over (S747).
+        ...agents.stopLinesOf(chatId),
         // Your housekeeping's, as the server's (S358).
         ...agents.houseLinesOf(chatId),
         // Its routines', as the server's (S682).

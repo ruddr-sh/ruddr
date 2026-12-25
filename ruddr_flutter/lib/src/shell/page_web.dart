@@ -5,7 +5,8 @@ import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart'
+    show MethodChannel, PhysicalKeyboardKey, kWebToPhysicalKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
@@ -42,6 +43,7 @@ import 'machine_state.dart' show machineProvider;
 import 'out_of_reach.dart' show onTailscale, serverAddressProvider;
 import 'page_script.dart';
 import 'windows_package.dart';
+import '../widgets/key_layout.dart';
 import '../widgets/primary_key.dart';
 
 // The web side of a page in the app (decisions.md, *A page in the app*;
@@ -2993,6 +2995,12 @@ String handedKeys({required bool head, bool links = false}) {
     "e.code === 'Backquote'",
     if (defaultTargetPlatform == TargetPlatform.macOS)
       "e.code === 'IntlBackslash'",
+    // The key that types ` on your keyboard, which with Shift may type
+    // neither, as £ on a French Mac.
+    for (final MapEntry(key: code, value: key) in kWebToPhysicalKey.entries)
+      if (key == KeyLayout.now.value.typing('`') &&
+          key != PhysicalKeyboardKey.backquote)
+        "e.code === '$code'",
   ].join(' || ');
   return '''
 (() => {

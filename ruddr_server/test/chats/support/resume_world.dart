@@ -248,6 +248,8 @@ final class ResumeWorld {
           ...started.agents.switchLinesOf(chatId),
           // Its runs of tries (S244), as `run` has them.
           ...started.agents.lostConnectionLinesOf(chatId),
+          // Its agent's stops that are over (S747).
+          ...started.agents.stopLinesOf(chatId),
           // Its threads' lines (S94).
           ...?threading?.chatLinesOf(chatId),
         ],

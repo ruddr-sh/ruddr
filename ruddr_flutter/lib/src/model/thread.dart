@@ -1063,14 +1063,19 @@ final class ApprovalLine extends ThreadItem {
   final ApprovalEnd end;
 }
 
-/// A stop of the agent, drawn as its card at the end of the thread while it
-/// lasts, and then as its information line. Like [Asked], it is the window's
-/// own, live only.
+/// A stop of the agent, drawn as its card while it lasts, the window's own,
+/// as [Asked] is, and then as its information line, which the server keeps
+/// (S747): [kept], under the card's id, it takes the card's place where the
+/// stop began.
 final class Stopped extends ThreadItem {
   const Stopped({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.stop,
+    this.agent,
+    this.kept = false,
     this.screen,
     this.forward,
     this.went = false,
@@ -1078,7 +1083,19 @@ final class Stopped extends ThreadItem {
     this.startLimit,
   });
 
+  /// The id of a stop that began [at], which its card and the server's line
+  /// of it share.
+  static String idOf(DateTime at) => 'stop:${at.millisecondsSinceEpoch}';
+
   final AgentStop stop;
+
+  /// The agent that stopped, whose name its line says, whatever its chat
+  /// runs since (S650); null for its chat's own.
+  final AgentKind? agent;
+
+  /// Whether it's the server's line of it, which the thread's pages hold;
+  /// false for the window's own.
+  final bool kept;
 
   /// What the agent's screen showed.
   final String? screen;
@@ -2260,6 +2277,24 @@ bool _noStep(ThreadItem item) =>
     item is HouseChange ||
     item is RoutineLine ||
     (item is ToolCall && item.noStep);
+
+/// Whether [item] is the window's own piece of a chat's thread, live only: an
+/// Allow? that waits, or a stop but the server's line of it
+/// ([Stopped.kept]).
+bool isWindows(ThreadItem item) => switch (item) {
+  Asked() => true,
+  Stopped(:final kept) => !kept,
+  _ => false,
+};
+
+/// Whether [item] takes its place in a thread by its time, whatever came
+/// after it meanwhile: the line of an Allow? that went or of a stop that's
+/// over, each where its card was (SPEC §10).
+bool isPlacedByTime(ThreadItem item) => switch (item) {
+  ApprovalLine() => true,
+  Stopped(:final kept) => kept,
+  _ => false,
+};
 
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
   YourMessage(:final queued, :final sending) => queued || sending != null,

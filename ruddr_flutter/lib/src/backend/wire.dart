@@ -92,10 +92,7 @@ Chat chatOf(
     null => null,
   };
   final stop = switch (row.stopped) {
-    wire.AgentStop.exited => AgentStop.exited,
-    wire.AgentStop.noStatus => AgentStop.noStatus,
-    wire.AgentStop.ownDialog => AgentStop.ownDialog,
-    wire.AgentStop.error || wire.AgentStop.unknown => AgentStop.error,
+    final stopped? => agentStopOf(stopped),
     null when dialog || (blocked && !ownsBlock) => AgentStop.ownDialog,
     // Past its 6 hours, its interruption waits for your Resume, as a stop
     // does (S146), and a model its plan leaves out at once, for your pick
@@ -143,6 +140,7 @@ Chat chatOf(
       _ => AgentState.idle,
     },
     stop: stop,
+    stoppedAt: stop == null ? null : row.stoppedAt,
     word: status?.word,
     status: status?.message,
     since: status?.since,
@@ -326,6 +324,15 @@ Chat chatOf(
     pinnedAt: row.pinnedAt,
   );
 }
+
+/// [stop], as a row or a stop's line tells it: one this app doesn't know
+/// reads as an error.
+AgentStop agentStopOf(wire.AgentStop stop) => switch (stop) {
+  wire.AgentStop.exited => AgentStop.exited,
+  wire.AgentStop.noStatus => AgentStop.noStatus,
+  wire.AgentStop.ownDialog => AgentStop.ownDialog,
+  wire.AgentStop.error || wire.AgentStop.unknown => AgentStop.error,
+};
 
 /// [cause], an interruption's or a lost connection's line's: one this app
 /// doesn't know reads as [InterruptionCause.other].
@@ -3581,6 +3588,40 @@ ThreadItem? itemOf(wire.ChatItem item) {
         runAt: item.runAt,
         approval: approvalOf(request),
         end: approvalEndOf(item.approvalEnd),
+      ),
+      null => null,
+    },
+    // A stop that's over, from the server's records (S747): its card's words,
+    // of the agent that stopped, under the card's id.
+    wire.ChatItemKind.stopped => switch (item.stop) {
+      final line? => Stopped(
+        id: id,
+        at: at,
+        runId: item.runId,
+        runAt: item.runAt,
+        kept: true,
+        went: true,
+        agent: switch (line.agentKind) {
+          final kind? => kindOf(kind),
+          null => null,
+        },
+        stop: switch ((line.kind, line.cause)) {
+          (final kind?, _) => agentStopOf(kind),
+          (null, _?) => AgentStop.interrupted,
+          (null, null) => AgentStop.error,
+        },
+        interruption: switch (line.cause) {
+          final cause? => Interruption(
+            cause: interruptionCauseOf(cause),
+            waitsForYouSince: at,
+            model: line.model,
+          ),
+          null => null,
+        },
+        startLimit: switch (line.startLimitSeconds) {
+          final seconds? => Duration(seconds: seconds),
+          null => null,
+        },
       ),
       null => null,
     },

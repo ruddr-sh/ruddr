@@ -14,7 +14,9 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'floating.dart';
+import 'key_layout.dart';
 import 'primary_key.dart';
+import 'sign_key.dart';
 
 /// How the app writes [key] wherever it names it, in a control's tip
 /// ([Tip]), beside a menu's item, or where it acts (navigation.md, *Doors,
@@ -22,9 +24,15 @@ import 'primary_key.dart';
 /// its key, each joined by +, as Send's tip writes Ctrl+S; an arrow as its
 /// arrow, Space and Esc in words. Where ⌘ is the primary key, on macOS
 /// (A123), as macOS writes them: the modifiers' signs in its order, ⌃ ⌥ ⇧
-/// ⌘, then the key, with nothing between, as ⌘S, ⇧⌘N and ⌥←.
+/// ⌘, then the key, with nothing between, as ⌘S, ⇧⌘N and ⌥←. A sign's
+/// ([SignKey]) is named by the key that does it on the keyboard you type on
+/// now, as Ctrl+Shift+7 for Ctrl+/ on a German one ([KeyLayout.now]; L637),
+/// so what shows it follows that, as [KeyWords] does.
 String keyName(SingleActivator key) {
   final trigger = key.trigger;
+  final (:cap, :shift) = key is SignKey
+      ? key.on(KeyLayout.now.value)
+      : (cap: trigger.keyLabel, shift: key.shift);
   final name = switch (trigger) {
     LogicalKeyboardKey.arrowLeft => '←',
     LogicalKeyboardKey.arrowRight => '→',
@@ -32,23 +40,38 @@ String keyName(SingleActivator key) {
     LogicalKeyboardKey.arrowDown => '↓',
     LogicalKeyboardKey.space => 'Space',
     LogicalKeyboardKey.escape => 'Esc',
-    _ => trigger.keyLabel,
+    _ => cap,
   };
   if (primaryIsCommand) {
     return [
       if (key.control) '⌃',
       if (key.alt) '⌥',
-      if (key.shift) '⇧',
+      if (shift) '⇧',
       if (key.meta) '⌘',
       name,
     ].join();
   }
   return [
     if (key.control) 'Ctrl',
-    if (key.shift) 'Shift',
+    if (shift) 'Shift',
     if (key.alt) 'Alt',
     name,
   ].join('+');
+}
+
+/// [keys] as the app writes them ([keyName]), in [style], in the keyboard's
+/// new words as you turn to another layout.
+class KeyWords extends StatelessWidget {
+  const KeyWords(this.keys, {super.key, this.style});
+
+  final SingleActivator keys;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: KeyLayout.now,
+    builder: (context, _, _) => Text(keyName(keys), style: style),
+  );
 }
 
 /// A control's tip on the desktop: [tip], and after it the [keys] that do
@@ -162,6 +185,7 @@ class Tip extends SingleChildRenderObjectWidget {
       this,
       scope?.layer,
       scope?.phone ?? false,
+      scope?.layout ?? KeyLayout.unread,
       TooltipVisibility.of(context),
       Directionality.maybeOf(context),
     );
@@ -174,6 +198,7 @@ class Tip extends SingleChildRenderObjectWidget {
       ..tip = this
       ..tipLayer = scope?.layer
       ..phone = scope?.phone ?? false
+      ..keyboard = scope?.layout ?? KeyLayout.unread
       ..visible = TooltipVisibility.of(context)
       ..textDirection = Directionality.maybeOf(context);
   }
@@ -232,6 +257,7 @@ class _TipLayerState extends ConsumerState<TipLayer>
     // Told after what a press lands on, so that a press on another
     // control hides the tip.
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointed);
+    KeyLayout.now.addListener(_rebuild);
   }
 
   @override
@@ -247,6 +273,7 @@ class _TipLayerState extends ConsumerState<TipLayer>
 
   @override
   void dispose() {
+    KeyLayout.now.removeListener(_rebuild);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointed);
     _timer?.cancel();
     _shown.dispose();
@@ -387,6 +414,7 @@ class _TipLayerState extends ConsumerState<TipLayer>
     return _TipScope(
       layer: this,
       phone: phone,
+      layout: KeyLayout.now.value,
       child: Stack(
         fit: StackFit.passthrough,
         children: [
@@ -425,24 +453,28 @@ class _TipLayerState extends ConsumerState<TipLayer>
   }
 }
 
-/// Where a window's [Tip]s find its [TipLayer], and whether it is the
-/// phone's.
+/// Where a window's [Tip]s find its [TipLayer], whether it is the phone's,
+/// and the keyboard's layout, which names their keys.
 class _TipScope extends InheritedWidget {
   const _TipScope({
     required this.layer,
     required this.phone,
+    required this.layout,
     required super.child,
   });
 
   final _TipLayerState layer;
   final bool phone;
+  final KeyLayout layout;
 
   static _TipScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_TipScope>();
 
   @override
   bool updateShouldNotify(_TipScope oldWidget) =>
-      layer != oldWidget.layer || phone != oldWidget.phone;
+      layer != oldWidget.layer ||
+      phone != oldWidget.phone ||
+      layout != oldWidget.layout;
 }
 
 /// A [Tip]'s box: it takes the pointer anywhere in it, tells its layer as
@@ -453,6 +485,7 @@ class _RenderTip extends RenderProxyBox {
     this._tip,
     this._tipLayer,
     this._phone,
+    this._keyboard,
     this._visible,
     this._textDirection,
   );
@@ -487,6 +520,14 @@ class _RenderTip extends RenderProxyBox {
     if (value == _phone) return;
     _phone = value;
     _settled();
+  }
+
+  /// The keyboard's layout, which names its keys, for screen readers.
+  KeyLayout _keyboard;
+  set keyboard(KeyLayout value) {
+    if (value == _keyboard) return;
+    _keyboard = value;
+    if (tip.keys != null) markNeedsSemanticsUpdate();
   }
 
   bool _visible;

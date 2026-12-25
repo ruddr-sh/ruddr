@@ -112,7 +112,9 @@ String tailOf(String screen, {int count = 12}) {
 }
 
 /// An Allow? or a stop in the thread: its card while it lasts. A stop's
-/// folds into its information line once it went; an Allow?'s folds away as
+/// folds into its information line once it went, the server's under the card's
+/// id ([Stopped.kept]; S747), which names the agent that stopped, whatever its
+/// chat runs since; an Allow?'s folds away as
 /// its [ApprovalLine] opens in its place (motion.md, *Cards*). Its agent's
 /// own dialog keeps its line above its card while it waits, as the page's
 /// failed state draws it, and both go as the dialog's own line comes; each
@@ -135,7 +137,12 @@ class AttentionPiece extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final agent = ref.watch(agentProvider(chat.kind));
+    final agent = ref.watch(
+      agentProvider(switch (item) {
+        Stopped(:final agent?) => agent,
+        _ => chat.kind,
+      }),
+    );
     return switch (item) {
       Asked(:final approval) => CardSwap(
         glidesOn: approval.kind,
