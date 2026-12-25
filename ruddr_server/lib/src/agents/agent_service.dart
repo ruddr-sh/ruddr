@@ -1452,12 +1452,26 @@ final class AgentService {
   /// once it's made. None compacts without it.
   bool Function(int chatId)? pauseCompacts;
 
+  /// Whether chat `chatId`'s context is over the idle rule's threshold and
+  /// its agent's last turn more than an hour ago (S708), so it compacts as
+  /// it's brought back: the compactor's, set once it's made. None compacts
+  /// without it.
+  bool Function(int chatId)? comesBackLarge;
+
   /// Returns once the step chat `chatId`'s agent is on is over (S699), at
   /// once for one on none, or once `waits` says its pause no longer waits
   /// for it: the pauses' (PauseSteps), set once they're made. Every step is
   /// over at once without it.
   Future<void> Function(int chatId, {required bool Function() waits})?
   untilStepOver;
+
+  /// Whether chat `chatId`'s agent's turn can be stopped for it to compact
+  /// (S708), its message kept in its session: told once it can, its first
+  /// step over, or once `waits` says its pause no longer waits for that, of
+  /// where it is then. The pauses' (PauseSteps), as [untilStepOver]. Every
+  /// turn can at once without it.
+  Future<bool> Function(int chatId, {required bool Function() waits})?
+  untilCuttable;
 
   /// Whether chat `chatId`'s session has had a turn, as its transcripts
   /// tell (S85): the list's, set once it's made. None has without it.
@@ -1733,6 +1747,8 @@ final class AgentService {
       hadTurn: hadTurn?.call(chatId) ?? false,
       turnsRead: turnsRead?.call(chatId) ?? true,
       compacts: chat == null || compactsOn(chat),
+      compactionOff: chat?.autoCompact == false,
+      comesBackLarge: comesBackLarge?.call(chatId) ?? false,
       subscriptionOut: _subscriptionOut(chatId),
       windows: chat == null ? null : _windowSettingsOf(chat)?.windows,
       model: chat == null ? null : _windowModelOf(chat),
@@ -2673,6 +2689,9 @@ final class AgentService {
         // Its pause doesn't stand on it: what else moves its record goes on
         // meanwhile.
         unawaited(_stepOver(chatId, attempt));
+      case m.CutTurn(:final attempt, :final terminal):
+        // Its pause doesn't stand on it, as on its step's end.
+        unawaited(_cutTurn(chatId, attempt, terminal));
       case final m.Launch launch:
         // A record's first launch is its caller's, which runs it as it
         // inserts the chat ([_launch]), but a session's coming in that
@@ -2752,6 +2771,106 @@ final class AgentService {
       return;
     }
     if (waits()) _report(chatId, m.PauseStepOver(attempt));
+  }
+
+  /// Stops the turn of chat [chatId]'s agent on [terminal] with its stop key,
+  /// for its pause of [attempt] to compact it (S708), once it can be
+  /// ([untilCuttable]), and tells its record whether it stopped, with what
+  /// that turn was at. No key goes to one that took no step in time, nor to
+  /// one whose turn ended by itself meanwhile: it would reach its prompt.
+  Future<void> _cutTurn(int chatId, int attempt, String terminal) async {
+    m.AgentRecord? cutting() {
+      final record = _closed ? null : _moves.recordOf(chatId);
+      final pause = record?.openPause;
+      return pause != null &&
+              pause.attempt == attempt &&
+              pause.cutting &&
+              !pause.marked
+          ? record
+          : null;
+    }
+
+    try {
+      final cuttable = await untilCuttable?.call(
+        chatId,
+        waits: () => !(cutting()?.openPause?.cutLate ?? true),
+      );
+      if (cuttable == false) {
+        _report(
+          chatId,
+          m.TurnCut(attempt, stopped: false, pressed: false),
+        );
+        return;
+      }
+      final calls = await _callsCut(chatId, cutting()?.openPause);
+      final record = cutting();
+      if (record == null) return;
+      if (record.turnOver ||
+          gateway.terminals[terminal]?.status?.state != 'working') {
+        _report(chatId, m.TurnCut(attempt, stopped: true, pressed: false));
+        return;
+      }
+      final stopped = await _stopsTurn(chatId, terminal, record);
+      _report(chatId, m.TurnCut(attempt, stopped: stopped, calls: calls));
+    } on Object catch (error) {
+      _log('chat $chatId\'s turn wasn\'t stopped to compact it: $error');
+      _report(chatId, m.TurnCut(attempt, stopped: false));
+    }
+  }
+
+  /// Presses the stop key of chat [chatId]'s agent on [terminal], and says
+  /// whether its turn stopped, by hc's word or its transcript's, whichever
+  /// comes first: what its queue held begins its next turn at once, through
+  /// which hc says it works on. [record] is its record before the key.
+  Future<bool> _stopsTurn(
+    int chatId,
+    String terminal,
+    m.AgentRecord record,
+  ) async {
+    final ended = record.liveTerminal?.endedIn;
+    final byHc = _hc(
+      () => gateway.stopTurn(terminal, key: _stopKeyOf(chatId)),
+    ).then((outcome) => outcome == 'stopped');
+    var told = false;
+    final byTranscript = _moves
+        .until(
+          chatId,
+          (it) => switch (it.liveTerminal?.endedIn) {
+            final now? => ended == null || now.isAfter(ended),
+            null => false,
+          },
+          timeout: ServerHc.interruptWatch,
+        )
+        .then<bool>((it) {
+          if (it == null) return byHc;
+          return told = true;
+        });
+    final stopped = await Future.any([byHc, byTranscript]);
+    if (stopped && !told) _report(chatId, m.TurnEnded(terminal));
+    return stopped;
+  }
+
+  /// What the turn chat [chatId]'s [pause] cuts still ran, its commands and
+  /// its subagents' runs, as its record names each, which its resume names
+  /// (S699): none of one stopped at its step's end, which a transcript that
+  /// tells no call's end can't say.
+  Future<Set<String>> _callsCut(int chatId, m.PauseRec? pause) async {
+    final kind = _chats[chatId]?.agentKind;
+    if (pause == null ||
+        (pause.stepOver &&
+            !(programOf(kind ?? AgentKind.unknown)?.transcriptTellsCallEnds ??
+                true))) {
+      return const {};
+    }
+    try {
+      return {
+        for (final call in await callsAtEnd?.call(chatId) ?? const [])
+          taskOf(call),
+      };
+    } on Object catch (error) {
+      _log('chat $chatId\'s calls at its end weren\'t read: $error');
+      return const {};
+    }
   }
 
   /// What chat [chatId]'s resume asks of its agent, its interruption's try
@@ -3098,7 +3217,7 @@ final class AgentService {
     try {
       await _inLane(
         terminal,
-        () {
+        () async {
           final compaction = _moves
               .recordOf(chatId)
               ?.compactions
@@ -3132,7 +3251,20 @@ final class AgentService {
               ),
             );
           }
-          return _send(terminal, program.compactLine);
+          try {
+            return await _send(terminal, program.compactLine);
+          } on HcException catch (error) {
+            // Refused as its launch still starts: again in a moment, as a
+            // held message is ([_typeHeld]), through its record.
+            if (ask == null ||
+                error.kind != 'unavailable' ||
+                !_justLaunched(terminal)) {
+              rethrow;
+            }
+            await Future<void>.delayed(firstTaskRetry);
+            _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+            throw const _NotNow();
+          }
         },
         ask: ask,
         startsTurn: false,
@@ -3149,6 +3281,16 @@ final class AgentService {
       _log('could not compact chat $chatId: $error');
     }
   }
+
+  /// Whether [terminal] started within [attentionAfter], while hc may still
+  /// refuse what's typed there as its launch starts (§8.3).
+  bool _justLaunched(String terminal) =>
+      switch (gateway.terminals[terminal]?.createdMs) {
+        final at? =>
+          _now().difference(DateTime.fromMillisecondsSinceEpoch(at)) <
+              attentionAfter,
+        null => false,
+      };
 
   /// The second look at chat [chatId]'s compaction [id], right before its
   /// `/compact` goes in, in its agent's lane (compaction.md, One path): its
@@ -3405,6 +3547,18 @@ final class AgentService {
   /// [chats], in their order (S711; [ChatRows.membersOf]).
   List<Chat> membersOf(int coordinatorChatId) =>
       _chats.membersOf(coordinatorChatId);
+
+  /// The chats that go as chat [chatId] is deleted (S101; agents.md,
+  /// Delete), archived or not: a coordinator's members first, then itself;
+  /// none for one this server doesn't have.
+  List<int> goingWith(int chatId) => switch (_chats[chatId]) {
+    null => const [],
+    final chat => [
+      if (chat.coordinatorChatId == null)
+        for (final member in membersOf(chatId)) member.id!,
+      chatId,
+    ],
+  };
 
   /// Those of [membersOf] named [name] (S711).
   List<Chat> membersNamed(int coordinatorChatId, String name) =>
@@ -3785,24 +3939,10 @@ final class AgentService {
     }
     // What the turn a pause cut there still ran, which its resume names
     // (S699).
-    var calls = const <String>{};
     final cut = record?.pauses.where((it) => it.cuts).lastOrNull;
-    if (atRest == false &&
-        waits &&
-        cut != null &&
-        // One stopped at its step's end ran none, which a transcript that
-        // tells no call's end can't say.
-        (!cut.stepOver ||
-            (programOf(record!.kind)?.transcriptTellsCallEnds ?? true))) {
-      try {
-        calls = {
-          for (final call in await callsAtEnd?.call(chatId) ?? const [])
-            taskOf(call),
-        };
-      } on Object catch (error) {
-        _log('chat $chatId\'s calls at its end weren\'t read: $error');
-      }
-    }
+    final calls = atRest == false && waits
+        ? await _callsCut(chatId, cut)
+        : const <String>{};
     await _told(
       chatId,
       m.TranscriptsRead(
@@ -15126,17 +15266,24 @@ final class AgentService {
     final record = _moves.recordOf(chatId);
     if (record == null) return;
     final waiting = _waitingHeld(chatId);
-    if (waiting.isEmpty || again) {
+    final open = [
+      for (final batch in record.batches)
+        if (batch.open) batch.id,
+    ];
+    if (waiting.isEmpty) {
       _countedHeld.remove(chatId);
-      for (final batch in record.batches) {
-        if (batch.open) _report(chatId, m.HeldGone(batch.id));
+      for (final batch in open) {
+        _report(chatId, m.HeldGone(batch));
       }
-    }
-    if (!again) return;
-    final counted = _countedHeld[chatId] ??= {};
-    for (final message in waiting) {
-      if (message.id case final id?) counted.add(id);
-      _report(chatId, m.Held(yours: _entersPausing(message)));
+    } else if (again) {
+      _countedHeld[chatId] = {for (final message in waiting) ?message.id};
+      _report(
+        chatId,
+        m.HeldAnew(
+          gone: open,
+          yours: [for (final message in waiting) _entersPausing(message)],
+        ),
+      );
     }
   }
 

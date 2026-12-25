@@ -508,6 +508,9 @@ enum CompactionCause {
 
   /// A Codex role, as a resumed session takes it.
   role,
+
+  /// A resume after more than an hour, before its agent's first turn.
+  resume,
 }
 
 /// Where an agent paused, or resumed (SPEC §21), from the server's records,

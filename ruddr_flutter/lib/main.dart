@@ -63,6 +63,7 @@ import 'src/shell/window_frame.dart';
 import 'src/shell/wifi_firewall.dart';
 import 'src/shell/wifi_forward.dart';
 import 'src/shell/wifi_relay.dart';
+import 'src/shell/trail.dart' show startTrailProvider;
 import 'src/shell/window_place.dart';
 import 'src/shell/windows_package.dart';
 import 'src/shell/windows_processor.dart';
@@ -322,6 +323,7 @@ Future<void> main(List<String> args) async {
     startReviewSpotsProvider.overrideWithValue(start.spots),
     startFilesSpotsProvider.overrideWithValue(start.fileSpots),
     startTerminalsProvider.overrideWithValue(start.terminals),
+    startTrailProvider.overrideWithValue(start.trail),
     ...themeKept,
   ];
   // The phone starts what reaches outside it only from a pairing or a

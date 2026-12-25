@@ -84,6 +84,7 @@ final class _World extends _Spec {
     required this.teamPausing,
     required this.membersPausing,
     required this.allPaused,
+    required this.comesBackLarge,
   });
 
   final bool projectHeld;
@@ -91,12 +92,16 @@ final class _World extends _Spec {
   final bool membersPausing;
   final bool allPaused;
 
+  /// Whether it's large and more than an hour from its last turn (S708).
+  final bool comesBackLarge;
+
   @override
   String toString() =>
       'world: rename ${projectHeld ? 'holds' : 'off'}, '
       'team ${teamPausing ? 'pausing' : 'not pausing'}, '
       'members ${membersPausing ? 'pausing' : 'not pausing'}, '
-      'Pause all ${allPaused ? 'stands' : 'off'}';
+      'Pause all ${allPaused ? 'stands' : 'off'}, '
+      '${comesBackLarge ? 'large after an hour' : 'small or warm'}';
 }
 
 final class _Restart extends _Spec {
@@ -220,6 +225,7 @@ final class _Generator {
                 ? !agent.membersPausing
                 : agent.membersPausing,
             allPaused: chance(25) ? !agent.allPaused : agent.allPaused,
+            comesBackLarge: chance(50),
           ),
         );
       }
@@ -365,6 +371,18 @@ final class _Generator {
         now: chance(25),
         by: chance(60) ? agent.now.add(const Duration(minutes: 1)) : null,
       ),
+      // Pause all with Compact large contexts first, and Pause now after it
+      // (S708).
+      Pause(
+        why: PauseCause.pauseAll,
+        by: agent.now.add(const Duration(minutes: 1)),
+        compactsFirst: true,
+      ),
+      Pause(
+        why: PauseCause.pauseAll,
+        now: true,
+        by: agent.now.add(const Duration(minutes: 1)),
+      ),
       const CancelPause(),
       Resume(why: pick(ResumeCause.values)),
       const Archive(),
@@ -378,6 +396,13 @@ final class _Generator {
       TheirMessage(handsOver: chance(30)),
       Held(handsOver: chance(20)),
       Held(yours: false, handsOver: chance(20)),
+      HeldAnew(
+        gone: [
+          for (final it in agent.record.batches)
+            if (it.open) it.id,
+        ],
+        yours: [chance(50), if (chance(50)) chance(50)],
+      ),
       const CompactNow(),
       CompactNow(focus: pick(const ['', 'the review']), by: Asker.agent),
       const IdleCompact(),
@@ -452,6 +477,7 @@ final class _Generator {
       NoSession(attempt),
       PauseCompacts(attempt, compacts: chance(50)),
       PauseStepOver(attempt),
+      TurnCut(attempt, stopped: chance(70), pressed: chance(80)),
       PauseDue(agent.now),
       const NotBack(),
       RoleCompactSkipped(attempt),
@@ -624,6 +650,15 @@ final class _Generator {
             if (chance(80)) PauseStepOver(attempt),
             if (by != null) PauseDue(by),
           ]);
+        case CutTurn(:final attempt, :final terminal):
+          // Its turn stopped, or not, hc's word of it before or after.
+          final stopped = chance(80);
+          owed.addAll([
+            if (stopped) Reported(terminal, AgentState.idle),
+            if (stopped) TurnEnded(terminal, at: agent.now),
+            TurnCut(attempt, stopped: stopped, calls: const {'b9'}),
+            if (agent.record.openPause?.by case final by?) PauseDue(by),
+          ]);
         case After(:final after, :final move):
           if (chance(70)) _take(_Pass(after));
           owed.add(move);
@@ -666,8 +701,10 @@ final class _Player {
         :final teamPausing,
         :final membersPausing,
         :final allPaused,
+        :final comesBackLarge,
       ):
         agent
+          ..comesBackLarge = comesBackLarge
           ..projectHeld = projectHeld
           ..teamPausing = teamPausing
           ..membersPausing = membersPausing
@@ -765,6 +802,7 @@ abstract final class _Rules {
       (before == null || move == null || moved == null
           ? null
           : _pulled(before, move, moved) ??
+                _compactsBefore(before, move, moved) ??
                 _allPaused(before, move, world, moved) ??
                 _reportOwn(before, move, moved) ??
                 _logged(before, move, moved) ??
@@ -792,8 +830,45 @@ abstract final class _Rules {
     return null;
   }
 
+  /// A pause compacts nobody it wasn't asked to, but the weekly one, and
+  /// nobody after Pause now; and nothing goes into one that compacts before
+  /// its first turn until that's over (S708).
+  static String? _compactsBefore(
+    AgentRecord before,
+    AgentMove move,
+    Moved moved,
+  ) {
+    final after = moved.record;
+    bool pauses(AgentRecord record) => record.compactions.any(
+      (it) => it.open && it.asked(CompactionFor.pause),
+    );
+    final pause = after.openPause;
+    if (pauses(after) &&
+        !pauses(before) &&
+        !(pause?.compactsFirst ?? false) &&
+        pause?.cause != PauseCause.weekly) {
+      return 'compacted to pause, unasked: ${pause?.cause.name}';
+    }
+    if ((pause?.hurriedAt != null) && !(pause!.marked) && pauses(after)) {
+      return 'compacts on past Pause now';
+    }
+    final resumes = before.compactions.where(
+      (it) => it.open && it.asked(CompactionFor.resume) && it.terminal != null,
+    );
+    if (resumes.isEmpty || before.stand is! Compacting) return null;
+    final id = resumes.last.id;
+    if (!after.compactions.any((it) => it.open && it.id == id)) return null;
+    for (final effect in moved.effects) {
+      if (effect is TypeIn && effect.what != Typing.compact) {
+        return '$effect went ahead of its compaction to resume';
+      }
+    }
+    return null;
+  }
+
   /// A pull's minute, over, leaves none of its agents up but one that has
-  /// named no session yet, which has its own wait (S699).
+  /// named no session yet, which has its own wait (S699), and one that
+  /// compacts first, on its way to its compaction or in it (S708).
   static String? pastItsMinute(AgentRecord after, AgentMove move) {
     if (move is! PauseDue) return null;
     final pause = after.openPause;
@@ -802,6 +877,13 @@ abstract final class _Rules {
         by.isAfter(move.by) ||
         pause!.marked ||
         !(after.liveTerminal?.named ?? false)) {
+      return null;
+    }
+    if (pause.compactsFirst &&
+        pause.hurriedAt == null &&
+        (pause.step == PauseStep.compaction ||
+            after.typedCompaction != null ||
+            after.endsCompaction)) {
       return null;
     }
     return 'up past its pause\'s minute, ${after.phase.name}: ${after.stand}';
@@ -930,10 +1012,23 @@ abstract final class _Rules {
       }
     }
     for (final it in after.compactions) {
+      final terminal = after.terminalAt(it.terminal);
       final due = switch (it.phase) {
         // A role's, owed on its terminal, waits to go in (S133).
         CompactionPhase.owed
             when it.asked(CompactionFor.role) && it.terminal != null =>
+          RoleCompactSkipped(it.attempt),
+        // One that goes first as its agent is back, which hc refused there,
+        // waits no longer for its next ready (S708), and a pause that meets
+        // it leaves it as it is.
+        CompactionPhase.owed
+            when it.goesFirst &&
+                it.waitsAfter > 0 &&
+                terminal != null &&
+                terminal.live &&
+                (it.deadline != null ||
+                    (after.openPause == null &&
+                        terminal.readies <= it.waitsAfter)) =>
           RoleCompactSkipped(it.attempt),
         // Every compaction handed to hc waits for its proof within its one
         // limit, whoever asked it (compaction-path/p2 A).
@@ -1463,7 +1558,10 @@ abstract final class _Rules {
         if (move is AttemptEnded)
           for (final it in before.terminals)
             if (it.live && it.label == attempt) key(it),
-        if (move is NoSession || move is PauseCompacts || move is PauseStepOver)
+        if (move is NoSession ||
+            move is PauseCompacts ||
+            move is PauseStepOver ||
+            move is TurnCut)
           for (final it in before.pauses)
             if (it.open && it.attempt == attempt) key(it),
         if (move is RoleCompactSkipped)
@@ -1631,8 +1729,9 @@ String _describe(AgentMove move) => switch (move) {
   ComingInStep(:final attempt, :final step) => 'comingIn($attempt, $step)',
   AttemptMove(:final attempt) => '${move.name}($attempt)',
   PauseDue(:final by) => 'pauseDue(${by.toIso8601String()})',
-  Pause(:final why, :final now, :final by) =>
+  Pause(:final why, :final now, :final by, :final compactsFirst) =>
     'pause(${why.name}${now ? ', now' : ''}'
+        '${compactsFirst ? ', compacting first' : ''}'
         '${by == null ? '' : ', by ${by.toIso8601String()}'})',
   Resume(:final why) => 'resume(${why.name})',
   StartFresh(:final byRole, :final by) =>
@@ -1645,5 +1744,8 @@ String _describe(AgentMove move) => switch (move) {
   MoveTo(:final target, :final now) => 'moveTo($target${now ? ', now' : ''})',
   StartMove(:final id) => 'startMove($id)',
   HeldGone(:final batch) => 'heldGone($batch)',
+  HeldAnew(:final gone, :final yours) =>
+    'heldAnew(${gone.join(', ')}: '
+        '${[for (final it in yours) it ? 'yours' : 'theirs'].join(', ')})',
   _ => move.name,
 };

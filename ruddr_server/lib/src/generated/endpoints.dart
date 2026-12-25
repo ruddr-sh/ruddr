@@ -785,6 +785,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'compactFirst': _is.ParameterDescription(
+              name: 'compactFirst',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -794,6 +799,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).pauseAll(
                     session,
                     now: params['now'],
+                    compactFirst: params['compactFirst'],
                   ),
         ),
         'resumeAll': _is.MethodConnector(
@@ -8665,6 +8671,28 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['projectId'],
               ),
+        ),
+        'watchWith': _is.MethodStreamConnector(
+          name: 'watchWith',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['routines'] as _ityg3r93.RoutinesEndpoint)
+                  .watchWith(
+                    session,
+                    params['chatId'],
+                  ),
         ),
       },
     );

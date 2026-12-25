@@ -1344,6 +1344,21 @@ void main() {
     );
 
     test(
+      "when the app maps a compaction the server says a resume asked for, which Claude's trigger calls manual, "
+      'then it is a compaction to resume.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.compaction,
+            text: 'manual',
+          ).copyWith(compactionCause: wire.CompactionCause.resume),
+        );
+
+        expect((item as Compaction).cause, CompactionCause.resume);
+      },
+    );
+
+    test(
       'when the app maps a compaction the server says its coordinator asked for with the focus "keep the plan", '
       'then it is a compaction by the coordinator with that focus, seen.',
       () {
@@ -1403,6 +1418,23 @@ void main() {
             text: 'auto',
           ).copyWith(compactionCause: wire.CompactionCause.unknown),
         );
+
+        expect((item as Compaction).cause, isNull);
+      },
+    );
+
+    test(
+      "when a newer server's compaction comes with a cause the app never heard of, "
+      'then it is a compaction with no cause.',
+      () {
+        final json =
+            itemOfKind(
+                wire.ChatItemKind.compaction,
+                text: 'manual',
+              ).copyWith(compactionCause: wire.CompactionCause.pause).toJson()
+              ..['compactionCause'] = 'tidying';
+
+        final item = itemOf(wire.ChatItem.fromJson(json));
 
         expect((item as Compaction).cause, isNull);
       },

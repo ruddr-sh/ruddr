@@ -124,6 +124,10 @@ final class FakeTerminals {
   /// the screen as it was as the read came, waits for what this returns.
   FutureOr<void> Function(String terminal)? answeringRead;
 
+  /// What `terminal.interrupt` answers, as its outcome, once it completes:
+  /// `stopped` at once without it.
+  Future<String> Function(String terminal)? answeringInterrupt;
+
   /// Runs after `terminal.interrupt` answers.
   void Function(String terminal)? onInterrupt;
 
@@ -514,6 +518,11 @@ final class FakeTerminals {
         }
         return sent();
       case 'terminal.interrupt':
+        if (answeringInterrupt?.call(terminal!) case final answering?) {
+          return answering.then(
+            (outcome) => {'key': 'esc', 'outcome': outcome},
+          );
+        }
         Future<void>.delayed(Duration.zero, () => onInterrupt?.call(terminal!));
         return {'key': 'esc', 'outcome': 'stopped'};
       case 'terminal.kill':

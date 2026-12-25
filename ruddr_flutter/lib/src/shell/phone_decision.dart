@@ -1,6 +1,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/decision.dart';
+import 'trail.dart';
 
 /// The decision on its own screen as a window opens, which `main` sets from
 /// what started the app: as Reopen handed it over from the window it
@@ -22,14 +23,18 @@ class PhoneDecisionNotifier extends Notifier<DecisionId?> {
   DecisionId? build() => ref.read(startPhoneDecisionProvider);
 
   /// Shows decision [id], with none's history over it.
-  void open(DecisionId id) {
-    ref.read(phoneHistoryProvider.notifier).close();
-    state = id;
-  }
+  void open(DecisionId id) => _show(id);
 
-  void close() {
+  void close() => _show(null);
+
+  /// Shows decision [id], or none, the one it showed off the trail
+  /// ([trailProvider]).
+  void _show(DecisionId? id) {
     ref.read(phoneHistoryProvider.notifier).close();
-    state = null;
+    if (state case final left? when left != id) {
+      ref.read(trailProvider.notifier).left((holder: ownScreen, id: left));
+    }
+    state = id;
   }
 }
 

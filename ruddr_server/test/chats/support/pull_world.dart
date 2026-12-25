@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart'
-    show AgentKind, ChatListRow;
+    show AgentKind, ChatListRow, Compaction, CompactionCause, PauseAllTold;
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeLineIn;
+import 'package:test/test.dart' show addTearDown;
 
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -13,7 +16,8 @@ import 'resume_world.dart';
 typedef PulledAgent = ({String agentId, int chatId, String path});
 
 /// The chats' services as pauses run them on a clock of the test's (S699),
-/// for where an agent stands at a pull and how it comes back: mechanics
+/// for where an agent stands at a pull and how it comes back, its compactor
+/// started and its rows' reads kept, as the server has them: mechanics
 /// alone, each scenario's times, lines and screens its own.
 final class PullWorld {
   PullWorld._(this._builder, this._world);
@@ -28,8 +32,14 @@ final class PullWorld {
     required DateTime at,
   }) async {
     await holdNoChat(builder);
-    final world = await ResumeWorld.start(builder, clock: FakeClock(at));
-    world.chats.terminals.createdAt = at;
+    final world = await ResumeWorld.start(
+      builder,
+      clock: FakeClock(at),
+      keepsReads: true,
+    );
+    world
+      ..chats.terminals.createdAt = at
+      ..startCompactor();
     await world.pauses.start();
     return PullWorld._(builder, world);
   }
@@ -42,11 +52,37 @@ final class PullWorld {
       clock: _world.clock,
       core: _world.chats.core,
       terminals: _world.chats.terminals,
+      keepsReads: true,
     );
+    _world.startCompactor();
     await _world.pauses.start();
   }
 
   void moveTo(DateTime at) => _world.clock.moveTo(at);
+
+  /// hc refuses what's typed as [kind] from now, or takes it with none; a
+  /// terminal starts at the clock's time.
+  void refusesTyping(String? kind) {
+    _world.chats.terminals
+      ..createdAt = _world.clock.now()
+      ..refuseSend = kind;
+  }
+
+  /// Waits until hc was asked to type `/compact` into [agent]'s terminal
+  /// [times] times, refused or not.
+  Future<void> askedToCompact(PulledAgent agent, {required int times}) => until(
+    () =>
+        _world.chats.core.calls
+            .where(
+              (call) =>
+                  call.$1 == 'terminal.send' &&
+                  call.$2['terminal'] == agent.agentId &&
+                  call.$2['text'] == '/compact',
+            )
+            .length >=
+        times,
+    what: 'its `/compact` asked',
+  );
 
   /// A [kind] chat of [session] at work in the turn [lines] opens, its
   /// screen reading [screen], and its own words to hc [words] when given.
@@ -92,10 +128,17 @@ final class PullWorld {
     return agent;
   }
 
-  /// Pause all, pulled at [at].
-  Future<void> pullAt(DateTime at) async {
+  /// Pause all, pulled at [at], compacting large contexts first with
+  /// [compactFirst].
+  Future<void> pullAt(DateTime at, {bool compactFirst = false}) async {
     moveTo(at);
-    await _world.pauses.pauseAll();
+    await _world.pauses.pauseAll(compactFirst: compactFirst);
+  }
+
+  /// Pause now, at [at], on a Pause all under way.
+  Future<void> pauseNowAt(DateTime at) async {
+    moveTo(at);
+    await _world.pauses.pauseAll(now: true);
   }
 
   /// [agent], at work, tells hc [words] of what it does now.
@@ -139,6 +182,9 @@ final class PullWorld {
     await rowRead(_world.chats.list, agent.chatId, reads);
     return _world.chats.list.rowOf(agent.chatId)!;
   }
+
+  /// What Pause all's sheet is told as it opens now.
+  Future<PauseAllTold> sheetNow() => _world.pauses.watchAll().first;
 
   /// Where [agent]'s record stands.
   m.AgentStand? standOf(PulledAgent agent) =>
@@ -184,12 +230,86 @@ final class PullWorld {
   /// Compact now on [agent]'s chat, its `/compact` in and its agent on it.
   Future<void> compactsNow(PulledAgent agent) async {
     await _world.chats.agents.ask(agent.chatId, const m.CompactNow());
+    await compacts(agent);
+  }
+
+  /// Waits for [agent]'s `/compact`, which it then works on.
+  Future<void> compacts(PulledAgent agent) async {
     await until(
       () => _world.typedInto(agent.agentId).contains('/compact'),
       what: 'its `/compact` typed',
     );
     await _world.status(agent.agentId, 'working');
   }
+
+  /// [agent]'s compaction is done, and it rests: its [lines], when given, in
+  /// its transcript, which its terminal's hook names as it's compacted.
+  Future<void> compacted(
+    PulledAgent agent, {
+    List<String> lines = const [],
+  }) async {
+    if (lines.isNotEmpty) {
+      await _world.chats.labelSession(
+        agent.agentId,
+        sessionId: agent.path.split('/').last.replaceFirst('.jsonl', ''),
+        path: agent.path,
+        source: 'compact',
+      );
+      await writes(agent, lines);
+    }
+    await _world.status(agent.agentId, 'idle');
+  }
+
+  /// Waits until [agent]'s stop key was pressed, which stops its turn, its
+  /// transcript saying so in [lines], and it rests.
+  Future<void> turnStops(
+    PulledAgent agent, {
+    required List<String> lines,
+  }) async {
+    await keyPressed(agent, count: 1);
+    await writes(agent, lines);
+    await _world.status(agent.agentId, 'idle');
+  }
+
+  /// hc says its agents work on through their stop key, for all its watch,
+  /// as while one's queue begins its next turn at once.
+  void worksOnThroughItsKey() {
+    final watched = Completer<String>();
+    addTearDown(() => watched.complete('still_working'));
+    _world.chats.terminals.answeringInterrupt = (_) => watched.future;
+  }
+
+  /// Waits until [agent]'s pause is to stop its turn for it to compact, and
+  /// the server took all it was told by then.
+  Future<void> toCompactInItsTurn(PulledAgent agent) async {
+    await _recordReads(
+      agent,
+      (record) => record.openPause?.cutting ?? false,
+      what: 'its turn\'s stop',
+    );
+    await _world.readThrough(agent.chatId, agent.path);
+    await _settled(agent);
+  }
+
+  /// Waits until [agent]'s stop key was pressed [count] times.
+  Future<void> keyPressed(PulledAgent agent, {required int count}) => until(
+    () => stopKeys(agent) == count,
+    what: 'its stop key pressed',
+  );
+
+  /// How many times [agent]'s stop key was pressed: hc's interrupt, or
+  /// Grok's Ctrl+C.
+  int stopKeys(PulledAgent agent) => _world.chats.core.calls
+      .where(
+        (call) =>
+            call.$2['terminal'] == agent.agentId &&
+            switch (call) {
+              ('terminal.interrupt', _) => true,
+              ('terminal.keys', {'keys': ['ctrl+c']}) => true,
+              _ => false,
+            },
+      )
+      .length;
 
   /// What waits for [agent] in its chat, as it shows it.
   List<String?> waitingIn(PulledAgent agent) => [
@@ -205,20 +325,44 @@ final class PullWorld {
   /// What [agent]'s next terminal is told as it rests there, at least
   /// [count] of it, Ruddr's line as its words.
   Future<List<String>> toldBack(PulledAgent agent, {required int count}) async {
+    final back = await backUp(agent);
+    return told(back, count: count);
+  }
+
+  /// [agent] on its next terminal, up and at rest there.
+  Future<PulledAgent> backUp(PulledAgent agent) async {
     await until(
       () => _world.runsFor(agent.chatId).length == 2,
       what: 'its resume',
     );
     final back = _world.latestTerminalOf(agent.chatId);
     await _world.status(back, 'idle');
+    return (agentId: back, chatId: agent.chatId, path: agent.path);
+  }
+
+  /// What was typed into [agent]'s terminal, at least [count] of it, once it
+  /// took all it was told so far, Ruddr's line as its words.
+  Future<List<String>> told(PulledAgent agent, {required int count}) async {
     await until(
-      () => _world.typedInto(back).length >= count,
+      () => _world.typedInto(agent.agentId).length >= count,
       what: 'what it\'s told',
     );
     await _settled(agent);
     return [
-      for (final text in _world.typedInto(back)) resumeLineIn(text) ?? text,
+      for (final text in _world.typedInto(agent.agentId))
+        resumeLineIn(text) ?? text,
     ];
+  }
+
+  /// Why each compaction of [agent]'s chat ran, as its lines say it, oldest
+  /// first.
+  Future<List<CompactionCause>> compactionsOf(PulledAgent agent) async {
+    final rows = await Compaction.db.find(
+      _builder.build(),
+      where: (t) => t.chatId.equals(agent.chatId),
+      orderBy: (t) => t.id,
+    );
+    return [for (final row in rows) row.cause];
   }
 
   /// A move of the rules alone, through [agent]'s record's own queue:

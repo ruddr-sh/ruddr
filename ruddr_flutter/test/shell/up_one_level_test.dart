@@ -58,7 +58,11 @@ import 'screen_keys_test.dart' show clickIntoScreen, showScreenWithKeys;
 
 /// Clicks Open decision on P8's card in the chat, and waits out what it
 /// moves.
-Future<void> openP8FromItsCard(WidgetTester tester) async {
+Future<void> openP8FromItsCard(WidgetTester tester) => openFromItsCard(tester);
+
+/// Clicks Open decision on the one decision's card in the chat, and waits
+/// out what it moves.
+Future<void> openFromItsCard(WidgetTester tester) async {
   await tester.tap(
     find.descendant(
       of: find.byType(DecisionCardView),

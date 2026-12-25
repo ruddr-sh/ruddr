@@ -3251,6 +3251,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
         wire.CompactionCause.unit => CompactionCause.unit,
         wire.CompactionCause.pick => CompactionCause.pick,
         wire.CompactionCause.role => CompactionCause.role,
+        wire.CompactionCause.resume => CompactionCause.resume,
         wire.CompactionCause.unknown => null,
         null => switch (text) {
           'manual' => CompactionCause.you,

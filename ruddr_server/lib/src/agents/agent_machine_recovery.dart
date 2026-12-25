@@ -291,6 +291,7 @@ abstract final class _Recovery {
             // (S699).
             asksStep: false,
             stepOver: false,
+            cutting: false,
           ),
         );
       }

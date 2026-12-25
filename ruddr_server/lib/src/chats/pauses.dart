@@ -25,10 +25,14 @@ import 'pause_steps.dart';
 ///    rename's and an archive's wait for its turn's end and nothing to wait
 ///    (Resting); Pause now interrupts the turn instead, as does Pause now
 ///    joining a pause that waits;
-/// 2. at rest, its compaction, when its context is over the idle rule's threshold
-///    and its compaction switch is on, so resuming doesn't cache it all
-///    again: its record's compaction, which takes the asks the pause met,
-///    until its one end, done or not seen (compaction.md, One path);
+/// 2. at rest, its compaction, when its context is over the idle rule's
+///    threshold and its chat's switch leaves it on: the weekly pause's, and
+///    Pause all's when it's asked to compact large contexts first (S708;
+///    handbrake/p2 C), which stops the turn its step was in for it. It's its
+///    record's compaction, which takes the asks the pause met, until its one
+///    end, done or not seen (compaction.md, One path). No other pause
+///    compacts: an agent resumed after more than an hour does, before its
+///    first turn ([Compactor.comesBackLarge]);
 /// 3. its mark, from which nothing is typed: a message typed before it
 ///    sends the pause back to 1;
 /// 4. its terminal's end, which pauses the chat.
@@ -64,10 +68,11 @@ final class Pauses {
     // A record's pause waits as long as this says for its session, and
     // compacts its agent over the idle rule's threshold (step 2).
     agents.pausesWait(session: sessionWithin);
+    final steps = PauseSteps(agents: agents, list: list);
     agents
-      ..pauseCompacts = ((chatId) =>
-          (list.rowOf(chatId)?.contextTokens ?? 0) > compactor.threshold)
-      ..untilStepOver = PauseSteps(agents: agents, list: list).untilOver;
+      ..pauseCompacts = compactor.isLarge
+      ..untilStepOver = steps.untilOver
+      ..untilCuttable = steps.untilCuttable;
   }
 
   final AgentService agents;
@@ -108,7 +113,7 @@ final class Pauses {
   final _cameBack = <int>{};
 
   /// What [watchAll] told last, and each change of it.
-  var _told = PauseAllTold(returning: const []);
+  var _told = PauseAllTold(returning: const [], compactFirst: false);
   final _tells = StreamController<PauseAllTold>.broadcast(sync: true);
 
   /// Each move of Pause all's hold on the language servers (S161), the
@@ -182,8 +187,13 @@ final class Pauses {
   });
 
   void _tell() {
-    final now = PauseAllTold(stopsBy: _stopsBy(), returning: _returning);
+    final now = PauseAllTold(
+      stopsBy: _stopsBy(),
+      returning: _returning,
+      compactFirst: _compactsFirst(),
+    );
     if (now.stopsBy == _told.stopsBy &&
+        now.compactFirst == _told.compactFirst &&
         now.returning.length == _told.returning.length &&
         now.returning.every(_told.returning.contains)) {
       return;
@@ -192,7 +202,17 @@ final class Pauses {
     if (!_tells.isClosed) _tells.add(now);
   }
 
-  /// By when the last agent Pause all pauses stops: null once all have.
+  /// Whether the Pause all that stands was pulled with Compact large contexts
+  /// first (S708), as each record it holds keeps it.
+  bool _compactsFirst() => agents.chats.values.any(
+    (chat) =>
+        (agents.recordOf(chat.id!)?.pauses.lastOrNull?.compactsFirst ??
+            false) &&
+        (agents.rowOf(chat.id!)?.inPauseAll ?? false),
+  );
+
+  /// By when the last agent Pause all pauses stops: null once all have, and
+  /// while one may compact first, whose end nobody knows (S708).
   DateTime? _stopsBy() {
     DateTime? last;
     for (final chat in agents.chats.values) {
@@ -201,6 +221,7 @@ final class Pauses {
       if (by == null || !(agents.rowOf(chat.id!)?.inPauseAll ?? false)) {
         continue;
       }
+      if (pause!.compactsFirst && pause.hurriedAt == null) return null;
       if (last == null || by.isAfter(last)) last = by;
     }
     return last?.toUtc();
@@ -298,11 +319,14 @@ final class Pauses {
   /// ([m.AgentRecord.goesOn]; S696) pauses for it, all at once, a
   /// coordinator beside its members rather than after them, one blocked on
   /// you once you answer (rule 3). With [now], each interrupts its turn,
-  /// and joins a pause that waits. Completes once each pause is under way.
+  /// and joins a pause that waits. With [compactFirst], each over the
+  /// threshold compacts once its step is over, then stops, however long that
+  /// takes, until Pause now (S708; handbrake/p2 C); without, none does.
+  /// Completes once each pause is under way.
   /// It stands from its pull until Resume all's, or until the last it
   /// holds is let go ([AgentService.pauseAllStands]): what you didn't start
   /// or resume yourself waits meanwhile.
-  Future<void> pauseAll({bool now = false}) async {
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     await agents.untilRead();
     final by = _now().add(stopWithin);
     await agents.pullingAll(
@@ -312,7 +336,13 @@ final class Pauses {
           if (agents.recordOf(chat.id!)?.goesOn ?? false)
             _ask(
               chat.id!,
-              _pauseOf(chat.id!, m.PauseCause.pauseAll, now: now, by: by),
+              _pauseOf(
+                chat.id!,
+                m.PauseCause.pauseAll,
+                now: now,
+                by: by,
+                compactsFirst: compactFirst && !now,
+              ),
             ),
       ]),
     );
@@ -327,12 +357,14 @@ final class Pauses {
     m.PauseCause why, {
     required bool now,
     DateTime? by,
+    bool compactsFirst = false,
   }) {
     final started = agents.startedAt(chatId) ?? _now();
     return m.Pause(
       why: why,
       now: now,
       by: by,
+      compactsFirst: compactsFirst,
       sessionLeft: started.add(sessionWithin).difference(_now()),
     );
   }

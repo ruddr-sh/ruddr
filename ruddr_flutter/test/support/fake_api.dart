@@ -2102,6 +2102,19 @@ class FakeApi implements ServerApi {
   /// the chats in no project, in order (S682).
   final routineStreams = <int?, List<StreamController<wire.RoutinesEvent>>>{};
 
+  /// Each opening of the stream of the routines that go with each chat, by
+  /// its id, in order (S745). Null, added to one, is a server's from before
+  /// it.
+  final routinesWithStreams =
+      <int, List<StreamController<wire.RoutinesEvent?>>>{};
+
+  @override
+  Stream<wire.RoutinesEvent?> watchRoutinesWith(int chatId) {
+    final stream = StreamController<wire.RoutinesEvent?>();
+    (routinesWithStreams[chatId] ??= []).add(stream);
+    return stream.stream;
+  }
+
   /// What the server throws at a call on a routine, when it refuses it.
   Object? routineRefusal;
 

@@ -323,7 +323,17 @@ abstract final class _Rules {
         if (comesBack &&
             it.phase == CompactionPhase.owed &&
             it.cause != CompactionFor.pause) {
-          s.compaction(it.copyWith(terminal: null, back: true, deadline: null));
+          s.compaction(
+            it.copyWith(
+              terminal: null,
+              back: true,
+              deadline: null,
+              tells: null,
+              // What refused it went with that terminal: it goes in at the
+              // next one's first rest.
+              waitsAfter: 0,
+            ),
+          );
         } else {
           s.compaction(
             it.copyWith(phase: CompactionPhase.refused, deadline: null),
@@ -455,30 +465,42 @@ abstract final class _Rules {
         )
         .firstOrNull;
     final failed = (record.openInterruption?.id ?? 0) > move.id;
+    // What the terminal before it ended, it's told first (S683), whatever
+    // brought it back.
+    final tells =
+        t.owesLine != null ||
+        (move.kind == MoveKind.tryAgain &&
+            // A restart's that ended its agent's wakes alone asks nothing of it:
+            // its loop is set again once it rests (S532; [_loop]).
+            !(record.openInterruption?.wakesAlone ?? false) &&
+            // A try on another subscription (S204) goes on with the turn its
+            // limit stopped, whose terminal went with its turns, on its restart
+            // or on a launch after hc refused that one's; one from a restart's
+            // pause, with the turn the restart or its interruption cut short
+            // (S233). One its login stopped before any turn of its own goes on
+            // as any login's stop does, as Antigravity's start logged out
+            // (S384; the coordinator's answer 2: no exception for a start).
+            (record.turn == LastTurn.working ||
+                record.interruption?.switchingTo != null ||
+                move.from is Paused ||
+                (record.turn == null &&
+                    record.interruption?.cause == InterruptionCause.login)));
     if (t.errorSeq != null || failed) {
       // Stopped on its error, or Interrupted by a turn that failed while it
       // joined: its records say which.
       s.moveRec(done);
-    } else if (t.owesLine != null) {
-      // What the terminal before it ended, it's told first (S683), whatever
-      // brought it back.
-      _tells(s, move, t, role);
-    } else if (move.kind == MoveKind.tryAgain &&
-        // A restart's that ended its agent's wakes alone asks nothing of it:
-        // its loop is set again once it rests (S532; [_loop]).
-        !(record.openInterruption?.wakesAlone ?? false) &&
-        // A try on another subscription (S204) goes on with the turn its
-        // limit stopped, whose terminal went with its turns, on its restart
-        // or on a launch after hc refused that one's; one from a restart's
-        // pause, with the turn the restart or its interruption cut short
-        // (S233). One its login stopped before any turn of its own goes on
-        // as any login's stop does, as Antigravity's start logged out
-        // (S384; the coordinator's answer 2: no exception for a start).
-        (record.turn == LastTurn.working ||
-            record.interruption?.switchingTo != null ||
-            move.from is Paused ||
-            (record.turn == null &&
-                record.interruption?.cause == InterruptionCause.login))) {
+    } else if (_compactsBack(s, move) case final resumes?) {
+      // It compacts before its first turn (S708), its role's compaction with
+      // it: it's back, and what it's to be told goes in after ([_tellsAfter]).
+      s.moveRec(done);
+      s.compaction(
+        resumes.copyWith(
+          terminal: t.address,
+          tells: tells ? move.kind : null,
+        ),
+      );
+      if (!tells && move.kind == MoveKind.tryAgain) s.closeInterruption();
+    } else if (tells) {
       _tells(s, move, t, role);
     } else if (role != null &&
         (record.turn != null || s.world.hadTurn || !s.world.turnsRead)) {
@@ -524,6 +546,75 @@ abstract final class _Rules {
     s.moveRec(move.copyWith(step: MoveStep.typing));
     _Commands.typeIn(s, t.address, Typing.resumeNote, attempt: move.attempt);
     if (role != null) s.compaction(role.copyWith(terminal: t.address));
+  }
+
+  /// The compaction its agent, back on its session by [move], goes through
+  /// before its first turn (S708; compaction.md, Each compactor), however it
+  /// was paused and whatever brought it back: its context is over the
+  /// threshold and its last turn more than an hour ago
+  /// ([AgentWorld.comesBackLarge]), and that turn would read all of it again.
+  /// What brought it back waits behind it. One kept through its pause takes
+  /// its ask; one a pause met before it went in goes in still. A relaunch of
+  /// Ruddr's, of an agent that ran, has none, nor has one whose switch you
+  /// turned off or that had no turn since it last compacted.
+  static CompactionRec? _compactsBack(_Step s, MoveRec move) {
+    final kept = s.record.compactions.where((it) => it.open).lastOrNull;
+    if (kept != null && kept.asked(CompactionFor.resume)) return kept;
+    final back =
+        move.kind == MoveKind.resume ||
+        (move.kind == MoveKind.tryAgain && move.from is Paused);
+    if (!back ||
+        !s.world.comesBackLarge ||
+        s.world.compactionOff ||
+        _compactedAlready(s)) {
+      return null;
+    }
+    const ask = CompactionAsk(CompactionFor.resume);
+    return kept?.copyWith(asks: [...kept.asks, ask]) ??
+        CompactionRec(
+          s.id(),
+          attempt: move.attempt,
+          asks: const [ask],
+          back: true,
+        );
+  }
+
+  /// Whether its open interruption came on [live], whose try is to come: the
+  /// one its launch there tries for is older.
+  static bool _failedHere(_Step s, TerminalRec live) =>
+      (s.record.openInterruption?.id ?? 0) > live.id;
+
+  /// What the launch that brought its agent back is to tell it goes in once
+  /// the compaction it resumed with is over, done or not seen, or let go of
+  /// it (S708; [CompactionRec.tells]), ahead of what's held for it. One a
+  /// pause or another move took meanwhile leaves it to its next launch.
+  static void _tellsAfter(_Step s) {
+    final live = s.record.liveTerminal;
+    if (live == null ||
+        s.record.openMove != null ||
+        s.record.openPause != null) {
+      return;
+    }
+    for (final it in s.record.compactions.toList()) {
+      final tells = it.tells;
+      if ((it.open && it.asked(CompactionFor.resume)) ||
+          tells == null ||
+          it.terminal != live.address) {
+        continue;
+      }
+      s.compaction(it.copyWith(tells: null));
+      // It failed under it, as at its limit: that failure's try tells it.
+      if (_failedHere(s, live)) return;
+      final attempt = s.pass();
+      _Commands._open(
+        s,
+        tells,
+        from: const Paused(PauseCause.server),
+        step: MoveStep.typing,
+      );
+      _Commands.typeIn(s, live.address, Typing.resumeNote, attempt: attempt);
+      return;
+    }
   }
 
   /// A move's process ended before it was ready, or hc refused its launch
@@ -771,7 +862,7 @@ abstract final class _Rules {
         // The switch turned off stops what only Ruddr started on its own,
         // before it goes in (compaction-path/p3 A): its callers go on.
         case CompactionPhase.owed
-            when !s.world.compacts && it.asks.every(_switched):
+            when it.asks.every((ask) => _switchedOff(s, ask)):
           s.compaction(
             it.copyWith(phase: CompactionPhase.skipped, deadline: null),
           );
@@ -779,6 +870,21 @@ abstract final class _Rules {
           // A pause meets it: the pause's own compaction takes it, or it
           // waits through it (compaction-path/p4 A).
           if (s.record.openPause != null) continue;
+          // One that goes in first as its agent is back, a resume's or one
+          // a pause or a relaunch met, holds what comes for it only while
+          // it can go in: with no room on its subscription, it lets go, and
+          // what it held meets that limit as any turn does, whose
+          // interruption moves the chat or says until when it waits (S708).
+          // One whose own `/compact` met it has that interruption already,
+          // and goes in where its try goes on.
+          if (s.world.subscriptionOut &&
+              it.goesFirst &&
+              !_failedHere(s, live) &&
+              s.record.restsFor(it) &&
+              live.readies > it.waitsAfter) {
+            s.compaction(_Handle.letsGo(it));
+            continue;
+          }
           // Its subscription out of room takes no `/compact`, yours, its
           // coordinator's or the idle rule's, until it has room (S219):
           // it would only meet the limit.
@@ -795,6 +901,22 @@ abstract final class _Rules {
                 it.copyWith(phase: CompactionPhase.skipped, deadline: null),
               );
             }
+            continue;
+          }
+          // Such a one that hc refused waits for a ready its agent, at rest
+          // with all behind it, may never give: no longer than a role's.
+          if (it.goesFirst &&
+              it.waitsAfter > 0 &&
+              !waited &&
+              it.deadline == null) {
+            s.compaction(
+              it.copyWith(
+                deadline: s.arm(
+                  s.world.waits.roleCompact,
+                  RoleCompactSkipped(it.attempt),
+                ),
+              ),
+            );
             continue;
           }
           // The agent a message moves the chat from takes nothing more
@@ -847,6 +969,7 @@ abstract final class _Rules {
           break;
       }
     }
+    _tellsAfter(s);
   }
 
   /// A pause goes on: its turn's end, its check, its compaction, its mark,
@@ -877,7 +1000,14 @@ abstract final class _Rules {
       }
       final closed = record.latestTerminal;
       final ends = switch (closed?.phase) {
-        TerminalPhase.ended => pause.marked,
+        // Words typed in its terminal as it ended began a turn there, and
+        // no session of it was named: nothing is left to resume, and it
+        // ends (S708). Under Pause all it's held all the same (S696).
+        TerminalPhase.ended =>
+          pause.marked &&
+              (record.hasSession ||
+                  record.yetToBegin ||
+                  pause.cause == PauseCause.pauseAll),
         // One met on its way had no turn yet: its first message waits for
         // its resume (S696).
         TerminalPhase.lost => record.hasSession || pause.onItsWay,
@@ -911,14 +1041,21 @@ abstract final class _Rules {
     // Its minute is over: whatever it's still at ends here, a command, a
     // message, a subagent's run, a compaction or a turn of yours (S699). One
     // that hasn't named its session yet has [NoSession]'s wait, no longer.
-    if (pause.by case final by?
-        when !pause.marked &&
+    // With Compact large contexts first, its step or its turn ends there too,
+    // and its compaction goes on to its own end (S708).
+    final due = switch (pause.by) {
+      final by? =>
+        !pause.marked &&
             (!s.now.isBefore(by) ||
                 switch (s.move) {
                   PauseDue(by: final due) => !due.isBefore(by),
                   _ => false,
                 }) &&
-            (live.named || pause.onItsWay)) {
+            (live.named || pause.onItsWay),
+      null => false,
+    };
+    if (due &&
+        (pause.onItsWay || !pause.compactsFirst || !_compactsOut(pause))) {
       if (pause.onItsWay) {
         _up(s);
       } else {
@@ -985,11 +1122,22 @@ abstract final class _Rules {
             own is! Starting &&
             !team &&
             live.named &&
-            !_keepsUp(record, pause)) {
-          if (pause.compacted || !record.turnOver) {
+            // Past its minute, what its compaction still writes alone.
+            (due ? !record.endsCompaction : !_keepsUp(record, pause))) {
+          if (pause.compacted ||
+              !_compactsOut(pause) ||
+              (!pause.compactsFirst && !record.turnOver)) {
             _Commands.mark(s, pause);
           } else {
-            s.pause(pause.copyWith(step: PauseStep.compaction));
+            s.pause(
+              pause.copyWith(
+                step: PauseStep.compaction,
+                compacts: null,
+                // Its minute stays over as its context is read, a clock a
+                // little behind the timer that said so too.
+                by: due && s.now.isBefore(pause.by!) ? s.now : pause.by,
+              ),
+            );
             s.effect(CheckPauseCompaction(pause.attempt));
           }
         }
@@ -1013,16 +1161,57 @@ abstract final class _Rules {
               ),
             );
           }
-        } else if (pause.compacts != null && _keepsUp(record, pause)) {
+        } else if (pause.compacts != null &&
+            !due &&
+            !pause.cut &&
+            // Its turn couldn't be stopped in time: it stops with it.
+            (pause.given == null || pause.compacts!) &&
+            _keepsUp(record, pause)) {
           // A message of yours came as it was checked: its turn first.
           s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
-        } else if (pause.compacts == true &&
-            s.world.compacts &&
-            record.turnOver &&
-            // The agent a message moves the chat from takes nothing more
-            // (S650).
-            !record.handsOver &&
-            !_compactedAlready(s)) {
+        } else if (pause.cutting && _compactsNow(s, pause)) {
+          // Its server stops its turn, or waits for its first step there to
+          // be over: no longer than that, and then it stops it in that step.
+          // One not stopped in as long again ends with its terminal.
+          if (due && pause.cutLate) {
+            _Commands.mark(s, pause);
+          } else if (due) {
+            s.pause(
+              pause.copyWith(cutLate: true, by: s.now.add(pause.given!)),
+            );
+          }
+        } else if (pause.compactsFirst &&
+            !record.turnOver &&
+            _compactsNow(s, pause)) {
+          // Its step is over, or its minute, in a turn that would go on: it
+          // stops there, for its `/compact` to go in at its rest, and goes on
+          // from there as it's back (S708); so does a turn that began since,
+          // as of what its queue held. One not over in as long again stops
+          // with its terminal, uncompacted.
+          if (pause.cutAt case final cutAt?
+              when live.lastWorking <= cutAt && !_begunSinceCut(live, pause)) {
+            if (due) _Commands.mark(s, pause);
+            return;
+          }
+          // From its pull to its minute, again.
+          final given =
+              pause.given ??
+              switch ((pause.at, pause.by)) {
+                (final at?, final by?) => by.difference(at),
+                _ => s.world.waits.noSession,
+              };
+          s.pause(
+            pause.copyWith(
+              cut: true,
+              cutting: true,
+              cutLate: false,
+              cutIn: s.place(),
+              given: given,
+              by: s.now.add(given),
+            ),
+          );
+          s.effect(CutTurn(pause.attempt, live.address));
+        } else if (record.turnOver && _compactsNow(s, pause)) {
           // Its compaction, over the threshold with the switch on (§21,
           // step 2; compaction-path/p3 A), a turn to compact since its last
           // one (S695), takes each ask the pause met,
@@ -1064,21 +1253,59 @@ abstract final class _Rules {
         } else if (pause.compacts != null) {
           _Commands.mark(s, pause);
         }
+      // What its queue held began a turn as its terminal ended (S708): that
+      // one is cut too, for its resume to tell.
+      case PauseStep.stop when !pause.cuts && _Commands.cutsTurn(record, pause):
+        s.pause(pause.copyWith(cuts: true));
       case PauseStep.stop:
         break;
     }
   }
 
-  /// Whether [ask] is one the chat's compaction switch stops
+  /// Whether the chat's compaction switch stops [ask] now
   /// (compaction-path/p3 A): one Ruddr starts on its own, the idle rule's,
-  /// a pause's, a unit's or a pick's.
-  static bool _switched(CompactionAsk ask) => switch (ask.cause) {
+  /// a pause's, a unit's or a pick's, by the switch or its agent's default;
+  /// and a resume's by the switch alone (S708).
+  static bool _switchedOff(_Step s, CompactionAsk ask) => switch (ask.cause) {
     CompactionFor.idle ||
     CompactionFor.pause ||
     CompactionFor.unit ||
-    CompactionFor.pick => true,
+    CompactionFor.pick => !s.world.compacts,
+    CompactionFor.resume => s.world.compactionOff,
     CompactionFor.you || CompactionFor.member || CompactionFor.role => false,
   };
+
+  /// Whether [pause] compacts its agent, over the threshold, before it stops
+  /// (§21; handbrake/p2 C): Pause all's asked to ([PauseRec.compactsFirst]),
+  /// and the weekly one, until Pause now. No other does: its agent compacts
+  /// as it's back, after more than an hour.
+  static bool _compactsOut(PauseRec pause) =>
+      pause.goal == PauseGoal.paused &&
+      pause.hurriedAt == null &&
+      (pause.compactsFirst || pause.cause == PauseCause.weekly);
+
+  /// Whether a turn began on [live] since [pause] asked the one before it
+  /// stopped (S708): what its agent's queue held begins it at once, hc saying
+  /// it works all along.
+  static bool _begunSinceCut(TerminalRec live, PauseRec pause) =>
+      live.turnOpen &&
+      switch ((live.endedIn, pause.cutIn)) {
+        (final ended?, final cut?) => ended.isAfter(cut),
+        _ => false,
+      };
+
+  /// Whether [pause]'s check found its agent to compact, as [record] and its
+  /// chat's switch let it now: a turn to compact since its last one (S695),
+  /// no message moving its chat to another agent (S650), and, for a Pause
+  /// all's, nothing of its waiting on you.
+  static bool _compactsNow(_Step s, PauseRec pause) =>
+      pause.compacts == true &&
+      _compactsOut(pause) &&
+      (pause.compactsFirst
+          ? !s.world.compactionOff && !s.record.liveTerminal!.blockedOnYou
+          : s.world.compacts) &&
+      !s.record.handsOver &&
+      !_compactedAlready(s);
 
   /// Whether [record]'s agent stays up for [pause] yet, its step at its
   /// turn's end or its check (S685), and no longer than its minute (S699):
@@ -1155,6 +1382,13 @@ abstract final class _Rules {
     }
     if (pause.goal == PauseGoal.resume &&
         !(s.world.projectHeld && pause.cause != PauseCause.rename)) {
+      // One it stopped in its turn to compact it goes on with that turn, its
+      // transcript at rest by then (S708).
+      if (s.record.latestTerminal case final t? when pause.cut) {
+        s.terminal(
+          t.copyWith(inTurn: true, tasks: {...t.tasks, ...pause.cutCalls}),
+        );
+      }
       _Commands.resumeAfterPause(s, Paused(pause.cause));
       return;
     }

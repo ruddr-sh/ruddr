@@ -7,7 +7,6 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
-import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -27,6 +26,7 @@ import 'message_text.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
 import 'time.dart';
+import 'trail.dart';
 import 'on_its_way.dart';
 
 // A project's Decisions view (the decisions page's view, find and built
@@ -439,7 +439,7 @@ class ChatDecisions extends HookConsumerWidget {
     );
     final found = _useChatFound(ref, chat, shown);
     final motion = Motion.of(context);
-    return ColoredBox(
+    final list = ColoredBox(
       color: palette.page,
       child: LayoutBuilder(
         builder: (context, room) {
@@ -495,6 +495,8 @@ class ChatDecisions extends HookConsumerWidget {
         },
       ),
     );
+    // What's opened from here goes back here (L175).
+    return PlaceHere(place: DecisionsPlace(chat), child: list);
   }
 }
 
@@ -1391,15 +1393,9 @@ class _DecisionRow extends HookConsumerWidget {
         hovered: hovered,
         label: '${decision.codeLabel}. $question',
         selected: selected,
-        // On the phone, a chat's Decisions opens it on its own screen, as
-        // Needs you does, over the list, which Back goes back to; beside
-        // it, the chat's Decisions in the panel keeps the list, for ‹ to go
-        // back to (L175).
-        onTap: () => FormFactor.of(context) == FormFactor.phone
-            ? openOnPhone(ref, decision.id)
-            : ref
-                  .read(sidePanelProvider.notifier)
-                  .open(decision.id, keepList: true),
+        // From the list it stands in, which it goes back to: a chat's
+        // Decisions, or the project's (L175).
+        onTap: () => openDecisionHere(context, ref, decision.id),
         child: StateFade(
           on: hovered.value || selected,
           builder: (context, t, content) => Container(
