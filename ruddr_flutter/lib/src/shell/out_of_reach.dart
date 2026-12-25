@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../backend/reach.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
@@ -404,7 +405,10 @@ class PhoneFootWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final detail = this.detail;
-    return ConstrainedBox(
+    // What it offers stands under its words where the phone's text is larger,
+    // which leaves them a word a line beside it (A496).
+    final under = action != null && TextSize.larger(context);
+    final said = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 40),
       child: Row(
         spacing: 8,
@@ -429,10 +433,20 @@ class PhoneFootWords extends StatelessWidget {
               ],
             ),
           ),
-          ?action,
+          if (!under) ?action,
         ],
       ),
     );
+    return under
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              said,
+              Align(alignment: Alignment.centerRight, child: action),
+            ],
+          )
+        : said;
   }
 }
 

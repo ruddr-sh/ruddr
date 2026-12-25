@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/work.dart' show WorkRow;
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/glyph.dart';
@@ -475,6 +476,9 @@ class _IconDoor extends StatelessWidget {
   /// (`.tdoor5 .tdot`).
   static const _dotIn = 4.0;
 
+  /// The most its badge grows with the phone's text.
+  static const _badgeMost = 1.3;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -505,20 +509,25 @@ class _IconDoor extends StatelessWidget {
             Positioned(
               top: look.top - ring,
               right: look.right - ring,
-              child: CountPill(
-                waiting,
-                across: look.badge + 2 * ring,
-                side: 4,
-                decoration: BoxDecoration(
-                  color: palette.accent,
-                  borderRadius: BorderRadius.circular(Radii.round),
-                  border: Border.all(color: palette.page, width: ring),
-                ),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  height: 1,
-                  color: palette.onAccent,
+              // A mark on the icon, which it would hide were it as large as
+              // the phone's largest text.
+              child: TextSizeCap(
+                most: _badgeMost,
+                child: CountPill(
+                  waiting,
+                  across: look.badge + 2 * ring,
+                  side: 4,
+                  decoration: BoxDecoration(
+                    color: palette.accent,
+                    borderRadius: BorderRadius.circular(Radii.round),
+                    border: Border.all(color: palette.page, width: ring),
+                  ),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    height: 1,
+                    color: palette.onAccent,
+                  ),
                 ),
               ),
             ),

@@ -348,9 +348,13 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     _cursor.addListener(_cursorMoved);
   }
 
+  /// How tall a file's row stands, as its words grow with the phone's text.
+  double _fileRow = _fileRowHeight;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _fileRow = TextSize.box(context, _fileRowHeight);
     final motion = Motion.of(context);
     _opening.duration = motion.medium;
     _foldIn.duration = motion.medium;
@@ -539,7 +543,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           shown == file && place != null && place.row < _headTall.value;
       folds = _inViewOf(
         shown,
-        under: pinned ? _headTall.value + _fileRowHeight : null,
+        under: pinned ? _headTall.value + _fileRow : null,
       );
     }
     final stood = moving ? _foldings : const <_Folding>[];
@@ -716,7 +720,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           ? null
           : (
               row: _asideId(('file', file.path)),
-              at: _layout.inView(from, pixels) - room - _fileRowHeight,
+              at: _layout.inView(from, pixels) - room - _fileRow,
             ),
       tall:
           room +
@@ -737,8 +741,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     final inView = _linesInView;
     if (inView == null) return null;
     if (at == null) return (from: 0, to: inView, top: _boxTop, room: null);
-    final room =
-        _scroll.position.viewportDimension - at - _fileRowHeight - _boxTop;
+    final room = _scroll.position.viewportDimension - at - _fileRow - _boxTop;
     return (from: 0, to: inView, top: _boxTop, room: math.max(0.0, room));
   }
 
@@ -985,6 +988,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             ),
     };
     final laidFor = [
+      _fileRow,
       diff?.files ?? commit?.files,
       opened,
       shown,
@@ -1066,7 +1070,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         CodeAside(
           listed,
           ('file', listed.path),
-          height: _fileRowHeight,
+          height: _fileRow,
           growth: !moving
               ? null
               : listed.path == opened?.path
@@ -1620,7 +1624,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
                   place: _openPlace,
                   top: () => _headTall.value,
                   indent: indent,
-                  height: _fileRowHeight,
+                  height: _fileRow,
                   line: palette.line,
                   child: ColoredBox(color: ground, child: pinnable),
                 ),
@@ -1835,6 +1839,7 @@ class _CommitFileRow extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final onTap = this.onTap;
+    final tall = TextSize.box(context, _fileRowHeight);
     final count = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: 11.5,
@@ -1893,7 +1898,7 @@ class _CommitFileRow extends HookWidget {
     return StateFade(
       on: onTap != null && hovered.value && !open,
       builder: (context, t, child) => Container(
-        height: _fileRowHeight,
+        height: tall,
         padding: const EdgeInsets.only(left: 10, right: 6),
         decoration: BoxDecoration(
           color: open
@@ -1902,10 +1907,8 @@ class _CommitFileRow extends HookWidget {
           // A control's corners, as tall as it is; open, its foot square
           // on its lines' box.
           borderRadius: open
-              ? BorderRadius.vertical(
-                  top: Radius.circular(Radii.control(_fileRowHeight)),
-                )
-              : BorderRadius.circular(Radii.control(_fileRowHeight)),
+              ? BorderRadius.vertical(top: Radius.circular(Radii.control(tall)))
+              : BorderRadius.circular(Radii.control(tall)),
         ),
         child: child,
       ),

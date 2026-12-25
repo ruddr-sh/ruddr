@@ -4,6 +4,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../model/decision.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/wheel_glide.dart';
@@ -306,7 +307,7 @@ class DecisionTable extends StatelessWidget {
                   children: [
                     for (var column = 0; column < row.length; column++)
                       Container(
-                        height: 26,
+                        height: TextSize.box(context, 26),
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         alignment: AlignmentDirectional.centerStart,
                         child: MessageLine(
