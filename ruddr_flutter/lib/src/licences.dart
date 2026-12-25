@@ -73,7 +73,7 @@ const _ownNotices = {
   'assets/fonts/geist/OFL.txt': 'Geist',
   'assets/fonts/geist_mono/OFL.txt': 'Geist Mono',
   'assets/fonts/literata/OFL.txt': 'Literata',
-  'assets/fonts/juliamono/OFL.txt': 'JuliaMono',
+  'assets/fonts/ruddr_signs/OFL.txt': 'JuliaMono',
   'assets/fonts/jetbrains_mono/OFL.txt': 'JetBrains Mono',
   'assets/fonts/seti/ThirdPartyNotices.txt': 'Seti UI',
   'assets/marks/serverpod/LICENSE.txt': 'Serverpod\'s mark and grammar',

@@ -23,9 +23,21 @@ abstract final class Fonts {
 
   /// Where each family finds the glyphs it lacks that the agents' terminals
   /// draw, such as Claude's ❯ ⏺ ⎿ ⏵ and its spinner's ✻ ✽ ✶ ✳ ✢: in
-  /// JuliaMono, whose every glyph takes one of Geist Mono's cells, so a
-  /// screen's columns hold.
-  static const fallback = ['JuliaMono'];
+  /// JuliaMono's, whose every glyph takes one of Geist Mono's cells, so a
+  /// screen's columns hold. They go by [signs], without those Unicode shows
+  /// as an emoji by itself, such as ✅ ❌ ⭐ ⏳, which come after it from the
+  /// system's own font for them, in colour, by its name on a Mac and an
+  /// iPhone, on Windows, and on Linux and Android: a system left to choose
+  /// may give one of another font's, in one colour (L631).
+  static const fallback = [
+    signs,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Noto Color Emoji',
+  ];
+
+  /// JuliaMono without the signs of an emoji's own (tool/signs.dart).
+  static const signs = 'Ruddr Signs';
 
   /// Geist Mono's own rule, the stroke of its `─`, as a fraction of the
   /// font size: 84 of its 1000 units per em. A terminal draws its box
