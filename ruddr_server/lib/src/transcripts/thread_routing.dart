@@ -43,11 +43,6 @@ final _tag = RegExp(r'^\[thread t(\d+) · [^\]\n]*\] ?');
   );
 }
 
-/// [text] without the thread tag it starts with, if any: a message of
-/// yours as its line reads, marked with its thread or not, for what the
-/// server typed to find it.
-String untagged(String text) => threadTagIn(text)?.words ?? text;
-
 /// [item] marked with its thread (S94): your message tagged with one of
 /// its chat's threads, which [threadOf] finds by its number, as your words
 /// alone with the thread's id, without the server's tag before them, nor

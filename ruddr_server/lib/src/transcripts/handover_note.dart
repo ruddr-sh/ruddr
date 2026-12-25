@@ -99,15 +99,20 @@ String handoverNote({
 /// [text], a message as it went into an agent, without the note
 /// [handoverNote] put ahead of it, and whether it had one; as it is for
 /// any other text. The note is known by its first words and its last line,
-/// both the server's own.
+/// both the server's own, with the blank line after it or without: Claude's
+/// line of a message it attached an image to keeps none (S340, S740).
 ({String words, bool noted}) handoverNoteIn(String text) {
   if (!text.startsWith(_over) && !text.startsWith(_back)) {
     return (words: text, noted: false);
   }
-  const end = '\n$_last\n\n';
+  const end = '\n$_last\n';
   final at = text.indexOf(end);
   if (at < 0) return (words: text, noted: false);
-  return (words: text.substring(at + end.length), noted: true);
+  final after = text.substring(at + end.length);
+  return (
+    words: after.startsWith('\n') ? after.substring(1) : after,
+    noted: true,
+  );
 }
 
 /// [bytes] as the page names a file's size: `26 KB`, `5 MB`, `3 GB`, at

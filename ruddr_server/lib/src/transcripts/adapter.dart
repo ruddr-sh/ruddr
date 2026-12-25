@@ -794,12 +794,15 @@ List<({String text, DateTime at})> noteLinesOf(TranscriptEntry entry) =>
 
 /// The server's typed notes in [text], one message of its typed notes
 /// alone as its agent recorded it, its images' placeholders before it or
-/// not: itself, or each of those Claude's box joined ([joinedIn]).
-List<String> typedNotesIn(String text) =>
-    switch (joinedIn(text.replaceFirst(leadingImagePlaceholders, ''))) {
-      (:final notes, words: _) => notes.where(isTypedNote).toList(),
-      null => [text],
-    };
+/// not: itself, or each of those Claude's box joined ([joinedIn]), without
+/// those placeholders, which were never typed (S740).
+List<String> typedNotesIn(String text) {
+  final typed = text.replaceFirst(leadingImagePlaceholders, '');
+  return switch (joinedIn(typed)) {
+    (:final notes, words: _) => notes.where(isTypedNote).toList(),
+    null => [typed],
+  };
+}
 
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text
