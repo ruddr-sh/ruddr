@@ -1,6 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <pwd.h>
+#include <unistd.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -14,9 +16,15 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* notifications;
+  // The app's window, or null once it's gone.
+  GtkWindow* window;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// What Reopen starts the new app with, for it to take the running one's place
+// (reopen.dart, InstalledApp.replaces).
+static const gchar kReplaces[] = "--replaces-running";
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -47,8 +55,18 @@ static void notifications_call_cb(FlMethodChannel* channel, FlMethodCall* call,
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  // Opened again while it runs, its window comes forward (platform.md, One
+  // Ruddr a person), with the click's token, which GTK has taken by now. One
+  // that hasn't shown yet shows by itself, once it's drawn.
+  if (self->window != nullptr) {
+    if (gtk_widget_get_visible(GTK_WIDGET(self->window))) {
+      gtk_window_present(self->window);
+    }
+    return;
+  }
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  g_set_weak_pointer(&self->window, window);
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
@@ -121,6 +139,18 @@ static gboolean my_application_local_command_line(GApplication* application,
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
 
+  // Reopen's new app takes the place of the one that started it, which then
+  // closes itself: without this it would bring that one forward and end.
+  if (self->dart_entrypoint_arguments[0] != nullptr &&
+      g_strcmp0(self->dart_entrypoint_arguments[0], kReplaces) == 0) {
+    g_strfreev(self->dart_entrypoint_arguments);
+    self->dart_entrypoint_arguments = g_strdupv(*arguments + 2);
+    g_application_set_flags(
+        application, static_cast<GApplicationFlags>(
+                         g_application_get_flags(application) |
+                         G_APPLICATION_REPLACE));
+  }
+
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
     g_warning("Failed to register: %s", error->message);
@@ -131,6 +161,13 @@ static gboolean my_application_local_command_line(GApplication* application,
   g_application_activate(application);
   *exit_status = 0;
 
+  return TRUE;
+}
+
+// Implements GApplication::name_lost: Reopen's new app has taken this one's
+// place. This one closes itself, having kept its view (reopen.dart), where
+// GLib would end it at once.
+static gboolean my_application_name_lost(GApplication* application) {
   return TRUE;
 }
 
@@ -157,6 +194,7 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->notifications);
+  g_clear_weak_pointer(&self->window);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -164,12 +202,34 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_APPLICATION_CLASS(klass)->activate = my_application_activate;
   G_APPLICATION_CLASS(klass)->local_command_line =
       my_application_local_command_line;
+  G_APPLICATION_CLASS(klass)->name_lost = my_application_name_lost;
   G_APPLICATION_CLASS(klass)->startup = my_application_startup;
   G_APPLICATION_CLASS(klass)->shutdown = my_application_shutdown;
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
 static void my_application_init(MyApplication* self) {}
+
+// The id one Ruddr alone holds on the session's bus: the app's own, for the
+// places it keeps in your home (window_place.dart, keptFileHere). A build that
+// runs from places of its own has another, by their folder, and so stands
+// beside it.
+static gchar* id_of_places() {
+  const gchar* state = g_getenv("XDG_STATE_HOME");
+  g_autofree gchar* folder =
+      state != nullptr
+          ? g_canonicalize_filename(state, nullptr)
+          : g_build_filename(g_get_home_dir(), ".local", "state", nullptr);
+  const struct passwd* person = getpwuid(getuid());
+  if (person != nullptr) {
+    g_autofree gchar* own =
+        g_build_filename(person->pw_dir, ".local", "state", nullptr);
+    if (g_strcmp0(folder, own) == 0) return g_strdup(APPLICATION_ID);
+  }
+  g_autofree gchar* sum =
+      g_compute_checksum_for_string(G_CHECKSUM_SHA256, folder, -1);
+  return g_strdup_printf("%s.places%.16s", APPLICATION_ID, sum);
+}
 
 MyApplication* my_application_new() {
   // Set the program name to the application ID, which helps various systems
@@ -178,7 +238,8 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
+  g_autofree gchar* id = id_of_places();
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", id, "flags",
+                                     G_APPLICATION_ALLOW_REPLACEMENT, nullptr));
 }
