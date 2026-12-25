@@ -8,6 +8,9 @@
 
 #include <memory>
 
+#include "clock_icon.h"
+#include "closed_window.h"
+#include "one_ruddr.h"
 #include "store_updates.h"
 #include "win32_window.h"
 #include "window_place.h"
@@ -19,6 +22,9 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
+
+  // This window, as a start of Ruddr after this one asks it.
+  AskedWindow Asked();
 
  protected:
   // Win32Window:
@@ -35,6 +41,20 @@ class FlutterWindow : public Win32Window {
   // (windows_asks.h). It outlives the engine, whose calls reach it.
   std::unique_ptr<WindowsAsks> asks_;
 
+  // The app's `ruddr/closed` (window_system.dart's ClosedWindow): `goesOn`,
+  // `drawn` and `open`.
+  void HandleClosed(const flutter::MethodCall<flutter::EncodableValue>& call,
+                    flutter::MethodResult<flutter::EncodableValue>& result);
+
+  // Shows it, where it was hidden.
+  void Unhide();
+
+  // What closing it does, and whether it's on its way to end.
+  ClosedWindow closed_;
+
+  // Whether it opens maximized, as one whose app started with it closed.
+  bool opens_maximized_ = false;
+
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
@@ -49,6 +69,13 @@ class FlutterWindow : public Win32Window {
   // The screens and the window's place on them (window_place.h).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_place_;
+
+  // What closing the window does, by the app.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      closed_channel_;
+
+  // Its icon by the clock, while it's closed (clock_icon.h).
+  std::unique_ptr<ClockIcon> clock_icon_;
 
   // The Microsoft Store, for the app's next version (store_updates.h).
   std::unique_ptr<StoreUpdates> store_updates_;

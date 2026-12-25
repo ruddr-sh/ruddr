@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
@@ -9,7 +10,8 @@ import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/shell/window_place.dart';
 import 'package:ruddr_flutter/src/shell/window_system.dart';
 
-import '../shell/window_frame_test.dart' show screenChannel, windowChannel;
+import '../shell/window_frame_test.dart'
+    show reportWindow, screenChannel, windowChannel;
 
 /// One of the system's screens, by its [name]: where it stands among them, as
 /// the system counts, and its scale, with a taskbar 48 of the app's own pixels
@@ -71,6 +73,22 @@ class SystemWindow {
   Rect? restores;
 
   bool fullScreen = false;
+
+  /// Whether it's hidden: as the runner makes it, until Ruddr shows it.
+  bool hidden = true;
+
+  /// Whether Ruddr said it goes on once this closes (ClosedWindow).
+  bool goesOn = false;
+
+  /// Whether Ruddr ended as it closed.
+  bool ended = false;
+
+  /// Whether you opened Ruddr before it was drawn, started closed.
+  bool openedEarly = false;
+
+  /// Whether it opens maximized, once a Ruddr started closed shows it.
+  bool _opensMaximized = false;
+
   bool get maximized => restores != null;
 
   /// The screen it stands on: the one that holds the most of it.
@@ -99,18 +117,46 @@ class SystemWindow {
   /// a Mac's lights reaching where they do, and Windows' own runner, until
   /// the test ends.
   void answers(WidgetTester tester) {
+    _tester = tester;
     final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(ClosedWindow.channel, _answerClosed)
       ..setMockMethodCallHandler(windowChannel, _answer)
       ..setMockMethodCallHandler(screenChannel, _answerScreens)
       ..setMockMethodCallHandler(WindowsWindow.channel, _answerRunner)
       ..setMockMethodCallHandler(MacWindow.channel, (_) async => 72.0);
     addTearDown(
       () => messenger
+        ..setMockMethodCallHandler(ClosedWindow.channel, null)
         ..setMockMethodCallHandler(windowChannel, null)
         ..setMockMethodCallHandler(screenChannel, null)
         ..setMockMethodCallHandler(WindowsWindow.channel, null)
         ..setMockMethodCallHandler(MacWindow.channel, null),
     );
+  }
+
+  late WidgetTester _tester;
+
+  /// Hides it or shows it, which window_manager then tells.
+  void _hides(bool hide) {
+    hidden = hide;
+    unawaited(reportWindow(_tester, hide ? 'hide' : 'show'));
+  }
+
+  /// The app's own runner, on Windows and on Linux.
+  Future<Object?> _answerClosed(MethodCall call) async {
+    switch (call.method) {
+      case 'goesOn':
+        goesOn = call.arguments as bool;
+      case 'drawn':
+        if (openedEarly) return true;
+        _opensMaximized = call.arguments as bool;
+        return false;
+      case 'open':
+        if (_opensMaximized) maximize();
+        _opensMaximized = false;
+        _hides(false);
+    }
+    return null;
   }
 
   Future<Object?> _answer(MethodCall call) async {
@@ -137,6 +183,11 @@ class SystemWindow {
         };
       case 'show':
         bounds = bounds.translate(0, lowersAsItShows);
+        _hides(false);
+        return true;
+      // Windows' and Linux's runner hides one Ruddr goes on without.
+      case 'close':
+        goesOn && !hidden ? _hides(true) : ended = true;
         return true;
       case 'maximize':
         maximize();

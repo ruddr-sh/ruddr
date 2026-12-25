@@ -614,6 +614,17 @@ class PauseAllPopovers extends HookConsumerWidget {
           }),
     );
 
+    void sheet() => open(
+      ref.read(pauseAllProvider).step == PauseAllStep.resuming
+          ? PauseAllPart.resuming
+          : PauseAllPart.pausing,
+    );
+
+    ref.listen(pauseAllShownProvider, (_, _) {
+      if (ref.read(pauseAllProvider).step != PauseAllStep.none) return sheet();
+      if (ref.read(stopsAtStepProvider)) ask();
+    });
+
     return Popover(
       sheetWidth: PausingSheet.width,
       openOn: sheetOpens.value,
@@ -628,11 +639,7 @@ class PauseAllPopovers extends HookConsumerWidget {
           pause: pause,
           ask: asks ? ask : null,
           resume: resume,
-          sheet: () => open(
-            ref.read(pauseAllProvider).step == PauseAllStep.resuming
-                ? PauseAllPart.resuming
-                : PauseAllPart.pausing,
-          ),
+          sheet: sheet,
           interrupted: () => open(PauseAllPart.interrupted),
         )),
         panel: (context, close) => PauseWaits(onClose: close),
@@ -650,6 +657,20 @@ class PauseAllPopovers extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Has Pause all's sheet open in the window, as a click on Pause all or on the
+/// bar's words does, asked from outside it: by the menu of Ruddr's icon by the
+/// clock (A546). It counts the asks.
+final pauseAllShownProvider = NotifierProvider<PauseAllShown, int>(
+  PauseAllShown.new,
+);
+
+class PauseAllShown extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void show() => state++;
 }
 
 /// The chats [all] holds, by their ids.

@@ -6,8 +6,25 @@ import 'package:flutter/services.dart';
 
 import '../app.dart' show appName;
 import '../model/call.dart';
+import 'clock_icon.dart';
+import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
 import 'system_notifications.dart';
+
+/// The runner's one method for them: GTK's token for the window it next brings
+/// forward (`linux/runner/my_application.cc`).
+const _runner = MethodChannel('ruddr/notifications');
+
+/// Gives the window [token], which the desktop gave with your click on what it
+/// shows of Ruddr outside the window, a notification or the icon by the clock:
+/// on Wayland the window stays behind without it.
+Future<void> giveWindowToken(String token) async {
+  try {
+    await _runner.invokeMethod<void>('token', token);
+  } catch (error, stack) {
+    reportNotifying(error, stack, 'while giving the window its token');
+  }
+}
 
 /// A Linux desktop's notifications (platform.md, *Linux's own*), asked of
 /// the desktop's own service over D-Bus
@@ -18,7 +35,7 @@ import 'system_notifications.dart';
 /// neither of these (8.0.2, A405): give the window the token a click
 /// brings, without which it stays behind on Wayland; and take down one
 /// whose time was up, which KDE keeps in its history.
-final class LinuxNotifications implements SystemNotifications {
+final class LinuxNotifications implements SystemNotifications, ClosedNote {
   LinuxNotifications({this._session = DBusClient.session}) {
     _service = _start();
   }
@@ -26,10 +43,6 @@ final class LinuxNotifications implements SystemNotifications {
   final DBusClient Function() _session;
 
   static const _name = 'org.freedesktop.Notifications';
-
-  /// The runner's one method: GTK's token for the window it next brings
-  /// forward (`linux/runner/my_application.cc`).
-  static const _runner = MethodChannel('ruddr/notifications');
 
   /// The desktop's service once it answered; null on a desktop with none,
   /// where the next call asks again, as the desktop may bring its own up
@@ -89,8 +102,11 @@ final class LinuxNotifications implements SystemNotifications {
   void _hear(DBusSignal signal) {
     switch ((signal.name, signal.values)) {
       case ('ActivationToken', [DBusUint32(value: final id), final token])
-          when _shown.containsKey(id):
+          when id == _closed || _shown.containsKey(id):
         _token = token.asString();
+      case ('ActionInvoked', [DBusUint32(value: final id), final action])
+          when id == _closed:
+        unawaited(_pick(action.asString()));
       case ('ActionInvoked', [DBusUint32(value: final id), _]):
         if (_shown[id] case final call?) unawaited(_open(call));
       // One whose time was up may stay in the desktop's history, until it's
@@ -100,42 +116,109 @@ final class LinuxNotifications implements SystemNotifications {
             [DBusUint32(value: final id), DBusUint32(value: final why)],
           )
           when why != _timeWasUp:
+        if (id == _closed) _closed = null;
         _shown.remove(id);
     }
   }
 
   static const _timeWasUp = 1;
 
-  Future<void> _open(Call call) async {
+  Future<void> _giveToken() async {
     final token = _token;
     _token = null;
-    if (token != null) {
-      try {
-        await _runner.invokeMethod<void>('token', token);
-      } catch (error, stack) {
-        reportNotifying(error, stack, 'while opening a notification');
-      }
+    if (token != null) await giveWindowToken(token);
+  }
+
+  /// The first closing's notification, by the desktop's id, while it has it.
+  int? _closed;
+
+  final _closedPicked = StreamController<ClockPick>.broadcast();
+
+  @override
+  Stream<ClockPick> get closedPicked => _closedPicked.stream;
+
+  Future<void> _pick(String action) async {
+    await _giveToken();
+    _closedPicked.add(
+      action == ClockPick.quit.name ? ClockPick.quit : ClockPick.open,
+    );
+  }
+
+  @override
+  Future<void> showClosed() =>
+      _inTurn('as the desktop was to say Ruddr goes on', (service) async {
+        _closed = await _notify(
+          service,
+          title: ClosedNote.title,
+          // The desktops that show its icon have it at the bar's other end
+          // from the clock, or beside it.
+          body: "Its icon is in your desktop's bar. Quit is there too.",
+          actions: {ClockPick.quit.name: ClockIcon.quit},
+        );
+      });
+
+  @override
+  Future<void> takeClosedDown() => _inTurn(
+    'as the desktop was to take down that Ruddr goes on',
+    (service) async {
+      final id = _closed;
+      _closed = null;
+      if (id != null) await _takeDown(service, id);
+    },
+  );
+
+  /// Has the desktop show [title] over [body], which a click on it opens and
+  /// each of [actions], by its name, says a button for: the desktop's id for
+  /// it.
+  Future<int> _notify(
+    DBusRemoteObject service, {
+    required String title,
+    required String body,
+    Map<String, String> actions = const {},
+  }) async {
+    final reply = await service.callMethod(_name, 'Notify', [
+      const DBusString(appName),
+      // It replaces none, and has no icon of its own.
+      const DBusUint32(0),
+      const DBusString(''),
+      DBusString(title),
+      DBusString(_readsMarkup ? escapedMarkup(body) : body),
+      DBusArray.string([
+        'default',
+        'Open',
+        for (final MapEntry(:key, :value) in actions.entries) ...[key, value],
+      ]),
+      DBusDict.stringVariant({}),
+      // For as long as the desktop shows any.
+      const DBusInt32(-1),
+    ], replySignature: DBusSignature('u'));
+    return reply.returnValues.single.asUint32();
+  }
+
+  Future<void> _takeDown(DBusRemoteObject service, int id) async {
+    try {
+      await service.callMethod(_name, 'CloseNotification', [
+        DBusUint32(id),
+      ], replySignature: DBusSignature(''));
+    } on DBusMethodResponseException {
+      // It's gone already.
     }
+  }
+
+  Future<void> _open(Call call) async {
+    await _giveToken();
     _opened.add((call: call.id, item: call.item));
   }
 
   @override
   Future<void> show(Call call, {ChatNames chats = ChatNames.none}) =>
       _inTurn('as the desktop was to show a notification', (service) async {
-        final title = notifiedTitle(call, chats: chats) ?? '';
-        final reply = await service.callMethod(_name, 'Notify', [
-          const DBusString(appName),
-          // It replaces none, and has no icon of its own.
-          const DBusUint32(0),
-          const DBusString(''),
-          DBusString(call.heading),
-          DBusString(_readsMarkup ? escapedMarkup(title) : title),
-          DBusArray.string(['default', 'Open']),
-          DBusDict.stringVariant({}),
-          // For as long as the desktop shows any.
-          const DBusInt32(-1),
-        ], replySignature: DBusSignature('u'));
-        _shown[reply.returnValues.single.asUint32()] = call;
+        final id = await _notify(
+          service,
+          title: call.heading,
+          body: notifiedTitle(call, chats: chats) ?? '',
+        );
+        _shown[id] = call;
       });
 
   @override
@@ -147,13 +230,7 @@ final class LinuxNotifications implements SystemNotifications {
             ?.key;
         if (id == null) return;
         _shown.remove(id);
-        try {
-          await service.callMethod(_name, 'CloseNotification', [
-            DBusUint32(id),
-          ], replySignature: DBusSignature(''));
-        } on DBusMethodResponseException {
-          // It's gone already.
-        }
+        await _takeDown(service, id);
       });
 
   /// The last thing asked of the service, which the next one waits for: a

@@ -287,6 +287,16 @@ class _DemoFrame implements WindowFrame {
   void close() => window.close();
 
   @override
+  void quit() => window.quit();
+
+  // Nothing calls you from the demo.
+  @override
+  set goesOn(bool goesOn) {}
+
+  @override
+  ValueListenable<bool> get closed => window.closed;
+
+  @override
   SideWidths get sideWidths => const SideWidths();
 
   @override

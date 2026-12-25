@@ -416,6 +416,7 @@ enum FrameCall {
   doubleClickHead,
   bringForward,
   close,
+  quit,
 }
 
 /// A desktop window frame that records what the title bar asked of it,
@@ -476,6 +477,15 @@ class FakeFrame implements WindowFrame {
 
   @override
   void close() => calls.add(FrameCall.close);
+
+  @override
+  void quit() => calls.add(FrameCall.quit);
+
+  @override
+  bool goesOn = false;
+
+  @override
+  final ValueNotifier<bool> closed = ValueNotifier(false);
 }
 
 /// An install whose `ruddr.build` names [build], or none, until [install]
@@ -513,9 +523,9 @@ class FakeInstall implements Install {
   }
 
   @override
-  Future<bool> start(List<String> args) async {
+  Future<bool> start(List<String> args, {bool closed = false}) async {
     if (failure case final failure?) throw failure;
-    starts.add(args);
+    starts.add([if (closed) InstalledApp.startsClosed, ...args]);
     return true;
   }
 }

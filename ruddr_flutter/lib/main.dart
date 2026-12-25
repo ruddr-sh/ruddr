@@ -21,6 +21,7 @@ import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/desktop_roots.dart';
+import 'src/shell/goes_on_closed.dart';
 import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/key_layout_reader.dart';
@@ -31,9 +32,11 @@ import 'src/shell/mac_next_version.dart';
 import 'src/shell/next_versions.dart';
 import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'src/shell/calls.dart' show inFront;
+import 'src/shell/clock_icon.dart';
 import 'src/shell/code_wrap.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
+import 'src/shell/linux_clock_icon.dart';
 import 'src/shell/linux_notifications.dart';
 import 'src/shell/linux_presence.dart';
 import 'src/shell/linux_web_kit.dart';
@@ -92,8 +95,12 @@ final installedBuildNumber = int.tryParse(
   const String.fromEnvironment('RUDDR_BUILD_NUMBER'),
 );
 
-Future<void> main(List<String> args) async {
+Future<void> main(List<String> given) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Started in the place of a Ruddr whose window was closed, by itself, this
+  // one's stays closed too (A546).
+  final closed = given.contains(InstalledApp.startsClosed);
+  final args = [...given.where((arg) => arg != InstalledApp.startsClosed)];
   registerLicences();
   // A build whose server the app may not talk to stops here; a phone's
   // that names none has none built in, the phone going to the PC it paired
@@ -150,6 +157,18 @@ Future<void> main(List<String> args) async {
       front: () => frame != null && inFront(frame, presence),
     ),
     TargetPlatform.linux => LinuxNotifications(),
+    _ => null,
+  };
+  // Its icon by the clock, where Ruddr waits with its window closed, and the
+  // notification that says so the first time (A546); a Mac keeps it in the
+  // Dock.
+  final clockIcon = switch (defaultTargetPlatform) {
+    TargetPlatform.windows => WindowsClockIcon(),
+    TargetPlatform.linux => LinuxClockIcon(
+      pictures: () => iconPicturesOf(
+        File('${File(Platform.resolvedExecutable).parent.path}/ruddr.png'),
+      ),
+    ),
     _ => null,
   };
   // The WebKit beside the executable, which draws pages and sites on Linux
@@ -450,6 +469,12 @@ Future<void> main(List<String> args) async {
     pcNetworkProvider.overrideWithValue(network),
     wifiForwardProvider.overrideWithValue(forward),
     systemNotificationsProvider.overrideWithValue(notifications),
+    clockIconProvider.overrideWithValue(clockIcon),
+    closedNoteProvider.overrideWithValue(switch (notifications) {
+      final ClosedNote note => note,
+      _ => null,
+    }),
+    closedToldFileProvider.overrideWithValue(ClosedToldFile.here()),
     linuxWebKitProvider.overrideWithValue(webKit),
     // WSL, which the foot asks whether it runs, and starts (A179).
     wslProvider.overrideWithValue(wsl),
@@ -500,9 +525,9 @@ Future<void> main(List<String> args) async {
           ),
   );
   // The runner leaves the window hidden for the app to show, where it
-  // opens, once its first frame is drawn.
+  // opens, once its first frame is drawn; or to leave closed.
   if (frame != null) {
     await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-    await frame.show();
+    await (closed ? frame.startClosed() : frame.show());
   }
 }

@@ -1,0 +1,120 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:ruddr_flutter/src/shell/clock_icon.dart';
+import 'package:ruddr_flutter/src/shell/goes_on_closed.dart';
+
+import 'app.dart' show FakeFrame;
+
+// Ruddr with its window closed, as a test holds it (platform.md, *With its
+// window closed*; A546): a window that closes as the runner closes it, the
+// system's icon by the clock, and its notification.
+
+/// A desktop's window that closes as the app's runner closes it: hidden, where
+/// Ruddr goes on, and otherwise ending it.
+class ClosingFrame extends FakeFrame {
+  ClosingFrame({bool closed = false}) : super(focused: !closed) {
+    this.closed.value = closed;
+  }
+
+  @override
+  void close() {
+    if (!goesOn) return super.close();
+    focused.value = false;
+    closed.value = true;
+  }
+
+  @override
+  Future<void> bringForward() async {
+    closed.value = false;
+    focused.value = true;
+  }
+}
+
+/// The desktop's icons by its clock, Ruddr's among them while it's there.
+class FakeClockIcon implements ClockIcon {
+  FakeClockIcon({bool shows = true, this.takes = true})
+    : shows = ValueNotifier(shows);
+
+  @override
+  final ValueNotifier<bool> shows;
+
+  /// Whether it takes an icon it's given.
+  final bool takes;
+
+  /// What the second row of its menu reads; null while the icon isn't there.
+  String? row;
+
+  @override
+  Future<bool> put({required String pause}) async {
+    if (!takes) return false;
+    row = pause;
+    return true;
+  }
+
+  @override
+  Future<void> take() async => row = null;
+
+  final _picked = StreamController<ClockPick>.broadcast();
+
+  @override
+  Stream<ClockPick> get picked => _picked.stream;
+
+  /// You pick [pick] in its menu, or click it for [ClockPick.open].
+  void pick(ClockPick pick) => _picked.add(pick);
+}
+
+/// The notification that says Ruddr goes on.
+class FakeClosedNote implements ClosedNote {
+  /// How many times it was shown.
+  var times = 0;
+
+  /// Whether it's there.
+  var there = false;
+
+  @override
+  Future<void> showClosed() async {
+    times++;
+    there = true;
+  }
+
+  @override
+  Future<void> takeClosedDown() async => there = false;
+
+  final _picked = StreamController<ClockPick>.broadcast();
+
+  @override
+  Stream<ClockPick> get closedPicked => _picked.stream;
+
+  /// You pick [pick] on it.
+  void pick(ClockPick pick) => _picked.add(pick);
+}
+
+/// This device's word that the notification was shown, [told] already or not.
+class FakeClosedTold implements ClosedToldFile {
+  FakeClosedTold({this.told = false});
+
+  bool told;
+
+  @override
+  Never get file => throw UnimplementedError();
+
+  @override
+  Future<bool> read() async => told;
+
+  @override
+  Future<void> write() async => told = true;
+}
+
+/// The app with [icon] by the clock, [note] to say so, and [told] kept on this
+/// device.
+List<Override> byTheClock(
+  FakeClockIcon icon, {
+  FakeClosedNote? note,
+  FakeClosedTold? told,
+}) => [
+  clockIconProvider.overrideWithValue(icon),
+  closedNoteProvider.overrideWithValue(note),
+  closedToldFileProvider.overrideWithValue(told ?? FakeClosedTold(told: true)),
+];

@@ -10,6 +10,7 @@ import '../model/chat.dart';
 import '../model/thread.dart';
 import '../model/shortcuts.dart';
 import 'composer.dart';
+import 'composer_images.dart' show composerImagesProvider;
 import 'image_marks.dart';
 import 'new_chat.dart';
 
@@ -327,6 +328,25 @@ class DraftSync {
     writes.written = math.max(writes.written ?? -1, newest.version);
     final held = _ref.read(composerDraftsProvider)[key] ?? '';
     if (withoutImageMarks(held) != newest.text) _take(key, newest.text);
+  }
+
+  /// Whether this start alone holds something you began writing, which the
+  /// next would open without: an image, words the server has nowhere to keep,
+  /// as a new chat's, or words it hasn't got yet.
+  bool get holdsYours {
+    final drafts = _ref.read(composerDraftsProvider);
+    final images = _ref.read(composerImagesProvider);
+    return {...drafts.keys, ...images.keys}.any((key) {
+      final words = drafts[key] ?? '';
+      if (waitingIn(words, images[key] ?? const []).isNotEmpty) return true;
+      final writes = _composers[key];
+      if (writes != null &&
+          _keeperOf(key) != null &&
+          (writes.typed || writes.pause != null || writes.writing > 0)) {
+        return true;
+      }
+      return words.trim().isNotEmpty && _keeperOf(key) == null;
+    });
   }
 
   /// Writes what the composer known by [key] holds now, after what went to
