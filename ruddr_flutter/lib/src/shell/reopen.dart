@@ -86,6 +86,11 @@ class InstalledApp implements Install {
   /// The file beside the executable that names the build installed.
   static const buildFile = 'ruddr.build';
 
+  /// What Linux's runner takes the running app's place by (my_application.cc,
+  /// kReplaces), as its first argument, and keeps from the app: started
+  /// without it, the new one brings the running one forward and ends.
+  static const replaces = '--replaces-running';
+
   @override
   Stream<String?> get build {
     final folder = File(executable).parent;
@@ -164,7 +169,10 @@ class InstalledApp implements Install {
 
   @override
   Future<bool> start(List<String> args) async {
-    await Process.start(executable, args, mode: ProcessStartMode.detached);
+    await Process.start(executable, [
+      if (Platform.isLinux) replaces,
+      ...args,
+    ], mode: ProcessStartMode.detached);
     return true;
   }
 }

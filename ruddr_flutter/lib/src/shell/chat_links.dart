@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import 'chat_pages.dart' show ListedRow;
+import 'sent_once.dart' show sendOnce;
 import 'time.dart';
 import 'web_page_pane.dart' show addressShownOf;
 import '../widgets/tip.dart';
@@ -22,8 +23,9 @@ import '../widgets/tip.dart';
 
 /// Chat [chat]'s artifacts and links as the server lists them (S103's
 /// chat.links), read while a list shows them and again as something comes
-/// in the chat, which its row's latest says: none until the server says,
-/// or while it can't; a link you remove leaves at once, and the list is
+/// in the chat, which its row's latest says: [ChatLinks.unread] until the
+/// server first says, a read lost on its way asked again as it's reached,
+/// and none from one that can't say; a link you remove leaves at once, and the list is
 /// read again once the server took it off.
 final chatLinksProvider = NotifierProvider.autoDispose
     .family<ChatLinksNotifier, ChatLinks, ChatId>(ChatLinksNotifier.new);
@@ -52,7 +54,7 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
       ),
     );
     _read(ref.watch(backendProvider));
-    return stateOrNull ?? const ChatLinks();
+    return stateOrNull ?? const ChatLinks.unread();
   }
 
   /// Reads the chat's list from [backend], which lands as its newest read,
@@ -61,12 +63,16 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
     if (_removing > 0) return;
     final read = _reads.begin(chat);
     unawaited(
-      backend.links(chat).then(
+      sendOnce(backend.reach, () => backend.links(chat)).then(
         (links) {
           if (ref.mounted && read.lands) state = links;
         },
-        // A server that can't say lists none.
-        onError: (Object _, StackTrace _) {},
+        // A server that can't say lists none, or what it said before.
+        onError: (Object _, StackTrace _) {
+          if (ref.mounted && read.lands && !state.read) {
+            state = const ChatLinks();
+          }
+        },
       ),
     );
   }
@@ -82,6 +88,7 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
         for (final link in state.links)
           if (link.url != url) link,
       ],
+      read: state.read,
     );
     final backend = ref.read(backendProvider);
     _removing++;

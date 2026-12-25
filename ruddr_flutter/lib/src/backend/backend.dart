@@ -2586,7 +2586,8 @@ const chatThreadActs = ActsOn<ChatThread>('chat threads');
 
 /// The pages' views your acts change on their way, by their pages' ids
 /// (A425): a note of yours you resolve, or GitHub's thread you resolve
-/// here.
+/// here; one that waits you delete, and an answer you make the draft
+/// (A519).
 const pageViewActs = ActsOn<AgentPageView>('page views');
 
 /// The decisions your acts change on their way, by their ids (A425): an
@@ -2598,6 +2599,42 @@ const decisionActs = ActsOn<Decision>('decisions');
 /// a chat's cards read, by their ids (A425): the same answer as
 /// [decisionActs]', which stands there until the chat's model tells it too.
 const chatDecisionActs = ActsOn<Decision>('chat decisions');
+
+/// A decision's view and whose it is, by which your acts know it.
+typedef DecisionViewOf = ({DecisionId id, DecisionView view});
+
+/// The decisions' views your acts change on their way, by their ids
+/// (A519): a note of yours that waits, which you delete.
+const decisionViewActs = ActsOn<DecisionViewOf>('decision views');
+
+/// The decisions' views your acts change on their way in the chats' models,
+/// which a page's card counts its waiting notes from, by their ids: the same
+/// delete as [decisionViewActs]' (A519).
+const chatDecisionViewActs = ActsOn<DecisionViewOf>('chat decision views');
+
+/// The pages' rows your acts change on their way in the pages' list, by
+/// their ids (A519): their notes sent, or turned to At once or back.
+const pageActs = ActsOn<AgentPage>('pages');
+
+/// The issues' pages' rows your acts change on their way, by their ids
+/// (A519): the same as [pageActs]', in the list of their own the server
+/// tells them in, or as this window opened one the server hasn't listed.
+const issuePageActs = ActsOn<AgentPage>('issue pages');
+
+/// The pages your acts change on their way as the chats' models hold them,
+/// which their cards, their panes and their lists read, by their ids
+/// (A519): the same as [pageActs]', and a waiting note's delete, which
+/// their cards count.
+const chatPageActs = ActsOn<ChatPageState>('chat pages');
+
+/// The terminals of yours your acts wait for, by their addresses (A519): one
+/// you start, which stands under a name of the window's own until the server
+/// answers with its address.
+const chatTerminalActs = ActsOn<ChatTerminal>('chat terminals');
+
+/// The reviews your acts change on their way, by their pages' ids (A519):
+/// what you mark reviewed, or take back.
+const reviewActs = ActsOn<Review>('reviews');
 
 /// Every decision, in the order their agents opened them, as your acts on
 /// their way make them ([decisionActs]). Until the first list arrives there
@@ -2620,14 +2657,26 @@ final agentModelsProvider = FutureProvider<List<AgentModels>>(
   (ref) => ref.watch(backendProvider).agentModels(),
 );
 
-/// Every page agents put on their chats, in the order they were opened.
-/// Until the first list arrives there are none to show.
+/// Every page agents put on their chats, in the order they were opened, as
+/// your acts on their way make them ([pageActs]). Until the first list
+/// arrives there are none to show.
 final agentPagesProvider = StreamProvider<List<AgentPage>>(
-  (ref) => ref.watch(backendProvider).watchAgentPages(),
+  (ref) => listedWithActs(
+    ref,
+    pageActs,
+    ref.watch(backendProvider).watchAgentPages(),
+    (page) => page.id,
+  ),
 );
 
 /// Every issue's page opened in Ruddr, which no list of pages holds (S591;
-/// github.md, *An issue, opened*).
+/// github.md, *An issue, opened*), as your acts on their way make them
+/// ([issuePageActs]).
 final issuePagesProvider = StreamProvider<List<AgentPage>>(
-  (ref) => ref.watch(backendProvider).watchIssuePages(),
+  (ref) => listedWithActs(
+    ref,
+    issuePageActs,
+    ref.watch(backendProvider).watchIssuePages(),
+    (page) => page.id,
+  ),
 );

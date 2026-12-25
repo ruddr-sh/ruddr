@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'review.dart' show ReviewState;
+
 /// What a test call is (S518): a test, a group, whose title is part of
 /// each sentence under it, or a label, a call titled first that holds
 /// calls but whose title isn't a clause, as a framework's wrapper is.
@@ -265,6 +267,78 @@ class ReviewTestFile {
     for (final kid in kidsOf(index)) ..._partsUnder(kid),
   ];
 
+  /// What a mark on [calls], by their keys, makes of its review where it
+  /// stands at [state], or with [marked] false what taking it back does, as
+  /// the server works it out (S518): the changes marked or taken back
+  /// whole, and every part marked after it. A part of a change that runs
+  /// across calls is marked alone, the change whole once each of its parts
+  /// is, those outside every call too; one taken back from a change marked
+  /// whole leaves its other parts marked. Null where it has no such call.
+  ({List<String> changes, Set<String> parts})? markedThrough(
+    List<String> calls,
+    ReviewState state, {
+    required bool marked,
+  }) {
+    final named = <String>{};
+    for (final key in calls) {
+      final at = this.calls.indexWhere((call) => call.key == key);
+      if (at < 0) return null;
+      named.addAll(_partsUnder(at));
+    }
+    // Each change's parts across the file, its calls' and those outside.
+    final partsOf = <String, Set<String>>{};
+    for (final part in [
+      for (final call in this.calls) ...call.parts,
+      ...outside,
+    ]) {
+      if (_splitOf(part) case final change?) {
+        (partsOf[change] ??= {}).add(part);
+      }
+    }
+    final parts = {...state.parts};
+    final changes = [
+      for (final part in named)
+        if (_splitOf(part) == null) part,
+    ];
+    for (final part in named) {
+      final change = _splitOf(part);
+      if (change == null) continue;
+      if (marked) {
+        parts.add(part);
+      } else {
+        if (state.marked.contains(change)) {
+          changes.add(change);
+          parts.addAll(partsOf[change]!.difference(named));
+        }
+        parts.remove(part);
+      }
+    }
+    if (marked) {
+      for (final MapEntry(key: change, value: all) in partsOf.entries) {
+        if (all.every(parts.contains)) {
+          changes.add(change);
+          parts.removeAll(all);
+        }
+      }
+    }
+    return (changes: changes, parts: parts);
+  }
+
+  /// Whether a mark on [calls], by their keys, stands where its review does
+  /// at [state], or with [marked] false is taken back ([markedThrough]):
+  /// one of a call it no longer has does.
+  bool marksStand(
+    List<String> calls,
+    ReviewState state, {
+    required bool marked,
+  }) => calls.every((key) {
+    final at = this.calls.indexWhere((call) => call.key == key);
+    if (at < 0) return true;
+    return marked
+        ? reviewedAt(at, marked: state.marked, parts: state.parts)
+        : !partlyReviewedAt(at, marked: state.marked, parts: state.parts);
+  });
+
   @override
   bool operator ==(Object other) =>
       other is ReviewTestFile &&
@@ -287,6 +361,13 @@ class ReviewTestFile {
     Object.hashAll(outside),
   );
 }
+
+/// The change [part] is a part of, `<id>@<rows>`, one that runs across
+/// calls (S518); null for a change wholly its call's.
+String? _splitOf(String part) => switch (part.indexOf('@')) {
+  -1 => null,
+  final at => part.substring(0, at),
+};
 
 /// Whether [part] of a change is marked: its change marked whole, as
 /// [marked] holds it, or the part itself, as [parts] does.

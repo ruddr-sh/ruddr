@@ -229,8 +229,9 @@ take() {
     if [ "$reports" = 1 ]; then
       report=(--file-reporter "json:$work/$index.json")
     fi
-    dart test -j 1 "${leave[@]}" "${fail_fast[@]}" "${report[@]}" \
-      "${files[index]}" &
+    # Told as server.sh tells its own, whose words say why (S754).
+    dart --max-polymorphic-checks=1 test -j 1 "${leave[@]}" \
+      "${fail_fast[@]}" "${report[@]}" "${files[index]}" &
     tests=$!
     wait "$tests"
   ) > "$work/$index.log" 2>&1 &

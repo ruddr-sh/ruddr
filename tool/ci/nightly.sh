@@ -91,16 +91,19 @@ if [ "${1:-}" = --suite ]; then
 fi
 
 # Runs dart test from ruddr_server with the words given, its json report
-# joining the check's once it ends, when the check gives one.
+# joining the check's once it ends, when the check gives one. Dart compares a
+# value with one class at most, as server.sh's does, so a batch's rows clear a
+# number as they should (S754).
 tests() {
   set -- "${leave[@]}" "$@"
   if [ -z "$report_to" ]; then
-    (cd ruddr_server && dart test "$@")
+    (cd ruddr_server && dart --max-polymorphic-checks=1 test "$@")
     return
   fi
   local report
   report=$(mktemp) || return 70
-  (cd ruddr_server && dart test --file-reporter "json:$report" "$@")
+  (cd ruddr_server && dart --max-polymorphic-checks=1 test \
+    --file-reporter "json:$report" "$@")
   local ran=$?
   cat -- "$report" >> "$report_to"
   rm -f -- "$report"

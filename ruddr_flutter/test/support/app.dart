@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart' show ServerReach;
 import 'package:ruddr_flutter/src/model/change.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -237,6 +238,27 @@ Completer<void> holdChatActs(FakeBackend backend) {
   backend.chatActsAfter = held.future;
   return held;
 }
+
+/// Holds the server from taking what you press on a page or in a review for
+/// as long as the test runs, as over a slow connection (A519), or until it
+/// completes, made in the test's own zone, where its frames run.
+Completer<void> holdPageActs(FakeBackend backend) {
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.pageActsAfter = held.future;
+  return held;
+}
+
+/// The window of [backend] loses its server: what you press on a page or in
+/// a review from now on loses its answer ([takePageActsAgain]).
+void losePageActs(FakeBackend backend) => backend
+  ..pageActFailure = TimeoutException('lost')
+  ..reach.value = ServerReach.lost(since: DateTime(2026, 11, 6, 14, 30));
+
+/// [backend]'s server answers its window again, and takes what comes.
+void takePageActsAgain(FakeBackend backend) => backend
+  ..pageActFailure = null
+  ..reach.value = const ServerReach.reached();
 
 /// Holds each decision's latest version [backend] sends on its way, for as
 /// long as the test runs or until it completes, made in the test's own

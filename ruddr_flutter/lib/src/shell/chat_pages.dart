@@ -837,6 +837,7 @@ class PagesInList {
     this.artifacts = const [],
     this.projectArtifacts = const [],
     this.links = const [],
+    this.linksRead = true,
   });
 
   final List<LivePage> open;
@@ -850,6 +851,10 @@ class PagesInList {
   /// chat's.
   final List<ArtifactLink> projectArtifacts;
   final List<ChatLink> links;
+
+  /// Whether the server has said which artifacts and links the chat has
+  /// ([ChatLinks.read]).
+  final bool linksRead;
 
   /// How many it holds.
   int get count =>
@@ -898,6 +903,7 @@ class PagesInList {
         for (final link in links)
           if (holds([?link.title, link.url])) link,
       ],
+      linksRead: linksRead,
     );
   }
 }
@@ -910,7 +916,7 @@ PagesInList pagesIn(WidgetRef ref, {ChatId? chat, ProjectId? project}) {
     null => chatPagesProvider(chat!),
   });
   // A chat's artifacts and links after its pages; none in a project's.
-  final ChatLinks(:artifacts, :links) = chat == null
+  final ChatLinks(:artifacts, :links, read: linksRead) = chat == null
       ? const ChatLinks()
       : ref.watch(chatLinksProvider(chat));
   final ofChat = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
@@ -938,6 +944,7 @@ PagesInList pagesIn(WidgetRef ref, {ChatId? chat, ProjectId? project}) {
               if (chat == null || artifact.chat != chat) artifact,
           ],
     links: links,
+    linksRead: linksRead,
   );
 }
 
@@ -968,13 +975,14 @@ class PagesFind extends ConsumerWidget {
     final chats = ref.watch(drawnChats).chats;
     final found = find.trim().isEmpty
         ? null
-        : pagesIn(ref, chat: chat, project: project)
-              .found(
-                find,
-                chatOf: (page) =>
-                    chat == null ? _nameOf(chats, page.chat) : null,
-              )
-              .count;
+        // Never "found 0" while its links are still being read (loading.md).
+        : switch (pagesIn(ref, chat: chat, project: project).found(
+            find,
+            chatOf: (page) => chat == null ? _nameOf(chats, page.chat) : null,
+          )) {
+            PagesInList(count: 0, linksRead: false) => null,
+            PagesInList(:final count) => count,
+          };
     return FindField(
       hint: 'Find a page',
       text: find,
@@ -1019,7 +1027,9 @@ String? _versionOf(ArtifactLink artifact) => switch (artifact.version) {
 /// marked (L118; design page 19's `links`), rows in every style, a click
 /// opening each, and each artifact, as a link in a bubble does; resting on
 /// a link puts × in place of its time, which removes it from Pages until it
-/// goes by again, and on the phone a swipe on it does. Each group shows its
+/// goes by again, and on the phone a swipe on it does. Until the server
+/// says which it has, its agent's face says that they're being read where
+/// they'll come (loading.md). Each group shows its
 /// first five and folds the rest under "N more", but Waiting on you, which
 /// never folds, so that Links stays in reach. The project's other pages and
 /// their artifacts fold at the foot, opening under each chat's name and
@@ -1111,6 +1121,7 @@ class ChatPagesList extends HookConsumerWidget {
       :artifacts,
       :projectArtifacts,
       :links,
+      :linksRead,
     ) = finding
         ? all.found(
             looking,
@@ -1375,6 +1386,30 @@ class ChatPagesList extends HookConsumerWidget {
       );
     }
 
+    // A chat's artifacts, then its links.
+    List<Widget> linkedIn(_Look look, double width) => [
+      if (artifacts.isNotEmpty) ...[
+        ListSection(
+          'Artifacts',
+          artifacts.length,
+          key: const ValueKey('artifacts'),
+        ),
+        ...foldedIn(
+          'artifacts',
+          artifacts,
+          (artifacts) => artifactRowsOf(artifacts, chat!, look, width),
+        ),
+      ],
+      if (links.isNotEmpty) ...[
+        ListSection('Links', links.length, key: const ValueKey('links')),
+        ...foldedIn(
+          'links',
+          links,
+          (links) => [for (final link in links) linkRow(link, look)],
+        ),
+      ],
+    ];
+
     Widget listIn(PagesStyle style) => LayoutBuilder(
       builder: (context, room) {
         final look = _Look(style: style, wide: wide, phone: phone);
@@ -1444,19 +1479,22 @@ class ChatPagesList extends HookConsumerWidget {
                           (pages) => rowsOf(pages, look, width),
                         ),
                     ],
-                  if (artifacts.isNotEmpty) ...[
-                    ListSection(
-                      'Artifacts',
-                      artifacts.length,
-                      key: const ValueKey('artifacts'),
+                  // Until the server says which it has, its agent's face
+                  // where they'll come, once they've been on their way a
+                  // while (loading.md, *Inside a view that already shows
+                  // something*).
+                  if (chat != null &&
+                      (!linksRead || artifacts.isNotEmpty || links.isNotEmpty))
+                    WaitsInPlace(
+                      key: const ValueKey('linked'),
+                      wait: linksRead
+                          ? null
+                          : const ViewReading('Reading the links'),
+                      chat: ofChat,
+                      room: const EdgeInsets.symmetric(vertical: 12),
+                      builder: (_) =>
+                          GlideColumn(children: linkedIn(look, width)),
                     ),
-                    ...foldedIn(
-                      'artifacts',
-                      artifacts,
-                      (artifacts) =>
-                          artifactRowsOf(artifacts, chat!, look, width),
-                    ),
-                  ],
                   // A project's artifacts, at the foot of its pages' groups,
                   // as an artifact never waits (L121).
                   if (artifactsByChat.isNotEmpty) ...[
@@ -1466,20 +1504,6 @@ class ChatPagesList extends HookConsumerWidget {
                       key: const ValueKey('artifacts'),
                     ),
                     ...byChatIn(artifactsByChat, look, width),
-                  ],
-                  if (links.isNotEmpty) ...[
-                    ListSection(
-                      'Links',
-                      links.length,
-                      key: const ValueKey('links'),
-                    ),
-                    ...foldedIn(
-                      'links',
-                      links,
-                      (links) => [
-                        for (final link in links) linkRow(link, look),
-                      ],
-                    ),
                   ],
                   if (othersByChat.isNotEmpty)
                     GroupRow(

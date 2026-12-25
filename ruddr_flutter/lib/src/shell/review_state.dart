@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
 import 'package:ruddr_client/word_edits.dart' show diffOf;
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
@@ -41,8 +42,9 @@ final reviewSentProvider = StreamProvider.autoDispose.family<Review, PageId>(
 /// after, read on a thread of their own while the versions after it come
 /// ([reviewColoursProvider] counting each time they come). One sent while
 /// another is read, and then another, is passed by. Generated code's lines
-/// come only as it opens (S160), read then. A review the server refuses
-/// fails it, and it stays failed.
+/// come only as it opens (S160), read then. What you mark reviewed in it
+/// stands marked from the frame you mark it ([reviewActs]; A519). A review
+/// the server refuses fails it, and it stays failed.
 final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   ref,
   page,
@@ -125,7 +127,15 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
       default:
     }
   }, fireImmediately: true);
-  return read.stream;
+  // What you mark in it lies over the version shown, whichever that is
+  // (A519), so that a mark shows in the frame you make it while a new head
+  // waits for the card you're in too.
+  return listedWithActs(
+    ref,
+    reviewActs,
+    read.stream.map((review) => [review]),
+    (review) => review.page,
+  ).map((reviews) => reviews.single);
 }, retry: (_, _) => null);
 
 /// What stands open in a review, its one card (A213; review.md, *The

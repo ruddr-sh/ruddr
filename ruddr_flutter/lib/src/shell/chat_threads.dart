@@ -48,12 +48,12 @@ import '../widgets/whole_or_none.dart';
 import 'box_lists.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
-import 'composer_images.dart' show pullBackFrom;
 import 'decision_thread.dart' show YouDisc;
 import 'draft_sync.dart' show newSendId;
 import 'decisions_state.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_models.dart';
 import 'history_wait.dart';
 import 'on_its_way.dart';
@@ -66,7 +66,7 @@ import 'on_show.dart' show useSeen;
 import 'open_chat.dart' show typeInProvider;
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
-import 'thread_view.dart' show ThreadNote, pressStopKey;
+import 'thread_view.dart' show ThreadNote;
 import 'chat_name.dart' show NameInPlace, foldedName;
 import 'warm_chat.dart' show WarmScope;
 import 'thread_acts.dart';
@@ -2399,7 +2399,9 @@ useThreadNotes(
         stepping: turn,
         starting: false,
         onTap: liveRun >= 0 ? () => liveClicks.value++ : null,
-        onStop: turn ? () => unawaited(pressStopKey(ref, chat)) : null,
+        onStop: turn
+            ? () => ref.read(chatActionsProvider).stopTurn(chat)
+            : null,
       ),
     if (nowAt >= 0)
       for (final entry in shown.skip(nowAt + 1)) ?note(entry),
@@ -2521,7 +2523,7 @@ class ThreadBox extends ConsumerWidget {
           .read(chatThreadItemsProvider((chat, thread.id)))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
-      pull: () => pullBackFrom(ref.read(backendProvider), chat),
+      pullsFrom: chat,
       // A queued reply taken back on the phone puts you in it.
       typeIn: ref.watch(
         typeInProvider.select((ask) => ask?.thread == thread.id ? ask : null),

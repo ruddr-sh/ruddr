@@ -332,6 +332,14 @@ class ChatPageState {
     questions: move.questions ?? questions,
     review: move.review ?? review,
   );
+
+  ChatPageState copyWith({AgentPage? page, AgentPageView? view}) =>
+      ChatPageState(
+        page ?? this.page,
+        view: view ?? this.view,
+        questions: questions,
+        review: review,
+      );
 }
 
 /// What moved of a page a chat's model holds, since its stream last told

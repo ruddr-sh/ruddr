@@ -634,6 +634,28 @@ class Acts extends Notifier<List<Act>> {
 bool lateIn(List<Act> acts, ActsOn<Object> on, Object? key) =>
     acts.any((act) => act.late && act.touchesKey(on, key));
 
+/// [held], what the server tells of the thing of [on] known by [key], as
+/// the acts on their way make it ([Acts.over]), for a provider that reads
+/// it from what holds many, as a chat's model holds its decisions and its
+/// pages: worked out again only as such an act comes or goes. [held] itself
+/// while none touches it.
+T actedOn<T extends Object>(Ref ref, ActsOn<T> on, Object? key, T held) {
+  // What it makes of it changes only as such an act comes or goes.
+  final touching = ref.watch(
+    actsProvider.select(
+      (acts) => [
+        for (final act in acts)
+          if (act.touchesKey(on, key)) act.number,
+      ].join(' '),
+    ),
+  );
+  if (touching.isEmpty) return held;
+  return ref.read(actsProvider.notifier).over(on, [
+        held,
+      ], (_) => key).firstOrNull ??
+      held;
+}
+
 /// [listed], what the server tells of [on], each thing known by [keyOf], as
 /// the acts on their way make it ([Acts.over]): told to the acts as it
 /// comes, as their word on what they brought, and again as they change.
