@@ -22,18 +22,44 @@ String toldOnWords(QuotedWords? words) =>
 /// on none, or a message with no such line.
 String yourWordsIn(String text, QuotedWords? words) {
   if (words == null) return text;
+  final (:said, :marks) = _marksApart(text);
+  final told = 'on ${wordsQuoted(words)}';
+  if (!said.endsWith(told)) return text;
+  final yours = said.substring(0, said.length - told.length);
+  if (yours.isNotEmpty && yours.trimRight() == yours) return text;
+  return withImageMarks(yours.trimRight(), marks);
+}
+
+/// [text], a message in a thread, up to the line an agent is told a
+/// thread's words by ([toldOnWords]), whichever words those are, its images'
+/// marks kept after it: the same for a message as it was typed and as its
+/// thread shows it ([yourWordsIn]), with no need of the words its thread
+/// keeps, which a start reads later than it does the agents (S740). Your own
+/// words that say so end there in both.
+String wordsUpToQuote(String text) {
+  final (:said, :marks) = _marksApart(text);
+  return switch (_told.firstMatch(said)) {
+    final told? => withImageMarks(said.substring(0, told.start), marks),
+    null => text,
+  };
+}
+
+/// The start of the line [toldOnWords] adds, with the white space before it.
+final _told = RegExp(r'(?:^|\s+)on the words “');
+
+/// [text] without the images' marks it ends with ([withImageMarks]), and how
+/// many it had.
+({String said, int marks}) _marksApart(String text) {
   final lines = text.trimRight().split('\n');
   var marks = 0;
   while (marks < lines.length - 1 &&
       lines[lines.length - 1 - marks] == imageMark) {
     marks++;
   }
-  final said = lines.sublist(0, lines.length - marks).join('\n').trimRight();
-  final told = 'on ${wordsQuoted(words)}';
-  if (!said.endsWith(told)) return text;
-  final yours = said.substring(0, said.length - told.length);
-  if (yours.isNotEmpty && yours.trimRight() == yours) return text;
-  return withImageMarks(yours.trimRight(), marks);
+  return (
+    said: lines.sublist(0, lines.length - marks).join('\n').trimRight(),
+    marks: marks,
+  );
 }
 
 /// [words] as a thread's or a note's file keeps them: their text and where

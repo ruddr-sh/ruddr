@@ -125,6 +125,27 @@ String? claudeLoopArgsOf(String content) {
   return _commandArgs.firstMatch(content)?[1] ?? '';
 }
 
+/// The command a line of a command's tags, [content], holds, as it was
+/// typed: `/greet Ada`, its name, then its arguments where it has any, its
+/// tags in any order (S740). Null for any other line.
+String? claudeCommandIn(String content) {
+  if (!content.trimLeft().startsWith('<command-')) return null;
+  final name = _commandName.firstMatch(content)?[1]?.trim() ?? '';
+  if (name.isEmpty) return null;
+  final args = _commandArgs.firstMatch(content)?[1]?.trim() ?? '';
+  return args.isEmpty ? name : '$name $args';
+}
+
+/// Whether [json], a line of a command's tags, is one of yours that the agent
+/// takes on in its turn, a skill's or a command file's, as Claude marks each
+/// message of yours, never a command it runs itself, as `/compact` (2.1.358,
+/// S740's probe).
+bool isTakenOn(Map<String, Object?> json) => switch (json['origin']) {
+  {'kind': 'human'} => true,
+  _ => false,
+};
+
+final _commandName = RegExp(r'<command-name>([^<]*)</command-name>');
 final _loopCommand = RegExp(r'<command-name>/loop</command-name>');
 final _commandArgs = RegExp(r'<command-args>([\s\S]*?)</command-args>');
 
@@ -364,11 +385,12 @@ List<GoalFact> _userFacts(Map<String, Object?> json, DateTime at) {
       json['turnOrigin'] == 'scheduled') {
     return const [];
   }
-  // A local command's lines, but `/loop`'s, which the agent takes on in
-  // that turn (L461).
+  // A local command's lines, but `/loop`'s (L461), a skill's and a command
+  // file's, which the agent takes on in that turn (S740).
   if (content is String &&
       content.trimLeft().startsWith('<command-') &&
-      claudeLoopArgsOf(content) == null) {
+      claudeLoopArgsOf(content) == null &&
+      !isTakenOn(json)) {
     return const [];
   }
   return content == null ? const [] : [TurnBegins(at)];

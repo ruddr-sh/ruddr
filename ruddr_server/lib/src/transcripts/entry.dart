@@ -14,7 +14,7 @@ sealed class TranscriptEntry {
 /// [typedAt]: a message that went in, which starts its agent's turn
 /// ([turnStartOf]).
 final class Skipped extends TranscriptEntry {
-  const Skipped({this.typedAt, this.sentAs, this.takenIn});
+  const Skipped({this.typedAt, this.sentAs, this.takenIn, this.ran});
 
   /// When the server's typed note it is went in (S211), a watch line, a
   /// mail's or a unit's step; null for any other line.
@@ -31,6 +31,11 @@ final class Skipped extends TranscriptEntry {
   /// takes nothing out of the queue ([sentAs]), which its `remove` did: it
   /// proves the turn ask that typed it ([noteLineOf]).
   final ({String text, DateTime at})? takenIn;
+
+  /// The command it is, which its agent ran itself, beginning no turn, as it
+  /// was typed, and when its line was written (S740): Claude's `/context`.
+  /// What proves the message of yours that typed it, and all it asked for.
+  final ({String text, DateTime at})? ran;
 }
 
 /// The server's typed note [entry]'s line holds, which draws nothing
