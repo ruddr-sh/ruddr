@@ -1,11 +1,191 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../shell/out_of_reach.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_ground.dart';
+import '../widgets/shown_fade.dart';
+import '../widgets/state_fade.dart';
 import '../widgets/whole_line.dart';
+import '../widgets/whole_pixels.dart';
+
+/// The head of a phone's screen, [child]: its app bar, and what stands under
+/// it as one with it, as a chat's doors. While the server can't be reached,
+/// all of it is painted as Home's foot is ([unreachedPaint]; design page
+/// 124, A), its line at its foot, inside it, so that nothing moves as the
+/// paint fades in and out. Out of sight, as [shown] says, it paints nothing.
+class ScreenHead extends ConsumerWidget {
+  const ScreenHead({super.key, this.shown = true, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final lost = shown && ref.watch(phoneUnreachedProvider);
+    final paint = unreachedPaint(palette, palette.page);
+    return StateFade(
+      on: lost,
+      builder: (context, t, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: t == 0 ? null : Color.lerp(palette.page, paint.ground, t),
+        ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: t == 0
+                ? null
+                : PixelBorder.of(
+                    context,
+                    bottom: BorderSide(
+                      color: paint.line.withValues(alpha: paint.line.a * t),
+                    ),
+                  ),
+          ),
+          child: child,
+        ),
+      ),
+      child: HeadGround(
+        color: lost ? paint.ground : palette.page,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The line between a phone's head and what's under it, which gives way to
+/// the head's own while that is painted ([ScreenHead]).
+class ScreenHeadRule extends ConsumerWidget {
+  const ScreenHeadRule({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final line = Palette.of(context).line;
+    return StateFade(
+      on: ref.watch(phoneUnreachedProvider),
+      builder: (context, t, _) =>
+          Container(height: 1, color: line.withValues(alpha: line.a * (1 - t))),
+    );
+  }
+}
+
+/// The two lines of a phone's head: its [title], and [under] it what it is
+/// of, if anything. While the server can't be reached, its second line says
+/// so in [under]'s place ([UnreachedLine]), each fading into the other; with
+/// no [under], it opens there, the title rising to make room.
+class ScreenHeadLines extends ConsumerWidget {
+  const ScreenHeadLines({super.key, required this.title, this.under});
+
+  final Widget title;
+  final Widget? under;
+
+  /// The style of a title with no words yet, which keeps its line.
+  static const _unnamed = TextStyle(
+    fontSize: PhoneBarTitle.titleSize,
+    height: 1.25,
+  );
+
+  /// The lines of a screen that doesn't know its title yet.
+  const ScreenHeadLines.unnamed({super.key})
+    : title = const Text('', style: _unnamed),
+      under = null;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lost = ref.watch(phoneUnreachedProvider);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        if (under case final under?)
+          Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [
+              ShownFade(shown: !lost, child: under),
+              _IntoGap(
+                gap: _GapAfterTitle.of(context),
+                child: ShownFade(
+                  shown: lost,
+                  rest: const SizedBox.shrink(),
+                  child: const UnreachedLine(),
+                ),
+              ),
+            ],
+          )
+        else
+          _IntoGap(
+            gap: _GapAfterTitle.of(context),
+            child: Fold(
+              fades: true,
+              child: lost ? const UnreachedLine() : null,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The gap a [PhoneAppBar] keeps between its title and its first action.
+class _GapAfterTitle extends InheritedWidget {
+  const _GapAfterTitle({required this.gap, required super.child});
+
+  final double gap;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GapAfterTitle>()?.gap ?? 0;
+
+  @override
+  bool updateShouldNotify(_GapAfterTitle oldWidget) => gap != oldWidget.gap;
+}
+
+/// Lets [child] run on into the [gap] after the title's room, up to the
+/// first action, as design page 124 draws the line that says the server
+/// can't be reached, which says when it tries again whole on a phone 412
+/// points wide.
+class _IntoGap extends SingleChildRenderObjectWidget {
+  const _IntoGap({required this.gap, required super.child});
+
+  final double gap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderIntoGap(gap);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderIntoGap renderObject) =>
+      renderObject.gap = gap;
+}
+
+class _RenderIntoGap extends RenderProxyBox {
+  _RenderIntoGap(this._gap);
+
+  double _gap;
+  set gap(double value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _wider(BoxConstraints room) =>
+      room.loosen().copyWith(maxWidth: room.maxWidth + _gap);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      constraints.constrain(child!.getDryLayout(_wider(constraints)));
+
+  @override
+  void performLayout() {
+    child!.layout(_wider(constraints), parentUsesSize: true);
+    size = constraints.constrain(child!.size);
+  }
+}
 
 /// The title of the phone's app bar over a list or a page (app.css's
 /// `.ab-t`): [title], and under it [detail], what it is of, muted, each on
@@ -58,16 +238,14 @@ class PhoneBarTitle extends StatelessWidget {
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          named?.call(style) ?? WholeLine(child: Text(title, style: style)),
-          if (detailed != null)
-            detailed(under)
-          else if (detail != null)
-            WholeLine(child: Text(detail, style: under)),
-        ],
+      child: ScreenHeadLines(
+        title:
+            named?.call(style) ?? WholeLine(child: Text(title, style: style)),
+        under:
+            detailed?.call(under) ??
+            (detail == null
+                ? null
+                : WholeLine(child: Text(detail, style: under))),
       ),
     );
     return switch (leading) {
@@ -88,6 +266,10 @@ class PhoneBarTitle extends StatelessWidget {
 /// ([heightOf]) with 16 px before the title, or 8 before ←, and 8 after the
 /// last action. Its ← is in the second ink, or in [ink] over a ground of its
 /// own, as Scan's over the camera (design page 84's `.nw-top`; A315).
+///
+/// It is its screen's head ([ScreenHead]), unless it [isHead] not: Home's,
+/// whose foot says what a head would, one inside a taller head, as a
+/// chat's, and one over a ground of its own.
 class PhoneAppBar extends StatelessWidget {
   const PhoneAppBar({
     super.key,
@@ -95,6 +277,7 @@ class PhoneAppBar extends StatelessWidget {
     required this.title,
     this.actions = const [],
     this.ink,
+    this.isHead = true,
   });
 
   /// How tall the bar is drawn at 100 %, and how tall its two lines are of
@@ -126,10 +309,12 @@ class PhoneAppBar extends StatelessWidget {
   /// Its ←'s ink, where the second ink isn't.
   final Color? ink;
 
+  final bool isHead;
+
   @override
   Widget build(BuildContext context) {
     final onBack = this.onBack;
-    return Container(
+    final bar = Container(
       height: heightOf(context),
       padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 8, 0, 8, 0),
       child: Row(
@@ -144,10 +329,13 @@ class PhoneAppBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          Expanded(child: title),
+          Expanded(
+            child: _GapAfterTitle(gap: actions.isEmpty ? 0 : gap, child: title),
+          ),
           for (final action in actions) ...[const SizedBox(width: gap), action],
         ],
       ),
     );
+    return isHead ? ScreenHead(child: bar) : bar;
   }
 }

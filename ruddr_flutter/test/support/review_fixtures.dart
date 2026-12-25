@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -1163,7 +1165,8 @@ abstract final class ReviewPage {
   /// commit's own diff as [commitDiffs] say, by their keys (A154), and its
   /// files' texts and code at the commit as [commitTexts] and [commitCodes]
   /// say, by the commit's key and their blobs or paths (S410); Go to finds
-  /// [symbols], and Files' find looks in [worktreeFiles] (A155).
+  /// [symbols], and Files' find looks in [worktreeFiles] (A155). It tells
+  /// the time by [clock], when given.
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
@@ -1182,8 +1185,10 @@ abstract final class ReviewPage {
     List<CodeFound> symbols = const [],
     List<FilesFile> worktreeFiles = const [],
     List<Chat>? chats,
+    Clock? clock,
   }) =>
       FakeBackend(
+          clock: clock,
           chats: chats ?? DecisionsPage.chats,
           projects: Projects.all,
           threads: {

@@ -80,7 +80,7 @@ class MachineFoot extends HookConsumerWidget {
     // ruling): wherever the window has a frame, where that foot stands.
     final desktop = ref.watch(windowFrameProvider) != null;
     final reach = ref.watch(serverReachProvider);
-    final lost = !desktop && reach.lost;
+    final lost = ref.watch(phoneUnreachedProvider);
     final pairing = ref.watch(appPairingProvider);
     final unpaired = !desktop && !reach.lost && pairing == AppPairing.held;
     final coreMissing =

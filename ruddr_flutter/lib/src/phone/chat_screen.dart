@@ -17,6 +17,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
+import '../widgets/head_ground.dart';
 import '../widgets/own_layer.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/popover.dart';
@@ -135,6 +136,7 @@ class ChatScreen extends HookConsumerWidget {
         ? NameAndDoors(gap: 2, phone: true, name: name, doors: doors)
         : name;
     final appBar = PhoneAppBar(
+      isHead: false,
       onBack: () => Navigator.of(context).maybePop(),
       actions: [
         // On a single line, its team's faces before ⋮, as the
@@ -150,63 +152,63 @@ class ChatScreen extends HookConsumerWidget {
           // lives with the agent*); a new chat's draws it another face
           // before its first message, its card standing in its chat area
           // (polish.md, *6*; A262).
-          if (draft == null)
-            AgentAvatar(chat: chat, ring: palette.page)
-          else
-            NewChatFace(draft: draft, ring: palette.page),
+          Builder(
+            builder: (context) => draft == null
+                ? AgentAvatar(chat: chat, ring: HeadGround.of(context))
+                : NewChatFace(draft: draft, ring: HeadGround.of(context)),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: onTheLine(
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // The chat's name renames it; a member's name in its
-                  // team stays, alone: its first prompt or its
-                  // transcript's title names nothing (L232).
-                  if (head != null && head.coordinator == null)
-                    ChatNameWithIssues(
-                      chat: chat,
-                      head: head,
-                      style: title.copyWith(color: palette.ink),
-                      // Muted until its agent titles it.
-                      untitled: palette.ink3,
-                    )
-                  // A new chat's, which a tap names (L178).
-                  else if (draft != null)
-                    NewChatName(
-                      draft: draft,
-                      style: title.copyWith(color: palette.ink),
-                      untitled: palette.ink3,
-                    )
-                  else if (head != null)
+              ScreenHeadLines(
+                // The chat's name renames it; a member's name in its
+                // team stays, alone: its first prompt or its
+                // transcript's title names nothing (L232).
+                title: draft != null
+                    // A new chat's, which a tap names (L178).
+                    ? NewChatName(
+                        draft: draft,
+                        style: title.copyWith(color: palette.ink),
+                        untitled: palette.ink3,
+                      )
+                    : head == null
+                    ? const SizedBox.shrink()
+                    : head.coordinator == null
+                    ? ChatNameWithIssues(
+                        chat: chat,
+                        head: head,
+                        style: title.copyWith(color: palette.ink),
+                        // Muted until its agent titles it.
+                        untitled: palette.ink3,
+                      )
                     // While its project renames, Renaming… after it, as
                     // after a chat's project.
-                    RenamingAfter(
-                      project: head.projectId,
-                      style: under,
-                      child: Text(
-                        head.name,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: title.copyWith(color: palette.ink),
+                    : RenamingAfter(
+                        project: head.projectId,
+                        style: under,
+                        child: Text(
+                          head.name,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: title.copyWith(color: palette.ink),
+                        ),
                       ),
-                    ),
-                  // A new chat's project chip takes a row of its own
-                  // under it (design page 21, New chat); a chat in no
-                  // project names none (design page 64, pin 6).
-                  if (head != null &&
-                      head.coordinator == null &&
-                      !head.inNoProject)
-                    // While its project renames, the name it takes, then
-                    // Renaming….
-                    ChatProjectName(
-                      project: head.projectId,
-                      name: head.project,
-                      style: under,
-                    ),
-                ],
+                // A new chat's project chip takes a row of its own
+                // under it (design page 21, New chat); a chat in no
+                // project names none (design page 64, pin 6).
+                // While its project renames, the name it takes, then
+                // Renaming….
+                under:
+                    head != null &&
+                        head.coordinator == null &&
+                        !head.inNoProject
+                    ? ChatProjectName(
+                        project: head.projectId,
+                        name: head.project,
+                        style: under,
+                      )
+                    : null,
               ),
             ),
           ),
@@ -229,38 +231,54 @@ class ChatScreen extends HookConsumerWidget {
           // strip with it, and the state glides up to the screen's top;
           // they slide back down as the state comes back (motion.md, *The
           // state and the team strip*; L148).
-          Fold(slides: true, child: full ? null : OwnLayer(child: appBar)),
-          // Its doors in a row of their own: the team's faces at its
-          // start, which open its team as a sheet, and Pages, Decisions and
-          // Threads at its end, their icons (L436). It opens as a chat
-          // gains its first door and
-          // folds away as it loses its last, the thread gliding under it
-          // (motion.md). On a single line, as the phone turns sideways, it
-          // goes at once, as its doors move up onto the line, and comes
-          // back at once as it turns upright.
-          if (!oneLine)
-            Fold(
-              child: !doorsRow ? null : DoorsRow(team: team, doors: doors),
-            ),
-          // A new chat's project chip, the app's own at the phone's size, in
-          // a row of its own 10 px under its name, over the thread's top
-          // border (design page 21, New chat; L128), which folds away as its
-          // chat starts (motion.md), its project under its name then.
-          Fold(
-            child: draft == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      ChatBody.phoneSide,
-                      10,
-                      ChatBody.phoneSide,
-                      12,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: NewChatProjectChip(draft: draft, large: true),
-                    ),
+          ScreenHead(
+            shown: !full,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Fold(
+                  slides: true,
+                  child: full ? null : OwnLayer(child: appBar),
+                ),
+                // Its doors in a row of their own: the team's faces at its
+                // start, which open its team as a sheet, and Pages, Decisions and
+                // Threads at its end, their icons (L436). It opens as a chat
+                // gains its first door and
+                // folds away as it loses its last, the thread gliding under it
+                // (motion.md). On a single line, as the phone turns sideways, it
+                // goes at once, as its doors move up onto the line, and comes
+                // back at once as it turns upright.
+                if (!oneLine)
+                  Fold(
+                    child: !doorsRow
+                        ? null
+                        : DoorsRow(team: team, doors: doors),
                   ),
+                // A new chat's project chip, the app's own at the phone's size, in
+                // a row of its own 10 px under its name, over the thread's top
+                // border (design page 21, New chat; L128), which folds away as its
+                // chat starts (motion.md), its project under its name then.
+                Fold(
+                  child: draft == null
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            ChatBody.phoneSide,
+                            10,
+                            ChatBody.phoneSide,
+                            12,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: NewChatProjectChip(
+                              draft: draft,
+                              large: true,
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
           ),
           // The chat's state under the app bar, which draws the thread's top
           // border, or that border alone (the quiet page's phone, Chat).
@@ -282,11 +300,15 @@ class ChatScreen extends HookConsumerWidget {
                 slides: true,
                 child: full
                     ? null
-                    : StateStrip(chat: chat, team: inTeam, rule: true),
+                    : StateStrip(
+                        chat: chat,
+                        team: inTeam,
+                        rule: const ScreenHeadRule(),
+                      ),
               ),
             )
           else
-            Container(height: 1, color: palette.line),
+            const ScreenHeadRule(),
           Expanded(
             child: OwnLayer(
               child: OfChat(

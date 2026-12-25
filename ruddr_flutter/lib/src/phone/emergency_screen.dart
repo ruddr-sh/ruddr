@@ -116,37 +116,33 @@ class EmergencyScreen extends HookConsumerWidget {
         children: [
           PhoneAppBar(
             onBack: () => Navigator.of(context).maybePop(),
-            title: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${ref.watch(agentProvider(chat.kind)).name} · screen',
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: _titleSize,
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                  ),
+            title: ScreenHeadLines(
+              title: Text(
+                '${ref.watch(agentProvider(chat.kind)).name} · screen',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: _titleSize,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
                 ),
-                Text(
-                  [
-                    chat.name,
-                    if (chat.project.isNotEmpty) chat.project,
-                    ?chat.word,
-                  ].join(' · '),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    height: 1.25,
-                    color: palette.ink3,
-                  ),
+              ),
+              under: Text(
+                [
+                  chat.name,
+                  if (chat.project.isNotEmpty) chat.project,
+                  ?chat.word,
+                ].join(' · '),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  height: 1.25,
+                  color: palette.ink3,
                 ),
-              ],
+              ),
             ),
           ),
           // The keys and the box stand at the foot, as tall as they need up

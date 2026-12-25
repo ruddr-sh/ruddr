@@ -1555,11 +1555,7 @@ class PagePhoneBar extends ConsumerWidget {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [titled, ?under],
-        ),
+        child: ScreenHeadLines(title: titled, under: under),
       ),
       actions: [
         if (onSeen case final onSeen?)

@@ -84,6 +84,7 @@ class Home extends HookConsumerWidget {
     final toFocus = useValueNotifier<double?>(null);
     final toProjects = useValueNotifier<double?>(null);
     final bar = PhoneAppBar(
+      isHead: false,
       title: FindBesideTitle(
         title: ValueListenableBuilder(
           valueListenable: toProjects,

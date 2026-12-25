@@ -13,6 +13,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_ground.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -456,7 +457,7 @@ class _IconDoorLook {
 
 /// A door drawn as its [glyph] in [ink], with how many of what it holds
 /// wait on you, [waiting], on a badge in the accent at its top right
-/// corner, ringed in the page's colour, none while none does: the door
+/// corner, ringed in its head's ground ([HeadGround]), none while none does: the door
 /// takes the same room with or without it, so nothing beside it moves as a
 /// count comes or goes (newchat/p1 A). The phone's and the desktop's alike,
 /// each at its [look]'s sizes. Its ground rises by [ground].
@@ -528,7 +529,10 @@ class _IconDoor extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: palette.accent,
                     borderRadius: BorderRadius.circular(Radii.round),
-                    border: Border.all(color: palette.page, width: ring),
+                    border: Border.all(
+                      color: HeadGround.of(context),
+                      width: ring,
+                    ),
                   ),
                   style: TextStyle(
                     fontSize: 10,
