@@ -1,7 +1,7 @@
 ### A message you staged in a chat (S118; chat.md, Stage a message, send
 ### another, bring it back): the box's words, set aside on the chat's
-### staged list until you bring it back or discard it. Its images stay on
-### the device that staged it, as the draft's do (A66).
+### staged list until you bring it back or discard it, its pictures and
+### its chips as the draft's were (S748).
 class: StagedMessage
 fields:
   ### Its number in its chat: the chat's draftVersion the change that
@@ -11,3 +11,8 @@ fields:
   text: String
   ### When the server staged it, by its own clock.
   at: DateTime
+  ### Its pictures, its chips and what the app keeps beside them, as
+  ### [ChatDraft]'s; null for none, as in one staged before S748.
+  images: List<DraftImage>?
+  chips: List<MessageChip>?
+  extra: String?

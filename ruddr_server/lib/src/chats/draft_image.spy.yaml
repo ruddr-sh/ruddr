@@ -1,0 +1,14 @@
+### A picture you pasted into a box, as its draft keeps it (S748; chat.md,
+### Your draft follows you): put up as you pasted it (drafts.putUp), so
+### that it stands on your other devices and goes as it is.
+class: DraftImage
+fields:
+  ### The picture's id, as drafts.putUp answered with it.
+  id: String
+  ### The name you pasted it by, such as `pasted-1432.png`.
+  name: String
+  ### Its place in the draft's words: how many of their UTF-16 code units,
+  ### as Dart counts them, stand before it; null for one that waits after
+  ### them all. The words hold no mark of it, and those at one place stand
+  ### in the list's order.
+  at: int?
