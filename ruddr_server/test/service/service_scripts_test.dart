@@ -3271,6 +3271,87 @@ exec /usr/bin/mv "$@"
   );
 
   group(
+    "Given a service that an app on this computer put in from its bundle, naming itself linux:/home/ana's 100% \"apps\",",
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      /// The line of the unit that names the app, none without one.
+      List<String> named() => [
+        for (final line in scripts.unit.readAsLinesSync())
+          if (line.contains('RUDDR_APP')) line,
+      ];
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'app');
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(
+          bundle,
+          environment: {'RUDDR_APP': 'linux:/home/ana\'s 100% "apps"'},
+        );
+      });
+
+      test(
+        "when it's installed again by hand, from a shell that names no app, "
+        'then its unit names the same app still (A554).',
+        () async {
+          await scripts.install(bundle);
+
+          expect(named(), [
+            r'''Environment="RUDDR_APP=linux:/home/ana's 100%% \"apps\""''',
+          ]);
+        },
+      );
+
+      test(
+        "when it's updated by an app that gives no name of its own, "
+        'then its unit names no app (A554).',
+        () async {
+          await scripts.install(bundle, environment: {'RUDDR_APP': ''});
+
+          expect(named(), isEmpty);
+        },
+      );
+    },
+  );
+
+  group('Given a service installed by hand from its bundle,', () {
+    late _Scripts scripts;
+    late String bundle;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'by hand');
+      bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+      await scripts.install(bundle);
+    });
+
+    test("when it's updated by hand, "
+        'then its unit names no app (A554).', () async {
+      await scripts.install(bundle);
+
+      expect(
+        scripts.unit.readAsStringSync(),
+        isNot(contains('RUDDR_APP')),
+      );
+    });
+
+    test('when an app on this computer updates it, '
+        'then its unit names that app (A554).', () async {
+      await scripts.install(
+        bundle,
+        environment: {'RUDDR_APP': 'windows:Tide.Ruddr_0a1b2c3d4e5f6'},
+      );
+
+      expect(
+        scripts.unit.readAsLinesSync(),
+        contains('Environment="RUDDR_APP=windows:Tide.Ruddr_0a1b2c3d4e5f6"'),
+      );
+    });
+  });
+
+  group(
     'Given a service installed from a bundle into the data folder XDG_DATA_HOME named, its database with your note, another data folder in ~/.local/share with its own, and a backup,',
     () {
       late _Scripts scripts;

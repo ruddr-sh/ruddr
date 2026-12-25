@@ -44,6 +44,14 @@
 # as the app's own update runs in (S282), keeps what the installed unit
 # names: the service stays beside its database, its reviews on their Dart.
 #
+# The app that puts the server in names itself in RUDDR_APP, and the unit
+# keeps it: windows:<its package's family>, or linux:<its folder>. Once that
+# app has been gone from this computer for a minute, the server leaves with
+# it (A554; lib/src/machine/app_gone.dart). An app that can't be told by
+# either names itself empty, and the server goes with none. A shell that
+# names none, as yours, keeps what the installed unit has: a server put in by
+# hand has none, and stays until its uninstall.sh.
+#
 # The roles, roles/*.md, are yours to change (SPEC §19): one the bundle ships
 # that the data folder hasn't is copied in, and one you haven't edited since
 # it was shipped is updated, as roles.shipped in the data folder records what
@@ -142,6 +150,7 @@ if [ -z "${RUDDR_DART:-}" ]; then
   kept=$(installed_env RUDDR_DART)
   if [ -n "$kept" ]; then RUDDR_DART=$kept && export RUDDR_DART; fi
 fi
+if [ -z "${RUDDR_APP+named}" ]; then RUDDR_APP=$(installed_env RUDDR_APP); fi
 
 case ${XDG_DATA_HOME:-} in
   /*) data_home=$XDG_DATA_HOME ;;
@@ -508,6 +517,12 @@ if [ -n "${RUDDR_DART:-}" ]; then
   dart_env="Environment=\"RUDDR_DART=$(unit_quoted "$RUDDR_DART")\"
 "
 fi
+# The app it goes with.
+app_env=""
+if [ -n "$RUDDR_APP" ]; then
+  app_env="Environment=\"RUDDR_APP=$(unit_quoted "$RUDDR_APP")\"
+"
+fi
 
 cat > "$unit_dir/$unit.new" <<UNIT || fail "writing $unit_dir/$unit failed"
 # Written by Ruddr's install.sh; the uninstall.sh beside its database removes
@@ -519,7 +534,7 @@ Description=The app's server, on 127.0.0.1
 Type=simple
 WorkingDirectory=$(unit_path "$service_dir")
 ExecStart="$(unit_path "$service_dir/bundle/bin/main")" --mode production --apply-migrations
-${dart_env}${data_env}Restart=on-failure
+${dart_env}${data_env}${app_env}Restart=on-failure
 RestartSec=2
 
 [Install]

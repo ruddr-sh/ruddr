@@ -39,6 +39,8 @@ own, with nothing to configure:
 
 To update, `git pull` and run it again: your agents keep running.
 `~/.local/share/ruddr/uninstall.sh` takes the server out and leaves your data.
+One that Ruddr's app put in, or updated, runs it by itself a minute after you
+uninstall the app.
 
 ### macOS
 

@@ -301,6 +301,17 @@ void main() {
           expect(held([one, two]), [true, true]);
         });
 
+        test(
+          'when the server leaves with a Ruddr that is uninstalled, and starts again once this PC restarted and Ruddr is put in again, '
+          'then Pause all holds both still (A554).',
+          () async {
+            await boots.running.forget();
+            await restartPc(at: restartedAt);
+
+            expect(held([one, two]), [true, true]);
+          },
+        );
+
         test('when you turn the switch off and this PC restarts, '
             'then Pause all holds both still.', () async {
           await world.pauses.setResumesAfterRestart(false);

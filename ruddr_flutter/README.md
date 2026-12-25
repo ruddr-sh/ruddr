@@ -200,6 +200,9 @@ holds, brings it in: Reopen then turns gold. A version that doesn't come
 down whole, that our key didn't sign, or that's older than the one there,
 changes nothing.
 
+`--remove` takes the app out. The server it put in stops a minute later, its
+agents with it, and your data stays for the next time.
+
 What you hand out comes from `linux/release.sh <folder>`, on Ubuntu 22.04 or
 in a container of it, as a build runs on its own C library or a later one;
 it refuses one that asks for a later one. Stage the server it carries first,

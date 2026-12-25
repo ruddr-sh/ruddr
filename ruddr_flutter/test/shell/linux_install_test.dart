@@ -489,6 +489,76 @@ exec /bin/mv "$@"''');
     });
   });
 
+  group("Given b7 installed, and the server it put in, its data in ana's 100%,", () {
+    late String data;
+    late File unit;
+
+    setUp(() async {
+      data = "${linux.home}/ana's 100%";
+      await linux.release('b7', number: 7);
+      await linux.install(dataHome: data);
+      await Directory('$data/ruddr').create();
+      await File('$data/ruddr/uninstall.sh').writeAsString('');
+      unit = File('${linux.home}/.config/systemd/user/ruddr-server.service');
+      await unit.create(recursive: true);
+      await unit.writeAsString(
+        '[Service]\n'
+        'Environment="RUDDR_APP=linux:${data.replaceAll('%', '%%')}/ruddr-app"\n',
+      );
+    });
+
+    test(
+      'when the command runs with --remove while that server runs, '
+      'then it says that the server stops by itself, and your data stays (A554).',
+      () async {
+        await linux.stand('systemctl', 'exit 0');
+
+        final ran = await linux.install(
+          arguments: ['--remove'],
+          dataHome: data,
+        );
+
+        expect(
+          ran.stdout,
+          'Ruddr is out of your apps.\n'
+          'Its server stops in a minute, and its agents with it. '
+          'Your data stays.\n',
+        );
+      },
+    );
+
+    test("when the command runs with --remove while that server doesn't run, "
+        'then it says how to take the server out (A554).', () async {
+      await linux.stand('systemctl', 'exit 3');
+
+      final ran = await linux.install(arguments: ['--remove'], dataHome: data);
+
+      expect(
+        ran.stdout,
+        startsWith('Ruddr is out of your apps.\nIts server stays. '),
+      );
+    });
+
+    test(
+      'when the command runs with --remove while a server put in by hand runs, '
+      'then it says how to take the server out (A554).',
+      () async {
+        await linux.stand('systemctl', 'exit 0');
+        await unit.writeAsString('[Service]\n');
+
+        final ran = await linux.install(
+          arguments: ['--remove'],
+          dataHome: data,
+        );
+
+        expect(
+          ran.stdout,
+          startsWith('Ruddr is out of your apps.\nIts server stays. '),
+        );
+      },
+    );
+  });
+
   group('Given b7 installed, and the profile that allow-pages.sh wrote,', () {
     late File profile;
 

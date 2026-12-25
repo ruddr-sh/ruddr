@@ -120,4 +120,48 @@ void main() {
     tags: 'here',
     skip: wslPaths ? false : 'no wslpath here',
   );
+
+  group("Given WSL's drive C: at a scratch folder with a PowerShell,", () {
+    late String drive;
+
+    setUp(() async {
+      drive = await newScratch('drive');
+    });
+
+    test('when it answers "here" as the server asks for a package, '
+        'then Windows has it.', () async {
+      await powershellStandIn(drive, r"printf 'here\r\n'");
+
+      final has = await WslDistro.hasPackage(
+        'Tide.Ruddr_0a1b2c3d4e5f6',
+        windowsDrive: () async => drive,
+      );
+
+      expect(has, isTrue);
+    });
+
+    test('when it answers "gone" as the server asks for a package, '
+        "then Windows hasn't it.", () async {
+      await powershellStandIn(drive, r"printf 'gone\r\n'");
+
+      final has = await WslDistro.hasPackage(
+        'Tide.Ruddr_0a1b2c3d4e5f6',
+        windowsDrive: () async => drive,
+      );
+
+      expect(has, isFalse);
+    });
+
+    test('when it fails as the server asks for a package, '
+        "then Windows doesn't say.", () async {
+      await powershellStandIn(drive, "printf 'gone'; exit 1");
+
+      final has = await WslDistro.hasPackage(
+        'Tide.Ruddr_0a1b2c3d4e5f6',
+        windowsDrive: () async => drive,
+      );
+
+      expect(has, isNull);
+    });
+  });
 }

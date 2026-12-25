@@ -192,6 +192,16 @@ final class LateStart {
     await _keep(boot.id);
   }
 
+  /// Drops the record, for a server that leaves with its app (A554): it goes
+  /// by no restart that comes before Ruddr is put in again, whose first start
+  /// keeps a boot anew. What Pause all holds then stays held.
+  Future<void> forget() async {
+    _boot = null;
+    _restartedAt = null;
+    final kept = File(record);
+    if (await kept.exists()) await kept.delete();
+  }
+
   /// The boot the server last started in, and when the machine restarted
   /// into it, while that isn't over; null for none kept.
   Future<({String boot, DateTime? restartedAt})?> _lastStart() async {

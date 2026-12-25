@@ -58,8 +58,11 @@
 # entry is written again only where it still is; and nothing's said or
 # opened.
 #
-# --remove takes the app, its entry and its icon out, and leaves the server,
-# saying how to take that out too, and what allow-pages.sh wrote, where it did.
+# --remove takes the app, its entry and its icon out, and what allow-pages.sh
+# wrote, where it may. The server that app put in, where it runs, leaves by
+# itself once the app has been gone for a minute, its agents with it (A554;
+# ruddr_server/lib/src/machine/app_gone.dart). Any other stays, and it says
+# how to take that out too. Your data stays either way.
 #
 # For tests: RUDDR_RELEASES names another place the files are downloaded
 # from, RUDDR_RELEASE_KEY a file with another public key, and INSTALL_ROOT
@@ -68,6 +71,7 @@
 releases=${RUDDR_RELEASES:-https://github.com/ruddr-sh/ruddr/releases/latest/download}
 archive=Ruddr-linux-x64.tar.gz
 id=sh.ruddr.app
+server=ruddr-server.service
 system_root=${INSTALL_ROOT:-}
 stage=""
 
@@ -420,7 +424,20 @@ install_app() {
 # $1 as the one word a shell reads it as, in quotes.
 shell_word() { printf "'%s'\n" "$(printf '%s\n' "$1" | sed "s/'/'\\\\''/g")"; }
 
+# Whether the server that runs here is one the app in $app put in, as its unit
+# names it, quoted for systemd as the server's own install.sh quotes it.
+serves_app() {
+  folder=$(cd "$app" 2> /dev/null && pwd -P) || return 1
+  named=$(printf '%s\n' "$folder" |
+    sed -e 's/%/%%/g' -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+  grep -qxF -- "Environment=\"RUDDR_APP=linux:$named\"" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$server" 2> /dev/null &&
+    systemctl --user --quiet is-active "$server" 2> /dev/null
+}
+
 remove_app() {
+  leaves=""
+  if serves_app; then leaves=1; fi
   if [ ! -d "$app" ] && [ ! -e "$entry" ]; then
     printf "Ruddr isn't in your apps.\n"
   else
@@ -432,7 +449,9 @@ remove_app() {
   if [ -e "$system_root$profile" ] && ! rm -f "$system_root$profile" 2> /dev/null; then
     printf '%s\n' "What allow-pages.sh wrote stays, and allows nothing now: sudo rm $profile"
   fi
-  if [ -f "$data_home/ruddr/uninstall.sh" ]; then
+  if [ -n "$leaves" ]; then
+    printf 'Its server stops in a minute, and its agents with it. Your data stays.\n'
+  elif [ -f "$data_home/ruddr/uninstall.sh" ]; then
     printf '%s\n' "Its server stays. To take it out too, and keep your data: sh $(shell_word "$data_home/ruddr/uninstall.sh")"
   fi
 }

@@ -3,21 +3,25 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'libc.dart';
+import 'wsl_distro.dart';
 
-/// Whether the Mac app the server came in is gone (A539; platform.md,
-/// *macOS*): its bundle isn't where the server started from, and is in the
-/// Trash or nowhere.
+/// Whether the app a server goes with is gone: the Mac app it came in (A539;
+/// platform.md, *macOS*), whose bundle isn't where the server started from,
+/// and is in the Trash or nowhere; or the app on Windows or Linux that put
+/// the server in, by the name it gave it ([named]; A554; platform.md, *A
+/// server goes with its app*).
 ///
 /// An update that takes the app away for a moment never counts, nor does an
-/// app you moved to another folder, which [standsAt] finds by the bundle
-/// itself, whatever it's named now. One a login started from the Trash
-/// counts from its start.
+/// app you moved to another folder, which [standsAt] finds by the folder
+/// itself, whatever it's named now, nor one that can't be told of. One a
+/// login started from the Trash counts from its start.
 final class AppGone {
   AppGone({
     required this.app,
     required this.exists,
     required this.standsAt,
-    this.every = const Duration(seconds: 10),
+    this.isSure,
+    this.every = _tenSeconds,
     this.after = 6,
   });
 
@@ -37,33 +41,106 @@ final class AppGone {
     );
   }
 
+  /// The app that put this server in, as install.sh kept its name in the
+  /// server's unit ([variable]):
+  ///
+  /// - `windows:<family>`: its package's family on Windows, beside the WSL
+  ///   this server runs in ([onWsl]). Windows keeps a folder by that name
+  ///   for as long as it has the package, whatever its version or its
+  ///   drive. Once that folder's gone, Windows is asked whether it has the
+  ///   package ([isSure]), and must say that it doesn't.
+  /// - `linux:<folder>`: the app's folder on this Linux, held open from now
+  ///   on, so that it's found where it goes.
+  ///
+  /// None for a server put in by hand, which has no name, nor for a name
+  /// that's neither.
+  static AppGone? named(
+    String? name, {
+    required bool onWsl,
+    Future<String?> Function() localAppData = WslDistro.localAppData,
+    Future<bool?> Function(String family) hasPackage = WslDistro.hasPackage,
+    Duration every = _tenSeconds,
+  }) {
+    if (name == null) return null;
+    if (_family.firstMatch(name)?.group(1) case final family? when onWsl) {
+      final folder = _PackageFolder(family, localAppData);
+      return AppGone(
+        app: family,
+        exists: (_) => folder.mayBeThere(),
+        standsAt: () => null,
+        isSure: () async => await hasPackage(family) == false,
+        every: every,
+      );
+    }
+    if (_folder.firstMatch(name)?.group(1) case final folder?) {
+      final open = OpenFolder.at(folder);
+      return AppGone(
+        app: folder,
+        exists: mayBeAt,
+        standsAt: () => open?.path,
+        every: every,
+      );
+    }
+    return null;
+  }
+
+  /// What names the app that put the server in, in install.sh's environment
+  /// and then in the server's.
+  static const variable = 'RUDDR_APP';
+
+  /// A package's family: its name, and Windows' 13 characters for who
+  /// publishes it.
+  static final _family = RegExp(r'^windows:([A-Za-z0-9.-]+_[a-z0-9]{13})$');
+
+  static final _folder = RegExp(r'^linux:(/.+)$', dotAll: true);
+
   static const _none = FileSystemEntityType.notFound;
 
-  /// The bundle's path as the server started.
+  /// The app's folder as the server started, or its package's family.
   final String app;
 
-  /// Whether anything is at a path.
-  final bool Function(String path) exists;
+  /// Whether anything is, or may be, at a path.
+  final FutureOr<bool> Function(String path) exists;
 
-  /// Where the bundle the server started from is now; null once it's
-  /// deleted.
+  /// Where the folder the app was in as the server started is now; null once
+  /// it's deleted.
   final String? Function() standsAt;
+
+  /// Whether the app is gone, asked once, after the looks that found it so;
+  /// null where they're enough. Another answer has the looks start again.
+  final Future<bool> Function()? isSure;
 
   /// How often it looks.
   final Duration every;
+  static const _tenSeconds = Duration(seconds: 10);
 
   /// How many looks in a row must find it gone: a minute's. Looks, not the
-  /// clock, so that a Mac that slept through the minute has it start again.
+  /// clock, so that a computer that slept through the minute has it start
+  /// again.
   final int after;
 
   Timer? _timer;
   var _looks = 0;
+  var _looking = false;
 
   /// Calls [gone] once the app is.
   void watch(void Function() gone) {
-    _timer ??= Timer.periodic(every, (timer) {
-      _looks = _isGone() ? _looks + 1 : 0;
-      if (_looks < after) return;
+    _timer ??= Timer.periodic(every, (timer) async {
+      if (_looking) return;
+      _looking = true;
+      try {
+        _looks = await _isGone() ? _looks + 1 : 0;
+        if (_looks < after) return;
+        _looks = 0;
+        if (await isSure?.call() == false) return;
+      } on Object {
+        // What can't be read never counts.
+        _looks = 0;
+        return;
+      } finally {
+        _looking = false;
+      }
+      if (!timer.isActive) return;
       timer.cancel();
       gone();
     });
@@ -71,31 +148,85 @@ final class AppGone {
 
   void close() => _timer?.cancel();
 
-  bool _isGone() {
-    if (exists(app) && !inTrash(app)) return false;
+  Future<bool> _isGone() async {
+    if (!inTrash(app) && await exists(app)) return false;
     final now = standsAt();
-    return now == null || inTrash(now) || !exists(now);
+    return now == null || inTrash(now) || !await exists(now);
   }
 
-  /// Whether [path] is in a Trash: yours, or another disk's.
-  static bool inTrash(String path) =>
-      path.split('/').any((part) => part == '.Trash' || part == '.Trashes');
+  /// Whether [path] is in a Trash: yours, or another disk's, as macOS names
+  /// them, `.Trash` and `.Trashes`, and as Linux's desktops do, `Trash/files`,
+  /// `.Trash/<your id>` and `.Trash-<your id>`.
+  static bool inTrash(String path) {
+    final parts = path.split('/');
+    return parts.any(
+          (part) =>
+              part == '.Trash' ||
+              part == '.Trashes' ||
+              part.startsWith('.Trash-'),
+        ) ||
+        path.contains('/Trash/files/');
+  }
+
+  /// Whether something may be at [path]: something is, or the folder that
+  /// would hold it can't be read, or names it all the same, as a link does
+  /// whose drive is away.
+  static Future<bool> mayBeAt(String path) async {
+    if (await FileSystemEntity.type(path) != _none) return true;
+    final cut = path.lastIndexOf('/');
+    try {
+      return await Directory(cut < 1 ? '/' : path.substring(0, cut))
+          .list(followLinks: false)
+          .any((entry) => entry.path.endsWith(path.substring(cut)));
+    } on FileSystemException {
+      return true;
+    }
+  }
 }
 
-/// What the server the Mac app carries does once that app is gone (A539), in
-/// this order: its agents end, each as Pause all pauses it; its command
-/// goes; the server stops, as a planned stop does; and launchd lets go of its
-/// job, so that nothing starts it from an app that isn't there. Your data
-/// stays, for the day Ruddr is put in again, and the pairing with it. hc, its
-/// core and your agents' own commands stay too: they're yours to use without
-/// Ruddr.
+/// The folder Windows keeps for the package [family], in its local app data,
+/// which [localAppData] finds: asked at the first look, and again a minute
+/// later while it can't be told.
+final class _PackageFolder {
+  _PackageFolder(this.family, this.localAppData);
+
+  final String family;
+  final Future<String?> Function() localAppData;
+
+  /// How many looks pass between two asks.
+  static const _looksBetween = 6;
+
+  String? _local;
+  var _asks = 0;
+
+  Future<bool> mayBeThere() async {
+    if (_local == null && _asks++ % _looksBetween == 0) {
+      _local = await localAppData();
+    }
+    final local = _local;
+    return local == null || await AppGone.mayBeAt('$local/Packages/$family');
+  }
+}
+
+/// What a server does once the app it goes with is gone (A539, A554), in this
+/// order: its agents end, each as Pause all pauses it; its command goes; the
+/// server stops, as a planned stop does; it forgets the boot it ran in
+/// ([forgetBoot]); and the system lets go of its service ([letGo]), so that
+/// nothing starts it for an app that isn't there. Your data stays, for the
+/// day Ruddr is put in again, and the pairing with it. hc, its core and your
+/// agents' own commands stay too: they're yours to use without Ruddr.
 ///
-/// The login item itself stays in macOS's list: only the app can take it
-/// out, and it registers it anew once it's back (ServerLoginItem).
+/// The boot is forgotten so that its agents are still held on that day: a
+/// server that starts in another boot than its last lifts a Pause all, as
+/// after a restart of the computer (S700).
+///
+/// On a Mac, the login item itself stays in macOS's list: only the app can
+/// take it out, and it registers it anew once it's back (ServerLoginItem).
 Future<void> leaveWithApp({
   required Future<void> Function() stopAgents,
   required String cli,
   required Future<void> Function() stop,
+  required Future<void> Function() forgetBoot,
   required Future<void> Function() letGo,
   required void Function(String message) log,
 }) async {
@@ -113,7 +244,8 @@ Future<void> leaveWithApp({
     if (await file.exists()) await file.delete();
   });
   await step('stopping', stop);
-  await step('leaving launchd', letGo);
+  await step('forgetting the boot', forgetBoot);
+  await step('leaving its service', letGo);
 }
 
 /// Has launchd let go of the server's job, [job], of [userId]'s own, which
@@ -126,17 +258,49 @@ Future<void> bootOut(String job, {required int userId}) async {
   if (ran.exitCode != 0) throw StateError('${ran.stderr}'.trim());
 }
 
-/// A folder held open, which macOS then finds wherever it goes.
+/// Has systemd run the uninstall.sh that install.sh left in [dataFolder],
+/// which takes the service and the server's own files out and keeps your
+/// data. It runs in a service of its own: it stops the server's, and with it
+/// all that runs there. [environment] is the server's, whose
+/// `XDG_DATA_HOME`, where its unit names one, finds the same folder.
+///
+/// The folder and that variable reach systemd beside the command, never in
+/// it, where it would read a `$` or a `%` as its own.
+Future<void> uninstallService(
+  String dataFolder, {
+  required Map<String, String> environment,
+}) async {
+  final ran = await Process.run('systemd-run', [
+    '--user',
+    '--collect',
+    '--quiet',
+    '--working-directory=$dataFolder',
+    if (environment['XDG_DATA_HOME'] case final home?)
+      '--setenv=XDG_DATA_HOME=$home',
+    '/bin/sh',
+    'uninstall.sh',
+  ], environment: environment);
+  if (ran.exitCode != 0) throw StateError('${ran.stderr}'.trim());
+}
+
+/// A folder held open, which macOS and Linux then find wherever it goes.
 final class OpenFolder {
   OpenFolder._(this._descriptor);
 
-  /// The folder at [path], held open; null where it can't be, and off a Mac,
-  /// whose call this is.
+  /// The folder at [path], held open; null where it can't be, and on neither
+  /// of the two, whose calls these are.
   static OpenFolder? at(String path) {
-    if (!Platform.isMacOS) return null;
+    final int flags;
+    if (Platform.isMacOS) {
+      flags = _readOnly | _closeOnExec;
+    } else if (Platform.isLinux) {
+      flags = _pathAlone | _closeOnExecOnLinux;
+    } else {
+      return null;
+    }
     final name = cString(path);
     try {
-      final descriptor = _open(name, _readOnly | _closeOnExec);
+      final descriptor = _open(name, flags);
       return descriptor < 0 ? null : OpenFolder._(descriptor);
     } finally {
       freeC(name);
@@ -145,8 +309,10 @@ final class OpenFolder {
 
   final int _descriptor;
 
-  /// Where it is now (`fcntl`'s F_GETPATH); null once it's deleted.
+  /// Where it is now, as macOS's `fcntl` (F_GETPATH) or Linux's `/proc` says;
+  /// null once it's deleted.
   String? get path {
+    if (Platform.isLinux) return _pathOnLinux();
     final room = cString(' ' * _longest);
     try {
       return _fcntl(_descriptor, _getPath, room) < 0 ? null : cText(room);
@@ -154,6 +320,23 @@ final class OpenFolder {
       freeC(room);
     }
   }
+
+  /// Linux names one that's deleted by its last path and ` (deleted)`.
+  String? _pathOnLinux() {
+    try {
+      final path = Link('/proc/self/fd/$_descriptor').targetSync();
+      return path.endsWith(' (deleted)') &&
+              FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound
+          ? null
+          : path;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  // Linux's fcntl.h: O_PATH, which reads nothing of it, and O_CLOEXEC.
+  static const _pathAlone = 0x200000;
+  static const _closeOnExecOnLinux = 0x80000;
 
   // macOS's fcntl.h and syslimits.h.
   static const _readOnly = 0x0;

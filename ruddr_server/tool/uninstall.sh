@@ -12,6 +12,9 @@
 #
 #   uninstall.sh
 #
+# The server runs it by itself once the app it goes with is gone from this
+# computer (A554; lib/src/machine/app_gone.dart).
+#
 # The data folder is the server's own, as install.sh finds it: ruddr in
 # $XDG_DATA_HOME when that's an absolute path, else in ~/.local/share.
 # SYSTEMCTL names another command to run, for tests.
