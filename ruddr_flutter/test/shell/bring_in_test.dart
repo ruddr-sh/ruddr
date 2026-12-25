@@ -1338,7 +1338,7 @@ void main() {
 
     testWidgets(
       'when a newer read finds Fix the flaky test, started since in kestrel, idle in a terminal of yours, '
-      'then its row shows first under kestrel, with no second look.',
+      'then its row shows last under kestrel, with no second look (L616).',
       (tester) async {
         await showBringInPage(tester, backend);
 
@@ -1356,17 +1356,26 @@ void main() {
 
         expect(
           (rows: foundRows(tester).join(', '), looks: backend.foundLooks),
-          (rows: 'Fix the flaky test, $running', looks: 1),
+          (
+            rows: [
+              'Design pages',
+              "Review the server's pages",
+              'Fix the flaky test',
+              'Sync v2: conflict resolution',
+              'Why the pool test flakes',
+            ].join(', '),
+            looks: 1,
+          ),
         );
       },
     );
 
     testWidgets(
       'when a newer read finds Fix the flaky test, started since in kestrel, and half a short motion passes, '
-      'then its row is opening in at its place as Design pages glides down.',
+      "then its row is opening in at kestrel's end as Sync v2 glides down.",
       (tester) async {
         await showBringInPage(tester, backend);
-        final before = topOf(tester, 'Design pages');
+        final before = topOf(tester, 'Sync v2: conflict resolution');
 
         backend.found = [
           FoundRepository(
@@ -1382,9 +1391,9 @@ void main() {
         await tester.pump();
         await tester.pump(midMotion);
         final opening = shownOf(tester, 'Fix the flaky test');
-        final midway = topOf(tester, 'Design pages');
+        final midway = topOf(tester, 'Sync v2: conflict resolution');
         await letBringInCome(tester);
-        final after = topOf(tester, 'Design pages');
+        final after = topOf(tester, 'Sync v2: conflict resolution');
 
         expect(
           (

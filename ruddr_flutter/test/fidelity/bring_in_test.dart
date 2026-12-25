@@ -1,9 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/found.dart';
 
+import '../support/app.dart';
 import '../support/bring_in.dart';
 import '../support/captures.dart';
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -49,6 +52,55 @@ Future<void> showPhoneBringIn(WidgetTester tester) async {
   await letBringInCome(tester);
   backend.comeIn(const ChatId(1));
   await settle(tester);
+}
+
+/// Design pages in on the desktop, brought in by a mouse that is still where
+/// it clicked (L616).
+Future<void> showOneIn(WidgetTester tester) async {
+  final backend = BringInPage.backend();
+  await showBringInPage(tester, backend);
+  final at = tester.getCenter(
+    inFoundRow('Design pages', find.text('Bring in')),
+  );
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(at);
+  await tester.pump();
+  await mouse.down(at);
+  await mouse.up();
+  await letBringInCome(tester);
+  backend.comeIn(const ChatId(1));
+  await settle(tester);
+}
+
+/// Bring in on the desktop with [found] and none of it running (L616).
+Future<void> showNoneRunning(
+  WidgetTester tester,
+  List<FoundRepository> found,
+) async {
+  await showBringInPage(
+    tester,
+    BringInPage.backend(chats: ChatState.atRest, found: found),
+  );
+  await tester.tap(railBringIn);
+  await letBringInCome(tester);
+}
+
+/// The same on the phone, with [more] unfolded.
+Future<void> showPhoneNoneRunning(
+  WidgetTester tester,
+  List<FoundRepository> found, {
+  String? more,
+}) async {
+  await showBringInPageOnPhone(
+    tester,
+    BringInPage.backend(chats: ChatState.atRest, found: found),
+  );
+  await tester.tap(railBringIn);
+  await letBringInCome(tester);
+  if (more != null) {
+    await tester.tap(find.text(more));
+    await letBringInCome(tester);
+  }
 }
 
 void main() {
@@ -117,4 +169,136 @@ void main() {
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets('Given one brought in alone in the light theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showOneIn(tester);
+
+    final size = await captureWindow(tester, 'agents-bringing-one.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given one brought in alone in the dark theme, '
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showOneIn(tester);
+
+    final size = await captureWindow(tester, 'agents-bringing-one.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    'Given Bring in with two at rest and none running, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneNoneRunning(tester, [
+        BringInPage.kestrelAtRest(2),
+      ], more: '2 more');
+
+      final size = await captureWindow(tester, 'agents-pbring-rest.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Bring in with two at rest and none running, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneNoneRunning(tester, [
+        BringInPage.kestrelAtRest(2),
+      ], more: '2 more');
+
+      final size = await captureWindow(tester, 'agents-pbring-rest.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets('Given Bring in with no session found, in the light theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showPhoneNoneRunning(tester, const []);
+
+    final size = await captureWindow(tester, 'agents-pbring-none.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets('Given Bring in with no session found, in the dark theme, '
+      'when the screen is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showPhoneNoneRunning(tester, const []);
+
+    final size = await captureWindow(tester, 'agents-pbring-none.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets(
+    'Given Bring in on the desktop with two at rest and none running in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNoneRunning(tester, [BringInPage.kestrelAtRest(2)]);
+
+      final size = await captureWindow(tester, 'agents-first-rest.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Bring in on the desktop with no session found in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNoneRunning(tester, const []);
+
+      final size = await captureWindow(tester, 'agents-first-none.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Bring in on the desktop with two at rest and none running in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNoneRunning(tester, [BringInPage.kestrelAtRest(2)]);
+
+      final size = await captureWindow(tester, 'agents-first-rest.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Bring in on the desktop with no session found in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNoneRunning(tester, const []);
+
+      final size = await captureWindow(tester, 'agents-first-none.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 }

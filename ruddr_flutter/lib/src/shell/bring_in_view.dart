@@ -17,6 +17,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
@@ -76,35 +77,34 @@ class BringInView extends ConsumerWidget {
                               color: palette.ink,
                             ),
                           ),
-                          if (shown.found != null) ...[
+                          if (shown.found != null && !shown.foundNone) ...[
                             const SizedBox(height: 6),
-                            Text(
-                              count.sub,
-                              style: TextStyle(
-                                fontSize: FontSizes.m,
-                                height: 1.5,
-                                color: palette.ink3,
-                              ),
-                            ),
+                            _Sub(count.sub),
                           ],
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Glyph(Glyphs.team, size: 14, color: palette.ink3),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Drop one onto another to make it its '
-                                  'member; drag it back out and it comes in '
-                                  'alone.',
-                                  style: TextStyle(
-                                    fontSize: FontSizes.s,
-                                    color: palette.ink3,
+                          if (!shown.foundNone) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Glyph(
+                                  Glyphs.team,
+                                  size: 14,
+                                  color: palette.ink3,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Drop one onto another to make it its '
+                                    'member; drag it back out and it comes in '
+                                    'alone.',
+                                    style: TextStyle(
+                                      fontSize: FontSizes.s,
+                                      color: palette.ink3,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                          ],
                           const SizedBox(height: 10),
                           const Expanded(
                             child: FoundOrWait(
@@ -169,6 +169,33 @@ class BringInView extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The line under the heading, which has the room of the longest it can say
+/// ([FoundCount.longest]), whichever it says, so that nothing under it moves
+/// as one comes in (L616).
+class _Sub extends StatelessWidget {
+  const _Sub(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: FontSizes.m,
+      height: 1.5,
+      color: Palette.of(context).ink3,
+    );
+    return Stack(
+      children: [
+        Visibility.maintain(
+          visible: false,
+          child: Text(FoundCount.longest, style: style),
+        ),
+        Text(words, style: style),
+      ],
     );
   }
 }
@@ -258,7 +285,10 @@ class _Theirs extends ConsumerWidget {
 /// [child], what Bring in found, once it's in; until then Ruddr's face,
 /// once it has been on its way a while, "Looking for your agents", and
 /// once the server couldn't be asked, that it couldn't, which asks again
-/// on a click, rather than finding none (loading.md).
+/// on a click, rather than finding none (loading.md). One that found none
+/// at all, once the server's read of what runs has ended
+/// ([BringInState.read]), says so, its face at rest (github.md, *A view that
+/// holds nothing says so with its face at rest*).
 class FoundOrWait extends ConsumerWidget {
   const FoundOrWait({super.key, required this.child});
 
@@ -269,17 +299,21 @@ class FoundOrWait extends ConsumerWidget {
     final shown = ref.watch(bringInProvider);
     return WaitsFor(
       wait: switch (shown) {
+        BringInState(foundNone: true, :final read) =>
+          read ? const ViewNone('No agents found') : _looking,
         BringInState(found: _?) || null => null,
         BringInState(:final failure?) => ViewFailed.of(
           "Couldn't look for your agents",
           failure,
           again: ref.read(bringInProvider.notifier).reread,
         ),
-        _ => const ViewReading('Looking for your agents'),
+        _ => _looking,
       },
       builder: (_) => child,
     );
   }
+
+  static const _looking = ViewReading('Looking for your agents');
 }
 
 /// How many Bring in found and brought in, and what it says of them.
@@ -292,6 +326,7 @@ class FoundCount {
     required this.inNow,
     required this.coming,
     required this.toBring,
+    required this.read,
   });
 
   /// [shown]'s counts, its chats' rows telling which are in.
@@ -328,6 +363,7 @@ class FoundCount {
       inNow: inNow,
       coming: shown.brought.length - inNow - ended + shown.bringing.length,
       toBring: toBring,
+      read: shown.read,
     );
   }
 
@@ -340,7 +376,13 @@ class FoundCount {
   /// How many running ones Bring in all takes.
   final int toBring;
 
-  /// The line under the heading: what was found, or how many are in.
+  /// Whether the server's read of what runs has ended: until then nothing
+  /// says that none does (loading.md, *No empty state before the view
+  /// knows*).
+  final bool read;
+
+  /// The line under the heading: what was found, or how many are in; none
+  /// before it's known that none runs.
   String get sub {
     if (inNow + coming > 0) {
       final are = inNow == 1 ? 'is' : 'are';
@@ -352,6 +394,16 @@ class FoundCount {
           '${one ? 'itself' : 'themselves'} once ${one ? "it's" : "they're"} '
           'free; you can close this.';
     }
+    if (running == 0) {
+      if (!read) return '';
+      return 'No agents are running now. You can bring in '
+          '${resting == 1 ? 'the session under its repository' : 'any of '
+                    'the $resting sessions under their repositories'}.';
+    }
+    return _found(running, repositories, resting);
+  }
+
+  static String _found(int running, int repositories, int resting) {
     final beside = switch (resting) {
       0 => '',
       1 => ", beside 1 session that isn't",
@@ -362,6 +414,10 @@ class FoundCount {
         'only a few or all at once. You can always bring the others later '
         'if you need.';
   }
+
+  /// The longest [sub] says, whatever it counts: what was found, with as
+  /// many as anyone runs, which every other line is shorter than.
+  static final longest = _found(88, 88, 888);
 
   /// The foot's line: how many wait under their repositories, or how many
   /// are in and coming.
@@ -376,10 +432,15 @@ class FoundCount {
   }
 
   /// The phone's app bar's line: how many run where, as they were found,
-  /// whichever are in since (page 17's phone).
-  String get line =>
+  /// whichever are in since (page 17's phone), or that none does; null
+  /// before that's known, and with none found at all.
+  String? get line => switch (running) {
+    0 when !read || resting == 0 => null,
+    0 => 'None running now',
+    _ =>
       '$running running in $repositories '
-      '${repositories == 1 ? 'repository' : 'repositories'}';
+          '${repositories == 1 ? 'repository' : 'repositories'}',
+  };
 
   static String _words(int count) => switch (count) {
     1 => 'one',
@@ -432,22 +493,16 @@ typedef FoundListed = ({
 
 /// What Bring in's list holds of [shown]: each repository, then its running
 /// sessions, each followed by those dropped onto it as its members, then,
-/// once its count unfolds them, those not running; on the [phone], the
-/// running alone. While [find] looks, the sessions whose name or whose
-/// repository's holds it, each with its team around it, as a list's chats
-/// are ([teamsFoundOf]), those not running unfolded, as every list's Find
-/// opens what it finds; a repository left with none goes. Each counts as
-/// found only where it holds what Find looks for, its team around it
-/// aside.
-List<FoundListed> foundListed(
-  BringInState shown, {
-  required bool phone,
-  String find = '',
-}) {
+/// once its count unfolds them, those not running. While [find] looks, the
+/// sessions whose name or whose repository's holds it, each with its team
+/// around it, as a list's chats are ([teamsFoundOf]), those not running
+/// unfolded, as every list's Find opens what it finds; a repository left
+/// with none goes. Each counts as found only where it holds what Find looks
+/// for, its team around it aside.
+List<FoundListed> foundListed(BringInState shown, {String find = ''}) {
   final finding = find.trim().isNotEmpty;
   final listed = <FoundListed>[];
   for (final repository in shown.found ?? const <FoundRepository>[]) {
-    if (phone && !repository.agents.any((agent) => agent.running)) continue;
     final named = findsIn(find, [repository.name]);
     bool holds(FoundAgent agent) =>
         named || findsIn(find, [shown.nameOf(agent)]);
@@ -470,7 +525,7 @@ List<FoundListed> foundListed(
         continue;
       }
       if (!agent.running) resting++;
-      if (!agent.running && (phone || !open)) continue;
+      if (!agent.running && !open) continue;
       rows.add((agent: agent, coordinator: null));
       for (final member in shown.membersOf(agent.session)) {
         if (!keeps(member)) continue;
@@ -482,9 +537,7 @@ List<FoundListed> foundListed(
     if (finding && rows.isEmpty) continue;
     listed.add((
       repository: repository,
-      resting: phone
-          ? 0
-          : finding
+      resting: finding
           ? resting
           : repository.agents.where((agent) => !agent.running).length,
       open: open,
@@ -518,7 +571,7 @@ class FoundList extends ConsumerWidget {
         ),
     ];
     final find = ref.watch(bringInFindProvider);
-    for (final listed in foundListed(shown, phone: phone, find: find)) {
+    for (final listed in foundListed(shown, find: find)) {
       final repository = listed.repository;
       final project = projects
           .where((each) => each.id == repository.projectId)
@@ -575,7 +628,6 @@ class BringInFind extends ConsumerWidget {
           ? null
           : foundListed(
               shown,
-              phone: phone,
               find: find,
             ).fold<int>(0, (sum, listed) => sum + listed.found),
       maxWidth: double.infinity,
@@ -583,9 +635,9 @@ class BringInFind extends ConsumerWidget {
   }
 }
 
-/// A repository's heading in the list (`.grp`): its name, its folder, and on
-/// the desktop how many of its sessions aren't running, which a click
-/// unfolds under its running ones and folds again.
+/// A repository's heading in the list (`.grp`): its name, on the desktop its
+/// folder, and how many of its sessions aren't running, which a click
+/// unfolds among its running ones and folds again.
 class _RepositoryHeading extends HookConsumerWidget {
   const _RepositoryHeading({
     super.key,
@@ -603,6 +655,16 @@ class _RepositoryHeading extends HookConsumerWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
+    final name = Text(
+      repository.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: FontSizes.s,
+        fontWeight: FontWeight.w600,
+        color: palette.ink,
+      ),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(phone ? 4 : 10, 12, phone ? 4 : 10, 4),
       child: Row(
@@ -610,14 +672,7 @@ class _RepositoryHeading extends HookConsumerWidget {
         textBaseline: TextBaseline.alphabetic,
         spacing: 10,
         children: [
-          Text(
-            repository.name,
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              fontWeight: FontWeight.w600,
-              color: palette.ink,
-            ),
-          ),
+          if (phone) Expanded(child: name) else name,
           if (!phone)
             Expanded(
               child: Text(
@@ -631,48 +686,50 @@ class _RepositoryHeading extends HookConsumerWidget {
                   color: palette.ink3,
                 ),
               ),
-            )
-          else
-            const Spacer(),
+            ),
           if (resting > 0)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => hovered.value = true,
-              onExit: (_) => hovered.value = false,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => ref
-                    .read(bringInProvider.notifier)
-                    .toggle(repository.folder),
-                child: StateFade(
-                  on: hovered.value,
-                  builder: (context, t, _) {
-                    final ink = Color.lerp(palette.ink3, palette.ink2, t)!;
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          '$resting more',
-                          style: TextStyle(
-                            fontSize: FontSizes.xs,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: ink,
+            TouchTarget(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => hovered.value = true,
+                onExit: (_) => hovered.value = false,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => ref
+                      .read(bringInProvider.notifier)
+                      .toggle(repository.folder),
+                  child: StateFade(
+                    on: hovered.value,
+                    builder: (context, t, _) {
+                      final ink = Color.lerp(palette.ink3, palette.ink2, t)!;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 2,
+                        children: [
+                          Text(
+                            '$resting more',
+                            style: TextStyle(
+                              fontSize: FontSizes.xs,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: ink,
+                            ),
                           ),
-                        ),
-                        AnimatedRotation(
-                          turns: open ? .25 : 0,
-                          duration: Motion.of(context).short,
-                          curve: Motion.curve,
-                          child: Glyph(
-                            Glyphs.chevronRight,
-                            size: 12,
-                            color: ink,
+                          AnimatedRotation(
+                            turns: open ? .25 : 0,
+                            duration: Motion.of(context).short,
+                            curve: Motion.curve,
+                            child: Glyph(
+                              Glyphs.chevronRight,
+                              size: 12,
+                              color: ink,
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -967,7 +1024,7 @@ class FoundRow extends HookConsumerWidget {
   /// name (A147), then where it runs and how it stands; a member's, that it
   /// is one, then how it stands where; once in, where it came from and how;
   /// one not running, when it was last written. On the phone, its agent and
-  /// where it runs, and busy when it is.
+  /// where it runs, and busy when it is, or when it was last written.
   static Widget _metaOf(
     FoundAgent agent, {
     required AgentDescriptor described,
@@ -1014,6 +1071,9 @@ class FoundRow extends HookConsumerWidget {
     if (phone) {
       if (agent.place?.labelFor(described.name) case final place?) {
         add(agent.state == FoundState.busy ? '$place, busy' : place);
+      }
+      if (stands == null && !isIn) {
+        add(archivedAgoLabel(agent.lastActivityAt, now));
       }
     } else {
       if (member) add('its member');
