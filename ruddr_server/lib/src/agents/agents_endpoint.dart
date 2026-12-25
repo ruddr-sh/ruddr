@@ -273,6 +273,12 @@ class AgentsEndpoint extends Endpoint {
   Future<void> pauseAll(Session session, {bool? now}) =>
       RuddrServices.pauses.pauseAll(now: now ?? false);
 
+  /// What Pause all's sheet reads beside the chats' rows (S699), now, then
+  /// at each change: by when the last agent stops, while it pauses, and the
+  /// chats brought back, until all are.
+  Stream<PauseAllTold> watchPauseAll(Session session) =>
+      RuddrServices.pauses.watchAll();
+
   /// Resume all, and Pause all's Cancel (§21): ends the Pause all, calling
   /// off each pause short of its mark, and resumes every agent it stopped,
   /// or stops at its mark, each with its session in its folder, on its

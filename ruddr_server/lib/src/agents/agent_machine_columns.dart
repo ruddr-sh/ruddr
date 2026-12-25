@@ -334,10 +334,13 @@ abstract final class _Columns {
           live == null && record.endedAt == null && record.openPause == null
           ? record.pausedAt
           : null,
+      // From the moment Resume all lets go of it (S699), which its pausedAt
+      // beside it tells: it's paused still.
       resuming:
-          launch != null &&
-          (launch.phase == LaunchPhase.sent ||
-              launch.phase == LaunchPhase.lost),
+          record.comingBack ||
+          (launch != null &&
+              (launch.phase == LaunchPhase.sent ||
+                  launch.phase == LaunchPhase.lost)),
       // A try on a new process (S204) relaunches it, as a relaunch does.
       relaunching:
           marked &&

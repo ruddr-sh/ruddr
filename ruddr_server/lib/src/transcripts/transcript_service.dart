@@ -822,6 +822,43 @@ final class TranscriptService {
     return _readerAt(chat, path, await _agentAt(chat, path))?.left();
   }
 
+  /// The commands and the subagents' runs that the turn open at the end of
+  /// chat [chatId]'s transcript still ran there, oldest first (S699): what a
+  /// pause that cut that turn ended with it, as its newest page draws them.
+  /// For an agent whose transcript doesn't tell a call's end, its newest
+  /// call with nothing of its agent's after it
+  /// (AgentProgram.transcriptTellsCallEnds): the pause's own line stands
+  /// after it by then.
+  Future<List<BackgroundCommand>> callsAtEnd(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return const [];
+    final items = (await page(chatId)).items;
+    final Iterable<ChatItem> ran;
+    if (programOf(chat.agentKind)?.transcriptTellsCallEnds ?? true) {
+      ran = items.where(RunningCalls.runs);
+    } else {
+      final recorded = {
+        for (final line in await _recordedLinesOf(chatId)) line.id,
+      };
+      final newest = items
+          .where((item) => !recorded.contains(item.id))
+          .lastOrNull;
+      ran = [
+        if (newest != null && newest.kind == ChatItemKind.toolCall) newest,
+      ];
+    }
+    return [
+      for (final call in ran)
+        if (call.noStep != true &&
+            (call.toolKind == ToolKind.run || call.toolKind == ToolKind.agent))
+          (
+            command: call.toolSummary,
+            code: call.toolSummaryCode,
+            since: call.at,
+          ),
+    ];
+  }
+
   /// The skills chat [chatId]'s live agent's session holds, and the lines
   /// that told it they changed since, as its current transcript tells
   /// (S289; BackgroundReader.skillsHeld). None with no live agent, or one

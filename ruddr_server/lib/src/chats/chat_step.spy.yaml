@@ -16,3 +16,7 @@ fields:
   ### The thread whose turn it is (S94): null for the chat's own, else the
   ### side thread whose run it is, whose view draws the line.
   threadId: int?
+  ### When its agent began this step (S699), in UTC: its call's own start,
+  ### its compaction's, or when it went to work, or wrote what it says. Null
+  ### from a server before it.
+  since: DateTime?

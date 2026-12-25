@@ -189,18 +189,24 @@ final class EndedWork {
     this.commands = const {},
     this.turn = false,
     this.crons = false,
+    this.paused = false,
     this.at,
   });
 
   final Set<String> commands;
   final bool turn;
   final bool crons;
+
+  /// Whether a pause ended it (S699), which its line says: yours, Pause
+  /// all's or its coordinator's.
+  final bool paused;
   final DateTime? at;
 
   Map<String, Object?> toJson() => {
     if (commands.isNotEmpty) 'commands': [...commands],
     if (turn) 'turn': true,
     if (crons) 'crons': true,
+    if (paused) 'paused': true,
     'at': ?at?.toUtc().toIso8601String(),
   };
 
@@ -209,6 +215,7 @@ final class EndedWork {
       commands: {...?(it['commands'] as List?)?.cast<String>()},
       turn: it['turn'] == true,
       crons: it['crons'] == true,
+      paused: it['paused'] == true,
       at: _time(it['at']),
     ),
     _ => null,
@@ -1801,6 +1808,10 @@ final class PauseRec extends AgentRec {
     this.cuts = false,
     this.onItsWay = false,
     this.thenAll = false,
+    this.by,
+    this.asksStep = false,
+    this.stepOver = false,
+    this.tookTry = false,
   });
 
   final int attempt;
@@ -1824,9 +1835,10 @@ final class PauseRec extends AgentRec {
   /// ([AgentRecord.yoursSince]), so its step only goes forward.
   final bool turnOver;
 
-  /// Whether its mark cut a turn that began since, of a command that
-  /// reported back or a message that was in its agent already (S685): its
-  /// resume tells its agent so, and it goes on there.
+  /// Whether its mark cut its agent's turn, at its step's end or its minute
+  /// (S699), or one that began since, of a command that reported back or a
+  /// message that was in its agent already (S685): its resume tells its
+  /// agent so, and it goes on there.
   final bool cuts;
 
   /// Whether Pause all was pulled with its agent on its way (S696), its
@@ -1840,6 +1852,24 @@ final class PauseRec extends AgentRec {
   /// Whether Pause all was pulled while a rename's pause was under way
   /// (S696): it's Pause all's as it's done, so the rename brings none back.
   final bool thenAll;
+
+  /// When its agent stops at the latest (S699; handbrake/p1 A), a minute
+  /// after its pull: until then the step it's on goes on to its end, and
+  /// whatever it's still at is cut there. One deadline for the pull, every
+  /// agent it stops given the same. Null for one that waits for its turn's
+  /// end however long, as a rename's or an archive's.
+  final DateTime? by;
+
+  /// Whether its server was asked when the step its agent was on as it was
+  /// pulled is over ([CheckPauseStep]; S699), and answered it is
+  /// ([PauseStepOver]): it stops there, before the next one.
+  final bool asksStep;
+  final bool stepOver;
+
+  /// Whether it took an interruption of its agent's (S699), one that waited
+  /// for its limit's reset or for its connection: its turn was cut short, so
+  /// it goes on from there as it's back, as one its pause cut does.
+  final bool tookTry;
 
   /// Whether what comes for its agent from any other than you waits until
   /// it's back (S685), as for a paused one: from its pull on. Not the
@@ -1893,6 +1923,10 @@ final class PauseRec extends AgentRec {
     bool? cuts,
     bool? onItsWay,
     bool? thenAll,
+    DateTime? by,
+    bool? asksStep,
+    bool? stepOver,
+    bool? tookTry,
   }) => PauseRec(
     id,
     attempt: attempt,
@@ -1905,6 +1939,10 @@ final class PauseRec extends AgentRec {
     cuts: cuts ?? this.cuts,
     onItsWay: onItsWay ?? this.onItsWay,
     thenAll: thenAll ?? this.thenAll,
+    by: by ?? this.by,
+    asksStep: asksStep ?? this.asksStep,
+    stepOver: stepOver ?? this.stepOver,
+    tookTry: tookTry ?? this.tookTry,
     goal: goal ?? this.goal,
     step: step ?? this.step,
     compacts: identical(compacts, _keep) ? this.compacts : compacts as bool?,
@@ -1940,6 +1978,10 @@ final class PauseRec extends AgentRec {
     if (cuts) 'cuts': true,
     if (onItsWay) 'onItsWay': true,
     if (thenAll) 'thenAll': true,
+    'by': ?by?.toUtc().toIso8601String(),
+    if (asksStep) 'asksStep': true,
+    if (stepOver) 'stepOver': true,
+    if (tookTry) 'tookTry': true,
   };
 
   static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
@@ -1962,6 +2004,10 @@ final class PauseRec extends AgentRec {
     cuts: json['cuts'] == true,
     onItsWay: json['onItsWay'] == true,
     thenAll: json['thenAll'] == true,
+    by: _time(json['by']),
+    asksStep: json['asksStep'] == true,
+    stepOver: json['stepOver'] == true,
+    tookTry: json['tookTry'] == true,
   );
 }
 

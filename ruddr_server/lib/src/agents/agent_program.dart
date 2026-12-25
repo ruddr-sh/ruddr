@@ -282,6 +282,12 @@ abstract base class AgentProgram {
   /// (ChatList).
   bool get transcriptEndsEveryCall => true;
 
+  /// Whether its transcript tells when each call ended, as every agent's
+  /// does but Grok's, whose store keeps its calls without their results
+  /// (grok/p2 B): there, the newest call with nothing after it is the one
+  /// its agent ran as its terminal ended in a call (S699).
+  bool get transcriptTellsCallEnds => true;
+
   /// Whether a relaunch onto a changed role compacts it once it's in
   /// (S133), as Codex's, whose resume keeps a session's first developer
   /// instructions.
@@ -389,6 +395,20 @@ abstract base class AgentProgram {
   /// status's message, the one field the app reads them from for every
   /// agent (ChatList).
   StepWords get stepWords;
+
+  /// The step its agent is on in its turn, as [words], what it reports to
+  /// hc, name it, for an agent whose words name each step (S699; other-
+  /// agents.md, part 4), as Grok's: what a pause lets finish. Null for one
+  /// whose words don't: its transcript's calls tell it, else its screen
+  /// ([stepOn]).
+  AgentStep? stepIn(String? words) => null;
+
+  /// The step [screen], its terminal's as hc reads it, shows its agent on
+  /// while it works and none of its calls runs (S699), which its transcript
+  /// can't tell yet, as it holds a message only once it's whole. An agent
+  /// whose screen nobody read while it wrote is on none, as Antigravity's:
+  /// what it's writing is written again as it goes on.
+  AgentStep stepOn(String screen) => AgentStep.none;
 
   /// Whether its hooks label its terminal with the model and effort it
   /// runs on, at once as they change (S48), as Claude's status line does;
@@ -908,6 +928,23 @@ enum StepWords {
   /// first note, none from a call it makes after the note, its chat's line
   /// then naming that call (S321), and none once the turn ends.
   progressNotes,
+}
+
+/// What an agent is on in its turn (S699; shell.md, *A handbrake, not a
+/// button*): what a pause lets it finish, within its minute.
+enum AgentStep {
+  /// None it would lose: it thinks, or waits for its model.
+  none,
+
+  /// A call it runs, a subagent's or a workflow's run too: a command, until
+  /// its result is in its transcript.
+  call,
+
+  /// A message it writes, until it's whole in its transcript.
+  message,
+
+  /// A compaction, until its context is the summary.
+  compaction,
 }
 
 /// How an agent's input box gives its queued messages back (S57;

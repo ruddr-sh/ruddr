@@ -31,6 +31,7 @@ import 'claude_retries.dart';
 import 'claude_settings.dart';
 import 'claude_suggestions.dart';
 import 'claude_shortcuts.dart';
+import 'claude_step.dart';
 import 'claude_usage.dart';
 import 'claude_models.dart';
 import '../agents/model_part.dart';
@@ -229,6 +230,10 @@ final class ClaudeProgram extends AgentProgram {
   /// Its record through hc, which says what it's doing (S255).
   @override
   StepWords get stepWords => StepWords.reported;
+
+  /// By its working row ([ClaudeStep]).
+  @override
+  AgentStep stepOn(String screen) => const ClaudeStep().on(screen);
 
   @override
   bool get labelsRunsOn => true;

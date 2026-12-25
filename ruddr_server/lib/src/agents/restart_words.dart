@@ -22,12 +22,16 @@ String? restartWords(String? reason, {required bool onWsl}) => switch (reason) {
   _ => null,
 };
 
+/// What the line of an agent a pause stopped begins with, in place of a
+/// restart's words (S699; [restartLine]).
+const pausedWords = 'you were paused';
+
 /// The line that tells an agent, as it comes back, what its terminal's end
 /// took of its work, in place of "Continue where you stopped." (S452, S683;
 /// startup.md, The agents after a restart): when that terminal ended, [at],
 /// its day too when that isn't [now]'s, and of what, a restart in its
-/// [words] ([restartWords]), or with none, as after a pause of yours, that
-/// it ended; its [turn] and the [commands] it had left running past it, by
+/// [words] ([restartWords]), a pause in its own ([pausedWords]; S699), or
+/// with none that it ended; its [turn] and the [commands] it had left running past it, by
 /// their names, the first three and how many more; and what that asks of
 /// it. A command nothing names is empty. Its [crons], which its resume
 /// brought back on their own (S452's probe), it names so that it sets none
@@ -41,6 +45,9 @@ String? restartWords(String? reason, {required bool onWsl}) => switch (reason) {
 /// - "WSL restarted at 22:17, ending your turn and the 5 commands you had
 ///   running, `a`, `b`, `c` and 2 more: run again what was in flight, then
 ///   continue where you stopped."
+/// - "You were paused at 18:42, ending your turn and the command you had
+///   running, `sleep 600`: run again what was in flight, then continue where
+///   you stopped."
 /// - "Your terminal ended at 01:10 on 23 December, and with it the command
 ///   you had running, `sleep 300`: run again what was in flight, and go on
 ///   from there."

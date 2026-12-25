@@ -363,6 +363,7 @@ final class _Generator {
           PauseCause.team,
         ]),
         now: chance(25),
+        by: chance(60) ? agent.now.add(const Duration(minutes: 1)) : null,
       ),
       const CancelPause(),
       Resume(why: pick(ResumeCause.values)),
@@ -451,6 +452,9 @@ final class _Generator {
       NoTerminal(attempt),
       NoSession(attempt),
       PauseCompacts(attempt, compacts: chance(50)),
+      PauseStepOver(attempt),
+      PauseDue(agent.now),
+      const NotBack(),
       RoleCompactSkipped(attempt),
       PickTaken(attempt),
       PickRefused(attempt, 'no such model'),
@@ -614,6 +618,13 @@ final class _Generator {
           }
         case CheckPauseCompaction(:final attempt):
           owed.add(PauseCompacts(attempt, compacts: chance(30)));
+        case CheckPauseStep(:final attempt):
+          // Its step's end, now and then never told: its minute's then.
+          final by = agent.record.openPause?.by;
+          owed.addAll([
+            if (chance(80)) PauseStepOver(attempt),
+            if (by != null) PauseDue(by),
+          ]);
         case After(:final after, :final move):
           if (chance(70)) _take(_Pass(after));
           owed.add(move);
@@ -721,6 +732,7 @@ final class _Player {
       case final Moved moved:
         agent.ask(move);
         return _Rules.passedBy(moved.record, move) ??
+            _Rules.pastItsMinute(moved.record, move) ??
             _Rules.check(
               before: before,
               move: move,
@@ -779,6 +791,21 @@ abstract final class _Rules {
       if (!yours) return '$effect went into a pausing agent';
     }
     return null;
+  }
+
+  /// A pull's minute, over, leaves none of its agents up but one that has
+  /// named no session yet, which has its own wait (S699).
+  static String? pastItsMinute(AgentRecord after, AgentMove move) {
+    if (move is! PauseDue) return null;
+    final pause = after.openPause;
+    final by = pause?.by;
+    if (by == null ||
+        by.isAfter(move.by) ||
+        pause!.marked ||
+        !(after.liveTerminal?.named ?? false)) {
+      return null;
+    }
+    return 'up past its pause\'s minute, ${after.phase.name}: ${after.stand}';
   }
 
   /// Pause all, as it's pulled, passes nobody by (S696): whatever of
@@ -1437,7 +1464,7 @@ abstract final class _Rules {
         if (move is AttemptEnded)
           for (final it in before.terminals)
             if (it.live && it.label == attempt) key(it),
-        if (move is NoSession || move is PauseCompacts)
+        if (move is NoSession || move is PauseCompacts || move is PauseStepOver)
           for (final it in before.pauses)
             if (it.open && it.attempt == attempt) key(it),
         if (move is RoleCompactSkipped)
@@ -1604,7 +1631,10 @@ String _describe(AgentMove move) => switch (move) {
     'pauseCompacts($attempt, $compacts)',
   ComingInStep(:final attempt, :final step) => 'comingIn($attempt, $step)',
   AttemptMove(:final attempt) => '${move.name}($attempt)',
-  Pause(:final why, :final now) => 'pause(${why.name}${now ? ', now' : ''})',
+  PauseDue(:final by) => 'pauseDue(${by.toIso8601String()})',
+  Pause(:final why, :final now, :final by) =>
+    'pause(${why.name}${now ? ', now' : ''}'
+        '${by == null ? '' : ', by ${by.toIso8601String()}'})',
   Resume(:final why) => 'resume(${why.name})',
   StartFresh(:final byRole, :final by) =>
     'startFresh(${byRole ? 'by role' : by.name})',

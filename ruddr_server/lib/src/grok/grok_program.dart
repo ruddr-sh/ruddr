@@ -286,12 +286,27 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get marksCompactionTrigger => false;
 
+  @override
+  bool get transcriptTellsCallEnds => false;
+
   // 4. Its state, where its transcript is, and how it stops.
 
   /// What it reports to hc beside its state: its step's words, as
   /// "Waiting for response…", a call's own words, "Compacting".
   @override
   StepWords get stepWords => StepWords.reported;
+
+  /// Each step's own words (S699's probe, on 2.0.25): "Waiting for
+  /// response…" and "Thinking" between its steps, "Responding" as it writes,
+  /// "Compacting" through a compaction, and a call's own words while it
+  /// runs. Its store holds what a step made as its words change.
+  @override
+  AgentStep stepIn(String? words) => switch (words) {
+    null || '' || 'Waiting for response…' || 'Thinking' => AgentStep.none,
+    'Responding' => AgentStep.message,
+    'Compacting' => AgentStep.compaction,
+    _ => AgentStep.call,
+  };
 
   /// Its session's own files name its model and effort, which its
   /// transcript's `runs_on` lines carry ([GrokMirror]).

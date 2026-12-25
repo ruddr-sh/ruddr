@@ -1204,6 +1204,19 @@ class Endpoints extends _is.EndpointDispatch {
                     streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
                   ),
         ),
+        'watchPauseAll': _is.MethodStreamConnector(
+          name: 'watchPauseAll',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .watchPauseAll(session),
+        ),
       },
     );
     connectors['hooks'] = _is.EndpointConnector(
