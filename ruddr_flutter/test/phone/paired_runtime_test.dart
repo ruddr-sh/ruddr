@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/phone_ways.dart' show PhoneWays;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show RanBuild;
 import 'package:ruddr_flutter/src/model/pairing.dart';
@@ -18,6 +19,7 @@ import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/kept_at_start.dart';
+import 'package:ruddr_flutter/src/shell/kept_sends.dart';
 import 'package:ruddr_flutter/src/shell/search_engine.dart';
 
 import '../shell/changes_at_start_test.dart' show bakedAsset, l80, l81;
@@ -41,13 +43,14 @@ import '../support/pc_tls.dart';
 
 /// The phone's roots as the app launches them on [platform], its keychain
 /// [keep], its build naming no server, reaching [outside], each root
-/// starting from what [kept] reads; the runtime its root holds then ends
-/// with the test.
+/// starting from what [kept] reads, one unpaired calling [unpaired]; the
+/// runtime its root holds then ends with the test.
 Future<PhoneRuntimes> launch(
   TargetPlatform platform,
   TokenKeep keep,
   Outside outside, {
   KeptAtStart? kept,
+  void Function()? unpaired,
 }) async {
   final runtimes = await PhoneRuntimes.launch(
     keep: keep,
@@ -55,6 +58,7 @@ Future<PhoneRuntimes> launch(
     platform: platform,
     starts: outside.starts,
     kept: (kept ?? KeptAtStart()).read,
+    unpaired: unpaired,
   );
   addTearDown(() async => runtimes.root.runtime?.end());
   // What it started goes on through FCM's channel and the watch.
@@ -477,6 +481,78 @@ void main() {
       expect(
         [for (final watch in outside.api.pairingWatches) watch.model],
         ['iPhone'],
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone paired with Studio-PC, which keeps "B it is." of yours to its chat 4 while Studio-PC is out of reach, launched,',
+    () {
+      late Outside outside;
+      late KeptSendsFile sends;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('kept-sends.');
+        addTearDown(() => folder.delete(recursive: true));
+        sends = KeptSendsFile(File('${folder.path}/sends.json'));
+        await sends.write(
+          KeptSends('pairing-1', [
+            KeptSend(
+              sendId: 'w1-4',
+              at: DateTime(2026, 11, 6, 14, 30),
+              words: 'B it is.',
+              to: const ToChat(ChatId(4), shown: 'B it is.'),
+            ),
+          ]),
+        );
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens('token-1', outside.studio),
+          outside,
+          kept: KeptAtStart(sends: sends),
+          unpaired: sends.forget,
+        );
+      });
+
+      test(
+        'when its root is read, '
+        'then it starts with "B it is." to send, the phone keeping it still (A515).',
+        () async {
+          final root = ProviderContainer(overrides: runtimes.root.overrides);
+          addTearDown(root.dispose);
+
+          final started = root.read(keptSendsAtStartProvider);
+
+          expect(
+            (
+              started.sends.map((send) => send.words).join(' / '),
+              sends.file.existsSync(),
+            ),
+            ('B it is.', true),
+          );
+        },
+      );
+
+      test(
+        'when Studio-PC resets its pairing, and the phone rests on Pair with your PC, '
+        'then the phone keeps nothing of it (A515).',
+        () async {
+          final paired = ProviderContainer(overrides: runtimes.root.overrides);
+          addTearDown(paired.dispose);
+
+          await pairingNowStands(runtimes, outside, wire.PairingStand.open);
+          await restOnPairing(paired);
+          await until(
+            () => runtimes.root.runtime == null,
+            what: 'the unpaired root',
+          );
+          await sends.written;
+
+          expect(sends.file.existsSync(), isFalse);
+        },
       );
     },
   );

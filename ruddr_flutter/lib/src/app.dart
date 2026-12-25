@@ -9,6 +9,7 @@ import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
+import 'shell/sends_go_on.dart';
 import 'shell/sign_in_start.dart';
 import 'shell/theme_choice.dart';
 import 'shell/view_keeper.dart';
@@ -79,6 +80,8 @@ class _Frame extends ConsumerWidget {
     if (reads) ref.listen(chatModelsProvider, (_, _) {});
     // Where you are in the window, kept for the next start (A490).
     if (reads) ref.listen(viewKeeperProvider, (_, _) {});
+    // What you sent that waited for the server goes on (A515).
+    if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
     final frame = switch (FormFactor.of(context)) {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),

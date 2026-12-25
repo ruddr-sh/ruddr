@@ -137,6 +137,54 @@ class DraftSync {
     return _writesOf(key).send(go);
   }
 
+  /// [chat]'s draft as a message to it goes now, once what this device
+  /// wrote of it before has gone.
+  DraftAsSent asSent(ChatId chat) {
+    final writes = _writesOf(keyOf(chat));
+    final draft = DraftAsSent(writes.known);
+    if (writes.writing > 0) {
+      unawaited(writes._writesGone.then((_) => draft.version = writes.known));
+    }
+    return draft;
+  }
+
+  /// A message to [chat] that waited for the server went, leaving the
+  /// chat's draft as it was: one still from before it, [draft], is its own
+  /// words, and goes, as an ordinary send clears it. One written since, on
+  /// any device, stays, so the chat's stream says first what the server
+  /// holds now.
+  void wentLate(ChatId chat, DraftAsSent draft) {
+    final key = keyOf(chat);
+    final writes = _writesOf(key);
+    final version = draft.version;
+    if (version == null ||
+        (writes.known ?? -1) > version ||
+        writes.typed ||
+        writes.pause != null ||
+        writes.writing > 0) {
+      return;
+    }
+    _write(key, writes);
+  }
+
+  /// A message to [chat] the last start left goes on, by the [draft] it
+  /// first went by: that draft is its own words, so the box holds none of
+  /// it, unless you typed there since.
+  void goesOn(ChatId chat, DraftAsSent draft) {
+    final version = draft.version;
+    if (version == null) return;
+    final key = keyOf(chat);
+    final writes = _writesOf(key);
+    writes.written = math.max(writes.written ?? -1, version);
+    if (writes.typed ||
+        writes.pause != null ||
+        writes.writing > 0 ||
+        (writes.known ?? -1) > version) {
+      return;
+    }
+    _ref.read(composerDraftsProvider.notifier).take(key, '');
+  }
+
   /// Changes [chat]'s box on the server with [go], a stage, a bring back or
   /// a discard of a staged message (S118), once what this device wrote to
   /// the chat before it has gone, and answers with the draft the server
@@ -226,6 +274,7 @@ class DraftSync {
 
   /// The box known by [key] is told [draft], as [heard] tells a chat's.
   void heardIn(Object? key, ChatDraft draft) {
+    _writesOf(key)._knows(draft.version);
     if (_writesUnwritten(key)) return;
     final writes = _composers[key];
     if (writes != null && draft.version <= (writes.written ?? -1)) return;
@@ -358,11 +407,31 @@ class DraftSync {
   }
 }
 
+/// A chat's draft as you sent a message of yours to it, by the number the
+/// server gave it (A515): what the message's words were written in.
+class DraftAsSent {
+  DraftAsSent(this.version);
+
+  /// Its number; null with none told.
+  int? version;
+}
+
 /// What this device wrote and typed in one composer, and what it sends to
 /// its chat.
 class _Writes {
   /// The number the server gave this device's last write.
-  int? written;
+  int? get written => _written;
+  int? _written;
+  set written(int? version) {
+    _written = version;
+    if (version != null) _knows(version);
+  }
+
+  /// The number of the newest draft of its chat this device knows, its own
+  /// or the server's word.
+  int? known;
+
+  void _knows(int version) => known = math.max(known ?? -1, version);
 
   /// How many of its writes haven't been answered yet.
   var writing = 0;
@@ -384,7 +453,7 @@ class _Writes {
   Future<void> _gone = Future.value();
 
   /// Once its last write has gone: the next send waits for it.
-  Future<void> _written = Future.value();
+  Future<void> _writesGone = Future.value();
 
   /// How many of its writes and sends haven't gone yet.
   var _going = 0;
@@ -393,7 +462,7 @@ class _Writes {
   /// sent, has gone: at once when nothing is on its way.
   Future<T> write<T>(Future<T> Function() go) {
     final done = _going == 0 ? Future.sync(go) : _gone.then((_) => go());
-    _written = _track(done);
+    _writesGone = _track(done);
     return done;
   }
 
@@ -401,7 +470,7 @@ class _Writes {
   /// none is on its way. Sends don't wait for one another, as they didn't
   /// before drafts (not_sent_test.dart, *both go straight*).
   Future<T> send<T>(Future<T> Function() go) {
-    final done = writing == 0 ? Future.sync(go) : _written.then((_) => go());
+    final done = writing == 0 ? Future.sync(go) : _writesGone.then((_) => go());
     _track(done);
     return done;
   }

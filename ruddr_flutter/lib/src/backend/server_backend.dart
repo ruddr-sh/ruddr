@@ -1132,7 +1132,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     bool stopsLoop = false,
-  }) => _sent(
+  }) => _sentUnder(
+    sendId,
     () => _api.sendToChat(
       chat.value,
       text,
@@ -1154,6 +1155,26 @@ final class ServerBackend implements Backend {
     } on wire.AgentException catch (error) {
       if (error.kind == wire.AgentErrorKind.unavailable) rethrow;
       throw refusedOf(error);
+    }
+  }
+
+  /// What [call], words of yours for an agent under [sendId], gives, as
+  /// [_sent], but hc out of reach as [Unconfirmed]: no refusal yet, as they
+  /// may be in, and a send again of the id says. With no id, which can't go
+  /// again, as [_sent].
+  static Future<T> _sentUnder<T>(
+    String? sendId,
+    Future<T> Function() call,
+  ) async {
+    if (sendId == null) return _sent(call);
+    try {
+      return await call();
+    } on wire.AgentException catch (error) {
+      final refused = refusedOf(error);
+      if (error.kind == wire.AgentErrorKind.unavailable) {
+        throw Unconfirmed(refused);
+      }
+      throw refused;
     }
   }
 
@@ -3953,19 +3974,10 @@ final class ServerBackend implements Backend {
       words: wireQuotedOf(quoted),
       sendId: sendId,
     );
-    // Under an id, one that can go again: hc out of reach is no refusal
-    // yet, as your words may be in, and a send again of the id says
-    // ([Unconfirmed]); an answer the connection lost goes again as it is.
+    // Under an id, one that can go again ([_sentUnder]); an answer the
+    // connection lost goes again as it is.
     if (sendId == null) return _thread(start);
-    try {
-      return chatThreadOf(await start());
-    } on wire.AgentException catch (error) {
-      final refused = refusedOf(error);
-      if (error.kind == wire.AgentErrorKind.unavailable) {
-        throw Unconfirmed(refused);
-      }
-      throw refused;
-    }
+    return chatThreadOf(await _sentUnder(sendId, start));
   }
 
   /// The server's refusal comes as [Refused], in its words, told apart
@@ -3978,7 +3990,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
   }) async => chatThreadOf(
-    await _sent(
+    await _sentUnder(
+      sendId,
       () => _api.writeInThread(
         thread.value,
         text,

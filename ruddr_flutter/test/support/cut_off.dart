@@ -1,0 +1,205 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart' show ChatModelsDropped;
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart' show MessageChip;
+import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/changes_state.dart'
+    show installedBuildNumberProvider;
+import 'package:ruddr_flutter/src/shell/kept_sends.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart';
+
+import 'app.dart';
+import 'motion.dart';
+
+/// A server the connection to can go ([goAway]) and come back
+/// ([comeBack]): while it's gone, no message or reply reaches it. Each that
+/// does goes as [FakeBackend] takes it, one of an id it took before typing
+/// nothing.
+class CutOff extends FakeBackend {
+  CutOff({
+    super.chats,
+    super.threads,
+    super.projects,
+    super.chatThreads,
+    super.threadItems,
+    super.clock,
+  });
+
+  var _gone = false;
+
+  /// Each message or reply that reached it, its words, in order, one sent
+  /// again too.
+  final reached = <String>[];
+
+  /// The id each send carried, one that didn't reach it too, in order.
+  final ids = <String?>[];
+
+  /// What the next that reaches it waits on before it's answered.
+  Completer<void>? holdsNext;
+
+  /// What its answer to the next that reaches it waits on, once it took it
+  /// and told its line.
+  Completer<void>? answersNextAfter;
+
+  /// Whether the answer to the next that reaches it is lost, once it took
+  /// it.
+  var losesNextAnswer = false;
+
+  /// What it refuses each with, or says of hc out of reach
+  /// ([Unconfirmed]).
+  Exception? answers;
+
+  /// The connection goes: the app hears nothing of the server, its chats'
+  /// stream dropped.
+  void goAway() {
+    _gone = true;
+    tellModels(const ChatModelsDropped());
+    loseServer(after: const Duration(seconds: 4));
+  }
+
+  /// The connection is back: the app hears the server, then its chats as
+  /// they stand by then.
+  void comeBack() {
+    _gone = false;
+    reachServer();
+    unawaited(dropModels());
+  }
+
+  Future<T> _take<T>(
+    String words,
+    String? sendId,
+    Future<T> Function() take,
+  ) async {
+    ids.add(sendId);
+    if (_gone) throw StateError('The connection is gone.');
+    reached.add(words);
+    if (answers case final answer?) throw answer;
+    final hold = holdsNext;
+    holdsNext = null;
+    if (hold != null) await hold.future;
+    final taken = await take();
+    final after = answersNextAfter;
+    answersNextAfter = null;
+    if (after != null) await after.future;
+    if (losesNextAnswer) {
+      losesNextAnswer = false;
+      throw StateError('The connection closed.');
+    }
+    return taken;
+  }
+
+  @override
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+    bool keepsDraft = false,
+    List<MessageChip> chips = const [],
+    String? sendId,
+    bool stopsLoop = false,
+  }) => _take(
+    text,
+    sendId,
+    () => super.send(
+      chat,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+      chips: chips,
+      sendId: sendId,
+      stopsLoop: stopsLoop,
+    ),
+  );
+
+  @override
+  Future<ChatThread> writeInThread(
+    ChatThreadId thread,
+    String text, {
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => _take(
+    text,
+    sendId,
+    () => super.writeInThread(
+      thread,
+      text,
+      images: images,
+      chips: chips,
+      sendId: sendId,
+    ),
+  );
+}
+
+/// The device's file of what waits for the server, in memory, as it reads
+/// on the disk.
+class SendsOnDevice extends KeptSendsFile {
+  SendsOnDevice() : super(File('sends.json'));
+
+  /// What it holds; null while there's none.
+  String? holds;
+
+  @override
+  Future<KeptSends> read() async =>
+      holds == null ? KeptSends.none : KeptSendsFile.decode(holds!);
+
+  @override
+  Future<void> write(KeptSends kept) async =>
+      holds = kept.sends.isEmpty ? null : KeptSendsFile.encode(kept);
+}
+
+/// The app's build numbered [app] and [backend]'s server's numbered
+/// [server], with [sends] the device's file and what it holds now: a server
+/// at the app's build or later takes each send's id once.
+List<Override> cutOffStart(
+  FakeBackend backend, {
+  required SendsOnDevice sends,
+  int app = 7,
+  int server = 7,
+}) {
+  backend.serverRuns = ServerChanges(
+    build: 'build-$server',
+    buildNumber: server,
+    changes: const [],
+  );
+  return [
+    installedBuildNumberProvider.overrideWithValue(app),
+    keptSendsFileProvider.overrideWithValue(sends),
+    keptSendsAtStartProvider.overrideWithValue(
+      sends.holds == null ? KeptSends.none : KeptSendsFile.decode(sends.holds!),
+    ),
+  ];
+}
+
+/// Closes the window, what it kept on the device staying there.
+Future<void> closeWindow(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump();
+}
+
+/// [backend]'s connection back, what waited for it gone out, and what that
+/// moves settled.
+Future<void> comeBack(WidgetTester tester, CutOff backend) async {
+  backend.comeBack();
+  await deliver(tester);
+  await settle(tester);
+}
+
+/// What the lines under your messages in the thread say: how many say
+/// [words] there.
+int linesSaying(String words) => find
+    .descendant(
+      of: find.byType(ThreadView),
+      matching: find.textContaining(words),
+    )
+    .evaluate()
+    .length;

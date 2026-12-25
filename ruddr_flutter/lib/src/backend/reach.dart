@@ -136,18 +136,26 @@ class Reach extends ValueNotifier<ServerReach> {
     if (dropped) heardAgain.value++;
   }
 
+  var _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _restartEnds?.cancel();
     heardAgain.dispose();
     asked.dispose();
     super.dispose();
   }
 
-  /// [stream] ended, waiting no more.
+  /// [stream] ended, waiting no more. It ends as the view that watched it
+  /// goes, while no provider may change (A515), so the next try it leaves
+  /// is told right after.
   void forget(Object stream) {
     _dropped.remove(stream);
-    if (_waiting.remove(stream) != null && value.lost) _tell();
+    if (_waiting.remove(stream) == null || !value.lost) return;
+    scheduleMicrotask(() {
+      if (!_disposed && value.lost) _tell();
+    });
   }
 
   /// Opens every stream waiting to open again, at once, as you ask it to.

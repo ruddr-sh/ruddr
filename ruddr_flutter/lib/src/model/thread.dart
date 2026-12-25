@@ -122,6 +122,7 @@ final class Sending {
   const Sending({
     required this.behind,
     this.notSent = false,
+    this.waits = false,
     this.images = const [],
     this.words,
     this.chips = const [],
@@ -137,6 +138,12 @@ final class Sending {
   /// Whether none came in the 10 s after the send went through, so that its
   /// line says so, and Send again sends it as it was.
   final bool notSent;
+
+  /// Whether it waits for the server, out of reach or its answer lost, or
+  /// for one before it that does, so that its line says it's on its way,
+  /// and Cancel takes it back (A515): it goes by itself once the server is
+  /// back.
+  final bool waits;
 
   /// The images it carries, as you added them, which it shows, and which
   /// Send again sends again.
@@ -155,6 +162,19 @@ final class Sending {
   /// Whether it went leaving its chat's draft as it was, as a note sent to
   /// the chat does, which Send again does too.
   final bool keepsDraft;
+
+  /// It as it stands now, [behind] what the agent does, [notSent] or
+  /// [waits].
+  Sending standing({bool? behind, bool? notSent, bool? waits}) => Sending(
+    behind: behind ?? this.behind,
+    notSent: notSent ?? this.notSent,
+    waits: waits ?? this.waits,
+    images: images,
+    words: words,
+    chips: chips,
+    sendId: sendId,
+    keepsDraft: keepsDraft,
+  );
 }
 
 /// What became of a send of yours, by its id, as the server says once its

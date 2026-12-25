@@ -1677,12 +1677,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                   chat: widget.chat.id,
                   message: message,
                 ),
-                Bubble(
-                  sending: Sending(notSent: true),
-                  blocks: [final YourMessage message],
-                ) =>
-                  NotSentLine(chat: widget.chat.id, message: message),
-                _ => null,
+                _ => sendingLineOf(widget.chat.id, bubble),
               },
             ),
             final Run run => InfoRun(
@@ -2030,8 +2025,8 @@ class BubbleView extends StatefulWidget {
 
   /// What a message says under it in place of Queued and Interrupt and
   /// send: one the server keeps, as [HeldLine] does, a new chat's first on
-  /// its way there ([WaitLine]), or one on its way that wasn't
-  /// sent, as [NotSentLine] does.
+  /// its way there ([WaitLine]), or one on its way that waits for the
+  /// server or wasn't sent ([sendingLineOf]).
   final Widget? line;
 
   @override
@@ -2648,14 +2643,7 @@ class ThreadNote extends ConsumerWidget {
           chat: chat,
           message: message,
         ),
-        (
-          Bubble(
-            sending: Sending(notSent: true),
-            blocks: [final YourMessage message],
-          ),
-          final chat?,
-        ) =>
-          NotSentLine(chat: chat, thread: thread, message: message),
+        (_, final chat?) => sendingLineOf(chat, bubble, thread: thread),
         _ => null,
       },
     );

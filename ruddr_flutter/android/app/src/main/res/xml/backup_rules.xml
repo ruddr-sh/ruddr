@@ -2,8 +2,11 @@
 <!-- Auto Backup up to Android 11 (S269): flutter_secure_storage's
      preferences stay out of it, as the plugin's guidance says. The token
      they hold is wrapped by a Keystore key that never leaves this phone,
-     so one restored elsewhere fails to unwrap; the phone pairs anew. -->
+     so one restored elsewhere fails to unwrap; the phone pairs anew. What
+     you sent that waits for your computer stays out too (A515): it goes
+     with that pairing. -->
 <full-backup-content>
+    <exclude domain="file" path="ruddr/unsent"/>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml"/>

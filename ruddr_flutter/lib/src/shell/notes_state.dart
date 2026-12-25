@@ -511,9 +511,9 @@ class NotesNotifier extends Notifier<Notes> {
   /// unread, the note stays as it is and that is reported. It goes as the
   /// chat's message, in its thread's own send ([ThreadNotifier.send]): a
   /// note is a message, so it is on its way in that chat as any of yours,
-  /// under its send's id, until the server confirms it, and says it wasn't
-  /// sent, with Send again, if the server never got it (S307). Only a
-  /// refusal brings the note back, its toast gone or not, unless Undo did,
+  /// under its send's id, until the server confirms it, going again by
+  /// itself where its answer is lost (A515). Only a refusal brings the note
+  /// back, its toast gone or not, unless Undo did,
   /// and is reported.
   void sendTo(String id, {required ChatId chat, required String name}) {
     final note = _noteOf(id);

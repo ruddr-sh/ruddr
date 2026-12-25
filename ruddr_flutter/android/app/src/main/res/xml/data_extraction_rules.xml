@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Backup and device transfer from Android 12 (S269): flutter_secure_storage's
-     preferences stay out of both, as in backup_rules.xml. -->
+     preferences stay out of both, as in backup_rules.xml, and so does what
+     you sent that waits for your computer (A515). -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="ruddr/unsent"/>
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml"/>
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="ruddr/unsent"/>
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml"/>
