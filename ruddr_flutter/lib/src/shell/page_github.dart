@@ -1341,10 +1341,10 @@ class CardFoot extends StatelessWidget {
     spacing: 4,
     children: [
       if (pictures)
-        IconButtonGhost(
-          glyph: Glyphs.clip,
+        AttachButton(
           label: picturesLabel,
           onPressed: tools.pick,
+          refused: tools.refused,
         ),
       if (suggestion case (:final block, :final caret))
         IconButtonGhost(
