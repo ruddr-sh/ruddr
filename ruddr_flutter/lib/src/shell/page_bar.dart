@@ -39,6 +39,8 @@ class PageBar extends StatelessWidget {
     this.chatFolder,
     this.detail,
     this.lens,
+    this.lensLeast = 0,
+    this.waits,
     this.backTip = 'Back to Pages',
     this.listShown = false,
     this.onShownList,
@@ -70,8 +72,14 @@ class PageBar extends StatelessWidget {
   final String? detail;
 
   /// What stands in the changes' place, before Seen: a review's Since your
-  /// review; null for the changes since you looked.
+  /// review; null for the changes since you looked. It's cut short before
+  /// the start of the bar's title is, down to [lensLeast].
   final Widget? lens;
+  final double lensLeast;
+
+  /// What a review says waits, [CommitWaits]: after its [detail], given the
+  /// window; docked, before its [lens]. Null while none does.
+  final Widget? waits;
 
   /// The name of the chat that holds it, which its title's tip says; null
   /// while the window doesn't list that chat.
@@ -121,6 +129,9 @@ class PageBar extends StatelessWidget {
     final page = this.page;
     final shown = this.shown;
     final onBack = this.onBack;
+    final gap = expanded ? 10.0 : 8.0;
+    final waits = expanded ? null : this.waits;
+    final lens = this.lens;
     return PanelBar(
       height: 44,
       child: Container(
@@ -148,14 +159,30 @@ class PageBar extends StatelessWidget {
           softWrap: false,
           overflow: TextOverflow.ellipsis,
           child: CustomMultiChildLayout(
-            delegate: BarLayout(gap: expanded ? 10 : 8),
+            // A review's ‹, its list's button and the start of its title
+            // always stand (A513), what stands beside them giving way.
+            delegate: BarLayout(
+              gap: gap,
+              titleLeast: onShownList == null
+                  ? 0
+                  : (onBack == null
+                            ? 0
+                            : IconButtonGhost.sideOf(small: true) + gap) +
+                        IconButtonGhost.sideOf(small: true) +
+                        gap +
+                        _PageNamed.leastOf(context, title),
+              changesLeast:
+                  (waits == null ? 0 : CommitWaits.least) +
+                  (waits == null || lens == null ? 0 : _ReviewNews.gap) +
+                  lensLeast,
+            ),
             children: [
               // What the page is takes the room the rest leaves, its file
               // cut short first, then its title; its version whole.
               LayoutId(
                 id: BarPart.title,
                 child: CutRow(
-                  spacing: expanded ? 10 : 8,
+                  spacing: gap,
                   children: [
                     // Its tip says where it goes (navigation.md, *‹ goes up
                     // one level*; A79, L115).
@@ -177,6 +204,7 @@ class PageBar extends StatelessWidget {
                         chatName: chatName,
                         chatFolder: chatFolder,
                         detail: detail,
+                        waits: expanded ? this.waits : null,
                         expanded: expanded,
                         shown: shown,
                         onTitle: onTitle,
@@ -185,8 +213,11 @@ class PageBar extends StatelessWidget {
                   ],
                 ),
               ),
-              if (lens case final lens?)
-                LayoutId(id: BarPart.changes, child: lens)
+              if (waits != null || lens != null)
+                LayoutId(
+                  id: BarPart.changes,
+                  child: _ReviewNews(waits: waits, lens: lens),
+                )
               else if (canSee && changes > 0)
                 LayoutId(
                   id: BarPart.changes,
@@ -231,6 +262,7 @@ class _PageNamed extends StatelessWidget {
     required this.chatName,
     required this.chatFolder,
     required this.detail,
+    required this.waits,
     required this.expanded,
     required this.shown,
     required this.onTitle,
@@ -241,9 +273,28 @@ class _PageNamed extends StatelessWidget {
   final String? chatName;
   final String? chatFolder;
   final String? detail;
+
+  /// What a review given the window says waits, after its [detail].
+  final Widget? waits;
   final bool expanded;
   final int? shown;
   final VoidCallback? onTitle;
+
+  /// How many letters of a review's title its bar always keeps, at its
+  /// start ([leastOf]).
+  static const _kept = 4;
+
+  /// How wide the start of a review's [title] stands, cut at its end, or
+  /// the whole of a shorter one: what its bar keeps for it.
+  static double leastOf(BuildContext context, List<LineRun>? title) {
+    final words = title?.map((run) => run.words).join().characters;
+    if (words == null || words.isEmpty) return 0;
+    return lineWidthOf(
+      context,
+      words.length <= _kept ? '$words' : '${words.take(_kept)}…',
+      style: PageHeadTitle._titleType,
+    ).ceilToDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -285,7 +336,8 @@ class _PageNamed extends StatelessWidget {
       expanded: expanded,
       chatFolder: chatFolder,
     );
-    if (place == null) return titled;
+    final waits = this.waits;
+    if (place == null && waits == null) return titled;
     return WidthBuilder(
       builder: (context, room) => CutRow(
         spacing: gap,
@@ -295,7 +347,12 @@ class _PageNamed extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: room),
             child: titled,
           ),
-          Flexible(child: place),
+          if (place != null) Flexible(child: place),
+          if (waits != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room),
+              child: waits,
+            ),
         ],
       ),
     );
@@ -824,6 +881,7 @@ class PageHeadTitle extends HookConsumerWidget {
           chatName: chatName,
           chatFolder: chatFolder,
           detail: null,
+          waits: null,
           expanded: expanded,
           shown: life?.shown,
           // Its title goes back to the message that brought it, its
@@ -1336,6 +1394,7 @@ class PagePhoneBar extends ConsumerWidget {
     this.titleLead,
     this.detail,
     this.kept,
+    this.waits,
     this.actions = const [],
     this.noting = false,
     this.onNoting,
@@ -1371,6 +1430,10 @@ class PagePhoneBar extends ConsumerWidget {
   /// its version and its chat.
   final List<LineRun>? title;
   final String? detail;
+
+  /// What a review says waits, [CommitWaits], after its [detail], which is
+  /// cut short before it; null while none does.
+  final Widget? waits;
 
   /// What its [detail] ends with, whole, the detail cut short before it
   /// where both don't fit, as a closed review's close (S291).
@@ -1410,7 +1473,22 @@ class PagePhoneBar extends ConsumerWidget {
     );
     final detail = this.detail;
     final kept = this.kept;
+    final waits = this.waits;
     final Widget? under = switch (detail) {
+      final detail? when waits != null => WidthBuilder(
+        builder: (context, room) => CutRow(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            if (detail.isNotEmpty)
+              Flexible(child: Text(detail, style: underStyle)),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room),
+              child: DefaultTextStyle.merge(style: underStyle, child: waits),
+            ),
+          ],
+        ),
+      ),
       final detail? when kept != null => EndCut(
         detail,
         kept: detail.isEmpty ? kept : ' · $kept',
@@ -1813,15 +1891,23 @@ enum BarPart { title, changes, buttons }
 /// A page's bar, and Files' head over a Markdown file and its margin, as
 /// its page's bar (A301).
 ///
-/// Given its title's least, [titleLeast], as what names a file, the
-/// buttons have the room that leaves them, folding into it, as the side
-/// panel's head keeps its title's version (L361); never less than
-/// [buttonsLeast], as its ⋯ alone, past which the title is cut at its end.
+/// Given its title's least, [titleLeast], as what names a file, or a
+/// review's ‹, its list's button and the start of its title (A513), what
+/// changed has the room that leaves it, down to [changesLeast], and then
+/// the buttons, folding into it, as the side panel's head keeps its title's
+/// version (L361); never less than [buttonsLeast], as its ⋯ alone, past
+/// which the title is cut at its end.
 class BarLayout extends MultiChildLayoutDelegate {
-  BarLayout({required this.gap, this.titleLeast = 0, this.buttonsLeast = 0});
+  BarLayout({
+    required this.gap,
+    this.titleLeast = 0,
+    this.changesLeast = 0,
+    this.buttonsLeast = 0,
+  });
 
   final double gap;
   final double titleLeast;
+  final double changesLeast;
   final double buttonsLeast;
 
   @override
@@ -1829,13 +1915,19 @@ class BarLayout extends MultiChildLayoutDelegate {
     Offset centred(Size child, double left) =>
         Offset(left, (size.height - child.height) / 2);
     final loose = BoxConstraints(maxHeight: size.height);
+    final kept = titleLeast > 0 ? titleLeast + gap : 0.0;
     final buttons = layoutChild(
       BarPart.buttons,
       loose.copyWith(
         maxWidth: titleLeast > 0
             ? math.min(
                 size.width,
-                math.max(buttonsLeast, size.width - titleLeast - gap),
+                math.max(
+                  buttonsLeast,
+                  size.width -
+                      kept -
+                      (changesLeast > 0 ? changesLeast + gap : 0),
+                ),
               )
             : size.width,
       ),
@@ -1845,7 +1937,7 @@ class BarLayout extends MultiChildLayoutDelegate {
     if (hasChild(BarPart.changes)) {
       final changes = layoutChild(
         BarPart.changes,
-        loose.copyWith(maxWidth: math.max(0.0, end - gap)),
+        loose.copyWith(maxWidth: math.max(0.0, end - gap - kept)),
       );
       end = math.max(0.0, end - gap - changes.width);
       positionChild(BarPart.changes, centred(changes, end));
@@ -1863,35 +1955,117 @@ class BarLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(BarLayout oldDelegate) =>
       oldDelegate.gap != gap ||
       oldDelegate.titleLeast != titleLeast ||
+      oldDelegate.changesLeast != changesLeast ||
       oldDelegate.buttonsLeast != buttonsLeast;
 }
 
 /// What came for you, in a bar's changes' place: an accent dot, then
 /// [words] in the second ink, as `3 changes since you looked`, or a
-/// review's `A commit waits` while one is held (A196).
+/// review's `A commit waits` while one is held (A196), whose words stand
+/// whole or not at all, [onShows] told as they come to or don't.
 class BarNews extends StatelessWidget {
-  const BarNews(this.words, {super.key});
+  const BarNews(this.words, {super.key, this.onShows});
 
   final String words;
+  final ValueChanged<bool>? onShows;
+
+  /// How wide its dot stands, and the room between it and its words.
+  static const dot = 7.0;
+  static const _gap = 6.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final said = Padding(
+      padding: const EdgeInsetsDirectional.only(start: _gap),
+      child: Text(words, style: TextStyle(color: palette.ink2)),
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: 6,
       children: [
         WholePixelBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: palette.accent,
           ),
-          child: const SizedBox.square(dimension: 7),
+          child: const SizedBox.square(dimension: dot),
         ),
         Flexible(
-          child: Text(words, style: TextStyle(color: palette.ink2)),
+          child: switch (onShows) {
+            final onShows? => WholeOrNone(onShows: onShows, child: said),
+            null => said,
+          },
         ),
       ],
+    );
+  }
+}
+
+/// A commit waits, held while the review's card open is on screen
+/// (review.md, *The thread you're in holds still*; A213): its dot and its
+/// words on the review's bar, docked, given the window and on the phone; a
+/// click or a tap lets it in, the card still open ([onLetIn]; A513). Short
+/// of room for its words, its dot alone, its words in its tip.
+class CommitWaits extends HookWidget {
+  const CommitWaits({super.key, required this.onLetIn});
+
+  final VoidCallback onLetIn;
+
+  static const words = 'A commit waits';
+
+  /// How wide it stands at the least, its dot alone.
+  static const least = BarNews.dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final said = useState(true);
+    final link = TouchTarget(
+      // Its dot alone takes a click as wide around it as the bar's icon
+      // buttons do.
+      near: said.value
+          ? null
+          : (IconButtonGhost.sideOf(small: true) - least) / 2,
+      child: HeadLink(
+        label: words,
+        onPressed: onLetIn,
+        child: BarNews(words, onShows: (shows) => said.value = shows),
+      ),
+    );
+    if (said.value) return link;
+    return Tip(tip: words, excludeFromSemantics: true, child: link);
+  }
+}
+
+/// What a review's docked bar holds before Seen: what [waits], then its
+/// [lens]. Short of room for both, what waits gives way first, then the
+/// lens is cut short.
+class _ReviewNews extends StatelessWidget {
+  const _ReviewNews({required this.waits, required this.lens});
+
+  final Widget? waits;
+  final Widget? lens;
+
+  static const gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final waits = this.waits;
+    final lens = this.lens;
+    if (waits == null || lens == null) return waits ?? lens!;
+    return WidthBuilder(
+      builder: (context, room) => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: gap,
+        children: [
+          Flexible(child: waits),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.max(0, room - CommitWaits.least - gap),
+            ),
+            child: lens,
+          ),
+        ],
+      ),
     );
   }
 }

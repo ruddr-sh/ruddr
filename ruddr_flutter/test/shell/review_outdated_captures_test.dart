@@ -127,7 +127,7 @@ void main() {
 
       await captureWindow(tester, 'review-held-head.light');
 
-      expect(find.textContaining('a commit waits'), findsOneWidget);
+      expect(commitWaits, findsOneWidget);
     },
   );
 
@@ -157,7 +157,7 @@ void main() {
 
       await captureWindow(tester, 'review-held-docked.light');
 
-      expect(find.text('A commit waits'), findsOneWidget);
+      expect(commitWaits, findsOneWidget);
     },
   );
 
@@ -185,7 +185,7 @@ void main() {
 
       await captureWindow(tester, 'review-held-phone.light');
 
-      expect(find.textContaining('a commit waits'), findsOneWidget);
+      expect(commitWaits, findsOneWidget);
     },
   );
 

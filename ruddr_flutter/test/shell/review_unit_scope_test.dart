@@ -25,7 +25,7 @@ import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import 'reopen_view_test.dart' show clickReopen;
-import 'review_card_test.dart' show boxInCode, commitWaits;
+import 'review_card_test.dart' show boxInCode;
 import 'review_chat_link_test.dart' show cardsIn, linkIn;
 import 'review_notes_test.dart' show ctrlClick, dragGutter;
 import 'state_today_test.dart' show openToday;

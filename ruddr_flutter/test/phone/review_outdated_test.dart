@@ -151,7 +151,7 @@ void main() {
         );
         await settle(tester);
 
-        expect(find.textContaining('a commit waits'), findsOneWidget);
+        expect(commitWaits, findsOneWidget);
       });
 
       testWidgets(
