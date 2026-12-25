@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.1.0-45
+<!-- at 7692738e -->
+
+- feat: A project's issues are on your phone too: the list, an issue with its comments, your notes and your reply. <!-- on phone --> <!-- 20261224100028-A473.md -->
+- feat: An issue opened from its row names the pull request that closes it, and a click on it opens its review. <!-- on desktop --> <!-- 20261224100028-A473.md -->
+- fix: A session you bring in is no longer ended when its agent is slow to load it. <!-- 20261224185401-S693.md -->
+- perf: Your chats show sooner after Ruddr restarts. <!-- 20261224202803-S723.md -->
+- fix: Shows a review's code, a page's question, What's new and the demo's band whole with your phone's text at its largest. <!-- on phone --> <!-- 20261224210255-A497.md -->
+- perf: What you mark in a review, Send notes, Stop and Compact now show the moment you press them. <!-- 20261224210726-A519.md -->
+- feat: After a Pause all, your agents resume automatically once your PC has restarted, unless you turn that off. <!-- 20261224212535-S700.md -->
+- perf: A chat you open while Ruddr is still reading shows its messages first. <!-- 20261224215615-A518.md -->
+- feat: Pausing compacts large contexts only when you ask it to, and an agent back after an hour compacts before it resumes. <!-- 20261224221149-S708.md -->
+- feat: A question on where things stand shows as you send it, with Copy, and its answer with its time and Copy. <!-- 20261224225009-A502.md -->
+- fix: An answer to your question on where things stand shows as it comes, with the item open. <!-- 20261224225009-A502.md -->
+- fix: A window with no chat open says so, and Delete names the routines that go with a chat. <!-- 20261225001423-L620.md -->
+- fix: A chat whose thread you started on words pauses at once again. <!-- 20261225003255-S740.md -->
+- fix: A skill you send Claude shows in the chat, which rests and pauses once it has answered. <!-- 20261225003255-S740.md -->
+- fix: An agent started fresh on a slow disk no longer reads as ended while it works. <!-- 20261225065115-S753.md -->
+- fix: A review you come back to stands where you left it, with the note you were writing in sight. <!-- 20261225065120-L627.md -->
+- fix: On a Mac, Attach an image opens your files, and a picture you copied in Finder pastes as a picture. <!-- on macOS --> <!-- 20261225070156-A538.md -->
+- fix: On Windows, a picture you copied in Explorer pastes as a picture. <!-- on windows --> <!-- 20261225070156-A538.md -->
+- fix: On Linux, a picture you copied in your files app pastes as a picture. <!-- on linux --> <!-- 20261225070156-A538.md -->
+- fix: Stops an answer from skipping a decision that still waits, after a look at the history of the one you answer. <!-- on desktop --> <!-- 20261225070200-A520.md -->
+- fix: Reopen brings a review back at the line you were reading. <!-- on desktop --> <!-- 20261225071939-L630.md -->
+- fix: On a Mac and on Linux, the figures at the window's foot name your machine, not Windows. <!-- on desktop --> <!-- 20261225072726-L628.md -->
+- fix: Opening Ruddr starts its server again, whatever ended it. <!-- on desktop --> <!-- 20261225073604-A539.md -->
+- fix: Ruddr put in the Trash stops running, and keeps your data for the next time. <!-- on macOS --> <!-- 20261225073604-A539.md -->
+- fix: On Linux, Ruddr opens even where your system can't load its icons. <!-- on linux --> <!-- 20261225073944-L632.md -->
+- fix: On Linux, opening Ruddr while it's running brings its window forward, in place of a second one. <!-- on linux --> <!-- 20261225074829-L626.md -->
+- fix: In a narrow window, what the foot says no longer pushes its figures out. <!-- on desktop --> <!-- 20261225074905-L629.md -->
+- fix: An agent's ✅ and ❌ are drawn in colour, as everywhere else on your system. <!-- 20261225080725-L631.md -->
+- fix: Ctrl+Shift+` opens a terminal on a Mac and on Linux too. <!-- on desktop --> <!-- 20261225083109-L636.md -->
+- fix: Ctrl+/ opens Keys from a Brazilian keyboard's own / key. <!-- on desktop --> <!-- 20261225083109-L636.md -->
+
 ## 1.1.0-44
 <!-- at 954dafa9 -->
 
