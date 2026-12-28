@@ -258,7 +258,7 @@ void main() {
             secure: testPcSecurity(),
           );
           await ways.server.lookAgain();
-          await wifiGoes();
+          await wifiGoes.stop();
           now = DateTime(2026, 12, 23, 10, 0, 20);
           await ways.server.lookAgain();
 
@@ -284,8 +284,8 @@ void main() {
       setUp(() async {
         now = DateTime(2026, 12, 23, 10);
         relayAdmits = false;
-        final [port, behind] = await freePorts(2);
-        await fakeRuddr(behind, secure: testPcSecurity());
+        final [port] = await freePorts(1);
+        final behind = (await fakeRuddr(0, secure: testPcSecurity())).port;
         final key = await PhoneKey.make();
         phone = key.endpointId;
         gate = await RelayGate.admitting((id) => id != phone || relayAdmits);
@@ -405,8 +405,8 @@ void main() {
       late Future<void> looking;
 
       setUp(() async {
-        final [port, behind] = await freePorts(2);
-        await fakeRuddr(behind, secure: testPcSecurity());
+        final [port] = await freePorts(1);
+        final behind = (await fakeRuddr(0, secure: testPcSecurity())).port;
         final key = await PhoneKey.make();
         final gate = await RelayGate.admitting((id) => id != key.endpointId);
         final relay = await LocalRelay.start(gate);

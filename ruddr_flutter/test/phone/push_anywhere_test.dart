@@ -45,12 +45,12 @@ void main() {
     late MemoryTokens Function() keep;
 
     setUp(() async {
-      final [port, behind] = await freePorts(2);
-      await fakeRuddr(
-        behind,
+      final [port] = await freePorts(1);
+      final behind = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {'/calls/read': searchDecisionSent},
-      );
+      )).port;
       endpoint = await EndpointBehind.bind(behind: behind);
       ruddrSh = await StandInRuddrSh.start();
       final pc = PairedPc(

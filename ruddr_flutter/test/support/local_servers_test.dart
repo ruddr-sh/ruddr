@@ -19,21 +19,22 @@ void main() {
     'Given the stand-in for a PC\'s server, with a WebSocket of the app\'s open to it, '
     'and its first ping answered,',
     () {
-      late Future<void> Function() stop;
+      late FakeServer server;
       late WebSocket app;
       late StreamIterator<Object?> answers;
       late List<Object> failed;
 
       setUp(() async {
-        final [port] = await freePorts(1);
         failed = [];
         // What the stand-in does with what it hears runs in this zone, so
         // a failure there is caught here.
         await runZonedGuarded(
-          () async => stop = await fakeRuddr(port),
+          () async => server = await fakeRuddr(0),
           (error, _) => failed.add(error),
         );
-        app = await WebSocket.connect('ws://127.0.0.1:$port/websocket');
+        app = await WebSocket.connect(
+          'ws://127.0.0.1:${server.port}/websocket',
+        );
         answers = StreamIterator(app);
         addTearDown(answers.cancel);
         app.add(wire.PingCommand.buildMessage());
@@ -45,7 +46,7 @@ void main() {
         'then nothing fails.',
         () async {
           app.add(wire.PingCommand.buildMessage());
-          await stop();
+          await server.stop();
           // What the app hears, till the stand-in's close ends it: the
           // stand-in read the ping before it, in the order they went.
           while (await answers.moveNext()) {}
@@ -60,21 +61,20 @@ void main() {
     'Given the stand-in for a PC\'s server, holding each stream\'s answer until the test lets it go, '
     'and a WebSocket of the app\'s open to it, asking for machine.watch, its opening heard,',
     () {
-      late Future<void> Function() stop;
+      late FakeServer server;
       late Completer<void> held;
       late StreamIterator<Object?> answers;
       late List<Object> failed;
 
       setUp(() async {
-        final [port] = await freePorts(1);
         failed = [];
         held = Completer();
         final heard = Completer<void>();
         // What the stand-in does with what it hears runs in this zone, so
         // a failure there is caught here.
         await runZonedGuarded(
-          () async => stop = await fakeRuddr(
-            port,
+          () async => server = await fakeRuddr(
+            0,
             opens: (_) {
               if (!heard.isCompleted) heard.complete();
               return held.future;
@@ -82,7 +82,9 @@ void main() {
           ),
           (error, _) => failed.add(error),
         );
-        final app = await WebSocket.connect('ws://127.0.0.1:$port/websocket');
+        final app = await WebSocket.connect(
+          'ws://127.0.0.1:${server.port}/websocket',
+        );
         answers = StreamIterator(app);
         addTearDown(answers.cancel);
         app.add(
@@ -99,7 +101,7 @@ void main() {
 
       test('when the stand-in stops and then its answer is let go, '
           'then nothing fails.', () async {
-        await stop();
+        await server.stop();
         held.complete();
         // What the app hears, till the stand-in's close ends it.
         while (await answers.moveNext()) {}

@@ -34,8 +34,7 @@ void main() {
     'when the app opens its machine stream, '
     'then the stream fails as its connect timed out.',
     () async {
-      final [port] = await freePorts(1);
-      await stalledServer(port);
+      final port = (await stalledServer(0)).port;
       final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
       addTearDown(api.close);
 
@@ -58,7 +57,7 @@ void main() {
 
       setUp(() async {
         [port] = await freePorts(1);
-        stopStalled = await stalledServer(port);
+        stopStalled = (await stalledServer(port)).stop;
         final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
         addTearDown(api.close);
         happenings = StreamController<Object>.broadcast(sync: true);
@@ -106,7 +105,7 @@ void main() {
 
       setUp(() async {
         final ports = await freePorts(2);
-        final stopFound = await fakeRuddr(ports[1]);
+        final found = await fakeRuddr(ports[1]);
         final local = await localServerFor(
           defined: '',
           platform: TargetPlatform.linux,
@@ -115,7 +114,7 @@ void main() {
         );
         api = ClientApi.local(local!);
         addTearDown(api.close);
-        await stopFound();
+        await found.stop();
         await stalledServer(ports[1]);
         await fakeRuddr(ports[0]);
       });
@@ -142,9 +141,12 @@ void main() {
       late int behind;
 
       setUp(() async {
-        final [port, anywhere] = await freePorts(2);
-        behind = anywhere;
-        await fakeRuddr(behind, secure: testPcSecurity(), stallsStreams: true);
+        final [port] = await freePorts(1);
+        behind = (await fakeRuddr(
+          0,
+          secure: testPcSecurity(),
+          stallsStreams: true,
+        )).port;
         kept = PairedPc(
           addresses: const ['127.0.0.2', '127.0.0.1'],
           port: port,
@@ -187,13 +189,12 @@ void main() {
       late PairedPc kept;
 
       setUp(() async {
-        final [port] = await freePorts(1);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           address: InternetAddress('127.0.0.2'),
           secure: testPcSecurity(),
           stallsStreams: true,
-        );
+        )).port;
         kept = PairedPc(
           addresses: const ['127.0.0.2'],
           port: port,

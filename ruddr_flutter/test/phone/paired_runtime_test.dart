@@ -843,8 +843,7 @@ void main() {
 
       setUp(() async {
         standPhone(TargetPlatform.android, messenger);
-        final [behind] = await freePorts(1);
-        await fakeRuddr(behind, secure: testPcSecurity());
+        final behind = (await fakeRuddr(0, secure: testPcSecurity())).port;
         outside = await Outside.stand(messenger, anywhereReaches: behind);
         final runtimes = await launch(
           TargetPlatform.android,
@@ -1219,8 +1218,7 @@ void main() {
       setUp(() async {
         standPhone(TargetPlatform.android, messenger);
         outside = await Outside.stand(messenger);
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, secure: testPcSecurity());
+        final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
         keep = MemoryTokens();
         final runtimes = await launch(TargetPlatform.android, keep, outside);
         pairing = await openPairing(runtimes, PairScreen.type);
@@ -1270,8 +1268,7 @@ void main() {
       setUp(() async {
         dialAnswers = Completer<void>();
         standPhone(TargetPlatform.android, messenger);
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, secure: testPcSecurity());
+        final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
         outside = await Outside.stand(
           messenger,
           dialsAnswer: dialAnswers.future,
@@ -1335,8 +1332,7 @@ void main() {
       setUp(() async {
         dialAnswers = Completer<void>();
         standPhone(TargetPlatform.iOS, messenger);
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, secure: testPcSecurity());
+        final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
         outside = await Outside.stand(
           messenger,
           dialsAnswer: dialAnswers.future,
@@ -1400,8 +1396,7 @@ void main() {
         claimAnswers = Completer<String>();
         standPhone(TargetPlatform.android, messenger);
         final outside = await Outside.stand(messenger);
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, secure: testPcSecurity());
+        final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
         outside.api.claimAnswers.add(claimAnswers.future);
         keep = MemoryTokens();
         runtimes = await launch(TargetPlatform.android, keep, outside);
@@ -1449,8 +1444,7 @@ void main() {
         claimAnswers = Completer<String>();
         standPhone(TargetPlatform.iOS, messenger);
         final outside = await Outside.stand(messenger);
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, secure: testPcSecurity());
+        final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
         outside.api.claimAnswers.add(claimAnswers.future);
         keep = MemoryTokens();
         runtimes = await launch(TargetPlatform.iOS, keep, outside);
@@ -1496,8 +1490,7 @@ void main() {
       setUp(() async {
         standPhone(TargetPlatform.android, messenger);
         final outside = await Outside.stand(messenger);
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, secure: testPcSecurity());
+        final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
         outside.api.claimAnswers.add('token-late');
         keep = SlowKeychain();
         runtimes = await launch(TargetPlatform.android, keep, outside);

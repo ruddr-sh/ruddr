@@ -86,12 +86,11 @@ void main() {
     "when a push behind the app reads the call's words, "
     'then they are its chat and kind over its title.',
     () async {
-      final [port] = await freePorts(1);
-      await fakeRuddr(
-        port,
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {'/calls/read': searchDecisionSent},
-      );
+      )).port;
       final keep = MemoryTokens(
         'phone-token',
         PairedPc(
@@ -120,16 +119,15 @@ void main() {
     'when its push brings the code C1 behind the app, '
     'then the phone keeps "new-token" with the test PC.',
     () async {
-      final [port] = await freePorts(1);
-      await fakeRuddr(
-        port,
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {
           '/pairing/claimWithKeys': (arguments) => arguments['code'] == 'C1'
               ? wire.PairingToken(token: 'new-token').toJson()
               : null,
         },
-      );
+      )).port;
       final pc = PairedPc(
         addresses: const ['127.0.0.1'],
         port: port,
@@ -154,10 +152,9 @@ void main() {
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final [port] = await freePorts(1);
       final claimed = <Object?>[];
-      await fakeRuddr(
-        port,
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {
           '/pairing/claimWithKeys': (arguments) {
@@ -165,7 +162,7 @@ void main() {
             return wire.PairingToken(token: 'new-token').toJson();
           },
         },
-      );
+      )).port;
       final keep = MemoryTokens(
         'old-token',
         PairedPc(
@@ -190,10 +187,9 @@ void main() {
     'when its push brings the code C1 behind the app, '
     "then its claim names the phone's EndpointId (A331).",
     () async {
-      final [port] = await freePorts(1);
       final named = <Object?>[];
-      await fakeRuddr(
-        port,
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {
           '/pairing/claimWithKeys': (arguments) {
@@ -201,7 +197,7 @@ void main() {
             return wire.PairingToken(token: 'new-token').toJson();
           },
         },
-      );
+      )).port;
       final keep = MemoryTokens(
         'old-token',
         PairedPc(
@@ -229,12 +225,12 @@ void main() {
     "when a push behind the app reads the call's words, "
     'then they are its kind alone.',
     () async {
-      final [port, nowhere] = await freePorts(2);
-      await fakeRuddr(
-        port,
+      final [nowhere] = await freePorts(1);
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {'/calls/read': searchDecisionSent},
-      );
+      )).port;
       final keep = MemoryTokens(
         'phone-token',
         PairedPc(
@@ -266,12 +262,11 @@ void main() {
     "when a push's code pairs the phone behind the app, within a second, "
     "then it ends long before the claim's own wait would, the phone keeping no token.",
     () async {
-      final [port] = await freePorts(1);
-      await fakeRuddr(
-        port,
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         calls: {'/pairing/claimWithKeys': (_) => Completer<Object?>().future},
-      );
+      )).port;
       final keep = MemoryTokens(
         null,
         PairedPc(
