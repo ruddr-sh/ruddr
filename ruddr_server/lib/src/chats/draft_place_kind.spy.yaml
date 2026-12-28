@@ -1,0 +1,24 @@
+### What a box you write in stands on (S748), which names it with an id
+### ([DraftPlace]).
+enum: DraftPlaceKind
+serialized: byName
+default: unknown
+values:
+  ### A decision, by its id.
+  - decision
+  ### A page, by its id.
+  - page
+  ### A chat's thread, by its id.
+  - thread
+  ### A chat, by its id: a box of its besides its own, whose words are the
+  ### chat's draft (chat.setDraft).
+  - chat
+  ### A project, by its id; 0 for no project's.
+  - project
+  ### Nothing the server gives an id, as a file, or Ruddr itself: its id is
+  ### 0, and its key names it.
+  - app
+  ### A chat that hasn't started, its id 0: its key is the id the app
+  ### launches it with (agents.launch's sendId).
+  - newChat
+  - unknown

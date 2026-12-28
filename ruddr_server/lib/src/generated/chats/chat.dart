@@ -15,6 +15,8 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
+import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_image.dart' as _idf2zsro;
 import '../chats/staged_message.dart' as _ib7n3y56;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
@@ -67,6 +69,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.followsKept,
     this.freshName,
     this.sendId,
+    this.draftImages,
+    this.draftChips,
+    this.draftExtra,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -117,6 +122,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? followsKept,
     String? freshName,
     String? sendId,
+    List<_idf2zsro.DraftImage>? draftImages,
+    List<_ilm8ku4h.MessageChip>? draftChips,
+    String? draftExtra,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -210,6 +218,17 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.BoolJsonExtension.fromJson(jsonSerialization['followsKept']),
       freshName: jsonSerialization['freshName'] as String?,
       sendId: jsonSerialization['sendId'] as String?,
+      draftImages: jsonSerialization['draftImages'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_idf2zsro.DraftImage>>(
+              jsonSerialization['draftImages'],
+            ),
+      draftChips: jsonSerialization['draftChips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['draftChips'],
+            ),
+      draftExtra: jsonSerialization['draftExtra'] as String?,
     );
   }
 
@@ -469,6 +488,15 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// launched with none. Last, as a migration adds its column.
   String? sendId;
 
+  /// The pictures of [draft] in their places, the chips you picked in it
+  /// and what the app keeps beside it (S748; ChatDraft), written with it;
+  /// null for none. Last, as a migration adds its column.
+  List<_idf2zsro.DraftImage>? draftImages;
+
+  List<_ilm8ku4h.MessageChip>? draftChips;
+
+  String? draftExtra;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -524,6 +552,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     bool? followsKept,
     String? freshName,
     String? sendId,
+    List<_idf2zsro.DraftImage>? draftImages =
+        const _is.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? draftChips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    String? draftExtra,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -578,6 +611,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (followsKept != null) 'followsKept': followsKept,
       if (freshName != null) 'freshName': freshName,
       if (sendId != null) 'sendId': sendId,
+      if (draftImages != null)
+        'draftImages': draftImages?.toJson(valueToJson: (v) => v.toJson()),
+      if (draftChips != null)
+        'draftChips': draftChips?.toJson(valueToJson: (v) => v.toJson()),
+      if (draftExtra != null) 'draftExtra': draftExtra,
     };
   }
 
@@ -693,6 +731,9 @@ class _ChatImpl extends Chat {
     bool? followsKept,
     String? freshName,
     String? sendId,
+    List<_idf2zsro.DraftImage>? draftImages,
+    List<_ilm8ku4h.MessageChip>? draftChips,
+    String? draftExtra,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -739,6 +780,9 @@ class _ChatImpl extends Chat {
          followsKept: followsKept,
          freshName: freshName,
          sendId: sendId,
+         draftImages: draftImages,
+         draftChips: draftChips,
+         draftExtra: draftExtra,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -794,6 +838,11 @@ class _ChatImpl extends Chat {
     Object? followsKept = _Undefined,
     Object? freshName = _Undefined,
     Object? sendId = _Undefined,
+    List<_idf2zsro.DraftImage>? draftImages =
+        const _is.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? draftChips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    Object? draftExtra = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -871,6 +920,13 @@ class _ChatImpl extends Chat {
       followsKept: followsKept is bool? ? followsKept : this.followsKept,
       freshName: freshName is String? ? freshName : this.freshName,
       sendId: sendId is String? ? sendId : this.sendId,
+      draftImages: draftImages is _is.UndefinedSentinel
+          ? this.draftImages?.map((e0) => e0.copyWith()).toList()
+          : draftImages,
+      draftChips: draftChips is _is.UndefinedSentinel
+          ? this.draftChips?.map((e0) => e0.copyWith()).toList()
+          : draftChips,
+      draftExtra: draftExtra is String? ? draftExtra : this.draftExtra,
     );
   }
 }
@@ -1115,6 +1171,23 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.sendId,
     value,
   );
+
+  _is.ColumnValue<List<_idf2zsro.DraftImage>, List<_idf2zsro.DraftImage>>
+  draftImages(List<_idf2zsro.DraftImage>? value) => _is.ColumnValue(
+    table.draftImages,
+    value,
+  );
+
+  _is.ColumnValue<List<_ilm8ku4h.MessageChip>, List<_ilm8ku4h.MessageChip>>
+  draftChips(List<_ilm8ku4h.MessageChip>? value) => _is.ColumnValue(
+    table.draftChips,
+    value,
+  );
+
+  _is.ColumnValue<String, String> draftExtra(String? value) => _is.ColumnValue(
+    table.draftExtra,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1298,6 +1371,18 @@ class ChatTable extends _is.Table<int?> {
     );
     sendId = _is.ColumnString(
       'sendId',
+      this,
+    );
+    draftImages = _is.ColumnSerializable<List<_idf2zsro.DraftImage>>(
+      'draftImages',
+      this,
+    );
+    draftChips = _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>>(
+      'draftChips',
+      this,
+    );
+    draftExtra = _is.ColumnString(
+      'draftExtra',
       this,
     );
   }
@@ -1553,6 +1638,15 @@ class ChatTable extends _is.Table<int?> {
   /// launched with none. Last, as a migration adds its column.
   late final _is.ColumnString sendId;
 
+  /// The pictures of [draft] in their places, the chips you picked in it
+  /// and what the app keeps beside it (S748; ChatDraft), written with it;
+  /// null for none. Last, as a migration adds its column.
+  late final _is.ColumnSerializable<List<_idf2zsro.DraftImage>> draftImages;
+
+  late final _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>> draftChips;
+
+  late final _is.ColumnString draftExtra;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1600,6 +1694,9 @@ class ChatTable extends _is.Table<int?> {
     followsKept,
     freshName,
     sendId,
+    draftImages,
+    draftChips,
+    draftExtra,
   ];
 }
 

@@ -1,0 +1,35 @@
+### What you're writing in a box that has no row of its own to keep it in
+### (S748; chat.md, Your draft follows you), as a chat's and an issue's
+### have ([Chat.draft], [IssueYours.draft]): a note on a decision or a
+### page, a reply, a new thread, a new chat not started yet. One row a
+### place ([DraftPlace]), which stays, empty, once it holds nothing: the
+### rows' highest number is the last given ([ChatDraft.version]), and it
+### never falls.
+class: BoxDraft
+serverOnly: true
+table: box_draft
+fields:
+  ### Its place ([DraftPlace.kind], [DraftPlace.id], [DraftPlace.key]).
+  kind: DraftPlaceKind
+  placeId: int
+  key: String
+  ### The chat it's emptied with once that's deleted (S101): a thread's, or
+  ### the chat it stands on; null for any other.
+  chatId: int?
+  ### Its draft, as [ChatDraft] has it.
+  text: String
+  title: String?
+  images: List<DraftImage>?
+  chips: List<MessageChip>?
+  newChat: NewChatDraft?
+  extra: String?
+  at: DateTime
+  version: int
+  ### The messages that emptied it last, the newest at the end, so that one
+  ### sent again, its answer lost, takes nothing you wrote since: each by the
+  ### app's id for it, and a new chat's first by a hash of its words.
+  sentAs: List<String>?
+indexes:
+  box_draft_idx:
+    fields: kind, placeId, key
+    unique: true

@@ -616,13 +616,23 @@ final class ReviewService {
     String text, {
     required bool note,
     String? repository,
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
   }) => _issueBoxes.setDraft(
     projectId,
     number,
     text,
     note: note,
     repository: repository,
+    images: images,
+    chips: chips,
+    extra: extra,
   );
+
+  /// The ids of the pictures the issues' boxes hold (S748;
+  /// [_IssueBoxes.pictures]).
+  Future<Set<String>> issuePictures() => _issueBoxes.pictures();
 
   /// Undo of Start: project [projectId]'s issue [number] linked to no chat
   /// (S579).

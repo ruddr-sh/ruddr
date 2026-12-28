@@ -23,7 +23,8 @@ class AgentsEndpoint extends Endpoint {
   /// process (§20, Only the app speaks for you). With the app's [sendId]
   /// for it, it launches once, through a restart (S629): a launch of an id
   /// sent before returns its chat's agent, and the chat's row carries the
-  /// id, on every event of it.
+  /// id, on every event of it. The box of that new chat's draft, kept by the
+  /// same id (S748; `drafts.set`), is its chat's from then on.
   Future<AgentView> launch(
     Session session,
     LaunchRequest request, {
@@ -33,9 +34,18 @@ class AgentsEndpoint extends Endpoint {
           (request.images?.isNotEmpty ?? false)
       ? RuddrServices.ownerVoice.speak(
           session,
-          () => RuddrServices.agents.launch(request, sendId: sendId),
+          () => _launched(request, sendId),
         )
-      : RuddrServices.agents.launch(request, sendId: sendId);
+      : _launched(request, sendId);
+
+  Future<AgentView> _launched(LaunchRequest request, String? sendId) =>
+      sendId == null
+      ? RuddrServices.agents.launch(request)
+      : RuddrServices.drafts.launching(
+          request,
+          sendId,
+          () => RuddrServices.agents.launch(request, sendId: sendId),
+        );
 
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may

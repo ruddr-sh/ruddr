@@ -1,0 +1,23 @@
+### What a new chat you haven't started was set to (S748), as its draft
+### keeps it beside its words, so that its row stands on your other devices
+### and opens there as you left it: each as you picked it, which the server
+### keeps and reads nothing of, null for one you didn't pick.
+class: NewChatDraft
+fields:
+  ### The project it starts in; null for none.
+  projectId: int?
+  ### The folder it starts in.
+  cwd: String?
+  kind: AgentKind?
+  ### Whether you picked [kind] yourself, rather than its role or your last
+  ### pick.
+  kindChosen: bool?
+  role: String?
+  ### Whether you picked [role] yourself.
+  roleChosen: bool?
+  model: String?
+  effort: String?
+  ### The seed its avatar is drawn with.
+  avatarSeed: String?
+  ### The name you gave it.
+  name: String?

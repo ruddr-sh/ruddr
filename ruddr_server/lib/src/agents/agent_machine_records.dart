@@ -318,6 +318,8 @@ final class TerminalRec extends AgentRec {
     this.readTo,
     this.readToAt,
     this.resumedAt,
+    this.cameInAt,
+    this.awayFrom,
     this.owesLoop = false,
     this.owesGoal = false,
     this.windows,
@@ -403,6 +405,44 @@ final class TerminalRec extends AgentRec {
   /// ChatList.ofEarlierRun). Null for a launch that began a session of its
   /// own ([AgentRecord.beganItsSession]), whose transcript is all its own.
   final ({String path, int offset})? resumedAt;
+
+  /// Where its session's transcript ended as its chat brought it in (S737;
+  /// SPEC §8.5): what an agent said up to there, it said before it was in,
+  /// and is read. Kept from terminal to terminal, as a resume's own launch
+  /// starts further on ([resumedAt]). Null for a chat that began here, and
+  /// for one brought in by a server from before it.
+  final ({String path, int offset})? cameInAt;
+
+  /// Since when no agent of its chat's here had said a word as its launch
+  /// resumed the session at [resumedAt] (S737): from the end of the terminal
+  /// before it, or, one that said nothing either, of the one before that.
+  /// What the session said from then to there, it said elsewhere, as in a
+  /// terminal of yours that took it up. Null for its chat's first, and for
+  /// one a server from before it launched.
+  final DateTime? awayFrom;
+
+  /// Whether a turn that ended at [end], its line at [place], ended outside
+  /// Ruddr before this terminal: before its session came in ([cameInAt]), or
+  /// while no agent of its chat's ran here ([awayFrom]).
+  bool endedElsewhere(DateTime end, TranscriptPlace? place) {
+    bool before(({String path, int offset})? at) =>
+        at != null &&
+        place != null &&
+        place.path == at.path &&
+        place.offset < at.offset;
+    return before(cameInAt) ||
+        before(resumedAt) && (awayFrom?.isBefore(end) ?? false);
+  }
+
+  /// The [awayFrom] of the terminal that comes after it: its own end, or,
+  /// with nothing said here on it, its own [awayFrom].
+  DateTime? get awayFromNext {
+    final silent = switch (endedAt) {
+      final end? => endedElsewhere(end, placeAt(endedIn)),
+      null => lastWorking == 0,
+    };
+    return silent ? awayFrom ?? closedAt : closedAt;
+  }
 
   /// A turn's end its transcript, read at a start, marked after an open
   /// turn ask on it that none of the lines read proved (S296, R4;
@@ -735,6 +775,7 @@ final class TerminalRec extends AgentRec {
     Object? readTo = _keep,
     DateTime? readToAt,
     ({String path, int offset})? resumedAt,
+    ({String path, int offset})? cameInAt,
     bool? owesLoop,
     bool? owesGoal,
     CompactWindows? windows,
@@ -746,6 +787,8 @@ final class TerminalRec extends AgentRec {
     turnedBefore: turnedBefore,
     loads: loads,
     resumedAt: resumedAt ?? this.resumedAt,
+    cameInAt: cameInAt ?? this.cameInAt,
+    awayFrom: awayFrom,
     owesLoop: owesLoop ?? this.owesLoop,
     owesGoal: owesGoal ?? this.owesGoal,
     windows: windows ?? this.windows,
@@ -848,6 +891,9 @@ final class TerminalRec extends AgentRec {
     'readToAt': ?readToAt?.toUtc().toIso8601String(),
     if (resumedAt case (:final path, :final offset))
       'resumedAt': {'path': path, 'offset': offset},
+    if (cameInAt case (:final path, :final offset))
+      'cameInAt': {'path': path, 'offset': offset},
+    'awayFrom': ?awayFrom?.toUtc().toIso8601String(),
     if (owesLoop) 'owesLoop': true,
     if (owesGoal) 'owesGoal': true,
     'windows': ?windows?.toJson(),
@@ -933,6 +979,14 @@ final class TerminalRec extends AgentRec {
       ),
       _ => null,
     },
+    cameInAt: switch (json['cameInAt']) {
+      {'path': final String path, 'offset': final int offset} => (
+        path: path,
+        offset: offset,
+      ),
+      _ => null,
+    },
+    awayFrom: _time(json['awayFrom']),
     owesLoop: json['owesLoop'] == true,
     owesGoal: json['owesGoal'] == true,
     windows: CompactWindows.fromJson(json['windows']),

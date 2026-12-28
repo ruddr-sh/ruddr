@@ -230,6 +230,11 @@ final class ChatList {
     return true;
   }
 
+  /// Where the line of chat [chatId]'s newest turn's end stands (S674); null
+  /// while none is known.
+  TranscriptPlace? endPlaceOf(int chatId) =>
+      _newest[chatId]?[SummaryPart.ended]?.place;
+
   /// Whether chat [chatId]'s newest turn's end comes after [done], what was
   /// done among its transcripts' lines (S674); null while none is known.
   bool? endedPast(int chatId, PlacedLine done) =>
