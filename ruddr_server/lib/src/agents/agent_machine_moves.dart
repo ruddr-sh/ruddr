@@ -17,7 +17,7 @@ final class Cause {
   Map<String, Object?> toJson() => {'who': who.name, 'why': why};
 
   static Cause fromJson(Map<String, Object?> json) => Cause(
-    Asker.values.byName(json['who']! as String),
+    _asker(json['who']),
     json['why']! as String,
   );
 

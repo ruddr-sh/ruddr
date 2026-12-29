@@ -156,13 +156,13 @@ final class LaunchRec extends AgentRec {
   static LaunchRec fromJson(Map<String, Object?> json) => LaunchRec(
     json['id']! as int,
     attempt: json['attempt']! as int,
-    kind: LaunchKind.values.byName(json['kind']! as String),
+    kind: _known(LaunchKind.values, json['kind']),
     first: json['first'] == true,
     comingIn: switch (json['comingIn']) {
-      final String step => ComingIn.values.byName(step),
+      final String step => _known(ComingIn.values, step),
       _ => null,
     },
-    phase: LaunchPhase.values.byName(json['phase']! as String),
+    phase: _known(LaunchPhase.values, json['phase']),
     terminal: json['terminal'] as String?,
     deadline: _deadline(json['deadline']),
     expiredSeq: json['expiredSeq'] as int?,
@@ -1060,7 +1060,7 @@ final class TerminalRec extends AgentRec {
     json['id']! as int,
     address: json['address']! as String,
     label: json['label'] as int?,
-    phase: TerminalPhase.values.byName(json['phase']! as String),
+    phase: _known(TerminalPhase.values, json['phase']),
     session: json['session'] == true,
     named: json['named'] == true,
     queued: json['queued'] == true,
@@ -1287,7 +1287,7 @@ final class TurnRec extends AgentRec {
     return TurnRec(
       json['id']! as int,
       terminal: json['terminal']! as String,
-      phase: TurnPhase.values.byName(json['phase']! as String),
+      phase: _known(TurnPhase.values, json['phase']),
       typed: json['typed'] != false,
       ask: ask,
       begunIn: Place.fromJson(json['begunIn']),
@@ -1510,13 +1510,13 @@ final class AskRec extends AgentRec {
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
     json['id']! as int,
-    what: Typing.values.byName(json['what']! as String),
+    what: _known(Typing.values, json['what']),
     terminal: json['terminal']! as String,
     attempt: json['attempt'] as int?,
     pick: _runsOn(json['pick']),
     superseded: json['superseded'] == true,
     batch: json['batch'] as int?,
-    phase: AskPhase.values.byName(json['phase']! as String),
+    phase: _known(AskPhase.values, json['phase']),
     at: _time(json['at']),
     from: Place.fromJson(json['from']),
     ended: json['ended'] == true,
@@ -1662,7 +1662,7 @@ final class HeldBatch extends AgentRec {
     messages: json['messages']! as int,
     asItStands: json['asItStands'] as int? ?? 0,
     yours: json['yours'] != false,
-    phase: BatchPhase.values.byName(json['phase']! as String),
+    phase: _known(BatchPhase.values, json['phase']),
     ask: json['ask'] as int?,
     waitsOn: json['waitsOn'] as String?,
     waitsAfter: json['waitsAfter'] as int? ?? 0,
@@ -1715,7 +1715,7 @@ final class CompactionAsk {
   };
 
   static CompactionAsk fromJson(Map<String, Object?> json) => CompactionAsk(
-    CompactionFor.values.byName(json['cause']! as String),
+    _known(CompactionFor.values, json['cause']),
     focus: json['focus'] as String? ?? '',
     unit: json['unit'] as String?,
   );
@@ -1938,7 +1938,7 @@ final class CompactionRec extends AgentRec {
       json['id']! as int,
       attempt: json['attempt']! as int,
       asks: asks,
-      phase: CompactionPhase.values.byName(json['phase']! as String),
+      phase: _known(CompactionPhase.values, json['phase']),
       terminal: json['terminal'] as String?,
       ask: json['ask'] as int?,
       typedAt: _time(json['typedAt']),
@@ -1951,7 +1951,7 @@ final class CompactionRec extends AgentRec {
       handed: json['handed'] == true,
       back: json['back'] == true,
       tells: switch (json['tells']) {
-        final String kind => MoveKind.values.byName(kind),
+        final String kind => _known(MoveKind.values, kind),
         _ => null,
       },
     );
@@ -1961,7 +1961,7 @@ final class CompactionRec extends AgentRec {
   /// took its first focus when it was its coordinator's, then each other
   /// focus as its coordinator's.
   static List<CompactionAsk> _asksBefore(Map<String, Object?> json) {
-    final cause = CompactionFor.values.byName(json['cause']! as String);
+    final cause = _known(CompactionFor.values, json['cause']);
     final foci = [...?(json['foci'] as List<Object?>?)?.cast<String>()];
     if (cause == CompactionFor.member && foci.isNotEmpty) {
       return [for (final focus in foci) CompactionAsk(cause, focus: focus)];
@@ -2155,20 +2155,20 @@ final class MoveRec extends AgentRec {
   static MoveRec fromJson(Map<String, Object?> json) => MoveRec(
     json['id']! as int,
     attempt: json['attempt']! as int,
-    kind: MoveKind.values.byName(json['kind']! as String),
+    kind: _known(MoveKind.values, json['kind']),
     from: AgentStand.fromJson((json['from']! as Map).cast()),
-    step: MoveStep.values.byName(json['step']! as String),
+    step: _known(MoveStep.values, json['step']),
     lost: json['lost'] == true,
     letGo: json['letGo'] == true,
     pick: _runsOn(json['pick']),
     role: _role(json['role']),
-    phase: MovePhase.values.byName(json['phase']! as String),
+    phase: _known(MovePhase.values, json['phase']),
     stops: json['stops'] as String?,
     took: json['took'] as int?,
     unmarked: json['unmarked'] == true,
     next: NextChoice.fromJson(json['next']),
     left: switch (json['left']) {
-      final String left => AgentKind.values.byName(left),
+      final String left => _known(AgentKind.values, left),
       _ => null,
     },
     leftOn: json['leftOn'] as int?,
@@ -2472,13 +2472,13 @@ final class PauseRec extends AgentRec {
   static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
     json['id']! as int,
     attempt: json['attempt']! as int,
-    cause: PauseCause.values.byName(json['cause']! as String),
-    goal: PauseGoal.values.byName(json['goal']! as String),
-    step: PauseStep.values.byName(json['step']! as String),
+    cause: _known(PauseCause.values, json['cause']),
+    goal: _known(PauseGoal.values, json['goal']),
+    step: _known(PauseStep.values, json['step']),
     compacts: json['compacts'] as bool?,
     compaction: json['compaction'] as int?,
     compacted: json['compacted'] == true,
-    phase: PausePhase.values.byName(json['phase']! as String),
+    phase: _known(PausePhase.values, json['phase']),
     deadline: _deadline(json['deadline']),
     took: json['took'] as int?,
     letGo: json['letGo'] == true,
@@ -2578,10 +2578,10 @@ final class InterruptionRec extends AgentRec {
     interruption: Interruption.fromJson(
       (json['interruption']! as Map).cast(),
     ),
-    phase: InterruptionPhase.values.byName(json['phase']! as String),
+    phase: _known(InterruptionPhase.values, json['phase']),
     ended: {
       for (final name in (json['ended'] as List? ?? const []).cast<String>())
-        RestartEnded.values.byName(name),
+        ?_told(RestartEnded.values, name),
     },
   );
 }
@@ -2667,7 +2667,7 @@ final class VersionRec extends AgentRec {
     json['id']! as int,
     target: json['target']! as String,
     foundAt: DateTime.parse(json['foundAt']! as String),
-    phase: VersionPhase.values.byName(json['phase']! as String),
+    phase: _known(VersionPhase.values, json['phase']),
     now: json['now'] == true,
     attempt: json['attempt'] as int?,
     startedAt: _time(json['startedAt']),
@@ -2690,6 +2690,36 @@ bool olderVersion(String a, String b) {
   }
   return false;
 }
+
+/// A name a kept record holds that this version doesn't know, as a newer one
+/// wrote it (S888): [name], of what [what] names. The record can't be read
+/// with it, as where its agent stands hangs on it ([_known]).
+final class UnknownName implements Exception {
+  const UnknownName(this.what, this.name);
+
+  final String what;
+  final Object? name;
+
+  @override
+  String toString() => 'no $what this Ruddr knows is called "$name"';
+}
+
+/// The one of [values] a record names [name], which where its agent stands
+/// hangs on, as a phase or a step. Throws [UnknownName] for one this version
+/// doesn't know: its record is then left as it is ([AgentMoves.keepUnread]).
+T _known<T extends Enum>(List<T> values, Object? name) =>
+    _told(values, name) ?? (throw UnknownName('$T', name));
+
+/// The one of [values] a record names [name]; null for one this version
+/// doesn't know, passed over where it only tells something, as what a restart
+/// ended (S888).
+T? _told<T extends Enum>(List<T> values, Object? name) =>
+    values.where((each) => each.name == name).firstOrNull;
+
+/// Who a record says asked for something, you where it [name]s nobody. One
+/// this version doesn't know is none of yours: the server.
+Asker _asker(Object? name) =>
+    name == null ? Asker.you : _told(Asker.values, name) ?? Asker.server;
 
 Deadline? _deadline(Object? json) => switch (json) {
   final Map<Object?, Object?> deadline => Deadline.fromJson(deadline.cast()),
