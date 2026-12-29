@@ -242,6 +242,42 @@ void main() {
   });
 
   testWidgets(
+    'Given a head, Chats, over a box that holds the word harbor and an icon button, Clear, beside it, on the desktop, '
+    'when they show, '
+    'then a screen reader hears Clear by itself, apart from the head and the word (A595).',
+    (tester) async {
+      setWindowSize(tester, const Size(1280, 800));
+
+      await pumpOnGround(
+        tester,
+        Semantics(
+          container: true,
+          child: Column(
+            children: [
+              const Text('Chats'),
+              Row(
+                children: [
+                  Semantics(container: true, child: const Text('harbor')),
+                  IconButtonGhost(
+                    glyph: Glyphs.x,
+                    label: 'Clear',
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(
+        screenReaderLabels(),
+        unorderedEquals(['Chats', 'harbor', 'Clear']),
+      );
+    },
+  );
+
+  testWidgets(
     'Given an icon button, Pin, on the desktop, with the mouse on it, '
     'when the mouse leaves, '
     "then from the next frame its hover's ground goes out a step at each frame until none of it stands.",

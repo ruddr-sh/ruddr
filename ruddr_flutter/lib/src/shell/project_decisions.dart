@@ -1325,6 +1325,7 @@ class _DecisionRow extends HookConsumerWidget {
       child: ListButton(
         hovered: hovered,
         label: '${decision.codeLabel}. $question',
+        value: answer?.$2,
         selected: selected,
         // From the list it stands in, which it goes back to: a chat's
         // Decisions, or the project's (L175).

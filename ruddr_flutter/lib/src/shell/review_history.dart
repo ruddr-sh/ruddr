@@ -751,73 +751,75 @@ class _Radio extends HookWidget {
     final hovered = useState(false);
     final count = this.count;
     final height = FormFactor.of(context) == FormFactor.phone ? 40.0 : 32.0;
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      checked: on,
-      child: ListButton(
-        hovered: hovered,
-        label: count == null ? name : '$name, $count',
-        selected: on,
-        onTap: onTap,
-        child: StateFade(
-          on: hovered.value || on,
-          builder: (context, t, _) => Container(
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: on
-                  ? palette.hoverRaised
-                  : palette.hover.withValues(alpha: palette.hover.a * t),
-              borderRadius: BorderRadius.circular(Radii.control(height)),
-            ),
-            child: Row(
-              spacing: 10,
-              children: [
-                Container(
-                  width: 14,
-                  height: 14,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: on ? palette.accent : palette.ink4,
-                      width: 1.5,
+    return MergeSemantics(
+      child: Semantics(
+        inMutuallyExclusiveGroup: true,
+        checked: on,
+        child: ListButton(
+          hovered: hovered,
+          label: count == null ? name : '$name, $count',
+          selected: on,
+          onTap: onTap,
+          child: StateFade(
+            on: hovered.value || on,
+            builder: (context, t, _) => Container(
+              height: height,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: on
+                    ? palette.hoverRaised
+                    : palette.hover.withValues(alpha: palette.hover.a * t),
+                borderRadius: BorderRadius.circular(Radii.control(height)),
+              ),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: on ? palette.accent : palette.ink4,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: on
+                        ? Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: palette.accent,
+                            ),
+                          )
+                        : null,
+                  ),
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        fontWeight: on ? FontWeight.w600 : null,
+                        color: on ? palette.ink : palette.ink2,
+                      ),
                     ),
                   ),
-                  child: on
-                      ? Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: palette.accent,
-                          ),
-                        )
-                      : null,
-                ),
-                Expanded(
-                  child: Text(
-                    name,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      fontWeight: on ? FontWeight.w600 : null,
-                      color: on ? palette.ink : palette.ink2,
+                  ShownFade(
+                    shown: count != null,
+                    child: Text(
+                      '${count ?? 0}',
+                      style: TextStyle(
+                        fontFamily: Fonts.mono,
+                        fontSize: FontSizes.xs,
+                        fontWeight: FontWeight.w500,
+                        color: palette.ink4,
+                      ),
                     ),
                   ),
-                ),
-                ShownFade(
-                  shown: count != null,
-                  child: Text(
-                    '${count ?? 0}',
-                    style: TextStyle(
-                      fontFamily: Fonts.mono,
-                      fontSize: FontSizes.xs,
-                      fontWeight: FontWeight.w500,
-                      color: palette.ink4,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

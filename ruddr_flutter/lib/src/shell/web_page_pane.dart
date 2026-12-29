@@ -28,6 +28,7 @@ import '../widgets/as_it_stood.dart';
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/folding_row.dart' show RowFolds;
@@ -2483,27 +2484,30 @@ class LiveAddressField extends HookConsumerWidget {
                 Expanded(
                   child: Material(
                     type: MaterialType.transparency,
-                    child: TextField(
-                      controller: address,
-                      focusNode: typing,
-                      selectionWidthStyle: BoxWidthStyle.tight,
-                      contextMenuBuilder: fieldMenu,
-                      maxLines: 1,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.go,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      onSubmitted: (_) => go(),
-                      cursorColor: palette.ink2,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: 12.5,
-                        height: 1.2,
-                        color: palette.ink,
+                    child: LabeledField(
+                      label: 'Address',
+                      child: TextField(
+                        controller: address,
+                        focusNode: typing,
+                        selectionWidthStyle: BoxWidthStyle.tight,
+                        contextMenuBuilder: fieldMenu,
+                        maxLines: 1,
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.go,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        onSubmitted: (_) => go(),
+                        cursorColor: palette.ink2,
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: 12.5,
+                          height: 1.2,
+                          color: palette.ink,
+                        ),
+                        decoration: const InputDecoration.collapsed(
+                          hintText: null,
+                        ).copyWith(isDense: true),
                       ),
-                      decoration: const InputDecoration.collapsed(
-                        hintText: null,
-                      ).copyWith(isDense: true),
                     ),
                   ),
                 ),
@@ -2551,6 +2555,8 @@ class NewPageField extends HookConsumerWidget {
     final typed = useTextEditingController(
       text: ref.read(liveNewPageProvider)?.typed ?? '',
     );
+    final hasText = useListenableSelector(typed, () => typed.text.isNotEmpty);
+    const hint = 'Search or an address';
     final typing = useFocusNode(debugLabel: 'A new page');
     useEffect(() {
       typing.requestFocus();
@@ -2589,29 +2595,32 @@ class NewPageField extends HookConsumerWidget {
               Expanded(
                 child: Material(
                   type: MaterialType.transparency,
-                  child: TextField(
-                    controller: typed,
-                    focusNode: typing,
-                    selectionWidthStyle: BoxWidthStyle.tight,
-                    contextMenuBuilder: fieldMenu,
-                    groupId: newPageGroup,
-                    maxLines: 1,
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.go,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: asked.type,
-                    onSubmitted: (_) => asked.go(),
-                    cursorColor: palette.ink,
-                    style: TextStyle(
-                      fontSize: FontSizes.m,
-                      height: 1.2,
-                      color: palette.ink,
+                  child: Semantics(
+                    label: hasText ? hint : null,
+                    child: TextField(
+                      controller: typed,
+                      focusNode: typing,
+                      selectionWidthStyle: BoxWidthStyle.tight,
+                      contextMenuBuilder: fieldMenu,
+                      groupId: newPageGroup,
+                      maxLines: 1,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.go,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onChanged: asked.type,
+                      onSubmitted: (_) => asked.go(),
+                      cursorColor: palette.ink,
+                      style: TextStyle(
+                        fontSize: FontSizes.m,
+                        height: 1.2,
+                        color: palette.ink,
+                      ),
+                      decoration: InputDecoration.collapsed(
+                        hintText: hint,
+                        hintStyle: TextStyle(color: palette.ink4),
+                      ).copyWith(isDense: true),
                     ),
-                    decoration: InputDecoration.collapsed(
-                      hintText: 'Search or an address',
-                      hintStyle: TextStyle(color: palette.ink4),
-                    ).copyWith(isDense: true),
                   ),
                 ),
               ),

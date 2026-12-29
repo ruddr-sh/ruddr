@@ -2179,7 +2179,7 @@ class _FileHead extends StatelessWidget {
     return Semantics(
       container: true,
       label: path,
-      header: true,
+      headingLevel: 2,
       button: true,
       expanded: !folded,
       child: GestureDetector(

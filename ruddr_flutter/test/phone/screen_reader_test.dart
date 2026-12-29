@@ -1,29 +1,432 @@
-import 'package:flutter/foundation.dart';
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentState;
+import 'package:ruddr_flutter/src/model/decision.dart'
+    show TitledOption, WaitsOn;
+import 'package:ruddr_flutter/src/phone/chat_screen.dart' show ChatScreen;
+import 'package:ruddr_flutter/src/phone/find_screen.dart' show FindScreen;
 import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadBox;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 
 import '../shell/page_margin_test.dart' show twoNotesBackend, webWith;
 import '../shell/projects_rail_test.dart' show viewLink;
 import '../support/app.dart';
 import '../support/calls.dart';
+import '../support/chat_filter.dart' show openFilter;
+import '../support/chat_find.dart' show chooseChatFind, lookInChat;
+import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/edge_swipe.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
-import '../support/phone.dart';
 import '../support/pages.dart';
+import '../support/pair_with_pc.dart';
+import '../support/phone.dart';
+import '../support/phone_decision.dart' show showPhoneDecision;
+import '../support/phone_decision_fixtures.dart';
+import '../support/phone_reader.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
+import '../support/reviews.dart' show openReviewOnPhone;
 import '../support/semantics.dart';
+import '../support/thread_fixtures.dart' show Threaded;
+import '../support/threads.dart' show startThreadedPhone;
 import 'agent_sheet_test.dart' show openSheet;
 import 'frame_change_test.dart' show desktopWindow;
 import 'home_test.dart' show rowOf;
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone, pageBack;
+import 'pair_with_pc_test.dart' show phoneKeepingNothing;
 import 'projects_test.dart' show tapAndSettle;
+
+/// What a screen reader names each field it reaches.
+List<String> _fieldNames() => [
+  for (final node in screenReaderNodes())
+    if (node.flagsCollection.isTextField) node.label,
+];
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    'Given a phone that has never paired, '
+    'when you open Type it instead from Scan the code, '
+    'then Pair with your PC is a heading and its fields are named Address and Code.',
+    (tester) async {
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing(),
+        scanner: StillScanner(),
+      );
+      await tapAndSlide(tester, find.text('Scan the code'));
+
+      await tapAndSlide(tester, find.text('Type it instead'));
+      final fields = [
+        for (final node in screenReaderNodes())
+          if (node.flagsCollection.isTextField)
+            (
+              node.label,
+              node.getSemanticsData().hasAction(SemanticsAction.tap),
+            ),
+      ];
+
+      expect(
+        screenReaderNodes()
+            .where((node) => node.headingLevel > 0)
+            .map((node) => node.label),
+        ['Pair with your PC'],
+      );
+      expect(fields, unorderedEquals([('Address', true), ('Code', true)]));
+    },
+  );
+
+  testWidgets('Given Search in Larch on Home, '
+      'when a screen reader activates its row, '
+      'then the named button opens the Search chat.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+
+    final row = screenReaderNodes().singleWhere(
+      (node) => node.label.startsWith('Search, Larch'),
+    );
+    final role = row.flagsCollection.isButton;
+    row.owner!.performAction(row.id, SemanticsAction.tap);
+    await settle(tester);
+    final chat = screenReaderLabels();
+
+    expect(role, isTrue);
+    expect(chat, readsScreen('Search', hiding: ['Chats']));
+  });
+
+  testWidgets('Given Search in Larch on Home, '
+      'when a screen reader long presses its named row, '
+      'then the chat menu offers Archive.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+
+    final row = screenReaderNodes().singleWhere(
+      (node) => node.label.startsWith('Search, Larch'),
+    );
+    row.owner!.performAction(row.id, SemanticsAction.longPress);
+    await settle(tester);
+    final labels = screenReaderLabels();
+
+    expect(labels, containsOnce('Archive'));
+  });
+
+  testWidgets("Given Search's menu open from its row on Home, "
+      'when a screen reader taps Delete… by its name, '
+      'then the button asks whether to delete Search.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+    await tester.longPress(rowOf('Search · Larch'));
+    await settle(tester);
+    final button = screenReaderNodes()
+        .singleWhere((node) => node.label == 'Delete…')
+        .flagsCollection
+        .isButton;
+
+    await doByName(tester, 'Delete…');
+
+    expect(
+      (button: button, asks: screenReaderLabels().contains('Delete Search?')),
+      (button: true, asks: true),
+    );
+  });
+
+  testWidgets('Given a chat on the phone with nothing written in its box, '
+      'when its first letter is written, '
+      'then the box is the one that stood there, by the same name.', (
+    tester,
+  ) async {
+    await startThreadedPhone(tester, Threaded.backend());
+    final box = find.descendant(
+      of: find.byType(ChatScreen),
+      matching: find.byType(EditableText),
+    );
+    final stood = tester.state(box);
+    final name = _fieldNames().single;
+
+    await tester.enterText(box, 'a');
+    await settle(tester);
+
+    expect(
+      (stands: tester.state(box) == stood, name: _fieldNames().single),
+      (stands: true, name: name),
+    );
+  });
+
+  testWidgets('Given Find in a chat on the phone with nothing written in it, '
+      'when its first letter is written, '
+      'then the field is the one that stood there, by the same name.', (
+    tester,
+  ) async {
+    await startThreadedPhone(tester, Threaded.backend());
+    await chooseChatFind(tester);
+    final field = find.descendant(
+      of: find.byType(FindScreen),
+      matching: find.byType(EditableText),
+    );
+    final stood = tester.state(field);
+    final name = _fieldNames().single;
+
+    await lookInChat(tester, 'a');
+
+    expect(
+      (stands: tester.state(field) == stood, name: _fieldNames().single),
+      (stands: true, name: name),
+    );
+  });
+
+  testWidgets('Given Retry fix is waiting for permission, '
+      'when you open its chat, '
+      'then the screen reader finds the named Allow and Deny buttons.', (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: FailedState.atRest(FailedState.asking)),
+    );
+
+    await showChat(tester, ChatState.retryFix.id);
+    final actions = [
+      for (final node in screenReaderNodes())
+        if (node.label == 'Allow' || node.label == 'Deny')
+          (
+            node.label,
+            node.flagsCollection.isButton,
+            node.getSemanticsData().hasAction(SemanticsAction.tap),
+          ),
+    ];
+
+    expect(
+      actions,
+      unorderedEquals([('Allow', true, true), ('Deny', true, true)]),
+    );
+  });
+
+  testWidgets('Given Retry fix is waiting for permission, '
+      'when a screen reader reaches its row on Home, '
+      'then the named row button says what needs you.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [FailedState.asking]));
+
+    final row = screenReaderNodes()
+        .singleWhere((node) => node.label.startsWith('Retry fix, pebble_sync'))
+        .getSemanticsData();
+
+    expect(row.flagsCollection.isButton, isTrue);
+    expect(row.label, contains('1 needs you'));
+  });
+
+  testWidgets('Given Home with Group by project off, '
+      'when a screen reader turns it on in the filter, '
+      'then the same named switch reports that it is on.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await openFilter(tester);
+
+    final control = screenReaderNodes().singleWhere(
+      (node) => node.label == 'Group by project',
+    );
+    final before = control.flagsCollection.isToggled;
+    control.owner!.performAction(control.id, SemanticsAction.tap);
+    await settle(tester);
+    final after = screenReaderNodes()
+        .singleWhere((node) => node.label == 'Group by project')
+        .flagsCollection
+        .isToggled;
+
+    expect((before, after), (Tristate.isFalse, Tristate.isTrue));
+  });
+
+  testWidgets('Given P13 open on its question, '
+      'when a screen reader activates the Option B tab, '
+      'then it reads B as the selected tab and one Answer B button.', (
+    tester,
+  ) async {
+    await showPhoneDecision(
+      tester,
+      PhoneDecisionPage.backend(),
+      PhoneDecisionPage.p13.id,
+    );
+
+    final option = screenReaderNodes().singleWhere(
+      (node) => node.label == 'Option B',
+    );
+    option.owner!.performAction(option.id, SemanticsAction.tap);
+    await settle(tester);
+    final nodes = screenReaderNodes()
+        .map((node) => node.getSemanticsData())
+        .toList();
+
+    expect(
+      nodes
+          .singleWhere((node) => node.label == 'Option B')
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      nodes.where(
+        (node) => node.label == 'Answer B' && node.flagsCollection.isButton,
+      ),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('Given the phone screens with their normal controls, '
+      'when each screen is opened on its own, '
+      'then each has readable content and its controls have names and roles.', (
+    tester,
+  ) async {
+    final declared = phoneScreenTypes();
+    final covered = <String>{};
+    final issues = <String>[];
+
+    for (final screen in phoneReaderScreens) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await screen.open(tester);
+      final nodes = screenReaderNodes()
+          .map((node) => node.getSemanticsData())
+          .toList();
+      final landmark = screen.landmark;
+      final name = landmark == null
+          ? '${screen.type}'
+          : '${screen.type} ($landmark)';
+      if (find.byType(screen.type).evaluate().isEmpty ||
+          !nodes.any(
+            (node) => landmark == null
+                ? node.label.isNotEmpty
+                : node.label == landmark,
+          )) {
+        issues.add('$name has no readable content');
+      } else {
+        covered.add('${screen.type}');
+      }
+      for (final node in nodes) {
+        if ((node.hasAction(SemanticsAction.tap) ||
+                node.flagsCollection.isTextField) &&
+            !isNamedControl(node)) {
+          issues.add('$name: $node');
+        }
+      }
+    }
+
+    expect(covered, unorderedEquals(declared));
+    expect(issues, isEmpty);
+  });
+
+  testWidgets('Given Design pages has the page Decisions page in its chat, '
+      'when you open the page from its card, '
+      'then the page heading is a named link that says where it goes.', (
+    tester,
+  ) async {
+    await startPhoneWithPage(tester, PagesPage.backend(), FakePageWeb());
+    await showChat(tester, PagesPage.chat.id);
+
+    await tapAndSettle(tester, find.text('Open page'));
+    final link = screenReaderNodes()
+        .map((node) => node.getSemanticsData())
+        .singleWhere((node) => node.hint == 'The message that brought it');
+
+    expect(link.label, 'Decisions page');
+    expect(link.headingLevel, greaterThan(0));
+    expect(link.flagsCollection.isLink, isTrue);
+    expect(link.hasAction(SemanticsAction.tap), isTrue);
+  });
+
+  testWidgets('Given P8 in Design pages, '
+      'when you open the decision from its card, '
+      'then the decision heading is a named link that says where it goes.', (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(
+      tester,
+      backend: DecisionsPage.backend(
+        threads: {
+          DecisionsPage.designPages.id: [DecisionsPage.p8Card],
+        },
+      ),
+    );
+    await showChat(tester, DecisionsPage.designPages.id);
+
+    await tapAndSettle(tester, find.text('Open decision'));
+    final link = screenReaderNodes()
+        .map((node) => node.getSemanticsData())
+        .singleWhere((node) => node.hint == 'Where it was asked');
+
+    expect(link.label, 'P8 · Shell');
+    expect(link.headingLevel, greaterThan(0));
+    expect(link.flagsCollection.isLink, isTrue);
+    expect(link.hasAction(SemanticsAction.tap), isTrue);
+  });
+
+  testWidgets('Given your answer A to P13 is waiting for Design pages, '
+      'when its Decisions list opens, '
+      'then P13 reads what you answered and who it waits on.', (tester) async {
+    final decision = PhoneDecisionPage.p13.copyWith(
+      waitsOn: () => WaitsOn.agent,
+      answered: () => const [TitledOption('A', 'Home is the only root')],
+    );
+    setPhoneDrawingSize(tester);
+    await pumpApp(
+      tester,
+      backend: PhoneDecisionPage.backend(
+        decisions: [decision],
+        views: {decision.id: PhoneDecisionPage.p13Answered},
+      ),
+    );
+    await readDecisions(tester);
+    await showChat(tester, decision.chat);
+
+    await goThrough(tester, PanelKind.decisions);
+    final row = screenReaderNodes()
+        .map((node) => node.getSemanticsData())
+        .singleWhere((node) => node.label.startsWith('P13. '));
+
+    expect(row.value, 'you answered A · waits on Design pages');
+  });
+
+  testWidgets('Given two changes left to review in picker.dart, '
+      'when the review opens on its file list, '
+      'then the file row names the file and the changes left.', (tester) async {
+    final backend = ReviewPage.backend();
+
+    await openReviewOnPhone(tester, backend);
+    final row = screenReaderNodes()
+        .map((node) => node.getSemanticsData())
+        .singleWhere((node) => node.label == ReviewPage.picker);
+
+    expect(row.value, '2 changes to review');
+    expect(row.hasAction(SemanticsAction.tap), isTrue);
+  });
+
+  testWidgets('Given Pause beside the name folded in Threads, '
+      'when a screen reader taps the thread row, '
+      'then the named button opens its thread.', (tester) async {
+    await startThreadedPhone(tester, Threaded.backend());
+    await goThrough(tester, PanelKind.threads);
+
+    final row = screenReaderNodes().singleWhere(
+      (node) => node.label.startsWith('Thread Pause beside the name'),
+    );
+    final isButton = row.flagsCollection.isButton;
+    row.owner!.performAction(row.id, SemanticsAction.tap);
+    await settle(tester);
+    final repliesTo = tester
+        .widgetList<ThreadBox>(find.byType(ThreadBox))
+        .map((box) => box.thread.topic);
+
+    expect(isButton, isTrue);
+    expect(repliesTo, containsOnce('Pause beside the name'));
+  });
 
   testWidgets('Given Home lists Search, '
       'when you open Search and tap its Back arrow, '

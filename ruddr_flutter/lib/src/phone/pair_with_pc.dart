@@ -24,10 +24,11 @@ import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
-import 'app_bar.dart' show PhoneAppBar;
+import 'app_bar.dart' show PhoneAppBar, ScreenHeading;
 import 'local_network.dart';
 import 'page_screen.dart' show ListScreen;
 import 'phone_page.dart' show PhoneRoute;
@@ -419,13 +420,15 @@ class PairWithPcScreen extends HookConsumerWidget {
       children: [
         Glyph(Glyphs.mark, size: 44, color: palette.ink),
         const SizedBox(height: 18),
-        Text(
-          'Pair with your PC',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w600,
-            color: palette.ink,
+        ScreenHeading(
+          child: Text(
+            'Pair with your PC',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -602,14 +605,16 @@ class ScanScreen extends HookConsumerWidget {
               isHead: false,
               onBack: () => PhoneRoute.of(context).back(),
               ink: _words,
-              title: const Text(
-                'Scan the code on your PC',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: _words,
+              title: const ScreenHeading(
+                child: Text(
+                  'Scan the code on your PC',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: _words,
+                  ),
                 ),
               ),
             ),
@@ -1141,7 +1146,12 @@ class _TypedField extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: _apart,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, color: palette.ink3)),
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 13, color: palette.ink3),
+          ),
+        ),
         KeptInSight(
           kept: keys.hasFocus && failed != null,
           child: Column(
@@ -1155,35 +1165,38 @@ class _TypedField extends HookWidget {
                   color: palette.well,
                   borderRadius: BorderRadius.circular(Radii.card),
                 ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: TextField(
-                    controller: field,
-                    focusNode: keys,
-                    maxLines: 1,
-                    selectionWidthStyle: BoxWidthStyle.tight,
-                    contextMenuBuilder: fieldMenu,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    keyboardType: keyboard,
-                    textCapitalization: capitals
-                        ? TextCapitalization.characters
-                        : TextCapitalization.none,
-                    onChanged: onChanged,
-                    onTapOutside: (tap) => _tappedOutside(context, tap),
-                    cursorColor: palette.ink,
-                    style: TextStyle(
-                      fontFamily: Fonts.mono,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: spacing * 16,
-                      height: 1.2,
-                      color: palette.ink,
-                    ),
-                    decoration: const InputDecoration(
-                      isCollapsed: true,
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
+                child: LabeledField(
+                  label: label,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: TextField(
+                      controller: field,
+                      focusNode: keys,
+                      maxLines: 1,
+                      selectionWidthStyle: BoxWidthStyle.tight,
+                      contextMenuBuilder: fieldMenu,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      keyboardType: keyboard,
+                      textCapitalization: capitals
+                          ? TextCapitalization.characters
+                          : TextCapitalization.none,
+                      onChanged: onChanged,
+                      onTapOutside: (tap) => _tappedOutside(context, tap),
+                      cursorColor: palette.ink,
+                      style: TextStyle(
+                        fontFamily: Fonts.mono,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: spacing * 16,
+                        height: 1.2,
+                        color: palette.ink,
+                      ),
+                      decoration: const InputDecoration(
+                        isCollapsed: true,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                      ),
                     ),
                   ),
                 ),

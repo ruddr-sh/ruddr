@@ -1368,6 +1368,7 @@ class DecisionHeader extends StatelessWidget {
                   Flexible(
                     child: HeadLink(
                       label: 'Where it was asked',
+                      title: '${head.code} · ${head.topic}',
                       onPressed: onAsked,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -2416,6 +2417,7 @@ class _Switch<T> extends StatelessWidget {
               button: true,
               selected: value == chosen,
               label: label(value),
+              onTap: () => onChosen(value),
               excludeSemantics: true,
               child: Unselected(
                 child: MouseRegion(
@@ -2664,6 +2666,7 @@ class _OptionState extends State<_Option> {
       explicitChildNodes: !brief,
       label: brief ? null : '${option.id}. ${option.title ?? ''}',
       button: brief ? true : null,
+      selected: brief ? says.ticked || says.picked : null,
       checked: brief && !_locked ? null : says.ticked || says.picked,
       inMutuallyExclusiveGroup: brief
           ? null
@@ -2680,6 +2683,7 @@ class _OptionState extends State<_Option> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
+            excludeFromSemantics: !brief,
             // Its ground takes the raised hover's tint while the pointer is
             // on one that takes a pick, and the accent's once it is picked
             // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
@@ -3416,15 +3420,20 @@ class _TickButton extends ConsumerWidget {
         ? going.options
         : picksOf(decision, picked: picked, repicked: repicked);
     final ticked = ticks.contains(option.id);
-    return Button(
-      label: ticked ? 'Ticked' : 'Tick ${option.id}',
-      glyph: ticked ? Glyphs.check : null,
-      wide: true,
-      onPressed: given
-          ? null
-          : () => ref
-                .read(decisionFieldProvider(id).notifier)
-                .pick(decision, option.id),
+    return MergeSemantics(
+      child: Semantics(
+        selected: ticked,
+        child: Button(
+          label: ticked ? 'Ticked' : 'Tick ${option.id}',
+          glyph: ticked ? Glyphs.check : null,
+          wide: true,
+          onPressed: given
+              ? null
+              : () => ref
+                    .read(decisionFieldProvider(id).notifier)
+                    .pick(decision, option.id),
+        ),
+      ),
     );
   }
 }

@@ -263,7 +263,8 @@ class _RenderMoves extends RenderProxyBox {
 
 /// A view of a [ViewSwap], or of a `KeptSwitcher` that isn't expanded, which
 /// tells what's in it whether it [going]s, or the view it's in does
-/// ([ViewSwap.goingOf]), and takes no click nor tap as it does.
+/// ([ViewSwap.goingOf]). As it goes it takes no click or tap, and screen
+/// readers read the view that replaces it.
 class SwapView extends StatelessWidget {
   const SwapView({super.key, required this.going, required this.child});
 
@@ -273,7 +274,10 @@ class SwapView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Going(
     going: going || ViewSwap.goingOf(context),
-    child: TapsWhileShown(shown: !going, child: child),
+    child: ExcludeSemantics(
+      excluding: going,
+      child: TapsWhileShown(shown: !going, child: child),
+    ),
   );
 }
 

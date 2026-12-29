@@ -178,9 +178,7 @@ void main() {
     );
 
     testWidgets('when a screen reader reads the page, '
-        'then it finds Overview, which it can press, as before.', (
-      tester,
-    ) async {
+        'then it finds Overview as a button it can press.', (tester) async {
       setWindowSize(tester, const Size(1280, 800));
       final semantics = tester.ensureSemantics();
       await pumpOnGround(
@@ -197,7 +195,10 @@ void main() {
       final node = tester.getSemantics(find.text('Overview'));
       semantics.dispose();
 
-      expect(node, matchesSemantics(label: 'Overview', hasTapAction: true));
+      expect(
+        node,
+        matchesSemantics(label: 'Overview', isButton: true, hasTapAction: true),
+      );
     });
   });
 

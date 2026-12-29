@@ -184,8 +184,8 @@ enum ControlSays {
   /// none of what its face says, as a list's row that names what it opens.
   label,
 
-  /// What its face says, with its tap, and nothing of its own, as a chat's
-  /// row.
+  /// What its face says, with a button role while it takes a tap. A row
+  /// that only shows words keeps them readable on their own.
   words,
 }
 
@@ -380,6 +380,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       },
       child: RawGestureDetector(
         behavior: widget.opaque ? HitTestBehavior.opaque : null,
+        excludeFromSemantics: widget.says == ControlSays.words,
         gestures: {
           if (widget.onTap != null || widget.onSecondaryTap != null)
             TapGestureRecognizer:
@@ -456,7 +457,14 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
           child: control,
         ),
       ),
-      (null, ControlSays.words) => tipped(control),
+      (null, ControlSays.words) => tipped(
+        Semantics(
+          button: enabled ? true : null,
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          child: control,
+        ),
+      ),
     };
     if (widget.byKeyboard) {
       control = FocusableActionDetector(
@@ -489,6 +497,17 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       least: widget.least,
       reach: widget.reach,
       near: widget.near,
+      // A button is heard by itself wherever it stands, one heard by its
+      // label alone too, as a decision's pin. A list's row takes what's said
+      // of it from outside, as its menu; and one that shows and goes is its
+      // own node already, shown or not.
+      apart:
+          shown == null &&
+          switch (widget.says) {
+            ControlSays.button => true,
+            ControlSays.label => !widget.restsOnMove,
+            ControlSays.words => false,
+          },
       child: control,
     );
   }

@@ -753,16 +753,19 @@ class _PauseAllFoot extends HookConsumerWidget {
     // own, a tap on which opens Pause all's panel at them (S146).
     final interruptedLine = switch (interruptedWords(interrupted, now)) {
       final words? => TouchTarget(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: pulls.interrupted,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 2, bottom: 8),
-            child: Text(
-              words,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+        child: Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: pulls.interrupted,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 2, bottom: 8),
+              child: Text(
+                words,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+              ),
             ),
           ),
         ),
@@ -803,10 +806,13 @@ class _PauseAllFoot extends HookConsumerWidget {
                     all.step == PauseAllStep.resuming ||
                     all.step == PauseAllStep.paused && stays =>
               TouchTarget(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: pulls.sheet,
-                  child: line,
+                child: Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: pulls.sheet,
+                    child: line,
+                  ),
                 ),
               ),
             _ => line,

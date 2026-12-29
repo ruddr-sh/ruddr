@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
@@ -162,7 +163,7 @@ class FindField extends HookWidget {
   /// counts nothing and has no ×, and Ctrl+F leaves it be.
   final bool sheet;
 
-  /// What screen readers name your words; none but its hint unless given.
+  /// What screen readers name your words. The hint names the field if omitted.
   final String? label;
 
   /// Closes it, for one that opens and closes, as the rail's in its head's
@@ -493,10 +494,10 @@ class FindField extends HookWidget {
         ),
       ),
     );
-    final label = this.label;
-    return label == null
-        ? field
-        : Semantics(label: label, textField: true, child: field);
+    // Material exposes the empty field's hint as its label. Keep that name
+    // once there are words in the field and Material removes the hint.
+    final label = this.label ?? (controller.text.isEmpty ? null : hint);
+    return LabeledField(label: label, child: field);
   }
 }
 

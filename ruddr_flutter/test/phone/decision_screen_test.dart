@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1671,6 +1672,28 @@ void main() {
 
       expect(onDecision(find.text('Ticked')), findsOneWidget);
     });
+
+    testWidgets(
+      'when you tap Tick 1, '
+      'then a screen reader hears Ticked as chosen, on what it taps (A595).',
+      (tester) async {
+        await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+        await swipeLeft(tester);
+
+        await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+
+        final ticked = screenReaderNodes()
+            .map((node) => node.getSemanticsData())
+            .singleWhere((heard) => heard.label == 'Ticked');
+        expect(
+          (
+            chosen: ticked.flagsCollection.isSelected,
+            taps: ticked.hasAction(SemanticsAction.tap),
+          ),
+          (chosen: Tristate.isTrue, taps: true),
+        );
+      },
+    );
 
     testWidgets('when it shows, '
         'then the field stands over Tick 1 and Answer, side by side.', (

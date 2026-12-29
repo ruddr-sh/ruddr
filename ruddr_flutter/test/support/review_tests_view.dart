@@ -186,7 +186,7 @@ List<String> testsShown(WidgetTester tester) {
     for (var at = 0; at < _testsRows.evaluate().length; at++) _testsRows.at(at),
   ]..sort((a, b) => tester.getRect(a).top.compareTo(tester.getRect(b).top));
   bool isHead(Finder row) =>
-      tester.widget<Semantics>(row).properties.header ?? false;
+      tester.widget<Semantics>(row).properties.headingLevel != null;
   String? signOf(Finder row) => [
     for (final text in tester.widgetList<RichText>(
       find.descendant(of: row, matching: find.byType(RichText)),
