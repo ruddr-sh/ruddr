@@ -1,0 +1,111 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		A55900000000000000000001 /* Hand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55900000000000000000002 /* Hand.swift */; };
+		A55900000000000000000002 /* Hand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hand.swift; sourceTree = "<group>"; };
+		A55900000000000000000003 /* Hand.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Hand.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A55900000000000000000004 = {
+			isa = PBXGroup;
+			children = (
+				A55900000000000000000002 /* Hand.swift */,
+				A55900000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A55900000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A55900000000000000000003 /* Hand.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A55900000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A55900000000000000000001 /* Hand.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A55900000000000000000007 /* Hand */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5590000000000000000000B /* Build configuration list for PBXNativeTarget "Hand" */;
+			buildPhases = (
+				A55900000000000000000006 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Hand;
+			productName = Hand;
+			productReference = A55900000000000000000003 /* Hand.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A55900000000000000000008 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A5590000000000000000000A /* Build configuration list for PBXProject "Hand" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+			);
+			mainGroup = A55900000000000000000004;
+			productRefGroup = A55900000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A55900000000000000000007 /* Hand */,
+			);
+		};
+		A55900000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A5590000000000000000000A /* Build configuration list for PBXProject "Hand" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A55900000000000000000009 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A5590000000000000000000B /* Build configuration list for PBXNativeTarget "Hand" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5590000000000000000000C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A5590000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "sh.ruddr.day-hand";
+				PRODUCT_NAME = Hand;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+	};
+	rootObject = A55900000000000000000008 /* Project object */;
+}
