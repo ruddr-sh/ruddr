@@ -11,6 +11,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
+import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -3086,10 +3087,16 @@ ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
 );
 
 /// [images], each by its name and bytes, as a message carries them to the
-/// server (S72).
+/// server (S72), or by the id the server keeps it by among your drafts'
+/// pictures, its bytes never sent again (S748).
 List<wire.ChatImage> wireImagesOf(List<YourImage> images) => [
   for (final image in images)
-    wire.ChatImage(name: image.name, bytes: ByteData.sublistView(image.bytes)),
+    image.id == null
+        ? wire.ChatImage(
+            name: image.name,
+            bytes: ByteData.sublistView(image.bytes),
+          )
+        : wire.ChatImage(name: image.name, bytes: ByteData(0), id: image.id),
 ];
 
 /// [pulled], what Up took back from a chat's queue: its words, and the
@@ -4285,16 +4292,128 @@ ChatMap chatMapOf(wire.ChatMap map) => ChatMap(
   ]),
 );
 
-/// [draft] as the composer takes it: its text and its number, with the
-/// chat's staged messages (S118).
+/// [draft] as its box takes it: what it holds, its number and when it was
+/// written, with the chat's staged messages (S118, S748).
 ChatDraft draftOf(wire.ChatDraft draft) => ChatDraft(
   text: draft.text,
   version: draft.version,
+  at: draft.at.toLocal(),
+  images: _draftImagesOf(draft.images),
+  chips: messageChipsOf(draft.chips),
+  title: draft.title ?? '',
+  newChat: switch (draft.newChat) {
+    final newChat? => _newChatDraftOf(newChat),
+    null => null,
+  },
+  extra: draft.extra,
   staged: [
     for (final staged in draft.staged ?? const <wire.StagedMessage>[])
-      StagedMessage(id: staged.id, text: staged.text, at: staged.at),
+      StagedMessage(
+        id: staged.id,
+        text: staged.text,
+        at: staged.at,
+        images: _draftImagesOf(staged.images),
+        chips: messageChipsOf(staged.chips),
+        extra: staged.extra,
+      ),
   ],
 );
+
+List<DraftImage> _draftImagesOf(List<wire.DraftImage>? images) =>
+    List.unmodifiable([
+      for (final image in images ?? const <wire.DraftImage>[])
+        DraftImage(id: image.id, name: image.name, at: image.at),
+    ]);
+
+/// [images], a draft's pictures, as the server takes them.
+List<wire.DraftImage> wireDraftImagesOf(List<DraftImage> images) => [
+  for (final image in images)
+    wire.DraftImage(id: image.id, name: image.name, at: image.at),
+];
+
+NewChatDraft _newChatDraftOf(wire.NewChatDraft draft) => NewChatDraft(
+  project: switch (draft.projectId) {
+    final project? => ProjectId(project),
+    null => null,
+  },
+  folder: draft.cwd,
+  // One a later server knows and this app doesn't reads as none picked.
+  kind: switch (draft.kind) {
+    null || wire.AgentKind.unknown => null,
+    final kind => kindOf(kind),
+  },
+  kindChosen: draft.kindChosen ?? false,
+  role: draft.role,
+  roleChosen: draft.roleChosen ?? false,
+  model: draft.model,
+  effort: draft.effort,
+  seed: draft.avatarSeed,
+  name: draft.name,
+);
+
+/// [draft], what a new chat is set to, as the server takes it.
+wire.NewChatDraft wireNewChatDraftOf(NewChatDraft draft) => wire.NewChatDraft(
+  projectId: draft.project?.value,
+  cwd: draft.folder,
+  kind: switch (draft.kind) {
+    final kind? => wireKindOf(kind),
+    null => null,
+  },
+  kindChosen: draft.kindChosen,
+  role: draft.role,
+  roleChosen: draft.roleChosen,
+  model: draft.model,
+  effort: draft.effort,
+  avatarSeed: draft.seed,
+  name: draft.name,
+);
+
+/// [place], where a box stands, as the server names it; null for a kind the
+/// app doesn't know, from a later server.
+DraftPlace? draftPlaceOf(wire.DraftPlace place) => switch (switch (place.kind) {
+  wire.DraftPlaceKind.decision => DraftPlaceKind.decision,
+  wire.DraftPlaceKind.page => DraftPlaceKind.page,
+  wire.DraftPlaceKind.thread => DraftPlaceKind.thread,
+  wire.DraftPlaceKind.chat => DraftPlaceKind.chat,
+  wire.DraftPlaceKind.project => DraftPlaceKind.project,
+  wire.DraftPlaceKind.app => DraftPlaceKind.app,
+  wire.DraftPlaceKind.newChat => DraftPlaceKind.newChat,
+  wire.DraftPlaceKind.unknown => null,
+}) {
+  final kind? => DraftPlace(kind, place.id, place.key),
+  null => null,
+};
+
+/// [place] as the server takes it.
+wire.DraftPlace wireDraftPlaceOf(DraftPlace place) => wire.DraftPlace(
+  kind: switch (place.kind) {
+    DraftPlaceKind.decision => wire.DraftPlaceKind.decision,
+    DraftPlaceKind.page => wire.DraftPlaceKind.page,
+    DraftPlaceKind.thread => wire.DraftPlaceKind.thread,
+    DraftPlaceKind.chat => wire.DraftPlaceKind.chat,
+    DraftPlaceKind.project => wire.DraftPlaceKind.project,
+    DraftPlaceKind.app => wire.DraftPlaceKind.app,
+    DraftPlaceKind.newChat => wire.DraftPlaceKind.newChat,
+  },
+  id: place.id,
+  key: place.key,
+);
+
+/// [event] of your boxes' stream as the app takes it; null for a kind it
+/// doesn't know.
+DraftsTold? draftsToldOf(wire.DraftsEvent event) => switch (event) {
+  wire.DraftsEvent(kind: wire.DraftsEventKind.snapshot) => DraftsTold([
+    for (final each in event.drafts ?? const <wire.PlaceDraft>[])
+      if (draftPlaceOf(each.place) case final place?)
+        (place, draftOf(each.draft)),
+  ], whole: event.version ?? 0),
+  wire.DraftsEvent(kind: wire.DraftsEventKind.changed, :final draft?) =>
+    switch (draftPlaceOf(draft.place)) {
+      final place? => DraftsTold([(place, draftOf(draft.draft))]),
+      null => null,
+    },
+  _ => null,
+};
 
 /// [error], the server's refusal of a call, as the window shows it: in its
 /// own words, and passing when it can't reach hc now, which trying again

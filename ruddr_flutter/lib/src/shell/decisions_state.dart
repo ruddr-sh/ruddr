@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
@@ -26,7 +27,9 @@ import 'pages_state.dart';
 import 'phone_line.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
+import 'draft_sync.dart';
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
+import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
@@ -2652,10 +2655,12 @@ List<String> picksOf(
 
 /// What decision [id]'s message box is known by, which keeps the images
 /// waiting in it to go with what its field gives (S192).
-Object decisionDraft(DecisionId id) => ('decision', id);
+KeptBox decisionDraft(DecisionId id) => PlaceBox(DraftPlace.decision(id));
 
-/// What you're about to give decision [id], which each decision keeps while
-/// the window runs, its panel closed or showing another too.
+/// What you're about to give decision [id], which each decision keeps, its
+/// panel closed or showing another too: its words are its box's
+/// ([decisionDraft]), and its picks and its pin what the box keeps beside
+/// them (A533).
 final decisionFieldProvider =
     NotifierProvider.family<DecisionFieldNotifier, DecisionField, DecisionId>(
       DecisionFieldNotifier.new,
@@ -2774,8 +2779,63 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// check's card's Note asks it to.
   var _keysAsked = false;
 
+  /// What its box keeps beside its words: the options you picked and what a
+  /// note pins to.
+  static const _picks = 'picks', _pin = 'pin';
+
   @override
-  DecisionField build() => const DecisionField();
+  DecisionField build() {
+    final box = decisionDraft(id);
+    ref
+      ..listen(
+        composerDraftsProvider.select((all) => all[box] ?? ''),
+        (_, words) => state = state.copyWith(words: words),
+      )
+      ..listen(
+        boxBesideProvider.select((all) => all[box]),
+        (_, beside) => state = _beside(state, beside),
+      );
+    return _beside(
+      DecisionField(words: ref.read(composerDraftsProvider)[box] ?? ''),
+      ref.read(boxBesideProvider)[box],
+    );
+  }
+
+  /// [field] with the picks and the pin its box keeps, [beside].
+  static DecisionField _beside(
+    DecisionField field,
+    Map<String, Object?>? beside,
+  ) => field.copyWith(
+    picked: switch (beside?[_picks]) {
+      final List<Object?> picks => [...picks.whereType<String>()],
+      _ => const [],
+    },
+    repicked: beside?.containsKey(_picks) ?? false,
+    pin: switch (beside?[_pin]) {
+      final String pin => pin,
+      _ => 'q',
+    },
+  );
+
+  /// The field picks [picks], none picked anew where null, and pins to
+  /// [pin], in its box beside its words.
+  void _keepBeside({required List<String>? picks, required String pin}) {
+    ref.read(boxBesideProvider.notifier)
+      ..put(decisionDraft(id), _picks, picks)
+      ..put(decisionDraft(id), _pin, pin == 'q' ? null : pin);
+    state = state.copyWith(
+      picked: picks ?? const [],
+      repicked: picks != null,
+      pin: pin,
+    );
+  }
+
+  /// The field holds nothing, what it held given.
+  void _clear() {
+    ref.read(composerDraftsProvider.notifier).sent(decisionDraft(id));
+    _keepBeside(picks: null, pin: 'q');
+    state = const DecisionField();
+  }
 
   /// Picks [decision]'s [option], or unpicks it, from what its options
   /// show picked ([picksOf]): of several, ticks or unticks it; of one, picks
@@ -2788,8 +2848,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       repicked: state.repicked,
       going: ref.read(answersGoingProvider)[id],
     );
-    state = state.copyWith(
-      picked: picked.contains(option)
+    _keepBeside(
+      picks: picked.contains(option)
           ? [
               for (final each in picked)
                 if (each != option) each,
@@ -2797,7 +2857,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           : decision.kind == DecisionKind.several
           ? [...picked, option]
           : [option],
-      repicked: true,
+      pin: state.pin,
     );
     _saysNoMore();
   }
@@ -2805,19 +2865,17 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// Picks [options] alone, whatever was picked, as the phone's answer
   /// sheet answers with them.
   void pickJust(List<String> options) {
-    state = state.copyWith(picked: options, repicked: true);
+    _keepBeside(picks: options, pin: state.pin);
     _saysNoMore();
   }
 
   /// Keeps [words] as what you wrote.
-  void write(String words) {
-    if (words == state.words) return;
-    state = state.copyWith(words: words);
-  }
+  void write(String words) =>
+      ref.read(composerDraftsProvider.notifier).write(decisionDraft(id), words);
 
   /// Pins the next note to [pin].
   void pinTo(String pin) {
-    state = state.copyWith(pin: pin);
+    _keepBeside(picks: state.repicked ? state.picked : null, pin: pin);
     _saysNoMore();
   }
 
@@ -2874,10 +2932,11 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       return null;
     }
     final given = state;
-    state = const DecisionField();
-    _saysNoMore();
+    final from = ref.read(draftSyncProvider).sending(decisionDraft(id));
     final boxImages = ref.read(composerImagesProvider.notifier);
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
+    _clear();
+    _saysNoMore();
     // Trimmed as every note is, a picture's space kept (A343).
     final kept = trimmedWithChips(text, const []).text;
     final backend = ref.read(backendProvider);
@@ -2899,13 +2958,16 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
               decisionDraft(id),
               (sendId) async {
                 await after;
-                return backend.noteDecision(
-                  id,
-                  version: view.version,
-                  pin: giving.pin,
-                  text: kept,
-                  images: images,
-                  sendId: sendId,
+                return from(
+                  (box) => backend.noteDecision(
+                    id,
+                    version: view.version,
+                    pin: giving.pin,
+                    text: kept,
+                    images: images,
+                    sendId: sendId,
+                    box: box,
+                  ),
                 );
               },
               landed: (sendId, {made}) =>
@@ -2929,14 +2991,17 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             _answeringIn(decision, view, giving.options, withNotes: withNotes),
             () => sendUnderId(
               backend.reach,
-              (sendId) => backend.answerDecision(
-                id,
-                version: view.version,
-                options: giving.options,
-                note: kept.isEmpty ? null : kept,
-                images: images,
-                withNotes: withNotes,
-                sendId: sendId,
+              (sendId) => from(
+                (box) => backend.answerDecision(
+                  id,
+                  version: view.version,
+                  options: giving.options,
+                  note: kept.isEmpty ? null : kept,
+                  images: images,
+                  withNotes: withNotes,
+                  sendId: sendId,
+                  box: box,
+                ),
               ),
               again: () => ref.read(sendsAgainProvider),
             ),
@@ -3081,13 +3146,12 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   void _giveBack(DecisionField given) {
     final since = state;
     final kept = since.picked.isEmpty ? given : since;
-    state = DecisionField(
-      picked: kept.picked,
-      repicked: kept.repicked,
-      words: since.words.isEmpty
-          ? given.words
-          : '${given.words}\n\n${since.words}',
+    _keepBeside(
+      picks: kept.repicked ? kept.picked : null,
       pin: since.pin == 'q' ? given.pin : since.pin,
+    );
+    write(
+      since.words.isEmpty ? given.words : '${given.words}\n\n${since.words}',
     );
   }
 }

@@ -279,6 +279,49 @@ class MentionMarks {
   /// Whether [chip] was given a mark while the app runs, as one picked.
   bool marked(BoxChip chip) => _marks.containsKey(chip);
 
+  /// Each pick that stands in [text], a box's words with its picks written
+  /// out ([writtenOut]) and its images' marks, that was picked while the
+  /// app runs, where it stands in the words with no image's mark, as the
+  /// box's draft keeps it (S748).
+  List<MessageChip> chipsIn(String text) {
+    if (!text.contains(_pickMarks)) return const [];
+    int without(int at) => text
+        .substring(0, at)
+        .codeUnits
+        .where((unit) => !isImageMark(unit))
+        .length;
+    MessageChip? chipAt(Match match, ShortcutChip pick, {int lead = 0}) =>
+        marked(pick)
+        ? MessageChip(
+            kind: pick.kind,
+            start: without(match.start + lead),
+            end: without(match.end),
+            value: pick.value,
+          )
+        : null;
+    return [
+      if (writtenCommand.firstMatch(text) case final match?)
+        ?chipAt(
+          match,
+          ShortcutChip(ChipKind.command, match[2]!),
+          lead: match[1]!.length,
+        ),
+      for (final match in writtenSkills.allMatches(text))
+        ?chipAt(match, ShortcutChip(ChipKind.skill, match[1]!)),
+      for (final match in writtenFiles.allMatches(text))
+        ?chipAt(match, ShortcutChip(ChipKind.file, match[1] ?? match[2]!)),
+    ]..sort((one, other) => one.start.compareTo(other.start));
+  }
+
+  /// [chips], those of words another device wrote or the last start left, are
+  /// picks here too, so that a box holding the words draws them as chips
+  /// ([markedIn]).
+  void picked(List<MessageChip> chips) {
+    for (final chip in chips) {
+      markOf(ShortcutChip(chip.kind, chip.value));
+    }
+  }
+
   /// [words], as a place keeps them with their [chips] (S230), with each
   /// chip's mark where it stands in them, for a box to hold: what the chip
   /// stands for is the chip, whatever its words read like.

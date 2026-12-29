@@ -9,11 +9,13 @@ import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/agents.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
 import '../model/shortcuts.dart';
+import '../theme/form_factor.dart' show onPhoneProvider;
 import 'bring_in.dart';
 import 'chat_models.dart' show chatModelsProvider;
 import 'chat_menu.dart' show chatActionsProvider;
@@ -21,7 +23,8 @@ import 'composer.dart' show MessageBox, composerDraftsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart';
 import 'goal_box.dart' show boxAimsProvider;
-import 'image_marks.dart' show withoutImageMarks;
+import 'image_marks.dart' show waitingIn, withoutImageMarks;
+import 'kept_boxes.dart';
 import 'open_chat.dart';
 import 'phone_line.dart' show PhoneLineOf;
 import 'rail_state.dart';
@@ -43,6 +46,7 @@ class NewChat {
     required this.key,
     required this.seed,
     this.project,
+    this.projectId,
     required this.folder,
     required this.at,
     this.kind,
@@ -93,8 +97,59 @@ class NewChat {
   /// in No project's own folder, which names it as it starts.
   bool get inNoProject => project == null && folder == noProjectFolder;
 
-  /// Where it starts, as the next start takes it (L633).
-  NewChatPlace get place => (project: project?.id, folder: folder);
+  /// Where it starts, as the next start takes it (L633), and the draft it's
+  /// kept by, which it opens on again.
+  NewChatPlace get place => (
+    project: project?.id ?? projectId,
+    folder: folder,
+    draft: newChatIdOf(key),
+  );
+
+  /// Its project's id, while it's set to one, as its draft brought it, that
+  /// the server doesn't list here yet; [project]'s otherwise.
+  final ProjectId? projectId;
+
+  /// What it's set to, as its draft keeps it (S748).
+  NewChatDraft get kept => NewChatDraft(
+    project: project?.id ?? projectId,
+    folder: folder,
+    kind: kind,
+    kindChosen: kindChosen,
+    role: role,
+    roleChosen: roleChosen,
+    model: pickedModel,
+    effort: pickedEffort,
+    seed: seed,
+    name: name,
+  );
+
+  /// It set to [kept], as another device or the last start left it, in
+  /// [project] where the server lists it.
+  NewChat setTo(NewChatDraft kept, Project? project) => NewChat(
+    key: key,
+    seed: kept.seed ?? seed,
+    project: project,
+    projectId: kept.project,
+    folder: project?.folder ?? kept.folder ?? folder,
+    at: at,
+    kind: kept.kind,
+    kindChosen: kept.kindChosen,
+    role: kept.role,
+    roles: roles,
+    rolesUnread: rolesUnread,
+    roleChosen: kept.roleChosen,
+    pickedModel: kept.model,
+    pickedEffort: kept.effort,
+    started: started,
+    starting: starting,
+    going: going,
+    sendId: sendId,
+    late: late,
+    listed: listed,
+    name: kept.name,
+    row: row,
+    wrote: wrote,
+  );
 
   /// When it opened, which places its row.
   final DateTime at;
@@ -298,6 +353,7 @@ class NewChat {
     key: key,
     seed: seed ?? this.seed,
     project: identical(project, _same) ? this.project : project as Project?,
+    projectId: identical(project, _same) ? projectId : null,
     folder: folder ?? this.folder,
     at: at,
     kind: kind ?? this.kind,
@@ -348,8 +404,73 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
 }
 
 /// Where a new chat you left open starts, handed to the next start (L633):
-/// its project, or with none its folder, [noProjectFolder] for No project.
-typedef NewChatPlace = ({ProjectId? project, String folder});
+/// its project, or with none its folder, [noProjectFolder] for No project;
+/// and the id its draft is kept by, null from a build before it.
+typedef NewChatPlace = ({ProjectId? project, String folder, String? draft});
+
+/// The id the new chat known by [key] starts with, which its box is kept by
+/// among your drafts (S748); null for any other box.
+String? newChatIdOf(Object? key) => switch (key) {
+  PlaceBox(place: DraftPlace(kind: DraftPlaceKind.newChat, :final key)) => key,
+  _ => null,
+};
+
+/// The new chat known by [key] as this device has it, open or left; none for
+/// any other box.
+NewChat? _newChatOf(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Object? key,
+) => switch (read(newChatProvider)) {
+  final open? when open.key == key => open,
+  _ => read(newChatDraftsProvider).where((each) => each.key == key).firstOrNull,
+};
+
+/// What the new chat known by [key] is set to, for its box's draft to keep
+/// (S748); null for any other box, for one let go or starting, and on the
+/// phone for one with nothing in its box, which nothing there would show
+/// again.
+NewChatDraft? newChatDraftOf(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Object? key,
+) {
+  if (newChatIdOf(key) == null) return null;
+  final draft = _newChatOf(read, key);
+  if (draft == null || draft.starting != null || draft.started != null) {
+    return null;
+  }
+  final words = read(composerDraftsProvider)[key] ?? '';
+  final written =
+      draftWordsOf(words).isNotEmpty ||
+      waitingIn(
+        words,
+        read(composerImagesProvider)[key] ?? const [],
+      ).isNotEmpty;
+  return written || !read(onPhoneProvider) ? draft.kept : null;
+}
+
+/// Whether the new chat known by [key] is its chat's from here on: its first
+/// message is on its way, or the list holds its chat, started here or on
+/// another device; never for any other box.
+bool startsFrom(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Object? key,
+) {
+  if (newChatIdOf(key) == null) return false;
+  final draft = _newChatOf(read, key);
+  return draft?.starting != null ||
+      draft?.started != null ||
+      _listsChatOf(read, key);
+}
+
+/// Whether the list holds the chat of the new one known by [key].
+bool _listsChatOf(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Object? key,
+) {
+  final id = newChatIdOf(key);
+  return id != null &&
+      (read(chatsProvider).value?.any((chat) => chat.sendId == id) ?? false);
+}
 
 /// Where a new chat starts, from Chats' + or Ctrl+N (the shell page, new,
 /// note 4; navigation.md, *One + per page*): the project open in Projects,
@@ -491,6 +612,10 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// starts in the role that read settles there ([_launch]).
   Future<void> _rolesRead = Future.value();
 
+  /// Whether what it's set to comes from its draft, as another device or the
+  /// last start left it, and so isn't written back.
+  var _tells = false;
+
   @override
   NewChat? build() {
     // Once its chat is in the list, and its model ([modelCame]), the chat
@@ -504,7 +629,32 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     ref.listen(templateWritesProvider, (_, _) {
       if (state case final draft?) _rolesRead = _readRoles(draft.project?.id);
     });
+    // What it's set to is part of its draft (S748): each change of yours
+    // goes with its words, and with none in its box too.
+    listenSelf((was, now) {
+      if (_tells || now == null || newChatIdOf(now.key) == null) return;
+      if (was?.key == now.key && was?.kept == now.kept) return;
+      ref.read(draftSyncProvider).moved(now.key);
+    });
     return null;
+  }
+
+  /// The one open is set to [kept], as its draft brings it, in [project]
+  /// where the server lists it, whose roles it then takes.
+  void _told(NewChatDraft kept, Project? project) {
+    final draft = state;
+    if (draft == null || draft.starting != null || draft.kept == kept) return;
+    _quietly(() => state = draft.setTo(kept, project));
+    if (project?.id != draft.project?.id) {
+      _rolesRead = _readRoles(project?.id);
+    }
+  }
+
+  /// Makes [change] with none of it written back.
+  void _quietly(void Function() change) {
+    _tells = true;
+    change();
+    _tells = false;
   }
 
   /// You edited the box of the new chat known by [key], open now: a key, a
@@ -526,17 +676,32 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// move when a pick in another chat saves one (picker.md, *Other chats
   /// keep theirs*). One the last window left open starts [at] the place it
   /// had (L633), while its project is still there.
+  /// It opens on the draft it was kept by (S748), whose words and settings
+  /// come as the server tells them, or are here already.
   void open({NewChatPlace? at}) {
     if (state != null) return;
     final (:project, :folder) = _standsAt(at) ?? _startsHere();
+    final again = switch (at?.draft) {
+      final id? => PlaceBox(DraftPlace.newChat(id)),
+      null => null,
+    };
+    if (again != null) {
+      final kept = ref
+          .read(newChatDraftsProvider)
+          .where((each) => each.key == again)
+          .firstOrNull;
+      if (kept != null) return _quietly(() => _show(kept));
+      // Its chat started, from another device: it stands in the list.
+      if (_listsChatOf(ref.read, again)) return;
+    }
     final draft = NewChat(
-      key: Object(),
+      key: again ?? PlaceBox(DraftPlace.newChat(newSendId())),
       seed: ref.read(seedProvider)(),
       project: project,
       folder: folder,
       at: ref.read(clockProvider).now(),
     );
-    _show(draft);
+    again == null ? _show(draft) : _quietly(() => _show(draft));
   }
 
   /// The project and the folder a new chat takes from where you are.
@@ -713,6 +878,8 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
         ref.read(boxAimsProvider.notifier).clear(draft.key);
       }
       drafts._drop(draft.key);
+      // Its draft goes with it, on every device.
+      if (draft.started == null) ref.read(draftSyncProvider).typed(draft.key);
       return;
     }
     drafts._keep(
@@ -752,7 +919,9 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
           .read(draftSyncProvider)
           .send(chat, text, images: images, chips: chips);
     }
-    final sendId = newSendId();
+    // Its draft's own id, by which the server empties its box as it makes its
+    // chat, and makes one chat from however many devices (S748).
+    final sendId = newChatIdOf(key) ?? newSendId();
     final launching = _launch(
       draft,
       draft.folder,
@@ -913,15 +1082,19 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   void _settle(List<Chat>? chats) {
     final draft = state;
     if (draft == null) return;
-    var started = draft.started;
-    if (started == null && draft.starting != null) {
+    final started = draft.started;
+    if (started == null) {
       final brought = broughtFor(draft, chats);
       if (brought == null) return;
-      _startedBy(draft, brought);
+      // Started from another device: what's sent here goes to its chat.
+      if (draft.starting == null) {
+        state = draft.copyWith(starting: Future.value(brought));
+      } else {
+        _startedBy(draft, brought);
+      }
       return _started(draft, brought);
     }
-    if (started == null ||
-        !(chats ?? const []).any((c) => c.id == started) ||
+    if (!(chats ?? const []).any((c) => c.id == started) ||
         !ref.read(chatModelsProvider).containsKey(started)) {
       return;
     }
@@ -947,16 +1120,22 @@ void _startedBy(NewChat draft, ChatId chat) {
 /// went with (S629; A445); from a server before it, whose chats carry none,
 /// one that wasn't listed as its first message went, from its seed (A425's
 /// answer 3); null with none.
-ChatId? broughtFor(NewChat draft, List<Chat>? chats) =>
-    (chats ?? const <Chat>[])
-        .where(
-          (chat) => switch (chat.sendId) {
-            final id? => id == draft.sendId,
-            null => !draft.listed.contains(chat.id) && chat.seed == draft.seed,
-          },
-        )
-        .firstOrNull
-        ?.id;
+/// One sent from another device carries the id its draft is kept by (S748).
+ChatId? broughtFor(NewChat draft, List<Chat>? chats) {
+  final sendId = draft.sendId ?? newChatIdOf(draft.key);
+  return (chats ?? const <Chat>[])
+      .where(
+        (chat) => switch (chat.sendId) {
+          final id? => id == sendId,
+          null =>
+            draft.starting != null &&
+                !draft.listed.contains(chat.id) &&
+                chat.seed == draft.seed,
+        },
+      )
+      .firstOrNull
+      ?.id;
+}
 
 /// The words of a new chat's box, [text], as its row says them after
 /// Draft: (A206): those you wrote, the markers of its images left out; none
@@ -968,8 +1147,9 @@ String draftWordsOf(String? text) => withoutImageMarks(text ?? '').trim();
 /// row*; A206), the one you left last first, and the one of them open
 /// again: each keeps a row of its own among the chats, by when you last
 /// wrote in it, while its box holds words, until you discard it, open it
-/// again and leave it empty, or its chat starts. This device keeps them
-/// while the app runs, as it keeps their words ([composerDraftsProvider]).
+/// again and leave it empty, or its chat starts. With them stand the ones
+/// your other devices have, open or left there, and what the last start left,
+/// as their drafts bring them (S748; [NewChatDrafts.told]).
 final newChatDraftsProvider = NotifierProvider<NewChatDrafts, List<NewChat>>(
   NewChatDrafts.new,
 );
@@ -981,7 +1161,61 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
   @override
   List<NewChat> build() {
     ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
+    // One whose project the server hadn't listed yet stands in it now.
+    ref.listen(projectsProvider, (_, projects) {
+      for (final draft in [...state]) {
+        if (draft.project == null && draft.projectId != null) {
+          _set(draft.key, draft.kept);
+        }
+      }
+    });
     return const [];
+  }
+
+  /// The draft of the new chat known by [key] is [draft], as another device
+  /// left it, or the last start here: it stands among the chats while its box
+  /// holds words, by when it was last written in, [at], and opens as it was
+  /// set. One that holds nothing went, discarded there or sent; open here, it
+  /// stays open, its box empty. Never for one that's its chat's
+  /// ([startsFrom]).
+  void told(Object? key, BoxDraft draft, {DateTime? at}) {
+    if (key == null) return;
+    final kept = draft.newChat;
+    if (kept == null) {
+      if (!draft.holds && ref.read(newChatProvider)?.key != key) _drop(key);
+      return;
+    }
+    final wrote = at ?? ref.read(clockProvider).now();
+    final had = state.where((each) => each.key == key).firstOrNull;
+    final open = ref.read(newChatProvider);
+    _keep(
+      (had ??
+              (open?.key == key ? open : null) ??
+              NewChat(
+                key: key,
+                seed: kept.seed ?? ref.read(seedProvider)(),
+                folder: kept.folder ?? noProjectFolder,
+                at: wrote,
+              ))
+          .copyWith(row: had?.row ?? _nextRow(), wrote: wrote),
+    );
+    _set(key, kept);
+  }
+
+  /// The one known by [key] is set to [kept], open or left.
+  void _set(Object key, NewChatDraft kept) {
+    final project = ref
+        .read(projectsProvider)
+        .value
+        ?.where((project) => project.id == kept.project)
+        .firstOrNull;
+    state = List.unmodifiable([
+      for (final each in state)
+        each.key == key ? each.setTo(kept, project) : each,
+    ]);
+    if (ref.read(newChatProvider)?.key == key) {
+      ref.read(newChatProvider.notifier)._told(kept, project);
+    }
   }
 
   /// The one known by [key], left, started in [chat]: its row stands until
@@ -1006,9 +1240,9 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
     final kept = <NewChat>[];
     for (final draft in state) {
       var now = draft;
-      if (now.key != open && now.started == null && now.starting != null) {
+      if (now.key != open && now.started == null) {
         if (broughtFor(now, chats) case final chat?) {
-          _startedBy(now, chat);
+          if (now.starting != null) _startedBy(now, chat);
           ref.read(chatKeysProvider.notifier).keep(chat, now.key);
           now = now.copyWith(started: chat, late: false);
           changed = true;
@@ -1070,6 +1304,7 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
       images.drop(key, image);
     }
     if (ref.read(newChatProvider)?.key != key) _drop(key);
+    ref.read(draftSyncProvider).typed(key);
   }
 }
 

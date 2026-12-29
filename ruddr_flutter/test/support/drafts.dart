@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
@@ -18,10 +19,22 @@ class HeldDrafts extends FakeBackend {
   final reached = <(String, String)>[];
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async {
     await _gate.future;
     reached.add(('draft', text));
-    return super.setDraft(chat, text);
+    return super.setDraft(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+    );
   }
 
   @override
@@ -59,9 +72,21 @@ class UnreachableDrafts extends FakeBackend {
   var reachable = false;
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async {
     if (!reachable) throw StateError('The server is out of reach.');
-    return super.setDraft(chat, text);
+    return super.setDraft(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+    );
   }
 }
 
@@ -78,9 +103,21 @@ class HeldSends extends FakeBackend {
   final reached = <(String, String)>[];
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) {
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) {
     reached.add(('draft', text));
-    return super.setDraft(chat, text);
+    return super.setDraft(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+    );
   }
 
   @override

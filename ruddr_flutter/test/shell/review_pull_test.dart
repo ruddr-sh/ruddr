@@ -19,6 +19,8 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/first_click.dart';
 
+import '../support/begun.dart' show heldIn;
+import '../support/handed_view.dart' show closeRuddr;
 import '../support/keys.dart' show pressKey;
 import '../support/long_lists.dart' show positionIn, takeListToFoot;
 import '../support/motion.dart' show midMotion, motionLimit, settle;
@@ -378,6 +380,43 @@ void main() {
           ),
         ),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review with your summary drafted, The pick reads well. written in your review's box in its place, "
+    "when you quit Ruddr, open the review's Conversation again and send what your review's box holds, "
+    'then the server keeps it as your edit of the summary.',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [
+          ReviewPage.note,
+          PullReview.summaryAsked,
+          PullReview.summaryDrafted,
+        ],
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+      await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
+      await letPageSettle(tester);
+      await tester.enterText(yourReviewBox, 'The pick reads well.');
+      await tester.pump();
+
+      await closeRuddr(tester);
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+      await tester.tap(yourReviewCard(find.bySemanticsLabel('Send')));
+      await letPageSettle(tester);
+
+      expect(
+        [
+          for (final (_, entry) in backend.reviewDrafts)
+            (entry.note, entry.words, entry.byYou),
+        ],
+        [('n8', 'The pick reads well.', true)],
       );
     },
   );
@@ -872,6 +911,92 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given the review with a comment drafted, Post's sheet opened on its summary, The pick reads well.,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          sheet: PullReview.sheetOf(summary: 'The pick reads well.'),
+        );
+      });
+
+      Future<void> openIt(WidgetTester tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openPostSheet(tester);
+      }
+
+      /// Closes the sheet, has its summary drafted again, and opens it.
+      Future<void> draftAgainMeanwhile(WidgetTester tester) async {
+        await pressKey(tester, LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+        backend.reviewPostSheets[ReviewPage.id] = PullReview.sheetOf(
+          summary: 'Drafted again: hold it.',
+          stamp: 'stamp-213',
+        );
+        await openPostSheet(tester);
+      }
+
+      testWidgets(
+        'when the sheet is closed, its summary drafted again, and Post review clicked on the sheet opened again, '
+        'then the review is posted with the summary as drafted last.',
+        (tester) async {
+          await openIt(tester);
+
+          await draftAgainMeanwhile(tester);
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [for (final post in backend.reviewsPosted) post.summary],
+            ['Drafted again: hold it.'],
+          );
+        },
+      );
+
+      testWidgets(
+        'when Ready to merge. is written as the summary, the sheet closed, its summary drafted again and the sheet opened again, '
+        'then its box holds Ready to merge.',
+        (tester) async {
+          await openIt(tester);
+          await tester.enterText(
+            inPostSheet(find.byType(EditableText)),
+            'Ready to merge.',
+          );
+          await tester.pump();
+
+          await draftAgainMeanwhile(tester);
+
+          expect(
+            heldIn(tester, inPostSheet(find.byType(EditableText))),
+            'Ready to merge.',
+          );
+        },
+      );
+
+      testWidgets(
+        'when the summary is emptied and Post review clicked on its sheet, '
+        'then the review is posted with no summary.',
+        (tester) async {
+          await openIt(tester);
+
+          await tester.enterText(inPostSheet(find.byType(EditableText)), '');
+          await tester.pump();
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [for (final post in backend.reviewsPosted) post.summary],
+            [''],
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given the review with a comment drafted, the server refusing its first Post before sending any of it as the pending comments moved, its sheet then read at stamp-213 with its summary drafted again,',

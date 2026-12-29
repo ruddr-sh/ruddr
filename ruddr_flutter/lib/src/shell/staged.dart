@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/thread.dart';
+import '../model/box_draft.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'kept_boxes.dart';
+import 'mentions.dart' show mentionMarksProvider;
 import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 import 'time.dart';
 
@@ -23,10 +25,10 @@ import 'time.dart';
 /// until the server answers.
 @immutable
 class Staged {
-  const Staged({this.id, this.token, required this.text, required this.at});
+  const Staged({this.id, this.token, required this.box, required this.at});
 
   Staged.of(StagedMessage message)
-    : this(id: message.id, text: message.text, at: message.at);
+    : this(id: message.id, box: message.box, at: message.at);
 
   /// Its number in its chat, once the server has it.
   final int? id;
@@ -34,8 +36,15 @@ class Staged {
   /// What its stage is known by on this device, while it goes.
   final Object? token;
 
-  /// Its words, as the list shows them, its images' marks left out.
-  final String text;
+  /// What it holds, as the box held it: its words, each of its images the
+  /// server keeps, its chips, and what the box kept beside them.
+  final BoxDraft box;
+
+  /// What the list shows of it: its words, or, with none, its images'
+  /// names.
+  String get text => box.text.trim().isNotEmpty
+      ? box.text
+      : [for (final image in box.images) image.name].join(', ');
 
   /// When it was staged.
   final DateTime at;
@@ -48,11 +57,11 @@ class Staged {
       other is Staged &&
       other.id == id &&
       other.token == token &&
-      other.text == text &&
+      other.box == box &&
       other.at == at;
 
   @override
-  int get hashCode => Object.hash(id, token, text, at);
+  int get hashCode => Object.hash(id, token, box, at);
 }
 
 /// Which way the words of a chat's box went last, by the key its composer
@@ -95,9 +104,9 @@ class BoxMoves extends Notifier<Map<Object?, BoxMove>> {
 /// (S118): the server's, as the chat's stream and the server's answers
 /// bring them, with what this device stages, brings back and discards
 /// shown at once, before the server answers (motion.md, *Motion never
-/// delays an action*). Each staged message's images stay on this device,
-/// as a draft's do (A66): one staged elsewhere, or brought back elsewhere,
-/// comes with its words alone.
+/// delays an action*). Each staged message holds its images, its chips and
+/// what the box set as a draft does (S748), so that it comes back whole on
+/// any device.
 final stagedProvider =
     NotifierProvider<StagedMessages, Map<ChatId, List<Staged>>>(
       StagedMessages.new,
@@ -115,9 +124,10 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   /// answered yet: while one goes, the list shows what this device did.
   final _going = <ChatId, int>{};
 
-  /// What each staged message held on this device, its words with each
-  /// image's token and its images, by its chat and what it is known by.
-  final _held = <(ChatId, Object), ({String text, List<YourImage> images})>{};
+  /// The images of each message staged on this device, by its chat and what
+  /// it is known by, each in its place in its words: those the server
+  /// doesn't keep yet too, and all with their bytes.
+  final _held = <(ChatId, Object), List<KeptPicture>>{};
 
   /// Each stage the server hasn't answered yet, by its token, done once it
   /// has, whichever way.
@@ -153,12 +163,12 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     final field = ref.read(composerDraftsProvider)[key] ?? '';
     final words = withoutImageMarks(field);
     if (words.trim().isEmpty) return;
-    final held = ref.read(composerImagesProvider.notifier).take(key, field);
-    ref.read(composerDraftsProvider.notifier).sent(key);
+    final box = sync.holds(key);
+    final whole = sync.whole(key);
     final token = Object();
-    if (held.images.isNotEmpty) _held[(chat, token)] = held;
+    _takeOut(chat, key, token, field);
     _show(chat, [
-      Staged(token: token, text: words, at: ref.read(clockProvider).now()),
+      Staged(token: token, box: box, at: ref.read(clockProvider).now()),
       ...of(chat),
     ]);
     _moved(key, staged: true, words: words);
@@ -166,16 +176,29 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     // An answer lost goes again under its send's id, so that the server
     // never stages it twice (A509), each time in a turn of its own, as a
     // message does: while it waits for the server, nothing you send or write
-    // in the chat after it waits for it.
+    // in the chat after it waits for it. Nor does it wait for a picture still
+    // on its way up: the stage takes its turn once it's there, and what the
+    // box holds by then came since, as when it goes again.
+    final waits = box.images.length < (_held[(chat, token)]?.length ?? 0);
     var went = false;
-    Future<ChatDraft> stages(String sendId) {
-      final again = went;
+    Future<ChatDraft> stages(String sendId) async {
+      final again = went || waits;
       went = true;
+      final taken = waits ? await whole : null;
       return sync.change(
         chat,
         () async {
-          final draft = await backend.stage(chat, words, sendId: sendId);
-          _staged(chat, token, draft.version);
+          final (box: held, :pictures) = taken ?? await whole;
+          final draft = await backend.stage(
+            chat,
+            words,
+            images: held.images,
+            chips: held.chips,
+            // Empty for none, which leaves nothing of what stood there.
+            extra: held.extra ?? '',
+            sendId: sendId,
+          );
+          _staged(chat, token, draft.version, pictures);
           return draft;
         },
         stages: true,
@@ -206,9 +229,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
         // back or discarded meanwhile.
         failed: (_) {
           if (!of(chat).any((staged) => staged.token == token)) return;
-          ref
-              .read(composerDraftsProvider.notifier)
-              .restore(key, held.text, images: held.images);
+          _putBack(key, box, _held.remove((chat, token)));
         },
         doing: 'while staging a message',
       ),
@@ -226,8 +247,10 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     final sync = ref.read(draftSyncProvider);
     final key = sync.keyOf(chat);
     final had = ref.read(composerDraftsProvider)[key] ?? '';
-    final hadWords = withoutImageMarks(had);
-    final swaps = hadWords.trim().isNotEmpty;
+    final hadBox = sync.holds(key);
+    final hadWhole = sync.whole(key);
+    // As the server tells a box that holds nothing to stage.
+    final swaps = hadBox.text.trim().isNotEmpty || hadBox.images.isNotEmpty;
     final token = Object();
     // The server stages its draft in the brought one's place, so what you
     // typed that it doesn't hold goes first, before the box changes, even
@@ -238,23 +261,19 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
       final draft = await backend.bringBack(chat, _idOf(staged));
       _held.remove((chat, _keyOf(staged)));
       if (swaps && draft.staged.firstOrNull?.id == draft.version) {
-        _staged(chat, token, draft.version);
+        _staged(chat, token, draft.version, (await hadWhole).pictures);
       }
       return draft;
-    }, writesFirst: true);
-    final images = ref.read(composerImagesProvider.notifier);
-    final swapped = swaps ? images.take(key, had) : null;
-    if (swapped != null && swapped.images.isNotEmpty) {
-      _held[(chat, token)] = swapped;
-    }
-    final kept = _held[(chat, _keyOf(staged))];
-    final field = kept == null
-        ? staged.text
-        : images.placeBack(key, kept.text, kept.images);
-    ref.read(composerDraftsProvider.notifier).take(key, field);
+    }, first: hadWhole);
+    if (swaps) _takeOut(chat, key, token, had);
+    final field = sync.bringsBack(
+      key,
+      staged.box,
+      pictures: _held[(chat, _keyOf(staged))],
+    );
     _show(chat, [
       if (swaps)
-        Staged(token: token, text: hadWords, at: ref.read(clockProvider).now()),
+        Staged(token: token, box: hadBox, at: ref.read(clockProvider).now()),
       for (final each in of(chat))
         if (each.key != staged.key) each,
     ]);
@@ -272,15 +291,44 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
           final drafts = ref.read(composerDraftsProvider.notifier);
           if (error is! _Unstaged &&
               ref.read(composerDraftsProvider)[key] == field) {
-            images.take(key, field);
+            ref.read(composerImagesProvider.notifier).take(key, field);
             drafts.take(key, '');
           }
-          if (swapped == null) return;
-          drafts.restore(key, swapped.text, images: swapped.images);
+          if (swaps) _putBack(key, hadBox, _held.remove((chat, token)));
         },
         doing: 'while bringing back a staged message',
       ),
     );
+  }
+
+  /// What [chat]'s box known by [key] holds, [field], leaves it as the
+  /// message staged by [token], its images with it, and what it sets as it
+  /// sends.
+  void _takeOut(ChatId chat, Object? key, Object token, String field) {
+    final (text: _, :images) = draftForm(
+      field,
+      ref.read(composerImagesProvider)[key] ?? const [],
+    );
+    if (images.isNotEmpty) _held[(chat, token)] = images;
+    ref.read(composerImagesProvider.notifier).take(key, field);
+    ref.read(composerDraftsProvider.notifier).sent(key);
+    ref.read(boxBesideProvider.notifier).take(key, null);
+  }
+
+  /// [box], whose stage didn't go, comes back into the one known by [key],
+  /// ahead of what you wrote there since, with its [pictures].
+  void _putBack(Object? key, BoxDraft box, List<KeptPicture>? pictures) {
+    final drafts = ref.read(composerDraftsProvider.notifier);
+    final since = ref.read(composerDraftsProvider)[key] ?? '';
+    ref.read(mentionMarksProvider).picked(box.chips);
+    if (box.extra != null &&
+        ref.read(boxBesideProvider.notifier).extraOf(key) == null) {
+      ref.read(boxBesideProvider.notifier).take(key, box.extra);
+    }
+    final field = ref
+        .read(composerImagesProvider.notifier)
+        .putBack(key, box.text, pictures ?? picturesOf(box));
+    drafts.write(key, since.isEmpty ? field : '$field\n\n$since');
   }
 
   /// Brings [staged] back into [chat]'s box as [bringBack] does, while the
@@ -291,17 +339,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     final sync = ref.read(draftSyncProvider);
     final key = sync.keyOf(chat);
     stage(chat);
-    final kept = _held[(chat, staged.key)];
-    ref
-        .read(composerDraftsProvider.notifier)
-        .take(
-          key,
-          kept == null
-              ? staged.text
-              : ref
-                    .read(composerImagesProvider.notifier)
-                    .placeBack(key, kept.text, kept.images),
-        );
+    sync.bringsBack(key, staged.box, pictures: _held[(chat, staged.key)]);
     sync.typed(key);
     discard(chat, staged);
     _moved(key, staged: false);
@@ -398,11 +436,11 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
       ._moved(key, staged: staged, words: words);
 
   /// The stage known by [token] in [chat] has [id] on the server: its
-  /// images are held by it from now on.
-  void _staged(ChatId chat, Object token, int id) {
+  /// [pictures] are held by it from now on.
+  void _staged(ChatId chat, Object token, int id, List<KeptPicture> pictures) {
     _ids[token] = id;
     _tokens[id] = token;
-    if (_held.remove((chat, token)) case final held?) _held[(chat, id)] = held;
+    if (_held.remove((chat, token)) != null) _held[(chat, id)] = pictures;
   }
 
   /// What [staged] is known by on this device now: its id, once the server

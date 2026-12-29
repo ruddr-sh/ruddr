@@ -5,9 +5,11 @@ import 'package:ruddr_client/message_words.dart' show ChatId;
 import 'package:ruddr_client/resume_minute.dart';
 
 import 'answered_thread.dart';
+import 'box_draft.dart';
 import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
+import 'shortcuts.dart' show MessageChip;
 import 'thread.dart' show LiveStep, Pause, ThreadItem, entriesOf;
 
 // A chat's id, and its name as the list shows it, which a message's words
@@ -771,16 +773,40 @@ class AgentVersion {
   int get hashCode => Object.hash(runs, newer, moveFailure);
 }
 
-/// What you're writing in a chat, as the server keeps it for every device
-/// (SPEC §6): the last one written wins. With it, the messages you staged
-/// in the chat (S118).
+/// What you're writing in a box, a chat's or any other's ([DraftPlace]), as
+/// the server keeps it for every device (SPEC §6): the last one written
+/// wins. With a chat's, the messages you staged in it (S118).
 @immutable
 class ChatDraft {
   const ChatDraft({
     required this.text,
     required this.version,
+    this.at,
+    this.images = const [],
+    this.chips = const [],
+    this.title = '',
+    this.newChat,
+    this.extra,
     this.staged = const [],
   });
+
+  /// [box], as the server keeps it at [version].
+  ChatDraft.of(
+    BoxDraft box, {
+    required int version,
+    DateTime? at,
+    List<StagedMessage> staged = const [],
+  }) : this(
+         text: box.text,
+         version: version,
+         at: at,
+         images: box.images,
+         chips: box.chips,
+         title: box.title,
+         newChat: box.newChat,
+         extra: box.extra,
+         staged: staged,
+       );
 
   /// Its text, empty when there's none.
   final String text;
@@ -789,17 +815,52 @@ class ChatDraft {
   /// or discard, from any device.
   final int version;
 
+  /// When it was last written, by the server's clock; null where the server
+  /// didn't say.
+  final DateTime? at;
+
+  /// Its pictures, each in its place, and the skills, commands and files you
+  /// picked in it (S748).
+  final List<DraftImage> images;
+  final List<MessageChip> chips;
+
+  /// The title of a thread you're starting; empty for none.
+  final String title;
+
+  /// What a new chat you haven't started is set to; null for any other box.
+  final NewChatDraft? newChat;
+
+  /// What the app keeps beside its words ([BoxDraft.extra]).
+  final String? extra;
+
   /// The chat's staged messages at [version], the newest first (S118).
   final List<StagedMessage> staged;
+
+  /// What it holds, whichever its number.
+  BoxDraft get box => BoxDraft(
+    text: text,
+    images: images,
+    chips: chips,
+    title: title,
+    newChat: newChat,
+    extra: extra,
+  );
 }
 
 /// A message you staged in a chat (chat.md, *Stage a message, send
-/// another, bring it back*; S118): the box's words, set aside on the chat's
-/// staged list until you bring it back or discard it. Its images stay on
-/// the device that staged it, as a draft's do (A66).
+/// another, bring it back*; S118): the box's words, its pictures and its
+/// chips, set aside on the chat's staged list until you bring it back or
+/// discard it.
 @immutable
 class StagedMessage {
-  const StagedMessage({required this.id, required this.text, required this.at});
+  const StagedMessage({
+    required this.id,
+    required this.text,
+    required this.at,
+    this.images = const [],
+    this.chips = const [],
+    this.extra,
+  });
 
   /// Its number in its chat: that of the change that staged it.
   final int id;
@@ -810,15 +871,25 @@ class StagedMessage {
   /// When the server staged it.
   final DateTime at;
 
+  /// Its pictures, chips and what the app kept beside its words, as the
+  /// box's draft held them (S748).
+  final List<DraftImage> images;
+  final List<MessageChip> chips;
+  final String? extra;
+
+  /// What it held, as its box did.
+  BoxDraft get box =>
+      BoxDraft(text: text, images: images, chips: chips, extra: extra);
+
   @override
   bool operator ==(Object other) =>
       other is StagedMessage &&
       other.id == id &&
-      other.text == text &&
-      other.at == at;
+      other.at == at &&
+      other.box == box;
 
   @override
-  int get hashCode => Object.hash(id, text, at);
+  int get hashCode => Object.hash(id, at, box);
 }
 
 /// An agent's context: the tokens it holds, against the window it is

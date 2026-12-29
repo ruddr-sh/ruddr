@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/kept_boxes.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/quick_note.dart';
@@ -637,7 +638,12 @@ void main() {
           containerOf(tester)
               .read(composerDraftsProvider)
               .entries
-              .where((each) => each.key is QuickNoteDraft)
+              .where(
+                (each) => switch (each.key) {
+                  PlaceBox(:final place) => place.key.startsWith('note:'),
+                  _ => false,
+                },
+              )
               .map((each) => each.value)
               .where((words) => words.isNotEmpty),
           isEmpty,

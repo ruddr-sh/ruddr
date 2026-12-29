@@ -12,6 +12,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
+import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -536,10 +537,11 @@ final class ServerBackend implements Backend {
 
   /// The projects are listed again after it, with their notes' counts.
   @override
-  Future<Note> saveNote(Note note) async {
+  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
     final view = await _api.saveNote(
       viewOfNote(note),
       images: wireImagesOf(addedImagesOf(note)),
+      box: _boxOf(box),
     );
     final saved = noteOfView(view);
     _listProjects();
@@ -1618,16 +1620,83 @@ final class ServerBackend implements Backend {
       _api.cancel(chat.value, message);
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async =>
-      draftOf(await _api.setDraft(chat.value, text));
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async => draftOf(
+    await _api.setDraft(
+      chat.value,
+      text,
+      images: wireDraftImagesOf(images),
+      chips: wireChipsOf(chips) ?? const [],
+      extra: extra,
+    ),
+  );
+
+  @override
+  Stream<DraftsTold> watchDrafts() =>
+      _watched(_api.watchDrafts).expand((event) => [?draftsToldOf(event)]);
+
+  @override
+  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) => _refusedIn(
+    () async => draftOf(
+      await _api.setBoxDraft(
+        wireDraftPlaceOf(place),
+        draft.text,
+        images: wireDraftImagesOf(draft.images),
+        chips: wireChipsOf(draft.chips) ?? const [],
+        title: draft.title.isEmpty ? null : draft.title,
+        newChat: switch (draft.newChat) {
+          final newChat? => wireNewChatDraftOf(newChat),
+          null => null,
+        },
+        extra: draft.extra,
+      ),
+    ),
+  );
+
+  @override
+  Future<String> putUpImage(YourImage image) =>
+      _refusedIn(() => _api.putUpImage(wireImagesOf([image]).single));
+
+  @override
+  Future<Uint8List> draftImage(String id) async {
+    final bytes = await _refusedIn(() => _api.draftImage(id));
+    return Uint8List.sublistView(bytes);
+  }
+
+  /// [box], the place a message of yours was written in, as the server takes
+  /// it, which it empties as it takes the message (S748).
+  static wire.DraftPlace? _boxOf(DraftPlace? box) => switch (box) {
+    final box? => wireDraftPlaceOf(box),
+    null => null,
+  };
 
   @override
   Future<ChatMap> chatMap(ChatId chat) async =>
       chatMapOf(await _api.chatMap(chat.value));
 
   @override
-  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) async =>
-      draftOf(await _api.stage(chat.value, text, sendId: sendId));
+  Future<ChatDraft> stage(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? sendId,
+  }) async => draftOf(
+    await _api.stage(
+      chat.value,
+      text,
+      images: wireDraftImagesOf(images),
+      chips: wireChipsOf(chips) ?? const [],
+      extra: extra,
+      sendId: sendId,
+    ),
+  );
 
   @override
   Future<ChatDraft> bringBack(ChatId chat, int staged) async =>
@@ -2120,6 +2189,7 @@ final class ServerBackend implements Backend {
     int? pageVersion,
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _taken(
     () => _api.note(
       id.value,
@@ -2132,6 +2202,7 @@ final class ServerBackend implements Backend {
       pageVersion: pageVersion,
       images: _noteImagesOf(images),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -2146,6 +2217,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     bool withNotes = false,
     String? sendId,
+    DraftPlace? box,
   }) => _taken(
     () => _api.answerDecision(
       id.value,
@@ -2155,6 +2227,7 @@ final class ServerBackend implements Backend {
       images: _noteImagesOf(images),
       withNotes: withNotes ? true : null,
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -2171,6 +2244,7 @@ final class ServerBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _taken(
     () => _api.editDecisionNote(
       id.value,
@@ -2178,6 +2252,7 @@ final class ServerBackend implements Backend {
       text,
       images: _noteImagesOf(images),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -2399,6 +2474,7 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.notePage(
       id.value,
@@ -2411,6 +2487,7 @@ final class ServerBackend implements Backend {
       chips: wireChipsOf(chips),
       words: wireQuotedOf(quoted),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -2423,6 +2500,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.writePage(
       id.value,
@@ -2431,6 +2509,7 @@ final class ServerBackend implements Backend {
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -2470,6 +2549,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.editPageNote(
       id.value,
@@ -2478,6 +2558,7 @@ final class ServerBackend implements Backend {
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -3029,6 +3110,7 @@ final class ServerBackend implements Backend {
     String ask, {
     bool keepAsk = true,
     String? sendId,
+    DraftPlace? box,
   }) => _refusedIn(
     () async => _givenPageOf(
       await _api.giveReview(
@@ -3037,6 +3119,7 @@ final class ServerBackend implements Backend {
         ask,
         keepAsk: keepAsk,
         sendId: sendId,
+        box: _boxOf(box),
       ),
     ),
   );
@@ -3052,6 +3135,7 @@ final class ServerBackend implements Backend {
     String? effort,
     bool keepAsk = true,
     String? sendId,
+    DraftPlace? box,
   }) => _refusedIn(() async {
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S567).
@@ -3068,6 +3152,7 @@ final class ServerBackend implements Backend {
       ),
       keepAsk: keepAsk,
       sendId: sendId,
+      box: _boxOf(box),
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);
@@ -3269,9 +3354,16 @@ final class ServerBackend implements Backend {
     ChatId chat,
     String ask, {
     String? sendId,
+    DraftPlace? box,
   }) => _refusedIn(
-    () =>
-        _api.giveIssue(project.value, number, chat.value, ask, sendId: sendId),
+    () => _api.giveIssue(
+      project.value,
+      number,
+      chat.value,
+      ask,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// The new chat comes on the chats' watch, and the issue's link to it on
@@ -3288,6 +3380,7 @@ final class ServerBackend implements Backend {
     String? effort,
     IssueFirstNote? note,
     String? sendId,
+    DraftPlace? box,
   }) => _refusedIn(
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S579).
@@ -3310,6 +3403,7 @@ final class ServerBackend implements Backend {
       chips: wireChipsOf(note?.chips ?? const []),
       draft: note?.drafts,
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -3370,6 +3464,7 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     bool drafts = false,
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.noteToIssue(
       project.value,
@@ -3382,6 +3477,7 @@ final class ServerBackend implements Backend {
       chips: wireChipsOf(chips),
       draft: drafts,
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -3391,9 +3487,18 @@ final class ServerBackend implements Backend {
     int number,
     String text, {
     bool note = false,
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async => draftOf(
     await _refusedIn(
-      () => _api.setIssueDraft(project.value, number, text, note: note),
+      () => _api.setIssueDraft(
+        project.value,
+        number,
+        text,
+        note: note,
+        images: wireDraftImagesOf(images),
+        chips: wireChipsOf(chips) ?? const [],
+      ),
     ),
   );
 
@@ -3404,9 +3509,16 @@ final class ServerBackend implements Backend {
     String? note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
-    () =>
-        _api.askIssueDraft(project.value, number, note, words, sendId: sendId),
+    () => _api.askIssueDraft(
+      project.value,
+      number,
+      note,
+      words,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// By their keys, as [_keyedRows] holds them (S709); a row of a kind the
@@ -3695,8 +3807,14 @@ final class ServerBackend implements Backend {
     PageId page,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.askReviewSummary(page.value, words, sendId: sendId),
+    () => _api.askReviewSummary(
+      page.value,
+      words,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// The server's refusal comes as [Refused], in its words.
@@ -3709,6 +3827,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.noteOnGitHub(
       page.value,
@@ -3718,6 +3837,7 @@ final class ServerBackend implements Backend {
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -3728,8 +3848,15 @@ final class ServerBackend implements Backend {
     String note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.askDraft(page.value, note, words, sendId: sendId),
+    () => _api.askDraft(
+      page.value,
+      note,
+      words,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// The server's refusal comes as [Refused], in its words.
@@ -3739,8 +3866,15 @@ final class ServerBackend implements Backend {
     String note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.editDraft(page.value, note, words, sendId: sendId),
+    () => _api.editDraft(
+      page.value,
+      note,
+      words,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// The server's refusal comes as [Refused], in its words.
@@ -3760,8 +3894,15 @@ final class ServerBackend implements Backend {
     int thread,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.commentOnGitHub(page.value, thread, words, sendId: sendId),
+    () => _api.commentOnGitHub(
+      page.value,
+      thread,
+      words,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// The server's refusal comes as [Refused], in its words.
@@ -3772,8 +3913,16 @@ final class ServerBackend implements Backend {
     String address,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.commentOnLines(page.value, path, address, words, sendId: sendId),
+    () => _api.commentOnLines(
+      page.value,
+      path,
+      address,
+      words,
+      sendId: sendId,
+      box: _boxOf(box),
+    ),
   );
 
   /// The server's refusal comes as [Refused], in its words: GitHub's, for
@@ -3785,6 +3934,7 @@ final class ServerBackend implements Backend {
     String address,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.commentOnLinesNow(
       page.value,
@@ -3792,6 +3942,7 @@ final class ServerBackend implements Backend {
       address,
       words,
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -3805,6 +3956,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _takenOnPage(
     () => _api.draftOnLines(
       page.value,
@@ -3814,6 +3966,7 @@ final class ServerBackend implements Backend {
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -3847,9 +4000,16 @@ final class ServerBackend implements Backend {
     required ReviewVerdict verdict,
     required String summary,
     required String stamp,
+    DraftPlace? box,
   }) async => reviewPostedOf(
     await _refusedIn(
-      () => _api.postReview(page.value, wireVerdictOf(verdict), summary, stamp),
+      () => _api.postReview(
+        page.value,
+        wireVerdictOf(verdict),
+        summary,
+        stamp,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -3940,6 +4100,7 @@ final class ServerBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   }) async {
     final wire.StateEntry entry;
     try {
@@ -3949,6 +4110,7 @@ final class ServerBackend implements Backend {
         text,
         images: _noteImagesOf(images),
         sendId: sendId,
+        box: _boxOf(box),
       );
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
@@ -4012,6 +4174,7 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
     String? sendId,
+    DraftPlace? box,
   }) async {
     Future<wire.ChatThread> start() => _api.startThread(
       chat.value,
@@ -4022,6 +4185,7 @@ final class ServerBackend implements Backend {
       chips: wireChipsOf(chips),
       words: wireQuotedOf(quoted),
       sendId: sendId,
+      box: _boxOf(box),
     );
     // Under an id, one that can go again ([_sentUnder]); an answer the
     // connection lost goes again as it is.
@@ -4038,6 +4202,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) async => chatThreadOf(
     await _sentUnder(
       sendId,
@@ -4047,6 +4212,7 @@ final class ServerBackend implements Backend {
         images: wireImagesOf(images),
         chips: wireChipsOf(chips),
         sendId: sendId,
+        box: _boxOf(box),
       ),
     ),
   );
@@ -4290,6 +4456,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _thread(
     () => _api.filesNote(
       project.value,
@@ -4303,6 +4470,7 @@ final class ServerBackend implements Backend {
       images: wireImagesOf(images),
       chips: wireChipsOf(chips),
       sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 

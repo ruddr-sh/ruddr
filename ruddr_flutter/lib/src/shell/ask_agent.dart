@@ -4,12 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart'
-    show KeepAliveLink, ProviderListenable;
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:ruddr_client/message_words.dart' show startedNameOf;
 
 import '../backend/backend.dart';
 import '../model/agents.dart' show agentOn;
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -39,6 +39,7 @@ import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
 import 'page_pane.dart' show boxPreviewsProvider;
 import 'pages_state.dart';
 import '../model/review.dart' show notesGoLine;
+import 'kept_boxes.dart';
 import 'review_state.dart';
 import 'send_note.dart';
 import 'sent_once.dart' show Unanswered, unansweredProvider;
@@ -216,27 +217,30 @@ class ReviewerDraft extends AskDraft {
     String ask,
     NewChat draft, {
     String? sendId,
-  }) => ref
-      .read(backendProvider)
-      .startReviewer(
-        key.page,
-        kind: kind,
-        ask: ask,
-        seed: draft.seed,
-        role: draft.role,
-        // As a new chat's start names them ([NewChat.effortNamed]).
-        model: draft.pickedModel,
-        effort: draft.effortNamed(listsNow(ref, kind)),
-        keepAsk: key.about == null,
-        sendId: sendId,
-      );
+  }) => ref.read(draftSyncProvider).sending(askDraftOf(key.page, key.about))(
+    (box) => ref
+        .read(backendProvider)
+        .startReviewer(
+          key.page,
+          kind: kind,
+          ask: ask,
+          seed: draft.seed,
+          role: draft.role,
+          // As a new chat's start names them ([NewChat.effortNamed]).
+          model: draft.pickedModel,
+          effort: draft.effortNamed(listsNow(ref, kind)),
+          keepAsk: key.about == null,
+          sendId: sendId,
+          box: box,
+        ),
+  );
 }
 
 /// What Ask an agent's box holds for a review: what you wrote there, else the
 /// ask kept with the review ([ReviewState.ask]), once its reading comes, else
 /// what it starts from ([reviewAskOf]). One [AskKey.about] a check holds what
-/// you wrote there until it goes, for as long as the window stands, else the
-/// check's own words.
+/// you wrote there until it goes, else the check's own words. What you wrote
+/// is its box's ([askDraftOf]), kept as every box's is (A533).
 final reviewAskProvider = NotifierProvider.autoDispose
     .family<ReviewAsk, String, AskKey>(ReviewAsk.new);
 
@@ -245,35 +249,25 @@ class ReviewAsk extends Notifier<String> {
 
   final AskKey key;
 
-  /// What you wrote in the box; null until you write.
-  String? _written;
-
-  /// What keeps the words you wrote about a check once its sheet closed.
-  KeepAliveLink? _keeps;
+  KeptBox get _box => askDraftOf(key.page, key.about);
 
   @override
   String build() =>
-      _written ??
-      key.about?.words ??
-      ref.watch(
-        reviewShownProvider(
-          key.page,
-        ).select((review) => review.value?.state.ask),
-      ) ??
-      reviewAskOf(key.number);
+      ref.watch(composerDraftsProvider.select((all) => all[_box])) ??
+      _from(ref.watch(_kept));
+
+  /// The ask the review keeps, if any.
+  ProviderListenable<String?> get _kept =>
+      reviewShownProvider(key.page).select((review) => review.value?.state.ask);
+
+  /// What its box starts from, the review keeping [kept].
+  String _from(String? kept) =>
+      key.about?.words ?? kept ?? reviewAskOf(key.number);
 
   /// You wrote [text] in the box.
-  void write(String text) {
-    _written = text;
-    if (key.about != null) _keeps ??= ref.keepAlive();
-    state = text;
-  }
-
-  /// It went: what you write next about the check starts from its words.
-  void went() {
-    _keeps?.close();
-    _keeps = null;
-  }
+  void write(String text) => ref
+      .read(composerDraftsProvider.notifier)
+      .write(_box, text, from: _from(ref.read(_kept)));
 }
 
 /// Where Ask an agent's box keeps what you write ([MessageBox.words]):
@@ -304,8 +298,12 @@ class ReviewAskWords implements BoxWords {
 /// What Ask an agent's box for review [page] is known by, as a message box's
 /// place is ([MessageBox.draft]), which says why an ask didn't go; one
 /// [about] a check is known apart.
-Object askDraftOf(PageId page, [AskAbout? about]) =>
-    about == null ? (#reviewAsk, page) : (#reviewAsk, page, about);
+KeptBox askDraftOf(PageId page, [AskAbout? about]) => PlaceBox(
+  DraftPlace.page(page, switch (about) {
+    final about? => 'ask:${about.id}',
+    null => 'ask',
+  }),
+);
 
 /// An ask's sheet, under the button that opened it (github.md, *Ask an
 /// agent opens the sheet a note's Send to an agent opens*; *Start opens
@@ -354,7 +352,7 @@ class AskSheet extends HookConsumerWidget {
   final GlyphData glyph;
 
   /// What its box is known by, which says why an ask didn't go.
-  final Object draftKey;
+  final KeptBox draftKey;
 
   /// Where its box keeps its words.
   final BoxWords words;
@@ -749,11 +747,19 @@ class _AskSheetBody extends HookConsumerWidget {
       reviewShownProvider(page).select((review) => review.value?.state.ask),
     );
     final backend = ref.read(backendProvider);
+    final drafts = ref.read(composerDraftsProvider.notifier);
+    final sync = ref.read(draftSyncProvider);
+    final box = askDraftOf(page, about);
     useEffect(
       () => () {
         final ask = written.value;
         if (keeps && ask != (keptNow.value ?? reviewAskOf(number))) {
-          unawaited(backend.setReviewAsk(page, ask).catchError((_) {}));
+          unawaited(
+            // The review keeps it now, and its box starts from it next.
+            backend
+                .setReviewAsk(page, ask)
+                .then((_) => sync.empties(box, ask), onError: (_) {}),
+          );
         }
       },
       const [],
@@ -761,14 +767,13 @@ class _AskSheetBody extends HookConsumerWidget {
     final row = ref.watch(agentPageProvider(page));
     // Read as you click, as the sheet may be gone once the server answers.
     final toasts = ref.read(noteToastProvider.notifier);
-    final box = ref.read(reviewAskProvider(askKey).notifier);
     // Undo gives the review back to you, which one a chat held before you
     // asked never was.
     final undoes = row?.chat == null;
     return AskSheet(
       title: AskAgentSheet.title,
       glyph: Glyphs.agent,
-      draftKey: askDraftOf(page, about),
+      draftKey: box,
       words: ReviewAskWords(askKey),
       line: notes > 0 ? notesGoLine : null,
       newLabel: 'New reviewer',
@@ -780,15 +785,18 @@ class _AskSheetBody extends HookConsumerWidget {
         final title? => startedNameOf(title),
         null => reviewAskOf(number),
       },
-      give: (chat, words, {sendId}) => backend.giveReview(
-        page,
-        chat.id,
-        words,
-        keepAsk: keeps,
-        sendId: sendId,
+      give: (chat, words, {sendId}) => sync.sending(box)(
+        (box) => backend.giveReview(
+          page,
+          chat.id,
+          words,
+          keepAsk: keeps,
+          sendId: sendId,
+          box: box,
+        ),
       ),
       sent: (to, words) {
-        box.went();
+        drafts.went(box, words);
         if (row?.project case final project?) {
           toasts.reviewSent(
             project,
@@ -1078,9 +1086,12 @@ String issueAskOf(int number) =>
 /// The role New coordinator starts in.
 const coordinatorRole = 'coordinator';
 
+/// What Start's box for project [key].$1's issue [key].$2 is known by.
+KeptBox issueAskDraft((ProjectId, int) key) =>
+    PlaceBox(DraftPlace.project(key.$1, 'start:${key.$2}'));
+
 /// What Start's box holds for project [key].$1's issue [key].$2: what you
-/// wrote there, kept by the window while it runs, else what it starts from
-/// ([issueAskOf]).
+/// wrote there ([issueAskDraft]), else what it starts from ([issueAskOf]).
 final issueAskProvider =
     NotifierProvider.family<IssueAsk, String, (ProjectId, int)>(IssueAsk.new);
 
@@ -1090,10 +1101,16 @@ class IssueAsk extends Notifier<String> {
   final (ProjectId, int) key;
 
   @override
-  String build() => issueAskOf(key.$2);
+  String build() =>
+      ref.watch(
+        composerDraftsProvider.select((all) => all[issueAskDraft(key)]),
+      ) ??
+      issueAskOf(key.$2);
 
   /// You wrote [text] in the box.
-  void write(String text) => state = text;
+  void write(String text) => ref
+      .read(composerDraftsProvider.notifier)
+      .write(issueAskDraft(key), text, from: issueAskOf(key.$2));
 }
 
 /// Where Start's box keeps what you write ([MessageBox.words]):
@@ -1148,19 +1165,22 @@ class CoordinatorDraft extends AskDraft {
     String ask,
     NewChat draft, {
     String? sendId,
-  }) => ref
-      .read(backendProvider)
-      .startIssueCoordinator(
-        key.$1,
-        key.$2,
-        kind: kind,
-        ask: ask,
-        seed: draft.seed,
-        role: draft.role,
-        model: draft.pickedModel,
-        effort: draft.effortNamed(listsNow(ref, kind)),
-        sendId: sendId,
-      );
+  }) => ref.read(draftSyncProvider).sending(issueAskDraft(key))(
+    (box) => ref
+        .read(backendProvider)
+        .startIssueCoordinator(
+          key.$1,
+          key.$2,
+          box: box,
+          kind: kind,
+          ask: ask,
+          seed: draft.seed,
+          role: draft.role,
+          model: draft.pickedModel,
+          effort: draft.effortNamed(listsNow(ref, kind)),
+          sendId: sendId,
+        ),
+  );
 }
 
 /// Your first note on an issue while no chat holds it (A429; S591's
@@ -1169,7 +1189,7 @@ class CoordinatorDraft extends AskDraft {
 /// and which the sheet's box writes in too; the [path] and the words it's
 /// on; and whether it asks for your reply on GitHub ([drafts]).
 typedef FirstNoteOn = ({
-  Object draft,
+  KeptBox draft,
   String path,
   QuotedWords? quoted,
   bool drafts,
@@ -1229,23 +1249,21 @@ class FirstNoteDraft extends AskDraft {
     final backend = ref.read(backendProvider);
     final issueAsk = ref.read(issueAskProvider((key.$1, key.$2)));
     final note = _firstNoteOf(key.$3, ask, ref.read(composerImagesProvider));
-    return ref
-        .read(draftSyncProvider)
-        .sendFrom(
-          key.$3.draft,
-          () => backend.startIssueCoordinator(
-            key.$1,
-            key.$2,
-            kind: kind,
-            ask: issueAsk,
-            seed: draft.seed,
-            role: draft.role,
-            model: draft.pickedModel,
-            effort: draft.pickedEffort,
-            sendId: sendId,
-            note: note,
-          ),
-        );
+    return ref.read(draftSyncProvider).sending(key.$3.draft)(
+      (box) => backend.startIssueCoordinator(
+        key.$1,
+        key.$2,
+        box: box,
+        kind: kind,
+        ask: issueAsk,
+        seed: draft.seed,
+        role: draft.role,
+        model: draft.pickedModel,
+        effort: draft.pickedEffort,
+        sendId: sendId,
+        note: note,
+      ),
+    );
   }
 }
 
@@ -1296,9 +1314,7 @@ class StartIssueSheet extends ConsumerWidget {
     return AskSheet(
       title: head,
       glyph: Glyphs.start,
-      draftKey: first == null
-          ? (#issueAsk, project.value, number)
-          : (#issueNote, project.value, number),
+      draftKey: first == null ? issueAskDraft(key) : first.draft,
       words: first == null ? IssueAskWords(key) : DraftWords(first.draft),
       newLabel: 'New coordinator',
       startLabel: 'Start coordinator',
@@ -1309,12 +1325,15 @@ class StartIssueSheet extends ConsumerWidget {
       started: startedNameOf(title),
       give: (chat, words, {sendId}) {
         if (first == null) {
-          return backend.giveIssue(
-            project,
-            number,
-            chat.id,
-            words,
-            sendId: sendId,
+          return sync.sending(issueAskDraft(key))(
+            (box) => backend.giveIssue(
+              project,
+              number,
+              chat.id,
+              words,
+              sendId: sendId,
+              box: box,
+            ),
           );
         }
         final note = _firstNoteOf(
@@ -1322,9 +1341,9 @@ class StartIssueSheet extends ConsumerWidget {
           words,
           ref.read(composerImagesProvider),
         );
-        return sync.sendFrom(
-          first.draft,
-          () => backend.noteToIssue(
+        return sync.sending(first.draft)(
+          (box) => backend.noteToIssue(
+            box: box,
             project,
             number,
             chat.id,
@@ -1343,9 +1362,12 @@ class StartIssueSheet extends ConsumerWidget {
         if (first != null) {
           final sent = images.take(first.draft, words);
           went = (box: first.draft, words: sent.text, images: sent.images);
-          drafts.sent(first.draft);
-          previews.done(first.draft);
-          side?.reset();
+          if (drafts.went(first.draft, words)) {
+            previews.done(first.draft);
+            side?.reset();
+          }
+        } else {
+          drafts.went(issueAskDraft(key), words);
         }
         toasts.issueSent(project, number, sentTo: to, line: words, first: went);
       },

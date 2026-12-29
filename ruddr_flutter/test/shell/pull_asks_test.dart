@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart' show InfoLineRow;
 
 import '../support/app.dart' show showChat;
+import '../support/begun.dart' show heldIn;
 import '../support/fixtures.dart';
 import '../support/images.dart' show imageOf, searchScreen;
 import '../support/keys.dart' show findTip;
@@ -95,6 +96,20 @@ void main() {
       expect(tester.getRect(askSheet).bottom, moreOrLessEquals(stood));
     },
   );
+
+  testWidgets("Given Ask an agent's sheet open on PR #5602, "
+      'when its box is emptied and Docs pass clicked, '
+      'then Docs pass is given the review with no ask.', (tester) async {
+    final backend = HarborAsk.backend();
+    await startOnHarbor(tester, backend);
+    await askFromRow(tester, 5602);
+
+    await tester.enterText(inAskSheet(find.byType(EditableText)), '');
+    await tester.pump();
+    await clickInSheet(tester, 'Docs pass');
+
+    expect([for (final (_, _, ask) in backend.reviewsGiven) ask], ['']);
+  });
 
   group("Given harbor's PRs, PR #5602's review yet to open, on the desktop,", () {
     late FakeBackend backend;
@@ -932,6 +947,34 @@ void main() {
           await settle(tester);
 
           expect(backend.reviewsGiven.length, 1);
+        },
+      );
+
+      testWidgets(
+        "when Docs pass is clicked in Ask an agent's sheet, the sheet closed and opened again, Read the lexer too. written in it, and the server then answers, "
+        'then its box holds Read the lexer too.',
+        (tester) async {
+          final takes = Completer<void>();
+          final backend = HarborAsk.backend()..givesAfter = takes.future;
+          await startOnHarbor(tester, backend);
+          await askFromRow(tester, 5602);
+          await clickInSheet(tester, 'Docs pass');
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await settle(tester);
+          await askFromRow(tester, 5602);
+          await tester.enterText(
+            inAskSheet(find.byType(EditableText)),
+            'Read the lexer too.',
+          );
+          await tester.pump();
+
+          takes.complete();
+          await settle(tester);
+
+          expect(
+            heldIn(tester, inAskSheet(find.byType(EditableText))),
+            'Read the lexer too.',
+          );
         },
       );
 

@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatDraft;
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
@@ -34,6 +35,7 @@ import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'github_words.dart' show WordsForGitHub;
 import 'issue_view.dart' show issueOpenedProvider;
+import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
@@ -706,14 +708,27 @@ class IssueReplyBox extends KeptBox {
   final String? repository;
   final int number;
 
+  /// By its repository too, as this device keeps it alone: the server keeps
+  /// it with the issue.
+  @override
+  DraftPlace get place =>
+      DraftPlace.project(project, '$issueBoxKey$number:${repository ?? ''}');
+
   /// None once the project reads another repository: the server would keep
   /// them for that one's issue of this number.
   @override
-  Future<ChatDraft> Function(String text)? keeper(Ref ref) {
+  Future<ChatDraft> Function(BoxDraft draft)? keeper(Ref ref) {
     if (ref.read(projectGitHubProvider(project)) != repository) return null;
     final backend = ref.read(backendProvider);
     final note = ref.read(issueBoxSideProvider(this)) == ReviewBox.note;
-    return (text) => backend.setIssueDraft(project, number, text, note: note);
+    return (draft) => backend.setIssueDraft(
+      project,
+      number,
+      draft.text,
+      note: note,
+      images: draft.images,
+      chips: draft.chips,
+    );
   }
 
   @override

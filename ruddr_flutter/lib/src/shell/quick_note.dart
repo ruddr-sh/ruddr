@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
@@ -33,6 +34,8 @@ import 'project_choice_menu.dart';
 import 'rail_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
+import 'draft_sync.dart';
+import 'kept_boxes.dart';
 
 // A note from anywhere in Ruddr (design page 20, v2; shell.md, *A note from
 // anywhere*): Ctrl+Shift+N opens a small dialog at the window's bottom
@@ -55,25 +58,26 @@ final projectInViewProvider = Provider<ProjectId?>((ref) {
 });
 
 /// What the note dialog's words are kept by, among the message boxes'
-/// ([composerDraftsProvider]): each note its own, so that the one kept
-/// keeps its words as it folds into its notification, as the next starts
-/// empty.
-@immutable
-class QuickNoteDraft {
-  const QuickNoteDraft(this.number);
+/// ([composerDraftsProvider]): each note its own, by an id of its own, so
+/// that the one kept keeps its words as it folds into its notification, as
+/// the next starts empty; and what you've begun in one, on this device or
+/// another, is the dialog's as it next opens (A533).
+const _noteKey = 'note:';
 
-  final int number;
+PlaceBox _nextNote() =>
+    PlaceBox(DraftPlace(DraftPlaceKind.project, 0, '$_noteKey${newSendId()}'));
 
-  /// The next note's.
-  QuickNoteDraft get next => QuickNoteDraft(number + 1);
+bool _isNote(Object? box) => switch (box) {
+  PlaceBox(
+    place: DraftPlace(kind: DraftPlaceKind.project, id: 0, :final key),
+  ) =>
+    key.startsWith(_noteKey),
+  _ => false,
+};
 
-  @override
-  bool operator ==(Object other) =>
-      other is QuickNoteDraft && other.number == number;
-
-  @override
-  int get hashCode => Object.hash(QuickNoteDraft, number);
-}
+/// The project the dialog's chip chose, by the box's name for it
+/// ([BoxBeside]).
+const _projectBeside = 'project';
 
 /// A note the dialog kept, which its notification shows: where it went, its
 /// title and text, and the words its dialog kept them by.
@@ -94,7 +98,7 @@ class KeptNote {
 
   final String title;
   final String text;
-  final QuickNoteDraft draft;
+  final PlaceBox draft;
 }
 
 /// The note dialog: whether it is open; the project its chip chose, which
@@ -108,7 +112,7 @@ class QuickNote {
     this.picked,
     this.last,
     this.title = '',
-    this.draft = const QuickNoteDraft(0),
+    required this.draft,
     this.kept,
   });
 
@@ -116,7 +120,7 @@ class QuickNote {
   final ProjectId? picked;
   final ProjectId? last;
   final String title;
-  final QuickNoteDraft draft;
+  final PlaceBox draft;
   final KeptNote? kept;
 
   QuickNote _with({
@@ -173,16 +177,58 @@ class QuickNotes extends Notifier<QuickNote> {
         state = state._with(last: project);
       }
     });
-    return QuickNote(last: ref.read(projectInViewProvider));
+    // What you'd begun is the dialog's again, with its title and its
+    // project, while it holds nothing of its own.
+    ref
+      ..listen(composerDraftsProvider, (_, _) => _takeBegun())
+      ..listen(boxTitlesProvider, (_, _) => _takeBegun())
+      ..listen(boxBesideProvider, (_, _) => _takeBegun());
+    return QuickNote(last: ref.read(projectInViewProvider), draft: _nextNote());
+  }
+
+  void _takeBegun() {
+    final drafts = ref.read(composerDraftsProvider);
+    final titles = ref.read(boxTitlesProvider);
+    bool holds(Object? box) =>
+        (drafts[box] ?? '').isNotEmpty || titles.containsKey(box);
+    var draft = state.draft;
+    if (!holds(draft)) {
+      final begun = [...drafts.keys, ...titles.keys]
+          .whereType<PlaceBox>()
+          .where((box) => _isNote(box) && box != state.kept?.draft)
+          .where(holds)
+          .firstOrNull;
+      draft = begun ?? draft;
+    }
+    final title = titles[draft] ?? '';
+    final picked = switch (ref
+        .read(boxBesideProvider.notifier)
+        .of(draft, _projectBeside)) {
+      final int project => ProjectId(project),
+      _ => null,
+    };
+    if (draft == state.draft &&
+        title == state.title &&
+        (picked == null || picked == state.picked)) {
+      return;
+    }
+    state = QuickNote(
+      open: state.open,
+      picked: picked ?? state.picked,
+      last: state.last,
+      title: title,
+      draft: draft,
+      kept: state.kept,
+    );
   }
 
   /// Opens the dialog, in place of the notification of the note it kept
   /// last, whose words go with it.
   void open() {
     if (state.open) return;
-    final kept = state.kept;
+    if (state.kept case final kept?) _forget(kept);
     state = state._unkept._with(open: true);
-    if (kept != null) _forget(kept);
+    _takeBegun();
   }
 
   /// Puts the dialog away with what you wrote, for the next time it opens.
@@ -197,11 +243,18 @@ class QuickNotes extends Notifier<QuickNote> {
   }
 
   /// Files the note into [project], as its chip does.
-  void pick(Project project) =>
-      state = state._with(picked: project.id, last: project.id);
+  void pick(Project project) {
+    state = state._with(picked: project.id, last: project.id);
+    ref
+        .read(boxBesideProvider.notifier)
+        .put(state.draft, _projectBeside, project.id.value);
+  }
 
   /// Keeps [title] as the note's title, as you write it.
-  void write(String title) => state = state._with(title: title);
+  void write(String title) {
+    state = state._with(title: title);
+    ref.read(boxTitlesProvider.notifier).write(state.draft, title);
+  }
 
   /// Keeps the note as Notes writes one, in the project its chip names,
   /// with the images its box holds (L114), and puts the dialog away as its
@@ -226,10 +279,12 @@ class QuickNotes extends Notifier<QuickNote> {
           title: title,
           text: text,
           images: [for (final image in images) image.image],
+          box: state.draft,
         );
+    ref.read(draftSyncProvider).sent(state.draft);
     state = QuickNote(
       last: project.id,
-      draft: state.draft.next,
+      draft: _nextNote(),
       kept: KeptNote(
         project: project,
         id: id,
@@ -259,14 +314,16 @@ class QuickNotes extends Notifier<QuickNote> {
 
   /// [kept]'s notification goes, and the words it was kept by with it.
   void _drop(KeptNote kept) {
-    state = state._unkept;
     _forget(kept);
+    state = state._unkept;
   }
 
   /// The words [kept] was kept by go, as its notification does, and their
   /// images.
   void _forget(KeptNote kept) {
     ref.read(composerDraftsProvider.notifier).take(kept.draft, '');
+    ref.read(boxTitlesProvider.notifier).take(kept.draft, '');
+    ref.read(boxBesideProvider.notifier).take(kept.draft, null);
     ref.read(composerImagesProvider.notifier).take(kept.draft, '');
   }
 }
@@ -573,7 +630,7 @@ class _Corner extends ConsumerWidget {
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         // A dialog, known by its words' key, folds; a notification fades.
-        child: child.key is ValueKey<QuickNoteDraft>
+        child: child.key is ValueKey<PlaceBox>
             ? ScaleTransition(
                 scale: animation,
                 alignment: Alignment.bottomRight,
@@ -587,7 +644,7 @@ class _Corner extends ConsumerWidget {
               child: _KeptToast(kept: kept),
             )
           : ToastFrame(
-              key: ValueKey<QuickNoteDraft>(draft),
+              key: ValueKey<PlaceBox>(draft),
               child: _NoteDialog(draft: draft, focus: focus, typeIn: typeIn),
             ),
     );
@@ -605,7 +662,7 @@ class _NoteDialog extends HookConsumerWidget {
     required this.typeIn,
   });
 
-  final QuickNoteDraft draft;
+  final PlaceBox draft;
   final _DialogFocus focus;
   final Object typeIn;
 

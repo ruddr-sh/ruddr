@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -5,10 +8,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/files.dart';
 import '../model/project.dart';
+import '../model/review.dart' show CodeSide;
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -20,7 +25,9 @@ import 'chat_avatar.dart';
 import 'chat_threads.dart';
 import 'decision_thread.dart' show CardOn;
 import 'decisions_state.dart' show agentNameProvider;
+import 'draft_sync.dart';
 import 'files_state.dart';
+import 'kept_boxes.dart';
 import 'mentions.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
@@ -296,6 +303,56 @@ class FileThreadInSheet extends StatelessWidget {
   }
 }
 
+/// What the box of a new note on [path], a file in [worktree], is known by.
+/// It has no id of the server's: its path names it, shortened where it's
+/// longer than a place's key.
+KeptBox fileNoteDraft(FilesWorktree worktree, String path) {
+  final key = 'file:${worktree.path}:$path';
+  return PlaceBox(
+    DraftPlace.app(
+      key.length <= DraftPlace.longestKey
+          ? key
+          : 'file:${sha256.convert(utf8.encode(key))}',
+    ),
+  );
+}
+
+/// A new note on [path], a file in [worktree], is on [lines] while its card
+/// is open, for its box to keep beside its words; on none once it closed.
+void keepFileNoteOn(
+  WidgetRef ref,
+  FilesWorktree worktree,
+  String path,
+  CodeLines? lines,
+) => ref.read(boxBesideProvider.notifier).put(
+  fileNoteDraft(worktree, path),
+  noteOn,
+  switch (lines) {
+    final lines? => {'first': lines.first, 'last': lines.last},
+    null => null,
+  },
+);
+
+/// The lines of the note you'd begun on [path], a file in [worktree], whose
+/// card stood open; null for none.
+CodeLines? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) {
+  final box = fileNoteDraft(worktree, path);
+  if (!ref.read(draftSyncProvider).holds(box).holds) return null;
+  return switch (ref.read(boxBesideProvider.notifier).of(box, noteOn)) {
+    {'first': final int first, 'last': final int last} => (
+      file: path,
+      first: first,
+      last: last,
+      side: CodeSide.head,
+    ),
+    _ => null,
+  };
+}
+
+/// Who answers a file's new note, as you picked, by its box's name for it
+/// ([BoxBeside]).
+const _answersBeside = 'answers';
+
 /// A new note on [lines] of the file at [path], a page's new note
 /// ([NewNoteCard]; A498), in Files' margin or, not [boxed], on the phone's
 /// sheet itself, with what a file's takes besides (A118's answers 1 and 2):
@@ -328,15 +385,31 @@ class NewFileNote extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final title = useTextEditingController();
+    // What you write in it stays, with its title and who you picked to
+    // answer it (A533).
+    final box = fileNoteDraft(worktree, path);
+    final title = useBoxTitle(ref, box);
     final titleFocus = useFocusNode();
     // What its note on its way is known by: its own card's, on its lines,
     // so that one opened since on others draws none of it (A338).
     final going = useMemoized(Object.new, [worktree.path, path, lines]);
     final open = useRef(going);
     open.value = going;
-    final picked = useState<ChatId?>(null);
-    final answers = picked.value ?? worktree.answers;
+    final picked = ref.watch(
+      boxBesideProvider.select(
+        (all) => switch (all[box]?[_answersBeside]) {
+          final int chat => ChatId(chat),
+          _ => null,
+        },
+      ),
+    );
+    final answers = picked ?? worktree.answers;
+    // What its note went with, its title and who answers it, which its card
+    // shows until the server takes it: the box has none of it by then, for
+    // the next note.
+    final sentTitle = useTextEditingController();
+    final sentBy = useState<({Object going, ChatId? answers, bool own})?>(null);
+    final sent = identical(sentBy.value?.going, going) ? sentBy.value : null;
     final chats = answeringChats(
       ref.watch(drawnChats).chats,
       project,
@@ -350,7 +423,7 @@ class NewFileNote extends HookConsumerWidget {
       note: true,
       child: NewNoteCard(
         page: null,
-        draft: ('files note', worktree.path, path),
+        draft: box,
         chat: answers,
         // For the agent of the chat that answers, the worktree's files; `$`
         // waits for that chat (shortcuts.md, *Whose lists*).
@@ -362,34 +435,52 @@ class NewFileNote extends HookConsumerWidget {
         focus: focus,
         boxed: boxed,
         title: NewThreadTitle(
-          controller: title,
+          controller: sent == null ? title : sentTitle,
           focus: titleFocus,
           onSubmitted: focus.requestFocus,
         ),
         answers: AnswersLine(
-          chat: answers,
-          own: picked.value == null,
+          chat: sent == null ? answers : sent.answers,
+          own: sent?.own ?? picked == null,
           chats: chats,
-          onPick: (chat) => picked.value = chat,
+          onPick: sent != null
+              ? null
+              : (chat) => ref
+                    .read(boxBesideProvider.notifier)
+                    .put(box, _answersBeside, chat.value),
         ),
         ready: () => answers != null,
         onSend: (text, images, chips) async {
           final topic = title.text.trim();
-          final thread = await noteOnFile(
-            ref,
-            (project: project, worktree: worktree.path),
-            going: going,
-            path: path,
-            first: lines.first,
-            last: lines.last,
-            words: text,
-            topic: topic.isEmpty ? null : topic,
-            // The chat its card names, though another wrote there since it
-            // opened.
-            chat: answers,
-            images: images,
-            chips: chips,
-          );
+          sentTitle.text = title.text;
+          sentBy.value = (going: going, answers: answers, own: picked == null);
+          final ChatThread thread;
+          try {
+            thread = await sendsBeside(
+              ref,
+              box,
+              picks: const [_answersBeside],
+              () => noteOnFile(
+                ref,
+                (project: project, worktree: worktree.path),
+                going: going,
+                box: box,
+                path: path,
+                first: lines.first,
+                last: lines.last,
+                words: text,
+                topic: topic.isEmpty ? null : topic,
+                // The chat its card names, though another wrote there since
+                // it opened.
+                chat: answers,
+                images: images,
+                chips: chips,
+              ),
+            );
+          } catch (_) {
+            if (context.mounted) sentBy.value = null;
+            rethrow;
+          }
           // Once its card is gone, as Files is left, or opened on other
           // lines, the note went all the same.
           if (context.mounted && identical(open.value, going)) onSent(thread);

@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/page.dart' show AgentPage, PageEntry, PageId;
 import '../model/review.dart';
 import '../theme/palette.dart';
@@ -18,8 +19,10 @@ import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'composer.dart';
 import 'decision_text.dart';
+import 'draft_sync.dart';
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart' show FileName;
+import 'kept_boxes.dart';
 import 'on_its_way.dart';
 import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
@@ -299,19 +302,17 @@ class PostReviewSheet extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     final backend = ref.read(backendProvider);
     final verdict = useState(ReviewVerdict.comment);
-    // Your summary, written in the one message box (A70), kept by its key
-    // while the sheet is open.
+    // Your summary, written in the one message box (A70), kept by its key as
+    // every box's is once you change it; until then it's as drafted when the
+    // sheet opened, by the first read that comes. No read after it, whatever
+    // the Post before it met, touches your summary or your verdict.
     final summaryKey = postSummaryKey(page);
     final project = ref.watch(
       agentPageProvider(page).select((row) => row?.project),
     );
-    final summary = ref.watch(
-      composerDraftsProvider.select((all) => all[summaryKey] ?? ''),
-    );
-    // The first read that comes seeds your summary as drafted; no read
-    // after it, whatever the Post before it met, touches your summary or
-    // your verdict.
-    final seeded = useRef(false);
+    final drafted = useState<String?>(null);
+    final words = DraftWords(summaryKey, from: drafted.value ?? '');
+    final summary = ref.watch(words.kept);
     final review = ref.watch(reviewProvider(page)).value;
     // A PR of yours posts as a comment: GitHub takes no other verdict of
     // its author.
@@ -334,11 +335,12 @@ class PostReviewSheet extends HookConsumerWidget {
       postLabel: title,
       read: () => backend.reviewPostSheet(page),
       onRead: (sheet) {
-        if (seeded.value) return;
-        seeded.value = true;
-        ref
-            .read(composerDraftsProvider.notifier)
-            .write(summaryKey, sheet.review.summary ?? '');
+        if (drafted.value != null) return;
+        // One you emptied before is as drafted again.
+        if (summary.trim().isEmpty) {
+          ref.read(composerDraftsProvider.notifier).take(summaryKey, '');
+        }
+        drafted.value = sheet.review.summary ?? '';
       },
       // What it sends, as the server reads it: nothing while no draft, no
       // summary, no review begun on GitHub and no reply goes, and Comment
@@ -356,11 +358,14 @@ class PostReviewSheet extends HookConsumerWidget {
         for (final reply in sheet.replies) reply.body,
         summary,
       ].join('\n'),
-      post: (sheet) => backend.postReview(
-        page,
-        verdict: chosenIn(sheet),
-        summary: summary.trim(),
-        stamp: sheet.stamp,
+      post: (sheet) => ref.read(draftSyncProvider).sending(summaryKey)(
+        (box) => backend.postReview(
+          page,
+          verdict: chosenIn(sheet),
+          summary: summary.trim(),
+          stamp: sheet.stamp,
+          box: box,
+        ),
       ),
       onPosted: () =>
           ref.read(composerDraftsProvider.notifier).write(summaryKey, ''),
@@ -431,6 +436,7 @@ class PostReviewSheet extends HookConsumerWidget {
               project: project,
               child: MessageBox(
                 draft: summaryKey,
+                words: words,
                 hint: 'A word for the whole review…',
                 look: BoxLook.quickNote.upTo(phone ? 4 : 6),
                 takesImages: false,
@@ -743,7 +749,8 @@ String landsLabel(ReviewPostReview review) =>
 
 /// The key Post's summary for PR review [page] is kept by, among the
 /// message boxes' words.
-Object postSummaryKey(PageId page) => ('post summary', page);
+KeptBox postSummaryKey(PageId page) =>
+    PlaceBox(DraftPlace.page(page, 'summary'));
 
 /// [count] of [thing], as `1 draft` or `2 drafts`.
 String countLabel(int count, String thing) =>

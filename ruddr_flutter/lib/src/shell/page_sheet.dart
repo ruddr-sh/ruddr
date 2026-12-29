@@ -1194,7 +1194,7 @@ class _NoteField extends ConsumerWidget {
 
   /// The key its words are kept by: its thread's, [noteBoxOf] or
   /// [threadBoxOf], one for each thread wherever its card stands.
-  final Object box;
+  final KeptBox box;
 
   /// Its note, as `n3`; none for GitHub's thread with no words of yours in
   /// it yet.
@@ -1232,7 +1232,10 @@ class _NoteField extends ConsumerWidget {
     // Elsewhere, its Send keeps your edit of the draft you clicked Edit on
     // while that draft stands, and goes to its agent otherwise.
     final editsDraft =
-        github == null && note != null && draft != null && ask?.edits == draft;
+        github == null &&
+        note != null &&
+        draft != null &&
+        ref.watch(draftEditedIn(key)) == draft;
     // Emptied, it no longer edits its thread's draft.
     ref.listen(
       composerDraftsProvider.select((all) => (all[key] ?? '').trim().isEmpty),
@@ -1269,6 +1272,7 @@ class _NoteField extends ConsumerWidget {
       final goings = ref.read(goingProvider.notifier);
       final acts = ref.read(actsProvider.notifier);
       final previews = ref.read(boxPreviewsProvider.notifier);
+      final from = ref.read(draftSyncProvider).sending(key);
       // The box emptied as its words went, which ended its edit of a
       // draft: once they're taken, it may edit another you opened since,
       // which stays.
@@ -1283,8 +1287,15 @@ class _NoteField extends ConsumerWidget {
         // takes once, a Comment from another device since standing (A347).
         await goings.send(
           unshownGoing(key),
-          (sendId) =>
-              backend.commentOnGitHub(page, github, kept.text, sendId: sendId),
+          (sendId) => from(
+            (box) => backend.commentOnGitHub(
+              page,
+              github,
+              kept.text,
+              sendId: sendId,
+              box: box,
+            ),
+          ),
           landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
         );
       } else if (editsDraft) {
@@ -1292,8 +1303,15 @@ class _NoteField extends ConsumerWidget {
           // As Comment goes (A347).
           await goings.send(
             unshownGoing(key),
-            (sendId) =>
-                backend.editDraft(page, note, kept.text, sendId: sendId),
+            (sendId) => from(
+              (box) => backend.editDraft(
+                page,
+                note,
+                kept.text,
+                sendId: sendId,
+                box: box,
+              ),
+            ),
             landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           );
         } catch (_) {
@@ -1313,22 +1331,28 @@ class _NoteField extends ConsumerWidget {
           () => goings.send(
             key,
             (sendId) => note == null && github != null
-                ? backend.noteOnGitHub(
-                    page,
-                    github,
-                    kept.text,
-                    draft: false,
-                    images: images,
-                    chips: kept.chips,
-                    sendId: sendId,
+                ? from(
+                    (box) => backend.noteOnGitHub(
+                      page,
+                      github,
+                      kept.text,
+                      draft: false,
+                      images: images,
+                      chips: kept.chips,
+                      sendId: sendId,
+                      box: box,
+                    ),
                   )
-                : backend.writeInPageNote(
-                    page,
-                    note ?? '',
-                    kept.text,
-                    images: images,
-                    chips: kept.chips,
-                    sendId: sendId,
+                : from(
+                    (box) => backend.writeInPageNote(
+                      page,
+                      note ?? '',
+                      kept.text,
+                      images: images,
+                      chips: kept.chips,
+                      sendId: sendId,
+                      box: box,
+                    ),
                   ),
             landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
             words: kept.text,
@@ -1349,6 +1373,7 @@ class _NoteField extends ConsumerWidget {
       final composer = ref.read(composerDraftsProvider.notifier);
       final words = (ref.read(composerDraftsProvider)[key] ?? '').trim();
       final goings = ref.read(goingProvider.notifier);
+      final from = ref.read(draftSyncProvider).sending(key);
       composer.sent(key);
       try {
         // On its way in the one sender, as Send's words are, which goes
@@ -1357,14 +1382,25 @@ class _NoteField extends ConsumerWidget {
         await goings.send(
           draftCommentGoing(key),
           (sendId) => note == null && github != null
-              ? backend.noteOnGitHub(
-                  page,
-                  github,
-                  words,
-                  draft: true,
-                  sendId: sendId,
+              ? from(
+                  (box) => backend.noteOnGitHub(
+                    page,
+                    github,
+                    words,
+                    draft: true,
+                    sendId: sendId,
+                    box: box,
+                  ),
                 )
-              : backend.askDraft(page, note ?? '', words, sendId: sendId),
+              : from(
+                  (box) => backend.askDraft(
+                    page,
+                    note ?? '',
+                    words,
+                    sendId: sendId,
+                    box: box,
+                  ),
+                ),
           landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
         );
       } catch (error, stack) {
@@ -1396,7 +1432,7 @@ class _NoteField extends ConsumerWidget {
         look: BoxLook.card,
         send: composes ? BoxSend.none : BoxSend.whileWritten,
         growsUp: false,
-        typeIn: ask?.typeIn,
+        typeIn: ask,
         hint: switch ((github, comments)) {
           (_?, true) => 'Write a reply for GitHub',
           (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
@@ -1449,13 +1485,13 @@ bool reviewWaits(WidgetRef ref, PageId page) {
 }
 
 /// What the box a reply to [page]'s note [note] is written in is known
-/// by, which keeps it while the app runs.
-Object replyDraft(PageId page, String note) => ('reply', page, note);
+/// by, which keeps it until it goes.
+KeptBox replyDraft(PageId page, String note) =>
+    PlaceBox(DraftPlace.page(page, 'reply:$note'));
 
 /// What the box a new note on [page] is written in is known by, which keeps
-/// it while the app runs, through Escape and a click elsewhere, until it
-/// goes.
-Object newNoteDraft(PageId page) => ('new note', page);
+/// it, through Escape and a click elsewhere, until it goes.
+KeptBox newNoteDraft(PageId page) => PlaceBox(DraftPlace.page(page));
 
 /// What Draft comment's words on their way from the box [box] are known by
 /// in the one sender (A338): apart from what Send's are, as no thread draws

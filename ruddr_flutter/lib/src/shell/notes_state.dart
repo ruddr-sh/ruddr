@@ -20,6 +20,7 @@ import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'issue_glance.dart' show issueBoxSideProvider;
+import 'kept_boxes.dart';
 import 'menu_toast.dart';
 import 'sent_once.dart' show unansweredProvider;
 import 'thread_state.dart';
@@ -388,6 +389,7 @@ class NotesNotifier extends Notifier<Notes> {
     required String title,
     required String text,
     List<YourImage> images = const [],
+    KeptBox? box,
   }) {
     final note = Note.newOn(project).copyWith(
       title: title,
@@ -397,10 +399,15 @@ class NotesNotifier extends Notifier<Notes> {
     _notes = [note, ..._notes];
     _bind(note.id);
     _unsaved.add(note.id);
+    if (box != null) _writtenIn[note.id] = box;
     _save(note.id);
     _show(_notes);
     return note.id;
   }
+
+  /// The box each note the dialog kept was written in, by the note's id,
+  /// which its first save empties (A533).
+  final _writtenIn = <String, KeptBox>{};
 
   /// Opens the note [id], leaving the one open.
   void open(String id) {
@@ -790,7 +797,13 @@ class NotesNotifier extends Notifier<Notes> {
       final note = _trimmed(_noteOf(id) ?? asked);
       final Note saved;
       try {
-        saved = await _backend.saveNote(note);
+        saved = switch (_writtenIn[id]) {
+          final box? => await ref.read(draftSyncProvider).sending(box)(
+            (box) => _backend.saveNote(note, box: box),
+          ),
+          null => await _backend.saveNote(note),
+        };
+        _writtenIn.remove(id);
       } catch (_) {
         if (ref.mounted && (_noteOf(id) != null || _moving.containsKey(id))) {
           _unsaved.add(id);
@@ -972,7 +985,7 @@ typedef NoteToastShown = ({
 
 /// Your first note on an issue as it went from its box, [box], by the key
 /// its words are kept by: its [words] and the [images] they carried.
-typedef FirstNoteSent = ({Object box, String words, List<YourImage> images});
+typedef FirstNoteSent = ({KeptBox box, String words, List<YourImage> images});
 
 final noteToastProvider = NotifierProvider<NoteToast, NoteToastShown?>(
   NoteToast.new,

@@ -17,6 +17,7 @@ import '../shell/file_threads.dart';
 import '../shell/files_page.dart';
 import '../shell/files_state.dart';
 import '../shell/files_view.dart';
+import '../shell/kept_boxes.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/page_pane.dart'
     show
@@ -82,6 +83,12 @@ class FilesFileScreen extends HookConsumerWidget {
     final writing = useState<CodeLines?>(null);
     final listOpen = useState(false);
     final path = place.file;
+    // The note you'd begun on it opens again as the file next shows (A533).
+    useBegun(
+      ref,
+      worktree == null || path == null ? null : fileNoteDraft(worktree, path),
+      () => writing.value ??= fileNoteBegun(ref, worktree!, path!),
+    );
     // The go to a line it went for last.
     final wentFor = useRef(place.goes - 1);
     // The Markdown file it shows the lines of, once Files went to a line of
@@ -186,7 +193,10 @@ class FilesFileScreen extends HookConsumerWidget {
         : null;
     final focused = notes.where((each) => each.id == place.focused).firstOrNull;
     void closeSheet() {
-      writing.value = null;
+      if (writing.value != null) {
+        keepFileNoteOn(ref, worktree, path, null);
+        writing.value = null;
+      }
       listOpen.value = false;
       places.focus(null);
     }
@@ -201,12 +211,19 @@ class FilesFileScreen extends HookConsumerWidget {
     // A long press on lines, or on a drawn block, opens a note on them in
     // the sheet (A302's round 1 answer).
     void startNote(CodeLines lines) {
+      keepFileNoteOn(ref, worktree, path, lines);
       places.at(lines.first);
       listOpen.value = false;
       writing.value = lines;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (noteFocus.context != null) noteFocus.requestFocus();
       });
+    }
+
+    void closeNote() {
+      if (writing.value == null) return;
+      keepFileNoteOn(ref, worktree, path, null);
+      writing.value = null;
     }
 
     final name = path.split('/').last;
@@ -220,7 +237,7 @@ class FilesFileScreen extends HookConsumerWidget {
         lines: lines,
         focus: noteFocus,
         boxed: false,
-        onClose: () => writing.value = null,
+        onClose: closeNote,
         onSent: (thread) {
           writing.value = null;
           listOpen.value = true;
@@ -252,7 +269,7 @@ class FilesFileScreen extends HookConsumerWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (lines != null) {
-          writing.value = null;
+          closeNote();
         } else if (focused != null) {
           places.focus(null);
         } else {

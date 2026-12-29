@@ -104,6 +104,46 @@ final class PageNoteClick extends PageEvent {
     lines: blockLinesOf(json['lines']),
   );
 
+  /// What a note begun on is on, as its box kept it beside its words
+  /// ([toKept]), where it stands told by the page once it follows it; null
+  /// for none.
+  static PageNoteClick? ofKept(Object? kept) => switch (kept) {
+    {'path': final String path} && final Map<String, Object?> on =>
+      PageNoteClick(
+        path: path,
+        tag: on['tag'] as String? ?? '',
+        text: on['text'] as String? ?? '',
+        rect: Rect.zero,
+        viewport: Size.zero,
+        address: on['address'] as String? ?? '',
+        name: on['name'] as String?,
+        words: QuotedWords.fromJson(on['words']),
+      ),
+    _ => null,
+  };
+
+  /// It where the page says it stands now, at [rect] in its [viewport].
+  PageNoteClick standingAt(Rect rect, Size viewport) => PageNoteClick(
+    path: path,
+    tag: tag,
+    text: text,
+    rect: rect,
+    viewport: viewport,
+    address: address,
+    name: name,
+    words: words,
+    lines: lines,
+  );
+
+  Map<String, Object?> toKept() => {
+    'path': path,
+    'tag': tag,
+    'text': text,
+    'address': address,
+    'name': ?name,
+    'words': ?words?.toJson(),
+  };
+
   final String path;
   final String tag;
   final String text;

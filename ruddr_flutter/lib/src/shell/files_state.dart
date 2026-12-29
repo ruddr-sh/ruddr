@@ -16,7 +16,9 @@ import '../model/review.dart'
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
 import 'code_left.dart';
+import 'draft_sync.dart';
 import 'find_field.dart';
+import 'kept_boxes.dart';
 import 'phone_line.dart' show PhoneLineOf;
 import 'sent_once.dart' show goingProvider;
 
@@ -921,6 +923,7 @@ Future<ChatThread> noteOnFile(
   WidgetRef ref,
   FilesNotesAt at, {
   required Object going,
+  required KeptBox box,
   required String path,
   required int first,
   required int last,
@@ -931,22 +934,26 @@ Future<ChatThread> noteOnFile(
   List<MessageChip> chips = const [],
 }) {
   final backend = ref.read(backendProvider);
+  final from = ref.read(draftSyncProvider).sending(box);
   return ref
       .read(goingProvider.notifier)
       .send(
         going,
-        (sendId) => backend.filesNote(
-          at.project,
-          at.worktree,
-          path,
-          first,
-          last,
-          words,
-          topic: topic,
-          chat: chat,
-          images: images,
-          chips: chips,
-          sendId: sendId,
+        (sendId) => from(
+          (box) => backend.filesNote(
+            at.project,
+            at.worktree,
+            path,
+            first,
+            last,
+            words,
+            topic: topic,
+            chat: chat,
+            images: images,
+            chips: chips,
+            sendId: sendId,
+            box: box,
+          ),
         ),
         landed: (sendId, {made}) => filesNotesProvider(at).select(
           (notes) => notes.value

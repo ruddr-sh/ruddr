@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -393,6 +394,7 @@ final class ThreadedBackend extends FakeBackend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) async {
     if (_writing case final writing?) await writing.future;
     return super.writeInThread(
@@ -401,6 +403,7 @@ final class ThreadedBackend extends FakeBackend {
       images: images,
       chips: chips,
       sendId: sendId,
+      box: box,
     );
   }
 }

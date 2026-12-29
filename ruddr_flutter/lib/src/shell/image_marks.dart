@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../model/box_draft.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -20,8 +21,7 @@ const _firstMark = 0xE100, _lastMark = 0xF8FF;
 /// mark.
 bool isImageMark(int unit) => unit >= _firstMark && unit <= _lastMark;
 
-/// [text] with no image's mark in it, as a draft goes to the server: the
-/// images stay on this device.
+/// [text] with no image's mark in it: a box's words alone.
 String withoutImageMarks(String text) =>
     String.fromCharCodes(text.codeUnits.where((unit) => !isImageMark(unit)));
 
@@ -42,6 +42,68 @@ final class MarkedImage {
   /// Whether it waits with no mark in the words, after them, since a draft
   /// from another device took the words its mark stood in.
   final bool loose;
+
+  MarkedImage copyWith({YourImage? image, bool? loose}) =>
+      MarkedImage(mark, image ?? this.image, loose: loose ?? this.loose);
+}
+
+/// A picture of a box's draft, and its place in the draft's words, how many
+/// of their code units stand before it; null for one after them all.
+typedef KeptPicture = ({YourImage image, int? at});
+
+/// [pictures] as their box's draft names them: each the server keeps.
+List<DraftImage> keptOf(List<KeptPicture> pictures) => [
+  for (final (:image, :at) in pictures)
+    if (image.id case final id?) DraftImage(id: id, name: image.name, at: at),
+];
+
+/// The pictures of [box], each as the server keeps it, in its place.
+List<KeptPicture> picturesOf(BoxDraft box) => [
+  for (final DraftImage(:id, :name, :at) in box.images)
+    (image: YourImage.kept(id: id, name: name), at: at),
+];
+
+/// [text], a box's words with its images' marks, as its draft keeps them
+/// (S748): the words with no mark, and each of [images] that waits in them
+/// ([waitingIn]) by how many of the words' code units stand before it, null
+/// for a loose one.
+({String text, List<KeptPicture> images}) draftForm(
+  String text,
+  List<MarkedImage> images,
+) {
+  final placed = {for (final image in placedIn(text, images)) image.mark};
+  final at = <String, int>{};
+  var before = 0;
+  for (final unit in text.codeUnits) {
+    if (!isImageMark(unit)) {
+      before++;
+      continue;
+    }
+    final mark = String.fromCharCode(unit);
+    if (placed.contains(mark)) at.putIfAbsent(mark, () => before);
+  }
+  return (
+    text: withoutImageMarks(text),
+    images: [
+      for (final image in waitingIn(text, images))
+        (image: image.image, at: at[image.mark]),
+    ],
+  );
+}
+
+/// [text], a draft's words, with the mark of each of [images] in its place
+/// there: a box's words again ([draftForm]).
+String markedAt(String text, List<({String mark, int at})> images) {
+  final field = StringBuffer();
+  var from = 0;
+  for (final (:mark, :at) in images) {
+    final to = at.clamp(from, text.length);
+    field
+      ..write(text.substring(from, to))
+      ..write(mark);
+    from = to;
+  }
+  return (field..write(text.substring(from))).toString();
 }
 
 /// Those of [images] that wait in a composer whose words are [text]: those

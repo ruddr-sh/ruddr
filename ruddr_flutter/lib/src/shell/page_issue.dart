@@ -220,6 +220,15 @@ class IssueThreads extends HookConsumerWidget {
       if (context.mounted) relay();
     });
 
+    // What the new note is on stands with its words while its card is open
+    // (A533).
+    void keepOn(PageNoteClick? on) {
+      if (page == null) return;
+      ref
+          .read(boxBesideProvider.notifier)
+          .put(newNoteDraft(page.id), noteOn, on?.toKept());
+    }
+
     void compose(String path, QuotedWords drawn) {
       final said = issue?.saidAt(path);
       final words = _inMarkdownOf(
@@ -241,13 +250,38 @@ class IssueThreads extends HookConsumerWidget {
       );
       element.value = at;
       composing.value = true;
+      keepOn(click.value);
       // The phone's sheet comes up on the note itself, its list not under
       // it, as a page's does.
       if (!open && !phone) onShows(const PageList());
       focus.requestFocus();
     }
 
-    void closeComposer() => composing.value = false;
+    void closeComposer() {
+      if (!composing.value) return;
+      composing.value = false;
+      keepOn(null);
+    }
+
+    // The note you'd begun opens again on its words, as the issue next opens
+    // (A533); you stay where you type.
+    useBegun(
+      ref,
+      page == null || issue == null ? null : newNoteDraft(page.id),
+      () {
+        if (composing.value || page == null) return;
+        final on = PageNoteClick.ofKept(
+          ref
+              .read(boxBesideProvider.notifier)
+              .of(newNoteDraft(page.id), noteOn),
+        );
+        if (on == null) return;
+        click.value = on;
+        composing.value = true;
+        relaySoon();
+        if (!open && !phone) onShows(const PageList());
+      },
+    );
 
     // The first note's card, which stays while Start's sheet asks who
     // answers it, until its words go to one: a chat that comes to hold the
@@ -257,18 +291,27 @@ class IssueThreads extends HookConsumerWidget {
     final firstNote = useRef<PageNoteClick?>(null);
     final wentFirst = useRef<PageNoteClick?>(null);
     final holder = page?.chat;
+    // After this frame, as this may be its build.
+    void keepsOnSoon(PageNoteClick? on) =>
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) keepOn(on);
+        });
     void followFirst() {
       if (page == null) return;
       final holds = boxHolds(ref, newNoteDraft(page.id));
       if (firstNote.value case final asked? when holder != null && !holds) {
         firstNote.value = null;
         wentFirst.value = asked;
-        if (identical(click.value, asked)) closeComposer();
+        if (identical(click.value, asked)) {
+          composing.value = false;
+          keepsOnSoon(null);
+        }
       } else if (wentFirst.value case final went?
           when holder == null && holds && !composing.value) {
         wentFirst.value = null;
         click.value = went;
         composing.value = true;
+        keepsOnSoon(went);
         relaySoon();
         // In a margin put away since too; after this frame, as this may be
         // its build. The phone's sheet comes up on the note itself.
@@ -334,24 +377,27 @@ class IssueThreads extends HookConsumerWidget {
       // It goes as any note now, its card with it.
       firstNote.value = null;
       final kept = trimmedWithChips(words, chips);
+      final from = ref.read(draftSyncProvider).sending(newNoteDraft(page.id));
+      final backend = ref.read(backendProvider);
       final entry = await ref
           .read(goingProvider.notifier)
           .send(
             newNoteGoing(page.id, on),
-            (sendId) => ref
-                .read(backendProvider)
-                .noteOnPage(
-                  page.id,
-                  version: page.latestVersion,
-                  path: on.path,
-                  text: on.path,
-                  address: '',
-                  words: kept.text,
-                  images: images,
-                  chips: kept.chips,
-                  quoted: on.words,
-                  sendId: sendId,
-                ),
+            (sendId) => from(
+              (box) => backend.noteOnPage(
+                page.id,
+                version: page.latestVersion,
+                path: on.path,
+                text: on.path,
+                address: '',
+                words: kept.text,
+                images: images,
+                chips: kept.chips,
+                quoted: on.words,
+                sendId: sendId,
+                box: box,
+              ),
+            ),
             landed: (sendId, {made}) =>
                 pageEntrySent(page.id, sendId, made: made),
             words: kept.text,

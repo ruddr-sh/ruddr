@@ -23,6 +23,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
+import '../model/box_draft.dart' show DraftPlace;
 import '../model/chat.dart' show AgentKind, Chat, ChatId, DrawnChats, Member;
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -102,7 +103,9 @@ import 'decisions_state.dart';
 import 'file_place.dart' show filePlaceOf;
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart';
+import 'draft_sync.dart';
 import 'issue_glance.dart' show IssueBox, issueReadProvider;
+import 'kept_boxes.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_images.dart' show PageImages, imageShowsWhole;
@@ -473,6 +476,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     // come while it was away.
     _life.editing.actions = this;
     versionMoved();
+    ref.listenManual(boxesToldProvider, (_, told) {
+      if (told > 0) _composeAgainSoon();
+    }, fireImmediately: true);
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       // Away, what comes waits until it's back.
@@ -708,6 +714,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       if (shown == null) {
         _handed = _life.handed;
       } else if (first) {
+        _composeAgainSoon();
         if (WarmScope.here(context) case final warm?) {
           ref.read(warmChatProvider.notifier).pageShows(warm);
         }
@@ -850,6 +857,12 @@ class _PagePaneState extends ConsumerState<PagePane>
       // Where the element a new note is on stands now, as the page
       // scrolls: what stands by it follows it, and nothing else builds.
       case PageRect(:final rect, :final viewport):
+        if (_comesBack case final on?) {
+          return _compose(
+            on.standingAt(rect ?? Rect.zero, viewport),
+            again: true,
+          );
+        }
         _element.value = (at: rect ?? _element.value.at, viewport: viewport);
       case PageFound(:final found):
         _placed(found);
@@ -1224,7 +1237,51 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   // ---- The composer.
 
-  void _compose(PageNoteClick click) {
+  /// The note you'd begun here, on its way back: the page goes to what it's
+  /// on and tells where that stands, its card level with it from the start.
+  PageNoteClick? _comesBack;
+
+  /// Opens the note you'd begun here again, on what it was on, as the page
+  /// next shows, with what you wrote (A533); you stay where you type.
+  Future<void> _composeAgain() async {
+    if (!mounted || !_here || _composing || _life.shown == null) return;
+    if (_comesBack != null) return;
+    if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
+    final box = newNoteDraft(widget.page);
+    if (!ref.read(draftSyncProvider).holds(box).holds) return;
+    final on = _comesBack = PageNoteClick.ofKept(
+      ref.read(boxBesideProvider.notifier).of(box, noteOn),
+    );
+    if (on == null) return;
+    final surface = _life.surface;
+    await _quietly(
+      surface.go(
+        on.address.isEmpty ? null : on.address,
+        path: on.path,
+        text: on.text,
+        words: on.words,
+        covered: _sheeted ? sheetShareIn(context, _pageRoom) : 0,
+      ),
+      'while taking a page to a note',
+    );
+    // Told where it stands ([PageRect]), its card opens.
+    if (mounted && identical(_comesBack, on)) {
+      await _quietly(
+        surface.anchor(on.path, text: on.text, words: on.words),
+        'while following a note',
+      );
+    }
+  }
+
+  void _composeAgainSoon() => WidgetsBinding.instance.addPostFrameCallback(
+    (_) => unawaited(_composeAgain()),
+  );
+
+  void _compose(PageNoteClick click, {bool again = false}) {
+    _comesBack = null;
+    ref
+        .read(boxBesideProvider.notifier)
+        .put(newNoteDraft(widget.page), noteOn, click.toKept());
     setState(() {
       _note = click;
       _composing = true;
@@ -1233,12 +1290,18 @@ class _PagePaneState extends ConsumerState<PagePane>
     // The note is on the version you clicked in: a newer one waits beside
     // it until the note is sent or let go.
     _life.hold(true);
-    unawaited(
-      _quietly(
-        _life.surface.anchor(click.path, text: click.text, words: click.words),
-        'while following a note',
-      ),
-    );
+    if (!again) {
+      unawaited(
+        _quietly(
+          _life.surface.anchor(
+            click.path,
+            text: click.text,
+            words: click.words,
+          ),
+          'while following a note',
+        ),
+      );
+    }
     // The threads stand beside the page for it (L57), the margin turning to
     // its cards from whatever it showed (navigation.md, *A note starts on
     // the page*; A78).
@@ -1252,6 +1315,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // In the sheet, an element it would cover is taken above it first, as a
     // picked thread's is, so you see what you note as you write (L55).
     if (_sheeted &&
+        !again &&
         click.rect.bottom >
             click.viewport.height * (1 - sheetShareIn(context, _pageRoom))) {
       unawaited(
@@ -1267,6 +1331,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         ),
       );
     }
+    if (again) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _focus.requestFocus();
     });
@@ -1274,6 +1339,9 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   void _closeComposer() {
     if (!_composing) return;
+    ref
+        .read(boxBesideProvider.notifier)
+        .put(newNoteDraft(widget.page), noteOn, null);
     setState(() {
       _composing = false;
       // The sheet keeps the note as it goes; in the margin, its card folds
@@ -1310,21 +1378,25 @@ class _PagePaneState extends ConsumerState<PagePane>
     // (decisions.md, A note on any element starts its own thread). It's on
     // its way until the server takes it or refuses it, an answer lost on
     // the way sent again under its id (A338).
+    final from = ref.read(draftSyncProvider).sending(newNoteDraft(page));
     final entry = await ref
         .read(goingProvider.notifier)
         .send(
           newNoteGoing(page, click),
-          (sendId) => backend.noteOnPage(
-            page,
-            version: shown,
-            path: click.path,
-            text: click.text,
-            address: click.address,
-            words: kept.text,
-            images: images,
-            chips: kept.chips,
-            quoted: click.words,
-            sendId: sendId,
+          (sendId) => from(
+            (box) => backend.noteOnPage(
+              page,
+              version: shown,
+              path: click.path,
+              text: click.text,
+              address: click.address,
+              words: kept.text,
+              images: images,
+              chips: kept.chips,
+              quoted: click.words,
+              sendId: sendId,
+              box: box,
+            ),
           ),
           landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           words: kept.text,

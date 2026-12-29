@@ -222,16 +222,35 @@ final class SendUnknown extends SendFate {
 /// equal; each chip is its own, as a paste twice makes two.
 @immutable
 final class YourImage {
-  const YourImage({required this.name, required this.bytes});
+  const YourImage({required this.name, required this.bytes, this.id});
+
+  /// One the server keeps among your drafts' pictures by [id] (S748), as a
+  /// draft from another device brings it: its bytes are the server's to
+  /// give.
+  YourImage.kept({required String this.id, required this.name})
+    : bytes = Uint8List(0);
 
   final String name;
+
+  /// Its bytes; empty for one this device hasn't read yet ([read]).
   final Uint8List bytes;
+
+  /// Its id among your drafts' pictures (S748), which it goes by in place of
+  /// its bytes once the server keeps it; null until then.
+  final String? id;
+
+  /// Whether this device has its bytes.
+  bool get read => bytes.isNotEmpty;
+
+  /// It as the server keeps it by [id], or, with none, as one it doesn't.
+  YourImage withId(String? id) => YourImage(name: name, bytes: bytes, id: id);
 
   @override
   bool operator ==(Object other) =>
       other is YourImage &&
       other.name == name &&
-      listEquals(other.bytes, bytes);
+      listEquals(other.bytes, bytes) &&
+      (read || other.id == id);
 
   @override
   int get hashCode => Object.hash(name, bytes.length);
