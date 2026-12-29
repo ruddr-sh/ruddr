@@ -6,9 +6,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 /// decision in the side panel while its kind shows, in a panel that isn't
 /// on its way out, and on the phone while nothing stands over it. Only then
 /// is Ctrl heard and Escape taken. What it shows is seen, its replies read
-/// and its versions, only while it is on show with you in front, as the
-/// app's root says ([inSight]; A450), so that nothing is read while a call
-/// about it goes to your phone. What reads it reads it where it uses it
+/// and its versions, only while it is on show with you in front, your hand on
+/// it lately, as the app's root says ([inSight]; A450; S838), so that nothing
+/// is read by a window nobody is at, nor while a call about it goes to your
+/// phone. What reads it reads it where it uses it
 /// ([of], [now], [seenOf], [seenNow], [useSeen], [OnShowHeard]), so that
 /// its turning builds those alone, never the code's lines or the margin's
 /// rows around them. What stands under it is on show while it is [active]
@@ -25,8 +26,9 @@ class OnShow extends StatefulWidget {
   /// Whether what stands under it is on show, as far as this one says.
   final bool active;
 
-  /// Whether you're in front, as the app's root tells it: what stands
-  /// under it is seen only while you are, as well as on show.
+  /// Whether you're in front with your hand on it lately, as the app's root
+  /// tells it: what stands under it is seen only while you are, as well as on
+  /// show.
   final ValueListenable<bool>? inSight;
 
   final Widget child;

@@ -260,6 +260,37 @@ void main() {
       },
     );
 
+    test(
+      'Given "phone-1" registered by app 7 and "phone-2" by app 8, '
+      'when the devices of app 7 are read (S838), '
+      'then they are the one of "phone-1".',
+      () async {
+        await pairedPhone(sessionBuilder.build(), id: 7);
+        await pairedPhone(sessionBuilder.build(), id: 8);
+        final devices = devicesOn(sessionBuilder.build);
+        await devices.register(
+          DevicePlatform.android,
+          'phone-1',
+          pairedDeviceId: 7,
+        );
+        await devices.register(
+          DevicePlatform.android,
+          'phone-2',
+          pairedDeviceId: 8,
+        );
+
+        final ids = await devices.ofApp(7);
+
+        expect(
+          [
+            for (final device in await devices.all())
+              if (ids.contains(device.id)) device.fcmToken,
+          ],
+          ['phone-1'],
+        );
+      },
+    );
+
     group(
       'Given your phone, paired as app 7, registered as "phone-1" with the note key "key-1" (S449),',
       () {

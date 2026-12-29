@@ -56,8 +56,10 @@ abstract interface class Push implements NotifyingDevice {
   /// stream may not have told it.
   Stream<CallPushed> get called;
 
-  /// Posts [call]'s notification, as its push does with the app behind.
-  Future<void> notify(CallPushed call);
+  /// Posts [call]'s notification, as its push does with the app behind; or
+  /// [silent], for one the app showed as it left the screen (S838): with no
+  /// sound, no vibration and nothing over what shows.
+  Future<void> notify(CallPushed call, {bool silent = false});
 
   /// Each pairing code the server pushes the phone while the app is in
   /// front (S269), which pairs it.
@@ -250,11 +252,14 @@ final class CallNotifications {
   /// one showing under an id posted again, so that two calls alike, as two
   /// replies to your notes on one decision, show both (S548), whenever each
   /// is posted. A server from before S564 names no row: then the second it
-  /// was [posted], which Android tells apart by its tag.
+  /// was [posted], which Android tells apart by its tag. A [silent] one waits
+  /// for your next glance (S838), on Android's Calls channel too, and at an
+  /// iPhone's passive level.
   Future<void> post(
     CallItem item,
     NotifiedWords words, {
     required DateTime posted,
+    bool silent = false,
   }) async {
     final kept = payloadOf(item, posted);
     final id = item.call ?? posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
@@ -275,7 +280,15 @@ final class CallNotifications {
           priority: Priority.high,
           category: AndroidNotificationCategory.message,
           tag: tag,
+          silent: silent,
         ),
+        iOS: silent
+            ? const DarwinNotificationDetails(
+                presentBanner: false,
+                presentSound: false,
+                interruptionLevel: InterruptionLevel.passive,
+              )
+            : null,
       ),
       payload: kept,
     );
@@ -1100,8 +1113,8 @@ final class FirebasePush implements Push {
   Stream<CallPushed> get called => _called.stream;
 
   @override
-  Future<void> notify(CallPushed call) =>
-      _notifications.post(call.item, call.words, posted: DateTime.now());
+  Future<void> notify(CallPushed call, {bool silent = false}) => _notifications
+      .post(call.item, call.words, posted: DateTime.now(), silent: silent);
 
   @override
   Stream<String> get codes => _codes.stream;

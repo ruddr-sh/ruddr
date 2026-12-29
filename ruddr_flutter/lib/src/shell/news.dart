@@ -133,10 +133,16 @@ class SeesChat extends HookConsumerWidget {
 /// doesn't go is let go: the next one tells it, as the one that says what
 /// shows once the server is back in reach. Each says the latest news the
 /// window had of the chat's team as it went ([_latestForYou]), so that what
-/// comes while it's on its way is news still (S830).
+/// comes while it's on its way is news still (S830). What comes while a chat
+/// shows with nobody there ([AppInSight.attended]) is news too, until you
+/// are (S838).
 final chatSeenProvider = Provider<void>((ref) {
+  final attended = ref.watch(appInSightProvider.notifier).attended;
+  // The latest news you were there for of the chat the server last heard you
+  // see.
+  DateTime? read;
   Future<void> see(ChatId id, {bool? shows}) async {
-    final upTo = _latestForYou(id, ref.read(chatsProvider).value);
+    final upTo = read;
     try {
       await ref.read(backendProvider).seeChat(id, shows: shows, upTo: upTo);
     } on Object catch (error, stack) {
@@ -157,26 +163,30 @@ final chatSeenProvider = Provider<void>((ref) {
       inSight: inSight ?? ref.read(appInSightProvider),
       onScreen: ref.read(chatsOnScreenProvider),
     );
-    final news = showing == null
+    final chats = ref.read(chatsProvider).value;
+    final there = attended.value;
+    final news = showing == null || !there
         ? null
-        : _latestNewsOf(
-            showing,
-            ref.read(chatsProvider).value,
-            ref.read(decisionsProvider).value,
-          );
+        : _latestNewsOf(showing, chats, ref.read(decisionsProvider).value);
     if (showing != told) {
-      final shown = told;
+      if (told case final shown?) unawaited(see(shown, shows: false));
       told = showing;
       toldNews = news;
-      if (shown != null) unawaited(see(shown, shows: false));
-      if (showing != null) unawaited(see(showing, shows: true));
-    } else if (showing != null &&
-        news != null &&
-        (toldNews?.isBefore(news) ?? true)) {
-      toldNews = news;
-      unawaited(see(showing));
+      if (showing == null) return;
+      read = there ? _latestForYou(showing, chats) : _noNews;
+      unawaited(see(showing, shows: true));
+    } else if (showing != null && there) {
+      read = _latestForYou(showing, chats);
+      if (news != null && (toldNews?.isBefore(news) ?? true)) {
+        toldNews = news;
+        unawaited(see(showing));
+      }
     }
   }
+
+  void turned() => tell();
+  attended.addListener(turned);
+  ref.onDispose(() => attended.removeListener(turned));
 
   ref
     ..listen(shownChatProvider, (_, _) => tell(), fireImmediately: true)
@@ -291,15 +301,17 @@ DateTime? _latestNewsOf(
 /// time for none yet, and for a chat not listed yet, as the app starts. Null
 /// where its row, from a server before its machine's reading, doesn't say.
 DateTime? _latestForYou(ChatId id, List<Chat>? chats) {
-  final none = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
   final chat = chats?.where((each) => each.id == id).firstOrNull;
-  if (chat == null) return none;
+  if (chat == null) return _noNews;
   if (chat.machineAtWork == null && chat.forYouAt == null) return null;
   return [
     chat,
     ...membersOf(chat, chats!),
-  ].map((each) => each.forYouAt).fold(none, _later);
+  ].map((each) => each.forYouAt).fold(_noNews, _later);
 }
+
+/// The start of time: when the latest news came of a chat with none.
+final _noNews = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
 /// The later of [one] and [other], either when the other is null.
 DateTime? _later(DateTime? one, DateTime? other) {

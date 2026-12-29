@@ -1678,6 +1678,7 @@ Future<Serverpod> _start(
     threads: threads,
     push: sender.push,
     gone: sender.gone,
+    phonesOf: devices.ofApp,
     log: (message) => stderr.writeln('calls: $message'),
   );
   // A push that couldn't leave by then is the next start's (S834), which a

@@ -68,6 +68,16 @@ class CallItem {
     );
   }
 
+  /// It as the push of its [call] names it.
+  CallItem numbered(int call) => CallItem(
+    type,
+    chat,
+    decision: decision,
+    approval: approval,
+    thread: thread,
+    call: call,
+  );
+
   /// Its data as a push carries it, and as the app's notifications keep it.
   Map<String, String> get data => {
     'type': type.name,
@@ -195,7 +205,8 @@ class Call {
 }
 
 /// Where an app is (calls.md, *S51's answers*): what it runs on, whether
-/// it's in front, the chat it shows, if any, and the calls it [shown] you.
+/// it's in front, the chat it shows, if any, and the calls it [shown] you, or
+/// nobody ([unseen]).
 /// The server routes each call by every app's.
 @immutable
 class AppPlace {
@@ -204,6 +215,7 @@ class AppPlace {
     required this.front,
     this.chat,
     this.shown = const [],
+    this.unseen = const [],
   });
 
   /// What it runs on: Windows, macOS or Linux on a desktop, Android or iOS
@@ -222,19 +234,31 @@ class AppPlace {
   /// (S834): one no app says it showed goes on to your phone.
   final List<int> shown;
 
+  /// Those it showed with nobody there, none of them [shown], once you've left
+  /// and until you're back (S838): the server passes a desktop's on, and a
+  /// phone's stand as its silent notifications.
+  final List<int> unseen;
+
   @override
   bool operator ==(Object other) =>
       other is AppPlace &&
       other.platform == platform &&
       other.front == front &&
       other.chat == chat &&
-      listEquals(other.shown, shown);
+      listEquals(other.shown, shown) &&
+      listEquals(other.unseen, unseen);
 
   @override
-  int get hashCode => Object.hash(platform, front, chat, Object.hashAll(shown));
+  int get hashCode => Object.hash(
+    platform,
+    front,
+    chat,
+    Object.hashAll(shown),
+    Object.hashAll(unseen),
+  );
 
   @override
   String toString() =>
       'AppPlace(${platform.name}, ${front ? 'front' : 'behind'}, '
-      '${chat?.value}, shown $shown)';
+      '${chat?.value}, shown $shown, unseen $unseen)';
 }

@@ -128,8 +128,9 @@ class _Frame extends HookConsumerWidget {
 /// ([PageWeb.warm]), and has the phone's web views reach localhost through
 /// the server's proxy ([PageWeb.localhost]). What it holds reads the
 /// keyboard's inset as zero at the least ([KeyboardFromZero]), and is seen
-/// only while you're in front ([OnShow.inSight]; A450), when a server that
-/// falls silent is lost ([Reach.inFront]; A597). A screen reader that starts
+/// only while you're in front with your hand on it lately ([OnShow.inSight];
+/// A450; S838). A server that falls silent is lost while you're in front
+/// ([Reach.inFront]; A597). A screen reader that starts
 /// hears everything under it as it is by then ([useHeardAnew]).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
@@ -148,12 +149,11 @@ class AppRoot extends HookConsumerWidget {
     final hadFocus = useRef(false);
     if (windowFocused) hadFocus.value = true;
     final lifecycle = useAppLifecycleState();
-    // Whether you're in front, by the calls' own answer: nothing under it is
-    // seen while you aren't (A450).
+    // Whether you're in front, by the calls' own answer; nothing under it is
+    // seen but while you're there (A450; S838).
     final inSight = useInSight(ref);
-    final touched = useValueListenable(
-      ref.watch(appInSightProvider.notifier).touched,
-    );
+    final sight = ref.watch(appInSightProvider.notifier);
+    final touched = useValueListenable(sight.touched);
     // Its server falling silent is told only while you're in front (A597).
     final reach = ref.watch(backendProvider).reach;
     useEffect(() {
@@ -190,7 +190,7 @@ class AppRoot extends HookConsumerWidget {
     // iOS tells as its keyboard goes (L511).
     return OnShow(
       active: true,
-      inSight: inSight,
+      inSight: sight.attended,
       child: KeyboardFromZero(
         child: WindowFocus(
           focused: window

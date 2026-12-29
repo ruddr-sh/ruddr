@@ -125,6 +125,15 @@ Duration pushesAgainAfter(int tries) =>
 /// apps to say where they are again. An app from before S834 tells nothing
 /// of what it shows, and what it's sent counts as shown, as it did.
 ///
+/// One an app showed to nobody comes back (S838), as its place says once
+/// you've left with no key, click or touch since ([AppPlace.unseen]), while
+/// what it's about still waits for you: a question, a check, a reply, an
+/// Allow? or a stop, never a turn that only finished. A desktop's is owed
+/// again, and goes where you are then, as one made then would ([_passOn]),
+/// unless another app has it, or a phone does or did. A phone's stands there
+/// as its own silent notification, and rings nowhere: its gone goes there as
+/// to one its push reached ([_standsOn]).
+///
 /// A pushed call's gone (S112) goes to each device its push reached once
 /// what it's about no longer waits for you, wherever that happened, as
 /// Needs you drops it: its decision or check settled, withdrawn, or
@@ -145,6 +154,7 @@ final class CallService {
     this.threads,
     this.push,
     this.gone,
+    this.phonesOf,
     this.fresh = const Duration(seconds: 90),
     this.comesBack = comesBackWithin,
     this.pushesAgain = pushesAgainAfter,
@@ -192,6 +202,10 @@ final class CallService {
   /// Tells the devices of the ids given, those a call's push reached, that
   /// it's gone ([FcmSender.gone]); none without it.
   final Future<void> Function(int call, PushData data, List<int> reached)? gone;
+
+  /// The ids of the devices that the paired app of the id given registered to
+  /// be pushed to, whose gones reach it (S838); none without it.
+  final Future<List<int>> Function(int app)? phonesOf;
 
   /// How long an app's place stands after it sent it.
   final Duration fresh;
@@ -257,6 +271,10 @@ final class CallService {
 
   /// Those whose push couldn't leave, the oldest first.
   final _unsent = <_Owed>[];
+
+  /// The calls a phone showed, or that stand there silently, by id, since the
+  /// server started (S838): none of them rings there after.
+  final _onPhones = <int>{};
 
   /// Runs out as the next of [_unsent] goes again, after [_tries] in a row
   /// that couldn't leave.
@@ -357,6 +375,8 @@ final class CallService {
           for (final owed in [..._owed.values]) {
             if (!owed.went) await _goAgain(owed);
           }
+          // Those a phone said stand there before this told if they wait.
+          _goneWhere((_) => true);
         }),
       ),
     );
@@ -404,10 +424,11 @@ final class CallService {
   /// where it is: none before it sends one, which counts as behind, as one
   /// older than [fresh] or whose stream has closed does. No snapshot: first,
   /// that this server hears which of them the app showed (S834), which its
-  /// places tell from then on ([AppPlace.shown]).
-  Stream<CallEvent> watch(Stream<AppPlace> places) {
+  /// places tell from then on ([AppPlace.shown]). It's the paired app [app],
+  /// where it's known.
+  Stream<CallEvent> watch(Stream<AppPlace> places, {int? app}) {
     final controller = StreamController<CallEvent>();
-    final watcher = _Watcher(controller);
+    final watcher = _Watcher(controller, app);
     controller
       ..onListen = () {
         if (_closed) {
@@ -418,11 +439,27 @@ final class CallService {
         watcher.add(CallEvent(kind: CallEventKind.hearsShown));
         watcher.following = places.listen(
           (place) {
+            final toldUnseen = watcher.place?.unseen ?? const <int>[];
             watcher
               ..place = place
               ..placedAt = _now();
-            for (final call in place.shown ?? const <int>[]) {
+            final shown = place.shown ?? const <int>[];
+            final unseen = place.unseen ?? const <int>[];
+            if (!watcher.onDesktop) {
+              _onPhones
+                ..addAll(shown)
+                ..addAll(unseen);
+            }
+            for (final call in shown) {
               if (_owed[call] case final owed?) _shown(owed);
+            }
+            for (final call in unseen) {
+              if (toldUnseen.contains(call)) continue;
+              _queue(
+                () => watcher.onDesktop
+                    ? _passOn(call, watcher)
+                    : _standsOn(call, watcher),
+              );
             }
             _giveUngot(watcher);
           },
@@ -1009,6 +1046,73 @@ final class CallService {
     return false;
   }
 
+  /// Passes call [id] on, which desktop [left] showed to nobody, as it says
+  /// now that you've left its PC (S838): owed again, it goes where you are, as
+  /// one made now would. None for one that's owed still, that another app
+  /// has, that a phone rang for or showed, or whose item waits for you no
+  /// more.
+  Future<void> _passOn(int id, _Watcher left) async {
+    if (_owed.containsKey(id) || _onPhones.contains(id)) return;
+    final now = _now();
+    final held = _watchers.any(
+      (watcher) =>
+          !identical(watcher, left) &&
+          watcher.stands(now, fresh) &&
+          (watcher.place?.shown?.contains(id) ?? false),
+    );
+    if (held) return;
+    final row = await _rowOf(id);
+    if (row == null || !_comesBackFor(row.type)) return;
+    if (row.pushedTo?.isNotEmpty ?? false) return;
+    // Before the apps are back from a start, what tells whether it still
+    // waits may not be read: it goes then, if it does ([_awaitTheApps]).
+    if (_back && _stillWaits(row) == false) return;
+    final again = row.copyWith(owed: true);
+    final owed = _owed[id] = _Owed(again);
+    _inTurn(
+      'keep that a call is owed again',
+      () => _update(again, columns: (t) => [t.owed]),
+    );
+    if (_back) await _go(owed);
+  }
+
+  /// Keeps that call [id] stands as the silent notification of [phone], whose
+  /// app showed it to nobody (S838): shown, and gone from there as from a
+  /// phone its push reached, once its item waits for you no more.
+  Future<void> _standsOn(int id, _Watcher phone) async {
+    if (_owed[id] case final owed?) _shown(owed);
+    final app = phone.app;
+    final devices = app == null ? null : await phonesOf?.call(app);
+    if (devices == null || devices.isEmpty) return;
+    _inTurn('keep the phone a call stands on', () async {
+      final row = await _rowOf(id);
+      if (row == null || !_comesBackFor(row.type)) return;
+      final kept = row.copyWith(
+        pushedTo: {...?row.pushedTo, ...devices}.toList(),
+      );
+      await _update(kept, columns: (t) => [t.pushedTo]);
+      _pushed[id] = kept;
+      if (_back) _goneWhere((call) => call.id == id);
+    });
+  }
+
+  /// Whether a call of [type] that an app showed to nobody comes back (S838):
+  /// one that waits for you, where a turn that finished only tells you.
+  static bool _comesBackFor(CallType type) => switch (type) {
+    CallType.decision ||
+    CallType.reply ||
+    CallType.approval ||
+    CallType.stopped => true,
+    CallType.finished ||
+    CallType.review ||
+    CallType.github ||
+    CallType.disk ||
+    CallType.unknown => false,
+  };
+
+  Future<Call?> _rowOf(int id) =>
+      withSession((session) => Call.db.findById(session, id));
+
   /// Sends [owed] where it goes, decided once for all the apps, but those
   /// that said nothing of its toast. Whether it's being pushed.
   Future<bool> _go(_Owed owed) async {
@@ -1231,9 +1335,7 @@ final class CallService {
 
   /// Sends [call]'s gone to the devices its row keeps, then forgets them.
   Future<void> _tellGone(Call call) async {
-    final kept = await withSession(
-      (session) => Call.db.findById(session, call.id!),
-    );
+    final kept = await _rowOf(call.id!);
     final reached = kept?.pushedTo;
     if (kept == null || reached == null) return;
     final gone = this.gone;
@@ -1466,9 +1568,12 @@ final class _Owed {
 
 /// An app watching the calls, and where it said it is.
 final class _Watcher {
-  _Watcher(this._controller);
+  _Watcher(this._controller, this.app);
 
   final StreamController<CallEvent> _controller;
+
+  /// The paired app it is, by its id; null for one that isn't known.
+  final int? app;
   StreamSubscription<AppPlace>? following;
   AppPlace? place;
   DateTime? placedAt;

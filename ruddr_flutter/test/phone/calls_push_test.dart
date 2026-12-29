@@ -72,7 +72,8 @@ class _InFrontPush implements Push {
   Stream<CallPushed> get called => _push.called;
 
   @override
-  Future<void> notify(CallPushed call) => _push.notify(call);
+  Future<void> notify(CallPushed call, {bool silent = false}) =>
+      _push.notify(call, silent: silent);
 
   @override
   Stream<String> get codes => _push.codes;

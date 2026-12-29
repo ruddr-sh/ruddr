@@ -58,6 +58,34 @@ void main() {
     );
   });
 
+  test(
+    "Given Search's decision that the app showed as it left an iPhone's screen, "
+    'when its notification is posted silent, '
+    'then iOS is told to play no sound, at its passive level (S838).',
+    () async {
+      final iOS = FakeIOSNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      await notifications.post(
+        pushedAs(42, CallsPage.searchDecision.item),
+        (title: 'Search · Decision', body: 'Search: empty state'),
+        posted: CallsPage.at,
+        silent: true,
+      );
+
+      expect(
+        (
+          iOS.posted.single['presentSound'],
+          iOS.posted.single['interruptionLevel'],
+        ),
+        (false, InterruptionLevel.passive.index),
+      );
+    },
+  );
+
   test("Given Search's decision's notification showing on an iPhone, "
       'when the app takes it down, '
       'then iOS shows none (S548).', () async {
