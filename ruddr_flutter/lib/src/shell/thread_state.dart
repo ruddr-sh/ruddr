@@ -695,6 +695,7 @@ class ThreadNotifier extends Notifier<Thread> {
     _drafts.clear();
     _heldSends.clear();
     _keptHere.clear();
+    _wentBy.clear();
     _leaving.clear();
     _catchingUp = null;
     _answers.clear();
@@ -728,11 +729,12 @@ class ThreadNotifier extends Notifier<Thread> {
     });
     // One that went, or that you took back, this device keeps no more.
     listenSelf((_, thread) {
-      if (_keptHere.isEmpty) return;
+      if (_keptHere.isEmpty && _wentBy.isEmpty) return;
       final stand = {
         for (final item in thread.items)
           if (item case YourMessage(sending: Sending(:final sendId?))) sendId,
       };
+      _wentBy.removeWhere((sendId, _) => !stand.contains(sendId));
       for (final sendId in _keptHere.difference(stand)) {
         _keptHere.remove(sendId);
         ref.read(keptSendsProvider).letGo(sendId);
@@ -2549,6 +2551,7 @@ class ThreadNotifier extends Notifier<Thread> {
       chips: sending.chips,
       sendId: sending.sendId,
       keepsDraft: sending.keepsDraft,
+      before: _wentBy[sending.sendId] ?? DraftAsSent(null),
       kept: sending.kept,
       at: ref.read(clockProvider).now(),
     );
@@ -2671,7 +2674,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// ends here. One whose answer was lost where it can't go again, as to an
   /// older server, waits its 10 s too, never handed back, as the server may
   /// have typed it ([answerLost]; A338). One the last start left [waited]
-  /// for the server already, by the draft it first went by. One the server
+  /// for the server already, by the draft it first went by, and one you send
+  /// again went [before] by its own: neither is a Send pressed in its box,
+  /// which keeps what you wrote there since (A612). One the server
   /// [kept] as Not sent, by its id there, goes as the server kept it
   /// ([Backend.sendAgain]), and refused, stands Not sent again
   /// ([_standsNotSent]). It goes [at] the time you sent it again, else its
@@ -2684,6 +2689,7 @@ class ThreadNotifier extends Notifier<Thread> {
     String? sendId,
     bool keepsDraft = false,
     DraftAsSent? waited,
+    DraftAsSent? before,
     String? kept,
     DateTime? at,
   }) async {
@@ -2692,7 +2698,9 @@ class ThreadNotifier extends Notifier<Thread> {
     // chat's.
     final box = boxOf(chat, thread, ref.read(chatKeysProvider));
     final sync = ref.read(draftSyncProvider);
-    final draft = waited ?? sync.asSent(box);
+    final wentBy = waited ?? before;
+    final draft = wentBy ?? sync.asSent(box);
+    if (sendId != null) _wentBy[sendId] = draft;
     final bool lost;
     try {
       lost = await answerLost(() async {
@@ -2726,7 +2734,7 @@ class ThreadNotifier extends Notifier<Thread> {
             };
             final now = ref.read(clockProvider).now();
             final backend = ref.read(backendProvider);
-            final from = sync.sending(box, waited: waited);
+            final from = sync.sending(box, waited: wentBy);
             await acts.act(
               [if (row != null) writing(row, at: now)],
               () async => switch (await _untilTaken(
@@ -2759,9 +2767,10 @@ class ThreadNotifier extends Notifier<Thread> {
               ],
             );
           case null:
-            // One that waited may come after a draft written since, on
-            // another device too, which the window can't know yet: it leaves
-            // the draft, which goes once it went, by its answer or its line.
+            // One that waited, or that you send again, may come after a draft
+            // written since, on another device too, which the window can't
+            // know yet: it leaves the draft, which goes once it went, by its
+            // answer or its line, while it's still its own words.
             var left = false;
             await _untilTaken(
               id,
@@ -2771,7 +2780,7 @@ class ThreadNotifier extends Notifier<Thread> {
                 images: images,
                 chips: chips,
                 sendId: sendId,
-                keepsDraft: keepsDraft || (left = late),
+                keepsDraft: keepsDraft || (left = late || before != null),
               ),
               draft: draft,
               waited: waited != null,
@@ -2885,6 +2894,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// Not sent (A592).
   final _keptHere = <String>{};
 
+  /// The box's draft each message of yours first went by, by its send's id,
+  /// which holds its own words, for Send again to go by.
+  final _wentBy = <String, DraftAsSent>{};
+
   /// [message], yours, under [sendId], as this device keeps it: sent [at], or
   /// at its own time.
   KeptSend _sendOf(YourMessage message, String sendId, {DateTime? at}) {
@@ -2973,11 +2986,13 @@ class ThreadNotifier extends Notifier<Thread> {
       ),
     );
     if (kept.notSent) {
+      _wentBy[kept.sendId] = draft;
       _keptHere.add(kept.sendId);
       return _show(message, among: true);
     }
     _show(message);
     if (!ref.read(sendsAgainProvider)) {
+      _wentBy[kept.sendId] = draft;
       _keptHere.add(kept.sendId);
       _unanswered.add(message.id);
       return _land(message.id, after: Duration.zero);
@@ -3064,7 +3079,9 @@ class ThreadNotifier extends Notifier<Thread> {
     final keeps = ref.read(keptSendsProvider);
     final send = _sendOf(message, sendId, at: at);
     // One that stood Not sent is on its way again from now.
-    if (_keptHere.remove(sendId)) keeps.keep(send);
+    if (_keptHere.remove(sendId)) {
+      keeps.keep(send.wroteAs(draft.version, writing: draft.writing));
+    }
     // The server keeps one that was Not sent itself, whatever this window
     // does.
     final here = message.sending!.kept == null;
