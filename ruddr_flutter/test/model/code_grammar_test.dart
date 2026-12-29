@@ -70,6 +70,19 @@ const registryExtensions = [
   '.bash',
 ];
 
+/// How many of [_longDart]'s files were made: none is one read before.
+var _files = 0;
+
+/// A Dart file of 800 lines, longer than the window reads on its own
+/// thread, none of its words another's.
+String _longDart() {
+  final file = _files++;
+  return [
+    for (var line = 1; line <= 800; line++)
+      "  final value${file}_$line = 'line $line'; // Its line $line.",
+  ].join('\n');
+}
+
 void main() {
   test(
     "Given pubspec.yaml's name, a comment, its version, a flag and a count, "
@@ -375,6 +388,34 @@ void main() {
           "  final value$line = 'line $line'; // Its line $line.",
           'dart',
         )[1],
+    });
+  });
+
+  group('Given a long Dart file whose own thread ended as it read it,', () {
+    late String text;
+    late Object? failed;
+
+    setUp(() async {
+      // Its thread stands before the file is asked for.
+      await CodeGrammar.shared.readSoon(_longDart(), 'dart');
+      text = _longDart();
+      final reading = CodeGrammar.shared
+          .readSoon(text, 'dart')
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      CodeGrammar.shared.endReading();
+      failed = await reading;
+    });
+
+    test('when it is waited for, '
+        'then it fails, and holds nobody (A604).', () {
+      expect(failed, isA<StateError>());
+    });
+
+    test('when it is read again, '
+        'then each of its lines is read, on another thread (A604).', () async {
+      final again = await CodeGrammar.shared.readSoon(text, 'dart');
+
+      expect(again, hasLength(800));
     });
   });
 

@@ -1739,12 +1739,18 @@ final class _RowIndex {
 /// the list measures of it is always what [layout] places, and the list's
 /// estimates, [layout]'s heights too, are never corrected (review-speed/p4
 /// B).
+///
+/// A line's [child] stands [whole] in it, as tall as at rest, drawn whole
+/// from its top as the row folds; cut to the row only while its change's
+/// divider, [over] tall, fades in over it and is the taller.
 class CodeRowBox extends SingleChildRenderObjectWidget {
   const CodeRowBox({
     super.key,
     required this.layout,
     required this.id,
     required this.rest,
+    this.whole = false,
+    this.over = 0,
     required super.child,
   });
 
@@ -1755,21 +1761,46 @@ class CodeRowBox extends SingleChildRenderObjectWidget {
   /// that changes, as its line wraps into more rows or fewer.
   final double rest;
 
+  final bool whole;
+  final double over;
+
   @override
   RenderCodeRowBox createRenderObject(BuildContext context) =>
-      RenderCodeRowBox(layout, id, rest);
+      RenderCodeRowBox(layout, id, rest, whole: whole, over: over);
 
   @override
   void updateRenderObject(BuildContext context, RenderCodeRowBox renderObject) {
     renderObject
       ..codeLayout = layout
       ..id = id
-      ..rest = rest;
+      ..rest = rest
+      ..whole = whole
+      ..over = over;
   }
 }
 
 class RenderCodeRowBox extends RenderProxyBox {
-  RenderCodeRowBox(this._layout, this._id, this._rest);
+  RenderCodeRowBox(
+    this._layout,
+    this._id,
+    this._rest, {
+    this._whole = false,
+    this._over = 0,
+  });
+
+  bool _whole;
+  set whole(bool value) {
+    if (value == _whole) return;
+    _whole = value;
+    markNeedsLayout();
+  }
+
+  double _over;
+  set over(double value) {
+    if (value == _over) return;
+    _over = value;
+    markNeedsLayout();
+  }
 
   double _rest;
   set rest(double value) {
@@ -1810,7 +1841,8 @@ class RenderCodeRowBox extends RenderProxyBox {
 
   /// Whether it stands cut, as a run growing open from under an aside cuts
   /// it ([CodeAside.growth]): its child laid out whole, drawn as far as it
-  /// stands.
+  /// stands; or as a divider taller than it fades in over its line
+  /// ([CodeRowBox.over]).
   bool _cut = false;
 
   @override
@@ -1819,9 +1851,15 @@ class RenderCodeRowBox extends RenderProxyBox {
     final height = at == null ? 0.0 : _layout.laidOutAt(at);
     size = constraints.constrain(Size(constraints.maxWidth, height));
     final uncut = at == null ? height : _layout.uncutAt(at);
-    _cut = uncut > height;
+    _cut = uncut > height || _over > height;
     child?.layout(
-      _cut
+      _whole
+          ? BoxConstraints(
+              minWidth: size.width,
+              maxWidth: size.width,
+              maxHeight: _rest,
+            )
+          : uncut > height
           ? BoxConstraints.tightFor(width: size.width, height: uncut)
           : BoxConstraints.tight(size),
     );

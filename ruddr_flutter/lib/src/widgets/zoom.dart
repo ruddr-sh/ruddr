@@ -27,23 +27,38 @@ class Zoom extends StatelessWidget {
       context.dependOnInheritedWidgetOfExactType<_ZoomScope>()?.factor ?? 1;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _ZoomBox(factor: factor, child: _measuredIn(context, factor, child));
+
+  /// [child] knowing the screen in the measure of what's drawn [factor]
+  /// times its size.
+  static Widget _measuredIn(BuildContext context, double factor, Widget child) {
     final media = MediaQuery.of(context);
-    return _ZoomBox(
-      factor: factor,
-      child: MediaQuery(
-        data: media.copyWith(
-          size: media.size / factor,
-          devicePixelRatio: media.devicePixelRatio * factor,
-          padding: media.padding / factor,
-          viewPadding: media.viewPadding / factor,
-          viewInsets: media.viewInsets / factor,
-          systemGestureInsets: media.systemGestureInsets / factor,
-        ),
-        child: _ZoomScope(factor: factorOf(context) * factor, child: child),
+    return MediaQuery(
+      data: media.copyWith(
+        size: media.size / factor,
+        devicePixelRatio: media.devicePixelRatio * factor,
+        padding: media.padding / factor,
+        viewPadding: media.viewPadding / factor,
+        viewInsets: media.viewInsets / factor,
+        systemGestureInsets: media.systemGestureInsets / factor,
       ),
+      child: _ZoomScope(factor: factorOf(context) * factor, child: child),
     );
   }
+}
+
+/// [child] of what draws itself [factor] times its size, with no [Zoom] of
+/// its own: it knows the screen in its own measure, as a [Zoom]'s does.
+class InZoom extends StatelessWidget {
+  const InZoom({super.key, required this.factor, required this.child});
+
+  final double factor;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Zoom._measuredIn(context, factor, child);
 }
 
 /// Whether the window is shorter than a desktop's, as a phone turned
