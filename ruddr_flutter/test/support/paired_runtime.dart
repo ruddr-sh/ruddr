@@ -13,7 +13,7 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/phone/local_network.dart';
-import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
+import 'package:ruddr_flutter/src/phone/qr_scanner.dart';
 import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
