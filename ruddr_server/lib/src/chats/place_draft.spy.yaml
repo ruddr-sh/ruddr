@@ -1,0 +1,5 @@
+### What you're writing in one box (S748; drafts.watch).
+class: PlaceDraft
+fields:
+  place: DraftPlace
+  draft: ChatDraft

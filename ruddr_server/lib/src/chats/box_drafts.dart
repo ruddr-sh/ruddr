@@ -1,20 +1,28 @@
 import '../generated/protocol.dart';
 import '../serial.dart' show KeyedSerial;
+import 'chat_images.dart';
 
-/// The words left in a box, as the server keeps them from any device
-/// ([ChatDraft]): a chat's (SPEC §6), and an issue's (S591; github.md, *An
-/// issue, opened*). The last write wins, whichever device it came from. A
-/// box's writes are stored one at a time, in the order they came, each
-/// numbered one more than the last and dated by the server's clock, so a
-/// device that hears an older one late drops it by its number; empty text
-/// clears it, numbered as any write is.
+/// What you leave in a box, as the server keeps it from any device
+/// ([ChatDraft]): a chat's (SPEC §6), an issue's (S591; github.md, *An
+/// issue, opened*), and any other's by its place (S748; PlaceDrafts): its
+/// words, the pictures and chips in them, and what else the box holds. The
+/// last write wins, whichever device it came from. A box's writes are
+/// stored one at a time, in the order they came, each numbered past the last
+/// and dated by the server's clock, so a device that hears an older one late
+/// drops it by its number; one of a box that holds nothing clears it,
+/// numbered as any write is.
 final class BoxDrafts<K> {
-  /// Its writes' waits count for the lock [name] ([KeyedSerial.name]).
-  BoxDrafts(this._now, {required String name}) : _writes = KeyedSerial(name);
+  /// Its writes' waits count for the lock [name] ([KeyedSerial.name]). Its
+  /// pictures are among [images]' own for drafts, whose use each write that
+  /// takes one in or lets one go dates ([ChatImages.used]).
+  BoxDrafts(this._now, {required String name, this._images})
+    : _writes = KeyedSerial(name);
 
   final DateTime Function() _now;
 
   final KeyedSerial<K> _writes;
+
+  final ChatImages? _images;
 
   /// [at] to the millisecond, in UTC, as the database keeps it: the same
   /// before a restart and after.
@@ -23,35 +31,152 @@ final class BoxDrafts<K> {
     isUtc: true,
   );
 
-  /// Writes box [key] once its writes before are stored: [last] reads the
-  /// number of its last as it stands then, and [change] gives its text and
-  /// what's staged beside it, from its time and its number; [store] keeps
-  /// the draft, then tells of it. A write [last], [change] or [store]
-  /// refuses changes nothing, and fails. Returns the draft stored.
+  /// Writes box [key] once its writes before are stored: [held] reads its
+  /// draft as it stands then, and [change] gives what it holds from it, its
+  /// time and its number, one more than the last or what [number] gives, or
+  /// null to leave it as it is; [store] keeps the draft, then tells of it. A
+  /// write [held], [change] or [store] refuses changes nothing, and fails.
+  /// Returns the draft stored, or the one that stands.
   Future<ChatDraft> write(
     K key, {
-    required int Function() last,
-    required ({String text, List<StagedMessage>? staged}) Function(
-      DateTime at,
-      int version,
-    )
-    change,
+    required ChatDraft Function() held,
+    required BoxHeld? Function(ChatDraft held, DateTime at, int version) change,
     required Future<void> Function(ChatDraft draft) store,
+    int Function()? number,
   }) => _writes.run(key, () async {
     // The answer is what the database stores.
-    final version = last() + 1;
+    final before = held();
+    final version = number?.call() ?? before.version + 1;
     final at = toMillis(_now());
-    final (:text, :staged) = change(at, version);
+    final holds = change(before, at, version);
+    if (holds == null) return before;
     final draft = ChatDraft(
-      text: text,
+      text: holds.text,
       at: at,
       version: version,
-      staged: [...?staged],
+      staged: [...?holds.staged],
+      images: holds.images,
+      chips: holds.chips,
+      title: holds.title,
+      newChat: holds.newChat,
+      extra: holds.extra,
     );
+    if (_images case final images?) {
+      final had = picturesOf(before);
+      final has = picturesOf(draft);
+      images.used({...had.difference(has), ...has.difference(had)});
+    }
     await store(draft);
     return draft;
   });
 
   /// Done once every write under way ended.
   Future<void> get idle => _writes.idle;
+
+  /// The ids of the pictures [draft] holds, its staged messages' too.
+  static Set<String> picturesOf(ChatDraft draft) => {
+    for (final image in [
+      ...?draft.images,
+      for (final staged in draft.staged ?? const <StagedMessage>[])
+        ...?staged.images,
+    ])
+      image.id,
+  };
+}
+
+/// What a box holds: its words, [text], the pictures and chips in them, and
+/// what the app keeps beside them; a new thread's title, a new chat's
+/// settings, and a chat's staged messages. With no words, pictures, title or
+/// settings it holds nothing, and keeps nothing else.
+final class BoxHeld {
+  factory BoxHeld(
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? title,
+    NewChatDraft? newChat,
+    List<StagedMessage>? staged,
+  }) {
+    final named = title?.isEmpty ?? true ? null : title;
+    return text.isEmpty && images.isEmpty && named == null && newChat == null
+        ? BoxHeld._('', const [], const [], null, null, null, staged)
+        : BoxHeld._(
+            text,
+            [
+              for (final image in images)
+                image.copyWith(at: image.at?.clamp(0, text.length)),
+            ],
+            chips,
+            extra?.isEmpty ?? true ? null : extra,
+            named,
+            newChat,
+            staged,
+          );
+  }
+
+  const BoxHeld._(
+    this.text,
+    this.images,
+    this.chips,
+    this.extra,
+    this.title,
+    this.newChat,
+    this.staged,
+  );
+
+  /// Nothing, but [staged].
+  const BoxHeld.nothing({this.staged})
+    : text = '',
+      images = const [],
+      chips = const [],
+      extra = null,
+      title = null,
+      newChat = null;
+
+  /// [text] as a device wrote it over [held], whose [images], [chips] and
+  /// [extra] are null from an app before S748, which knows of none: what the
+  /// box held of them stays with its words. A picture stands where it did
+  /// while the words before it are the same, else after them all, and a chip
+  /// stays while the words up to its end are.
+  factory BoxHeld.over(
+    ChatDraft held,
+    String text, {
+    List<DraftImage>? images,
+    List<MessageChip>? chips,
+    String? extra,
+    List<StagedMessage>? staged,
+  }) {
+    if (text.isEmpty && images == null) return BoxHeld.nothing(staged: staged);
+    bool same(int end) =>
+        end <= held.text.length && text.startsWith(held.text.substring(0, end));
+    return BoxHeld(
+      text,
+      images:
+          images ??
+          [
+            for (final image in held.images ?? const <DraftImage>[])
+              same(image.at ?? 0) ? image : image.copyWith(at: null),
+          ],
+      chips:
+          chips ??
+          [
+            for (final chip in held.chips ?? const <MessageChip>[])
+              if (same(chip.end)) chip,
+          ],
+      extra: extra ?? held.extra,
+      staged: staged,
+    );
+  }
+
+  final String text;
+  final List<DraftImage> images;
+  final List<MessageChip> chips;
+  final String? extra;
+  final String? title;
+  final NewChatDraft? newChat;
+  final List<StagedMessage>? staged;
+
+  /// Whether it holds nothing to stage: no words but spaces, and no picture.
+  bool get isBlank => text.trim().isEmpty && images.isEmpty;
 }

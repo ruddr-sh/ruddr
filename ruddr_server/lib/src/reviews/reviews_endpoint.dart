@@ -70,6 +70,7 @@ class ReviewsEndpoint extends Endpoint {
   /// of an id whose message went tells its chat nothing more, and answers
   /// with the page as it stands; an app built before S714 calls without.
   /// An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<Page> giveTo(
     Session session,
     int pageId,
@@ -77,13 +78,18 @@ class ReviewsEndpoint extends Endpoint {
     String ask, {
     bool? keepAsk,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.giveTo(
-      pageId,
-      chatId,
-      ask,
-      keepAsk: keepAsk ?? true,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.giveTo(
+        pageId,
+        chatId,
+        ask,
+        keepAsk: keepAsk ?? true,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -95,18 +101,24 @@ class ReviewsEndpoint extends Endpoint {
   /// chat's agent. With the app's [sendId] for it, it starts once (S591):
   /// the same start again answers as the first did. An agent's process is
   /// refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<AgentView> startReviewer(
     Session session,
     int pageId,
     LaunchRequest request, {
     bool? keepAsk,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.startReviewer(
-      pageId,
-      request,
-      keepAsk: keepAsk ?? true,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.startReviewer(
+        pageId,
+        request,
+        keepAsk: keepAsk ?? true,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -549,6 +561,7 @@ class ReviewsEndpoint extends Endpoint {
   /// one's entry, as a chat's send is (S301); an app built before S491
   /// calls without. An agent's process is refused (§20, Only the app
   /// speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> noteOnGitHub(
     Session session,
     int pageId,
@@ -558,15 +571,20 @@ class ReviewsEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.noteOnGitHub(
-      pageId,
-      thread,
-      text,
-      draft: draft,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.noteOnGitHub(
+        pageId,
+        thread,
+        text,
+        draft: draft,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
@@ -576,14 +594,20 @@ class ReviewsEndpoint extends Endpoint {
   /// summary's. Returns its entry. With [sendId], the app's id for it, it's
   /// taken once (S491), as [noteOnGitHub]'s is. An agent's process is
   /// refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> askDraft(
     Session session,
     int pageId,
     String note,
     String text, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.askDraft(pageId, note, text, sendId: sendId);
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.askDraft(pageId, note, text, sendId: sendId),
+    );
   });
 
   /// Draft comment on your review of PR review [pageId] (S258): your
@@ -592,13 +616,19 @@ class ReviewsEndpoint extends Endpoint {
   /// a call of an id taken before writes nothing, and is answered with the
   /// entry that one made; an app built before S714 calls without. An
   /// agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> askSummary(
     Session session,
     int pageId,
     String text, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.askSummary(pageId, text, sendId: sendId);
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.askSummary(pageId, text, sendId: sendId),
+    );
   });
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
@@ -607,18 +637,24 @@ class ReviewsEndpoint extends Endpoint {
   /// changes nothing, and is answered with the draft that one made, as
   /// [noteOnGitHub]'s is; an app built before S497 calls without. An
   /// agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> editDraft(
     Session session,
     int pageId,
     String note,
     String text, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.editDraft(
-      pageId,
-      note,
-      text,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.editDraft(
+        pageId,
+        note,
+        text,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -630,18 +666,24 @@ class ReviewsEndpoint extends Endpoint {
   /// [editDraft]'s is (S497): a call of an id taken before changes
   /// nothing, and is answered with the draft that one made. An agent's
   /// process is refused (§20, Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> commentOnGitHub(
     Session session,
     int pageId,
     int thread,
     String text, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.commentOnGitHub(
-      pageId,
-      thread,
-      text,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.commentOnGitHub(
+        pageId,
+        thread,
+        text,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -653,6 +695,7 @@ class ReviewsEndpoint extends Endpoint {
   /// Pending, yours to edit or discard, and its agent hears nothing of it.
   /// Returns the draft's entry. With [sendId], the app's id for it, it's
   /// taken once, as [commentOnGitHub]'s is. An agent's process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> commentOnLines(
     Session session,
     int pageId,
@@ -660,13 +703,18 @@ class ReviewsEndpoint extends Endpoint {
     String? address,
     String text, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.commentOnLines(
-      pageId,
-      path,
-      address,
-      text,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.commentOnLines(
+        pageId,
+        path,
+        address,
+        text,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -680,6 +728,7 @@ class ReviewsEndpoint extends Endpoint {
   /// failing in GitHub's words. With [sendId], the app's id for it, it's
   /// taken once: sent again, it posts nothing. An agent's process is
   /// refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> commentOnLinesNow(
     Session session,
     int pageId,
@@ -687,13 +736,18 @@ class ReviewsEndpoint extends Endpoint {
     String? address,
     String text, {
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.commentOnLinesNow(
-      pageId,
-      path,
-      address,
-      text,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.commentOnLinesNow(
+        pageId,
+        path,
+        address,
+        text,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -705,6 +759,7 @@ class ReviewsEndpoint extends Endpoint {
   /// stands as the lines' draft until Post review. Returns its entry. With
   /// [sendId], the app's id for it, it's taken once (S491). An agent's
   /// process is refused.
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> draftOnLines(
     Session session,
     int pageId,
@@ -714,15 +769,20 @@ class ReviewsEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.draftOnLines(
-      pageId,
-      path,
-      address,
-      text,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.reviews.draftOnLines(
+        pageId,
+        path,
+        address,
+        text,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
@@ -780,13 +840,20 @@ class ReviewsEndpoint extends Endpoint {
   /// on your click on its sheet, with your [verdict] and [summary]: its
   /// sheet read again, nothing sent when it moved since [stamp]. Returns
   /// what it sent. An agent's process is refused.
+  /// Posted, it empties the [box] its summary was written in (S748;
+  /// `drafts.set`).
   Future<ReviewPosted> post(
     Session session,
     int pageId,
     ReviewVerdict verdict,
     String summary,
-    String stamp,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.post(pageId, verdict, summary, stamp);
+    String stamp, {
+    DraftPlace? box,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.sentFrom(
+      box,
+      null,
+      () => RuddrServices.reviews.post(pageId, verdict, summary, stamp),
+    );
   });
 }

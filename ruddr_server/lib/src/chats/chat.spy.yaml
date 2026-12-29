@@ -209,3 +209,9 @@ fields:
   ### good: a launch of that id sent again starts no other. Null for one
   ### launched with none. Last, as a migration adds its column.
   sendId: String?, scope=serverOnly
+  ### The pictures of [draft] in their places, the chips you picked in it
+  ### and what the app keeps beside it (S748; ChatDraft), written with it;
+  ### null for none. Last, as a migration adds its column.
+  draftImages: List<DraftImage>?, scope=serverOnly
+  draftChips: List<MessageChip>?, scope=serverOnly
+  draftExtra: String?, scope=serverOnly

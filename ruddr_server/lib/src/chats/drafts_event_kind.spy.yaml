@@ -1,0 +1,8 @@
+### What an event of your drafts tells.
+enum: DraftsEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown

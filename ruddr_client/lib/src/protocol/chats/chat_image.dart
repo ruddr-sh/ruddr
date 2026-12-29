@@ -17,20 +17,26 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// name the app gave it, such as `pasted-1432.png`, and its bytes. The
 /// server saves it under its data directory, in the chat's folder, and the
 /// agent gets its path.
+///
+/// One that was put up as it was pasted (S748; drafts.putUp) goes by its
+/// [id], with no bytes, and the server saves it from there.
 abstract class ChatImage
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ChatImage._({
+    this.id,
     required this.name,
     required this.bytes,
   });
 
   factory ChatImage({
+    String? id,
     required String name,
     required _idt.ByteData bytes,
   }) = _ChatImageImpl;
 
   factory ChatImage.fromJson(Map<String, dynamic> jsonSerialization) {
     return ChatImage(
+      id: jsonSerialization['id'] as String?,
       name: jsonSerialization['name'] as String,
       bytes: _isc.ByteDataJsonExtension.fromJson(jsonSerialization['bytes']),
     );
@@ -38,12 +44,18 @@ abstract class ChatImage
 
   String name;
 
+  /// Its bytes; empty for one that goes by its [id], which are never read.
   _idt.ByteData bytes;
+
+  /// Its id among the pictures of your drafts; null for one that brings its
+  /// bytes.
+  String? id;
 
   /// Returns a shallow copy of this [ChatImage]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   ChatImage copyWith({
+    String? id,
     String? name,
     _idt.ByteData? bytes,
   });
@@ -51,6 +63,7 @@ abstract class ChatImage
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'ChatImage',
+      if (id != null) 'id': id,
       'name': name,
       'bytes': bytes.toJson(),
     };
@@ -60,6 +73,7 @@ abstract class ChatImage
   Map<String, dynamic> toJsonForProtocol() {
     return {
       '__className__': 'ChatImage',
+      if (id != null) 'id': id,
       'name': name,
       'bytes': bytes.toJson(),
     };
@@ -71,11 +85,15 @@ abstract class ChatImage
   }
 }
 
+class _Undefined {}
+
 class _ChatImageImpl extends ChatImage {
   _ChatImageImpl({
+    String? id,
     required String name,
     required _idt.ByteData bytes,
   }) : super._(
+         id: id,
          name: name,
          bytes: bytes,
        );
@@ -85,10 +103,12 @@ class _ChatImageImpl extends ChatImage {
   @_isc.useResult
   @override
   ChatImage copyWith({
+    Object? id = _Undefined,
     String? name,
     _idt.ByteData? bytes,
   }) {
     return ChatImage(
+      id: id is String? ? id : this.id,
       name: name ?? this.name,
       bytes: bytes ?? this.bytes.clone(),
     );

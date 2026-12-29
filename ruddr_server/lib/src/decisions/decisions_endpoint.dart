@@ -214,6 +214,7 @@ class DecisionsEndpoint extends Endpoint {
   /// entry, as a chat's send is (S301); an app built before S491 calls
   /// without. An agent's process is refused (§20, Only the app speaks for
   /// you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<DecisionEntry> note(
     Session session,
     int decisionId,
@@ -227,19 +228,24 @@ class DecisionsEndpoint extends Endpoint {
     List<ChatImage>? images,
     QuotedWords? words,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.decisions.note(
-      decisionId,
-      version: version,
-      pin: pin,
-      text: text,
-      path: path,
-      element: element,
-      address: address,
-      pageVersion: pageVersion,
-      words: words,
-      images: images ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.decisions.note(
+        decisionId,
+        version: version,
+        pin: pin,
+        text: text,
+        path: path,
+        element: element,
+        address: address,
+        pageVersion: pageVersion,
+        words: words,
+        images: images ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
@@ -253,6 +259,7 @@ class DecisionsEndpoint extends Endpoint {
   /// goes at once. With [sendId], it's taken once, as [this.note] is
   /// (S491). An agent's process is refused (§20, Only the app speaks for
   /// you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<DecisionEntry> answer(
     Session session,
     int decisionId,
@@ -262,15 +269,20 @@ class DecisionsEndpoint extends Endpoint {
     List<ChatImage>? images,
     bool? withNotes,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.decisions.answer(
-      decisionId,
-      version: version,
-      options: options,
-      note: note,
-      images: images ?? const [],
-      withNotes: withNotes ?? false,
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.decisions.answer(
+        decisionId,
+        version: version,
+        options: options,
+        note: note,
+        images: images ?? const [],
+        withNotes: withNotes ?? false,
+        sendId: sendId,
+      ),
     );
   });
 
@@ -291,6 +303,7 @@ class DecisionsEndpoint extends Endpoint {
   /// with the edit that one made, as [this.note]'s is (S491); an app built
   /// before S497 calls without. An agent's process is refused (§20, Only
   /// the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<DecisionEntry> edit(
     Session session,
     int decisionId,
@@ -298,13 +311,18 @@ class DecisionsEndpoint extends Endpoint {
     String text, {
     List<ChatImage>? images,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.decisions.edit(
-      decisionId,
-      note,
-      text: text,
-      images: images ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.decisions.edit(
+        decisionId,
+        note,
+        text: text,
+        images: images ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 

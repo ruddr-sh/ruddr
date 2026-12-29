@@ -1,0 +1,13 @@
+### Where a box you write in stands (S748): what its draft is kept by, the
+### same on each of your devices.
+class: DraftPlace
+fields:
+  kind: DraftPlaceKind
+  ### The decision's, the page's, the thread's, the chat's or the project's
+  ### id; 0 where the kind has none.
+  id: int
+  ### Which of its boxes, by the name the app gives it, as a page's note's
+  ### id for the reply written in it, or `thread` for a chat's new thread;
+  ### empty for its first, as a decision's note; at most 1,000 characters. A
+  ### new chat's is the id the app launches it with.
+  key: String
