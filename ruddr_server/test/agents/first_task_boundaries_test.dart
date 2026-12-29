@@ -29,7 +29,7 @@ void main() {
 
     AgentService service(
       FakeHcCore core, {
-      Duration attentionAfter = const Duration(seconds: 20),
+      Duration startLimit = const Duration(minutes: 5),
       Duration firstTaskRetry = const Duration(milliseconds: 250),
     }) {
       final agents = AgentService(
@@ -42,7 +42,7 @@ void main() {
         ),
         hooksDirectory: '/scratch/hooks',
         withSession: <T>(action) => action(sessionBuilder.build()),
-        attentionAfter: attentionAfter,
+        startLimit: startLimit,
         firstTaskRetry: firstTaskRetry,
       );
       addTearDown(agents.close);
@@ -67,7 +67,7 @@ void main() {
           core = await newCore();
           terminals = FakeTerminals(core);
           final appearance = TimerGate(const Duration(hours: 1));
-          agents = service(core, attentionAfter: appearance.delay);
+          agents = service(core, startLimit: appearance.delay);
           await agents.start();
           await until(() => agents.gateway.connected);
           final normal = core.onCall;

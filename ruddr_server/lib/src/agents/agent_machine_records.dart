@@ -414,6 +414,7 @@ final class TerminalRec extends AgentRec {
     this.holdsFrom,
     this.turnedBefore = false,
     this.loads = false,
+    this.mute = false,
   });
 
   final String address;
@@ -725,6 +726,13 @@ final class TerminalRec extends AgentRec {
   /// turn may have ended with them.
   final bool shells;
 
+  /// Whether its agent will never tell its status there (S763;
+  /// [AgentProgram.asksToTellStatus]): it asked its terminal, as it started,
+  /// whether it takes one, and hc answered too late, as on a slow disk. Its
+  /// session is in and its box stands, but nothing of its work, its rest or
+  /// its asks ever comes, so it starts again ([_Rules._mute]).
+  final bool mute;
+
   bool get live => phase == TerminalPhase.live;
 
   /// Whether its agent told it worked once it had given [reports] status
@@ -884,11 +892,13 @@ final class TerminalRec extends AgentRec {
     CompactWindows? windows,
     Object? owesLine = _keep,
     HoldsFrom? holdsFrom,
+    bool? mute,
   }) => TerminalRec(
     id,
     holdsFrom: holdsFrom ?? this.holdsFrom,
     turnedBefore: turnedBefore,
     loads: loads,
+    mute: mute ?? this.mute,
     resumedAt: resumedAt ?? this.resumedAt,
     cameInAt: cameInAt ?? this.cameInAt,
     awayFrom: awayFrom,
@@ -1015,6 +1025,7 @@ final class TerminalRec extends AgentRec {
       },
     if (turnedBefore) 'turnedBefore': true,
     if (loads) 'loads': true,
+    if (mute) 'mute': true,
   };
 
   /// With hc's word too.
@@ -1115,6 +1126,7 @@ final class TerminalRec extends AgentRec {
     },
     turnedBefore: json['turnedBefore'] == true,
     loads: json['loads'] == true,
+    mute: json['mute'] == true,
   );
 }
 
@@ -1949,6 +1961,8 @@ final class MoveRec extends AgentRec {
     this.leftOn,
     this.heldBy,
     this.awaitsFirst = false,
+    this.anew = false,
+    this.mutes = 0,
   });
 
   final int attempt;
@@ -1972,6 +1986,29 @@ final class MoveRec extends AgentRec {
   /// [AgentRecord.stillMoving]): from the move's opening, its agent in or
   /// not, until that message is typed or the move fails.
   final bool awaitsFirst;
+
+  /// Whether the mute agent it starts again took nothing (S763;
+  /// [AgentRecord.beganNothing]): that agent keeps nothing of the session it
+  /// named, so there's none to resume, and its launch begins its own though
+  /// its chat names that one.
+  final bool anew;
+
+  /// How many of its agent's starts were mute ([TerminalRec.mute]), each run
+  /// again (S763).
+  final int mutes;
+
+  /// What its launch is: a Start fresh's a new session, and a handover's its
+  /// next agent's, or a resume of the one its mute agent was on where there
+  /// is one to resume: it took a turn all the same, or the chat had it
+  /// (S763).
+  LaunchKind get launchKind => switch (kind) {
+    MoveKind.fresh ||
+    MoveKind.handover when mutes > 0 && !anew => LaunchKind.resume,
+    MoveKind.fresh => LaunchKind.fresh,
+    MoveKind.undo => LaunchKind.undo,
+    MoveKind.handover => LaunchKind.handover,
+    _ => LaunchKind.resume,
+  };
 
   /// Whether its stop waits for its mark, nothing ended yet: a Start fresh
   /// on a running agent, as the old path writes it before its idle moment
@@ -2007,6 +2044,9 @@ final class MoveRec extends AgentRec {
     MovePhase? phase,
     int? took,
     bool? awaitsFirst,
+    String? stops,
+    bool? anew,
+    int? mutes,
   }) => MoveRec(
     id,
     attempt: attempt,
@@ -2018,7 +2058,7 @@ final class MoveRec extends AgentRec {
     pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
     role: identical(role, _keep) ? this.role : role as RoleChoice?,
     phase: phase ?? this.phase,
-    stops: stops,
+    stops: stops ?? this.stops,
     took: took ?? this.took,
     unmarked: unmarked,
     next: next,
@@ -2026,6 +2066,8 @@ final class MoveRec extends AgentRec {
     leftOn: leftOn,
     heldBy: heldBy,
     awaitsFirst: awaitsFirst ?? this.awaitsFirst,
+    anew: anew ?? this.anew,
+    mutes: mutes ?? this.mutes,
   );
 
   @override
@@ -2040,6 +2082,8 @@ final class MoveRec extends AgentRec {
     'leftOn': ?leftOn,
     'heldBy': ?heldBy?.toJson(),
     if (kind == MoveKind.handover) 'awaitsFirst': awaitsFirst,
+    if (anew) 'anew': true,
+    if (mutes > 0) 'mutes': mutes,
     if (lost) 'lost': true,
     'pick': ?pick?.toJson(),
     if (role != null) 'role': {'role': role!.role},
@@ -2081,6 +2125,8 @@ final class MoveRec extends AgentRec {
         json['kind'] == MoveKind.handover.name &&
             json['phase'] == MovePhase.open.name,
     },
+    anew: json['anew'] == true,
+    mutes: json['mutes'] as int? ?? 0,
   );
 }
 

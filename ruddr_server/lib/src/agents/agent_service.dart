@@ -170,6 +170,8 @@ final class AgentService {
     this.blockReadEvery = const Duration(milliseconds: 250),
     this.firstTaskRetry = const Duration(milliseconds: 250),
     this.settleAfter = const Duration(seconds: 10),
+    this.muteAfter = const Duration(seconds: 10),
+    this.lookWithin = const Duration(seconds: 10),
     this.compactionLimit = m.AgentMachine.notSeenWithin,
     this.pasteHold = const Duration(seconds: 10),
     this.pasteEvery = const Duration(milliseconds: 250),
@@ -231,13 +233,13 @@ final class AgentService {
   final String hooksDirectory;
 
   /// How long a start that hc tells nothing of is given before it's called
-  /// (§8.3; S677): its one limit. An agent that ends as it starts, or asks
+  /// (§8.3; S677): its one limit, for one whose answer hc lost too, which
+  /// waits for its terminal (S763). An agent that ends as it starts, or asks
   /// something, says so at once.
   final Duration startLimit;
 
-  /// How long a launch whose answer hc lost waits for its terminal, and how
-  /// long a held message is typed again while hc says the launch is still
-  /// starting ([firstTaskRetry]).
+  /// How long a held message is typed again while hc says the launch is
+  /// still starting ([firstTaskRetry]).
   final Duration attentionAfter;
 
   /// How long Stop waits for the program to end before removing it, and
@@ -260,6 +262,15 @@ final class AgentService {
   /// How long after the server or its connection came back a message left
   /// going is settled, its agent idle (§21): hc types within 3 s of quiet.
   final Duration settleAfter;
+
+  /// How long an agent whose session is in and whose box stands has to tell
+  /// its first status, hc answering all along, before it's known that none
+  /// will come (S763; [_listenTo]).
+  final Duration muteAfter;
+
+  /// How long hc has to answer each look at such an agent's box: with no
+  /// answer by then it stands still, and tells nothing of the agent (S763).
+  final Duration lookWithin;
 
   /// How long every compaction waits for its proof once its `/compact` was
   /// handed to hc: with none, it isn't seen, what it held goes in, and
@@ -534,6 +545,10 @@ final class AgentService {
 
   /// Each chat's settling of its messages still going.
   final _settles = <int, Timer>{};
+
+  /// The live terminal of each chat whose first status is listened for, and
+  /// its next look ([_listenTo]).
+  final _listens = <int, ({String terminal, Timer timer})>{};
 
   /// When the server, or its connection to hc, last came back: hc's
   /// latest snapshot.
@@ -1484,7 +1499,7 @@ final class AgentService {
   /// ([pausesWait]).
   late var _waits = m.AgentWaits(
     noStatus: startLimit,
-    noTerminal: attentionAfter,
+    noTerminal: startLimit,
     notSeen: compactionLimit,
   );
 
@@ -1493,7 +1508,7 @@ final class AgentService {
   void pausesWait({required Duration session}) {
     _waits = m.AgentWaits(
       noStatus: startLimit,
-      noTerminal: attentionAfter,
+      noTerminal: startLimit,
       noSession: session,
       notSeen: compactionLimit,
     );
@@ -2547,6 +2562,7 @@ final class AgentService {
     _keepNamed(chatId);
     // Yours whose answer hc lost, once its transcript proves it (S292).
     _proven(chatId, after);
+    _listenTo(chatId, after);
     final was = before?.stand;
     final now = after.stand;
     // A block of its own: its screen tells whether it's a limit's (S219).
@@ -2755,7 +2771,10 @@ final class AgentService {
         move.kind == m.MoveKind.tryAgain) {
       await _resumedNow(chatId, at: at);
     }
-    if (move.kind == m.MoveKind.fresh) await _freshNow(chatId);
+    // Once, as its first agent came in, a mute one's too (S763).
+    if (move.kind == m.MoveKind.fresh && move.mutes == 0) {
+      await _freshNow(chatId);
+    }
     if (move.kind == m.MoveKind.handover) {
       await _handedOverNow(chatId, move, at: at);
     }
@@ -3660,10 +3679,15 @@ final class AgentService {
     }
     _dialogs.clear();
 
-    for (final timer in [..._settles.values, ..._endsAgain.values]) {
+    for (final timer in [
+      ..._settles.values,
+      ..._endsAgain.values,
+      for (final it in _listens.values) it.timer,
+    ]) {
       timer.cancel();
     }
     _settles.clear();
+    _listens.clear();
     _endsAgain.clear();
     _held.clear();
     for (final timer in _timers.values) {
@@ -10381,8 +10405,25 @@ final class AgentService {
       return false;
     }
     _log('starting chat $chatId fresh at its rest, as its role says');
-    await _untilBack(chatId);
+    try {
+      await _untilBack(chatId);
+    } on Object catch (error) {
+      // hc's answer lost, it's on its way till its terminal is seen (S763).
+      if (!_launchWaits(chatId)) rethrow;
+      _log('chat $chatId\'s fresh start is on its way: $error');
+    }
     return true;
+  }
+
+  /// Whether chat [chatId]'s move waits for the terminal of its launch,
+  /// whose answer hc lost (S763).
+  bool _launchWaits(int chatId) {
+    final record = _moves.recordOf(chatId);
+    final launch = switch (record?.openMove) {
+      final move? => record!.launchOf(move.attempt),
+      null => null,
+    };
+    return launch?.phase == m.LaunchPhase.lost && !launch!.over;
   }
 
   /// [chatId]'s agent started fresh for a run of its routine (S705;
@@ -11790,6 +11831,7 @@ final class AgentService {
       _held.remove(chatId);
       _unproven.remove(chatId);
       _settles.remove(chatId)?.cancel();
+      _listens.remove(chatId)?.timer.cancel();
       _moves.forget(chatId);
       _owedBesides.remove(chatId);
       _sessionOwed.remove(chatId);
@@ -14083,11 +14125,9 @@ final class AgentService {
       if (record.stand is m.Pausing) return false;
       final move = record.openMove;
       if (move == null) return true;
-      return switch (record.launchOf(move.attempt)?.phase) {
-        m.LaunchPhase.sent => false,
-        null => move.step != m.MoveStep.stopping,
-        _ => true,
-      };
+      // Its terminal's end first, a mute one's it launched too (S763).
+      if (move.step == m.MoveStep.stopping) return false;
+      return record.launchOf(move.attempt)?.phase != m.LaunchPhase.sent;
     });
     // What hc told meanwhile, a late first launch's end among it: only
     // its kept agent runs once it's back, as before; and what its being
@@ -14187,12 +14227,15 @@ final class AgentService {
     // chat goes back to it (S650).
     final fresh =
         launch.kind == m.LaunchKind.fresh ||
-        (launch.kind == m.LaunchKind.handover && chat.sessionId == null);
+        (launch.kind == m.LaunchKind.handover &&
+            (launch.begins || chat.sessionId == null));
     // The session its live launch named last, as its row keeps it
     // ([_keepNamed]); Undo's is the earlier one, its row's again
     // ([undoFresh]). One its agent never made starts under its name, as a
-    // new one, its role and skills its own ([_made]).
-    final named = fresh ? null : chat.sessionId;
+    // new one, its role and skills its own ([_made]). A mute start's agent
+    // kept nothing of what it named: its next begins its own (S763).
+    final anew = fresh || launch.begins;
+    final named = anew ? null : chat.sessionId;
     final made = named == null || await _made(chat.agentKind, named);
     final session = made ? named : null;
     final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
@@ -14318,8 +14361,9 @@ final class AgentService {
     );
     // Started fresh, a session of an agent that takes its role as text is
     // given it as its first message, ahead of all its line holds
-    // (other-agents/p8 B); an Antigravity one's are in its rules (S337).
-    final held = fresh
+    // (other-agents/p8 B); an Antigravity one's are in its rules (S337). What
+    // a mute start's was held waits still (S763).
+    final held = fresh && !launch.begins
         ? _heldAtStart(chat.agentKind, body: body, skills: skills)
         : null;
     if (held != null) {
@@ -14352,7 +14396,7 @@ final class AgentService {
         followsKept: picked ? true : chat.followsKept,
         roleBody: body,
         tokenHash: tokenHashOf(token),
-        skillsHash: fresh || !made
+        skillsHash: anew || !made
             ? _hashAtStart(chat.agentKind, body: body, skills: skills)
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,
@@ -14516,7 +14560,8 @@ final class AgentService {
     // A process its records name may still run its session, as Claude's:
     // never twice.
     final session = _chats[chatId]?.sessionId;
-    if (move.kind != m.MoveKind.fresh &&
+    if (move.launchKind != m.LaunchKind.fresh &&
+        !move.anew &&
         session != null &&
         (programOf(record.kind)?.recordsRuns ?? false) &&
         outside != null) {
@@ -14538,21 +14583,18 @@ final class AgentService {
       return;
     }
     _log('chat $chatId\'s resume had no terminal in hc: running it again');
+    final kind = move.launchKind;
+    // The next agent's own, or a mute one's again on its session (S763).
+    final next = kind == m.LaunchKind.handover ? move.next : null;
     await _runLaunch(
       chatId,
       m.Launch(
         attempt,
-        switch (move.kind) {
-          m.MoveKind.fresh => m.LaunchKind.fresh,
-          m.MoveKind.undo => m.LaunchKind.undo,
-          m.MoveKind.handover => m.LaunchKind.handover,
-          _ => m.LaunchKind.resume,
-        },
-        pick: move.kind == m.MoveKind.handover ? null : move.pick,
-        role: move.kind == m.MoveKind.handover
-            ? m.RoleChoice(move.next?.role)
-            : move.role,
-        next: move.next,
+        kind,
+        pick: next == null ? move.pick : null,
+        role: next == null ? move.role : m.RoleChoice(next.role),
+        next: next,
+        begins: move.anew,
       ),
     );
   }
@@ -16929,6 +16971,57 @@ final class AgentService {
       }
       unawaited(_settle(chatId, agent));
     });
+  }
+
+  /// Listens for the first status of chat [chatId]'s agent, its session in
+  /// and none told, as [record] has it (S763; [m.AgentRecord.unheard]): for
+  /// an agent that asks its terminal, as it starts, whether it takes one,
+  /// and, hc standing still then, tells none for as long as it runs
+  /// (AgentProgram.asksToTellStatus). A restart of the server's listens on.
+  void _listenTo(int chatId, m.AgentRecord record) {
+    final asks = programOf(record.kind)?.asksToTellStatus ?? false;
+    final terminal = asks ? record.unheard?.address : null;
+    if (_listens[chatId]?.terminal == terminal) return;
+    _listens.remove(chatId)?.timer.cancel();
+    if (terminal != null) _listenIn(chatId, terminal, stood: false);
+  }
+
+  /// Looks at [terminal], chat [chatId]'s, [muteAfter] from now. Its box
+  /// standing with no status told at two looks in a row, [stood] at the one
+  /// before, none will come: its record starts it again ([m.FoundMute]). A
+  /// look hc answers late, or not at all, begins the count over, as it stood
+  /// still meanwhile.
+  void _listenIn(int chatId, String terminal, {required bool stood}) {
+    if (_closed) return;
+    _listens[chatId] = (
+      terminal: terminal,
+      timer: Timer(muteAfter, () async {
+        final stands = await _standsUnheard(chatId, terminal);
+        final at = _moves.recordOf(chatId);
+        if (_closed || at?.unheard?.address != terminal) return;
+        if (stood && stands) {
+          _log(
+            'chat $chatId\'s agent in $terminal tells no status, its session '
+            'in: it starts again',
+          );
+          return _report(chatId, m.FoundMute(terminal));
+        }
+        _listenIn(chatId, terminal, stood: stands);
+      }),
+    );
+  }
+
+  /// Whether the box of chat [chatId]'s agent stands on [terminal]'s screen
+  /// as hc answers with it [lookWithin] now, no status told by then.
+  Future<bool> _standsUnheard(int chatId, String terminal) async {
+    try {
+      final screen = (await gateway.read(terminal).timeout(lookWithin)).text;
+      return gateway.terminals[terminal]?.status == null &&
+          _programOf(chatId)?.queuePull?.boxOn(screen) != null;
+    } on Object catch (error) {
+      _log('could not read $terminal\'s box: $error');
+      return false;
+    }
   }
 
   /// Whether an agent in [state] has no turn under way: at rest, or stopped

@@ -41,7 +41,7 @@ void main() {
   );
 
   group(
-    'Given a chat launched on Claude whose answer hc lost, Ended once 20 s passed with no terminal, its project held by a rename,',
+    'Given a chat launched on Claude whose answer hc lost, Ended once 5 minutes passed with no terminal, its project held by a rename,',
     () {
       late AgentRun run;
 

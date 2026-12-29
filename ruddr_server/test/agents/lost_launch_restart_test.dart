@@ -44,7 +44,7 @@ void main() {
               },
             ),
             runTimeout: const Duration(hours: 1),
-            attentionAfter: const Duration(hours: 2),
+            startLimit: const Duration(hours: 2),
           );
 
           setUpAll(() async {

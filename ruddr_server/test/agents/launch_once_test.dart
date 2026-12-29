@@ -434,7 +434,7 @@ void main() {
             // answer was lost.
             before = await ChatWorld.start(
               builder,
-              attentionAfter: const Duration(seconds: 1),
+              startLimit: const Duration(seconds: 1),
             );
             folder = (await scratchFolder()).path;
             chatId = await _stoppedAsHcAnswers(

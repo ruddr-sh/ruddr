@@ -39,12 +39,14 @@ void main() {
       sessionBuilder.build(),
     )).reduce((a, b) => a.id! > b.id! ? a : b);
 
-    /// An agent service on [core], waiting [attentionAfter] for an agent to
-    /// report, and [runTimeout] for hc's answer to a launch.
+    /// An agent service on [core], waiting [startLimit] for a start to
+    /// tell, and [runTimeout] for hc's answer to a launch, its clock [now]
+    /// when given.
     Future<AgentService> serverOn(
       FakeHcCore core, {
-      Duration attentionAfter = const Duration(seconds: 20),
+      Duration startLimit = const Duration(minutes: 5),
       Duration runTimeout = const Duration(seconds: 60),
+      DateTime Function()? now,
     }) async {
       final agents = AgentService(
         gateway: HcGateway(
@@ -56,8 +58,9 @@ void main() {
         ),
         hooksDirectory: '/srv/ruddr/hooks',
         withSession: <T>(action) => action(sessionBuilder.build()),
-        attentionAfter: attentionAfter,
+        startLimit: startLimit,
         runTimeout: runTimeout,
+        now: now,
       );
       await agents.start();
       addTearDown(agents.close);
@@ -310,7 +313,7 @@ void main() {
           addTearDown(core.stop);
           FakeTerminals(core);
           appearance = TimerGate(const Duration(milliseconds: 300));
-          agents = await serverOn(core, attentionAfter: appearance.delay);
+          agents = await serverOn(core, startLimit: appearance.delay);
           final answer = core.onCall;
           core.onCall = (method, params) {
             if (method != 'terminal.run') return answer(method, params);
@@ -377,7 +380,7 @@ void main() {
           terminals = FakeTerminals(core);
           agents = await serverOn(
             core,
-            attentionAfter: const Duration(milliseconds: 100),
+            startLimit: const Duration(milliseconds: 100),
           );
           final answer = core.onCall;
           core.onCall = (method, params) {
@@ -533,10 +536,13 @@ void main() {
         });
 
         test(
-          'when another server starts on that core, '
+          'when another server starts on that core 5 minutes later, '
           'then the chat ends, with no agent.',
           () async {
-            final second = await serverOn(core);
+            final second = await serverOn(
+              core,
+              now: () => DateTime.now().add(const Duration(minutes: 5)),
+            );
             final row = await eventually(
               () => chatRow(chat.id!),
               (row) => row?.agentState.endedAt != null,

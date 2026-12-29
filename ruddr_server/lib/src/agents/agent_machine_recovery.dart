@@ -151,6 +151,7 @@ abstract final class _Recovery {
         readies: first ? 1 : null,
         firstStatus:
             terminal.firstStatus || (known && status != AgentState.blocked),
+        mute: known ? false : null,
         errorSeq: switch (status) {
           AgentState.error => terminal.errorSeq ?? s.id(),
           AgentState.unknown => terminal.errorSeq,
@@ -400,8 +401,23 @@ abstract final class _Recovery {
     } else if (endedOf(launch)) {
       // It ended as hc was away: its move fails, never launched again.
     } else if (move.sessionHeld) {
-      if (launch != null && launch.phase == LaunchPhase.sent) {
-        s.launch(launch.copyWith(phase: LaunchPhase.lost));
+      // Its session runs elsewhere: it may be this launch's agent, which
+      // hc hasn't told of yet, so its terminal is awaited as one whose
+      // answer was lost (S763).
+      if (launch != null &&
+          !launch.over &&
+          launch.deadline == null &&
+          (launch.phase == LaunchPhase.sent ||
+              launch.phase == LaunchPhase.lost)) {
+        s.launch(
+          launch.copyWith(
+            phase: LaunchPhase.lost,
+            deadline: s.arm(
+              s.world.waits.noTerminal,
+              NoTerminal(launch.attempt),
+            ),
+          ),
+        );
       }
     } else {
       if (launch != null) s.launch(launch.copyWith(over: true, deadline: null));

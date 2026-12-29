@@ -207,14 +207,17 @@ void main() {
 
       test(
         'when the server starts again and a process holds its session, '
-        'then it launches nothing and waits for hc to tell its terminal.',
+        'then it launches nothing and waits for hc to tell its terminal, as long as any start is given.',
         () {
           final mark = run.effects.length;
           run.restart(const [], sessionHeld: true);
 
           expect(
             [(run.record.stand as Moving).lost, run.effects.sublist(mark)],
-            [true, isEmpty],
+            [
+              true,
+              [After(AgentMachine.noTerminalAfter, NoTerminal(attempt))],
+            ],
           );
         },
       );

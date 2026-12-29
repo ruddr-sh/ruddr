@@ -384,6 +384,15 @@ abstract final class _Reports {
           (_) => [_Handle.tasksRead(t, running, wakes, crons, createdAt)],
         ),
       SessionKnown() => _Own([t], (_) => [_Handle.sessionKnown(t)]),
+      // One hc told a word of meanwhile isn't mute.
+      FoundMute() => _Own(
+        [t],
+        (_) => [
+          t.firstStatus || t.status != AgentState.unknown
+              ? t
+              : t.copyWith(mute: true),
+        ],
+      ),
       // The version its terminal runs (S147).
       VersionRead(:final version, :final launched)
           when version != t.version && (!launched || t.version == null) =>
@@ -1529,6 +1538,7 @@ abstract final class _Handle {
           t.blockedAt != null &&
           t.blockLooked,
       firstStatus: t.firstStatus || status != AgentState.blocked,
+      mute: false,
       // Back to work from a wait on you, by hc's date for the word that
       // left it (S404): a turn's count starts over there.
       backAt: t.returnsAt(status, asks: asks, since: since, now: opens.now),
@@ -1842,13 +1852,11 @@ abstract final class _Handle {
   static LaunchRec notRun(LaunchRec it) =>
       it.copyWith(phase: LaunchPhase.notRun, deadline: null);
 
-  /// hc's answer went: the first launch waits for a terminal of its
-  /// attempt.
+  /// hc's answer went: it waits for a terminal of its attempt, as long as
+  /// any start is given, a move's launch as the first (S763).
   static LaunchRec lost(LaunchRec it, _Opens opens) => it.copyWith(
     phase: LaunchPhase.lost,
-    deadline: it.first
-        ? opens.arm(opens.waits.noTerminal, NoTerminal(it.attempt))
-        : it.deadline,
+    deadline: opens.arm(opens.waits.noTerminal, NoTerminal(it.attempt)),
   );
 
   static LaunchRec ended(LaunchRec it) =>

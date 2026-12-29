@@ -136,17 +136,19 @@ final class PauseWorld {
   /// chat in no project has its folder (S353), the user's unless given.
   /// hc's gateway subscribes again, a snapshot squaring every record, each
   /// time nothing comes for [heartbeatTimeout], hc's own wait unless given
-  /// (S474). A start that tells nothing is called after [startLimit], and an
-  /// ended terminal hc kept is let go of again after [stopWait] (S753). With
-  /// [routines], what makes them of the world's team, the routines its
-  /// agents set run as the server's do (S682), the decisions' service with
-  /// them, which types them in. Its chats' pages are read by [pager] when
-  /// given. A pull's minute ends as [pullClock] says when given, which its
-  /// agents' records tell the time by too, unless [now] does; else by the
-  /// machine's clock (S699). With [said], a move to another agent writes what
-  /// was said in its chat, a file in a scratch folder ([saidFiles]), and its
-  /// next agent is told where it is, as the server's is (S656); without, as
-  /// a server that couldn't write it, the note names the transcripts alone.
+  /// (S474). A start that tells nothing is called after [startLimit], one
+  /// whose session is in is looked at every [muteAfter], hc's answer awaited
+  /// for [lookWithin] (S763), and an ended terminal hc kept is let go of again
+  /// after [stopWait] (S753). With [routines], what makes them of the world's
+  /// team, the routines its agents set run as the server's do (S682), the
+  /// decisions' service with them, which types them in. Its chats' pages are
+  /// read by [pager] when given. A pull's minute ends as [pullClock] says when
+  /// given, which its agents' records tell the time by too, unless [now] does;
+  /// else by the machine's clock (S699). With [said], a move to another agent
+  /// writes what was said in its chat, a file in a scratch folder
+  /// ([saidFiles]), and its next agent is told where it is, as the server's is
+  /// (S656); without, as a server that couldn't write it, the note names the
+  /// transcripts alone.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -157,6 +159,8 @@ final class PauseWorld {
     FakeClock? pullClock,
     void Function(bool held)? allMoved,
     Duration settleAfter = const Duration(seconds: 10),
+    Duration muteAfter = const Duration(seconds: 10),
+    Duration lookWithin = const Duration(seconds: 10),
     Duration sessionWithin = const Duration(minutes: 1),
     Duration autoAfter = const Duration(days: 7),
     Duration autoEvery = const Duration(hours: 1),
@@ -230,6 +234,8 @@ final class PauseWorld {
       hooksDirectory: hooksDirectory,
       withSession: agentSessions ?? withSession,
       settleAfter: settleAfter,
+      muteAfter: muteAfter,
+      lookWithin: lookWithin,
       startLimit: startLimit,
       stopWait: stopWait,
       compactionLimit: picking?.compactionLimit ?? AgentMachine.notSeenWithin,

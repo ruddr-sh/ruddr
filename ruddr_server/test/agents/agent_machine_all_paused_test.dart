@@ -288,6 +288,19 @@ void main() {
     );
 
     test(
+      'when you pull Pause all, archive it and delete it, '
+      'then it\'s ended, its session waited for no more.',
+      () {
+        run
+          ..ask(const Pause(why: PauseCause.pauseAll))
+          ..ask(const Archive())
+          ..ask(const Delete());
+
+        expect(run.phase, AgentPhase.ended);
+      },
+    );
+
+    test(
       'when you pull Pause all, and its session can\'t come in, '
       'then it stays paused by Pause all.',
       () {
@@ -1407,6 +1420,106 @@ void main() {
       expect(
         [run.phase, run.record.openInterruption, run.record.choices.fresh],
         [AgentPhase.paused, null, true],
+      );
+    },
+  );
+
+  group(
+    'Given an agent whose turn a restart cut short, its try stopped by Pause all as it came up, and refused by hc once you resumed all,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = cutByRestart()..ask(const Resume(why: ResumeCause.restart));
+        run
+          ..ask(Launched(run.attempt, 't2'))
+          ..ask(const Pause(why: PauseCause.pauseAll))
+          ..ask(const ProcessEnded('t2'))
+          ..ask(const Resume(why: ResumeCause.all));
+        run.ask(LaunchRefused(run.attempt, 'no room'));
+      });
+
+      test(
+        'when you pause all again, and another agent sends it a message, '
+        'then it keeps what the restart cut short, for its next try.',
+        () {
+          run
+            ..ask(const Pause(why: PauseCause.pauseAll))
+            ..ask(const TheirMessage());
+
+          expect(
+            run.record.openInterruption?.interruption.cause,
+            InterruptionCause.restart,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent you started fresh, hc\'s answer to its launch lost, and Pause all pulled as it was on its way,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..askAll([const StartFresh(), const ProcessEnded('t1')]);
+        run
+          ..askAll([
+            LaunchLost(run.attempt),
+            const Pause(why: PauseCause.pauseAll),
+          ])
+          ..effects.clear();
+      });
+
+      test(
+        'when the server starts again with no terminal of it, and you resume all, '
+        'then it starts fresh.',
+        () {
+          run
+            ..restart([])
+            ..ask(const Resume(why: ResumeCause.all));
+
+          expect(launchesOf(run).map((it) => it.kind), [LaunchKind.fresh]);
+        },
+      );
+
+      test(
+        'when no terminal of it comes in its 5 minutes, and you resume all, '
+        'then it starts fresh.',
+        () {
+          run.pass(AgentMachine.noTerminalAfter);
+          run
+            ..ask(NoTerminal(run.attempt))
+            ..ask(const Resume(why: ResumeCause.all));
+
+          expect(launchesOf(run).map((it) => it.kind), [LaunchKind.fresh]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given an agent your message moves to Codex, hc\'s answer to Codex\'s launch lost, and Pause all pulled as it was on its way, '
+    'when the server starts again with no terminal of it, '
+    'then it\'s paused as Codex\'s, its move not failed.',
+    () {
+      final run = AgentRun.restingOn('t1')
+        ..ask(const PickAgent(NextChoice(AgentKind.codex)))
+        ..ask(const YourMessage(handsOver: true))
+        ..ask(const ProcessEnded('t1'));
+      run
+        ..ask(LaunchLost(run.attempt))
+        ..ask(const Pause(why: PauseCause.pauseAll))
+        ..restart([]);
+
+      expect(
+        [
+          standsAs(run),
+          run.record.kind,
+          run.effects.whereType<HandoverFailed>().length,
+        ],
+        ['paused by Pause all', AgentKind.codex, 0],
       );
     },
   );

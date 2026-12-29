@@ -68,7 +68,7 @@ void main() {
               },
             ),
             runTimeout: answer.delay,
-            attentionAfter: wait.delay,
+            startLimit: wait.delay,
           );
           addTearDown(agents.close);
           await agents.start();

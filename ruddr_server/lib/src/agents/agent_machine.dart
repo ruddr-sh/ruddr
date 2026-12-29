@@ -230,8 +230,15 @@ abstract final class AgentMachine {
   /// this was measured on, 70 s, on a machine at work.
   static const noStatusAfter = Duration(minutes: 5);
 
-  /// Starting's wait for a terminal once hc's answer was lost.
-  static const noTerminalAfter = Duration(seconds: 20);
+  /// A launch's wait for a terminal once hc's answer was lost: as long as
+  /// any start is given, since a slow disk that loses the answer holds hc's
+  /// word of the terminal back too (S763).
+  static const noTerminalAfter = noStatusAfter;
+
+  /// How many times a start whose agent is mute runs again by itself
+  /// ([TerminalRec.mute]; S763), before it's called as one that told
+  /// nothing.
+  static const startsAgainAtMost = 3;
 
   /// Pausing's wait for a session.
   static const noSessionAfter = Duration(minutes: 1);
@@ -544,9 +551,16 @@ abstract final class AgentMachine {
   /// The state's fields on the wire, from [record] alone.
   static AgentWire wireOf(AgentRecord record) {
     final stand = record.stand;
+    // One whose agent was mute starts still, as its terminal ends (S763).
+    final again =
+        stand is Moving &&
+        stand.step == MoveStep.stopping &&
+        record.openMove!.mutes > 0;
     final launching =
         stand is Moving &&
-        (stand.step == MoveStep.launching || stand.step == MoveStep.joining);
+        (stand.step == MoveStep.launching ||
+            stand.step == MoveStep.joining ||
+            again);
     return AgentWire(
       hadTerminal: record.hadTerminal,
       pausedAt: switch (stand) {
@@ -558,7 +572,7 @@ abstract final class AgentMachine {
       },
       pausing:
           stand is Pausing ||
-          (stand is Moving && stand.step == MoveStep.stopping),
+          (stand is Moving && stand.step == MoveStep.stopping && !again),
       compactingSince: switch (stand) {
         Compacting(:final typedAt) => typedAt,
         Pausing(:final compactingSince) => compactingSince,

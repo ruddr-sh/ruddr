@@ -70,7 +70,7 @@ void main() {
           homes: {AgentKind.claude: homes.claude, AgentKind.codex: homes.codex},
         ),
         runTimeout: world.answer.delay,
-        attentionAfter: world.wait.delay,
+        startLimit: world.wait.delay,
         stopWait: const Duration(seconds: 2),
       );
       addTearDown(world.agents.close);

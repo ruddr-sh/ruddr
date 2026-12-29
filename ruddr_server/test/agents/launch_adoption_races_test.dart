@@ -161,7 +161,7 @@ void main() {
             ),
             hooksDirectory: '/scratch/hooks',
             runTimeout: reply.delay,
-            attentionAfter: appearance.delay,
+            startLimit: appearance.delay,
             withSession: <T>(action) => action(sessionBuilder.build()),
           );
           await agents.start();
