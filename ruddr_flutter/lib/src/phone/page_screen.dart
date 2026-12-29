@@ -22,6 +22,7 @@ import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/glyph.dart' show Glyphs;
 import '../widgets/over_keyboard.dart';
 import 'app_bar.dart';
+import 'phone_page.dart' show PhoneRoute;
 
 // A page on the phone (design page 9 v3, *Phone*; L56): the chat's pages,
 // from its app bar's Pages, and a page full screen, from its card, one of
@@ -154,7 +155,7 @@ class ListScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PhoneAppBar(
-            onBack: () => Navigator.of(context).maybePop(),
+            onBack: () => PhoneRoute.of(context).back(),
             title: switch (find) {
               null => title,
               final find => FindBesideTitle(

@@ -22,6 +22,7 @@ import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'app_bar.dart';
+import 'phone_page.dart' show PhoneRoute;
 
 /// An agent's screen pushed over its chat (the shell page's phone,
 /// Emergency; terminal.md, *On the phone*), from Open screen on its card or
@@ -115,7 +116,7 @@ class EmergencyScreen extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PhoneAppBar(
-            onBack: () => Navigator.of(context).maybePop(),
+            onBack: () => PhoneRoute.of(context).back(),
             title: ScreenHeadLines(
               title: Text(
                 '${ref.watch(agentProvider(chat.kind)).name} · screen',

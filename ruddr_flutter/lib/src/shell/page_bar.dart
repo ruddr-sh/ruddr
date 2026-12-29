@@ -1554,7 +1554,7 @@ class PagePhoneBar extends ConsumerWidget {
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).
-      onBack: onBack ?? () => Navigator.of(context).pop(),
+      onBack: onBack ?? () => PhoneRoute.of(context).leave(),
       title: DefaultTextStyle.merge(
         maxLines: 1,
         softWrap: false,

@@ -357,6 +357,37 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// Whether Back that nothing in the app takes leaves it, as Android's does.
   bool _leavesApp() => defaultTargetPlatform == TargetPlatform.android;
 
+  /// The system's Back: a sheet or a question over the screens closes, or the
+  /// screen that shows goes back ([PhoneRoute.back]), never one still sliding
+  /// out over them ([PhoneRoute.shows]; A563). On Home, it leaves the app.
+  void _back() {
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    // What stands on top, which nothing here takes off.
+    Route<Object?>? top;
+    navigator.popUntil((route) {
+      top = route;
+      return true;
+    });
+    final shows = switch (top) {
+      final PhoneRoute screen => screen.shows,
+      final over => over,
+    };
+    switch (shows) {
+      case final PhoneRoute screen:
+        if (!screen.back() && _leavesApp()) unawaited(SystemNavigator.pop());
+      case final over? when over.isCurrent:
+        unawaited(navigator.maybePop());
+      // Under a screen that still slides out, it goes from there, as a sheet
+      // does from under another.
+      case final over? when over.popDisposition == RoutePopDisposition.doNotPop:
+        over.onPopInvokedWithResult(false, null);
+      case final over?:
+        navigator.removeRoute(over);
+      case null:
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
@@ -531,13 +562,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
               child: NavigatorPopHandler<void>(
                 // Back on Home, over the chats kept hidden in the stack
                 // (A131), leaves the app, as it did over Home alone.
-                onPopWithResult: (_) async {
-                  final taken =
-                      await _navigator.currentState?.maybePop() ?? false;
-                  if (!taken && _leavesApp()) {
-                    unawaited(SystemNavigator.pop());
-                  }
-                },
+                onPopWithResult: (_) => _back(),
                 child: Navigator(
                   key: _navigator,
                   pages: [
@@ -549,6 +574,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _bringIn,
                         duration: Motion.of(context).long,
+                        onBack: _closed,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back.
                           child: InputWhileShown(
@@ -561,12 +587,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                     // (A131).
                     for (final known in _kept.left.reversed) ?_keptPages[known],
                     ...pages.values,
-                    // Those Back took off, sliding out over what shows.
-                    ..._going.values,
+                    // Those Back took off, sliding out over what shows, the
+                    // one that left first over the ones that were under it.
+                    ..._going.values.toList().reversed,
                     if (roles != null)
                       PhonePage(
                         key: _roles,
                         duration: Motion.of(context).long,
+                        onBack: _closed,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back,
                           // or while what it picked is over it.
@@ -583,6 +611,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _template,
                         duration: Motion.of(context).long,
+                        onBack: _closed,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back,
                           // or while its instructions are over it.
@@ -598,6 +627,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _instructions,
                         duration: Motion.of(context).long,
+                        onBack: _closed,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back or
                           // Done.
@@ -613,6 +643,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _scan,
                         duration: Motion.of(context).long,
+                        onBack: _closed,
                         child: BetweenBars(
                           ground: ScanScreen.ground,
                           // Nothing reaches it once it leaves, with Back,
@@ -628,6 +659,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       PhonePage(
                         key: _type,
                         duration: Motion.of(context).long,
+                        onBack: _closed,
                         child: BetweenBars(
                           // Nothing reaches it once it leaves, with Back,
                           // or as the phone pairs.
@@ -687,7 +719,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     key: _pageKey(known),
     duration: duration,
     comes: _comes[place] ?? 0,
-    onBack: kept ? _closed : null,
+    kept: kept,
+    onBack: _closed,
     child: BetweenBars(
       // Nothing typed or tapped reaches its chat once it leaves, however it
       // does, or while another screen stands over it.
@@ -710,6 +743,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         key: _keys[place]!,
         duration: duration,
         comes: _comes[place] ?? 0,
+        onBack: _closed,
         // A chat carries on under its agent's screen, and under its threads:
         // what arrives there meanwhile, and what a thread opening or closing
         // marks in its messages, is there in full as Back takes the screen

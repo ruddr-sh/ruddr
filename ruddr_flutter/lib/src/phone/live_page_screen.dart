@@ -14,6 +14,7 @@ import '../widgets/over_keyboard.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
 import 'app_bar.dart';
+import 'phone_page.dart' show PhoneRoute;
 
 // A live page on the phone (live.md, *The phone*; design page 19 v6's
 // phone states; live/p4 B; A93): every link opens as one, as on the
@@ -83,7 +84,7 @@ class LivePageScreen extends ConsumerWidget {
             PhoneAppBar(
               // Up at once, where Android's Back goes back in the site
               // first.
-              onBack: () => Navigator.of(context).pop(),
+              onBack: () => PhoneRoute.of(context).leave(),
               title: switch (page) {
                 final page? when editing == page.id => LiveAddressField(
                   key: ValueKey(page.id),
