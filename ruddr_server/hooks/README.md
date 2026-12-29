@@ -1,7 +1,9 @@
 # Hooks
 
 The agents' hooks (SPEC §5.2, §8.4). They act only in agents the server
-launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
+launched, which carry `RUDDR_AGENT=1`; every other session ignores them. The
+SPEC and the design docs named here, as quiet.md, are private: the code and its
+tests show what they rule.
 
 - `claude-settings.json` loads per launch through `claude --settings`. Its
   commands find this folder through `RUDDR_HOOKS`, which the launch sets, so
@@ -20,11 +22,11 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   `ruddr_client/lib/src/cli/usage.dart`. A change to it, as to the
   settings, is a change to the launch, so it bumps `LaunchRecipe.version`
   (SPEC §8.6).
-- `quiet/` is the quiet skill's plugin (`docs/features/quiet.md`), which a
-  Claude launch loads with a second `--plugin-dir` for the agent you talk to
-  in a chat, and never for a member, whose coordinator's state holds its
-  work. Its `quiet/skills/quiet/SKILL.md` is quiet.md's text in full, which a
-  test keeps equal; a change to it bumps the launch too.
+- `quiet/` is the quiet skill's plugin (quiet.md), which a Claude launch loads
+  with a second `--plugin-dir` for the agent you talk to in a chat, and never
+  for a member, whose coordinator's state holds its work. Its
+  `quiet/skills/quiet/SKILL.md` is the skill's one text, whose first rule a test
+  holds word for word; a change to it bumps the launch too.
 - Codex has no plugins: the server reads both skills' text from here and
   gives it a new Codex session in its developer instructions, after its
   role's body, the quiet skill to a chat's own agent only. Its rule runs a
@@ -167,22 +169,22 @@ former service folder's `hooks`, a link here: each hook reads the `COMMAND_*`
 one when the `RUDDR_*` one is missing, and so does the Codex entry.
 
 The hooks call hc and the agents' CLI by the full paths each launch gives
-them (S267; `docs/features/platform.md`, *What every machine needs*),
-`RUDDR_HC` and `RUDDR_CLI`, never through PATH; an agent launched before
-them calls each by its name, as before. The CLI, which the status line
-needs since S268, is found by `cli.sh`: where PATH has none for such an
-agent, it's where the install puts it, `~/.local/bin/ruddr`.
+them (S267; platform.md, *What every machine needs*), `RUDDR_HC` and
+`RUDDR_CLI`, never through PATH; an agent launched before them calls each by
+its name, as before. The CLI, which the status line needs since S268, is found
+by `cli.sh`: where PATH has none for such an agent, it's where the install puts
+it, `~/.local/bin/ruddr`.
 
 `start-core.sh` is no agent's hook: it starts hc's core when none answers
-(S232; `docs/features/startup.md`), with hc's own `hc server start` in your
-login shell with a clean environment, only where your systemd user manager
-answers, so hc gives the core a unit of its own. The server runs it from
-here at its start and on the foot's "start it", and the install from the
-bundle's copy; it ships and swaps with this folder.
+(S232; startup.md), with hc's own `hc server start` in your login shell with
+a clean environment, only where your systemd user manager answers, so hc gives
+the core a unit of its own. The server runs it from here at its start and on
+the foot's "start it", and the install from the bundle's copy; it ships and
+swaps with this folder.
 
 `sign-in-page.sh` is no agent's hook either: it's the browser of an
-agent's own sign-in from Ruddr (S580; `docs/features/startup.md`, The first
-minutes). The agent's login runs it as `BROWSER`, and as `xdg-open` and
+agent's own sign-in from Ruddr (S580; startup.md, *The first
+minutes*). The agent's login runs it as `BROWSER`, and as `xdg-open` and
 `open`, which a folder of the sign-in's own puts first on its PATH, with
 the address of its maker's page. It opens nothing: it keeps that address in
 the file `RUDDR_SIGN_IN_PAGE` names, for the server to answer the app with,

@@ -1,7 +1,15 @@
-# The night (S635): every server test on GitHub's runners, the files no
-# check's part runs among them, as tool/ci/nightly.sh runs them, but the
-# tests that need a machine of ours (tagged `here`, dart_test.yaml). A
-# script on one starts it each night, at the commit its night is of, and
+# The night (S635): the server's tests on GitHub's runners, the files no
+# check's part runs among them, as tool/ci/nightly.sh runs them. It leaves
+# out, by their tags (ruddr_server/dart_test.yaml):
+#
+#   here     those that need a machine of ours, which runs them itself
+#   service  those that build and install a real server
+#   hc       those that start a core of hc's, which a check of the server runs
+#            in a job of its own (tool/ci/hc.sh), but the files tagged suite,
+#            which a job below runs
+#
+# and the files whose @TestOn names another system, as a Mac's. A script on
+# a machine of ours starts it each night, at the commit its night is of, and
 # reads what it found the next morning (tool/ci/github_night.sh):
 #
 #   gh workflow run night.yml --ref main -f commit=<commit>

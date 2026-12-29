@@ -152,7 +152,8 @@ final class MachineException implements Exception {
 
 /// This machine as the server needs it, found once at its start (S137;
 /// platform.md, What every machine needs), and asked by every other part:
-/// no part looks up a folder, a port or a program on its own.
+/// no part looks up its folder, a port or a [Tool] on its own. What every
+/// system has, as `chmod` or `tar`, a part runs by its name.
 ///
 /// - **Its data folder:** an installed server's ([installed]) is the
 ///   system's ([installedDataFolder]): XDG's on Linux, Application Support

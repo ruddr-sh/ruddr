@@ -763,10 +763,10 @@ AnywhereAt? _anywhereAtOf(List<PathInfo> paths) {
   return (relays: relays, directs: directs);
 }
 
-/// [stream] as a socket of the phone's own (chat 26's map, part 4, B): a
-/// loopback pair made for it, its other end passed both ways to [stream],
-/// so dart:io's TLS secures a real socket. Only the pair's own end is
-/// taken: another app on the phone that connects in that moment fails it.
+/// [stream] as a socket of the phone's own (A332): a loopback pair made for
+/// it, its other end passed both ways to [stream], so dart:io's TLS secures a
+/// real socket. Only the pair's own end is taken: another app on the phone
+/// that connects in that moment fails it.
 Future<Socket> pairedOver(PassSide stream) async {
   final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   try {

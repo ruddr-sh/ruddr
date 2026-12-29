@@ -56,7 +56,9 @@ mkdir -p ~/.local/bin
 dart run bin/main.dart --apply-migrations
 ```
 
-It serves while that terminal is open, and keeps its data in this folder.
+It serves while that terminal is open, and keeps its data in this folder. To
+pair a phone with it, start it with a port for your Wi-Fi
+([below](#run-it-by-hand)).
 
 Then build [the app](../ruddr_flutter/README.md), which finds the server by
 itself.
@@ -79,9 +81,18 @@ every interface into the loopback. Windows reaches it at that port on
 `localhost`, as `http://localhost:8740`. `GET /readyz` answers 200 once the
 server and its database are up. Its data folder is this one: the database is
 `ruddr_dev.db`, next to `config/`. The server finds hc's core as the `hc` CLI
-does (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`), and
-starts it when none runs, but where `HC_SOCKET` names one
-(`hooks/start-core.sh`).
+does (`HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`, else,
+with no runtime folder, as on a Mac, `herdr-core/<HC_SESSION>/<HC_SESSION>.sock`
+in `$XDG_STATE_HOME`, by default `~/.local/state`), and starts it when none
+runs, but where `HC_SOCKET` names one (`hooks/start-core.sh`).
+
+A server run by hand doesn't listen on your Wi-Fi unless you name a port for it,
+so Pair a phone gives a QR with no way in. Name 8744, or another port where an
+installed server runs here too, as it takes that one:
+
+```sh
+RUDDR_WIFI_PORT=8744 dart run bin/main.dart --apply-migrations
+```
 
 Every call takes a token: a paired app's, its scope `owner`, through Serverpod's
 `requiredScopes` on the classes that are yours alone and `OwnerVoice.check` on
@@ -148,11 +159,16 @@ app reads of the machine (`Machine.missing`), each with what that turns off.
 A missing tool turns off only what needs it.
 
 None of it needs setting. Where it finds something wrong, `settings.yaml` in
-the data folder holds overrides alone, `~/` read as your home:
+the data folder holds overrides alone, `~/` read as your home. A port you name
+is one nothing else has: an installed server takes one of 8740 to 8742, 8743 for
+the proxy and 8744 for your Wi-Fi, unless you name others.
 
 ```yaml
 port: 8741
-proxyPort: 8744
+proxyPort: 8745 # for localhost links on Android, below
+wifiPort: 8744 # where a phone on your Wi-Fi reaches it
+name: Studio # what your phone calls this machine
+cloud: https://api.ruddr.sh/ # where it signs in
 shell: /usr/bin/zsh
 cli: ~/bin/ruddr
 tools:
@@ -171,8 +187,9 @@ program named alone is found as a tool is. A language of an id of its own
 comes before the usual ones, so it can take one of their extensions.
 
 A variable still wins over it: `SERVERPOD_API_SERVER_PORT` for the port,
-`RUDDR_PROXY_PORT` for the proxy's, `RUDDR_SHELL` for the shell, `RUDDR_CLI` for
-the CLI, and `RUDDR_<TOOL>` for a tool, such as `RUDDR_GH` or `RUDDR_DART`,
+`RUDDR_PROXY_PORT` for the proxy's, `RUDDR_WIFI_PORT` for the Wi-Fi's,
+`RUDDR_CLOUD` for the cloud's address, `RUDDR_SHELL` for the shell, `RUDDR_CLI`
+for the CLI, and `RUDDR_<TOOL>` for a tool, such as `RUDDR_GH` or `RUDDR_DART`,
 which the service's unit sets, and Chromium's `CHROME_PATH` too.
 
 **A localhost link, opened on Android,** goes through the server's proxy, which

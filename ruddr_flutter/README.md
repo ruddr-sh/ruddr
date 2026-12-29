@@ -22,11 +22,15 @@ folder:
 
 - **On a Mac,** the app lands in `build/macos/Build/Products/Debug/Ruddr.app`.
   A debug build needs no Apple account.
+- **On Linux,** a build from a clean checkout carries no WebKit, so its pages
+  open in your browser. `linux/webkit/stage.sh` says how to give it one.
 - **For Android,** it lands in `build/app/outputs/flutter-apk/app-release.apk`,
-  signed with Android's debug key. The first build is a long one: it compiles
+  signed with your upload key where you've made one (`android/upload_key.sh`),
+  else with Android's debug key. The first build is a long one: it compiles
   iroh, in Rust, for each kind of phone.
 - **To pair a phone,** click the R at the foot of the desktop app, then Pair a
-  phone.
+  phone. A server you run by hand needs [a port for your
+  Wi-Fi](../ruddr_server/README.md#run-it-by-hand) first.
 
 The rest of this file is how each platform is built and why. The design docs
 its comments name are private: the code and its tests show each screen.
