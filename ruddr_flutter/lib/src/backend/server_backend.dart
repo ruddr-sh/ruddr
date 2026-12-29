@@ -775,15 +775,26 @@ final class ServerBackend implements Backend {
     required String title,
     required String body,
     String? sendId,
+    bool holdsPictures = false,
   }) async {
     final wire.PostedIssue posted;
     try {
-      posted = await _api.postIssue(note, title, body, sendId: sendId);
+      posted = await _api.postIssue(
+        note,
+        title,
+        body,
+        sendId: sendId,
+        holdsPictures: holdsPictures,
+      );
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }
     _listProjects();
-    return PostedIssue(number: posted.number, url: Uri.parse(posted.url));
+    return PostedIssue(
+      number: posted.number,
+      url: Uri.parse(posted.url),
+      noteStays: posted.noteStays ?? false,
+    );
   }
 
   @override

@@ -786,12 +786,15 @@ abstract interface class Backend {
   /// issue. One GitHub or the server refuses, as for a project with no
   /// repository there, is [Refused], in their words, nothing changed. With
   /// [sendId], it's posted once, as [stage] stages once (S714): a call again
-  /// answers with the issue the first made.
+  /// answers with the issue the first made. A note with pictures stays, the
+  /// issue's page after its words, and so does one that [holdsPictures] the
+  /// server doesn't have, as on their way ([PostedIssue.noteStays]; A618).
   Future<PostedIssue> postIssue(
     String note, {
     required String title,
     required String body,
     String? sendId,
+    bool holdsPictures = false,
   });
 
   /// Writes [title] as the note [id]'s, and nothing else of it (A608). A note

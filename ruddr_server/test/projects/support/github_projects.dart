@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/agents/send_once.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -13,14 +14,15 @@ import '../../reviews/support/review_repos.dart' show gitIn;
 /// config, reading and writing [gitHub] when given, the ids of its Posts
 /// kept in the database, on the clock [now]
 /// when given; each write of a project waits for [projectWrite] first,
-/// when given, and [home] is your home folder, when given (mechanics
-/// only).
+/// when given, [home] is your home folder, when given, and the notes'
+/// pictures are kept in [images], when given (mechanics only).
 Future<ProjectService> projectsOn(
   TestSessionBuilder builder, {
   GitHubClient? gitHub,
   DateTime Function()? now,
   Future<void> Function()? projectWrite,
   String? home,
+  ChatImages? images,
 }) async {
   final projects = ProjectService(
     withSession: <T>(action) async {
@@ -31,6 +33,7 @@ Future<ProjectService> projectsOn(
     gitHub: gitHub,
     now: now,
     home: home,
+    images: images,
   );
   projects.sendOnce = SendOnce(
     withSession: <T>(action) => action(builder.build()),

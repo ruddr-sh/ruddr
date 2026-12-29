@@ -531,20 +531,29 @@ class NoteBy {
 }
 
 /// An issue Post as an issue made on GitHub (flags.md): its number and its
-/// page.
+/// page, and whether its note stays, as it holds pictures, which GitHub takes
+/// none of (A618).
 @immutable
 class PostedIssue {
-  const PostedIssue({required this.number, required this.url});
+  const PostedIssue({
+    required this.number,
+    required this.url,
+    this.noteStays = false,
+  });
 
   final int number;
   final Uri url;
+  final bool noteStays;
 
   @override
   bool operator ==(Object other) =>
-      other is PostedIssue && other.number == number && other.url == url;
+      other is PostedIssue &&
+      other.number == number &&
+      other.url == url &&
+      other.noteStays == noteStays;
 
   @override
-  int get hashCode => Object.hash(number, url);
+  int get hashCode => Object.hash(number, url, noteStays);
 
   @override
   String toString() => 'PostedIssue(#$number)';

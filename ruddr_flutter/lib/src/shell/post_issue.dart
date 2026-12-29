@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/note_parts.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -17,15 +18,42 @@ import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import 'github_words.dart' show NamesYourFolder, gitHubReadsOtherwise;
 import 'notes_state.dart';
-import 'sent_once.dart' show sendsAgainProvider;
+import 'sent_once.dart' show sendsAgainProvider, serverAsNewProvider;
 
 // Post as an issue (github.md, *A note as an issue*; design page 25's
 // post): any note as one new issue in its project's repository on GitHub,
 // as you. Post's own sheet, with what waits for GitHub, comes with the GitHub
 // round; this one holds the one issue.
 
-/// What Post as an issue's Text starts as for [note]: its text.
-String issueBodyOf(Note note) => note.text.trim();
+/// What Post as an issue's Text starts as for [note]: its words, with nothing
+/// where its pictures stood, as GitHub takes none (A618): not the space or
+/// the line one had to itself, nor the space before the mark after it.
+String issueBodyOf(Note note) {
+  final NoteParts(:words, :pictures) = NoteParts.of(note);
+  final places = {for (final picture in pictures) picture.at}.toList()..sort();
+  var said = words;
+  // From the last, so that those before it stay where they are.
+  for (final at in places.reversed) {
+    final before = at == 0 ? '\n' : said[at - 1];
+    final after = at == said.length ? '\n' : said[at];
+    if (before == ' ' && _closes.hasMatch(after)) {
+      said = said.replaceRange(at - 1, at, '');
+    } else if (at < said.length &&
+        (before == '\n' && after == '\n' ||
+            after == ' ' && (before == ' ' || before == '\n'))) {
+      said = said.replaceRange(at, at + 1, '');
+    }
+  }
+  return said.trim();
+}
+
+/// What no space stands before: the marks that close words, and a line's end.
+final _closes = RegExp(r'[.,;:!?)\]}\n]');
+
+/// What the sheet says of a note's [count] pictures, under its Text (A618).
+String picturesStay(int count) => count == 1
+    ? 'Its picture stays in the note: GitHub takes none.'
+    : 'Its pictures stay in the note: GitHub takes none.';
 
 /// What the sheet says once a Post's answer was lost on the way: GitHub may
 /// have the issue, and Post again goes under the same id, which the server
@@ -40,12 +68,16 @@ const noAnswerToPost =
 /// issue, to ruddr, as you. GitHub tells the repository's watchers.", then
 /// its Title and its Text, yours to change, starting as [note]'s
 /// ([issueBodyOf]), a file or a chat picked in it as GitHub gets it
-/// ([Backend.gitHubWords]; L645); then, once either names a folder on your
+/// ([Backend.gitHubWords]; L645), in each you haven't typed in by the time
+/// the server says it (A618), which Post waits for before it sends a Text you
+/// haven't touched; under its Text, that its pictures stay in the
+/// note, with any ([picturesStay]); then, once either names a folder on your
 /// computer, that it does ([NamesYourFolder]); then Cancel and Post. Post
 /// sends it
 /// ([NotesNotifier.post]), its Title and its Text holding still meanwhile, as
 /// nothing keeps what you'd add there (A613), and closes it once GitHub has
-/// it, the note gone and its toast naming the issue; one refused stays open,
+/// it, the note gone, but for one with pictures, and its toast naming the
+/// issue; one refused stays open,
 /// its fields yours again, the line under
 /// the Text saying why, until you post again, and so does one whose answer
 /// is lost ([noAnswerToPost]): nothing that posts on GitHub goes again by
@@ -76,7 +108,8 @@ class PostIssueSheet extends HookConsumerWidget {
       ),
     );
     // A note that names a file or a chat starts empty, until the server
-    // said what GitHub gets: an empty title posts nothing.
+    // said what GitHub gets: an empty title posts nothing. What you type
+    // meanwhile stays, and Post waits for a Text you haven't.
     final (title: noteTitle, body: noteBody) = (
       title: note.title.trim(),
       body: issueBodyOf(note),
@@ -85,6 +118,9 @@ class PostIssueSheet extends HookConsumerWidget {
         gitHubReadsOtherwise(noteTitle) || gitHubReadsOtherwise(noteBody);
     final titleField = useTextEditingController(text: asks ? '' : noteTitle);
     final body = useTextEditingController(text: asks ? '' : noteBody);
+    final typed = useRef(<TextEditingController>{});
+    // Until its fields hold what the server said, or its own words.
+    final filling = useRef<Future<void>?>(null);
     final titleFocus = useFocusNode(debugLabel: 'Issue title');
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -95,7 +131,7 @@ class PostIssueSheet extends HookConsumerWidget {
     useEffect(() {
       if (!asks) return null;
       final backend = ref.read(backendProvider);
-      unawaited(() async {
+      filling.value = () async {
         var (named, said) = (noteTitle, noteBody);
         try {
           [named, said] = await Future.wait([
@@ -114,11 +150,12 @@ class PostIssueSheet extends HookConsumerWidget {
           );
         }
         if (!context.mounted) return;
-        titleField.text = named;
-        body.text = said;
-      }());
+        if (!typed.value.contains(titleField)) titleField.text = named;
+        if (!typed.value.contains(body)) body.text = said;
+      }();
       return null;
     }, const []);
+    final stays = ref.watch(serverAsNewProvider);
     final refusal = useState<String?>(null);
     final posting = useState(false);
 
@@ -127,6 +164,11 @@ class PostIssueSheet extends HookConsumerWidget {
       if (posting.value || title.isEmpty) return;
       posting.value = true;
       refusal.value = null;
+      // Its Text would go empty, and the note with it.
+      if (filling.value case final filled? when !typed.value.contains(body)) {
+        await filled;
+        if (!context.mounted) return;
+      }
       try {
         await ref
             .read(notesProvider(note.project).notifier)
@@ -194,6 +236,7 @@ class PostIssueSheet extends HookConsumerWidget {
                 focus: titleFocus,
                 label: 'Title',
                 still: posting.value,
+                onTyped: () => typed.value.add(titleField),
                 style: TextStyle(fontSize: FontSizes.m, color: palette.ink),
               ),
             ],
@@ -207,6 +250,7 @@ class PostIssueSheet extends HookConsumerWidget {
                 controller: body,
                 label: 'Text',
                 still: posting.value,
+                onTyped: () => typed.value.add(body),
                 lines: phone ? 6 : 10,
                 style: TextStyle(
                   fontSize: FontSizes.s,
@@ -214,6 +258,9 @@ class PostIssueSheet extends HookConsumerWidget {
                   color: palette.ink2,
                 ),
               ),
+              // To a server from before A618 the note goes, its pictures too.
+              if (note.images.length case final count when count > 0 && stays)
+                Text(picturesStay(count), style: label),
               // Why it stays, under it, opening in and folding away.
               Fold(
                 fades: true,
@@ -281,6 +328,7 @@ class _IssueField extends StatelessWidget {
     required this.label,
     required this.style,
     required this.still,
+    required this.onTyped,
     this.focus,
     this.lines = 1,
   });
@@ -292,6 +340,9 @@ class _IssueField extends StatelessWidget {
 
   /// Whether it takes no words, as what it holds is on its way.
   final bool still;
+
+  /// You typed in it.
+  final VoidCallback onTyped;
   final int lines;
 
   @override
@@ -309,6 +360,7 @@ class _IssueField extends StatelessWidget {
             textCapitalization: sentenceCapitalization,
             controller: controller,
             readOnly: still,
+            onChanged: (_) => onTyped(),
             focusNode: focus,
             selectionWidthStyle: BoxWidthStyle.tight,
             contextMenuBuilder: fieldMenu,

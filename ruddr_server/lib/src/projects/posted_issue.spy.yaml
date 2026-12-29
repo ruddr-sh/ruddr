@@ -5,3 +5,6 @@ fields:
   number: int
   ### Its page on GitHub, as `https://github.com/acme/app/issues/12`.
   url: String
+  ### Whether its note stays, as it holds pictures, which GitHub takes none
+  ### of (A618): null from a server before it, whose note goes.
+  noteStays: bool?

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -44,12 +45,16 @@ Future<void> openNotesOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
   List<YourImage> picked = const [],
+  List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
-    overrides: [GivenImages(files: picked).override],
+    overrides: [
+      GivenImages(files: picked).override,
+      ...overrides,
+    ],
   );
   await tapAndSettle(tester, viewLink('Projects'));
   await tapAndSettle(tester, projectView('Notes'));

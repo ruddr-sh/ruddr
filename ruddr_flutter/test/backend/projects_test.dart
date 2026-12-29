@@ -448,6 +448,30 @@ void main() {
       ]);
     });
 
+    test(
+      'when its note is posted as an issue, holding a picture, and the server keeps it, '
+      'then the server is told that it holds one, and the app that it stays (A618).',
+      () async {
+        api.posted = wire.PostedIssue(
+          number: 12,
+          url: 'https://github.com/acme/app/issues/12',
+          noteStays: true,
+        );
+
+        final posted = await backend.postIssue(
+          '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+          title: 'Retry window',
+          body: 'Three tries, a minute apart.',
+          holdsPictures: true,
+        );
+
+        expect(
+          (told: api.calls.single.last, stays: posted.noteStays),
+          (told: 'holds pictures', stays: true),
+        );
+      },
+    );
+
     test('when its note is posted as an issue, '
         'then the app has the issue GitHub made.', () async {
       final posted = await backend.postIssue(

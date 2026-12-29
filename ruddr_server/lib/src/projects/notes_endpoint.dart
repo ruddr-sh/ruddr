@@ -152,7 +152,10 @@ class NotesEndpoint extends Endpoint {
   /// Post as an issue (S150; github.md, What Post sends): posts [title] and
   /// [body] as a new issue of note [noteId]'s project's repository on
   /// GitHub, as your gh login, then deletes the note, a flag's out of its
-  /// chat's state too. Returns the issue's number and page. A project with
+  /// chat's state too; one with a picture stays instead, the issue's page
+  /// after its words, as GitHub takes none (A618), and so does one the app
+  /// says [holdsPictures] that aren't here yet. Returns the issue's number
+  /// and page, and whether its note stays. A project with
   /// no repository on GitHub is refused as `invalid`, and GitHub's refusal
   /// is `failed`, the note kept. With [sendId], the app's id for it, it's
   /// posted once (S714): a call of an id that made its issue is answered
@@ -165,12 +168,14 @@ class NotesEndpoint extends Endpoint {
     String title,
     String body, {
     String? sendId,
+    bool? holdsPictures,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.projects.postIssue(
       noteId,
       title,
       body,
       sendId: sendId,
+      holdsPictures: holdsPictures ?? false,
     );
   });
 

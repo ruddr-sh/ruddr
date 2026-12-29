@@ -49,12 +49,19 @@ Future<({Object error, StackTrace stack})?> _lostIn(
 }
 
 /// Whether a send whose answer was lost goes again under its id (A338):
-/// only to a server that takes each id once (S491), one whose build, as it
-/// said last (S282), is the app's own or later, as S491 landed before the
-/// app's sender. To an older one, one that said no build, or from a build
-/// of the app's with no number, a lost answer reads as one the server
-/// didn't take, so that nothing goes to it twice.
+/// only to a server that takes each id once (S491), one as new as the app
+/// ([serverAsNewProvider]), as S491 landed before the app's sender. To
+/// another, a lost answer reads as one the server didn't take, so that nothing
+/// goes to it twice.
 final sendsAgainProvider = Provider<bool>(
+  (ref) => ref.watch(serverAsNewProvider),
+);
+
+/// Whether the server's build, as it said last (S282), is the app's own or
+/// later, so that it does all this app knows of; not for one that said no
+/// build, or from a build of the app's with no number, nor until it answers
+/// ([serverKeepsUpProvider]).
+final serverAsNewProvider = Provider<bool>(
   (ref) => ref.watch(serverKeepsUpProvider) ?? false,
 );
 

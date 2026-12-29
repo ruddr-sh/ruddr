@@ -1801,8 +1801,16 @@ class FakeApi implements ServerApi {
     String title,
     String body, {
     String? sendId,
+    bool? holdsPictures,
   }) async {
-    calls.add(['postIssue', noteId, title, body, ?_sendIdNamed(sendId)]);
+    calls.add([
+      'postIssue',
+      noteId,
+      title,
+      body,
+      ?_sendIdNamed(sendId),
+      if (holdsPictures ?? false) 'holds pictures',
+    ]);
     if (postRefusal case final words?) {
       throw wire.AgentException(
         kind: wire.AgentErrorKind.failed,

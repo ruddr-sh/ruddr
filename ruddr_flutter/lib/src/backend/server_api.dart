@@ -472,12 +472,14 @@ abstract interface class ServerApi {
   /// `projects.homeFolders()` (L649).
   Future<List<String>> homeFolders();
 
-  /// `notes.postIssue(noteId, title, body, sendId:)` (S714).
+  /// `notes.postIssue(noteId, title, body, sendId:, holdsPictures:)` (S714,
+  /// A618).
   Future<wire.PostedIssue> postIssue(
     String noteId,
     String title,
     String body, {
     String? sendId,
+    bool? holdsPictures,
   });
 
   /// `decisions.watch()`: every decision's row, then each change.
@@ -2822,7 +2824,14 @@ class ClientApi implements ServerApi {
     String title,
     String body, {
     String? sendId,
-  }) => client.notes.postIssue(noteId, title, body, sendId: sendId);
+    bool? holdsPictures,
+  }) => client.notes.postIssue(
+    noteId,
+    title,
+    body,
+    sendId: sendId,
+    holdsPictures: holdsPictures,
+  );
 
   @override
   Stream<wire.DecisionEvent> watchDecisions() =>

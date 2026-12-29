@@ -7049,6 +7049,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'holdsPictures': _is.ParameterDescription(
+              name: 'holdsPictures',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7061,6 +7066,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['title'],
                     params['body'],
                     sendId: params['sendId'],
+                    holdsPictures: params['holdsPictures'],
                   ),
         ),
         'image': _is.MethodConnector(
