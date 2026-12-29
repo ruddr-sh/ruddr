@@ -76,6 +76,7 @@ Usage:
   ruddr unit answer <unit> <<'MD'
       Answers the last question on the unit, to the member that asked.
   ruddr unit land <unit>… [--first] [--alone] [--pr] <<'MD'
+  ruddr unit land --line <commit> [--read <file>] [--dry] <<'MD'
       Queues passed units to land on your project's branch, as the team's
       settings give it, each as a commit of its own, with the message you
       give: a line for each unit, in the order named. Each land is checked
@@ -109,6 +110,26 @@ Usage:
       the first in the queue whose CI passed, it's rebased and run again
       when the branch moved since, then merged squashed with your message,
       which the branch follows.
+      With --line, it lands units that stand one over another, joined and
+      tested on this PC, as one pull request, their commits kept: what
+      stands between the branch and <commit>, as the repository you call it
+      from names it, a commit a unit, its subject starting with the unit's
+      name. Its message comes from you, a line each after that name, as
+      `S80 feat: Add it`. A commit that isn't its unit's patch as it
+      passed was joined by hand, and lands once --read's file says who read
+      it: a line each, `<unit> <patch id> <reader>`, the id as `git
+      patch-id --stable` gives its commit's patch, and as the refusal and
+      --dry print it. A unit not passed, read by mail there, lands so too,
+      by a reviewer of your team; that reading is its pass. It's refused,
+      with each thing it lacks: on another commit than the branch's tip, a
+      commit of no unit of yours, a unit whose base isn't below it, more
+      than 100 commits, which is GitHub's most, or a repository there whose
+      setting allow_rebase_merge is off. --dry prints that, and which units
+      are ready, and does nothing. It goes before every other land on the
+      branch, checked once as it stands. A run that fails merges nothing,
+      its units stay passed, and you hear each failed test with the units
+      that touch what it reads; the line, mended and landed again, takes
+      the same pull request.
   ruddr unit commit [--pr] <<'MD'
       Queues what your tree stages now to land on your project's branch as
       a commit of its own, with the message you give, in the land queue with

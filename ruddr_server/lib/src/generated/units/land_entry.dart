@@ -26,6 +26,9 @@ abstract class LandEntry
     required this.flags,
     required this.readyAt,
     this.commit,
+    this.made,
+    this.readBy,
+    this.byMail,
     this.threeWay,
     this.remade,
   });
@@ -38,6 +41,9 @@ abstract class LandEntry
     required List<String> flags,
     required DateTime readyAt,
     String? commit,
+    String? made,
+    String? readBy,
+    bool? byMail,
     bool? threeWay,
     _ixdqm1gk.LandRemade? remade,
   }) = _LandEntryImpl;
@@ -53,6 +59,11 @@ abstract class LandEntry
       ),
       readyAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['readyAt']),
       commit: jsonSerialization['commit'] as String?,
+      made: jsonSerialization['made'] as String?,
+      readBy: jsonSerialization['readBy'] as String?,
+      byMail: jsonSerialization['byMail'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['byMail']),
       threeWay: jsonSerialization['threeWay'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['threeWay']),
@@ -85,6 +96,19 @@ abstract class LandEntry
   /// The commit it landed as, once made.
   String? commit;
 
+  /// Its commit in its line's pull request (S806), which GitHub makes again
+  /// as it merges; null for one that lands in no line.
+  String? made;
+
+  /// Who read its commit in its line (S806), joined by hand there or read
+  /// by mail; null for one as its pass gave it.
+  String? readBy;
+
+  /// Whether that reading was its unit's pass (S806), as a unit read by mail
+  /// stands on others and could be handed in on no branch: it lands from
+  /// wherever it stands; null for no.
+  bool? byMail;
+
   /// Whether its patch applied three-way on its land's tip as its check
   /// was made (S298): not as it stood, its lines moved under it, but by
   /// git's three-way merge, which a failed check's words say; null for
@@ -108,6 +132,9 @@ abstract class LandEntry
     List<String>? flags,
     DateTime? readyAt,
     String? commit,
+    String? made,
+    String? readBy,
+    bool? byMail,
     bool? threeWay,
     _ixdqm1gk.LandRemade? remade = const _UndefinedLandEntry$remade(),
   });
@@ -122,6 +149,9 @@ abstract class LandEntry
       'flags': flags.toJson(),
       'readyAt': readyAt.toJson(),
       if (commit != null) 'commit': commit,
+      if (made != null) 'made': made,
+      if (readBy != null) 'readBy': readBy,
+      if (byMail != null) 'byMail': byMail,
       if (threeWay != null) 'threeWay': threeWay,
       if (remade != null) 'remade': remade?.toJson(),
     };
@@ -154,6 +184,9 @@ class _LandEntryImpl extends LandEntry {
     required List<String> flags,
     required DateTime readyAt,
     String? commit,
+    String? made,
+    String? readBy,
+    bool? byMail,
     bool? threeWay,
     _ixdqm1gk.LandRemade? remade,
   }) : super._(
@@ -164,6 +197,9 @@ class _LandEntryImpl extends LandEntry {
          flags: flags,
          readyAt: readyAt,
          commit: commit,
+         made: made,
+         readBy: readBy,
+         byMail: byMail,
          threeWay: threeWay,
          remade: remade,
        );
@@ -180,6 +216,9 @@ class _LandEntryImpl extends LandEntry {
     List<String>? flags,
     DateTime? readyAt,
     Object? commit = _Undefined,
+    Object? made = _Undefined,
+    Object? readBy = _Undefined,
+    Object? byMail = _Undefined,
     Object? threeWay = _Undefined,
     _ixdqm1gk.LandRemade? remade = const _UndefinedLandEntry$remade(),
   }) {
@@ -191,6 +230,9 @@ class _LandEntryImpl extends LandEntry {
       flags: flags ?? this.flags.map((e0) => e0).toList(),
       readyAt: readyAt ?? this.readyAt,
       commit: commit is String? ? commit : this.commit,
+      made: made is String? ? made : this.made,
+      readBy: readBy is String? ? readBy : this.readBy,
+      byMail: byMail is bool? ? byMail : this.byMail,
       threeWay: threeWay is bool? ? threeWay : this.threeWay,
       remade: remade is _is.UndefinedSentinel
           ? this.remade?.copyWith()

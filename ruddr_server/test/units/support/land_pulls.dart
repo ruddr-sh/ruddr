@@ -8,6 +8,7 @@ import '../../hc/support/waits.dart' show until;
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../projects/support/folders.dart' show scratchFolder;
 import '../../support/executables.dart' show writeExecutable;
+import 'laid_lines.dart';
 import 'land_pool.dart';
 import 'stand_in_gh.dart';
 import 'unit_world.dart' show HeldTimers;
@@ -97,6 +98,51 @@ final class PullLands {
     return line;
   }
 
+  /// Lands [line], its last commit, as `ruddr unit land --line HEAD` from its
+  /// folder, each of [messages]' units with its message, and [reads] the
+  /// text of `--read`'s file, or with [dry] only reads it; waits for what
+  /// its call starts, its pull request opened, to end, and returns its
+  /// call's line (S806).
+  Future<String> landLine(
+    LaidLine line, {
+    required Map<String, String> messages,
+    String? reads,
+    bool dry = false,
+  }) async {
+    final printed = await pool.world.units.landLine(
+      pool.coordinator.token,
+      folder: line.folder,
+      commit: 'HEAD',
+      message: [
+        for (final MapEntry(key: name, value: message) in messages.entries)
+          '$name $message',
+      ].join('\n'),
+      reads: reads,
+      dry: dry,
+    );
+    await pool.world.units.lands;
+    return printed;
+  }
+
+  /// Where units [names] stand now, in their order.
+  Future<List<UnitStatus>> statusesOf(List<String> names) async => [
+    for (final name in names)
+      (await pool.world.unitOf(pool.coordinator, name)).status,
+  ];
+
+  /// Unit [name]'s steps, in their order, each with what it says.
+  Future<List<(UnitStepKind, String?)>> stepsOf(String name) async {
+    final unit = await pool.world.unitOf(pool.coordinator, name);
+    return [
+      for (final step in await UnitStep.db.find(
+        sessionBuilder.build(),
+        where: (t) => t.unitId.equals(unit.id!),
+        orderBy: (t) => t.id,
+      ))
+        (step.kind, step.text),
+    ];
+  }
+
   /// What unit [name]'s last landed step says it landed as, its commit's
   /// first 7 digits; null for none.
   Future<String?> landedAs(String name) async {
@@ -148,6 +194,19 @@ final class PullLands {
       'config',
       'remote.origin.uploadpack',
       reads,
+    ]);
+  }
+
+  /// Has each push to its repository's `origin` run [script], a bash one, in
+  /// place of git's own `receive-pack` of the repository `$1`, which it runs
+  /// itself, as a remote slow to take one (mechanics only).
+  Future<void> remoteWritesBy(String script) async {
+    final writes = '${await scratchFolder('writes')}/receive-pack';
+    writeExecutable(writes, '#!/bin/bash\n$script\n');
+    await pool.world.git(pool.repository, [
+      'config',
+      'remote.origin.receivepack',
+      writes,
     ]);
   }
 

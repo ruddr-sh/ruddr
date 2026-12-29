@@ -259,28 +259,57 @@ final class UnitCommand extends RuddrFamily {
     action(
       'land',
       // The units, --first, --alone and --pr (S425); flags are retired
-      // (S367).
-      const ArgumentShape(
+      // (S367). Or a line of them, by its commit, with --read and --dry
+      // (S806).
+      ArgumentShape(
         rest: 'unit',
-        minimumRest: 1,
         intermixed: true,
-        options: {
+        options: const {
           'first': CliOption.flag,
           'alone': CliOption.flag,
           'pr': CliOption.flag,
+          'line': CliOption.value,
+          'read': CliOption.value,
+          'dry': CliOption.flag,
         },
         text: true,
+        validate: (raw, args) => requireArguments(
+          args.value('line') == null
+              ? args.tail(0).isNotEmpty &&
+                    args.value('read') == null &&
+                    !args.flag('dry')
+              : args.tail(0).isEmpty &&
+                    !args.flag('first') &&
+                    !args.flag('alone') &&
+                    !args.flag('pr'),
+        ),
       ),
-      (client, token, args) async => client.units.land(
-        token,
-        args.tail(0),
-        await context.textOf(args),
-        first: args.flag('first'),
-        alone: args.flag('alone'),
-        pr: args.flag('pr'),
-      ),
+      (client, token, args) async => switch (args.value('line')) {
+        final line? => client.units.landLine(
+          token,
+          Directory.current.path,
+          line,
+          args.flag('dry')
+              ? await context.textIfAnyOf(args)
+              : await context.textOf(args),
+          reads: switch (args.value('read')) {
+            final reads? => await context.textIn(reads),
+            null => null,
+          },
+          dry: args.flag('dry'),
+        ),
+        null => client.units.land(
+          token,
+          args.tail(0),
+          await context.textOf(args),
+          first: args.flag('first'),
+          alone: args.flag('alone'),
+          pr: args.flag('pr'),
+        ),
+      },
       // The patches are tried on the branch's tip first; the queue runs on.
-      timeout: (_) => const Duration(minutes: 2),
+      // A line's are each read against its unit's.
+      timeout: (args) => Duration(minutes: args.value('line') == null ? 2 : 10),
     );
     action(
       'commit',

@@ -282,6 +282,46 @@ final class ReviewWorktrees {
     }
   });
 
+  /// Null when the migration [own], which [tree] adds over the commit [from],
+  /// is what the project's own generator makes there, else what it is instead,
+  /// or why that can't be told here ([generatedApart]; S806), made in the
+  /// folder of [cwd]'s repository's checks: nothing in [cwd] changes. Counted
+  /// as [what].
+  ///
+  /// Throws [ReviewWorktreeException] for a failure of git's own.
+  Future<String?> migrationApart(
+    String cwd,
+    PatchMigration own, {
+    required String from,
+    required String tree,
+    required FolderWorkView what,
+  }) => _onScratch(cwd, what, () async {
+    final scratch = await Directory.systemTemp.createTemp('ruddr-made.');
+    try {
+      final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
+      if (shown.exitCode != 0) throw ReviewWorktreeException(_words(shown));
+      final top = '${shown.stdout}'.trim();
+      return await generatedApart(
+        (args, {index}) => _git(top, args, {
+          'GIT_INDEX_FILE': index ?? '${scratch.path}/index',
+        }),
+        own,
+        from: from,
+        tree: tree,
+        remakes: remakes.of(
+          (await _repositoryOf(cwd)).repository,
+          checks: true,
+        ),
+        scratch: scratch.path,
+      );
+    } on PatchConflict catch (error) {
+      if (!error.refused) throw ReviewWorktreeException(error.message);
+      return error.message;
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  });
+
   /// What a unit lands as with its reviewer's tests (S513), in [cwd]'s
   /// repository at its HEAD, each patch applied three-way on a scratch
   /// index, as [check] applies them, nothing in [cwd] changing: its

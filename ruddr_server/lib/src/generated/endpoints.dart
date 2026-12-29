@@ -11811,6 +11811,55 @@ class Endpoints extends _is.EndpointDispatch {
                 pr: params['pr'],
               ),
         ),
+        'landLine': _is.MethodConnector(
+          name: 'landLine',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'commit': _is.ParameterDescription(
+              name: 'commit',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'message': _is.ParameterDescription(
+              name: 'message',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'reads': _is.ParameterDescription(
+              name: 'reads',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'dry': _is.ParameterDescription(
+              name: 'dry',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).landLine(
+                    session,
+                    params['token'],
+                    params['folder'],
+                    params['commit'],
+                    params['message'],
+                    reads: params['reads'],
+                    dry: params['dry'],
+                  ),
+        ),
         'commit': _is.MethodConnector(
           name: 'commit',
           params: {

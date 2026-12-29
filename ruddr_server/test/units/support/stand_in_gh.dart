@@ -31,13 +31,16 @@ import '../../support/executables.dart' show writeExecutable;
 /// shows for it yet, as just after a push; `merge-hangs` making a
 /// merge answer never; `merge-runs/<number>.before` and `.after`, scripts
 /// a merge of that pull request runs just before and just after GitHub
-/// merges it, before its answer (S687); and `checks-held/<number>`, a
+/// merges it, before its answer (S687); `view-runs/<number>`, a script its
+/// `pr view` runs first, once as many came as its `.left` says (S806); and
+/// `checks-held/<number>`, a
 /// script the next `pr checks` of that pull request runs first, its lock
 /// let go, as GitHub slow to answer. The runs a push of a commit started
 /// are in `started/<commit>.json`, none until it's there (S679); the run
 /// `workflow run` starts of a workflow is the one `workflows/<workflow>`
-/// names (S635); and `offline` makes each call fail, as with the connection
-/// lost.
+/// names (S635); `rebase-off` turns off the repository's setting that lets a
+/// pull request merge with its commits kept (S806); and `offline` makes each
+/// call fail, as with the connection lost.
 const _standInGh = r'''#!/bin/bash
 here=$(cd "$(dirname "$0")" && pwd)
 exec 9> "$here/lock"
@@ -92,6 +95,15 @@ case "$1 $2" in
     if [[ -z $number ]]; then
       echo "no pull requests found for branch \"$3\"" >&2
       exit 1
+    fi
+    if [[ $3 == "$number" && -f $here/view-runs/$number ]]; then
+      left=$(cat "$here/view-runs/$number.left")
+      if (( left > 0 )); then
+        echo $(( left - 1 )) > "$here/view-runs/$number.left"
+      else
+        mv "$here/view-runs/$number" "$here/view-runs/$number.ran"
+        bash "$here/view-runs/$number.ran" || exit 1
+      fi
     fi
     if [[ -f $here/prs/$number/merged && -f $here/read-fails-once ]]; then
       rm "$here/read-fails-once"
@@ -249,6 +261,36 @@ case "$1 $2" in
     fi
     base=refs/heads/$(cat "$here/prs/$number/base")
     parent=$(git -C "$origin" rev-parse "$base")
+    if [[ " $* " == *' --rebase '* ]]; then
+      # Its commits kept, as GitHub's rebase merging does (S806): each made
+      # again on the base's tip, by GitHub as its committer, so with an id of
+      # its own though nothing moved, and one that changes nothing left out.
+      if [[ -f $here/rebase-off ]]; then
+        echo 'GraphQL: Rebase merges are not allowed on this repository.' >&2
+        exit 1
+      fi
+      on=$parent
+      for each in $(git -C "$origin" rev-list --reverse "$parent..$head"); do
+        if ! tree=$(git -C "$origin" merge-tree --write-tree --no-messages \
+          --merge-base="$each^" "$on" "$each"); then
+          echo "GraphQL: Pull Request is not mergeable" >&2
+          exit 1
+        fi
+        [[ $tree == "$(git -C "$origin" rev-parse "$on^{tree}")" ]] && continue
+        on=$(git -C "$origin" log -1 --format=%B "$each" |
+          GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
+            git -C "$origin" commit-tree "$tree" -p "$on") || exit 1
+      done
+      git -C "$origin" update-ref "$base" "$on" "$parent" || exit 1
+      echo "$head" > "$here/prs/$number/head"
+      echo "$on" > "$here/prs/$number/merged"
+      echo MERGED > "$here/prs/$number/state"
+      if [[ -f $here/merge-runs/$number.after ]]; then
+        flock -u 9
+        bash "$here/merge-runs/$number.after" || exit 1
+      fi
+      exit 0
+    fi
     subject=$(option --subject "$@")
     body=$(option --body "$@")
     # Squashed as GitHub squashes: its changes merged onto the base's tip,
@@ -269,6 +311,11 @@ case "$1 $2" in
       flock -u 9
       bash "$here/merge-runs/$number.after" || exit 1
     fi
+    ;;
+  'api repos/{owner}/{repo}')
+    allowed=true
+    [[ -f $here/rebase-off ]] && allowed=false
+    printf '{"allow_squash_merge":true,"allow_rebase_merge":%s}\n' "$allowed"
     ;;
   'pr close')
     echo CLOSED > "$here/prs/$3/state"
@@ -446,6 +493,18 @@ final class StandInGh {
   Future<void> checksWaitFor(int number, String script) async {
     await Directory('$folder/checks-held').create();
     await File('$folder/checks-held/$number').writeAsString('$script\n');
+  }
+
+  /// Has a `pr view` of pull request [number], by its number, run [script]
+  /// before it answers, the first after [after] others from now (S806).
+  Future<void> viewRuns(
+    int number,
+    String script, {
+    required int after,
+  }) async {
+    await Directory('$folder/view-runs').create();
+    await File('$folder/view-runs/$number.left').writeAsString('$after\n');
+    await File('$folder/view-runs/$number').writeAsString('$script\n');
   }
 
   /// Has the merge of pull request [number] run [before] just before
@@ -676,6 +735,10 @@ final class StandInGh {
   /// unreachable.
   Future<void> artifactsFailOnce() =>
       File('$folder/artifacts-fail-once').create();
+
+  /// Has GitHub merge no pull request with its commits kept, as its setting
+  /// `allow_rebase_merge` off (S806).
+  Future<void> keepsNoCommits() => File('$folder/rebase-off').create();
 
   /// Has GitHub refuse to run a run's jobs again.
   Future<void> refusesReruns() => File('$folder/reruns-refused').create();

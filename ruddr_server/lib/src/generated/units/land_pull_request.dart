@@ -18,12 +18,15 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// land's branch, whose CI on GitHub stands for its check. It waits in
 /// the queue like any land while its CI runs; at its turn it's rebased
 /// three-way when its branch moved since its run, runs its CI again, and
-/// merges squashed, which its branch follows.
+/// merges squashed, which its branch follows. A line of units (S806) goes
+/// so whole, from `line/<key>`, on the tip it was laid on, and merges with
+/// its commits kept.
 abstract class LandPullRequest
     implements _is.SerializableModel, _is.ProtocolSerialization {
   LandPullRequest._({
     required this.branch,
     this.number,
+    this.line,
     this.head,
     this.pushedAt,
     this.startedAt,
@@ -37,6 +40,7 @@ abstract class LandPullRequest
   factory LandPullRequest({
     required String branch,
     int? number,
+    String? line,
     String? head,
     DateTime? pushedAt,
     DateTime? startedAt,
@@ -51,6 +55,7 @@ abstract class LandPullRequest
     return LandPullRequest(
       branch: jsonSerialization['branch'] as String,
       number: jsonSerialization['number'] as int?,
+      line: jsonSerialization['line'] as String?,
       head: jsonSerialization['head'] as String?,
       pushedAt: jsonSerialization['pushedAt'] == null
           ? null
@@ -78,6 +83,11 @@ abstract class LandPullRequest
 
   /// Its pull request's number, once opened, or found open for [branch].
   int? number;
+
+  /// The commit its coordinator gave as a line of units (S806), whose units
+  /// are its land's, a commit each, in its order; null for one unit's, or
+  /// your own commit's.
+  String? line;
 
   /// The commit pushed as [branch]'s head, on its land's tip: what its CI
   /// runs on and what merges, as its merge's head must match.
@@ -115,6 +125,7 @@ abstract class LandPullRequest
   LandPullRequest copyWith({
     String? branch,
     int? number,
+    String? line,
     String? head,
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     DateTime? startedAt = const _is.$UndefinedDateTime(),
@@ -130,6 +141,7 @@ abstract class LandPullRequest
       '__className__': 'LandPullRequest',
       'branch': branch,
       if (number != null) 'number': number,
+      if (line != null) 'line': line,
       if (head != null) 'head': head,
       if (pushedAt != null) 'pushedAt': pushedAt?.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
@@ -158,6 +170,7 @@ class _LandPullRequestImpl extends LandPullRequest {
   _LandPullRequestImpl({
     required String branch,
     int? number,
+    String? line,
     String? head,
     DateTime? pushedAt,
     DateTime? startedAt,
@@ -169,6 +182,7 @@ class _LandPullRequestImpl extends LandPullRequest {
   }) : super._(
          branch: branch,
          number: number,
+         line: line,
          head: head,
          pushedAt: pushedAt,
          startedAt: startedAt,
@@ -186,6 +200,7 @@ class _LandPullRequestImpl extends LandPullRequest {
   LandPullRequest copyWith({
     String? branch,
     Object? number = _Undefined,
+    Object? line = _Undefined,
     Object? head = _Undefined,
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     DateTime? startedAt = const _is.$UndefinedDateTime(),
@@ -198,6 +213,7 @@ class _LandPullRequestImpl extends LandPullRequest {
     return LandPullRequest(
       branch: branch ?? this.branch,
       number: number is int? ? number : this.number,
+      line: line is String? ? line : this.line,
       head: head is String? ? head : this.head,
       pushedAt: pushedAt is _is.UndefinedSentinel ? this.pushedAt : pushedAt,
       startedAt: startedAt is _is.UndefinedSentinel

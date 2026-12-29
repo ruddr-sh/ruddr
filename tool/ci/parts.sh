@@ -25,6 +25,10 @@
 # the wire's reads CHANGELOG.md. A head whose own tree alone is the same may
 # change more than the last one's own commit did. Whatever of it can't be
 # read runs every part it touches.
+#
+# A line of units, from a branch line/<id> of the repository itself, takes
+# every part (S806; docs/features/lands.md): the units that land with it have
+# had no run of their own there.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -51,8 +55,19 @@ alike() {
     ':(top,exclude)changelog.d/'
 }
 
+# Whether the pull request is a line of units. A fork's branch may take any
+# name, so its repository says whose it is, never its name alone.
+line() {
+  [ -f "${GITHUB_EVENT_PATH:-}" ] && jq -e '.pull_request
+      | .head.repo.id != null and .head.repo.id == .base.repo.id
+        and (.head.ref | startswith("line/"))' \
+    "$GITHUB_EVENT_PATH" > /dev/null
+}
+
 "$root/tool/ci/fetch.sh" ruddr_client ruddr_server
-if [ "${1:-}" = --pull ]; then
+if [ "${1:-}" = --pull ] && line; then
+  set -- --all
+elif [ "${1:-}" = --pull ]; then
   change=$("$root/tool/ci/tests.sh" --change)
   if passed "$change" >&2; then
     echo 'parts.sh: its last head passed as this one stands: no part runs' >&2

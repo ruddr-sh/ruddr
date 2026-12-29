@@ -4,13 +4,19 @@
 ### land's branch, whose CI on GitHub stands for its check. It waits in
 ### the queue like any land while its CI runs; at its turn it's rebased
 ### three-way when its branch moved since its run, runs its CI again, and
-### merges squashed, which its branch follows.
+### merges squashed, which its branch follows. A line of units (S806) goes
+### so whole, from `line/<key>`, on the tip it was laid on, and merges with
+### its commits kept.
 class: LandPullRequest
 serverOnly: true
 fields:
   branch: String
   ### Its pull request's number, once opened, or found open for [branch].
   number: int?
+  ### The commit its coordinator gave as a line of units (S806), whose units
+  ### are its land's, a commit each, in its order; null for one unit's, or
+  ### your own commit's.
+  line: String?
   ### The commit pushed as [branch]'s head, on its land's tip: what its CI
   ### runs on and what merges, as its merge's head must match.
   head: String?
