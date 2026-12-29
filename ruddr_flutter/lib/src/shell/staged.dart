@@ -7,6 +7,7 @@ import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/box_draft.dart';
+import '../model/thread.dart' show YourImage;
 import 'composer.dart';
 import 'composer_images.dart';
 import 'draft_sync.dart';
@@ -39,12 +40,6 @@ class Staged {
   /// What it holds, as the box held it: its words, each of its images the
   /// server keeps, its chips, and what the box kept beside them.
   final BoxDraft box;
-
-  /// What the list shows of it: its words, or, with none, its images'
-  /// names.
-  String get text => box.text.trim().isNotEmpty
-      ? box.text
-      : [for (final image in box.images) image.name].join(', ');
 
   /// When it was staged.
   final DateTime at;
@@ -147,6 +142,15 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   Object shownKey(Staged staged) =>
       staged.token ?? _tokens[staged.id] ?? staged.key;
 
+  /// The pictures [staged], one of [chat]'s, holds, in their order there:
+  /// with their bytes where this device staged it, one still on its way up
+  /// too, else as the server keeps them.
+  List<YourImage> picturesIn(ChatId chat, Staged staged) => [
+    for (final (:image, at: _)
+        in _held[(chat, _keyOf(staged))] ?? picturesOf(staged.box))
+      image,
+  ];
+
   /// [chat]'s stream brought [draft], with its staged messages: shown,
   /// unless something this device did is on its way.
   void heard(ChatId chat, ChatDraft draft) {
@@ -156,13 +160,13 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
 
   /// Stages what [chat]'s box holds, its images too, on top of its list
   /// (page 22, 1): the box empties, keeping its focus. Nothing, while it
-  /// holds no words.
+  /// holds neither words nor a picture ([_isBlank]).
   void stage(ChatId chat) {
     final sync = ref.read(draftSyncProvider);
     final key = sync.keyOf(chat);
     final field = ref.read(composerDraftsProvider)[key] ?? '';
+    if (_isBlank(key, field)) return;
     final words = withoutImageMarks(field);
-    if (words.trim().isEmpty) return;
     final box = sync.holds(key);
     final whole = sync.whole(key);
     final token = Object();
@@ -238,7 +242,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
 
   /// Brings [chat]'s staged message [which] back into its box, the newest
   /// when null, as you left it, its images too, the caret at its end (page
-  /// 22, 4). What the box holds, when it holds words, is staged in its
+  /// 22, 4). What the box holds, words or a picture, is staged in its
   /// place, so nothing is lost. Nothing, while nothing is staged.
   void bringBack(ChatId chat, [Staged? which]) {
     final staged = which ?? of(chat).firstOrNull;
@@ -249,8 +253,9 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     final had = ref.read(composerDraftsProvider)[key] ?? '';
     final hadBox = sync.holds(key);
     final hadWhole = sync.whole(key);
-    // As the server tells a box that holds nothing to stage.
-    final swaps = hadBox.text.trim().isNotEmpty || hadBox.images.isNotEmpty;
+    // As the server tells a box that holds nothing to stage, once the
+    // pictures still on their way up are there.
+    final swaps = !_isBlank(key, had);
     final token = Object();
     // The server stages its draft in the brought one's place, so what you
     // typed that it doesn't hold goes first, before the box changes, even
@@ -262,6 +267,10 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
       _held.remove((chat, _keyOf(staged)));
       if (swaps && draft.staged.firstOrNull?.id == draft.version) {
         _staged(chat, token, draft.version, (await hadWhole).pictures);
+      } else if (swaps) {
+        // It held a picture alone, which didn't make it up: the server had
+        // nothing to stage, so it comes back into the box.
+        _putBack(key, hadBox, _held.remove((chat, token)));
       }
       return draft;
     }, first: hadWhole);
@@ -300,6 +309,13 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
       ),
     );
   }
+
+  /// Whether the box known by [key], whose words are [field], holds nothing
+  /// to stage, as it holds nothing to send: no words but spaces, and no
+  /// picture, one still on its way up included.
+  bool _isBlank(Object? key, String field) =>
+      withoutImageMarks(field).trim().isEmpty &&
+      ref.read(composerImagesProvider.notifier).waiting(key, field).isEmpty;
 
   /// What [chat]'s box known by [key] holds, [field], leaves it as the
   /// message staged by [token], its images with it, and what it sets as it

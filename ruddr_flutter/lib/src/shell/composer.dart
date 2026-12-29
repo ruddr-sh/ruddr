@@ -1899,12 +1899,12 @@ class MessageBox extends HookConsumerWidget {
   final ChatId? pullsFrom;
 
   /// Stages what you wrote, for a right-click on Send, a long press on it on
-  /// the phone, or Ctrl+S, while it holds words ([Composer.stage]); its
-  /// words then leave the box downward, as the staged tab rises (design
-  /// page 22; motion.md). Null where nothing stages.
+  /// the phone, or Ctrl+S, while it holds words or an image
+  /// ([Composer.stage]); its words then leave the box downward, as the staged
+  /// tab rises (design page 22; motion.md). Null where nothing stages.
   final VoidCallback? onStage;
 
-  /// Brings the newest staged message back, for Ctrl+S with no words
+  /// Brings the newest staged message back, for Ctrl+S in an empty box
   /// ([Composer.bringBack]); brought back, its words rise into the box.
   final VoidCallback? onBringBack;
 
@@ -2163,10 +2163,10 @@ class MessageBox extends HookConsumerWidget {
     });
 
     // Stage (design page 22, 1): what the box holds goes onto the chat's
-    // staged list while it holds words, the box emptying and keeping its
-    // focus; Ctrl+S with no words brings the newest back (page 22, 2).
+    // staged list while it holds what can be sent, words or an image, the
+    // box emptying and keeping its focus; Ctrl+S in an empty box brings the
+    // newest back (page 22, 2).
     final onStage = this.onStage;
-    bool worded() => withoutImageMarks(controller.text).trim().isNotEmpty;
 
     // The box's words move as they're staged or brought back (page 22;
     // motion.md): down out of it, fading, as the tab rises, and up into it,
@@ -2593,8 +2593,8 @@ class MessageBox extends HookConsumerWidget {
           return up(event);
         }
         // Its key ([Keys.stage]), Ctrl+S or ⌘S on macOS, stages what you
-        // wrote, and with no words brings the newest staged back (page 22, 1
-        // and 2).
+        // wrote, and in an empty box brings the newest staged back (page 22,
+        // 1 and 2).
         final stage = Keys.stage;
         if (onStage != null &&
             event.logicalKey == stage.trigger &&
@@ -2602,7 +2602,7 @@ class MessageBox extends HookConsumerWidget {
             !controller.value.composing.isValid) {
           if (event is KeyUpEvent) return KeyEventResult.ignored;
           if (event is KeyDownEvent) {
-            worded() ? onStage() : onBringBack?.call();
+            written() ? onStage() : onBringBack?.call();
           }
           return KeyEventResult.handled;
         }
@@ -2800,12 +2800,12 @@ class MessageBox extends HookConsumerWidget {
       // with its short tick (page 22, 1 and 6).
       onSecondaryTap: onStage != null && desktop
           ? () {
-              if (worded()) onStage();
+              if (written()) onStage();
             }
           : null,
       onLongPress: onStage != null && !desktop
           ? () {
-              if (!worded()) return;
+              if (!written()) return;
               unawaited(HapticFeedback.selectionClick());
               onStage();
             }

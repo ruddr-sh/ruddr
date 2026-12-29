@@ -653,9 +653,6 @@ class ImageChip extends ConsumerWidget {
   final int number;
   final VoidCallback onDrop;
 
-  /// How large the picture is.
-  static const _thumb = Size(30, 22);
-
   /// The room between its picture, its number and its ×.
   static const _gap = 6.0;
 
@@ -664,7 +661,6 @@ class ImageChip extends ConsumerWidget {
     final palette = Palette.of(context);
     final bytes = pictureBytesOf(ref, image);
     final tall = TextSize.box(context, 28);
-    final ratio = MediaQuery.devicePixelRatioOf(context);
     // Its picture's place, which it opens from.
     late BuildContext thumb;
     final chip = Container(
@@ -692,27 +688,9 @@ class ImageChip extends ConsumerWidget {
             child: Builder(
               builder: (context) {
                 thumb = context;
-                return Container(
-                  width: _thumb.width,
-                  height: _thumb.height,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(
-                      Radii.inside(Radii.control(tall), 3),
-                    ),
-                  ),
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(
-                      Radii.inside(Radii.control(tall), 3),
-                    ),
-                    border: PixelBorder.allOf(context, color: palette.line),
-                  ),
-                  child: ComingPicture(
-                    of: image.name,
-                    bytes: bytes,
-                    decodeWidth: (_thumb.width * ratio).ceil(),
-                  ),
+                return ImageThumb(
+                  image: image,
+                  radius: Radii.inside(Radii.control(tall), 3),
                 );
               },
             ),
@@ -748,6 +726,41 @@ class ImageChip extends ConsumerWidget {
                 ),
           child: chip,
         ),
+      ),
+    );
+  }
+}
+
+/// [image]'s own picture, small, in its frame (app.css's `.thumb`), its
+/// corners [radius]: in its chip in a box, and in a staged message's row
+/// (L664). The frame stands empty until the picture is read.
+class ImageThumb extends ConsumerWidget {
+  const ImageThumb({super.key, required this.image, required this.radius});
+
+  final YourImage image;
+  final double radius;
+
+  /// How large it is.
+  static const size = Size(30, 22);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final corners = BorderRadius.circular(radius);
+    return Container(
+      width: size.width,
+      height: size.height,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: palette.surface, borderRadius: corners),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: corners,
+        border: PixelBorder.allOf(context, color: palette.line),
+      ),
+      child: ComingPicture(
+        of: image.name,
+        bytes: pictureBytesOf(ref, image),
+        decodeWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
+            .ceil(),
       ),
     );
   }

@@ -7,6 +7,8 @@ import 'package:ruddr_flutter/src/shell/staged_tab.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../shell/composer_test.dart' show written;
+import '../shell/staged_picture_test.dart'
+    show attach, gauge, stageFromThePhone, stagedOnServer, waitingInBox;
 import '../shell/staged_test.dart'
     show
         codex,
@@ -21,8 +23,10 @@ import '../shell/staged_test.dart'
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/images.dart' show GivenImages;
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/pictured_fixtures.dart' show decodePictures;
 import '../support/system.dart';
 
 // Staged messages on the phone (design page 22, 6 and 7): a long press on
@@ -77,6 +81,63 @@ void main() {
       expect(serverStages(backend), [efforts]);
       expect(haptics, ['HapticFeedbackType.selectionClick']);
       expect(written(tester), '');
+    },
+  );
+
+  testWidgets(
+    'Given Search open on the phone, its box holding gauge.png and no words, '
+    'when you long-press Send, '
+    "then the server stages it with the phone's short tick, and the box is empty.",
+    (tester) async {
+      final haptics = hapticsHeard(tester);
+      final backend = searchStaging();
+      await openSearchOnThePhone(
+        tester,
+        backend,
+        overrides: [
+          GivenImages(files: [gauge]).override,
+        ],
+      );
+      await attach(tester);
+
+      await tester.longPress(find.byType(SendButton));
+      await deliver(tester);
+      await settle(tester);
+
+      expect(stagedOnServer(backend), [('', 'gauge.png')]);
+      expect(haptics, ['HapticFeedbackType.selectionClick']);
+      expect(waitingInBox(tester), isEmpty);
+    },
+  );
+
+  group(
+    'Given Search open on the phone, gauge.png staged with no words, its box empty, the tab long-pressed,',
+    () {
+      testWidgets('when it is captured in the light theme, '
+          "then the capture is the phone's drawing's size.", (tester) async {
+        setSystemBrightness(tester, Brightness.light);
+        final backend = searchStaging([efforts]);
+        await stageFromThePhone(backend, gauge);
+        await openSearchOnThePhone(tester, backend);
+        await tester.longPress(stack);
+        await settle(tester);
+        await decodePictures(tester);
+
+        expect(await captureWindow(tester, 'l664/phone.light'), phoneDrawing);
+      });
+
+      testWidgets('when it is captured in the dark theme, '
+          "then the capture is the phone's drawing's size.", (tester) async {
+        setSystemBrightness(tester, Brightness.dark);
+        final backend = searchStaging([efforts]);
+        await stageFromThePhone(backend, gauge);
+        await openSearchOnThePhone(tester, backend);
+        await tester.longPress(stack);
+        await settle(tester);
+        await decodePictures(tester);
+
+        expect(await captureWindow(tester, 'l664/phone.dark'), phoneDrawing);
+      });
     },
   );
 
