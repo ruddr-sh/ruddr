@@ -58,18 +58,6 @@ void main() {
             return (pool: pool, line: line, reviewed: reviewed);
           }
 
-          /// What harbor's generator writes with [sources] in it.
-          Future<Map<String, String>> writtenOf(
-            Map<String, String> sources,
-          ) async => {
-            for (final MapEntry(key: path, value: text) in {
-              ...harbor.committed,
-              ...await harbor.generating(sources),
-            }.entries)
-              if (Harbor.generated.any((each) => path.startsWith('$each/')))
-                path: text,
-          };
-
           group(
             'when S80, adding a model Buoy, lands, and S81, adding a model Cleat over the same main, is handed in,',
             () {
@@ -86,11 +74,12 @@ void main() {
               late Map<String, String> written;
 
               setUpAll(() async {
-                (pool: _, :line, :reviewed) = await handedIn(
-                  s80: await harbor.generating(buoy),
-                  s81: await harbor.generating(cleat),
-                );
-                written = await writtenOf({...buoy, ...cleat});
+                final s80 = await harbor.generating(buoy);
+                final s81 = await harbor.generating(cleat);
+                ((pool: _, :line, :reviewed), written) = await (
+                  handedIn(s80: s80, s81: s81),
+                  harbor.writing({...buoy, ...cleat}),
+                ).wait;
               });
 
               test(
@@ -123,11 +112,12 @@ void main() {
               late Map<String, String> written;
 
               setUpAll(() async {
-                (pool: _, :line, :reviewed) = await handedIn(
-                  s80: await harbor.generating(counts),
-                  s81: await harbor.generating(names),
-                );
-                written = await writtenOf({...counts, ...names});
+                final s80 = await harbor.generating(counts);
+                final s81 = await harbor.generating(names);
+                ((pool: _, :line, :reviewed), written) = await (
+                  handedIn(s80: s80, s81: s81),
+                  harbor.writing({...counts, ...names}),
+                ).wait;
               });
 
               test(
@@ -169,12 +159,12 @@ void main() {
               setUpAll(() async {
                 final first = await harbor.generating(buoy);
                 s80 = migrationsIn(first).single;
-                final handed = await handedIn(
-                  s80: first,
-                  s81: await harbor.generating(cleat),
-                );
-                line = handed.line;
-                final pool = handed.pool;
+                final second = await harbor.generating(cleat);
+                final LandPool pool;
+                ((:pool, :line, reviewed: _), written) = await (
+                  handedIn(s80: first, s81: second),
+                  harbor.writing({...buoy, ...cleat}),
+                ).wait;
                 await pool.world.units.pass(pool.reviewer.token, 'S81');
                 await pool.world.endTurn(pool.reviewer);
                 await landed(pool, 'S81');
@@ -186,7 +176,6 @@ void main() {
                     'migration_registry.txt',
                   ).readAsString(),
                 );
-                written = await writtenOf({...buoy, ...cleat});
                 nextMigration = await harbor.madeOver(
                   await pool.onMain(Harbor.sources),
                 );
@@ -271,7 +260,7 @@ void main() {
                 await landed(pool, 'S80');
                 final patch = await pool.world.patchWriting(pool.coordinator, {
                   ...cleats,
-                  ...await writtenOf({...buoy, ...cleat}),
+                  ...await harbor.writing({...buoy, ...cleat}),
                   ...harbor.registryByHand([
                     first,
                     migrationsIn(cleats).single,
@@ -280,8 +269,10 @@ void main() {
                 });
                 await landed(pool, 'S82');
                 await starts(pool, 'S81');
-                (:line, :reviewed, :registry) = await _reviewedOf(pool, patch);
-                written = await writtenOf({...buoy, ...cleat, ...counts});
+                ((:line, :reviewed, :registry), written) = await (
+                  _reviewedOf(pool, patch),
+                  harbor.writing({...buoy, ...cleat, ...counts}),
+                ).wait;
               });
 
               test(
