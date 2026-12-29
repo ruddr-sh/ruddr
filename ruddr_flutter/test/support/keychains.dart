@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
@@ -20,6 +21,10 @@ final class SlowKeychain implements TokenKeep {
   SlowKeychain([String? token, PairedPc? pc]) : _kept = MemoryTokens(token, pc);
 
   final MemoryTokens _kept;
+
+  /// Whether it asks you something before it answers, as the test has it.
+  @override
+  final ValueNotifier<bool> asks = ValueNotifier(false);
 
   /// Whether it fails whatever it's asked of the token.
   var refuses = false;

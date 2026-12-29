@@ -312,6 +312,7 @@ void _usePush(
   // A server from before pairing takes it as it always did.
   final registers = switch (pairing) {
     AppPairing.paired || AppPairing.unknown => true,
+    AppPairing.locked ||
     AppPairing.waiting ||
     AppPairing.held ||
     AppPairing.heldHere ||

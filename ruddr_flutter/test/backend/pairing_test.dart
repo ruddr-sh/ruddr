@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/linux_keyring.dart'
+    show KeyringClosed;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
@@ -422,6 +424,94 @@ void main() {
       final kept = await keep.read();
 
       expect(kept, 'token-1');
+    },
+  );
+
+  testWidgets(
+    'Given the desktop app started with the token "old" in a keyring that asks for its password (A542), '
+    'when you take ten minutes to answer it, '
+    'then it stands locked, and asks its server for no pairing.',
+    (tester) async {
+      final keep = SlowKeychain('old')..holdingReads = true;
+      unawaited(
+        backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.linux,
+          phone: false,
+        ),
+      );
+      keep.asks.value = true;
+
+      await tester.pump(const Duration(minutes: 10));
+
+      expect(
+        [backend.pairing.value, api.pairingWatches, api.claimedSecrets],
+        [AppPairing.locked, isEmpty, isEmpty],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the desktop app standing locked, the token "old" in a keyring that asks for its password (A542), '
+    'when you give it, '
+    'then it stands locked no more, and its watch opens with "old".',
+    (tester) async {
+      final keep = SlowKeychain('old')..holdingReads = true;
+      unawaited(
+        backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.linux,
+          phone: false,
+        ),
+      );
+      keep.asks.value = true;
+      await tester.pump(const Duration(minutes: 1));
+
+      keep.asks.value = false;
+      keep.heldReads.first.complete();
+      await tester.pump();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+
+      expect(
+        [
+          backend.pairing.value,
+          for (final watch in api.pairingWatches) watch.token,
+        ],
+        [AppPairing.unknown, 'old'],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the desktop app standing locked, a keyring asking for its password (A542), '
+    'when you cancel it, '
+    'then it stands locked no more, and its watch opens with no token.',
+    (tester) async {
+      final keep = SlowKeychain('old')..holdingReads = true;
+      unawaited(
+        backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.linux,
+          phone: false,
+        ),
+      );
+      keep.asks.value = true;
+      await tester.pump(const Duration(minutes: 1));
+
+      keep.asks.value = false;
+      keep.heldReads.first.completeError(const KeyringClosed('cancelled'));
+      await tester.pump();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+
+      expect(
+        [
+          backend.pairing.value,
+          for (final watch in api.pairingWatches) watch.token,
+        ],
+        [AppPairing.unknown, null],
+      );
     },
   );
 

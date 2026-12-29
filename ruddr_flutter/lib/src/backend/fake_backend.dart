@@ -13474,7 +13474,8 @@ class FakeBackend implements Backend {
   @override
   Future<void> registerDevice(String token) async {
     if (pairing.value
-        case AppPairing.waiting ||
+        case AppPairing.locked ||
+            AppPairing.waiting ||
             AppPairing.held ||
             AppPairing.heldHere ||
             AppPairing.unpaired) {

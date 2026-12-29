@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/linux_keyring.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+
+import '../support/iroh.dart' show until;
+import '../support/secret_service.dart';
 
 /// The phone's keychain (S269; A314): its token, and the PC it paired with
 /// on the Wi-Fi kept with it as one entry, so that neither is ever read
@@ -369,6 +374,7 @@ void main() {
         setUp(() async {
           keyring.opens = true;
           kept = await KeychainTokens.onLinux(file, keyring).read();
+          await until(() => !file.existsSync(), what: 'the file to go');
         });
 
         test('then it reads "new-token".', () {
@@ -383,6 +389,83 @@ void main() {
           expect(file.existsSync(), isFalse);
         });
       });
+    },
+  );
+
+  group(
+    'Given a Linux desktop whose keyring keeps "old-token", locked, and whose file keeps "new-token" and the app\'s note key "note-key",',
+    () {
+      late File file;
+      late SecretService desktop;
+      late KeychainTokens keep;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('ruddr-keep.');
+        addTearDown(() => folder.delete(recursive: true));
+        file = File('${folder.path}/pairing.json')
+          ..writeAsStringSync(
+            jsonEncode({
+              'ruddr.pairing.token': 'new-token',
+              'ruddr.note.key': 'note-key',
+            }),
+          );
+        desktop = await SecretService.start(
+          locked: true,
+          entries: {'ruddr.pairing.token': 'old-token'},
+        );
+        keep = KeychainTokens.onLinux(
+          file,
+          LinuxKeyring(session: desktop.session),
+        );
+      });
+
+      test(
+        'when the app starts, and the keyring asks for its password, '
+        'then the app reads "new-token" while the question stands.',
+        () async {
+          final read = await keep.read().timeout(
+            const Duration(seconds: 5),
+            onTimeout: () => 'nothing before the answer',
+          );
+          await until(() => desktop.asked == 1, what: 'the keyring to ask');
+
+          expect(
+            (read: read, asks: keep.asks.value),
+            (read: 'new-token', asks: true),
+          );
+        },
+      );
+
+      test(
+        'when the app starts, is paired with "newer-token" as the keyring asks for its password, and you give it, '
+        'then the keyring keeps "newer-token" and "note-key".',
+        () async {
+          unawaited(keep.read());
+          await until(() => desktop.asked == 1, what: 'the keyring to ask');
+          await keep.write('newer-token').timeout(const Duration(seconds: 5));
+          await desktop.answers();
+          await until(() => !file.existsSync(), what: 'the file to go');
+
+          expect(desktop.kept, {
+            'ruddr.pairing.token': 'newer-token',
+            'ruddr.note.key': 'note-key',
+          });
+        },
+      );
+
+      test(
+        'when the app starts, its server takes its token no more as the keyring asks for its password, and you give it, '
+        'then the keyring keeps "note-key" alone.',
+        () async {
+          unawaited(keep.read());
+          await until(() => desktop.asked == 1, what: 'the keyring to ask');
+          await keep.clear().timeout(const Duration(seconds: 5));
+          await desktop.answers();
+          await until(() => !file.existsSync(), what: 'the file to go');
+
+          expect(desktop.kept, {'ruddr.note.key': 'note-key'});
+        },
+      );
     },
   );
 
@@ -426,7 +509,7 @@ void main() {
 /// A keychain whose [entries] the test holds: each write and delete is
 /// one, and once [stopsAfter] of them are done, the next stops, as a phone
 /// killed between them.
-class _Entries extends FlutterSecureStorage {
+final class _Entries extends FlutterSecureStorage {
   _Entries(this.entries, {this.stopsAfter});
 
   final Map<String, String> entries;
@@ -486,33 +569,42 @@ class _Entries extends FlutterSecureStorage {
 /// A Linux desktop's keyring over [entries], which fails each ask while it
 /// doesn't [opens], as one left locked does, or none at all, and counts how
 /// often it was [asked].
-final class _Keyring extends _Entries {
-  _Keyring(super.entries, {this.opens = true});
+final class _Keyring implements KeptEntries {
+  _Keyring(this.entries, {this.opens = true});
 
+  final Map<String, String> entries;
   bool opens;
   var asked = 0;
 
   void _ask() {
     asked++;
-    if (!opens) throw PlatformException(code: 'KeyringLocked');
+    if (!opens) throw const KeyringClosed('it stayed locked');
   }
 
   @override
-  Future<String?> read({
+  final ValueNotifier<bool> asks = ValueNotifier(false);
+
+  @override
+  Future<String?> read({required String key, IOSOptions? iOptions}) async {
+    _ask();
+    return entries[key];
+  }
+
+  @override
+  Future<void> write({
     required String key,
-    AppleOptions? iOptions,
-    AndroidOptions? aOptions,
-    LinuxOptions? lOptions,
-    WebOptions? webOptions,
-    AppleOptions? mOptions,
-    WindowsOptions? wOptions,
+    required String value,
+    IOSOptions? iOptions,
   }) async {
     _ask();
-    return super.read(key: key);
+    entries[key] = value;
   }
 
   @override
-  void _one() => _ask();
+  Future<void> delete({required String key}) async {
+    _ask();
+    entries.remove(key);
+  }
 }
 
 /// What a keychain that stopped throws.

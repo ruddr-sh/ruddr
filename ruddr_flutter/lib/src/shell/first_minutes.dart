@@ -112,6 +112,12 @@ final class RuddrSettingUp extends FirstStep {
   const RuddrSettingUp();
 }
 
+/// This computer's keyring is locked, and asks for its password, before the
+/// app knows whether it's paired (A542): it waits for your answer there.
+final class KeyringAsks extends FirstStep {
+  const KeyringAsks();
+}
+
 /// Another app holds this computer's pairing, as after Ruddr is put in again
 /// on it (A537): Pair this app pairs this one in its place, [pairing] once
 /// pressed, or says why the server [refused] it, and the chats that were
@@ -407,6 +413,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     final shown = _shown(
       awaitsServer: known.awaitsServer,
       pairs: _pairs(),
+      locked: ref.watch(appPairingProvider) == AppPairing.locked,
       machine: machine,
       chats: chats,
       startup: startup,
@@ -472,6 +479,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   FirstMinutes? _shown({
     required bool awaitsServer,
     required PairRuddr? pairs,
+    required bool locked,
     required Machine? machine,
     required List<Chat>? chats,
     required Startup startup,
@@ -488,15 +496,17 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       );
     }
 
-    // The server answers, and tells an app that isn't paired nothing more.
-    if (machine == null && pairs != null) {
+    // The server answers, and tells an app that isn't paired nothing more;
+    // nor does one that waits for its keyring ask it.
+    if (locked ? const KeyringAsks() : pairs case final step?
+        when machine == null) {
       final stands = ref.read(startupProvider.notifier).firstMinutes;
       return awaitsServer || _showed || stands
           ? FirstMinutes(
               stops: stops,
               at: FirstStop.ruddr,
-              step: pairs,
-              underWay: pairs.pairing,
+              step: step,
+              underWay: pairs?.pairing ?? false,
             )
           : null;
     }
@@ -885,6 +895,7 @@ class FirstMinutesView extends HookConsumerWidget {
       final stop => stop,
     },
     RuddrSettingUp() || RuddrFailed() => FirstStop.ruddr,
+    KeyringAsks() => #locked,
     PairRuddr() => #pair,
     AgentPick() => FirstStop.agent,
     AgentSignIn(:final agent) => (FirstStop.agent, agent.kind),
@@ -897,10 +908,11 @@ class FirstMinutesView extends HookConsumerWidget {
     WslStop.oldWindows ||
     WslStop.armProcessor => 0,
     WslStop() => 1,
-    FirstStop.ruddr => 2,
-    #pair => 3,
-    FirstStop.agent => 4,
-    _ => 5,
+    #locked => 2,
+    FirstStop.ruddr => 3,
+    #pair => 4,
+    FirstStop.agent => 5,
+    _ => 6,
   };
 }
 
@@ -925,6 +937,7 @@ class _StepView extends ConsumerWidget {
       WslGoingIn(:final at) => (at.heading, at.sentence),
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
       final RuddrFailed failed => ('Setting up Ruddr', failed.sentence),
+      KeyringAsks() => (lockedWords, lockedDetail),
       PairRuddr(:final refused) => (
         defaultTargetPlatform == TargetPlatform.macOS
             ? 'Ruddr is on this Mac already'
@@ -1084,9 +1097,10 @@ class _StepView extends ConsumerWidget {
           _another(first),
           ?_tryDemo(tryDemo),
         ]),
-        WslGoingIn() || RuddrSettingUp() || AgentPick() => switch (_tryDemo(
-          tryDemo,
-        )) {
+        WslGoingIn() ||
+        KeyringAsks() ||
+        RuddrSettingUp() ||
+        AgentPick() => switch (_tryDemo(tryDemo)) {
           final button? => _Buttons([button]),
           null => const SizedBox.shrink(),
         },

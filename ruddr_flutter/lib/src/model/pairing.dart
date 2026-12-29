@@ -9,6 +9,10 @@ enum AppPairing {
   /// Paired: what you send carries its token.
   paired,
 
+  /// A desktop that waits for you to open its keyring, which asks for its
+  /// password, before it knows whether it's paired (A542).
+  locked,
+
   /// A phone waiting for the code its server pushes to it, which pairs it
   /// by itself.
   waiting,
