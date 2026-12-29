@@ -8,28 +8,79 @@ import '../generated/protocol.dart' show ReviewLineKind;
 import '../projects/ruddr_folder.dart';
 import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
 import '../serial.dart';
+import 'team_settings.dart' show LandGenerator;
 
-/// How an apply takes a patch whose one conflict is its Serverpod server
-/// package's migration registry (S496), as a sibling's land, a migration
-/// of its own landed first, leaves a unit's: each adds its line at the
-/// registry's end. The patch's own migration is the generator's output
-/// over its base when its SQL is what Serverpod's own diff makes from its
-/// predecessor's definition and its own ([MigrationRemakes.judge]).
+/// How an apply takes a patch whose conflicts are all in what's made from
+/// its sources, never merged by hand, as a sibling's land leaves a unit's:
+/// - its Serverpod server package's migration registry (S496), where each
+///   adds its line at the end. The patch's own migration is the
+///   generator's output over its base when its SQL is what Serverpod's own
+///   diff makes from its predecessor's definition and its own
+///   ([MigrationRemakes.judge]);
+/// - the files its project's generators write ([LandGenerator]; S759),
+///   where each adds its model's or its call's lines beside the other's.
+///
+/// One that conflicts anywhere else too, as in a model, conflicts.
 enum MigrationRemake {
   /// It conflicts, as any other patch does.
   none,
 
-  /// It applies without its registry, its own migration as written: what
-  /// a check of whether it applies needs, as the queue's tries on a new
-  /// tip make, which never run the generator. One whose migration a
-  /// person wrote SQL in, as the verdict kept for it says, conflicts; one
-  /// with none kept applies, and is judged where it's made again.
+  /// It applies without its registry, its own migration as written, and
+  /// without the generated files it conflicts in: what a check of whether
+  /// it applies needs, as the queue's tries on a new tip make, which never
+  /// run a generator. One whose migration a person wrote SQL in, as the
+  /// verdict kept for it says, conflicts; one with none kept applies, and
+  /// is judged where it's made again.
   sort,
 
-  /// Its migration is made again over the tree it applies to, by the
-  /// project's own `serverpod_cli`, once it's found to be the generator's
-  /// output; one a person wrote SQL in conflicts.
+  /// Its sources are merged, and what conflicts is made again over the
+  /// tree they give: the generated files by their project's generator, then
+  /// its migration by the project's own `serverpod_cli`, once it's found
+  /// to be the generator's output; one a person wrote SQL in conflicts.
   remake,
+}
+
+/// What an apply made of a patch that conflicted in nothing but what's made
+/// from its sources ([MigrationRemake]): the generated files it conflicted
+/// in, [generated], none for none (S759), and its [migration] (S496), null
+/// for one that applied; each made again with [made], else left out as it
+/// was sorted.
+final class RemadePatch {
+  const RemadePatch({
+    required this.made,
+    this.generated = const [],
+    this.migration,
+  });
+
+  final bool made;
+  final List<String> generated;
+  final RemadeMigration? migration;
+
+  /// What it says of what was made again: `its generated code made again`,
+  /// its migration's words ([RemadeMigration.words]), or both.
+  String get words => [
+    if (generated.isNotEmpty) 'its generated code made again',
+    ?migration?.words,
+  ].join(' · ');
+
+  /// What [patches], a land's own, say was made again, in a sentence of
+  /// what happened to it, as `its generated code was made again`; null for
+  /// none.
+  static String? wereMade(Iterable<RemadePatch?> patches) {
+    final made = [
+      for (final each in patches)
+        if (each != null && each.made) each,
+    ];
+    return switch ((
+      made.any((each) => each.generated.isNotEmpty),
+      made.any((each) => each.migration != null),
+    )) {
+      (false, false) => null,
+      (true, false) => 'its generated code was made again',
+      (false, true) => 'its migration was made again',
+      (true, true) => 'its generated code and its migration were made again',
+    };
+  }
 }
 
 /// What an apply made of a patch's migration (S496): sorted, or made
@@ -38,7 +89,6 @@ final class RemadeMigration {
   const RemadeMigration({
     required this.replaced,
     required this.follows,
-    required this.made,
     this.version,
   });
 
@@ -48,9 +98,6 @@ final class RemadeMigration {
   /// The last migration of the tree it applied to, which the one made
   /// again follows.
   final String follows;
-
-  /// Whether it was made again; else sorted alone ([MigrationRemake.sort]).
-  final bool made;
 
   /// The migration made again; null for one sorted alone, or one the
   /// generator found nothing to make for, as when a sibling made the same
@@ -64,15 +111,15 @@ final class RemadeMigration {
       : 'its migration made again as $version, after $follows';
 }
 
-/// A make of a migration that ended with Ruddr's server (L540): one of its
-/// tools was told to end, as a stop of the server's service tells every
-/// process in it, so what it was making says nothing of the patch, and it
-/// is made again once the server is back.
+/// A make of a migration, or of generated code, that ended with Ruddr's
+/// server (L540): one of its tools was told to end, as a stop of the
+/// server's service tells every process in it, so what it was making says
+/// nothing of the patch, and it is made again once the server is back.
 final class RemakeStopped implements Exception {
   const RemakeStopped();
 
   @override
-  String toString() => 'Ruddr\'s server stopped as a migration was made again';
+  String toString() => 'Ruddr\'s server stopped as a patch was made again';
 }
 
 /// A patch's own migrations in Serverpod server package [package] (S496),
@@ -185,7 +232,8 @@ Future<String?> addedBy(String patch, String path) async {
 }
 
 /// Where Serverpod's own tools make a patch's migration again, and judge
-/// it, for the repositories it's asked of (S496): a folder for each
+/// it, and a project's generators its generated code (S759), for the
+/// repositories it's asked of (S496): a folder for each
 /// ([of]), its `remake/` beside its review worktrees in `.ruddr/`, or
 /// [root] for all of them when given, as a test shares one, and within it
 /// `checks/`, where a scratch index's checks make theirs (S599). [dart]
@@ -287,8 +335,8 @@ Future<void> main(List<String> args) async {
 }
 
 /// The folder where [MigrationRemakes] makes one repository's migrations
-/// again (S496), [path]. It holds:
-/// - `tree/`, the tree a migration is made again over, checked out whole,
+/// again (S496), and its generated code (S759), [path]. It holds:
+/// - `tree/`, the tree a patch is made again over, checked out whole,
 ///   its server package's path dependencies with it, and its index,
 ///   `tree.index`, which moves it to the next tree by the files that
 ///   changed alone, as a review's worktree moves, so its packages' build
@@ -426,6 +474,19 @@ final class MigrationRemakeFolder {
     return MigrationRemakes.generated;
   }
 
+  /// Runs [generator] in the tree, as its project's settings give it, by
+  /// bash from the tree's top (S759); null once it ended well, else why
+  /// not.
+  Future<String?> generate(LandGenerator generator) async {
+    final ran = await _ran(
+      '/bin/bash',
+      ['-c', generator.run],
+      cwd: tree,
+      as: generator.run,
+    );
+    return ran.exitCode == 0 ? null : '${generator.name}: ${_reasonOf(ran)}';
+  }
+
   /// Makes a migration of server package [package] in the tree with the
   /// project's own `serverpod_cli`; null once it ended, made or with
   /// nothing to make, else why not, as when its warnings stop it.
@@ -495,23 +556,34 @@ final class MigrationRemakeFolder {
   String _packageIn(String package) =>
       package.isEmpty ? tree : '$tree/$package';
 
-  /// What `dart` [args] ended with in [cwd], kept as [said] when it failed.
+  /// What `dart` [args] ended with in [cwd] ([_ran]).
+  Future<ProcessResult> _dart(String cwd, List<String> args) =>
+      _ran(_remakes.dart, args, cwd: cwd, as: 'dart ${args.join(' ')}');
+
+  /// What [program] [args] ended with in [cwd], kept as [said], named [as],
+  /// when it failed.
   ///
   /// Throws [RemakeStopped] for one told to end, as the server's stop tells
-  /// it.
-  Future<ProcessResult> _dart(String cwd, List<String> args) async {
+  /// it, itself or what a shell ran, whose exit is then 128 and the signal.
+  Future<ProcessResult> _ran(
+    String program,
+    List<String> args, {
+    required String cwd,
+    required String as,
+  }) async {
     final ran = await Process.run(
-      _remakes.dart,
+      program,
       args,
       workingDirectory: cwd,
       environment: _remakes.environment,
     );
-    if (ran.exitCode == -ProcessSignal.sigterm.signalNumber) {
+    final told = ProcessSignal.sigterm.signalNumber;
+    if (ran.exitCode == -told || ran.exitCode == 128 + told) {
       throw const RemakeStopped();
     }
     if (ran.exitCode != 0) {
       _said = [
-        'dart ${args.join(' ')}, in $cwd: exit ${ran.exitCode}',
+        '$as, in $cwd: exit ${ran.exitCode}',
         for (final printed in ['${ran.stdout}', '${ran.stderr}'])
           if (printed.trim().isNotEmpty) printed.trimRight(),
         '',

@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/team_settings.dart' show LandGenerator;
 import 'package:ruddr_server/src/units/team_units.dart';
 
 /// A team's units as a review that has no team of its own reads them
@@ -49,6 +50,9 @@ final class LandedUnits implements TeamUnits {
   @override
   Future<({String base, List<({TeamUnit unit, int round, String? sha})> over})?>
   checkedOf(TeamUnit unit, int round) async => null;
+
+  @override
+  Future<List<LandGenerator>> generatorsOf(int chatId) async => const [];
 
   @override
   Future<String?> folderOf(int chatId) async => null;

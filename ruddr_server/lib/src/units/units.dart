@@ -1088,6 +1088,15 @@ final class Units implements OwedLines, TeamUnits {
     return (await _placeOf(coordinator, checked: false)).folder;
   }
 
+  @override
+  Future<List<LandGenerator>> generatorsOf(int chatId) async {
+    final coordinator = agents.chat(chatId);
+    if (coordinator == null) return const [];
+    return _generatorsOf(
+      (await _placeOf(coordinator, checked: false)).project,
+    );
+  }
+
   /// Whether [caller] holds a unit's review now (S692; [Tries]): a unit of
   /// its team's in review, handed to it.
   bool reviews(Chat caller) => switch (caller.memberName) {
@@ -2586,8 +2595,8 @@ final class Units implements OwedLines, TeamUnits {
       if (shown.patchSha case final sha?)
         'patch ${await _patchToLand(shown)} · sha256 $sha',
       if (remade != null)
-        '${remade.migration == null ? 'its migration needs none over ${remade.follows}' : 'its migration made again as ${remade.migration}, after ${remade.follows}'} '
-            '· its land applies ${remade.patch} · sha256 ${remade.sha}',
+        '${_remadeWords(remade)} · its land applies ${remade.patch} · '
+            'sha256 ${remade.sha}',
       'steps:',
       for (final step in steps) ..._stepLinesOf(step),
       '',
@@ -2596,9 +2605,25 @@ final class Units implements OwedLines, TeamUnits {
     ].join('\n');
   }
 
-  /// The patch [unit]'s last land kept for its round, its migration made
-  /// again over that land's tip (S496); null for none. By the index of the
-  /// lands' entries (S597): the last land's entry of its round's patch.
+  /// What [remade], a land's, says was made again of its patch, as
+  /// [RemadePatch.words] says it.
+  static String _remadeWords(LandRemade remade) => RemadePatch(
+    made: true,
+    generated: remade.generated ?? const [],
+    migration: switch (remade.follows) {
+      final follows? => RemadeMigration(
+        replaced: remade.replaced,
+        follows: follows,
+        version: remade.migration,
+      ),
+      null => null,
+    },
+  ).words;
+
+  /// The patch [unit]'s last land kept for its round, its migration (S496)
+  /// or its generated code (S759) made again over that land's tip; null for
+  /// none. By the index of the lands' entries (S597): the last land's entry
+  /// of its round's patch.
   Future<LandRemade?> _remadeOf(TeamUnit unit) async {
     final round = await _patchToLand(unit);
     final entry = await withSession(
@@ -2792,10 +2817,10 @@ final class Units implements OwedLines, TeamUnits {
     } on ReviewWorktreeException {
       base = null;
     }
-    // A patch whose one conflict is its migration registry, as a
-    // sibling's land leaves one, has its migration made again to know it
-    // applies, and nothing kept (S496): its review and its land make it
-    // again over their own trees.
+    // A patch that conflicts in nothing but its migration registry (S496)
+    // and its project's generated code (S759), as a sibling's land leaves
+    // one, has them made again to know it applies, and nothing kept: its
+    // review and its land make them again over their own trees.
     final ReviewWorktreeException? conflict;
     try {
       conflict = await worktrees.conflictOf(
@@ -2804,6 +2829,7 @@ final class Units implements OwedLines, TeamUnits {
         at: base ?? 'HEAD',
         what: ReviewWorktrees.reviewOf([named.name]),
         migrations: MigrationRemake.remake,
+        generators: _generatorsOf(place.project),
       );
     } on RemakeStopped {
       throw _restarting('${named.name} wasn\'t handed in: hand it in');
@@ -2813,13 +2839,12 @@ final class Units implements OwedLines, TeamUnits {
     }
     if (conflict case ReviewWorktreeException(
       message: final words,
-      files: final conflicts,
     )) {
       final over = await _baseItAppliesOver(
         named,
         chain,
         patch,
-        conflicts,
+        conflict,
         place,
         base ?? 'HEAD',
       ).timeout(_hintWithin, onTimeout: () => null);
@@ -3293,6 +3318,7 @@ final class Units implements OwedLines, TeamUnits {
     final place = await _placeOf(agents.chat(unit.coordinatorChatId)!);
     final chain = _overChain(unit);
     final over = chain.isEmpty ? '' : ' over ${_namesOf(chain)}';
+    final generators = _generatorsOf(place.project);
     final ({
       List<int> patch,
       String base,
@@ -3306,7 +3332,13 @@ final class Units implements OwedLines, TeamUnits {
         chain: await _patchesOf(chain),
         own: own,
         tests: tests,
-        files: tested,
+        // What a generator writes among them stays as its member has it, made
+        // again as it lands (S759).
+        files: [
+          for (final file in tested)
+            if (!generators.any((each) => partHas(each.paths, file))) file,
+        ],
+        generators: generators,
         reviewed: await files.readReviewTree(
           unit.coordinatorChatId,
           unit.name,
@@ -3751,6 +3783,7 @@ final class Units implements OwedLines, TeamUnits {
         tip,
         ReviewWorktrees.landOf([unit.name]),
         touched,
+        generators: _generatorsOf(place.project),
         onTrees: (trees) async {
           final before = trees.length > 1 ? trees[trees.length - 2] : tip;
           unnamed = await _unnamedOn(cwd, before, trees.last, done?.text);
@@ -3903,6 +3936,7 @@ final class Units implements OwedLines, TeamUnits {
       tip,
       ReviewWorktrees.landOf(const []),
       touched,
+      generators: _generatorsOf(place.project),
       onTrees: (trees) async {
         if (unbrought == null) return;
         lacking = [
@@ -4195,7 +4229,8 @@ final class Units implements OwedLines, TeamUnits {
   /// tried as [what] on a scratch index ([ReviewWorktrees.check]), else
   /// git's words; once they apply, the files they change there are added
   /// to [touched], as a land's check reads them ([Landing.stagedFrom],
-  /// S243), and [onTrees] is handed the tree each patch left, in their
+  /// S243), those that [generators], its project's, write anew among them
+  /// (S759), and [onTrees] is handed the tree each patch left, in their
   /// order (S373).
   ///
   /// Throws [AgentException] `invalid` when what they change can't be
@@ -4206,18 +4241,24 @@ final class Units implements OwedLines, TeamUnits {
     String tip,
     FolderWorkView what,
     Set<String> touched, {
+    required List<LandGenerator> generators,
     Future<void> Function(List<String> trees)? onTrees,
   }) async {
     try {
-      // Its migration sorted, never made again (S496): its land makes it.
+      // Its migration and its generated code sorted, never made again (S496;
+      // S759): its land makes them. The generated files it conflicts in are
+      // its change too.
       return await worktrees.check(
         cwd,
         patches,
         at: tip,
         what: what,
         migrations: MigrationRemake.sort,
-        onApplied: (index, trees) async {
-          touched.addAll(await landing.stagedFrom(cwd, tip, index: index));
+        generators: generators,
+        onApplied: (index, trees, generated) async {
+          touched
+            ..addAll(await landing.stagedFrom(cwd, tip, index: index))
+            ..addAll(generated);
           await onTrees?.call(trees);
         },
       );
@@ -4436,7 +4477,8 @@ final class Units implements OwedLines, TeamUnits {
       );
 
   /// The patch [entry]'s land applies: the one its land kept with its
-  /// migration made again over its tip (S496), else the one its pass named.
+  /// migration (S496) or its generated code (S759) made again over its tip,
+  /// else the one its pass named.
   static String _appliedOf(LandEntry entry) =>
       entry.remade?.patch ?? entry.patch;
 
@@ -4507,7 +4549,7 @@ final class Units implements OwedLines, TeamUnits {
     return [...found.values];
   }
 
-  /// Whether [entries]' patches, each made again with its migration, hold
+  /// Whether [entries]' patches, each made again over its land's tip, hold
   /// nothing, as when a sibling's land made each one's whole change
   /// (S496): their commit, its message on the one before it, is empty.
   static bool _holdsNothing(List<LandEntry> entries) =>
@@ -4518,32 +4560,35 @@ final class Units implements OwedLines, TeamUnits {
   static final _emptySha = sha256.convert(const <int>[]).toString();
 
   /// [land], whose own patches applied in [worktree] on [base] left
-  /// [trees], in their order, and had [migrations] made of their
-  /// migrations, with each one made again kept (S496): what that patch
-  /// changes there written beside the patch its pass named, as
-  /// `<unit>.r<round>.migration-<version>.patch`, which its land applies
-  /// from then on, so the tree checked is the tree committed, and the one
-  /// a checker on another machine is shipped; its sha256, the migration
-  /// made and the one it follows on its entry, the sha256 its pass named
-  /// kept. Saved once one was; else [land] as it is. A land from before
-  /// S227, of no entries, keeps nothing.
+  /// [trees], in their order, and had [remade] made of them, with each one
+  /// made again kept (S496; S759): what that patch changes there written
+  /// beside the patch its pass named, as
+  /// `<unit>.r<round>.migration-<version>.patch`, or as
+  /// `<unit>.r<round>.generated-<tree>.patch`, by the tree it applied to, for
+  /// one of its generated code alone, which its land applies from then on, so
+  /// the tree checked is the tree committed, and the one a checker on another
+  /// machine is shipped; its sha256, and what was made again, on its entry,
+  /// the sha256 its pass named kept. One made again before, over an earlier
+  /// tip, keeps what was made then and applied now: the migration that
+  /// replaced its own, and its generated files. Saved once one was; else
+  /// [land] as it is. A land from before S227, of no entries, keeps nothing.
   ///
   /// Throws [LandException] for one that can't be written.
-  Future<UnitLand> _keptMigrations(
+  Future<UnitLand> _keptRemade(
     UnitLand land,
     List<String> names,
     String worktree,
     String base,
     List<String> trees,
-    List<RemadeMigration?> migrations,
+    List<RemadePatch?> remade,
   ) async {
     final entries = land.entries;
-    if (entries == null || !migrations.any((each) => each?.made ?? false)) {
+    if (entries == null || !remade.any((each) => each?.made ?? false)) {
       return land;
     }
     final kept = [...entries];
-    for (final (at, migration) in migrations.indexed) {
-      if (migration == null || !migration.made) continue;
+    for (final (at, each) in remade.indexed) {
+      if (each == null || !each.made) continue;
       if (at >= kept.length || at >= trees.length) break;
       final entry = kept[at];
       final from = at == 0 ? base : trees[at - 1];
@@ -4551,7 +4596,12 @@ final class Units implements OwedLines, TeamUnits {
       final named = entry.patch.endsWith('.patch')
           ? entry.patch.substring(0, entry.patch.length - '.patch'.length)
           : entry.patch;
-      final path = '$named.migration-${migration.version ?? 'none'}.patch';
+      final migration = each.migration;
+      final earlier = entry.remade;
+      final generated = {...?earlier?.generated, ...each.generated};
+      final path = migration == null
+          ? '$named.generated-${from.substring(0, 12)}.patch'
+          : '$named.migration-${migration.version ?? 'none'}.patch';
       final part = File('$path.part');
       await part.writeAsBytes(bytes, flush: true);
       await part.rename(path);
@@ -4559,14 +4609,19 @@ final class Units implements OwedLines, TeamUnits {
         remade: LandRemade(
           patch: path,
           sha: sha256.convert(bytes).toString(),
-          migration: migration.version,
-          follows: migration.follows,
-          replaced: migration.replaced,
+          generated: generated.isEmpty ? null : generated.toList(),
+          migration: migration == null ? earlier?.migration : migration.version,
+          follows: migration == null ? earlier?.follows : migration.follows,
+          // Its own, as its pass had them, however often they're made again.
+          replaced: switch (earlier?.replaced) {
+            final own? when own.isNotEmpty => own,
+            _ => migration?.replaced ?? const [],
+          },
         ),
       );
       _log(
         'the land of ${names.join(' ')}: ${_entriesNamed([entry])}\'s '
-        '${migration.words}',
+        '${each.words}',
       );
     }
     return _saveLand(_withEntries(land, kept));
@@ -4983,10 +5038,10 @@ final class Units implements OwedLines, TeamUnits {
   /// head carries what's under it, which GitHub's squash would merge too, so
   /// one that left would have it run again for a part it doesn't share. What
   /// it didn't have under it is a move at its turn, as any other
-  /// ([_pullRebased]). Where one under it had its migration made again over
-  /// others, they come under it too, as its patch is made on them. It passes
-  /// by one whose own failure waits, and one that waits for the lands it
-  /// doesn't apply over.
+  /// ([_pullRebased]). Where one under it was made again over
+  /// others, its migration (S496) or its generated code (S759), they come
+  /// under it too, as its patch is made on them. It passes by one whose own
+  /// failure waits, and one that waits for the lands it doesn't apply over.
   List<UnitLand> _overFor(UnitLand land) {
     final after = _overIt(land);
     final byPull = land.pullRequest != null;
@@ -5086,6 +5141,12 @@ final class Units implements OwedLines, TeamUnits {
         settings.current.projects[land.place.project]?.checkers ?? const [];
     return listed.isEmpty ? const [checkerHere] : listed;
   }
+
+  /// What writes the files of [project] that no patch's are merged into, as
+  /// the team's settings list it now (S759); none for a project they don't
+  /// name.
+  List<LandGenerator> _generatorsOf(String? project) =>
+      settings.current.projects[project]?.generators ?? const [];
 
   /// The checker [land]'s checker took it as ([_taken]), as the settings
   /// list it now; one with nothing of its own when they list it no more
@@ -5699,15 +5760,16 @@ final class Units implements OwedLines, TeamUnits {
     required String? since,
   }) async {
     try {
-      // One whose one conflict is its migration registry stays, sorted
-      // by the verdict kept for it, the generator never run: its land
-      // makes its migration again (S496).
+      // One that conflicts in nothing but its migration registry and its
+      // generated code stays, sorted by the verdict kept for it, no
+      // generator run: its land makes them again (S496; S759).
       final conflict = await worktrees.conflictOf(
         land.place.folder,
         land.patches,
         at: tip,
         what: ReviewWorktrees.landOf(names),
         migrations: MigrationRemake.sort,
+        generators: _generatorsOf(land.place.project),
       );
       if (conflict == null) return null;
       // Git's own failure, no patch's (S703).
@@ -5997,6 +6059,7 @@ final class Units implements OwedLines, TeamUnits {
                   )
                 : part,
         ],
+        generators: land.generators,
         // Its project's checkers check its lands (S280).
         checkers: land.checkers,
         // By pull request on its project's own branch alone (S425), as
@@ -7520,6 +7583,7 @@ final class Units implements OwedLines, TeamUnits {
           tip,
           [...ahead, ...land.patches],
           home: placed.home,
+          generators: _generatorsOf(place.project),
         );
         worktree = prepared.path;
         base = ahead.isEmpty ? tip : prepared.trees[ahead.length - 1];
@@ -7534,13 +7598,13 @@ final class Units implements OwedLines, TeamUnits {
           for (final patch in prepared.threeWay)
             if (land.patches.contains(patch)) patch,
         ]);
-        land = await _keptMigrations(
+        land = await _keptRemade(
           land,
           names,
           worktree,
           base,
           trees,
-          prepared.migrations.sublist(ahead.length),
+          prepared.remade.sublist(ahead.length),
         );
       } on ReviewWorktreeException catch (error) {
         if (error.patch != null &&
@@ -7551,6 +7615,7 @@ final class Units implements OwedLines, TeamUnits {
                   at: tip,
                   what: ReviewWorktrees.landOf(names),
                   migrations: MigrationRemake.sort,
+                  generators: _generatorsOf(place.project),
                 ) ==
                 null) {
           return _waitsOverThem(land, names, over);
@@ -8211,7 +8276,7 @@ final class Units implements OwedLines, TeamUnits {
       String path,
       List<String> threeWay,
       List<String> trees,
-      List<RemadeMigration?> migrations,
+      List<RemadePatch?> remade,
     })
     prepared;
     try {
@@ -8224,20 +8289,21 @@ final class Units implements OwedLines, TeamUnits {
         now,
         land.patches,
         home: home,
+        generators: _generatorsOf(place.project),
       );
     } on ReviewWorktreeException catch (error) {
       throw await _unapplied(await _saveLand(at.copyWith(tip: now)), error);
     }
-    // A migration made again on the new tip, as one landed since its
-    // check, is a tree its check never saw: it checks again (S496).
-    if (prepared.migrations.any((each) => each?.made ?? false)) {
-      final kept = await _keptMigrations(
+    // What was made again on the new tip, as another landed since its check,
+    // is a tree its check never saw: it checks again (S496; S759).
+    if (RemadePatch.wereMade(prepared.remade) case final madeAgain?) {
+      final kept = await _keptRemade(
         land.copyWith(tip: now),
         names,
         prepared.path,
         now,
         prepared.trees,
-        prepared.migrations,
+        prepared.remade,
       );
       await _saveLand(
         kept.copyWith(
@@ -8248,7 +8314,7 @@ final class Units implements OwedLines, TeamUnits {
       _log(
         'the land of ${names.join(' ')} checks again: ${place.branch} moved '
         'since its check, from ${tip.substring(0, 7)} to '
-        '${now.substring(0, 7)}, and its migration was made again',
+        '${now.substring(0, 7)}, and $madeAgain',
       );
       return null;
     }
@@ -8754,7 +8820,7 @@ final class Units implements OwedLines, TeamUnits {
       String path,
       List<String> threeWay,
       List<String> trees,
-      List<RemadeMigration?> migrations,
+      List<RemadePatch?> remade,
     })
     prepared;
     try {
@@ -8765,6 +8831,7 @@ final class Units implements OwedLines, TeamUnits {
         tip,
         [...ahead, ...land.patches],
         home: placed.home,
+        generators: _generatorsOf(place.project),
       );
     } on ReviewWorktreeException catch (error) {
       if (error.patch != null &&
@@ -8775,6 +8842,7 @@ final class Units implements OwedLines, TeamUnits {
                 at: tip,
                 what: ReviewWorktrees.landOf(names),
                 migrations: MigrationRemake.sort,
+                generators: _generatorsOf(place.project),
               ) ==
               null) {
         await _waitsOverThem(land, names, over);
@@ -8784,13 +8852,13 @@ final class Units implements OwedLines, TeamUnits {
     }
     var base = ahead.isEmpty ? tip : prepared.trees[ahead.length - 1];
     final trees = prepared.trees.sublist(ahead.length);
-    land = await _keptMigrations(
+    land = await _keptRemade(
       land,
       names,
       prepared.path,
       base,
       trees,
-      prepared.migrations.sublist(ahead.length),
+      prepared.remade.sublist(ahead.length),
     );
     // The tests it changes as it lands (S373; checks.md, check 5).
     try {
@@ -9506,10 +9574,10 @@ final class Units implements OwedLines, TeamUnits {
   /// hold, each read of trees, never of commits' names or dates:
   /// - what its branch holds now that the tree its CI checked it on doesn't
   ///   ([UnitLand.checkedOn]) touches none of its parts, nor one they read,
-  ///   nor one that reads them ([_pullRunsAgain]), and no migration of its
-  ///   was made again, a tree its run never saw (S496). The merges of the
-  ///   lands it was made over are in that tree already, so they count for
-  ///   nothing;
+  ///   nor one that reads them ([_pullRunsAgain]), and neither its migration
+  ///   (S496) nor its generated code (S759) was made again, a tree its run
+  ///   never saw. The merges of the lands it was made over are in that tree
+  ///   already, so they count for nothing;
   /// - GitHub's squash of its head onto the tip leaves the tree its patch
   ///   does there ([Landing.squashedOn]). It doesn't where its change stands
   ///   beside one of a land it was made over, whose merge is another commit
@@ -9575,7 +9643,7 @@ final class Units implements OwedLines, TeamUnits {
       String path,
       List<String> threeWay,
       List<String> trees,
-      List<RemadeMigration?> migrations,
+      List<RemadePatch?> remade,
     })
     prepared;
     try {
@@ -9585,18 +9653,19 @@ final class Units implements OwedLines, TeamUnits {
         names,
         now,
         land.patches,
+        generators: _generatorsOf(place.project),
       );
     } on ReviewWorktreeException catch (error) {
       throw await _unapplied(await _saveLand(land.copyWith(tip: now)), error);
     }
-    final remade = prepared.migrations.any((each) => each?.made ?? false);
-    land = await _keptMigrations(
+    final madeAgain = RemadePatch.wereMade(prepared.remade);
+    land = await _keptRemade(
       land,
       names,
       prepared.path,
       now,
       prepared.trees,
-      prepared.migrations,
+      prepared.remade,
     );
     try {
       await _refusePinned(land, prepared.path, now, prepared.trees);
@@ -9605,7 +9674,7 @@ final class Units implements OwedLines, TeamUnits {
       rethrow;
     }
     final moved = 'from ${tip.substring(0, 7)} to ${now.substring(0, 7)}';
-    if (!again && !remade) {
+    if (!again && madeAgain == null) {
       final squashed = await landing.squashedOn(place.folder, now, pr.head!);
       if (squashed == await landing.stagedTree(prepared.path)) {
         // Asked again on the tip it was asked on, it said so then.
@@ -9665,8 +9734,8 @@ final class Units implements OwedLines, TeamUnits {
       '${now == tip ? '${place.branch} doesn\'t hold all its run was on' : '${place.branch} moved since its run, $moved'}'
       '${again
           ? ''
-          : remade
-          ? ', and its migration was made again'
+          : madeAgain != null
+          ? ', and $madeAgain'
           : ', and GitHub wouldn\'t squash it there as it was checked'}',
     );
     return null;
@@ -10294,6 +10363,7 @@ final class Units implements OwedLines, TeamUnits {
             before,
             [_appliedOf(entries[at])],
             home: found?.home,
+            generators: _generatorsOf(land.place.project),
           );
         } on ReviewWorktreeException catch (error) {
           throw LandException(
@@ -11876,12 +11946,12 @@ final class Units implements OwedLines, TeamUnits {
     // The fresh session, which has had no turn, is handed it at its first
     // rest, whenever its record starts it (S368).
     if (fresh && !await _startFresh(chatId)) return null;
-    // Its own patch's migration, made again over HEAD (S496).
-    RemadeMigration? migration;
+    // What was made again over HEAD of its own patch (S496; S759).
+    RemadePatch? remade;
     if (unit.status == UnitStatus.review) {
       final made = await _reviewMade(unit);
       if (made == null) return null;
-      migration = made.migration;
+      remade = made.own;
     }
     if (compacts && !await _compact(chatId, unit)) return null;
     return _locked(() async {
@@ -11922,7 +11992,7 @@ final class Units implements OwedLines, TeamUnits {
                 UnitStatus.review =>
                   'unit ${current.name} to review, round ${current.round}, '
                       'from ${current.member}$landed'
-                      '${migration == null ? '' : ' · ${migration.words}'}'
+                      '${remade == null ? '' : ' · ${remade.words}'}'
                       '${rewrites ? ' · its lane, ${current.lane}, has you '
                                 'rewrite its tests' : ''} · ruddr unit next',
                 _ when !started =>
@@ -11942,11 +12012,11 @@ final class Units implements OwedLines, TeamUnits {
     });
   }
 
-  /// Makes [unit]'s review worktree, its patches applied, and returns its
-  /// own patch's migration, made again there, null for none; null when it
+  /// Makes [unit]'s review worktree, its patches applied, and returns what
+  /// was made again there of its own, null for nothing; null when it
   /// isn't made: a patch that no longer applies sends it back to its member,
   /// and anything else leaves it in review ([_reviewUnmade]).
-  Future<({RemadeMigration? migration})?> _reviewMade(TeamUnit unit) async {
+  Future<({RemadePatch? own})?> _reviewMade(TeamUnit unit) async {
     final teamId = unit.coordinatorChatId;
     final coordinator = agents.chat(teamId);
     if (coordinator == null) return null;
@@ -11966,16 +12036,18 @@ final class Units implements OwedLines, TeamUnits {
         place.folder,
         unit.name,
         patches,
+        generators: _generatorsOf(place.project),
       );
       _unmadeReviews.remove(unit.id)?.again.cancel();
-      // The tree the worktree itself was laid out as, whose migration
-      // is the one made there (S679): what its reviewer's tests are read
-      // against ([_withTests]), and its new files ([laidOutIn]).
+      // The tree the worktree itself was laid out as, whose migration and
+      // generated code are those made there (S679): what its reviewer's
+      // tests are read against ([_withTests]), and its new files
+      // ([laidOutIn]).
       await files.keepReviewTree(teamId, unit.name, unit.round, (
         tree: prepared.trees.last,
         head: prepared.head,
       ));
-      return (migration: prepared.migrations.lastOrNull);
+      return (own: prepared.remade.lastOrNull);
     } on ReviewWorktreeException catch (error) {
       if (error.patch == null) {
         await _reviewUnmade(unit, error.message);
@@ -13585,20 +13657,27 @@ final class Units implements OwedLines, TeamUnits {
   static const _hintWithin = Duration(seconds: 5);
 
   /// The unit of [unit]'s team not landed yet that [patch], which doesn't
-  /// apply on [place]'s HEAD [at] over [unit]'s [chain], conflicting in
-  /// [files], applies over, its own chain first (L519): one with a patch
-  /// that changes one of [files], as only such a patch can be what [patch]
-  /// was made over, not [unit] nor one in [chain], nor one built over
-  /// [unit] ([_circleOf]), the last done first; null for none, and once
-  /// [_hintWithin] has passed.
+  /// apply on [place]'s HEAD [at] over [unit]'s [chain], as [conflict]
+  /// says, applies over, its own chain first (L519): one with a patch that
+  /// changes one of the files it conflicts in, as only such a patch can be
+  /// what [patch] was made over, not [unit] nor one in [chain], nor one
+  /// built over [unit] ([_circleOf]), the last done first; null for none,
+  /// and once [_hintWithin] has passed.
+  ///
+  /// Nothing is made again for it, which outlasts it, so each is sorted
+  /// ([MigrationRemake.sort]). But where it's the making that failed
+  /// ([ReviewWorktreeException.unmade]), its sources merge over any unit:
+  /// only one it applies over as it was written, nothing left out, is what
+  /// it was made over (S759).
   Future<TeamUnit?> _baseItAppliesOver(
     TeamUnit unit,
     List<TeamUnit> chain,
     String patch,
-    List<String> files,
+    ReviewWorktreeException conflict,
     _Place place,
     String at,
   ) async {
+    final files = conflict.files;
     if (files.isEmpty) return null;
     final looking = Stopwatch()..start();
     final skip = {unit.id, for (final each in chain) each.id};
@@ -13636,10 +13715,11 @@ final class Units implements OwedLines, TeamUnits {
           ],
           at: at,
           what: ReviewWorktrees.reviewOf([unit.name]),
-          migrations: MigrationRemake.remake,
+          migrations: conflict.unmade
+              ? MigrationRemake.none
+              : MigrationRemake.sort,
+          generators: _generatorsOf(place.project),
         );
-      } on RemakeStopped {
-        return null;
       } on ReviewWorktreeException {
         // Git's own failure (S703): no hint.
         return null;

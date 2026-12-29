@@ -13,24 +13,27 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// A land's unit's patch with its migration made again over the land's
-/// tip (S496), as the land keeps it and applies it from then on, in place
-/// of the patch its pass named, whose sha256 its entry keeps.
+/// A land's unit's patch with its migration (S496) or its generated code
+/// (S759) made again over the land's tip, as the land keeps it and applies
+/// it from then on, in place of the patch its pass named, whose sha256 its
+/// entry keeps. One made again more than once keeps all that was.
 abstract class LandRemade
     implements _is.SerializableModel, _is.ProtocolSerialization {
   LandRemade._({
     required this.patch,
     required this.sha,
+    this.generated,
     this.migration,
-    required this.follows,
+    this.follows,
     required this.replaced,
   });
 
   factory LandRemade({
     required String patch,
     required String sha,
+    List<String>? generated,
     String? migration,
-    required String follows,
+    String? follows,
     required List<String> replaced,
   }) = _LandRemadeImpl;
 
@@ -38,8 +41,13 @@ abstract class LandRemade
     return LandRemade(
       patch: jsonSerialization['patch'] as String,
       sha: jsonSerialization['sha'] as String,
+      generated: jsonSerialization['generated'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['generated'],
+            ),
       migration: jsonSerialization['migration'] as String?,
-      follows: jsonSerialization['follows'] as String,
+      follows: jsonSerialization['follows'] as String?,
       replaced: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['replaced'],
       ),
@@ -51,14 +59,20 @@ abstract class LandRemade
 
   String sha;
 
+  /// The files its project's generators write that it conflicted in, made
+  /// again (S759); null for none, and for one from before it.
+  List<String>? generated;
+
   /// The migration made again; null when the generator found nothing to
-  /// make, as when a sibling made the same change.
+  /// make, as when a sibling made the same change, and for one whose
+  /// migration applied, or that has none.
   String? migration;
 
-  /// The migration it follows: the last of the tree it applied to.
-  String follows;
+  /// The migration it follows: the last of the tree it applied to; null
+  /// where none was made again.
+  String? follows;
 
-  /// The patch's own migrations, which it replaced.
+  /// The patch's own migrations, which it replaced; none for none.
   List<String> replaced;
 
   /// Returns a shallow copy of this [LandRemade]
@@ -67,6 +81,7 @@ abstract class LandRemade
   LandRemade copyWith({
     String? patch,
     String? sha,
+    List<String>? generated = const _is.$UndefinedList<String>(),
     String? migration,
     String? follows,
     List<String>? replaced,
@@ -77,8 +92,9 @@ abstract class LandRemade
       '__className__': 'LandRemade',
       'patch': patch,
       'sha': sha,
+      if (generated != null) 'generated': generated?.toJson(),
       if (migration != null) 'migration': migration,
-      'follows': follows,
+      if (follows != null) 'follows': follows,
       'replaced': replaced.toJson(),
     };
   }
@@ -100,12 +116,14 @@ class _LandRemadeImpl extends LandRemade {
   _LandRemadeImpl({
     required String patch,
     required String sha,
+    List<String>? generated,
     String? migration,
-    required String follows,
+    String? follows,
     required List<String> replaced,
   }) : super._(
          patch: patch,
          sha: sha,
+         generated: generated,
          migration: migration,
          follows: follows,
          replaced: replaced,
@@ -118,15 +136,19 @@ class _LandRemadeImpl extends LandRemade {
   LandRemade copyWith({
     String? patch,
     String? sha,
+    List<String>? generated = const _is.$UndefinedList<String>(),
     Object? migration = _Undefined,
-    String? follows,
+    Object? follows = _Undefined,
     List<String>? replaced,
   }) {
     return LandRemade(
       patch: patch ?? this.patch,
       sha: sha ?? this.sha,
+      generated: generated is _is.UndefinedSentinel
+          ? this.generated?.map((e0) => e0).toList()
+          : generated,
       migration: migration is String? ? migration : this.migration,
-      follows: follows ?? this.follows,
+      follows: follows is String? ? follows : this.follows,
       replaced: replaced ?? this.replaced.map((e0) => e0).toList(),
     );
   }

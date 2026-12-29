@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
 import 'migration_remake.dart';
+import 'part_paths.dart';
+import 'team_settings.dart' show LandGenerator;
 import 'word_list.dart';
 
 /// Runs git with the arguments it's given where a unit's patch applies:
@@ -18,12 +20,17 @@ typedef PatchGit =
 /// the repository's top, or with git's words the files whose own changes
 /// don't apply (S443).
 final class PatchConflict implements Exception {
-  const PatchConflict(this.message, {this.files = const [], this.output})
-    : refused = true;
+  const PatchConflict(
+    this.message, {
+    this.files = const [],
+    this.unmade = false,
+    this.output,
+  }) : refused = true;
 
   /// Git's own failure as it applied a patch (S703), in its words.
   const PatchConflict.ofGit(this.message)
     : files = const [],
+      unmade = false,
       output = null,
       refused = false;
 
@@ -35,8 +42,13 @@ final class PatchConflict implements Exception {
   /// nothing of the patch (S703).
   final bool refused;
 
-  /// What the tool that couldn't make its migration again printed, whole
-  /// (L540; [MigrationRemakeFolder.said]); null when none failed.
+  /// Whether its sources merge, and it's its migration (S496) or its
+  /// generated code (S759) that couldn't be made again here.
+  final bool unmade;
+
+  /// What the tool that couldn't make its migration or its generated code
+  /// again printed, whole (L540; [MigrationRemakeFolder.said]); null when
+  /// none failed.
   final String? output;
 
   @override
@@ -66,13 +78,14 @@ final class PatchConflict implements Exception {
 /// (S312): no tree written before it, and nothing to read back between
 /// the two applies.
 ///
-/// A patch whose one conflict is its Serverpod server package's
-/// migration registry (S496) applies as [migrations] says, with
-/// [remakes], its repository's folder for them: sorted, without its
-/// registry, or its migration made again over the tree it applies to
-/// ([MigrationRemake]); one whose migration a
-/// person wrote SQL in conflicts, saying so. Its [AppliedPatch.migration]
-/// says what was made of it.
+/// A patch that conflicts in nothing but what's made from its sources, its
+/// Serverpod server package's migration registry (S496) and the files that
+/// [generators], its project's, write (S759), applies as [migrations] says,
+/// with [remakes], its repository's folder for them: sorted, without them,
+/// or its generated code and its migration made again over the tree its
+/// sources give ([MigrationRemake]); one whose migration a person wrote SQL
+/// in conflicts, saying so. Its [AppliedPatch.remade] says what was made of
+/// it.
 ///
 /// [under] is the patches applied there before it, in their order: the
 /// migration its own follows may be one of theirs, which was made again
@@ -94,10 +107,11 @@ Future<AppliedPatch> applyPatch(
   bool cached = false,
   MigrationRemake migrations = MigrationRemake.none,
   MigrationRemakeFolder? remakes,
+  List<LandGenerator> generators = const [],
   List<String> under = const [],
 }) async {
   if (await File(patch).length() == 0) {
-    return (threeWay: false, migration: null);
+    return (threeWay: false, remade: null);
   }
   final into = cached ? '--cached' : '--index';
   final exact = await _asWritten(git);
@@ -134,9 +148,9 @@ Future<AppliedPatch> applyPatch(
       merged = await _treeOf(git);
     } on PatchConflict catch (conflict) {
       await _back(git, index, before, cached: cached);
-      final migration = switch ((migrations, remakes)) {
+      final remade = switch ((migrations, remakes)) {
         (MigrationRemake.none, _) || (_, null) => null,
-        (_, final remakes?) => await _migrationOf(
+        (_, final remakes?) => await _remadeOf(
           git,
           exact,
           patch,
@@ -146,12 +160,13 @@ Future<AppliedPatch> applyPatch(
           cached: cached,
           migrations: migrations,
           remakes: remakes,
+          generators: generators,
           under: under,
           scratch: scratch.path,
         ),
       };
-      if (migration == null) rethrow;
-      return (threeWay: true, migration: migration);
+      if (remade == null) rethrow;
+      return (threeWay: true, remade: remade);
     }
     // The tree the patch gives applied as it stands, its lines where its
     // context first matches, on the index from before it.
@@ -161,10 +176,10 @@ Future<AppliedPatch> applyPatch(
       '--cached',
       patch,
     ], index: before);
-    if (stood.exitCode != 0) return (threeWay: true, migration: null);
+    if (stood.exitCode != 0) return (threeWay: true, remade: null);
     return (
       threeWay: await _treeOf(git, index: before) != merged,
-      migration: null,
+      remade: null,
     );
   } finally {
     await scratch.delete(recursive: true);
@@ -232,21 +247,21 @@ Future<bool> _namesRefused(
 }
 
 /// What [applyPatch] did: whether it applied three-way, not as it stood,
-/// and what it made of its migration, when its registry was its one
-/// conflict (S496).
-typedef AppliedPatch = ({bool threeWay, RemadeMigration? migration});
+/// and what it made of its migration (S496) and its generated code (S759),
+/// when it conflicted in nothing else.
+typedef AppliedPatch = ({bool threeWay, RemadePatch? remade});
 
-/// What [applyPatch] makes of [patch]'s migration as [migrations] says
-/// (S496), [conflict] its conflict, [git]'s index, the file [index], put
-/// back as it was before it, [before] its copy: null for a conflict that
-/// isn't its Serverpod server package's registry alone, or a patch that
-/// does more under its `migrations/` than add its own migrations, which
-/// conflicts as before.
+/// What [applyPatch] makes of [patch], as [migrations] says, when its
+/// [conflict] is in nothing but its Serverpod server package's registry
+/// (S496) and files that [generators] write (S759): [git]'s index, the file
+/// [index], put back as it was before it, [before] its copy. Null for one
+/// that conflicts anywhere else, or that does more under its `migrations/`
+/// than add its own migrations, which conflicts as before.
 ///
 /// Throws [PatchConflict] for a migration a person wrote SQL in, as its
-/// verdict says, or one that can't be made again here, saying why, its
+/// verdict says, or a patch that can't be made again here, saying why, its
 /// index and files put back.
-Future<RemadeMigration?> _migrationOf(
+Future<RemadePatch?> _remadeOf(
   PatchGit git,
   List<String> exact,
   String patch,
@@ -256,16 +271,122 @@ Future<RemadeMigration?> _migrationOf(
   required bool cached,
   required MigrationRemake migrations,
   required MigrationRemakeFolder remakes,
+  required List<LandGenerator> generators,
   required List<String> under,
   required String scratch,
 }) async {
-  final registry = switch (conflict.files) {
-    [final only]
-        when only.endsWith('migrations/${PatchMigration.registryName}') =>
-      only,
-    _ => null,
-  };
-  if (registry == null) return null;
+  // The generators whose files it conflicts in, and those files.
+  final running = [
+    for (final each in generators)
+      if (conflict.files.any((file) => partHas(each.paths, file))) each,
+  ];
+  bool isGenerated(String file) =>
+      running.any((each) => partHas(each.paths, file));
+  final generated = conflict.files.where(isGenerated).toList();
+  final _OwnMigration? migration;
+  switch (conflict.files.where((file) => !isGenerated(file)).toList()) {
+    case [] when generated.isNotEmpty:
+      migration = null;
+    case [final registry]
+        when registry.endsWith('migrations/${PatchMigration.registryName}'):
+      migration = await _migrationOf(git, patch, registry, remakes);
+      if (migration == null) return null;
+    default:
+      return null;
+  }
+  final own = migration?.own;
+  final verdict = migration?.verdict;
+  if (migration != null &&
+      verdict != null &&
+      verdict != MigrationRemakes.generated) {
+    throw PatchConflict(
+      _notMadeAgain(verdict, migration.follows),
+      files: [migration.own.registry],
+    );
+  }
+  final sorts = migrations == MigrationRemake.sort;
+  await _applyLeaving(
+    git,
+    exact,
+    patch,
+    [
+      if (own != null) _literally(own.registry),
+      if (sorts)
+        ...generated.map(_literally)
+      else ...[
+        if (own != null)
+          for (final version in own.versions)
+            '${_literally('${own.folder}$version')}/*',
+        // Every file its generators write, those that merged too.
+        for (final name in await _namesIn(git, patch))
+          if (isGenerated(name)) _literally(name),
+      ],
+    ],
+    conflict,
+    into: cached ? '--cached' : '--index',
+    index: index,
+    before: before,
+    cached: cached,
+    scratch: scratch,
+  );
+  if (sorts) {
+    return RemadePatch(
+      made: false,
+      generated: generated,
+      migration: migration == null
+          ? null
+          : RemadeMigration(
+              replaced: migration.own.versions,
+              follows: migration.follows,
+            ),
+    );
+  }
+  final tree = await _treeOf(git);
+  return remakes.locked(() async {
+    try {
+      return await _madeAgain(
+        git,
+        exact,
+        patch,
+        conflict,
+        remakes,
+        generators: running,
+        generated: generated,
+        migration: migration,
+        under: under,
+        tree: tree,
+        before: before,
+        cached: cached,
+        scratch: scratch,
+      );
+    } on PatchConflict {
+      await _back(git, index, before, cached: cached);
+      rethrow;
+    }
+  });
+}
+
+/// A patch's own migrations as they're made again (S496): what its files
+/// say of them, the last migration of the tree they're made over, which
+/// they follow, and the verdict kept for the patch, whose sha256 is [sha],
+/// null for one not judged yet.
+typedef _OwnMigration = ({
+  PatchMigration own,
+  String follows,
+  String sha,
+  String? verdict,
+});
+
+/// [patch]'s own migrations (S496), its Serverpod server package's
+/// registry, at [registry], what it conflicts in, read on [git]'s index as
+/// it was before it; null for a patch that does more under its
+/// `migrations/` than add them, or a package that's no Serverpod server's.
+Future<_OwnMigration?> _migrationOf(
+  PatchGit git,
+  String patch,
+  String registry,
+  MigrationRemakeFolder remakes,
+) async {
   final bytes = await File(patch).readAsBytes();
   final own = PatchMigration.of(
     utf8.decode(bytes, allowMalformed: true),
@@ -298,106 +419,48 @@ Future<RemadeMigration?> _migrationOf(
   final follows = await _lastIn(git, registry);
   if (follows == null) return null;
   final sha = sha256.convert(bytes).toString();
-  final verdict = await remakes.verdictOf(sha);
-  if (verdict != null && verdict != MigrationRemakes.generated) {
-    throw PatchConflict(_notMadeAgain(verdict, follows), files: [registry]);
-  }
-  final into = cached ? '--cached' : '--index';
-  if (migrations == MigrationRemake.sort) {
-    await _applyLeaving(
-      git,
-      exact,
-      patch,
-      [_literally(registry)],
-      conflict,
-      into: into,
-      index: index,
-      before: before,
-      cached: cached,
-      scratch: scratch,
-    );
-    return RemadeMigration(
-      replaced: own.versions,
-      follows: follows,
-      made: false,
-    );
-  }
-  await _applyLeaving(
-    git,
-    exact,
-    patch,
-    [
-      _literally(registry),
-      for (final version in own.versions)
-        '${_literally('${own.folder}$version')}/*',
-    ],
-    conflict,
-    into: into,
-    index: index,
-    before: before,
-    cached: cached,
-    scratch: scratch,
+  return (
+    own: own,
+    follows: follows,
+    sha: sha,
+    verdict: await remakes.verdictOf(sha),
   );
-  final tree = await _treeOf(git);
-  return remakes.locked(() async {
-    try {
-      return await _madeAgain(
-        git,
-        exact,
-        patch,
-        conflict,
-        own,
-        remakes,
-        under: under,
-        tree: tree,
-        sha: sha,
-        known: verdict != null,
-        follows: follows,
-        before: before,
-        cached: cached,
-        scratch: scratch,
-      );
-    } on PatchConflict {
-      await _back(git, index, before, cached: cached);
-      rethrow;
-    }
-  });
 }
 
-/// [own], [patch]'s migrations, made again in [remakes] over [tree], the
-/// tree [git]'s index holds now, [patch] applied there without them, and
-/// added to that index, and with [cached] false to its files too (S496):
-/// the tree checked out in the folder's own, its packages fetched, its
-/// migrations judged on their own files unless their verdict is [known],
-/// and the project's `create-migration` run there. [before] is the index
-/// from before [patch], which its own migrations' files are read on in
-/// [scratch]. The migration its first follows is looked for in the
-/// patches [under] it too ([MigrationRemakeFolder.predecessorOf]).
+/// What's made from [patch]'s sources made again in [remakes] over [tree],
+/// the tree [git]'s index holds now, [patch] applied there without it, and
+/// added to that index, and with [cached] false to its files too: the tree
+/// checked out in the folder's own, then
+/// - its [migration]'s packages fetched and its migrations judged on their
+///   own files, unless their verdict is known (S496);
+/// - its [generators] run there, each file of theirs taken as they left it
+///   (S759), where it conflicted in [generated];
+/// - its migration made by the project's `create-migration`, over the
+///   sources those generators read.
 ///
-/// Throws [PatchConflict] for one that isn't the generator's output, or
-/// can't be made here, saying why; [RemakeStopped] when the server's stop
-/// ended it.
-Future<RemadeMigration> _madeAgain(
+/// [before] is the index from before [patch], which its own migrations'
+/// files are read on in [scratch]. The migration its first follows is
+/// looked for in the patches [under] it too
+/// ([MigrationRemakeFolder.predecessorOf]).
+///
+/// Throws [PatchConflict] for a migration that isn't the generator's
+/// output, or a patch that can't be made again here, saying why;
+/// [RemakeStopped] when the server's stop ended it.
+Future<RemadePatch> _madeAgain(
   PatchGit git,
   List<String> exact,
   String patch,
   PatchConflict conflict,
-  PatchMigration own,
   MigrationRemakeFolder remakes, {
+  required List<LandGenerator> generators,
+  required List<String> generated,
+  required _OwnMigration? migration,
   required List<String> under,
   required String tree,
-  required String sha,
-  required bool known,
-  required String follows,
   required String before,
   required bool cached,
   required String scratch,
 }) async {
-  PatchConflict cannot(String why) => PatchConflict(
-    '${conflict.message}, and its migration can\'t be made again here: $why',
-    files: conflict.files,
-    output: remakes.said,
-  );
   final checkout = remakes.tree;
   await Directory(checkout).create(recursive: true);
   final at = ['--work-tree=$checkout'];
@@ -406,61 +469,238 @@ Future<RemadeMigration> _madeAgain(
     [...at, 'clean', '-fdq'],
   ]) {
     final moved = await git(args, index: remakes.treeIndex);
-    if (moved.exitCode != 0) throw cannot(_words(moved));
-  }
-  if (await remakes.fetch(own.package) case final why?) {
-    throw cannot(why);
-  }
-  if (!known) {
-    final mine = remakes.own;
-    if (await Directory(mine).exists()) {
-      await Directory(mine).delete(recursive: true);
-    }
-    final read = '$scratch/own';
-    await File(before).copy(read);
-    final applied = await git([
-      ...exact,
-      'apply',
-      '--cached',
-      for (final version in own.versions)
-        '--include=${_literally('${own.folder}$version')}/*',
-      patch,
-    ], index: read);
-    final written = applied.exitCode != 0
-        ? applied
-        : await git([
-            'checkout-index',
-            '-f',
-            '--prefix=$mine/',
-            '--',
-            ...own.files,
-          ], index: read);
-    if (written.exitCode != 0) throw cannot(_words(written));
-    final predecessor =
-        await remakes.predecessorOf(own, under: under) ??
-        (throw cannot(
-          own.predecessor == null
-              ? 'its registry\'s lines name no migration it follows'
-              : 'the migration it follows, ${own.predecessor}, isn\'t in '
-                    'this tree, in a patch before it or in a land that made '
-                    'it again',
-        ));
-    String? failure;
-    final verdict = await remakes.judge(
-      own.package,
-      versions: own.versions,
-      before: predecessor,
-      failed: (why) => failure = why,
-    );
-    if (verdict == null) throw cannot(failure ?? 'it couldn\'t be judged');
-    await remakes.keepVerdict(sha, verdict);
-    if (verdict != MigrationRemakes.generated) {
-      throw PatchConflict(
-        _notMadeAgain(verdict, follows),
-        files: conflict.files,
+    if (moved.exitCode != 0) {
+      throw _cannot(
+        conflict,
+        remakes,
+        migration == null ? _itsGenerated : _itsMigration,
+        _words(moved),
       );
     }
   }
+  if (migration != null) {
+    await _judged(
+      git,
+      exact,
+      patch,
+      conflict,
+      migration,
+      remakes,
+      under: under,
+      before: before,
+      scratch: scratch,
+    );
+  }
+  for (final each in generators) {
+    if (await remakes.generate(each) case final why?) {
+      throw _cannot(conflict, remakes, _itsGenerated, why);
+    }
+  }
+  if (generators.isNotEmpty) {
+    await _takeGenerated(
+      git,
+      conflict,
+      remakes,
+      generators,
+      tree: tree,
+      cached: cached,
+    );
+  }
+  return RemadePatch(
+    made: true,
+    generated: generated,
+    migration: migration == null
+        ? null
+        : await _createdOver(
+            git,
+            conflict,
+            migration,
+            remakes,
+            cached: cached,
+          ),
+  );
+}
+
+const _itsMigration = 'its migration';
+const _itsGenerated = 'its generated code';
+
+/// That [what] of a patch, whose [conflict] it is, can't be made again in
+/// [remakes], and [why], with what the tool that failed there printed.
+PatchConflict _cannot(
+  PatchConflict conflict,
+  MigrationRemakeFolder remakes,
+  String what,
+  String why,
+) => PatchConflict(
+  '${conflict.message}, and $what can\'t be made again here: $why',
+  files: conflict.files,
+  unmade: true,
+  output: remakes.said,
+);
+
+/// Fetches the packages of [migration]'s server package in [remakes]' tree,
+/// and, with no verdict kept for it, judges its migrations on their own
+/// files, as [patch] holds them (S496), as [_madeAgain] says.
+///
+/// Throws [PatchConflict] for one that isn't the generator's output, or
+/// can't be judged here, saying why.
+Future<void> _judged(
+  PatchGit git,
+  List<String> exact,
+  String patch,
+  PatchConflict conflict,
+  _OwnMigration migration,
+  MigrationRemakeFolder remakes, {
+  required List<String> under,
+  required String before,
+  required String scratch,
+}) async {
+  PatchConflict cannot(String why) =>
+      _cannot(conflict, remakes, _itsMigration, why);
+  final own = migration.own;
+  if (await remakes.fetch(own.package) case final why?) {
+    throw cannot(why);
+  }
+  if (migration.verdict != null) return;
+  final mine = remakes.own;
+  if (await Directory(mine).exists()) {
+    await Directory(mine).delete(recursive: true);
+  }
+  final read = '$scratch/own';
+  await File(before).copy(read);
+  final applied = await git([
+    ...exact,
+    'apply',
+    '--cached',
+    for (final version in own.versions)
+      '--include=${_literally('${own.folder}$version')}/*',
+    patch,
+  ], index: read);
+  final written = applied.exitCode != 0
+      ? applied
+      : await git([
+          'checkout-index',
+          '-f',
+          '--prefix=$mine/',
+          '--',
+          ...own.files,
+        ], index: read);
+  if (written.exitCode != 0) throw cannot(_words(written));
+  final predecessor =
+      await remakes.predecessorOf(own, under: under) ??
+      (throw cannot(
+        own.predecessor == null
+            ? 'its registry\'s lines name no migration it follows'
+            : 'the migration it follows, ${own.predecessor}, isn\'t in '
+                  'this tree, in a patch before it or in a land that made '
+                  'it again',
+      ));
+  String? failure;
+  final verdict = await remakes.judge(
+    own.package,
+    versions: own.versions,
+    before: predecessor,
+    failed: (why) => failure = why,
+  );
+  if (verdict == null) throw cannot(failure ?? 'it couldn\'t be judged');
+  await remakes.keepVerdict(migration.sha, verdict);
+  if (verdict != MigrationRemakes.generated) {
+    throw PatchConflict(
+      _notMadeAgain(verdict, migration.follows),
+      files: conflict.files,
+    );
+  }
+}
+
+/// Takes what [generators] left in [remakes]' tree, checked out as [tree],
+/// of the files they write, into [git]'s index (S759), and with [cached]
+/// false into its files too: each one they changed or added as they wrote
+/// it, and each one they deleted gone. What git ignores there stays there.
+///
+/// Throws [PatchConflict] with git's words when it can't.
+Future<void> _takeGenerated(
+  PatchGit git,
+  PatchConflict conflict,
+  MigrationRemakeFolder remakes,
+  List<LandGenerator> generators, {
+  required String tree,
+  required bool cached,
+}) async {
+  Future<String> run(List<String> args, {String? index}) async {
+    final ran = await git(args, index: index);
+    if (ran.exitCode == 0) return '${ran.stdout}';
+    throw _cannot(conflict, remakes, _itsGenerated, _words(ran));
+  }
+
+  final at = ['--work-tree=${remakes.tree}'];
+  await run([...at, 'add', '-A'], index: remakes.treeIndex);
+  final changed = await run([
+    ...at,
+    'diff-index',
+    '--cached',
+    '--raw',
+    '--no-abbrev',
+    '--no-renames',
+    '-z',
+    tree,
+  ], index: remakes.treeIndex);
+  final written = <String, String>{};
+  final gone = <String>[];
+  // Each `:<mode> <mode> <object> <object> <state>`, then its path.
+  final told = changed.split('\u0000');
+  for (var each = 0; each + 1 < told.length; each += 2) {
+    final path = told[each + 1];
+    if (!generators.any((generator) => partHas(generator.paths, path))) {
+      continue;
+    }
+    final [_, mode, _, object, state] = told[each].split(' ');
+    if (state == 'D') {
+      gone.add(path);
+    } else {
+      written[path] = '$mode,$object';
+    }
+  }
+  if (gone.isNotEmpty) {
+    await run([
+      '--literal-pathspecs',
+      'rm',
+      '-qf',
+      if (cached) '--cached',
+      '--',
+      ...gone,
+    ]);
+  }
+  if (written.isEmpty) return;
+  await run([
+    'update-index',
+    '--add',
+    for (final MapEntry(key: path, value: entry) in written.entries) ...[
+      '--cacheinfo',
+      '$entry,$path',
+    ],
+  ]);
+  // With their times, as a migration's files ([_createdOver]).
+  if (!cached) {
+    await run(['checkout-index', '-f', '-u', '--', ...written.keys]);
+  }
+}
+
+/// [migration] made again in [remakes]' tree by the project's
+/// `create-migration` (S496), and added to [git]'s index, and with [cached]
+/// false to its files too.
+///
+/// Throws [PatchConflict] for one that can't be made here, saying why.
+Future<RemadeMigration> _createdOver(
+  PatchGit git,
+  PatchConflict conflict,
+  _OwnMigration migration,
+  MigrationRemakeFolder remakes, {
+  required bool cached,
+}) async {
+  PatchConflict cannot(String why) =>
+      _cannot(conflict, remakes, _itsMigration, why);
+  final own = migration.own;
+  final checkout = remakes.tree;
   final registry = File('$checkout/${own.registry}');
   final listed = await registry.readAsLines();
   if (await remakes.create(own.package) case final why?) {
@@ -499,8 +739,7 @@ Future<RemadeMigration> _madeAgain(
   }
   return RemadeMigration(
     replaced: own.versions,
-    follows: follows,
-    made: true,
+    follows: migration.follows,
     version: made.isEmpty ? null : made.last,
   );
 }

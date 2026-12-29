@@ -20,7 +20,8 @@ final class Harbor {
 
   /// Its files as a repository commits them, by their paths from its top:
   /// the packages' pubspecs and settings, its models as [make] gave them,
-  /// and the one migration made of them, with its registry. Its
+  /// the one migration made of them, with its registry, and, where [make]
+  /// was asked to generate, what its generator writes of them. Its
   /// `.gitignore` leaves out what fetching its packages writes.
   final Map<String, String> committed;
 
@@ -30,9 +31,24 @@ final class Harbor {
   /// Where its server package's models and migrations are, from its top.
   static const sources = ['harbor_server/lib', 'harbor_server/migrations'];
 
+  /// The folders its generator writes, from its top (S759).
+  static const generated = [
+    'harbor_server/lib/src/generated',
+    'harbor_client/lib/src/protocol',
+  ];
+
+  /// What writes them, as its project's settings run it from its top.
+  static const generates =
+      'cd harbor_server && dart pub get --offline > /dev/null && '
+      'dart run serverpod_cli --no-analytics generate';
+
   /// harbor with [models], `lib/src/<name>.spy.yaml` each, by its name,
-  /// and the migration its `serverpod_cli` makes of them (mechanics only).
-  static Future<Harbor> make(Map<String, String> models) async {
+  /// and the migration its `serverpod_cli` makes of them; with [generates],
+  /// what its generator writes of them too (mechanics only).
+  static Future<Harbor> make(
+    Map<String, String> models, {
+    bool generates = false,
+  }) async {
     final folder = await Directory.systemTemp.createTemp('harbor.');
     addTearDown(() => folder.delete(recursive: true));
     final files = {
@@ -90,6 +106,7 @@ final class Harbor {
     final (:migration, files: made) = await harbor._created();
     if (migration == null) throw StateError('harbor made no migration');
     files.addAll(made);
+    if (generates) files.addAll(await harbor._generated());
     return harbor;
   }
 
@@ -122,6 +139,25 @@ final class Harbor {
           RegExp(r'COMMIT;\s*$'),
           '$sql\n\nCOMMIT;\n',
         ),
+    };
+  }
+
+  /// The files a unit of harbor writes over [committed] that writes
+  /// [sources], its models and its endpoints by their paths from its top:
+  /// those, each generated file that isn't as [committed] has it, and the
+  /// migration its `serverpod_cli` makes of them, where they change a table,
+  /// with its registry. Its folder is left as [committed] holds it
+  /// (mechanics only).
+  Future<Map<String, String>> generating(Map<String, String> sources) async {
+    final kept = await _written(sources);
+    final generated = await _generated();
+    final (migration: _, :files) = await _created();
+    await _putBack({...sources, ...generated, ...files}.keys, kept);
+    return {
+      ...sources,
+      for (final MapEntry(key: path, value: text) in generated.entries)
+        if (committed[path] != text) path: text,
+      ...files,
     };
   }
 
@@ -238,6 +274,13 @@ final class Harbor {
     );
   }
 
+  /// What its generator writes of its folder as it is now, each file by its
+  /// path from the top.
+  Future<Map<String, String>> _generated() async {
+    await _dart(['run', 'serverpod_cli', '--no-analytics', 'generate']);
+    return generatedIn(_folder);
+  }
+
   Future<void> _dart(List<String> args) async {
     final ran = await Process.run('dart', args, workingDirectory: _server);
     if (ran.exitCode != 0) {
@@ -245,6 +288,18 @@ final class Harbor {
     }
   }
 }
+
+/// The files harbor's generator writes that [folder], a tree of its, holds,
+/// by their paths from its top (S759; mechanics only).
+Future<Map<String, String>> generatedIn(String folder) async => {
+  for (final each in Harbor.generated)
+    if (Directory('$folder/$each').existsSync())
+      await for (final file in Directory(
+        '$folder/$each',
+      ).list(recursive: true))
+        if (file is File)
+          file.path.substring(folder.length + 1): await file.readAsString(),
+};
 
 /// The migrations [files] adds, by their folders' names, in their order
 /// (mechanics only).
