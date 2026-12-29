@@ -85,7 +85,9 @@ final class ResumeWorld {
   /// picks go into its agents as the server types them (Picks), each
   /// taken within it (S506). With [threads], its chats' threads run as
   /// `run` wires them (S94), their lines in its chats' pages. Its pauses
-  /// read the machine's restart from [restart] when given (S700).
+  /// read the machine's restart from [restart] when given (S700). What went
+  /// into an agent with hc's answer lost is looked for [settleAfter] later
+  /// (S750).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -124,6 +126,7 @@ final class ResumeWorld {
     Duration runTimeout = const Duration(seconds: 60),
     Duration attentionAfter = const Duration(seconds: 20),
     LateStart? restart,
+    Duration settleAfter = const Duration(seconds: 10),
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -224,6 +227,7 @@ final class ResumeWorld {
         subscriptions: subscriptions,
         credentials: credentials,
         startsOn: startsOn,
+        settleAfter: settleAfter,
       );
       chats = decisions.chats;
     } else {
@@ -262,6 +266,7 @@ final class ResumeWorld {
         outside: outside,
         runTimeout: runTimeout,
         attentionAfter: attentionAfter,
+        settleAfter: settleAfter,
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.

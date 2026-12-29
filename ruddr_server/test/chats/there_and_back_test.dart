@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
+import '../agents/support/pull_world.dart' show claudeScreen;
 import '../agents/support/timer_gate.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
@@ -236,6 +237,7 @@ void main() {
                     : answer(method, params);
                 await world.agents.sendToChat(chatId, 'Look again.');
                 final resumed = await world.readyResumed(claude);
+                world.terminals.screens[resumed.id] = claudeScreen('');
                 await world.labelSession(
                   resumed.id,
                   sessionId: 's674-back',
