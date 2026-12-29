@@ -160,6 +160,22 @@ void main() {
     );
 
     testWidgets('when it shows, '
+        'then a chat row runs from one edge of the screen to the other.', (
+      tester,
+    ) async {
+      await pumpList(tester);
+
+      final row = tester.getRect(rowOf('Search · Larch'));
+      expect(
+        (left: row.left, right: row.right),
+        (
+          left: 0,
+          right: tester.view.physicalSize.width / tester.view.devicePixelRatio,
+        ),
+      );
+    });
+
+    testWidgets('when it shows, '
         'then the chat rows follow each other the phone\'s rows gap apart.', (
       tester,
     ) async {

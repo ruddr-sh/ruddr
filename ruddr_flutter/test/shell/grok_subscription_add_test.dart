@@ -11,12 +11,14 @@ import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/providers_panel.dart'
     show AddSubscription;
 
+import '../phone/unpair_test.dart' show comes;
 import '../support/app.dart' show deliver;
 import '../support/ask_once.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/captures.dart' show paintWindow;
-import '../support/motion.dart' show drawnOpacityOf, motionLimit, pastEdgesOf;
+import '../support/motion.dart'
+    show drawnOpacityOf, eachFrame, motionLimit, pastEdgesOf;
 import '../support/pages.dart' show FakePageWeb;
 import '../support/templates.dart' show iconButtonSaying;
 import '../support/terminal.dart'
@@ -807,6 +809,32 @@ void main() {
               ],
               'centred': true,
             },
+          );
+        },
+      );
+
+      testWidgets(
+        "when you long-press Second's head in Providers' sheet on the phone, "
+        'then the question fades in over the whole screen dimmed, growing at each frame to its size.',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+          await tapInProviders(tester, inProvidersPanel(find.text('Grok')));
+
+          await tester.longPress(inProvidersPanel(find.text('Second')));
+          await tester.pump();
+          final come = await eachFrame(
+            tester,
+            motionLimit,
+            () => (
+              opacity: drawnOpacityOf(tester, question),
+              width: tester.getRect(questionBox).width,
+            ),
+          );
+
+          expect(
+            {'comes': comes(come), 'dimmed': screenDimmed(tester)},
+            {'comes': (midway: true, back: false, whole: true), 'dimmed': true},
           );
         },
       );
