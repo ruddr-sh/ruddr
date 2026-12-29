@@ -14063,6 +14063,7 @@ class FakeSession {
       newsThread: chat.newsThread,
       answeredThreads: chat.answeredThreads,
       archivedAt: chat.archivedAt,
+      handsOver: chat.handsOver,
       hasArtifacts: chat.hasArtifacts,
       hasThreads: chat.hasThreads,
       threadsWaiting: chat.threadsWaiting,

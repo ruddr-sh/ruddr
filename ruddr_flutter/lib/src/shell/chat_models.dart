@@ -1065,15 +1065,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         items[at] = item;
         continue;
       }
-      final queued = item is YourMessage && item.queued;
-      final foot = items.lastIndexWhere(
-        (each) => !(each is YourMessage && each.queued),
-      );
+      final foot = items.lastIndexWhere((each) => !isQueued(each));
       final later = isPlacedByTime(item)
           ? items.indexWhere((each) => each.at.isAfter(item.at))
           : -1;
       items.insert(
-        queued
+        isQueued(item)
             ? items.length
             : later < 0
             ? foot + 1

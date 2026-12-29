@@ -943,6 +943,7 @@ class Chat {
     this.answeredThreads = const [],
     this.archivedAt,
     this.comingIn,
+    this.handsOver = false,
     this.hasArtifacts = false,
     this.hasThreads = false,
     this.threadsWaiting = 0,
@@ -1380,6 +1381,12 @@ class Chat {
   /// from a server before S650.
   final NextAgent? nextAgent;
 
+  /// Whether it moves to another agent now (A525): from the message that
+  /// moves it, while the agent it had ends its turn, until the next one is
+  /// in, whatever its row goes through meanwhile. What waits for its agent
+  /// waits for the next one. False from a server before it.
+  final bool handsOver;
+
   /// Whether a pick of yours waits for it to take: what it runs on, its
   /// role (L215), or another agent (A458), as the ring on its avatar says.
   bool get pickWaits => pick != null || takesRole != null || nextAgent != null;
@@ -1702,6 +1709,7 @@ class Chat {
     Object? comingIn = _same,
     List<Member>? members,
     List<int>? issues,
+    bool? handsOver,
     bool? hasArtifacts,
     bool? hasThreads,
     int? threadsWaiting,
@@ -1808,6 +1816,7 @@ class Chat {
     comingIn: identical(comingIn, _same)
         ? this.comingIn
         : comingIn as ComingIn?,
+    handsOver: handsOver ?? this.handsOver,
     hasArtifacts: hasArtifacts ?? this.hasArtifacts,
     hasThreads: hasThreads ?? this.hasThreads,
     threadsWaiting: threadsWaiting ?? this.threadsWaiting,
@@ -1885,6 +1894,7 @@ class Chat {
     answeredThreads: answeredThreads,
     archivedAt: archivedAt,
     comingIn: comingIn,
+    handsOver: handsOver,
     hasArtifacts: hasArtifacts,
     hasThreads: hasThreads,
     threadsWaiting: threadsWaiting,
