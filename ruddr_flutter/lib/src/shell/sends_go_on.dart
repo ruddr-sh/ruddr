@@ -270,6 +270,9 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       ToIssueReply() => throw Refused(
         closedFirst(ref.read(machineCalledProvider)),
       ),
+      // Its note's Post as an issue says it, as it next opens, and your Post
+      // sends it under the id it had (A640).
+      ToNewIssue() => Future.sync(() => keeps.keepNotSent(kept)),
       final ToNote to => Future.sync(
         () => ref.read(noteSyncProvider.notifier).goOn(kept, to),
       ),

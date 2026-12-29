@@ -18,7 +18,10 @@ import '../widgets/own_menu.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import 'github_words.dart' show NamesYourFolder, gitHubReadsOtherwise;
+import 'kept_sends.dart' show keptSendsProvider;
 import 'notes_state.dart';
+import 'send_to.dart' show KeptSend, ToNewIssue;
+import 'sends_go_on.dart' show postUnconfirmed;
 import 'sent_once.dart' show sendsAgainProvider, serverAsNewProvider;
 
 // Post as an issue (github.md, *A note as an issue*; design page 25's
@@ -82,7 +85,10 @@ const noAnswerToPost =
 /// its fields yours again, the line under
 /// the Text saying why, until you post again, and so does one whose answer
 /// is lost ([noAnswerToPost]): nothing that posts on GitHub goes again by
-/// itself (A509). An empty title posts nothing. It reads the project and
+/// itself (A509). Opened again on a note whose Post nothing answered, over a
+/// restart of the app too, it holds what you posted, while the note reads as
+/// it did, and says so again ([postUnconfirmed]; A640). An empty title posts
+/// nothing. It reads the project and
 /// the chat itself.
 class PostIssueSheet extends HookConsumerWidget {
   const PostIssueSheet({super.key, required this.note, required this.close});
@@ -95,6 +101,37 @@ class PostIssueSheet extends HookConsumerWidget {
 
   /// Its head, and the tip and the label of what opens it.
   static const title = 'Post as an issue';
+
+  /// What you posted of [note] last with no answer since, which the sheet
+  /// holds while the note reads as it did then, and what it says of that: none
+  /// while it's on its way still.
+  ({({String title, String body})? words, String? says}) _postedOf(
+    WidgetRef ref,
+  ) {
+    final keeps = ref.read(keptSendsProvider);
+    if (keeps.issuesOf(note.id).lastOrNull case KeptSend(
+      :final sendId,
+      :final words,
+      :final notSent,
+      to: ToNewIssue(:final title, :final noted),
+    )) {
+      final reads =
+          noted == ToNewIssue.notedOf(title: note.title, text: note.text);
+      return (
+        words: reads ? (title: title, body: words) : null,
+        says: notSent
+            ? postUnconfirmed
+            : keeps.isGoing(sendId) || !reads
+            ? null
+            : _noAnswer(ref),
+      );
+    }
+    return (words: null, says: null);
+  }
+
+  /// What it says of a Post whose answer was lost.
+  static String _noAnswer(WidgetRef ref) =>
+      ref.read(sendsAgainProvider) ? noAnswerToPost : noAnswerFromServer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -111,12 +148,12 @@ class PostIssueSheet extends HookConsumerWidget {
     // A note that names a file or a chat starts empty, until the server
     // said what GitHub gets: an empty title posts nothing. What you type
     // meanwhile stays, and Post waits for a Text you haven't.
-    final (title: noteTitle, body: noteBody) = (
-      title: note.title.trim(),
-      body: issueBodyOf(note),
-    );
+    final posted = useMemoized(() => _postedOf(ref));
+    final (title: noteTitle, body: noteBody) =
+        posted.words ?? (title: note.title.trim(), body: issueBodyOf(note));
     final asks =
-        gitHubReadsOtherwise(noteTitle) || gitHubReadsOtherwise(noteBody);
+        posted.words == null &&
+        (gitHubReadsOtherwise(noteTitle) || gitHubReadsOtherwise(noteBody));
     final titleField = useTextEditingController(text: asks ? '' : noteTitle);
     final body = useTextEditingController(text: asks ? '' : noteBody);
     final typed = useRef(<TextEditingController>{});
@@ -157,7 +194,7 @@ class PostIssueSheet extends HookConsumerWidget {
       return null;
     }, const []);
     final stays = ref.watch(serverAsNewProvider);
-    final refusal = useState<String?>(null);
+    final refusal = useState<String?>(posted.says);
     final posting = useState(false);
 
     Future<void> post() async {
@@ -190,9 +227,7 @@ class PostIssueSheet extends HookConsumerWidget {
         );
         if (!context.mounted) return;
         posting.value = false;
-        refusal.value = ref.read(sendsAgainProvider)
-            ? noAnswerToPost
-            : noAnswerFromServer;
+        refusal.value = _noAnswer(ref);
         return;
       }
       if (!context.mounted) return;
