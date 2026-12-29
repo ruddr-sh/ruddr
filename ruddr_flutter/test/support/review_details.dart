@@ -5,10 +5,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/flash.dart';
 
-import 'code_cursor.dart' show lineGroundsIn;
+import 'code_cursor.dart' show flashPaintedBy, lineGroundsIn;
 import 'descendant.dart';
 import 'pages.dart';
 import 'review_fixtures.dart';
@@ -52,9 +53,9 @@ List<String> wordsMarkedOn(WidgetTester tester, String text) =>
 List<String> phoneWordsMarkedOn(WidgetTester tester, String text) =>
     wordsOn(tester.widget<ReviewPhoneLine>(phoneLine(text)).span);
 
-/// How strong the flash over the code's one line reading [text] stands
-/// now, from 0, none, to its colour's own; null while the code doesn't
-/// show the line. A line it shows twice fails.
+/// How strong the flash over the code's one line reading [text] is painted
+/// now, all over the line, from 0, none, to its colour's own; null while the
+/// code doesn't show the line. A line it shows twice fails.
 double? flashOn(WidgetTester tester, String text) =>
     _flashOver(tester, codeLine(text));
 
@@ -64,23 +65,17 @@ double? phoneFlashOn(WidgetTester tester, String text) =>
 
 double? _flashOver(WidgetTester tester, Finder line) {
   if (line.evaluate().isEmpty) return null;
-  tester.element(line);
-  final flash = find.ancestor(of: line, matching: find.byType(FlashFade));
-  if (flash.evaluate().isEmpty) return 0;
-  final box = tester.widget<DecoratedBox>(
-    find
-        .descendant(
-          of: flash,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is DecoratedBox &&
-                widget.position == DecorationPosition.foreground,
-          ),
-        )
-        .first,
+  return flashPaintedBy(
+    _pieceOf(tester, line),
+    Palette.of(tester.element(line)),
   );
-  return (box.decoration as BoxDecoration).color?.a ?? 0;
 }
+
+/// The one piece that draws the one line [line] finds.
+RenderCodeLine _pieceOf(WidgetTester tester, Finder line) =>
+    tester.renderObject<RenderCodeLine>(
+      find.descendant(of: line, matching: find.byType(LinePaint)),
+    );
 
 /// What each of the code's lines reading [texts] draws behind its words over
 /// the next [frames] frames, [step] apart, in [texts]' order, the frames that

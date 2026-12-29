@@ -1,3 +1,6 @@
+import 'dart:typed_data' show Float64List;
+
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent, kPrimaryButton;
 import 'package:flutter/rendering.dart';
@@ -6,7 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/code_blame.dart';
 import 'package:ruddr_flutter/src/shell/code_marks.dart'
-    show CodeGuideDrawn, CodeGuideJoin, CodeMarks;
+    show CodeGuideDrawn, CodeGuideJoin;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/shell/code_path.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeAcross;
@@ -86,71 +89,141 @@ String selectedIn(WidgetTester tester, Finder code) => [
       row.row.line.text.substring(selects.from, selects.to),
 ].join('\n');
 
+/// The one piece that draws [row], a line of the code.
+RenderCodeLine _pieceOf(WidgetTester tester, ReviewLineRow row) =>
+    tester.renderObject<RenderCodeLine>(
+      find.descendant(of: find.byWidget(row), matching: find.byType(LinePaint)),
+    );
+
+/// The rows [row]'s text stands in, in order: each one's paragraph, and the
+/// code units of the line it draws, from [from] to before [to].
+List<({RenderParagraph paragraph, int from, int to})> _textRowsOf(
+  WidgetTester tester,
+  ReviewLineRow row,
+) {
+  final texts = find.descendant(
+    of: find.byWidget(row),
+    matching: find.byType(RichText),
+  );
+  return [
+    for (var at = 0; at < row.rows.count; at++)
+      if (row.rows.rangeOf(at, row.row.line.text) case (final from, final to))
+        (
+          paragraph: tester.renderObject<RenderParagraph>(texts.at(at)),
+          from: from,
+          to: to,
+        ),
+  ];
+}
+
+/// What [line] paints by [member], as a canvas records it: where each call
+/// draws, from the line's own corner in the window's points, and its paint.
+List<({Rect rect, Paint paint})> paintsOf(RenderCodeLine line, Symbol member) {
+  final canvas = TestRecordingCanvas();
+  line.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+  var drawn = Matrix4.identity();
+  final saved = <Matrix4>[];
+  final paints = <({Rect rect, Paint paint})>[];
+  for (final RecordedInvocation(:invocation) in canvas.invocations) {
+    switch (invocation.memberName) {
+      case #save || #saveLayer:
+        saved.add(drawn.clone());
+      case #restore:
+        drawn = saved.removeLast();
+      case #transform:
+        drawn = drawn.multiplied(
+          Matrix4.fromFloat64List(
+            invocation.positionalArguments.first as Float64List,
+          ),
+        );
+      case final name when name == member:
+        final shape = invocation.positionalArguments.first;
+        paints.add((
+          rect: MatrixUtils.transformRect(
+            drawn,
+            shape is RRect ? shape.outerRect : shape as Rect,
+          ),
+          paint: invocation.positionalArguments[1] as Paint,
+        ));
+    }
+  }
+  return paints;
+}
+
+/// How strong [line] paints a Go to's flash all over it, from 0, none, to
+/// [palette]'s own.
+double flashPaintedBy(RenderCodeLine line, Palette palette) =>
+    _paintedOver(line, Offset.zero & line.size, palette.flash);
+
+/// How strong [line] paints [colour] in a rectangle that is [over], as a
+/// canvas records it; 0 for none.
+double _paintedOver(RenderCodeLine line, Rect over, Color colour) {
+  bool same(Rect rect) =>
+      (rect.topLeft - over.topLeft).distance < precisionErrorTolerance &&
+      (rect.bottomRight - over.bottomRight).distance < precisionErrorTolerance;
+  int whole(Color colour) => colour.withValues(alpha: 1).toARGB32();
+  final painted = [
+    for (final (:rect, :paint) in paintsOf(line, #drawRect))
+      if (same(rect) && whole(paint.color) == whole(colour)) paint.color.a,
+  ];
+  return painted.lastOrNull ?? 0;
+}
+
 /// The boxes each line of the code [code] finds paints over its text, as
 /// a canvas records them: its line, the words under each box as its text's
 /// places at the box's ends read them, the box's fill and its edge.
 List<({ReviewLineRow row, String words, Color fill, Color edge})>
 _paintedBoxesIn(WidgetTester tester, Finder code) => [
-  for (final row in _linesIn(tester, code))
-    for (final element
-        in find
-            .descendant(
-              of: find.byWidget(row),
-              matching: find.byType(CodeMarks),
-            )
-            .evaluate())
-      ..._paintedBy(row, element),
+  for (final row in _linesIn(tester, code)) ..._paintedBy(tester, row),
 ];
 
-/// The boxes [element], one of [row]'s rows' marks, paints: each a filled
-/// rounded rectangle, then its edge stroked.
+/// The boxes [row] paints over its text's rows: each a filled rounded
+/// rectangle, then its edge stroked.
 List<({ReviewLineRow row, String words, Color fill, Color edge})> _paintedBy(
+  WidgetTester tester,
   ReviewLineRow row,
-  Element element,
 ) {
-  final marks = element.renderObject! as RenderBox;
-  final from = (element.widget as CodeMarks).from;
-  RenderParagraph? paragraph;
-  void visit(RenderObject child) {
-    if (child is RenderParagraph) {
-      paragraph ??= child;
-    } else {
-      child.visitChildren(visit);
-    }
-  }
-
-  marks.visitChildren(visit);
-  final text = paragraph;
-  if (text == null) return const [];
-  final canvas = TestRecordingCanvas();
-  marks.paint(TestRecordingPaintingContext(canvas), Offset.zero);
-  final drawn = [
-    for (final call in canvas.invocations)
-      if (call.invocation.memberName == #drawRRect)
-        (
-          rect: (call.invocation.positionalArguments[0] as RRect).outerRect,
-          paint: call.invocation.positionalArguments[1] as Paint,
-        ),
-  ];
-  final origin = text.localToGlobal(Offset.zero, ancestor: marks);
-  int placeAt(Offset point) =>
-      from + text.getPositionForOffset(point - origin).offset;
-  final line = row.row.line.text;
+  final line = _pieceOf(tester, row);
+  final drawn = paintsOf(line, #drawRRect);
+  final text = row.row.line.text;
   return [
-    for (var at = 0; at + 1 < drawn.length; at++)
-      if (drawn[at].paint.style == PaintingStyle.fill &&
-          drawn[at + 1].paint.style == PaintingStyle.stroke)
-        (
-          row: row,
-          words: line.substring(
-            placeAt(drawn[at].rect.centerLeft + const Offset(1, 0)),
-            placeAt(drawn[at].rect.centerRight - const Offset(1, 0)),
+    for (final (:paragraph, :from, to: _) in _textRowsOf(tester, row))
+      for (var at = 0; at + 1 < drawn.length; at++)
+        if (drawn[at].paint.style == PaintingStyle.fill &&
+            drawn[at + 1].paint.style == PaintingStyle.stroke &&
+            _areaOf(paragraph, line).contains(drawn[at].rect.center))
+          (
+            row: row,
+            words: text.substring(
+              from +
+                  _placeAt(
+                    paragraph,
+                    line,
+                    drawn[at].rect.centerLeft + const Offset(1, 0),
+                  ),
+              from +
+                  _placeAt(
+                    paragraph,
+                    line,
+                    drawn[at].rect.centerRight - const Offset(1, 0),
+                  ),
+            ),
+            fill: painted(drawn[at].paint.color),
+            edge: painted(drawn[at + 1].paint.color),
           ),
-          fill: painted(drawn[at].paint.color),
-          edge: painted(drawn[at + 1].paint.color),
-        ),
   ];
 }
+
+Rect _areaOf(RenderParagraph paragraph, RenderCodeLine line) =>
+    MatrixUtils.transformRect(
+      paragraph.getTransformTo(line),
+      Offset.zero & paragraph.size,
+    );
+
+int _placeAt(RenderParagraph paragraph, RenderCodeLine line, Offset point) =>
+    paragraph
+        .getPositionForOffset(paragraph.globalToLocal(point, ancestor: line))
+        .offset;
 
 /// What the blame at the end of the line reading [text] in the code [code]
 /// finds reads (A153), past the room before it; none while that line ends
@@ -253,9 +326,12 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
           !kept.contains(element),
     ),
   );
-  final line = tester.renderObject<RenderBox>(
-    find.descendant(of: row, matching: find.byType(LinePaint)),
-  );
+  final piece = find.descendant(of: row, matching: find.byType(LinePaint));
+  final line = tester.renderObject<RenderBox>(piece);
+  // It draws in its own pixels, as large as it stands on the screen.
+  final own = line.size / tester.widget<LinePaint>(piece).zoom;
+  bool same(double one, double other) =>
+      (one - other).abs() < precisionErrorTolerance;
   final edge = Palette.of(tester.element(row)).codeInks.cursorEdge;
   final canvas = TestRecordingCanvas();
   final context = TestRecordingPaintingContext(canvas);
@@ -274,15 +350,15 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
         .where(
           (drawn) =>
               drawn.colour.toARGB32() == edge.toARGB32() &&
-              drawn.rect.width == line.size.width &&
-              drawn.rect.height < line.size.height,
+              same(drawn.rect.width, own.width) &&
+              drawn.rect.height < own.height,
         )
         .length,
     ground: rects
         .where(
           (drawn) =>
-              drawn.rect.width == line.size.width &&
-              drawn.rect.height == line.size.height,
+              same(drawn.rect.width, own.width) &&
+              same(drawn.rect.height, own.height),
         )
         .firstOrNull
         ?.colour,
@@ -372,10 +448,10 @@ List<String> linesJoinedIn(WidgetTester tester, Finder code) => [
     if (row.marks.joins != null) row.row.line.text,
 ];
 
-/// What the rows of the code's line reading [text], in the code [code]
-/// finds, paint as plain rectangles, as a canvas records them, in the
-/// window's coordinates: the guides down them, each a column wide, and the
-/// line joining one to its bracket, a pixel high; each with its colour
+/// What the code's line reading [text], in the code [code] finds, paints as
+/// plain rectangles past its gutter, as a canvas records them, in the
+/// window's coordinates: the guides down its rows, each a column wide, and
+/// the line joining one to its bracket, a pixel high; each with its colour
 /// (L301).
 List<({Rect rect, Color colour})> rectsPaintedOn(
   WidgetTester tester,
@@ -383,32 +459,22 @@ List<({Rect rect, Color colour})> rectsPaintedOn(
   String text,
 ) => [
   for (final row in _linesIn(tester, code))
-    if (row.row.line.text == text)
-      for (final element
-          in find
-              .descendant(
-                of: find.byWidget(row),
-                matching: find.byType(CodeMarks),
-              )
-              .evaluate())
-        ..._rectsPaintedBy(element.renderObject! as RenderBox),
+    if (row.row.line.text == text) ..._rectsPaintedBy(tester, row),
 ];
 
-List<({Rect rect, Color colour})> _rectsPaintedBy(RenderBox marks) {
-  final canvas = TestRecordingCanvas();
-  marks.paint(TestRecordingPaintingContext(canvas), Offset.zero);
-  final toWindow = marks.getTransformTo(null);
+List<({Rect rect, Color colour})> _rectsPaintedBy(
+  WidgetTester tester,
+  ReviewLineRow row,
+) {
+  final line = _pieceOf(tester, row);
+  final toWindow = line.getTransformTo(null);
+  final past = _areaOf(_textRowsOf(tester, row).first.paragraph, line).left;
   return [
-    for (final call in canvas.invocations)
-      if (call.invocation.memberName == #drawRect)
+    for (final (:rect, :paint) in paintsOf(line, #drawRect))
+      if (rect.left >= past - .01)
         (
-          rect: MatrixUtils.transformRect(
-            toWindow,
-            call.invocation.positionalArguments[0] as Rect,
-          ),
-          colour: painted(
-            (call.invocation.positionalArguments[1] as Paint).color,
-          ),
+          rect: MatrixUtils.transformRect(toWindow, rect),
+          colour: painted(paint.color),
         ),
   ];
 }
@@ -468,36 +534,18 @@ List<Rect> guideRunsOn(
 Rect characterIn(WidgetTester tester, Finder code, String text, int offset) {
   for (final row in _linesIn(tester, code)) {
     if (row.row.line.text != text) continue;
-    for (final element
-        in find
-            .descendant(
-              of: find.byWidget(row),
-              matching: find.byType(CodeMarks),
-            )
-            .evaluate()) {
-      final marks = element.widget as CodeMarks;
-      final end = marks.to ?? text.length;
-      if (offset < marks.from || offset >= end) continue;
-      RenderParagraph? paragraph;
-      void visit(RenderObject child) {
-        if (child is RenderParagraph) {
-          paragraph ??= child;
-        } else {
-          child.visitChildren(visit);
-        }
-      }
-
-      element.renderObject!.visitChildren(visit);
-      final box = paragraph!
+    for (final (:paragraph, :from, :to) in _textRowsOf(tester, row)) {
+      if (offset < from || offset >= to) continue;
+      final box = paragraph
           .getBoxesForSelection(
             TextSelection(
-              baseOffset: offset - marks.from,
-              extentOffset: offset - marks.from + 1,
+              baseOffset: offset - from,
+              extentOffset: offset - from + 1,
             ),
           )
           .single;
       return MatrixUtils.transformRect(
-        paragraph!.getTransformTo(null),
+        paragraph.getTransformTo(null),
         box.toRect(),
       );
     }

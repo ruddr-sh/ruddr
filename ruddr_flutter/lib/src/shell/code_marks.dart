@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/tokens.dart';
+import 'code_wrap.dart' show CodeRows;
 
 // What a line of code shows of the cursor that reads it (A152; review.md,
 // *Round 4*: a cursor that reads, its symbol's places boxed, its writes
@@ -94,189 +95,94 @@ class CodeLineMarks {
   );
 }
 
-/// [child], a row of a line's text, its text's code units from [from] on,
-/// [inset] past where its line's text starts, with [marks] drawn by where
-/// its characters stand: the selection and the boxes under it, then the
-/// guides, [advance] wide a column, down [rowHeight], and where the
-/// block's meets its bracket, then the caret over it.
-class CodeMarks extends SingleChildRenderObjectWidget {
+/// What a line draws of the cursor ([marks]) in each of the [rows] its
+/// [text] stands in, by where its characters stand in the paragraph that
+/// draws it: the selection and the boxes under it, then the guides,
+/// [advance] wide a column, down its row, and where the block's meets its
+/// bracket ([paintUnder]); then the caret over it ([paintOver]). Drawn by
+/// the line itself, as they never move apart (A604).
+@immutable
+class CodeMarks {
   const CodeMarks({
-    super.key,
     required this.marks,
     required this.caret,
     required this.selection,
     required this.advance,
-    required this.rowHeight,
-    this.from = 0,
-    this.to,
-    this.last = true,
-    this.inset = 0,
-    required super.child,
+    required this.rows,
+    required this.text,
   });
+
+  static const none = CodeMarks(
+    marks: CodeLineMarks.none,
+    caret: Color(0x00000000),
+    selection: Color(0x00000000),
+    advance: 0,
+    rows: CodeRows([], width: 0),
+    text: '',
+  );
 
   final CodeLineMarks marks;
   final Color caret;
   final Color selection;
   final double advance;
-  final double rowHeight;
-  final int from;
+  final CodeRows rows;
+  final String text;
 
-  /// Where its row's code units end; its line's end for the last row.
-  final int? to;
+  bool get isEmpty => marks.isEmpty;
 
-  /// Whether it's its line's last row, where the caret at its end stands.
-  final bool last;
-  final double inset;
-
-  @override
-  RenderCodeMarks createRenderObject(BuildContext context) => RenderCodeMarks(
-    marks: marks,
-    caret: caret,
-    selection: selection,
-    advance: advance,
-    rowHeight: rowHeight,
-    from: from,
-    to: to,
-    last: last,
-    inset: inset,
-  );
-
-  @override
-  void updateRenderObject(BuildContext context, RenderCodeMarks renderObject) =>
-      renderObject
-        ..marks = marks
-        ..caret = caret
-        ..selection = selection
-        ..advance = advance
-        ..rowHeight = rowHeight
-        ..from = from
-        ..to = to
-        ..last = last
-        ..inset = inset;
-}
-
-class RenderCodeMarks extends RenderProxyBox {
-  RenderCodeMarks({
-    required this._marks,
-    required this._caret,
-    required this._selection,
-    required this._advance,
-    required this._rowHeight,
-    required this._from,
-    required this._to,
-    required this._last,
-    required this._inset,
-  });
-
-  CodeLineMarks _marks;
-  set marks(CodeLineMarks value) {
-    if (value == _marks) return;
-    _marks = value;
-    markNeedsPaint();
-  }
-
-  Color _caret;
-  set caret(Color value) {
-    if (value == _caret) return;
-    _caret = value;
-    markNeedsPaint();
-  }
-
-  Color _selection;
-  set selection(Color value) {
-    if (value == _selection) return;
-    _selection = value;
-    markNeedsPaint();
-  }
-
-  double _advance;
-  set advance(double value) {
-    if (value == _advance) return;
-    _advance = value;
-    markNeedsPaint();
-  }
-
-  double _rowHeight;
-  set rowHeight(double value) {
-    if (value == _rowHeight) return;
-    _rowHeight = value;
-    markNeedsPaint();
-  }
-
-  int _from;
-  set from(int value) {
-    if (value == _from) return;
-    _from = value;
-    markNeedsPaint();
-  }
-
-  int? _to;
-  set to(int? value) {
-    if (value == _to) return;
-    _to = value;
-    markNeedsPaint();
-  }
-
-  bool _last;
-  set last(bool value) {
-    if (value == _last) return;
-    _last = value;
-    markNeedsPaint();
-  }
-
-  double _inset;
-  set inset(double value) {
-    if (value == _inset) return;
-    _inset = value;
-    markNeedsPaint();
-  }
-
-  /// The paragraph its text is laid out in.
-  RenderParagraph? get _paragraph {
-    RenderObject? at = child;
-    while (at != null) {
-      if (at is RenderParagraph) return at;
-      RenderObject? next;
-      at.visitChildren((each) => next ??= each);
-      at = next;
-    }
-    return null;
-  }
-
-  /// Where [run] of its line stands in its paragraph, as boxes; none past
-  /// its row.
-  List<TextBox> _boxesOf(RenderParagraph paragraph, int start, int end) {
-    final rowEnd = _to;
-    final from = math.max(start, _from) - _from;
-    final to = (rowEnd == null ? end : math.min(end, rowEnd)) - _from;
-    if (to <= from) return const [];
-    return paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: from, extentOffset: to),
+  /// Row [row]'s code units, from [from] to [to], its line's end for the
+  /// [last], where the caret at its end stands; and how far past where its
+  /// line's text starts it stands.
+  ({int from, int? to, bool last, double inset}) _rowAt(int row) {
+    final (from, to) = rows.rangeOf(row, text);
+    final last = row == rows.count - 1;
+    return (
+      from: from,
+      to: last ? null : to,
+      last: last,
+      inset: row == 0 ? 0 : rows.hang,
     );
   }
 
-  /// Where the cursor's block's guide meets its bracket [joins], on this
-  /// row, from [left], the row's own, its text from [at], and from [top]
-  /// down its row: on the bracket's row, a line from the guide to the
-  /// bracket's box along its foot or its top, the guide down from it to
-  /// the row's foot, or from the row's top down to it, both meeting its
-  /// box with no ground between them, from its guide's column out over
-  /// the hang before a row its line wraps onto; on a row of its line
-  /// before the bracket's, a closing one's, or past it, an opening one's,
-  /// the guide down the whole row, over the hang before it too.
+  /// Where the run from [start] to [end] of its line stands in [paragraph],
+  /// row [row]'s, as boxes; none past the row.
+  List<TextBox> _boxesOf(
+    RenderParagraph paragraph,
+    int row,
+    int start,
+    int end,
+  ) {
+    final (:from, to: rowEnd, last: _, inset: _) = _rowAt(row);
+    final first = math.max(start, from) - from;
+    final past = (rowEnd == null ? end : math.min(end, rowEnd)) - from;
+    if (past <= first) return const [];
+    return paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: first, extentOffset: past),
+    );
+  }
+
+  /// Where the cursor's block's guide meets its bracket [joins], on row [row],
+  /// its text from [at], and from [top] down its row: on the bracket's row, a
+  /// line from the guide to the bracket's box along its foot or its top, the
+  /// guide down from it to the row's foot, or from the row's top down to it,
+  /// both meeting its box with no ground between them, from its guide's column
+  /// out over the hang before a row its line wraps onto; on a row of its line
+  /// before the bracket's, a closing one's, or past it, an opening one's, the
+  /// guide down the whole row, over the hang before it too.
   void _paintJoin(
     Canvas canvas,
     RenderParagraph paragraph,
-    CodeGuideJoin joins,
-    double left,
-    Offset at,
-    double top,
-  ) {
+    CodeGuideJoin joins, {
+    required int row,
+    required Offset at,
+    required double top,
+    required double rowHeight,
+  }) {
+    final (:from, to: rowEnd, last: _, :inset) = _rowAt(row);
     final paint = Paint()..color = joins.colour;
-    final x = left + joins.column * _advance - _inset;
-    final bottom = top + _rowHeight;
-    final rowEnd = _to;
-    final past = joins.bracket < _from;
+    final x = at.dx + joins.column * advance - inset;
+    final bottom = top + rowHeight;
+    final past = joins.bracket < from;
     if (past || (rowEnd != null && joins.bracket >= rowEnd)) {
       // Down the whole row, over the hang before it too, as VS Code draws
       // its bracket pair's guide down the rows a line wraps onto.
@@ -287,6 +193,7 @@ class RenderCodeMarks extends RenderProxyBox {
     }
     final box = _boxesOf(
       paragraph,
+      row,
       joins.bracket,
       joins.bracket + 1,
     ).firstOrNull?.toRect().shift(at);
@@ -316,41 +223,39 @@ class RenderCodeMarks extends RenderProxyBox {
     );
   }
 
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final paragraph = _paragraph;
-    final marks = _marks;
-    if (paragraph == null || marks.isEmpty) {
-      return super.paint(context, offset);
-    }
-    final canvas = context.canvas;
-    // Its paragraph's place in it.
-    final within = paragraph.localToGlobal(Offset.zero, ancestor: this);
-    final at = offset + within;
+  /// What stands under the text of row [row], [paragraph], drawn from [at],
+  /// its row [rowHeight] tall.
+  void paintUnder(
+    Canvas canvas,
+    RenderParagraph paragraph, {
+    required int row,
+    required Offset at,
+    required double rowHeight,
+  }) {
+    final (:from, to: rowEnd, :last, :inset) = _rowAt(row);
     final textHeight = paragraph.size.height;
     // What it selects, past its end by a column where it runs on.
     if (marks.selects case final selects?) {
-      final paint = Paint()..color = _selection;
-      for (final box in _boxesOf(paragraph, selects.from, selects.to)) {
+      final paint = Paint()..color = selection;
+      for (final box in _boxesOf(paragraph, row, selects.from, selects.to)) {
         canvas.drawRect(box.toRect().shift(at), paint);
       }
-      final rowEnd = _to;
-      final endsHere = _last && (rowEnd == null || selects.to >= rowEnd);
+      final endsHere = last && (rowEnd == null || selects.to >= rowEnd);
       if (selects.past && endsHere) {
         final end = paragraph
             .getOffsetForCaret(
-              TextPosition(offset: math.max(0, (rowEnd ?? selects.to) - _from)),
+              TextPosition(offset: math.max(0, (rowEnd ?? selects.to) - from)),
               Rect.zero,
             )
             .dx;
         canvas.drawRect(
-          Rect.fromLTWH(at.dx + end, at.dy, _advance, textHeight),
+          Rect.fromLTWH(at.dx + end, at.dy, advance, textHeight),
           paint,
         );
       }
     }
     for (final run in marks.boxes) {
-      for (final box in _boxesOf(paragraph, run.start, run.end)) {
+      for (final box in _boxesOf(paragraph, row, run.start, run.end)) {
         final rect = RRect.fromRectAndRadius(
           box.toRect().shift(at),
           const Radius.circular(Radii.runMark),
@@ -368,37 +273,65 @@ class RenderCodeMarks extends RenderProxyBox {
     }
     // The guides, down the whole row, under its indent where it hangs;
     // the cursor's block's over that indent too.
-    final top = offset.dy + (size.height - _rowHeight) / 2;
+    final top = at.dy + (textHeight - rowHeight) / 2;
     for (final guide in marks.guides) {
-      final x = guide.column * _advance - _inset;
+      final x = guide.column * advance - inset;
       if (x < 0 && !guide.hangs) continue;
       canvas.drawRect(
-        Rect.fromLTWH(offset.dx + x, top, 1, _rowHeight),
+        Rect.fromLTWH(at.dx + x, top, 1, rowHeight),
         Paint()..color = guide.colour,
       );
     }
     if (marks.joins case final joins?) {
-      _paintJoin(canvas, paragraph, joins, offset.dx, at, top);
-    }
-    super.paint(context, offset);
-    if (marks.caret case final caret?) {
-      final rowEnd = _to;
-      final inRow =
-          caret >= _from &&
-          (rowEnd == null || caret < rowEnd || (caret == rowEnd && _last));
-      if (inRow) {
-        final x = paragraph
-            .getOffsetForCaret(TextPosition(offset: caret - _from), Rect.zero)
-            .dx;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(at.dx + x - 1, at.dy, 2, textHeight),
-            // A thin bar's ends, round.
-            const Radius.circular(Radii.round),
-          ),
-          Paint()..color = _caret,
-        );
-      }
+      _paintJoin(
+        canvas,
+        paragraph,
+        joins,
+        row: row,
+        at: at,
+        top: top,
+        rowHeight: rowHeight,
+      );
     }
   }
+
+  /// What stands over the text of row [row], [paragraph], drawn from [at].
+  void paintOver(
+    Canvas canvas,
+    RenderParagraph paragraph, {
+    required int row,
+    required Offset at,
+  }) {
+    final caret = marks.caret;
+    if (caret == null) return;
+    final (:from, to: rowEnd, :last, inset: _) = _rowAt(row);
+    final inRow =
+        caret >= from &&
+        (rowEnd == null || caret < rowEnd || (caret == rowEnd && last));
+    if (!inRow) return;
+    final x = paragraph
+        .getOffsetForCaret(TextPosition(offset: caret - from), Rect.zero)
+        .dx;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(at.dx + x - 1, at.dy, 2, paragraph.size.height),
+        // A thin bar's ends, round.
+        const Radius.circular(Radii.round),
+      ),
+      Paint()..color = this.caret,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeMarks &&
+      other.marks == marks &&
+      other.caret == caret &&
+      other.selection == selection &&
+      other.advance == advance &&
+      other.rows == rows &&
+      other.text == text;
+
+  @override
+  int get hashCode => Object.hash(marks, caret, selection, advance, rows, text);
 }

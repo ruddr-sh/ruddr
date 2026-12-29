@@ -469,9 +469,11 @@ class PixelBorder extends Border {
     : super.fromBorderSide();
 
   /// [Border]'s sides, on whole pixels where [lineRatioOf] says so, and as
-  /// [Border] draws them elsewhere.
+  /// [Border] draws them elsewhere; for what [context] draws [zoom] times its
+  /// size itself.
   static Border of(
     BuildContext context, {
+    double zoom = 1,
     BorderSide top = BorderSide.none,
     BorderSide right = BorderSide.none,
     BorderSide bottom = BorderSide.none,
@@ -482,7 +484,7 @@ class PixelBorder extends Border {
       right: right,
       bottom: bottom,
       left: left,
-      ratio: ratio,
+      ratio: ratio * zoom,
     ),
     null => Border(top: top, right: right, bottom: bottom, left: left),
   };

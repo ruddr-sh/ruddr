@@ -440,6 +440,22 @@ Future<void> takeCodeInToFoot(WidgetTester tester, Finder code) async {
   await letPageSettle(tester);
 }
 
+/// Scrolls the code [code] finds down to its foot a screen at a time, so that
+/// each of its lines is built on the way, and waits out what that moves.
+Future<void> readCodeInToFoot(WidgetTester tester, Finder code) async {
+  final scroll = codeScrollIn(tester, code);
+  while (codeFootIn(tester, code) - scroll.pixels > .01) {
+    scroll.jumpTo(
+      math.min(
+        scroll.pixels + scroll.viewportDimension,
+        codeFootIn(tester, code),
+      ),
+    );
+    await tester.pump();
+  }
+  await letPageSettle(tester);
+}
+
 /// How far down the code [code] finds stands with its end at its view's
 /// foot, the room under its last row there: as far as it scrolls, short of
 /// the room past its end ([CodeRoomPast]), which it can scroll into as VS
@@ -480,13 +496,19 @@ bool isCutAway(Element text) {
       text.findAncestorWidgetOfExactType<FileName>()?.name != cut.text;
 }
 
-/// Every text of [finder]'s, joined by spaces, but the empty ones and the
-/// + a line under the pointer shows in its gutter ([NotePlus]), which is
-/// the pointer's, not the line's.
+/// Every text of [finder]'s, joined by spaces, but the empty ones, the + a
+/// line under the pointer shows in its gutter ([NotePlus]), which is the
+/// pointer's, and the divider its change folds into, which stands over the
+/// line as a row of its own ([ReviewRemovedRow]).
 String _textsOf(WidgetTester tester, Finder finder) {
   final plus = find
       .descendant(
-        of: find.descendant(of: finder, matching: find.byType(NotePlus)),
+        of: find.descendant(
+          of: finder,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is NotePlus || widget is ReviewRemovedRow,
+          ),
+        ),
         matching: find.byType(Text),
       )
       .evaluate()

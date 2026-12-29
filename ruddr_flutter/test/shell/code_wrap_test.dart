@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show
         LinePaint,
+        NotePlus,
         RenderCodeLine,
         ReviewCode,
         ReviewLineRow,
@@ -103,16 +104,19 @@ Finder lineNumberedAs(int n, {Finder? within}) => find.descendant(
 );
 
 /// The texts of line [n]'s rows, in order, on the desktop or in the phone's
-/// file screen ([within]).
-List<String> rowsOfLine(WidgetTester tester, int n, {Finder? within}) => [
-  for (final text in tester.widgetList<RichText>(
-    find.descendant(
-      of: lineNumberedAs(n, within: within),
-      matching: find.byType(RichText),
-    ),
-  ))
-    text.text.toPlainText(),
-];
+/// file screen ([within]), the + in its gutter under the pointer aside.
+List<String> rowsOfLine(WidgetTester tester, int n, {Finder? within}) {
+  Finder textsIn(Finder of) =>
+      find.descendant(of: of, matching: find.byType(RichText));
+  final line = lineNumberedAs(n, within: within);
+  final plus = textsIn(
+    find.descendant(of: line, matching: find.byType(NotePlus)),
+  ).evaluate().toSet();
+  return [
+    for (final text in textsIn(line).evaluate())
+      if (!plus.contains(text)) (text.widget as RichText).text.toPlainText(),
+  ];
+}
 
 /// Rests [mouse] in the middle of Files' code and turns its wheel until its
 /// line [line] stands at the view's top: a screen at a time toward it, then

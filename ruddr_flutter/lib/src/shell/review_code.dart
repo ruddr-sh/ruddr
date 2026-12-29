@@ -70,7 +70,8 @@ import '../widgets/still_bars.dart';
 /// real size inside the window's zoom ([Shell.zoom]), as the review's first
 /// design draws its code and as a page is drawn at 100% (L204; the review's
 /// speed page, p2 A). The sizes below the list's own are in the window's
-/// points, and a row's are its own pixels, drawn through [CodeRealSize].
+/// points, and a row's are its own pixels, drawn through [CodeRealSize], or,
+/// a line's, by its one piece ([LinePaint.zoom]).
 const codeScale = 1 / Shell.zoom;
 
 /// How tall a line of the code is in its own pixels: the first design's type at
@@ -963,7 +964,11 @@ typedef InlineThread = ({Object? from, Widget Function() draw});
 /// ([KeptInSight]; L617), so that you see all of what you write in, and its
 /// buttons, on a file's last lines too.
 class _WrittenInSight extends StatefulWidget {
-  const _WrittenInSight({required this.covered, required this.child});
+  const _WrittenInSight({
+    super.key,
+    required this.covered,
+    required this.child,
+  });
 
   final EdgeInsets Function() covered;
   final Widget child;
@@ -1159,6 +1164,29 @@ final class CodeLine extends CodeRow {
   /// Whether its end says show diff or hide diff ([endsOf]): the line of a
   /// marked change's check.
   bool get saysDiff => first && marked;
+
+  /// What stands at its end, where its place shows [diffs] or not: all that
+  /// [endsOf] draws, and draws from.
+  CodeLineSays says({required bool diffs}) => (
+    same: same,
+    shown: diffs && change != null && saysDiff ? accepted : null,
+  );
+
+  /// All that its line draws of it, beyond its [id]: what the desktop's code
+  /// and the phone's both keep its line as built by, with what each draws of
+  /// its own. A thing more it draws goes here.
+  Object drawn({required bool diffs}) => (
+    line,
+    first,
+    marked,
+    accepted,
+    folding,
+    divider,
+    edited,
+    inset,
+    corners,
+    says(diffs: diffs),
+  );
   final Animation<double>? folding;
   final bool divider;
   final CodeOpens? opens;
@@ -1961,8 +1989,7 @@ typedef CodeSources = ({Object? grammar, Object? code});
 /// Each line's tokens and its text's spans, kept with the line (A133), for
 /// the desktop's code and the phone's alike: worked out again only once
 /// the sources they come from, its text or the theme changed, as each
-/// colour version comes; as many lines as a few screens hold, starting
-/// again past them as a line comes.
+/// colour version comes; as many lines as a few screens hold ([keep]).
 class CodeLineCache {
   final _tokens = <Object, ({CodeSources sources, List<CodeToken> tokens})>{};
   final _spans =
@@ -1978,7 +2005,7 @@ class CodeLineCache {
         })
       >{};
 
-  /// How many lines it keeps at most, past which it starts again.
+  /// How many lines each of what's kept with them holds at most.
   static const kept = 1024;
 
   /// The rows the widest line of was last worked out, at the wrap it was,
@@ -2005,11 +2032,14 @@ class CodeLineCache {
     return widest;
   }
 
-  /// Keeps [value] for [key] in [held], starting it again once it holds
-  /// [kept] lines and [key] is a new one.
-  void _keep<K, V>(Map<K, V> held, K key, V value) {
-    if (held.length >= kept && !held.containsKey(key)) held.clear();
-    held[key] = value;
+  /// Keeps [value] for [key] in [held], for no more than [kept] lines: past
+  /// them, the one kept longest ago goes as this one comes, however far the
+  /// code scrolls with its rows the same.
+  static void keep<K, V>(Map<K, V> held, K key, V value) {
+    held
+      ..remove(key)
+      ..[key] = value;
+    if (held.length > kept) held.remove(held.keys.first);
   }
 
   /// [row]'s tokens as [language] reads them: its grammar's, refined by its
@@ -2021,7 +2051,7 @@ class CodeLineCache {
       return keptTokens.tokens;
     }
     final tokens = language.tokensOf(row.file, row.line);
-    _keep(_tokens, row.id, (sources: sources, tokens: tokens));
+    keep(_tokens, row.id, (sources: sources, tokens: tokens));
     return tokens;
   }
 
@@ -2048,7 +2078,7 @@ class CodeLineCache {
       return keptSpan.span;
     }
     final span = draw();
-    _keep(_spans, key, (
+    keep(_spans, key, (
       text: text,
       tokens: tokens,
       words: words,
@@ -3238,7 +3268,8 @@ class _ReviewCodeState extends State<ReviewCode>
   final _tipPortal = OverlayPortalController();
 
   /// Each row as last built, with what it was built from: built again only
-  /// once that changed (A133). Its lines' tokens and spans are kept with
+  /// once that changed (A133), as many as a few screens hold
+  /// ([CodeLineCache.keep]). Its lines' tokens and spans are kept with
   /// them, in the layout's [CodeLayout.lines].
   final _built = <Object, ({Object drawn, Widget widget})>{};
 
@@ -3487,13 +3518,10 @@ class _ReviewCodeState extends State<ReviewCode>
     return room;
   }
 
-  /// The rows changed: those built stay for what they draw, as many as
-  /// a few screens hold.
+  /// The rows changed: those built stay for what they draw.
   void _laid() {
     if (!mounted) return;
-    setState(() {
-      if (_built.length > CodeLineCache.kept) _built.clear();
-    });
+    setState(() {});
   }
 
   /// The tip or the link changed: the tip shows while this code rested on
@@ -4268,7 +4296,12 @@ class _ReviewCodeState extends State<ReviewCode>
 
   /// [row]'s line as the code draws it, its change's marks, the lens's
   /// fade, the ring and the lines a note takes on it, at real size.
-  Widget _lineOf(CodeLine row, CodeLines? taken, Palette palette) {
+  Widget _lineOf(
+    CodeLine row,
+    CodeLines? taken,
+    Palette palette, {
+    Widget? over,
+  }) {
     final index = widget.layout.indexOf(row.id);
     final marks = index == null
         ? CodeLineMarks.none
@@ -4282,38 +4315,40 @@ class _ReviewCodeState extends State<ReviewCode>
       diffOf: widget.diffOf,
     );
     final ends = [
-      ...endsOf(row, onDiff: widget.onDiff),
+      ...endsOf(
+        row.says(diffs: widget.onDiff != null),
+        onDiff: (shows) {
+          if (change != null) widget.onDiff?.call(change, shows);
+        },
+      ),
       if (marks.cursorLine)
         ?widget.cursorEndOf?.call(row, MediaQuery.textScalerOf(context))?.end,
     ];
-    Widget drawn(TextSpan span) => CodeRealSize(
-      child: ReviewLineRow(
-        row: row,
-        marked: marked,
-        light: look.light,
-        accepted: look.accepted,
-        check: look.check,
-        ends: ends,
-        faded: fadedIn(widget.bright, row, widget.written),
-        fading: _came.of(row.file.path),
-        front: (change != null && widget.front == change.id) || row.edited,
-        ringed: _ringOf(row, palette),
-        taken: isIn(row, taken)
-            ? kindColourOf(widget.takenKind, palette)
-            : null,
-        span: span,
-        rows: widget.layout.rowsAt(row),
-        sideways: widget.wraps ? null : _sideways,
-        marks: marks,
-        advance: widget.layout.wrap.advance,
-        under: _under,
-        notes: widget.onNote != null,
-        onMark: (marked) {
-          if (change != null) widget.onMark(change, marked);
-        },
-        onTap: () => _tap(row),
-        onActivate: _lineAction(row),
-      ),
+    Widget drawn(TextSpan span) => ReviewLineRow(
+      over: over,
+      row: row,
+      marked: marked,
+      light: look.light,
+      accepted: look.accepted,
+      check: look.check,
+      ends: ends,
+      faded: fadedIn(widget.bright, row, widget.written),
+      fading: _came.of(row.file.path),
+      front: (change != null && widget.front == change.id) || row.edited,
+      ringed: _ringOf(row, palette),
+      taken: isIn(row, taken) ? kindColourOf(widget.takenKind, palette) : null,
+      span: span,
+      rows: widget.layout.rowsAt(row),
+      sideways: widget.wraps ? null : _sideways,
+      marks: marks,
+      advance: widget.layout.wrap.advance,
+      under: _under,
+      notes: widget.onNote != null,
+      onMark: (marked) {
+        if (change != null) widget.onMark(change, marked);
+      },
+      onTap: () => _tap(row),
+      onActivate: _lineAction(row),
     );
     // A name shown as a link, or fading back, follows its motion alone.
     final pointed = _pointedOn(row);
@@ -4333,15 +4368,7 @@ class _ReviewCodeState extends State<ReviewCode>
       case CodeLine(:final change):
         final marked = change != null && widget.marked.contains(change.id);
         return (
-          row.line,
-          row.first,
-          row.folding,
-          row.divider,
-          row.marked,
-          row.accepted,
-          row.edited,
-          row.inset,
-          row.corners,
+          row.drawn(diffs: widget.onDiff != null),
           marked,
           change == null ? null : widget.lightOf?.call(change),
           change == null ? null : widget.diffOf?.call(change),
@@ -4451,53 +4478,55 @@ class _ReviewCodeState extends State<ReviewCode>
     final drawn = _drawnFrom(row, taken, palette);
     final kept = _built[row.id];
     if (kept != null && kept.drawn == drawn) return kept.widget;
-    final built = KeyedSubtree(
-      key: ValueKey<Object>(row.id),
-      child: switch (row) {
-        // As tall as it has grown, its card measured as it's laid out.
-        // Its box kept in sight over the pill while it has your cursor.
-        final CodeThread thread => _WrittenInSight(
-          covered: () =>
-              EdgeInsets.only(top: _rowsUnder + _keptHeight, bottom: codeFoot),
-          child: CodeThreadBox(
-            layout: widget.layout,
-            id: row.id,
-            room: _threadRoom,
-            child: Padding(
-              padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
-              // As tall as what it shows, never the room it's given.
-              child: Align(
-                alignment: Alignment.topLeft,
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: threadWidest),
-                  child:
-                      widget.threadOf?.call(thread).draw() ??
-                      const SizedBox.shrink(),
-                ),
+    final key = ValueKey<Object>(row.id);
+    final built = switch (row) {
+      // As tall as it has grown, its card measured as it's laid out.
+      // Its box kept in sight over the pill while it has your cursor.
+      final CodeThread thread => _WrittenInSight(
+        key: key,
+        covered: () =>
+            EdgeInsets.only(top: _rowsUnder + _keptHeight, bottom: codeFoot),
+        child: CodeThreadBox(
+          layout: widget.layout,
+          id: row.id,
+          room: _threadRoom,
+          child: Padding(
+            padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+            // As tall as what it shows, never the room it's given.
+            child: Align(
+              alignment: Alignment.topLeft,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: threadWidest),
+                child:
+                    widget.threadOf?.call(thread).draw() ??
+                    const SizedBox.shrink(),
               ),
             ),
           ),
         ),
-        // As tall as the layout has it, as it moves too.
-        _ => CodeRowBox(
-          layout: widget.layout,
-          id: row.id,
-          rest: widget.layout.restOf(row),
-          // Its lines fade in where its still bars stood; its head stands.
-          child: switch (comesWithLines(row)
-              ? widget.riseOf?.call(row.file.path)
-              : null) {
-            final rise? => FadeTransition(
-              opacity: rise,
-              child: _drawnRow(row, taken, palette),
-            ),
-            null => _drawnRow(row, taken, palette),
-          },
-        ),
-      },
-    );
-    _built[row.id] = (drawn: drawn, widget: built);
+      ),
+      // As tall as the layout has it, as it moves too.
+      _ => CodeRowBox(
+        key: key,
+        layout: widget.layout,
+        id: row.id,
+        rest: widget.layout.restOf(row),
+        whole: _standsWhole(row),
+        over: _foldsIntoDivider(row) ? codeFoldHeight : 0,
+        // Its lines fade in where its still bars stood; its head stands.
+        child: switch (comesWithLines(row)
+            ? widget.riseOf?.call(row.file.path)
+            : null) {
+          final rise? => FadeTransition(
+            opacity: rise,
+            child: _drawnRow(row, taken, palette),
+          ),
+          null => _drawnRow(row, taken, palette),
+        },
+      ),
+    };
+    CodeLineCache.keep(_built, row.id, (drawn: drawn, widget: built));
     return built;
   }
 
@@ -4861,26 +4890,24 @@ class _ReviewCodeState extends State<ReviewCode>
           ));
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: CodeRealSize(
-        child: ReviewLineRow(
-          row: line,
-          marked: false,
-          light: ReviewCode.lit,
-          faded: false,
-          front: false,
-          ringed: null,
-          taken: null,
-          span: codeSpan(
-            words.isEmpty ? ' ' : words,
-            text.tokens[scope.line] ?? const [],
-            codeLineStyle(palette),
-            palette,
-            brackets: text.brackets.on(scope.line),
-          ),
-          onMark: (_) {},
-          onTap: activate,
-          onActivate: activate,
+      child: ReviewLineRow(
+        row: line,
+        marked: false,
+        light: ReviewCode.lit,
+        faded: false,
+        front: false,
+        ringed: null,
+        taken: null,
+        span: codeSpan(
+          words.isEmpty ? ' ' : words,
+          text.tokens[scope.line] ?? const [],
+          codeLineStyle(palette),
+          palette,
+          brackets: text.brackets.on(scope.line),
         ),
+        onMark: (_) {},
+        onTap: activate,
+        onActivate: activate,
       ),
     );
   }
@@ -4984,61 +5011,82 @@ class _ReviewCodeState extends State<ReviewCode>
         // it draws keeps its own fades as it folds away or into its divider
         // and stays built as a fold opens: cut to its height, the divider
         // fading in over the line it folds into; at its inset.
-        final CodeLine row => _insetLine(
+        final CodeLine row => _lineIn(
           row,
-          Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              if (row.opens == null)
-                OverflowBox(
-                  alignment: Alignment.topCenter,
-                  minHeight: 0,
-                  maxHeight: widget.layout.restOf(row),
-                  child: _lineOf(row, taken, palette),
-                )
-              else
-                CodeOpened(
-                  builder: () => OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: 0,
-                    maxHeight: widget.layout.restOf(row),
-                    child: _lineOf(row, taken, palette),
-                  ),
+          rest: widget.layout.restOf(row),
+          line: () => _lineOf(
+            row,
+            taken,
+            palette,
+            over: _dividerOver(
+              row,
+              (reviewed) => InZoom(
+                factor: codeScale,
+                child: ReviewRemovedRow(
+                  reviewed,
+                  onMark: (_) {},
+                  onDiff: () {},
                 ),
-              if (row case CodeLine(
-                divider: true,
-                :final folding?,
-                :final change?,
-              ))
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: codeFoldHeight,
-                  child: _DividerOver(
-                    folding: folding,
-                    child: CodeRealSize(
-                      child: ReviewRemovedRow(
-                        CodeReviewed(row.file, change, same: row.same),
-                        onMark: (_) {},
-                        onDiff: () {},
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+              ),
+            ),
           ),
         ),
       };
 }
 
+/// Whether [row] stands in from its code's edges, or with corners of its
+/// own ([_insetLine]).
+bool _isInset(CodeLine row) =>
+    row.inset != EdgeInsets.zero || row.corners != BorderRadius.zero;
+
+/// Whether [row]'s box holds its line whole ([CodeRowBox.whole]): any line
+/// but one growing open with its fold, which waits for room to be built
+/// ([CodeOpened]), or one inset.
+bool _standsWhole(CodeRow row) =>
+    row is CodeLine && row.opens == null && !_isInset(row);
+
+/// [line], [row]'s, as its box holds it, [rest] tall at rest: as it is where
+/// it [_standsWhole]; else drawn whole from the row's top, built once a fold
+/// that opens gives it room, at its inset.
+Widget _lineIn(
+  CodeLine row, {
+  required double rest,
+  required Widget Function() line,
+}) {
+  if (_standsWhole(row)) return line();
+  Widget whole() => OverflowBox(
+    alignment: Alignment.topCenter,
+    minHeight: 0,
+    maxHeight: rest,
+    child: line(),
+  );
+  return _insetLine(
+    row,
+    row.opens == null ? whole() : CodeOpened(builder: whole),
+  );
+}
+
+/// Whether [row] is the line its change's divider fades in over as the
+/// change folds into it.
+bool _foldsIntoDivider(CodeRow row) =>
+    row is CodeLine && row.divider && row.folding != null && row.change != null;
+
+/// The divider [row]'s change folds into, as [draw] draws it, fading in over
+/// the line; none for any other line.
+Widget? _dividerOver(CodeLine row, Widget Function(CodeReviewed) draw) =>
+    switch (row) {
+      CodeLine(divider: true, :final folding?, :final change?) => _DividerOver(
+        folding: folding,
+        child: draw(CodeReviewed(row.file, change, same: row.same)),
+      ),
+      _ => null,
+    };
+
 /// [drawn], [row] as the code draws it, [CodeLine.inset] in from the code's
 /// sides and cut to its [CodeLine.corners] (A365); as it is for a line
 /// standing across the code, as the code's own do.
 Widget _insetLine(CodeLine row, Widget drawn) {
-  if (row.inset == EdgeInsets.zero && row.corners == BorderRadius.zero) {
-    return drawn;
-  }
+  if (!_isInset(row)) return drawn;
   return Padding(
     padding: EdgeInsets.only(left: row.inset.left, right: row.inset.right),
     child: row.corners == BorderRadius.zero
@@ -5973,10 +6021,10 @@ class _FoldReading extends HookWidget {
 /// The change in front of you, [front], wears the accent's ring on its box
 /// (round 5's `.ck.front`).
 ///
-/// It's drawn as one piece (A134): one render object paints its ground,
-/// its gutter and its text, its box on its first line the one widget in
-/// it, so that a line coming into view builds a few elements, not some
-/// twenty.
+/// It's drawn as one piece ([LinePaint]; A134, A604), at the code's real size
+/// inside the window's zoom ([codeScale]): itself, the piece and its text,
+/// and its box on its first line, so that a line coming into view builds a
+/// few widgets, not some twenty.
 ///
 /// Under the pointer, as the code's lines are, [under], it takes a faint
 /// ground at once where it has none of its own, and, where a note starts,
@@ -6006,7 +6054,12 @@ class ReviewLineRow extends HookWidget {
     this.advance = 0,
     this.under,
     this.notes = false,
+    this.over,
   });
+
+  /// Its change's divider, fading in over it as its change folds into it;
+  /// none for a line that folds into none.
+  final Widget? over;
 
   final CodeLine row;
   final bool marked;
@@ -6084,152 +6137,134 @@ class ReviewLineRow extends HookWidget {
     final palette = Palette.of(context);
     final under = this.under;
     final hovered = useListenableSelector(under, () => under?.value == row.id);
+    final plussed = notes && hovered;
     final line = row.line;
     final edge = taken ?? ringed;
-    // Each row of its text with what it draws of the cursor.
-    Widget withMarks(Widget text, {required int row, required bool last}) {
-      final (from, to) = rows.rangeOf(row, line.text);
-      return CodeMarks(
-        marks: marks,
-        caret: palette.ink,
-        selection: palette.codeInks.selection,
-        advance: advance,
-        rowHeight: codeLinePixels,
-        from: from,
-        to: last ? null : to,
-        last: last,
-        inset: row == 0 ? 0 : rows.hang,
-        child: text,
-      );
-    }
-
-    final drawn = GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    // What's a widget in it knows the screen at the code's real size.
+    Widget atRealSize(Widget part) => InZoom(factor: codeScale, child: part);
+    final ends = [for (final end in this.ends) atRealSize(end)];
+    final over = this.over;
+    return LinePaint(
+      zoom: codeScale,
+      marks: marks.isEmpty
+          ? CodeMarks.none
+          : CodeMarks(
+              marks: marks,
+              caret: palette.ink,
+              selection: palette.codeInks.selection,
+              advance: advance,
+              rows: rows,
+              text: line.text,
+            ),
       onTap: onTap,
-      excludeFromSemantics: true,
-      child: LinePaint(
-        // The cursor's line takes its two faint edges, its number in ink
-        // (L723), and no ground of its own (round 5's `.cl2`); one with none
-        // takes the pointer's.
-        ground:
-            lineGroundOf(line, palette, taken: taken) ??
-            (row.edited ? editedGround(palette) : null) ??
-            (hovered ? palette.codeInks.hovered : null),
-        cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
-        fadesGround: taken == null,
-        band: bandOf(line, palette, taken: taken != null),
-        accepted: accepted,
-        number: TextSpan(
-          text: '${line.number ?? ''}',
-          style: TextStyle(
-            fontFamily: Fonts.code,
-            fontSize: 11.5,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: edge != null || marks.cursorLine
-                ? palette.ink
-                : palette.ink3,
-          ),
-        ),
-        sign: TextSpan(
-          text: signOf(line.kind),
-          style: TextStyle(
-            fontFamily: Fonts.code,
-            fontSize: 12,
-            color: switch (line.kind) {
-              ReviewLineKind.added => palette.positive,
-              ReviewLineKind.removed => palette.negative,
-              ReviewLineKind.context => palette.ink3,
+      onActivate: onActivate,
+      button: onActivate != null,
+      onHover: under == null
+          ? null
+          : (on) {
+              if (on) {
+                under.value = row.id;
+              } else if (under.value == row.id) {
+                under.value = null;
+              }
             },
-          ),
+      letsThrough: true,
+      boxed: row.first,
+      plussed: plussed,
+      over: over == null ? 0 : codeFoldHeight / codeScale,
+      gestures: MediaQuery.maybeGestureSettingsOf(context),
+      // The cursor's line takes its two faint edges, its number in ink
+      // (L723), and no ground of its own (round 5's `.cl2`); one with none
+      // takes the pointer's.
+      ground:
+          lineGroundOf(line, palette, taken: taken) ??
+          (row.edited ? editedGround(palette) : null) ??
+          (hovered ? palette.codeInks.hovered : null),
+      cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
+      fadesGround: taken == null,
+      band: bandOf(line, palette, taken: taken != null),
+      accepted: accepted,
+      number: TextSpan(
+        text: '${line.number ?? ''}',
+        style: TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 11.5,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: edge != null || marks.cursorLine ? palette.ink : palette.ink3,
         ),
-        style: DefaultTextStyle.of(context).style,
-        textScaler: MediaQuery.textScalerOf(context),
-        // Ringed, as its thread's lines are (`.cl.ring > .no`), in its
-        // kind's colour.
-        edge: switch (edge) {
-          final edge? => PixelBorder.of(
-            context,
-            right: BorderSide(color: edge, width: 2),
-          ),
-          null => null,
-        },
-        light: light,
-        faded: faded,
-        fading: fading,
-        texts: rows.count,
-        hang: rows.hang,
-        children: [
-          if (sideways case final sideways?)
-            CodeAcross(
-              controller: sideways,
-              factor: 1 / codeScale,
-              child: withMarks(
-                Text.rich(withEnds(span, ends), maxLines: 1, softWrap: false),
-                row: 0,
-                last: true,
-              ),
-            )
-          else if (rows.count == 1)
-            withMarks(
-              Text.rich(
-                withEnds(span, ends),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.clip,
-              ),
-              row: 0,
-              last: true,
-            )
-          else
-            for (var at = 0; at < rows.count; at++)
-              withMarks(
-                Text.rich(
-                  switch (codeSliceOf(span, rows.rangeOf(at, row.line.text))) {
-                    final slice when at == rows.count - 1 => withEnds(
-                      slice,
-                      ends,
-                    ),
-                    final slice => slice,
-                  },
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.clip,
-                ),
-                row: at,
-                last: at == rows.count - 1,
-              ),
-          if (row.first)
+      ),
+      sign: TextSpan(
+        text: signOf(line.kind),
+        style: TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 12,
+          color: switch (line.kind) {
+            ReviewLineKind.added => palette.positive,
+            ReviewLineKind.removed => palette.negative,
+            ReviewLineKind.context => palette.ink3,
+          },
+        ),
+      ),
+      style: DefaultTextStyle.of(context).style,
+      textScaler: MediaQuery.textScalerOf(context),
+      // Ringed, as its thread's lines are (`.cl.ring > .no`), in its
+      // kind's colour.
+      edge: switch (edge) {
+        final edge? => PixelBorder.of(
+          context,
+          zoom: codeScale,
+          right: BorderSide(color: edge, width: 2),
+        ),
+        null => null,
+      },
+      light: light,
+      faded: faded,
+      fading: fading,
+      texts: rows.count,
+      hang: rows.hang,
+      children: [
+        if (sideways case final sideways?)
+          CodeAcross(
+            controller: sideways,
+            factor: 1 / codeScale,
+            child: Text.rich(
+              withEnds(span, ends),
+              maxLines: 1,
+              softWrap: false,
+            ),
+          )
+        else if (rows.count == 1)
+          Text.rich(
+            withEnds(span, ends),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
+          )
+        else
+          for (var at = 0; at < rows.count; at++)
+            Text.rich(
+              switch (codeSliceOf(span, rows.rangeOf(at, row.line.text))) {
+                final slice when at == rows.count - 1 => withEnds(slice, ends),
+                final slice => slice,
+              },
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.clip,
+            ),
+        if (row.first)
+          atRealSize(
             ReviewMarkBox(
               marked: marked,
               front: front,
               fill: check,
               onMark: onMark,
             ),
-        ],
-      ),
-    );
-    return MouseRegion(
-      opaque: false,
-      onEnter: under == null ? null : (_) => under.value = row.id,
-      onExit: under == null
-          ? null
-          : (_) {
-              if (under.value == row.id) under.value = null;
-            },
-      // Its + over its gutter, as it stands under the pointer; a click or a
-      // drag from it is the gutter's.
-      child: Stack(
-        fit: StackFit.passthrough,
-        clipBehavior: Clip.none,
-        children: [
-          Semantics(
-            button: onActivate == null ? null : true,
-            onTap: onActivate,
-            child: drawn,
           ),
-          if (notes && hovered) const NotePlus(),
-        ],
-      ),
+        // Its + over its gutter, as it stands under the pointer; a click or
+        // a drag from it is the gutter's.
+        if (plussed) atRealSize(const NotePlus()),
+        ?over,
+      ],
     );
   }
 }
@@ -6239,8 +6274,8 @@ class ReviewLineRow extends HookWidget {
 /// pink, its kind's colour, its + in the page's colour, a grab's hand over
 /// it, and raised a little while the pointer is on it, at [Motion.quick]. A
 /// click on it starts a note on its line, and a drag from it widens it as it
-/// goes, as the gutter's ([ReviewCode]). It stands where it does on its
-/// line's [Stack].
+/// goes, as the gutter's ([ReviewCode]). Its line places it
+/// ([LinePaint.plussed]).
 class NotePlus extends HookWidget {
   const NotePlus({super.key});
 
@@ -6296,7 +6331,7 @@ class NotePlus extends HookWidget {
         ),
       ),
     );
-    return Positioned(left: left, top: top, child: plus);
+    return plus;
   }
 }
 
@@ -6480,9 +6515,13 @@ class CodeDiffSwitch extends StatelessWidget {
   }
 }
 
-/// A desktop line drawn as one piece ([ReviewLineRow]), by its render
-/// object, [RenderCodeLine]: its text, then its change's box on its first
-/// line, its [children].
+/// A line of code drawn as one piece ([ReviewLineRow], [ReviewPhoneLine]),
+/// by its render object, [RenderCodeLine]: what never moves apart is that
+/// one object, its ground, its gutter, its marks, its size on
+/// the screen and what a press or the pointer on it does (A134, A604). Its
+/// [children] are what's a widget still: its text's rows; then its change's
+/// box on its first line, once [boxed]; its + under the pointer, once
+/// [plussed]; and its change's divider fading in over it, once [over] tall.
 class LinePaint extends MultiChildRenderObjectWidget {
   const LinePaint({
     super.key,
@@ -6506,6 +6545,19 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.bar,
     this.cursorEdge,
     this.stands = 0,
+    this.zoom = 1,
+    this.marks = CodeMarks.none,
+    this.boxed = false,
+    this.plussed = false,
+    this.over = 0,
+    this.onTap,
+    this.onDown,
+    this.onActivate,
+    this.button = false,
+    this.onHold,
+    this.onHover,
+    this.letsThrough = false,
+    this.gestures,
   });
 
   final Color? ground;
@@ -6560,6 +6612,42 @@ class LinePaint extends MultiChildRenderObjectWidget {
   /// as such lines are ([ReviewFoldingGround]); none for a line's own.
   final int stands;
 
+  /// How many times its size it's drawn, as a [Zoom] draws what's in it: the
+  /// code's real size inside the window's zoom ([codeScale]), its own
+  /// pixels on the phone. What's a widget in it takes the screen's measure
+  /// there from an [InZoom].
+  final double zoom;
+
+  /// What it draws of the cursor, under and over its text.
+  final CodeMarks marks;
+
+  final bool boxed;
+  final bool plussed;
+  final double over;
+
+  /// What a tap on it does, off its box and its +; and what a pointer going
+  /// down on it tells; none for neither.
+  final VoidCallback? onTap;
+  final PointerDownEventListener? onDown;
+
+  /// What a screen reader's press on it does, and whether it's a button
+  /// there; none for a line a press does nothing on, whatever a tap does.
+  final VoidCallback? onActivate;
+  final bool button;
+
+  /// What a screen reader's long press on it does.
+  final VoidCallback? onHold;
+
+  /// Told as the pointer comes onto it, and as it leaves.
+  final ValueChanged<bool>? onHover;
+
+  /// Whether what stands behind it is under the pointer too, as under the
+  /// desktop's lines.
+  final bool letsThrough;
+
+  /// How far a touch of the device moves before it's no tap.
+  final DeviceGestureSettings? gestures;
+
   @override
   RenderCodeLine createRenderObject(BuildContext context) => RenderCodeLine(
     ground: ground,
@@ -6581,11 +6669,37 @@ class LinePaint extends MultiChildRenderObjectWidget {
     bar: bar,
     cursorEdge: cursorEdge,
     stands: stands,
+    zoom: zoom,
+    marks: marks,
+    boxed: boxed,
+    plussed: plussed,
+    over: over,
+    onTap: onTap,
+    onDown: onDown,
+    onActivate: onActivate,
+    button: button,
+    onHold: onHold,
+    onHover: onHover,
+    letsThrough: letsThrough,
+    gestures: gestures,
   );
 
   @override
   void updateRenderObject(BuildContext context, RenderCodeLine renderObject) =>
       renderObject
+        ..zoom = zoom
+        ..marks = marks
+        ..boxed = boxed
+        ..plussed = plussed
+        ..over = over
+        ..onTap = onTap
+        ..onDown = onDown
+        ..onActivate = onActivate
+        ..button = button
+        ..onHold = onHold
+        ..onHover = onHover
+        ..letsThrough = letsThrough
+        ..gestures = gestures
         ..stands = stands
         ..texts = texts
         ..hang = hang
@@ -6609,6 +6723,18 @@ class LinePaint extends MultiChildRenderObjectWidget {
 
 class _LineSlot extends ContainerBoxParentData<RenderBox> {}
 
+/// The pointer on a line, which [presses] it but on its +, whose press is
+/// the gutter's.
+class _LineHit extends BoxHitTestEntry {
+  _LineHit(
+    RenderCodeLine super.target,
+    super.localPosition, {
+    required this.presses,
+  });
+
+  final bool presses;
+}
+
 /// A line's gutter and rows as its device draws them ([RenderCodeLine]),
 /// in a line's own pixels: its change's box, centred in its column
 /// [boxFrom] in; its number, right-aligned [numberPad] before its column's
@@ -6626,7 +6752,7 @@ class CodeGutter {
     required this.end,
   });
 
-  /// The desktop's (`.cl`), at the review's real size ([CodeRealSize]).
+  /// The desktop's (`.cl`), at the review's real size ([codeScale]).
   static const desktop = CodeGutter._(
     boxFrom: 0,
     box: _boxColumn,
@@ -6682,11 +6808,14 @@ class CodeGutter {
 /// end. Its text takes [light], its diff's ground fading with it, and its
 /// ground goes to its band as far as [accepted] goes, its sign fading out
 /// (A150), each followed as it moves with no layout; a lens's other lines
-/// fade whole ([faded]).
+/// fade whole ([faded]). It draws itself at its size on the screen
+/// ([LinePaint.zoom]), what it draws of the cursor too, and
+/// takes the presses and the pointer on it, for a screen reader's as well.
 class RenderCodeLine extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _LineSlot>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _LineSlot> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _LineSlot>
+    implements MouseTrackerAnnotation {
   RenderCodeLine({
     required this._ground,
     required TextSpan number,
@@ -6707,6 +6836,19 @@ class RenderCodeLine extends RenderBox
     this._bar,
     this._cursorEdge,
     this._stands = 0,
+    this._zoom = 1,
+    this._marks = CodeMarks.none,
+    this._boxed = false,
+    this._plussed = false,
+    this._over = 0,
+    this.onTap,
+    this.onDown,
+    this._onActivate,
+    this._button = false,
+    this._onHold,
+    this.onHover,
+    this.letsThrough = false,
+    this._gestures,
   }) : _style = style,
        _number = TextPainter(
          text: TextSpan(style: style, children: [number]),
@@ -6774,8 +6916,8 @@ class RenderCodeLine extends RenderBox
 
   /// Whether it paints a layer of its own now: while it fades whole, while
   /// its text keeps less than all its light, or while its sign fades out.
-  /// It asks for compositing then, as an opacity does, so that what draws
-  /// it at the code's real size ([CodeRealSize]) takes its layer in.
+  /// It asks for compositing then, as an opacity does, so that its size on
+  /// the screen ([LinePaint.zoom]) takes its layer in.
   bool get _layered {
     final accepted = _accepted.value;
     return _faded || _light.value < 1 || (accepted > 0 && accepted < 1);
@@ -6936,6 +7078,101 @@ class RenderCodeLine extends RenderBox
     markNeedsPaint();
   }
 
+  double _zoom;
+  set zoom(double value) {
+    if (value == _zoom) return;
+    _zoom = value;
+    markNeedsLayout();
+  }
+
+  CodeMarks _marks;
+  set marks(CodeMarks value) {
+    if (value == _marks) return;
+    _marks = value;
+    markNeedsPaint();
+  }
+
+  bool _boxed;
+  set boxed(bool value) {
+    if (value == _boxed) return;
+    _boxed = value;
+    markNeedsLayout();
+  }
+
+  bool _plussed;
+  set plussed(bool value) {
+    if (value == _plussed) return;
+    _plussed = value;
+    markNeedsLayout();
+  }
+
+  double _over;
+  set over(double value) {
+    if (value == _over) return;
+    _over = value;
+    markNeedsLayout();
+  }
+
+  VoidCallback? onTap;
+  PointerDownEventListener? onDown;
+
+  VoidCallback? _onActivate;
+  set onActivate(VoidCallback? value) {
+    final said = (value == null) != (_onActivate == null);
+    _onActivate = value;
+    if (said) markNeedsSemanticsUpdate();
+  }
+
+  bool _button;
+  set button(bool value) {
+    if (value == _button) return;
+    _button = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  VoidCallback? _onHold;
+  set onHold(VoidCallback? value) {
+    final said = (value == null) != (_onHold == null);
+    _onHold = value;
+    if (said) markNeedsSemanticsUpdate();
+  }
+
+  ValueChanged<bool>? onHover;
+  bool letsThrough;
+
+  DeviceGestureSettings? _gestures;
+  set gestures(DeviceGestureSettings? value) {
+    _gestures = value;
+    _tap?.gestureSettings = value;
+  }
+
+  /// Its tap, begun as a pointer first goes down on it.
+  TapGestureRecognizer? _tap;
+
+  @override
+  PointerEnterEventListener? get onEnter => switch (onHover) {
+    final onHover? => (_) => onHover(true),
+    null => null,
+  };
+
+  @override
+  PointerExitEventListener? get onExit => switch (onHover) {
+    final onHover? => (_) => onHover(false),
+    null => null,
+  };
+
+  @override
+  MouseCursor get cursor => MouseCursor.defer;
+
+  @override
+  bool get validForMouseTracker => attached;
+
+  /// Its size in its own pixels, as it's laid out and drawn before its
+  /// [LinePaint.zoom].
+  Size _own = Size.zero;
+
+  Matrix4 get _zoomed => Matrix4.diagonal3Values(_zoom, _zoom, 1);
+
   /// Where a desktop line's text starts across it, and the room after it.
   static const textStart = _boxColumn + _numberColumn + _signColumn;
   static const textEnd = 12.0;
@@ -6949,9 +7186,21 @@ class RenderCodeLine extends RenderBox
     }
   }
 
-  /// Its change's box, past its text's rows; none but on a change's first
-  /// line.
-  RenderBox? get _box => childCount > _texts ? lastChild : null;
+  /// What stands past its text's rows, in order: its change's box, but on a
+  /// change's first line none; its +; and its change's divider over it.
+  ({RenderBox? box, RenderBox? plus, RenderBox? over}) get _parts {
+    var next = firstChild;
+    for (var at = 0; at < _texts && next != null; at++) {
+      next = childAfter(next);
+    }
+    RenderBox? take(bool stands) {
+      final part = stands ? next : null;
+      if (part != null) next = childAfter(part);
+      return part;
+    }
+
+    return (box: take(_boxed), plus: take(_plussed), over: take(_over > 0));
+  }
 
   @override
   void setupParentData(RenderBox child) {
@@ -6978,12 +7227,14 @@ class RenderCodeLine extends RenderBox
   void performLayout() {
     final gutter = _gutter;
     final row = gutter.row;
-    size = constraints.constrain(Size(constraints.maxWidth, _texts * row));
+    final within = _zoom == 1 ? constraints : constraints / _zoom;
+    _own = within.constrain(Size(within.maxWidth, _texts * row));
+    size = _zoom == 1 ? _own : constraints.constrain(_own * _zoom);
     _number.layout();
     _sign.layout(minWidth: gutter.sign, maxWidth: gutter.sign);
     // Each row as wide as the room after the gutter, as a row's expanded
     // text, its first past its [_lead], those after it under its indent.
-    final room = math.max(0.0, size.width - gutter.textStart - gutter.end);
+    final room = math.max(0.0, _own.width - gutter.textStart - gutter.end);
     for (final (at, text) in _rows.indexed) {
       final inset = math.min(at == 0 ? _lead : _hang, room);
       text.layout(
@@ -6995,7 +7246,8 @@ class RenderCodeLine extends RenderBox
         at * row + (row - text.size.height) / 2,
       );
     }
-    if (_box case final box?) {
+    final (:box, :plus, :over) = _parts;
+    if (box != null) {
       box.layout(
         BoxConstraints.loose(Size(gutter.box, row)),
         parentUsesSize: true,
@@ -7005,21 +7257,93 @@ class RenderCodeLine extends RenderBox
         (row - box.size.height) / 2,
       );
     }
+    if (plus != null) {
+      plus.layout(const BoxConstraints(), parentUsesSize: true);
+      (plus.parentData! as _LineSlot).offset = const Offset(
+        NotePlus.left,
+        NotePlus.top,
+      );
+    }
+    over?.layout(BoxConstraints.tight(Size(_own.width, _over)));
+  }
+
+  /// Its own hit, under the topmost of what stands in it there.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    final plus = _parts.plus;
+    var onPlus = false;
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      if (!_hitsIn(child, result, position)) continue;
+      onPlus = child == plus;
+      break;
+    }
+    result.add(_LineHit(this, position, presses: !onPlus));
+    return !letsThrough;
+  }
+
+  bool _hitsIn(RenderBox child, BoxHitTestResult result, Offset position) {
+    final at = (child.parentData! as _LineSlot).offset;
+    bool within(BoxHitTestResult result, Offset position) =>
+        child.hitTest(result, position: position);
+    if (_zoom == 1) {
+      return result.addWithPaintOffset(
+        offset: at,
+        position: position,
+        hitTest: within,
+      );
+    }
+    return result.addWithPaintTransform(
+      transform: _zoomed..translateByDouble(at.dx, at.dy, 0, 1),
+      position: position,
+      hitTest: within,
+    );
   }
 
   @override
-  bool hitTestSelf(Offset position) => true;
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (_zoom != 1) transform.multiply(_zoomed);
+    super.applyPaintTransform(child, transform);
+  }
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
+  void handleEvent(PointerEvent event, HitTestEntry entry) {
+    assert(debugHandleEvent(event, entry));
+    if (event is! PointerDownEvent) return;
+    if (entry is! _LineHit || !entry.presses) return;
+    if (onTap != null) {
+      (_tap ??= TapGestureRecognizer(debugOwner: this)
+            ..onTap = (() => onTap?.call())
+            ..gestureSettings = _gestures)
+          .addPointer(event);
+    }
+    onDown?.call(event);
+  }
 
+  final _zoomLayer = LayerHandle<TransformLayer>();
   final _fadedLayer = LayerHandle<OpacityLayer>();
   final _lightLayer = LayerHandle<OpacityLayer>();
   final _signLayer = LayerHandle<OpacityLayer>();
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (_zoom == 1) {
+      _zoomLayer.layer = null;
+      _paintOwn(context, offset);
+    } else {
+      _zoomLayer.layer = context.pushTransform(
+        needsCompositing,
+        offset,
+        _zoomed,
+        _paintOwn,
+        oldLayer: _zoomLayer.layer,
+      );
+    }
+  }
+
+  /// All it draws in its own pixels: the line, its + and its change's
+  /// divider over it, neither of which its lens's fade takes.
+  void _paintOwn(PaintingContext context, Offset offset) {
     if (_faded) {
       // A lens's other lines (`.cl.fade`), as far as their fade has come.
       _fadedLayer.layer = context.pushOpacity(
@@ -7032,6 +7356,11 @@ class RenderCodeLine extends RenderBox
       _fadedLayer.layer = null;
       _paintLine(context, offset);
     }
+    final (box: _, :plus, :over) = _parts;
+    if (plus != null) {
+      context.paintChild(plus, offset + (plus.parentData! as _LineSlot).offset);
+    }
+    if (over != null) context.paintChild(over, offset);
   }
 
   void _paintLine(PaintingContext context, Offset offset) {
@@ -7041,16 +7370,16 @@ class RenderCodeLine extends RenderBox
       if (_stands > 0) {
         _paintStood(context.canvas, offset, ground);
       } else {
-        context.canvas.drawRect(offset & size, Paint()..color = ground);
+        context.canvas.drawRect(offset & _own, Paint()..color = ground);
       }
     }
     // The cursor's line, edged over and under (`.cl.cur`).
     if (_cursorEdge case final edge?) {
       final paint = Paint()..color = edge;
       context.canvas
-        ..drawRect(Rect.fromLTWH(offset.dx, offset.dy, size.width, 1), paint)
+        ..drawRect(Rect.fromLTWH(offset.dx, offset.dy, _own.width, 1), paint)
         ..drawRect(
-          Rect.fromLTWH(offset.dx, offset.dy + size.height - 1, size.width, 1),
+          Rect.fromLTWH(offset.dx, offset.dy + _own.height - 1, _own.width, 1),
           paint,
         );
     }
@@ -7090,12 +7419,12 @@ class RenderCodeLine extends RenderBox
           offset.dx + _gutter.textStart - 2,
           offset.dy,
           2,
-          size.height,
+          _own.height,
         ),
         Paint()..color = bar,
       );
     }
-    if (_box case final box?) {
+    if (_parts.box case final box?) {
       context.paintChild(box, offset + (box.parentData! as _LineSlot).offset);
     }
   }
@@ -7107,7 +7436,7 @@ class RenderCodeLine extends RenderBox
   /// past its foot, where the last of them still lie.
   void _paintStood(Canvas canvas, Offset offset, Color ground) {
     final row = _gutter.row;
-    final tall = size.height;
+    final tall = _own.height;
     final apart = tall / _stands;
     if (apart <= 0) return;
     final most = _stands.toDouble();
@@ -7124,7 +7453,7 @@ class RenderCodeLine extends RenderBox
         Rect.fromLTRB(
           offset.dx,
           offset.dy + from,
-          offset.dx + size.width,
+          offset.dx + _own.width,
           offset.dy + to,
         ),
         paint,
@@ -7156,7 +7485,7 @@ class RenderCodeLine extends RenderBox
           offset.dx + numbers,
           offset.dy,
           gutter.number,
-          size.height,
+          _own.height,
         ),
       );
     }
@@ -7183,11 +7512,54 @@ class RenderCodeLine extends RenderBox
     );
   }
 
-  /// Its text, which its light fades.
+  /// Its text, which its light fades, with what it draws of the cursor under
+  /// and over each of its rows.
   void _paintText(PaintingContext context, Offset offset) {
-    for (final text in _rows) {
-      context.paintChild(text, offset + (text.parentData! as _LineSlot).offset);
+    for (final (row, text) in _rows.indexed) {
+      final at = offset + (text.parentData! as _LineSlot).offset;
+      final paragraph = _marks.isEmpty ? null : _paragraphIn(text);
+      if (paragraph == null) {
+        context.paintChild(text, at);
+        continue;
+      }
+      final words = at + paragraph.localToGlobal(Offset.zero, ancestor: text);
+      // Cut where its text is, as it scrolls sideways.
+      void drawn(void Function(Canvas canvas) draw) {
+        final canvas = context.canvas;
+        if (text is! RenderCodeAcross) return draw(canvas);
+        canvas
+          ..save()
+          ..clipRect(at & text.size, doAntiAlias: false);
+        draw(canvas);
+        canvas.restore();
+      }
+
+      drawn(
+        (canvas) => _marks.paintUnder(
+          canvas,
+          paragraph,
+          row: row,
+          at: words,
+          rowHeight: _gutter.row,
+        ),
+      );
+      context.paintChild(text, at);
+      drawn(
+        (canvas) => _marks.paintOver(canvas, paragraph, row: row, at: words),
+      );
     }
+  }
+
+  /// The paragraph [text], a row of its text, is laid out in.
+  static RenderParagraph? _paragraphIn(RenderBox text) {
+    RenderObject? at = text;
+    while (at != null) {
+      if (at is RenderParagraph) return at;
+      RenderObject? next;
+      at.visitChildren((each) => next ??= each);
+      at = next;
+    }
+    return null;
   }
 
   @override
@@ -7196,10 +7568,15 @@ class RenderCodeLine extends RenderBox
     config
       ..label = '${_numberSpan.toPlainText()} ${_signSpan.toPlainText()}'.trim()
       ..textDirection = TextDirection.ltr;
+    if (_button) config.isButton = true;
+    if (_onActivate != null) config.onTap = () => _onActivate?.call();
+    if (_onHold != null) config.onLongPress = () => _onHold?.call();
   }
 
   @override
   void dispose() {
+    _tap?.dispose();
+    _zoomLayer.layer = null;
     _fadedLayer.layer = null;
     _lightLayer.layer = null;
     _signLayer.layer = null;
@@ -7220,7 +7597,7 @@ const codeMeasureStyle = TextStyle(
 
 /// A desktop line's text (`.cl .t`): the code's type at the first design's
 /// 12.5, on a line's height, in code's own ink, as VS Code draws code (A129),
-/// in a line's own pixels ([CodeRealSize]).
+/// in a line's own pixels ([LinePaint.zoom]).
 TextStyle codeLineStyle(Palette palette) => TextStyle(
   fontFamily: Fonts.code,
   fontSize: codeTypeSize,
@@ -8448,24 +8825,22 @@ lookOf(
   );
 }
 
-/// What stands at the end of [row]'s line: on its change's first line, in
-/// how many places the same change stands ([CodeLine.same]; S201); then,
-/// as its change's mark stands, on the line of a marked change's check
-/// ([CodeLine.saysDiff]), show diff while it's accepted, else hide diff,
-/// which [onDiff] tells; none elsewhere.
+/// What the end of a line says ([CodeLine.says]): in how many places the
+/// same change stands, on its change's first line (S201); and, as its
+/// change's mark stands, on the line of a marked change's check, whether
+/// show diff stands there, as while it's accepted, or hide diff; none
+/// elsewhere.
+typedef CodeLineSays = ({int? same, bool? shown});
+
+/// What stands at a line's end, drawn from what it [says] alone, by which the
+/// line is kept built too; [onDiff] shows the change's diff, or hides it.
 List<Widget> endsOf(
-  CodeLine row, {
-  void Function(ReviewChange change, bool shows)? onDiff,
+  CodeLineSays says, {
+  required void Function(bool shows) onDiff,
 }) => [
-  if (row.same case final count?) CodeSameChange(count: count),
-  if ((row.change, onDiff) case (
-    final change?,
-    final onDiff?,
-  ) when row.saysDiff)
-    CodeDiffSwitch(
-      shows: row.accepted,
-      onTap: () => onDiff(change, row.accepted),
-    ),
+  if (says.same case final count?) CodeSameChange(count: count),
+  if (says.shown case final shows?)
+    CodeDiffSwitch(shows: shows, onTap: () => onDiff(shows)),
 ];
 
 /// The room what a line says at its end takes in [around], its line's type,
@@ -8907,6 +9282,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     if (!identical(oldWidget.layout, widget.layout)) {
       oldWidget.layout.removeListener(_laid);
       widget.layout.addListener(_laid);
+      _built.clear();
     }
     if (!identical(oldWidget.scroll, widget.scroll)) {
       oldWidget.scroll.removeListener(viewed);
@@ -9009,8 +9385,77 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   /// ([CodeLayout.lay]). Its list takes them as they stand, as the
   /// desktop's does, wherever it's placed. So too as its cursor moves.
   void _laid() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
   }
+
+  /// Each line's row as built last, by its id, with what it was drawn from,
+  /// as the desktop keeps its own, and as many ([CodeLineCache.keep]): a
+  /// build of the code, as it goes to a thread, builds no line that stands
+  /// (A604).
+  final _built = <Object, ({Object drawn, Widget widget})>{};
+
+  /// What [row]'s line is drawn from, beyond its id; [column] a column of
+  /// its type.
+  Object _drawnFrom(CodeLine row, double column, Palette palette) {
+    final change = row.change;
+    return (
+      row.drawn(diffs: widget.onDiff != null),
+      change == null
+          ? null
+          : (
+              widget.marked.contains(change.id),
+              widget.lightOf?.call(change),
+              widget.diffOf?.call(change),
+            ),
+      _spanOf(row, palette),
+      widget.layout.rowsAt(row),
+      fadedIn(widget.bright, row, widget.written),
+      _came.of(row.file.path),
+      _threadOn(row),
+      widget.cursor?.at?.row == row.id,
+      _takes(row) ? widget.takenKind : null,
+      widget.onNote == null,
+      widget.wraps ? null : widget.across,
+      column,
+      _gutter,
+      palette,
+    );
+  }
+
+  /// Whether a new note takes [row]'s line, or a finger holds it.
+  bool _takes(CodeLine row) => isIn(row, _held ?? widget.taken);
+
+  /// [row] in its box, as it moves; a line's as built last while what it's
+  /// drawn from stands.
+  Widget _builtRow(CodeRow row, double column, Palette palette) {
+    if (row is! CodeLine) return _boxed(row, column, palette);
+    final drawn = _drawnFrom(row, column, palette);
+    final kept = _built[row.id];
+    if (kept != null && kept.drawn == drawn) return kept.widget;
+    final built = _boxed(row, column, palette);
+    CodeLineCache.keep(_built, row.id, (drawn: drawn, widget: built));
+    return built;
+  }
+
+  /// [row] as tall as the layout has it, as it moves too.
+  Widget _boxed(CodeRow row, double column, Palette palette) => CodeRowBox(
+    layout: widget.layout,
+    id: row.id,
+    rest: widget.layout.restOf(row),
+    whole: _standsWhole(row),
+    over: _foldsIntoDivider(row) ? widget.layout.metrics.fold : 0,
+    // Its lines fade in where its still bars stood; its head stands.
+    child: switch (comesWithLines(row)
+        ? widget.riseOf?.call(row.file.path)
+        : null) {
+      final rise? => FadeTransition(
+        opacity: rise,
+        child: _drawnRow(row, column, palette),
+      ),
+      null => _drawnRow(row, column, palette),
+    },
+  );
 
   /// A column of the code's type at [scaler] (`1ch`), which its lines wrap
   /// and stand past their spaces in, how tall a file's head stands in
@@ -9099,22 +9544,31 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   String? _threadOn(CodeLine row) =>
       widget.notes.where((each) => isIn(row, each.lines)).firstOrNull?.note;
 
-  Widget _lineOf(CodeLine row, double column, Palette palette) {
-    final onNote = widget.onNote;
+  Widget _lineOf(CodeLine row, double column, Palette palette, {Widget? over}) {
     final lines = linesOfRows([row], 0, 0);
-    // It says that a finger went down on it, before [CodeHold] over the code
-    // hears of it; and a screen reader's long press, which has no finger to
-    // drag, takes it alone.
-    return Semantics(
-      onLongPress: onNote == null || lines == null ? null : () => onNote(lines),
-      child: Listener(
-        onPointerDown: (event) => _pressed = (event.pointer, row.id),
-        child: _phoneLineOf(row, column, palette),
-      ),
+    return _phoneLineOf(
+      row,
+      column,
+      palette,
+      over: over,
+      // It says that a finger went down on it, before [CodeHold] over the
+      // code hears of it; and a screen reader's long press, which has no
+      // finger to drag, takes it alone.
+      onDown: (event) => _pressed = (event.pointer, row.id),
+      onHold: widget.onNote == null || lines == null
+          ? null
+          : () => widget.onNote?.call(lines),
     );
   }
 
-  Widget _phoneLineOf(CodeLine row, double column, Palette palette) {
+  Widget _phoneLineOf(
+    CodeLine row,
+    double column,
+    Palette palette, {
+    required Widget? over,
+    required PointerDownEventListener onDown,
+    required VoidCallback? onHold,
+  }) {
     final change = row.change;
     final reviewed = change != null && widget.marked.contains(change.id);
     final look = lookOf(
@@ -9132,20 +9586,27 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       light: look.light,
       accepted: look.accepted,
       check: look.check,
-      ends: endsOf(row, onDiff: widget.onDiff),
+      ends: endsOf(
+        row.says(diffs: widget.onDiff != null),
+        onDiff: (shows) {
+          if (change != null) widget.onDiff?.call(change, shows);
+        },
+      ),
       faded: fadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
       thread: _threadOn(row),
       stoodOn: widget.cursor?.at?.row == row.id,
-      taken: isIn(row, _held ?? widget.taken)
-          ? kindColourOf(widget.takenKind, palette)
-          : null,
+      taken: _takes(row) ? kindColourOf(widget.takenKind, palette) : null,
       indent: column,
       across: widget.wraps ? null : widget.across,
       onMark: (marked) {
         if (row.change case final change?) widget.onMark(change, marked);
       },
-      onThread: widget.onThread,
+      onThread: (thread) => widget.onThread(thread),
+      onDown: onDown,
+      onHold: onHold,
+      over: over,
+      overTall: widget.layout.metrics.fold,
     );
   }
 
@@ -9262,28 +9723,18 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
           (context, index) {
             final row = rows[index];
             widget.onShown?.call(row.file.path);
-            return KeyedSubtree(
+            // As the desktop's list holds each, none of them holding anything
+            // of its own to stay built for.
+            return IndexedSemantics(
               key: ValueKey<Object>(row.id),
-              // As tall as the layout has it, as it moves too.
-              child: CodeRowBox(
-                layout: layout,
-                id: row.id,
-                rest: layout.restOf(row),
-                // Its lines fade in where its still bars stood; its head
-                // stands.
-                child: switch (comesWithLines(row)
-                    ? widget.riseOf?.call(row.file.path)
-                    : null) {
-                  final rise? => FadeTransition(
-                    opacity: rise,
-                    child: _drawnRow(row, column, palette),
-                  ),
-                  null => _drawnRow(row, column, palette),
-                },
-              ),
+              index: index,
+              child: RepaintBoundary(child: _builtRow(row, column, palette)),
             );
           },
           childCount: rows.length,
+          addAutomaticKeepAlives: false,
+          addRepaintBoundaries: false,
+          addSemanticIndexes: false,
           // Each row's element follows it as rows above it come and go.
           findChildIndexCallback: (key) =>
               key is ValueKey<Object> ? layout.indexOf(key.value) : null,
@@ -9362,48 +9813,22 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       // desktop's: cut to its height, built once given room as a fold
       // opens, and its change's divider fading in over it as its change
       // folds into it; at its inset.
-      final CodeLine row => _insetLine(
+      final CodeLine row => _lineIn(
         row,
-        Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            if (row.opens == null)
-              OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: 0,
-                maxHeight: widget.layout.restOf(row),
-                child: _lineOf(row, column, palette),
-              )
-            else
-              CodeOpened(
-                builder: () => OverflowBox(
-                  alignment: Alignment.topCenter,
-                  minHeight: 0,
-                  maxHeight: widget.layout.restOf(row),
-                  child: _lineOf(row, column, palette),
-                ),
-              ),
-            if (row case CodeLine(
-              divider: true,
-              :final folding?,
-              :final change?,
-            ))
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: widget.layout.metrics.fold,
-                child: _DividerOver(
-                  folding: folding,
-                  child: ReviewRemovedRow(
-                    CodeReviewed(row.file, change, same: row.same),
-                    gutter: _gutter,
-                    onMark: (_) {},
-                    onDiff: () {},
-                  ),
-                ),
-              ),
-          ],
+        rest: widget.layout.restOf(row),
+        line: () => _lineOf(
+          row,
+          column,
+          palette,
+          over: _dividerOver(
+            row,
+            (reviewed) => ReviewRemovedRow(
+              reviewed,
+              gutter: _gutter,
+              onMark: (_) {},
+              onDiff: () {},
+            ),
+          ),
         ),
       ),
     };
@@ -9470,9 +9895,21 @@ class ReviewPhoneLine extends StatelessWidget {
     this.ends = const [],
     this.rows = const CodeRows([], width: 0),
     this.across,
+    this.onDown,
+    this.onHold,
+    this.over,
+    this.overTall = 0,
   });
 
   final CodeLine row;
+
+  /// Told as a finger goes down on it, and as a screen reader holds it.
+  final PointerDownEventListener? onDown;
+  final VoidCallback? onHold;
+
+  /// Its change's divider over it ([ReviewLineRow.over]), [overTall].
+  final Widget? over;
+  final double overTall;
 
   /// Its gutter and how tall its rows are, as large as its type stands.
   final CodeGutter gutter;
@@ -9528,100 +9965,103 @@ class ReviewPhoneLine extends StatelessWidget {
     final lead = from * indent;
     final thread = this.thread;
     final across = this.across;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: thread == null ? null : () => onThread(thread),
-      child: LinePaint(
-        gutter: gutter,
-        ground: lineGroundOf(line, palette, taken: taken),
-        cursorEdge: stoodOn ? palette.codeInks.cursorEdge : null,
-        fadesGround: taken == null,
-        band: bandOf(line, palette, taken: taken != null),
-        accepted: accepted,
-        number: TextSpan(
-          text: '${line.number ?? ''}',
-          style: TextStyle(
-            fontFamily: Fonts.code,
-            fontSize: 11.5,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: stoodOn ? palette.ink : palette.ink3,
-          ),
+    final over = this.over;
+    final open = thread == null ? null : () => onThread(thread);
+    return LinePaint(
+      onTap: open,
+      onActivate: open,
+      onDown: onDown,
+      onHold: onHold,
+      gestures: MediaQuery.maybeGestureSettingsOf(context),
+      boxed: row.first,
+      over: over == null ? 0 : overTall,
+      gutter: gutter,
+      ground: lineGroundOf(line, palette, taken: taken),
+      cursorEdge: stoodOn ? palette.codeInks.cursorEdge : null,
+      fadesGround: taken == null,
+      band: bandOf(line, palette, taken: taken != null),
+      accepted: accepted,
+      number: TextSpan(
+        text: '${line.number ?? ''}',
+        style: TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 11.5,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: stoodOn ? palette.ink : palette.ink3,
         ),
-        sign: TextSpan(
-          text: ReviewLineRow.signOf(line.kind),
-          style: TextStyle(
-            fontFamily: Fonts.code,
-            fontSize: 11.5,
-            color: switch (line.kind) {
-              ReviewLineKind.added => palette.positive,
-              ReviewLineKind.removed => palette.negative,
-              ReviewLineKind.context => palette.ink3,
-            },
-          ),
+      ),
+      sign: TextSpan(
+        text: ReviewLineRow.signOf(line.kind),
+        style: TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 11.5,
+          color: switch (line.kind) {
+            ReviewLineKind.added => palette.positive,
+            ReviewLineKind.removed => palette.negative,
+            ReviewLineKind.context => palette.ink3,
+          },
         ),
-        style: DefaultTextStyle.of(context).style,
-        textScaler: MediaQuery.textScalerOf(context),
-        // The bar at the gutter of the lines a new note takes, in its
-        // kind's colour, as the desktop's code draws it.
-        edge: switch (taken) {
-          final taken? => PixelBorder.of(
-            context,
-            right: BorderSide(color: taken, width: 2),
-          ),
-          null => null,
-        },
-        light: light,
-        // A lens's other lines (`.cl.fade`).
-        faded: faded,
-        fading: fading,
-        bar: thread == null ? null : palette.ink3,
-        texts: rows.count,
-        hang: rows.hang,
-        lead: across == null ? lead : 0,
-        children: [
-          if (across case final across?)
-            // One row, as long as it is, scrolled across past the gutter.
-            CodeAcross(
-              controller: across,
-              child: Padding(
-                padding: EdgeInsets.only(left: lead),
-                child: Text.rich(
-                  withEnds(span, ends),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
+      ),
+      style: DefaultTextStyle.of(context).style,
+      textScaler: MediaQuery.textScalerOf(context),
+      // The bar at the gutter of the lines a new note takes, in its
+      // kind's colour, as the desktop's code draws it.
+      edge: switch (taken) {
+        final taken? => PixelBorder.of(
+          context,
+          right: BorderSide(color: taken, width: 2),
+        ),
+        null => null,
+      },
+      light: light,
+      // A lens's other lines (`.cl.fade`).
+      faded: faded,
+      fading: fading,
+      bar: thread == null ? null : palette.ink3,
+      texts: rows.count,
+      hang: rows.hang,
+      lead: across == null ? lead : 0,
+      children: [
+        if (across case final across?)
+          // One row, as long as it is, scrolled across past the gutter.
+          CodeAcross(
+            controller: across,
+            child: Padding(
+              padding: EdgeInsets.only(left: lead),
+              child: Text.rich(
+                withEnds(span, ends),
+                maxLines: 1,
+                softWrap: false,
               ),
-            )
-          else if (rows.count == 1)
+            ),
+          )
+        else if (rows.count == 1)
+          Text.rich(
+            withEnds(span, ends),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
+          )
+        else
+          for (var at = 0; at < rows.count; at++)
             Text.rich(
-              withEnds(span, ends),
+              switch (codeSliceOf(span, switch (rows.rangeOf(at, line.text)) {
+                (final start, final end) => (
+                  math.max(0, start - from),
+                  end - from,
+                ),
+              })) {
+                final slice when at == rows.count - 1 => withEnds(slice, ends),
+                final slice => slice,
+              },
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.clip,
-            )
-          else
-            for (var at = 0; at < rows.count; at++)
-              Text.rich(
-                switch (codeSliceOf(span, switch (rows.rangeOf(at, line.text)) {
-                  (final start, final end) => (
-                    math.max(0, start - from),
-                    end - from,
-                  ),
-                })) {
-                  final slice when at == rows.count - 1 => withEnds(
-                    slice,
-                    ends,
-                  ),
-                  final slice => slice,
-                },
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.clip,
-              ),
-          if (row.first)
-            ReviewMarkBox(marked: marked, fill: check, onMark: onMark),
-        ],
-      ),
+            ),
+        if (row.first)
+          ReviewMarkBox(marked: marked, fill: check, onMark: onMark),
+        ?over,
+      ],
     );
   }
 }

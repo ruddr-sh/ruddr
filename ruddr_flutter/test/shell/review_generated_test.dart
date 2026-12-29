@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show CodeOpened;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileMark;
 import 'package:ruddr_flutter/src/shell/review_state.dart';
 import 'package:ruddr_flutter/src/theme/highlight.dart';
@@ -548,9 +549,7 @@ void main() {
           // The foot of what grows open, its lines cut at it: its last
           // line's row, as tall as it has grown (A134).
           final midway = tester.getBottomLeft(
-            find
-                .ancestor(of: codeLine('}'), matching: find.byType(Stack))
-                .first,
+            find.ancestor(of: codeLine('}'), matching: find.byType(CodeOpened)),
           );
           await letPageSettle(tester);
           final after = tester.getBottomLeft(codeLine('}'));

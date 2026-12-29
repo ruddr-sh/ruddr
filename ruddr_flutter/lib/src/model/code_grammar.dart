@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shiki_flutter/engine.dart' as shiki;
@@ -256,9 +258,11 @@ class CodeGrammar {
     final language = _grammars[grammar];
     if (language == null || text.isEmpty) return const {};
     final key = (language.id, text);
-    return _had(key) ??
-        _keep(key, _tokensOf(_shiki.codeToTokens(text, _loaded(language))));
+    return _had(key) ?? _keep(key, _readNow(text, language));
   }
+
+  CodeTokens _readNow(String text, shiki.CodeLanguage language) =>
+      _tokensOf(_shiki.codeToTokens(text, _loaded(language)));
 
   /// [text]'s tokens as [read] gives them, now, when they're read already
   /// or it's no longer than [readsNow]; else none, as [readSoon] reads them
@@ -297,15 +301,30 @@ class CodeGrammar {
     ]);
   }
 
-  /// [text]'s tokens as [read] gives them, read on a thread of their own.
+  /// [text]'s tokens as [read] gives them, read on a thread of their own and
+  /// sorted there ([_Apart]); one asked for again meanwhile, read once.
   Future<CodeTokens> _readApart(String text, String? grammar) async {
     final language = _grammars[grammar];
     if (language == null || text.isEmpty) return const {};
     final key = (language.id, text);
     if (_had(key) case final had?) return had;
-    final lines = await _shiki.codeToTokensAsync(text, _loaded(language));
-    return _keep(key, _tokensOf(lines));
+    return _reading[key] ??= () async {
+      try {
+        return _keep(key, await _apart.read(text, language.id));
+      } finally {
+        unawaited(_reading.remove(key));
+      }
+    }();
   }
+
+  final _apart = _Apart();
+
+  /// Ends the thread that reads long texts, if one stands, as the system
+  /// can at any time.
+  @visibleForTesting
+  void endReading() => _apart._isolate?.kill(priority: Isolate.immediate);
+
+  final _reading = <(String, String), Future<CodeTokens>>{};
 
   /// Each line's tokens of [lines], by kind, those of no kind left out, a
   /// kind's run as one.
@@ -330,6 +349,88 @@ class CodeGrammar {
       if (kinds.isNotEmpty) tokens[at + 1] = kinds;
     }
     return tokens;
+  }
+}
+
+/// Reads code on a thread of its own, begun as it's first asked and kept
+/// from then on, its grammars compiled once there: each text comes back as
+/// its lines' tokens by kind, so that the window's thread sorts none of them
+/// (A604). One that ends fails what waited for it, and the next text begins
+/// another.
+class _Apart {
+  Future<SendPort>? _thread;
+  Isolate? _isolate;
+  final _asked = <int, Completer<CodeTokens>>{};
+  var _asks = 0;
+
+  /// [text]'s tokens, as the grammar [language] names reads them.
+  Future<CodeTokens> read(String text, String language) async {
+    final thread = await (_thread ??= _begin());
+    final ask = _asks++;
+    final asked = _asked[ask] = Completer<CodeTokens>();
+    thread.send((ask, text, language));
+    return asked.future;
+  }
+
+  Future<SendPort> _begin() async {
+    final said = ReceivePort();
+    final thread = Completer<SendPort>();
+    said.listen(
+      (message) => switch (message) {
+        final SendPort asks => thread.complete(asks),
+        (final int ask, final CodeTokens tokens) =>
+          _asked.remove(ask)?.complete(tokens),
+        (final int ask, final String error) =>
+          _asked.remove(ask)?.completeError(StateError(error)),
+        // Said by its end, as [Isolate.spawn]'s `onExit`.
+        _ => _ended(said, thread),
+      },
+    );
+    try {
+      _isolate = await Isolate.spawn(
+        _reads,
+        said.sendPort,
+        onExit: said.sendPort,
+        errorsAreFatal: false,
+        debugName: 'code colours',
+      );
+    } catch (_) {
+      said.close();
+      _thread = null;
+      rethrow;
+    }
+    return thread.future;
+  }
+
+  /// The thread that spoke through [said] ended, before it was ready
+  /// ([thread]) or since.
+  void _ended(ReceivePort said, Completer<SendPort> thread) {
+    said.close();
+    _thread = null;
+    _isolate = null;
+    final ended = StateError('The thread that reads code ended.');
+    final asked = [..._asked.values];
+    _asked.clear();
+    if (!thread.isCompleted) thread.completeError(ended);
+    for (final each in asked) {
+      each.completeError(ended);
+    }
+  }
+
+  /// The thread itself: answers each text it's sent with its tokens, or
+  /// with why it couldn't read it.
+  static void _reads(SendPort to) {
+    final grammar = CodeGrammar._();
+    final asks = ReceivePort()
+      ..listen((message) {
+        final (ask, text, language) = message as (int, String, String);
+        try {
+          to.send((ask, grammar._readNow(text, _grammars[language]!)));
+        } catch (error) {
+          to.send((ask, '$error'));
+        }
+      });
+    to.send(asks.sendPort);
   }
 }
 

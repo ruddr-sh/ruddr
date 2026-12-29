@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/window_shots.dart';
+import 'package:ruddr_flutter/src/widgets/zoom.dart' show InZoom;
 
 import '../support/app.dart';
 import '../support/builds.dart';
@@ -229,11 +230,12 @@ void main() {
       await showView(tester, 'Projects');
 
       // The + of the line the clicks' mouse rests on comes back with it
-      // (A358), not made anew with the review.
+      // (A358), in the measure its line gives it, not made anew with the
+      // review.
       final work = await workUnder(
         keptReview,
         () => showView(tester, 'Chats'),
-        apart: notePluses,
+        apart: find.ancestor(of: notePluses, matching: find.byType(InZoom)),
       );
 
       expect((work.made, codeWithKeys.evaluate().length), (0, 1));

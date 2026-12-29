@@ -5,7 +5,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell.dart' show Shell;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
-import 'package:ruddr_flutter/src/widgets/zoom.dart';
 
 import '../support/app.dart' show FakeFrame;
 import '../support/files_fixtures.dart';
@@ -65,9 +64,7 @@ double paintedHeight(WidgetTester tester, Finder finder) =>
   final style = _firstWordsStyle(tester.widget<RichText>(finder).text)!;
   return (
     family: style.fontFamily,
-    size: _toThousandths(
-      style.fontSize! * Zoom.factorOf(tester.element(finder)),
-    ),
+    size: _toThousandths(style.fontSize! * _zoomOver(tester, finder)),
   );
 }
 
@@ -85,7 +82,13 @@ TextStyle? _firstWordsStyle(InlineSpan span, [TextStyle? around]) {
 /// How many times its size [finder]'s widget is drawn, by every zoom, to a
 /// thousandth.
 double zoomOf(WidgetTester tester, Finder finder) =>
-    _toThousandths(Zoom.factorOf(tester.element(finder)));
+    _toThousandths(_zoomOver(tester, finder));
+
+/// As it stands on the screen: by how much taller it paints than it's laid
+/// out, whatever over it draws it so, a line's own piece too.
+double _zoomOver(WidgetTester tester, Finder finder) =>
+    tester.getRect(finder).height /
+    tester.renderObject<RenderBox>(finder).size.height;
 
 /// The line of Files' code reading [text].
 Finder filesLine(String text) => inFilesCode(
