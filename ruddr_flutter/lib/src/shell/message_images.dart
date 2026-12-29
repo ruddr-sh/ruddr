@@ -1,10 +1,14 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
-    show KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -19,8 +23,10 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
+import '../widgets/ios_back_edge.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/swipe_away.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_images.dart' show boxPictureOf, thereOf;
@@ -346,10 +352,14 @@ Future<void> openImageWhole(
   final navigator = Navigator.of(context, rootNavigator: true);
   final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
   final shot = context.findRenderObject()! as RenderBox;
-  final from = MatrixUtils.transformRect(
-    shot.getTransformTo(overlay),
-    Offset.zero & shot.size,
-  );
+  Rect? anchor() {
+    if (!overlay.attached || !shot.attached) return null;
+    return MatrixUtils.transformRect(
+      shot.getTransformTo(overlay),
+      Offset.zero & shot.size,
+    );
+  }
+
   final phone = FormFactor.of(context) == FormFactor.phone;
   final here = imageSizeOf(picture.bytes);
   final size = picture.whole ?? here ?? MessageShot.size;
@@ -358,7 +368,8 @@ Future<void> openImageWhole(
       bytes: picture.bytes,
       whole: here == size ? null : whole,
       label: label,
-      from: from,
+      from: anchor()!,
+      anchor: anchor,
       size: size,
       scrim: Palette.of(context).scrim,
       motion: Motion.of(context),
@@ -402,6 +413,7 @@ class _WholeImageRoute extends PopupRoute<void> {
     required this.whole,
     required this.label,
     required this.from,
+    required this.anchor,
     required this.size,
     required this.scrim,
     required this.motion,
@@ -418,7 +430,8 @@ class _WholeImageRoute extends PopupRoute<void> {
   final String label;
 
   /// Where it grows from and folds back into: its place in the bubble.
-  final Rect from;
+  Rect from;
+  final Rect? Function() anchor;
 
   /// Its size, in pixels.
   final Size size;
@@ -438,6 +451,64 @@ class _WholeImageRoute extends PopupRoute<void> {
   /// The keys, lent to it on the desktop by what had them, where no box
   /// keeps them.
   late final _lent = LentKeys(within: null);
+
+  // Start folding at fit on the first tap and keep the route's input alive
+  // until the same recognizer can tell whether it was the start of a pair.
+  late final AnimationController _tapFold;
+  late final CurvedAnimation _folding;
+  late final CurvedAnimation _opening;
+  late final Animation<double> _visible;
+  Timer? _singleTap;
+
+  @override
+  void install() {
+    super.install();
+    _tapFold = AnimationController(vsync: navigator!, value: 1);
+    _folding = Motion.curved(_tapFold);
+    _opening = Motion.curved(animation!);
+    _visible = AnimationMin(_opening, _folding);
+  }
+
+  void _tapped({required bool atFit, required Motion motion}) {
+    if (!isCurrent || _singleTap != null) return;
+    if (atFit) {
+      from = anchor() ?? from;
+      _tapFold
+        ..duration = motion.medium
+        ..reverse();
+    }
+    _singleTap = Timer(kDoubleTapTimeout, () {
+      if (!isCurrent) return;
+      // The fitted picture already folded while the route held the input.
+      if (atFit) controller!.value = 0;
+      _close();
+    });
+  }
+
+  void _holdClose() {
+    // A second tap in the same series has landed. Keep the cancelled timer
+    // as the pending close until the recognizer reports a tap or a cancel.
+    _singleTap?.cancel();
+    _tapFold.stop();
+  }
+
+  void _restore(Motion motion) {
+    _singleTap?.cancel();
+    _singleTap = null;
+    _tapFold
+      ..duration = motion.medium
+      ..forward();
+  }
+
+  void _close() {
+    if (isCurrent) navigator!.pop();
+  }
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    if (nextRoute != null && _singleTap != null) _restore(motion);
+    super.didChangeNext(nextRoute);
+  }
 
   @override
   TickerFuture didPush() {
@@ -465,6 +536,9 @@ class _WholeImageRoute extends PopupRoute<void> {
 
   @override
   bool didPop(void result) {
+    _singleTap?.cancel();
+    _singleTap = null;
+    from = anchor() ?? from;
     _letKeysGo();
     _lent.giveBack();
     return super.didPop(result);
@@ -472,8 +546,12 @@ class _WholeImageRoute extends PopupRoute<void> {
 
   @override
   void dispose() {
+    _singleTap?.cancel();
     _letKeysGo();
     _lent.leave();
+    _folding.dispose();
+    _opening.dispose();
+    _tapFold.dispose();
     super.dispose();
   }
 
@@ -490,30 +568,33 @@ class _WholeImageRoute extends PopupRoute<void> {
 
   @override
   Widget buildModalBarrier() {
-    final barrier = _ofBox(super.buildModalBarrier());
+    final fade = _visible.drive(
+      ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+    );
+    final barrier = _ofBox(
+      AnimatedModalBarrier(
+        color: fade,
+        semanticsLabel: barrierLabel,
+        onDismiss: _close,
+      ),
+    );
     if (!isPhone(defaultTargetPlatform)) return barrier;
-    final fade = animation!.drive(CurveTween(curve: barrierCurve));
     return ListenableBuilder(
       listenable: fade,
-      builder: (context, barrier) => StatusBarGround(
-        color: scrim.withValues(alpha: scrim.a * fade.value),
-        child: barrier!,
-      ),
+      builder: (context, barrier) =>
+          StatusBarGround(color: fade.value!, child: barrier!),
       child: barrier,
     );
   }
 
   @override
-  Color? get barrierColor => scrim;
+  Color get barrierColor => scrim;
 
   @override
   bool get barrierDismissible => true;
 
   @override
   String? get barrierLabel => 'Close';
-
-  @override
-  Curve get barrierCurve => Motion.curve;
 
   @override
   Duration get transitionDuration => motion.medium;
@@ -526,121 +607,335 @@ class _WholeImageRoute extends PopupRoute<void> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => _ofBox(
-    WholeImage(
-      bytes: bytes,
-      whole: whole,
-      label: label,
-      from: from,
-      size: size,
-      phone: phone,
-      animation: animation,
-    ),
-  );
+  ) => _ofBox(WholeImage._(this));
 }
 
-/// An image opened whole ([openImageWhole]): from [from], its place in the
-/// bubble, to its place whole as [animation] goes; a click on it closes it.
+/// The picture opened from its place in a message or composer.
 class WholeImage extends ConsumerStatefulWidget {
-  const WholeImage({
-    super.key,
-    required this.bytes,
-    this.whole,
-    required this.label,
-    required this.from,
-    required this.size,
-    required this.phone,
-    required this.animation,
-  });
+  const WholeImage._(this._route);
 
-  /// It as its place draws it, and the whole one, which comes over it; null
-  /// where [bytes] are.
-  final Uint8List bytes;
-  final PictureOf? whole;
-
-  final String label;
-  final Rect from;
-
-  /// Its size, in pixels.
-  final Size size;
-
-  /// Whether it opens on the phone, as wide as the screen.
-  final bool phone;
-
-  final Animation<double> animation;
+  final _WholeImageRoute _route;
 
   @override
   ConsumerState<WholeImage> createState() => _WholeImageState();
 }
 
-class _WholeImageState extends ConsumerState<WholeImage> {
-  late final _moving = Motion.curved(widget.animation);
+// The point of the picture at the viewport's centre, in fractions of the
+// full picture, survives a change of viewport size.
+typedef _PictureView = ({double scale, Offset focus});
+const _fitView = (scale: 1.0, focus: Offset(.5, .5));
+
+class _PictureBounds {
+  const _PictureBounds(this.area, this.fit, this.maxScale);
+
+  final Rect area;
+  final Rect fit;
+  final double maxScale;
+
+  Rect rectOf(_PictureView view) {
+    if (view == _fitView) return fit;
+    final size = fit.size * view.scale;
+    final offset = const Offset(.5, .5) - view.focus;
+    return Rect.fromCenter(
+      center: fit.center + offset.scale(size.width, size.height),
+      width: size.width,
+      height: size.height,
+    );
+  }
+
+  _PictureView within(_PictureView view, {bool dragging = false}) {
+    final scale = view.scale.clamp(1.0, maxScale);
+    if (scale == 1) return _fitView;
+    final size = fit.size * scale;
+    double limit(double focus, double drawn, double room) {
+      if (drawn <= room) return .5;
+      final reach = (drawn - room) / 2;
+      final overrun = dragging ? room / 6 : 0.0;
+      final half = (reach + overrun) / drawn;
+      return focus.clamp(.5 - half, .5 + half);
+    }
+
+    return (
+      scale: scale,
+      focus: Offset(
+        limit(view.focus.dx, size.width, area.width),
+        limit(view.focus.dy, size.height, area.height),
+      ),
+    );
+  }
+
+  _PictureView around(
+    _PictureView view,
+    Offset from,
+    Offset to,
+    double scale, {
+    bool dragging = false,
+  }) {
+    final nextScale = scale.clamp(1.0, maxScale);
+    final rect = rectOf(view);
+    final offset = from - rect.topLeft;
+    final delta = to - fit.center;
+    return within((
+      scale: nextScale,
+      focus: Offset(
+        offset.dx / rect.width - delta.dx / (fit.width * nextScale),
+        offset.dy / rect.height - delta.dy / (fit.height * nextScale),
+      ),
+    ), dragging: dragging);
+  }
+}
+
+class _WholeImageState extends ConsumerState<WholeImage>
+    with SingleTickerProviderStateMixin {
+  late final _motion = AnimationController(vsync: this, value: 1);
+  _PictureView _from = _fitView;
+  _PictureView _to = _fitView;
+  late _PictureBounds _bounds;
+  Offset? _lastFocal;
+  var _lastScale = 1.0;
+  var _edgeDistance = 0.0;
+
+  _WholeImageRoute get _route => widget._route;
+  bool get _ready => _route.isCurrent && _route.animation!.isCompleted;
+
+  _PictureView get _view {
+    final step = Motion.curve.transform(_motion.value);
+    final view = (
+      scale: lerpDouble(_from.scale, _to.scale, step)!,
+      focus: Offset.lerp(_from.focus, _to.focus, step)!,
+    );
+    return _lastFocal != null || _motion.isAnimating
+        ? view
+        : _bounds.within(view);
+  }
+
+  bool get _atFit => _view.scale == 1 && _to.scale == 1;
 
   @override
   void dispose() {
-    _moving.dispose();
+    _motion.dispose();
     super.dispose();
+  }
+
+  void _show(_PictureView to, {bool glide = false}) {
+    final from = _view;
+    _from = from;
+    _to = to;
+    final duration = Motion.of(context).short;
+    if (glide && from != to && duration != Duration.zero) {
+      _motion
+        ..duration = duration
+        ..forward(from: 0);
+    } else {
+      _motion.value = 1;
+    }
+  }
+
+  bool _holdsClose(int count) =>
+      count.isEven && _route.isCurrent && _route._singleTap != null;
+
+  void _tapDown(SerialTapDownDetails tap) {
+    if (_holdsClose(tap.count)) _route._holdClose();
+  }
+
+  void _tapCancel(SerialTapCancelDetails tap) {
+    if (_holdsClose(tap.count)) _route._restore(Motion.of(context));
+  }
+
+  void _tap(SerialTapUpDetails tap) {
+    if (!_route.isCurrent) return;
+    if (!_route.animation!.isCompleted) {
+      _route._close();
+      return;
+    }
+    final motion = Motion.of(context);
+    if (_holdsClose(tap.count)) {
+      _route._restore(motion);
+      final point = tap.localPosition;
+      _show(
+        _atFit ? _bounds.around(_fitView, point, point, 2.5) : _fitView,
+        glide: true,
+      );
+    } else if (_atFit && !_bounds.fit.contains(tap.localPosition)) {
+      _route._close();
+    } else {
+      _route._tapped(atFit: _atFit, motion: motion);
+    }
+  }
+
+  void _scaleStart(ScaleStartDetails details) {
+    if (!_ready || _route._singleTap != null) return;
+    _show(_view);
+    _lastFocal = details.localFocalPoint;
+    _lastScale = 1;
+  }
+
+  void _scaleUpdate(ScaleUpdateDetails details) {
+    final last = _lastFocal;
+    if (last == null || details.scale <= 0) return;
+    final point = details.localFocalPoint;
+    _show(
+      _bounds.around(
+        _view,
+        last,
+        point,
+        _view.scale * details.scale / _lastScale,
+        dragging: true,
+      ),
+    );
+    _lastFocal = point;
+    _lastScale = details.scale;
+  }
+
+  void _scaleEnd(ScaleEndDetails details) {
+    if (_lastFocal == null) return;
+    _show(_bounds.within(_view), glide: true);
+    _lastFocal = null;
+  }
+
+  void _scroll(PointerSignalEvent signal) {
+    if (signal is! PointerScrollEvent ||
+        isPhone(defaultTargetPlatform) ||
+        !HardwareKeyboard.instance.isControlPressed ||
+        !_ready ||
+        _route._singleTap != null) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(signal, (_) {
+      final point = signal.localPosition;
+      final factor = math.exp(
+        -signal.scrollDelta.dy / kDefaultMouseScrollToScaleFactor,
+      );
+      _show(_bounds.around(_view, point, point, _view.scale * factor));
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final came = switch (widget.whole) {
+    final came = switch (_route.whole) {
       final whole? => ref.watch(pictureProvider(whole)).value,
       null => null,
     };
-    // Its corners as the bubble's image has them, which it covers as it
-    // does, so that it grows out of it.
+    final bars = MediaQuery.viewPaddingOf(context);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
     final image = Semantics(
       image: true,
-      label: widget.label,
-      child: GestureDetector(
-        onTap: () => Navigator.of(context).maybePop(),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(MessageShot._radius),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.memory(
-                widget.bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-              ),
-              if (widget.whole case final whole?)
-                ComingPicture(of: whole, bytes: came?.bytes),
-            ],
-          ),
+      label: _route.label,
+      onTap: _route._close,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(MessageShot._radius),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.memory(
+              _route.bytes,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+            ),
+            if (_route.whole case final whole?)
+              ComingPicture(of: whole, bytes: came?.bytes),
+          ],
         ),
       ),
     );
-    final bars = MediaQuery.viewPaddingOf(context);
-    final from = widget.from.shift(-Offset(bars.left, bars.top));
-    return Padding(
-      padding: bars,
-      // The same scrim remains visible in the bars as the picture grows.
-      child: ClipRect(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final to = wholeImageRect(
-              Offset.zero & constraints.biggest,
-              widget.size,
-              ratio: MediaQuery.devicePixelRatioOf(context),
-              phone: widget.phone,
-            );
-            return AnimatedBuilder(
-              animation: _moving,
-              builder: (context, image) => Stack(
-                children: [
-                  Positioned.fromRect(
-                    rect: Rect.lerp(from, to, _moving.value)!,
-                    child: image!,
-                  ),
-                ],
-              ),
-              child: image,
-            );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final area = bars.deflateRect(Offset.zero & constraints.biggest);
+        if (area.isEmpty) return const SizedBox.expand();
+        final fit = wholeImageRect(
+          area,
+          _route.size,
+          ratio: ratio,
+          phone: _route.phone,
+        );
+        _bounds = _PictureBounds(
+          area,
+          fit,
+          math.max(4, _route.size.width / (ratio * fit.width)),
+        );
+        return IosBackEdge(
+          canStart: () => _ready && _atFit && _route._singleTap == null,
+          onStart: (_) => _edgeDistance = 0,
+          onUpdate: (details) => _edgeDistance += details.primaryDelta!,
+          onEnd: (details) {
+            if (SwipeAway.sideOf(
+                  at: _edgeDistance / constraints.maxWidth,
+                  velocity: details.primaryVelocity ?? 0,
+                ) >
+                0) {
+              _route._close();
+            }
           },
-        ),
-      ),
+          child: Listener(
+            onPointerSignal: _scroll,
+            child: RawGestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              gestures: {
+                SerialTapGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      SerialTapGestureRecognizer
+                    >(
+                      () => SerialTapGestureRecognizer(
+                        allowedButtonsFilter: (buttons) =>
+                            buttons == kPrimaryButton,
+                      ),
+                      (recognizer) => recognizer
+                        ..onSerialTapDown = _tapDown
+                        ..onSerialTapCancel = _tapCancel
+                        ..onSerialTapUp = _tap,
+                    ),
+                ScaleGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      ScaleGestureRecognizer
+                    >(
+                      () => ScaleGestureRecognizer(
+                        dragStartBehavior: DragStartBehavior.start,
+                        // A possible second tap stays with the tap recognizer
+                        // even if its pointer moves and cancels it.
+                        allowedButtonsFilter: (_) => _route._singleTap == null,
+                      ),
+                      (recognizer) => recognizer
+                        ..gestureSettings = MediaQuery.maybeGestureSettingsOf(
+                          context,
+                        )
+                        ..onStart = _scaleStart
+                        ..onUpdate = _scaleUpdate
+                        ..onEnd = _scaleEnd,
+                    ),
+              },
+              child: Padding(
+                padding: bars,
+                // The bars keep the viewer's scrim as the picture moves.
+                child: ClipRect(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_route._visible, _motion]),
+                    child: image,
+                    builder: (context, image) {
+                      if (_route._tapFold.isDismissed) {
+                        return const SizedBox.expand();
+                      }
+                      final visible = _route._visible.value;
+                      final standing = _bounds.rectOf(_view);
+                      final rect = visible == 1
+                          ? standing
+                          : Rect.lerp(_route.from, standing, visible)!;
+                      return Stack(
+                        children: [
+                          Positioned.fromRect(
+                            rect: rect.shift(-area.topLeft),
+                            child: image!,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

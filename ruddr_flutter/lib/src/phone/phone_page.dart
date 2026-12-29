@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform;
-import 'package:flutter/gestures.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import '../theme/tokens.dart' show Radii;
+import '../widgets/ios_back_edge.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/swiped_back.dart';
@@ -706,31 +705,15 @@ class _EdgeSwipe extends StatefulWidget {
   final PhoneRoute route;
   final Widget child;
 
-  /// How wide the strip is, in the window's points, as an iPhone's own; or as
-  /// the room its notch takes there, turned sideways.
-  static const _strip = 20.0;
-
   @override
   State<_EdgeSwipe> createState() => _EdgeSwipeState();
 }
 
 class _EdgeSwipeState extends State<_EdgeSwipe> {
-  late final _drag = _IntoScreenDrag(debugOwner: this)
-    ..onStart = _start
-    ..onUpdate = _update
-    ..onEnd = _end
-    ..onCancel = _cancel;
-
   /// The ← the swipe stands in for, while it goes; and how far it has gone,
   /// in screen's widths.
   _ScreenArrowState? _arrow;
   var _across = 0.0;
-
-  @override
-  void dispose() {
-    _drag.dispose();
-    super.dispose();
-  }
 
   /// The ← a swipe would stand in for now, if it takes a tap: asked as the
   /// finger lands and as it starts, since its screen may leave between.
@@ -738,13 +721,6 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
     final arrow? when arrow.takesTaps => arrow,
     _ => null,
   };
-
-  void _down(PointerDownEvent event) {
-    if (_swiped == null) return;
-    _drag
-      ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
-      ..addPointer(event);
-  }
 
   void _start(DragStartDetails details) {
     final arrow = _arrow = _swiped;
@@ -779,45 +755,12 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return widget.child;
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        widget.child,
-        Positioned(
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: math.max(
-            MediaQuery.paddingOf(context).left,
-            _EdgeSwipe._strip / Zoom.factorOf(context),
-          ),
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: _down,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A drag toward the screen's end alone, once it has gone the touch's slop:
-/// one that starts the other way, as a sideways scroll's, or a tap, never is.
-class _IntoScreenDrag extends HorizontalDragGestureRecognizer {
-  _IntoScreenDrag({super.debugOwner}) {
-    onlyAcceptDragOnThreshold = true;
-  }
-
-  @override
-  bool hasSufficientGlobalDistanceToAccept(
-    PointerDeviceKind pointerDeviceKind,
-    double? deviceTouchSlop,
-  ) =>
-      globalDistanceMoved > 0 &&
-      super.hasSufficientGlobalDistanceToAccept(
-        pointerDeviceKind,
-        deviceTouchSlop,
-      );
+  Widget build(BuildContext context) => IosBackEdge(
+    canStart: () => _swiped != null,
+    onStart: _start,
+    onUpdate: _update,
+    onEnd: _end,
+    onCancel: _cancel,
+    child: widget.child,
+  );
 }
