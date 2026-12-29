@@ -520,7 +520,8 @@ void main() {
             'then it is refused, as S80 is the light-implementer\'s by then (S688).',
             () async {
               final patch = await world.patchAdding(coordinator, 'from S80');
-              final read = HeldRoleRead()..arm(patch);
+              // Past the read its check makes of it (S769).
+              final read = HeldRoleRead()..arm(patch, passing: 1);
               final handedIn = failureOf(
                 () => read.run(
                   () => world.units.done(implementer.token, 'S80', patch, ''),
@@ -583,7 +584,8 @@ void main() {
 
               setUpAll(() async {
                 patch = await world.patchAdding(coordinator, 'from S80');
-                final read = HeldRoleRead()..arm(patch);
+                // Past the read its check makes of it (S769).
+                final read = HeldRoleRead()..arm(patch, passing: 1);
                 final handedIn = read.run(
                   () => world.units.done(implementer.token, 'S80', patch, ''),
                 );

@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 /// A patch's own migrations, as git writes the patch (S496): the folders
 /// it adds under its Serverpod server package's `migrations/`, each named
-/// in the lines it adds at its registry's end.
+/// in the lines it adds to its registry.
 void main() {
   group(
     'Given a repository whose Serverpod server package is in tide server, a folder whose name has a space, at its migration 20261201000000000,',
@@ -61,6 +61,85 @@ void main() {
               'tide server',
               ['20261202000000000'],
               ['tide server/migrations/20261202000000000/migration.sql'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when git\'s patch of a unit adding its migration 20261130000000000 after that one is read, '
+        'then its lines name none it follows, as the one before it comes after it by its name (S769).',
+        () async {
+          await _written(repository.path, {
+            'tide server/migrations/migration_registry.txt':
+                '### The registry of tide\'s migrations.\n'
+                '20261201000000000\n20261130000000000\n',
+            'tide server/migrations/20261130000000000/migration.sql':
+                'BEGIN;\nCOMMIT;\n',
+          });
+          await _git(repository.path, ['add', '-A']);
+          final patch = await _git(repository.path, ['diff', '--cached']);
+
+          final own = PatchMigration.of(
+            patch,
+            'tide server/migrations/migration_registry.txt',
+          );
+
+          expect(
+            [own?.versions, own?.predecessors],
+            [
+              ['20261130000000000'],
+              [null],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when git\'s patch of a unit adding its migrations 20261202000000000 and 20261204000000000, a sibling\'s 20261203000000000 between them there already, is read, '
+        'then its lines say its first follows 20261201000000000, and its second the sibling\'s (S769).',
+        () async {
+          await _written(repository.path, {
+            'tide server/migrations/migration_registry.txt':
+                '### The registry of tide\'s migrations.\n'
+                '20261201000000000\n20261203000000000\n',
+            'tide server/migrations/20261203000000000/migration.sql':
+                'BEGIN;\nCOMMIT;\n',
+          });
+          await _git(repository.path, ['add', '-A']);
+          await _git(repository.path, [
+            '-c',
+            'user.name=Tide',
+            '-c',
+            'user.email=tide@example.com',
+            'commit',
+            '-q',
+            '-m',
+            'sibling',
+          ]);
+          await _written(repository.path, {
+            'tide server/migrations/migration_registry.txt':
+                '### The registry of tide\'s migrations.\n'
+                '20261201000000000\n20261202000000000\n'
+                '20261203000000000\n20261204000000000\n',
+            'tide server/migrations/20261202000000000/migration.sql':
+                'BEGIN;\nCOMMIT;\n',
+            'tide server/migrations/20261204000000000/migration.sql':
+                'BEGIN;\nCOMMIT;\n',
+          });
+          await _git(repository.path, ['add', '-A']);
+          final patch = await _git(repository.path, ['diff', '--cached']);
+
+          final own = PatchMigration.of(
+            patch,
+            'tide server/migrations/migration_registry.txt',
+          );
+
+          expect(
+            [own?.versions, own?.predecessors],
+            [
+              ['20261202000000000', '20261204000000000'],
+              ['20261201000000000', '20261203000000000'],
             ],
           );
         },

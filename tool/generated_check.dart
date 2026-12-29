@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// Checks that the generated code is the generator's (L319): runs the
@@ -6,8 +7,16 @@ import 'dart:io';
 /// naming each file, when what it makes differs from what the tree holds
 /// in [generated]: a generated file edited by hand, or a model or an
 /// endpoint changed without generating again (L318: `alone` and `out` on
-/// the wrong methods, by hand, through every land). Either way, it puts
-/// back what it found, so the tree is left as it was, committed or not.
+/// the wrong methods, by hand, through every land).
+///
+/// It checks the newest migration too (S769), the last by its name, as
+/// Serverpod orders them: a new database is made from its definition, so it
+/// fails, naming the tables, when `create-migration` finds more to make of
+/// the models, as when a migration was merged in by hand, before another
+/// that holds nothing of it, or after one it wasn't made over (S750).
+///
+/// Either way, it puts back what it found, so the tree is left as it was,
+/// committed or not.
 ///
 /// Run from the repository's root, with the Dart SDK alone:
 /// `dart run tool/generated_check.dart`. It fetches the server's packages
@@ -28,24 +37,34 @@ Future<void> main(List<String> arguments) async {
   } finally {
     _putBack(found, folders);
   }
-  final took = '${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)} s';
-  switch (checked) {
-    case (error: final String error, differences: _):
-      _fail('generated: $error ($took)');
-    case (error: null, differences: []):
-      stdout.writeln(
-        'generated: ${found.length} files as the generator makes them '
-        '($took)',
-      );
-    case (error: null, :final differences):
-      _fail(
-        'generated: ${_files(differences.length)} from what the '
-        "project's generator makes ($took). Generate them with `cd "
-        'ruddr_server && dart run serverpod_cli --no-analytics generate`, '
-        'and never edit them by hand:\n'
-        '${differences.map((line) => '  $line').join('\n')}',
-      );
+  if (checked.error case final error?) {
+    _fail('generated: $error (${_since(watch)})');
   }
+  final migration = await _checkMigration();
+  if (migration.error case final error?) {
+    _fail('generated: $error (${_since(watch)})');
+  }
+  final newest = migration.newest;
+  final wrong = [
+    if (checked.differences case final differences when differences.isNotEmpty)
+      'generated: ${_files(differences.length)} from what the '
+          "project's generator makes (${_since(watch)}). Generate them with "
+          '`cd ruddr_server && dart run serverpod_cli --no-analytics '
+          'generate`, and never edit them by hand:\n'
+          '${differences.map((line) => '  $line').join('\n')}',
+    if (migration.tables case final tables when tables.isNotEmpty)
+      'generated: the newest migration, $newest, is not what the models '
+          'give (${_since(watch)}), and a new database is made from it. '
+          'Make your migration the last, deleting first the one you have, '
+          'if any, with `cd ruddr_server && dart run serverpod_cli '
+          '--no-analytics create-migration`:\n'
+          '${tables.map((line) => '  $line').join('\n')}',
+  ];
+  if (wrong.isNotEmpty) _fail(wrong.join('\n'));
+  stdout.writeln(
+    'generated: ${found.length} files as the generator makes them, and the '
+    'newest migration, $newest, what the models give (${_since(watch)})',
+  );
 }
 
 /// Runs the generator over [found], the files under [generated] as the
@@ -97,6 +116,88 @@ Future<({String? error, List<String> differences})> _check(
   ];
   return (error: null, differences: differences);
 }
+
+/// Where the server's migrations are, a folder for each and the registry.
+const migrations = 'ruddr_server/migrations';
+
+/// Asks the project's own `create-migration` what it finds to make of the
+/// models after the [migrations] the tree holds, and takes away the
+/// migration it makes: the newest one's name, and a line for each table
+/// that one's definition holds otherwise than the models, none for none; or
+/// why it didn't run. The server's packages have come ([_check]).
+Future<({String? error, String? newest, List<String> tables})>
+_checkMigration() async {
+  final registry = File('$migrations/migration_registry.txt');
+  final listed = registry.readAsBytesSync();
+  final held = _versions();
+  try {
+    final ran = await Process.run('dart', [
+      'run',
+      'serverpod_cli',
+      '--no-analytics',
+      'create-migration',
+      // What would lose data is made too: it's never kept.
+      '--force',
+    ], workingDirectory: 'ruddr_server');
+    if (ran.exitCode != 0) {
+      return (
+        error:
+            'create-migration ended with ${ran.exitCode}:\n'
+            '${ran.stdout}${ran.stderr}',
+        newest: null,
+        tables: const <String>[],
+      );
+    }
+    return (
+      error: null,
+      newest: held.last,
+      tables: [
+        for (final version in _versions())
+          if (!held.contains(version))
+            ..._tablesOf(
+              File('$migrations/$version/migration.json').readAsStringSync(),
+            ),
+      ],
+    );
+  } finally {
+    for (final version in _versions()) {
+      if (!held.contains(version)) {
+        Directory('$migrations/$version').deleteSync(recursive: true);
+      }
+    }
+    registry.writeAsBytesSync(listed);
+  }
+}
+
+/// The versions of the [migrations], in Serverpod's order, by their names.
+List<String> _versions() => [
+  for (final entity in Directory(migrations).listSync())
+    if (entity is Directory)
+      entity.path.substring(
+        entity.path.lastIndexOf(Platform.pathSeparator) + 1,
+      ),
+]..sort();
+
+/// A line for each table that [migration], a `migration.json`, changes: what
+/// the definition before it holds of it, against the models.
+List<String> _tablesOf(String migration) {
+  final read = jsonDecode(migration) as Map<String, dynamic>;
+  return [
+    for (final action in (read['actions'] as List).cast<Map<String, dynamic>>())
+      switch (action) {
+        {'createTable': {'name': final String name}} =>
+          '$name: missing, which the models have',
+        {'deleteTable': final String name} => "$name: the models don't have it",
+        {'alterTable': {'name': final String name}} =>
+          "$name: differs from the models'",
+        _ => '${action['type']}',
+      },
+  ];
+}
+
+/// The seconds since [watch] started, as said.
+String _since(Stopwatch watch) =>
+    '${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)} s';
 
 /// The folders the generator writes, and the one file it writes beside
 /// the server's own tests.

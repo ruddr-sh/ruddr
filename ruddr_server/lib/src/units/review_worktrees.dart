@@ -73,8 +73,9 @@ final class ReviewWorktreeException implements Exception {
 /// applies exactly its changes (S325). One that conflicts in nothing but
 /// its Serverpod server package's migration registry (S496) and the files
 /// that its project's generators write, which each caller names (S759), as a
-/// sibling's land leaves a unit's, has them made again, or is sorted, as
-/// each caller says ([MigrationRemake]), by [remakes].
+/// sibling's land leaves a unit's, or whose migration isn't the last there
+/// (S769), has them made again, or is sorted, as each caller says
+/// ([MigrationRemake]), by [remakes].
 ///
 /// What git fails at for a reason of its own, no patch's, is done once
 /// more, then thrown in git's words with no patch named (S703;

@@ -301,7 +301,8 @@ projects:
               late TeamUnit unit;
 
               setUpAll(() async {
-                final read = HeldRoleRead()..arm(patch);
+                // Past the read its check makes of it (S769).
+                final read = HeldRoleRead()..arm(patch, passing: 1);
                 final delayed = failureOf(
                   () => read.run(
                     () => world.units.done(implementer.token, 'S83', patch, ''),

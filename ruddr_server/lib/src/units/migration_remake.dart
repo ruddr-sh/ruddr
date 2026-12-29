@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
 import '../generated/protocol.dart' show ReviewLineKind;
@@ -19,6 +20,12 @@ import 'team_settings.dart' show LandGenerator;
 ///   ([MigrationRemakes.judge]);
 /// - the files its project's generators write ([LandGenerator]; S759),
 ///   where each adds its model's or its call's lines beside the other's.
+///
+/// What decides for a migration is its place, never a conflict (S769): one
+/// that isn't the last of the tree it applies to, by its name, as Serverpod
+/// orders them, conflicts in its registry, though git merges that, as when a
+/// person put it in there by hand. A new database is made from the last
+/// one's definition, which holds nothing of it.
 ///
 /// One that conflicts anywhere else too, as in a model, conflicts.
 enum MigrationRemake {
@@ -126,16 +133,18 @@ final class RemakeStopped implements Exception {
 /// from the repository's top, empty for the top itself, as its files say
 /// them ([patchedFilesOf]): the folders it adds under the package's
 /// `migrations/`, [versions], its every file there, [files], new, each
-/// named in the lines it adds at its registry's end, and [predecessor],
-/// the migration its registry's lines say the first follows, its hunk's
-/// last line before them; null when they say none.
+/// named in the lines it adds to its registry, and [predecessors], for each
+/// of [versions] in its order the migration those lines say it follows: the
+/// last of its hunks' lines before its own that comes before it by its name,
+/// as Serverpod orders them, the patch's own or another's (S769); null when
+/// they say none.
 final class PatchMigration {
   const PatchMigration._(
     this.package,
     this.registry,
     this.versions,
     this.files,
-    this.predecessor,
+    this.predecessors,
   );
 
   final String package;
@@ -147,7 +156,7 @@ final class PatchMigration {
   /// The files of its migrations, from the top.
   final List<String> files;
 
-  final String? predecessor;
+  final List<String?> predecessors;
 
   /// The folder of its migrations, from the top: `<package>/migrations/`.
   String get folder => registry.substring(0, registry.lastIndexOf('/') + 1);
@@ -184,8 +193,8 @@ final class PatchMigration {
     }
     if (hunks == null || added.isEmpty) return null;
     final versions = <String>[];
-    String? predecessor;
-    String? before;
+    final predecessors = <String?>[];
+    final before = <String>[];
     for (final hunk in hunks) {
       for (final line in hunk.lines) {
         final text = line.text.trim();
@@ -193,11 +202,14 @@ final class PatchMigration {
           case ReviewLineKind.removed:
             return null;
           case ReviewLineKind.added when text.isNotEmpty:
-            if (versions.isEmpty) predecessor = before;
             versions.add(text);
+            predecessors.add(
+              before.where((each) => each.compareTo(text) < 0).lastOrNull,
+            );
+            before.add(text);
           case ReviewLineKind.context
               when text.isNotEmpty && !text.startsWith('#'):
-            before = text;
+            before.add(text);
           default:
             break;
         }
@@ -206,7 +218,7 @@ final class PatchMigration {
     if (versions.length != added.length || !versions.every(added.contains)) {
       return null;
     }
-    return PatchMigration._(package, registry, versions, files, predecessor);
+    return PatchMigration._(package, registry, versions, files, predecessors);
   }
 }
 
@@ -274,14 +286,15 @@ final class MigrationRemakes {
   static const generated = 'generated';
 
   /// The program that judges a migration (S496): given a server package's
-  /// folder, the `definition.json` of the migration a migration follows,
-  /// and its own `definition.json` and `migration.sql`, it exits 0 when
-  /// that SQL is what Serverpod's own generator makes from those two
-  /// definitions, byte for byte, as `create-migration` makes it: the
-  /// actions between them, then their SQL in the package's dialect, the
-  /// modules it unregisters those the one before has installed and its
-  /// own doesn't. It exits 1 when it isn't: a statement a person added,
-  /// left out or changed. Nothing of its SQL is read but that equality.
+  /// folder, a migration's own `definition.json` and `migration.sql`, and
+  /// the `definition.json` of each migration it may follow, it exits 0 when
+  /// that SQL is what Serverpod's own generator makes from one of those and
+  /// its own, tried in their order (S769), byte for byte, as
+  /// `create-migration` makes it: the actions between them, then their SQL
+  /// in the package's dialect, the modules it unregisters those the one
+  /// before has installed and its own doesn't. It exits 1 when it's what it
+  /// makes from none: a statement a person added, left out or changed.
+  /// Nothing of its SQL is read but that equality.
   /// It reads the project's pinned `serverpod_cli`'s own pieces, four of
   /// them from its and its database's `src/`, so a Serverpod that moves
   /// them makes it fail to compile. What fails it otherwise, it says in
@@ -299,7 +312,7 @@ import 'package:serverpod_database/src/definition/definition_normalizer.dart';
 
 Future<void> main(List<String> args) async {
   try {
-    final [folder, before, definition, written] = args;
+    final [folder, definition, written, ...befores] = args;
     CommandLineExperimentalFeatures.initialize(const []);
     final config = await GeneratorConfig.load(
       serverRootDir: folder,
@@ -311,21 +324,28 @@ Future<void> main(List<String> args) async {
         jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
       ),
     );
-    final source = read(before);
     final target = read(definition);
-    final sql = SqlGenerator.forDialect(dialect).generateDatabaseMigrationSql(
-      generateDatabaseMigration(databaseSource: source, databaseTarget: target),
-      target.forDialect(dialect, logWarnings: (_) {}),
-      installedModules: target.installedModules,
-      removedModules: [
-        for (final module in source.installedModules)
-          if (!target.installedModules.any(
-            (installed) => installed.module == module.module,
-          ))
-            module,
-      ],
-    );
-    exit(sql == File(written).readAsStringSync() ? 0 : 1);
+    final own = File(written).readAsStringSync();
+    for (final before in befores) {
+      final source = read(before);
+      final sql = SqlGenerator.forDialect(dialect).generateDatabaseMigrationSql(
+        generateDatabaseMigration(
+          databaseSource: source,
+          databaseTarget: target,
+        ),
+        target.forDialect(dialect, logWarnings: (_) {}),
+        installedModules: target.installedModules,
+        removedModules: [
+          for (final module in source.installedModules)
+            if (!target.installedModules.any(
+              (installed) => installed.module == module.module,
+            ))
+              module,
+        ],
+      );
+      if (sql == own) exit(0);
+    }
+    exit(1);
   } on Object catch (error) {
     stderr.writeln('$error'.split('\n').first);
     exit(2);
@@ -342,9 +362,10 @@ Future<void> main(List<String> args) async {
 ///   changed alone, as a review's worktree moves, so its packages' build
 ///   (`.dart_tool/`, which git ignores) stays warm from one to the next;
 /// - `own/`, a patch's own migrations as it wrote them, to judge;
-/// - `compare-<version>.dill`, the program that judges a migration, as
-///   [MigrationRemakes.comparison] holds it, compiled once for each
-///   `serverpod_cli` version;
+/// - `compare-<text>-<version>.dill`, the program that judges a migration,
+///   as [MigrationRemakes.comparison] holds it, `<text>` from its sha256,
+///   compiled once for each `serverpod_cli` version, those of an earlier
+///   text gone (S769);
 /// - `verdicts/<sha256>`, the verdict on each patch judged, by its sha256:
 ///   [MigrationRemakes.generated], or the words that say why it isn't,
 ///   in the repository's folder, which its checks' folder shares.
@@ -403,26 +424,71 @@ final class MigrationRemakeFolder {
     return got.exitCode == 0 ? null : 'dart pub get: ${_reasonOf(got)}';
   }
 
-  /// The `definition.json` of [own]'s predecessor, the migration its
-  /// first follows: the tree's; else, for one made again under another name
-  /// as its patch applied, as that patch holds it, the last of those
-  /// [under] this one first, in the order they applied (S719); else as
-  /// [MigrationRemakes.replaced] gives it. One the tree doesn't hold is
-  /// written here. Null when none has it, or its registry's lines name
-  /// none.
-  Future<String?> predecessorOf(
-    PatchMigration own, {
+  /// The `definition.json` of each migration that [patch]'s at [at] of its
+  /// versions may have been made over: its predecessor's, the one its
+  /// registry's lines say it follows, then each one's before it, of the
+  /// patch's own and of the tree's, the nearest first, as a person who put
+  /// it in there by hand may have put a sibling's between the two (S769).
+  /// None for its first when its predecessor's is nowhere, or when its
+  /// lines name none and the tree has none before it.
+  Future<List<String>> predecessorsOf(
+    PatchMigration patch,
+    int at, {
     List<String> under = const [],
   }) async {
-    final version = own.predecessor;
-    if (version == null) return null;
-    final definition = '${own.folder}$version/definition.json';
-    if (await File('$tree/$definition').exists()) return '$tree/$definition';
-    String? text;
-    for (final patch in under.reversed) {
-      if ((text = await addedBy(patch, definition)) != null) break;
+    final stated = await _predecessorOf(patch, at, under);
+    if (at == 0 && stated == null && patch.predecessors[at] != null) {
+      return const [];
     }
-    text ??= await _remakes.replaced?.call(own.registry, version);
+    final folder = Directory('$tree/${patch.folder}');
+    final before =
+        {
+              ...patch.versions,
+              if (await folder.exists())
+                await for (final entry in folder.list())
+                  if (entry is Directory)
+                    entry.path.substring(entry.path.lastIndexOf('/') + 1),
+            }
+            .where((version) => version.compareTo(patch.versions[at]) < 0)
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
+    return [
+      ?stated,
+      for (final version in before)
+        if (_definitionOf(patch, version) case final path
+            when path != stated && await File(path).exists())
+          path,
+    ];
+  }
+
+  /// Where [version]'s `definition.json` is: among [patch]'s own, for one of
+  /// its versions, else in the tree.
+  String _definitionOf(PatchMigration patch, String version) =>
+      '${patch.versions.contains(version) ? own : tree}/'
+      '${patch.folder}$version/definition.json';
+
+  /// The `definition.json` of the predecessor of [patch]'s migration at
+  /// [at], the one its registry's lines say it follows: the patch's own;
+  /// else the tree's; else, for one made again under another name as its
+  /// patch applied, as that patch holds it, the last of those [under] this
+  /// one first, in the order they applied (S719); else as
+  /// [MigrationRemakes.replaced] gives it. One neither holds is written
+  /// here. Null when none has it, or its registry's lines name none.
+  Future<String?> _predecessorOf(
+    PatchMigration patch,
+    int at,
+    List<String> under,
+  ) async {
+    final version = patch.predecessors[at];
+    if (version == null) return null;
+    final here = _definitionOf(patch, version);
+    if (await File(here).exists()) return here;
+    final definition = '${patch.folder}$version/definition.json';
+    String? text;
+    for (final each in under.reversed) {
+      if ((text = await addedBy(each, definition)) != null) break;
+    }
+    text ??= await _remakes.replaced?.call(patch.registry, version);
     if (text == null) return null;
     final written = File('$path/before/$version.json');
     await written.parent.create(recursive: true);
@@ -430,32 +496,31 @@ final class MigrationRemakeFolder {
     return written.path;
   }
 
-  /// Judges the migrations [versions] of server package [package], their
-  /// files in [own] under its `migrations/` as the patch holds them, the
-  /// first over [before], its predecessor's `definition.json`
-  /// ([predecessorOf]), and each one after over the one before it:
-  /// [MigrationRemakes.generated] when each one's SQL is what Serverpod's
-  /// own generator makes of the two ([MigrationRemakes.comparison]); else
-  /// the words that say which one isn't. Null, with [failed] told why,
-  /// when it can't be judged here, as when Serverpod moved what the
-  /// comparison imports.
+  /// Judges a patch's migrations of server package [package], their files
+  /// in [own] under its `migrations/` as the patch holds them, each by its
+  /// name in [befores], in their order, over the `definition.json` of each
+  /// migration it may have been made over, which that gives it
+  /// ([predecessorsOf]): [MigrationRemakes.generated] when each one's SQL is
+  /// what Serverpod's own generator makes of one of those and its own
+  /// ([MigrationRemakes.comparison]); else the words that say which one
+  /// isn't. Null, with [failed] told why, when it can't be judged here, as
+  /// when Serverpod moved what the comparison imports.
   Future<String?> judge(
     String package, {
-    required List<String> versions,
-    required String before,
+    required Map<String, List<String>> befores,
     required void Function(String why) failed,
   }) async {
     final server = _packageIn(package);
     final program = await _comparison(server, failed);
     if (program == null) return null;
     final mine = '$own/${package.isEmpty ? '' : '$package/'}migrations';
-    for (final (at, version) in versions.indexed) {
+    for (final MapEntry(key: version, value: over) in befores.entries) {
       final compared = await _dart(server, [
         program,
         server,
-        at == 0 ? before : '$mine/${versions[at - 1]}/definition.json',
         '$mine/$version/definition.json',
         '$mine/$version/migration.sql',
+        ...over,
       ]);
       switch (compared.exitCode) {
         case 0:
@@ -504,7 +569,8 @@ final class MigrationRemakeFolder {
 
   /// The program that judges a migration, compiled here for the
   /// `serverpod_cli` version server package [server] locks, from
-  /// [MigrationRemakes.comparison]; null, with [failed] told why, when it
+  /// [MigrationRemakes.comparison] as this server has it, those of an
+  /// earlier server's text removed; null, with [failed] told why, when it
   /// can't be.
   Future<String?> _comparison(
     String server,
@@ -515,7 +581,11 @@ final class MigrationRemakeFolder {
       failed('its package locks no serverpod_cli');
       return null;
     }
-    final program = '$path/compare-$version.dill';
+    final text = sha256
+        .convert(utf8.encode(MigrationRemakes.comparison))
+        .toString()
+        .substring(0, 12);
+    final program = '$path/compare-$text-$version.dill';
     if (await File(program).exists()) return program;
     final source = File('$path/compare.dart');
     await source.writeAsString(MigrationRemakes.comparison);
@@ -535,6 +605,14 @@ final class MigrationRemakeFolder {
       return null;
     }
     await File('$program.part').rename(program);
+    await for (final entry in Directory(path).list()) {
+      final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+      if (entry is File &&
+          name.startsWith('compare-') &&
+          !name.startsWith('compare-$text-')) {
+        await entry.delete();
+      }
+    }
     return program;
   }
 

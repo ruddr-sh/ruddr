@@ -161,6 +161,18 @@ final class Harbor {
     };
   }
 
+  /// Its migrations' registry as a person leaves it by hand (S769): it lists
+  /// [versions], in that order, whatever Serverpod's would be, under the
+  /// words Serverpod heads it with (mechanics only).
+  Map<String, String> registryByHand(List<String> versions) {
+    const path = 'harbor_server/migrations/migration_registry.txt';
+    final text = committed[path]!;
+    final heading = text.substring(0, text.indexOf(registryIn(text).first));
+    return {
+      path: '$heading${versions.map((version) => '$version\n').join()}',
+    };
+  }
+
   /// What harbor's `serverpod_cli` says of [files], its server package's
   /// models and migrations as a commit holds them, by their paths from the
   /// top, over [committed]: the migration it makes, null for none, and
