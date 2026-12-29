@@ -4,7 +4,8 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
-import 'server_backend_test.dart' show backendOver, heard;
+import 'server_backend_test.dart'
+    show backendOver, heard, searchRow, snapshotOf;
 
 /// The chat that shows, told again as the chats' models' stream opens
 /// again (S520): a server that restarted, as after an install, reads the
@@ -42,6 +43,20 @@ void main() {
           ['seenChat', 2, true],
         ]);
       });
+
+      test(
+        "when it's told you saw Search's news up to 14:10, and the models' stream drops and opens again, "
+        'then the server is told again that Search shows, up to 14:10 alone (S830).',
+        () async {
+          final drawn = DateTime.utc(2026, 11, 6, 14, 10);
+
+          await backend.seeChat(ChatState.search.id, upTo: drawn);
+          await api.modelStreams.last.close();
+          await pumpEventQueue();
+
+          expect(seensOf(api).last, ['seenChat', 2, true, drawn]);
+        },
+      );
 
       test(
         "when it's told you saw Search's news as it came, and the models' stream drops and opens again, "
@@ -85,6 +100,32 @@ void main() {
           ['seenChat', 2, false],
         ]);
       });
+    },
+  );
+
+  test(
+    'Given Search listed, with news for you at 14:10, '
+    "when you leave it having drawn that, and its row says news at 14:11, before this device's own time, "
+    'then you last saw it at 14:10, so what came since is news here too (S830).',
+    () async {
+      final drawn = DateTime.utc(2026, 11, 6, 14, 10);
+      final api = FakeApi()..pages[(2, null)] = wire.ChatPage(items: []);
+      final backend = backendOver(api);
+      final lists = heard(backend.watchChats());
+      await api.list(snapshotOf([searchRow().copyWith(forYouAt: drawn)]));
+
+      await backend.seeChat(ChatState.search.id, shows: false, upTo: drawn);
+      api.send(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.changed,
+          row: searchRow().copyWith(
+            forYouAt: drawn.add(const Duration(minutes: 1)),
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(lists.last.single.seenAt?.toUtc(), drawn);
     },
   );
 }

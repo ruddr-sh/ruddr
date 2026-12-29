@@ -776,10 +776,15 @@ Set<String> _useReplies(
   final id = note?.id;
   final toRead = shows && seesAll && (note?.unread ?? false);
   final reads = useSeen(listens: toRead) && toRead;
+  // Up to the latest it has, and again as another comes: one on its way as
+  // this goes stays unread (S830).
+  final upTo = note == null
+      ? 0
+      : lastNumberOf([note.id, for (final entry in note.thread) entry.id]);
   useEffect(() {
-    if (reads && id != null) unawaited(_readIn(ref, page, id));
+    if (reads && id != null) unawaited(_readIn(ref, page, id, upTo: upTo));
     return null;
-  }, [page, id, reads]);
+  }, [page, id, reads, upTo]);
   return marked;
 }
 
@@ -989,11 +994,17 @@ class _SendNotes extends ConsumerWidget {
   }
 }
 
-/// Tells the server you read note [note]'s replies on [page]: a call it
-/// doesn't take leaves the mark, and is reported.
-Future<void> _readIn(WidgetRef ref, PageId page, String note) async {
+/// Tells the server you read note [note]'s replies on [page], up to [upTo],
+/// the number of the latest drawn: a call it doesn't take leaves the mark,
+/// and is reported.
+Future<void> _readIn(
+  WidgetRef ref,
+  PageId page,
+  String note, {
+  required int upTo,
+}) async {
   try {
-    await ref.read(backendProvider).readPageNote(page, note);
+    await ref.read(backendProvider).readPageNote(page, note, upTo: upTo);
   } catch (error, stack) {
     FlutterError.reportError(
       FlutterErrorDetails(

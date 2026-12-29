@@ -339,11 +339,18 @@ class DecisionsEndpoint extends Endpoint {
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
   /// with [version], the version the app showed you, keeps the newest you've
-  /// seen on its row, never moved back. An app built before [version] calls
-  /// without it.
-  Future<void> seen(Session session, int decisionId, {int? version}) =>
-      RuddrServices.ownerVoice.checked(
-        session,
-        () => RuddrServices.decisions.seen(decisionId, version: version),
-      );
+  /// seen on its row, never moved back. With [upTo], the number of the latest
+  /// entry of its thread the app had drawn, as 5 for `n5`, 0 for none, a
+  /// reply that came since keeps the mark (S830). An app built before either
+  /// calls without it.
+  Future<void> seen(
+    Session session,
+    int decisionId, {
+    int? version,
+    int? upTo,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () =>
+        RuddrServices.decisions.seen(decisionId, version: version, upTo: upTo),
+  );
 }

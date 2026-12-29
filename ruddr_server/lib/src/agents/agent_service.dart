@@ -6311,9 +6311,14 @@ final class AgentService {
   /// came, each taking the clock as its turn comes, so the latest is the
   /// last written.
   ///
+  /// With [upTo], when the latest event for you the app had drawn there came
+  /// ([forYouAtOf]), of the chat's or a member's, the start of time for none,
+  /// one that came since is news still (S830): its seenAt stops at [upTo]
+  /// then, never moved back.
+  ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
-  Future<void> seen(int chatId) async {
+  Future<void> seen(int chatId, {DateTime? upTo}) async {
     if (!_isLoaded) await loaded;
     if (!_chats.containsKey(chatId)) {
       throw AgentException(
@@ -6325,7 +6330,10 @@ final class AgentService {
     final marked = previous.then((_) async {
       final chat = _chats[chatId];
       if (chat == null) return;
-      final at = _now().toUtc();
+      final stops = upTo != null && _cameAfter(chatId, upTo);
+      final at = stops ? upTo.toUtc() : _now().toUtc();
+      final before = chat.seenAt ?? DateTime.utc(1970);
+      if (stops && !at.isAfter(before)) return;
       await withSession(
         (db) => Chat.db.updateRow(
           db,
@@ -6353,6 +6361,17 @@ final class AgentService {
     );
     return marked;
   }
+
+  /// Whether an event for you came in chat [chatId], or in a member's of its
+  /// team, after [at], to the millisecond, as an app tells it.
+  bool _cameAfter(int chatId, DateTime at) =>
+      [chatId, for (final member in membersOf(chatId)) member.id!].any(
+        (each) => switch (forYouAtOf(each)) {
+          final came? =>
+            came.millisecondsSinceEpoch > at.millisecondsSinceEpoch,
+          null => false,
+        },
+      );
 
   /// Removes the link to [url] from chat [chatId]'s Pages (S103; live.md,
   /// The chat's Pages): its row keeps its address with the server's clock

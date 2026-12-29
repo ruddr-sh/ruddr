@@ -2579,9 +2579,13 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<ChatThread> readThread(ChatThreadId thread) async {
+  Future<ChatThread> readThread(ChatThreadId thread, {DateTime? upTo}) async {
     threadsRead.add(thread);
+    _readGoes(thread, upTo);
     final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    final latest = row.agentAt;
+    final since =
+        upTo != null && latest != null && !upTo.isAtSameMomentAs(latest);
     final read = ChatThread(
       id: row.id,
       chat: row.chat,
@@ -2597,7 +2601,10 @@ class FakeBackend implements Backend {
       lastByAgent: row.lastByAgent,
       yoursIn: row.yoursIn,
       agentAt: row.agentAt,
-      readAt: row.agentAt,
+      // What came since what was drawn is unread still (S830).
+      readAt: since ? upTo : latest,
+      unread: since && row.unread,
+      waitsOnYou: since && row.waitsOnYou,
       resolvedAt: row.resolvedAt,
       resolvedByAgent: row.resolvedByAgent,
       lines: row.lines,
@@ -7905,23 +7912,58 @@ class FakeBackend implements Backend {
   /// stopped showing (S520); null for news you saw as it came (A512).
   final seens = <({ChatId chat, bool? shows})>[];
 
-  /// Keeps when you saw chat [id] on its row, as the server does.
+  /// What each read said it had drawn (S830), by what it's of: a time, a
+  /// number or a review's heads; null for none said.
+  final readsUpTo = <(Object? of, Object? upTo)>[];
+
+  /// What comes to the server while the next read is on its way, as an
+  /// agent's reply that was never on your screen; once.
+  void Function()? meanwhile;
+
+  void _readGoes(Object? of, Object? upTo) {
+    readsUpTo.add((of, upTo));
+    final comes = meanwhile;
+    meanwhile = null;
+    comes?.call();
+  }
+
+  /// Keeps when you saw chat [id] on its row, as the server does: now, or,
+  /// where news of its team came after [upTo], up to there alone (S830).
   @override
-  Future<void> seeChat(ChatId id, {bool? shows}) async {
+  Future<void> seeChat(ChatId id, {bool? shows, DateTime? upTo}) async {
     seenChats.add(id);
     seens.add((chat: id, shows: shows));
-    if (!_chats.any((each) => each.id == id)) return;
-    final now = _clock.now();
+    _readGoes(id, upTo);
+    final chat = _chats.where((each) => each.id == id).firstOrNull;
+    if (chat == null) return;
+    final since =
+        upTo != null &&
+        _chats.any(
+          (each) =>
+              (each.id == id || each.coordinator == id) &&
+              (each.forYouAt?.isAfter(upTo) ?? false),
+        );
+    final at = since ? upTo : _clock.now();
+    if (since && !(chat.seenAt?.isBefore(at) ?? true)) return;
     chats = [
-      for (final each in _chats) each.id == id ? each.withSeen(now) : each,
+      for (final each in _chats) each.id == id ? each.withSeen(at) : each,
     ];
   }
 
   /// Clears the mark on its row, and keeps the newest version you saw, as
   /// the server does.
   @override
-  Future<void> seeDecision(DecisionId id, {int? version}) async {
+  Future<void> seeDecision(DecisionId id, {int? version, int? upTo}) async {
     seen.add((id, version));
+    _readGoes(id, upTo);
+    // A reply after the latest drawn is one you haven't seen (S830).
+    final since =
+        upTo != null &&
+        (_views[id]?.thread ?? const <DecisionEntry>[]).any(
+          (entry) =>
+              entry.kind == DecisionEntryKind.reply &&
+              entryNumberOf(entry.id) > upTo,
+        );
     bool changes(Decision each) =>
         each.replyUnseen || (version ?? 0) > each.seenVersion;
     if (!_decisions.any((each) => each.id == id && changes(each))) return;
@@ -7929,7 +7971,7 @@ class FakeBackend implements Backend {
       for (final each in _decisions)
         each.id == id
             ? each.copyWith(
-                replyUnseen: false,
+                replyUnseen: since && each.replyUnseen,
                 seenVersion: math.max(version ?? 0, each.seenVersion),
               )
             : each,
@@ -8627,7 +8669,7 @@ class FakeBackend implements Backend {
   /// The number page [id]'s next note, write or reply takes, after [view]'s
   /// and what was deleted.
   int _nextOnPage(PageId id, AgentPageView view) {
-    final next = math.max(_lastNumberIn(view), _highestOnPage[id] ?? 0) + 1;
+    final next = math.max(view.lastEntry, _highestOnPage[id] ?? 0) + 1;
     _highestOnPage[id] = next;
     return next;
   }
@@ -8840,7 +8882,7 @@ class FakeBackend implements Backend {
         'deleted',
       );
     }
-    _highestOnPage[id] = math.max(_highestOnPage[id] ?? 0, _lastNumberIn(view));
+    _highestOnPage[id] = math.max(_highestOnPage[id] ?? 0, view.lastEntry);
     tellPage(
       id,
       view.gained(
@@ -8904,8 +8946,18 @@ class FakeBackend implements Backend {
   /// Clears the mark on its row, and keeps the newest version you saw, as
   /// the server does.
   @override
-  Future<void> seeAgentPage(PageId id, {int? version}) async {
+  Future<void> seeAgentPage(PageId id, {int? version, int? upTo}) async {
     pagesSeen.add((id, version));
+    _readGoes(id, upTo);
+    // Its agent's word after the latest drawn is one you haven't seen (S830).
+    final since =
+        upTo != null &&
+        (_pageViews[id]?.thread ?? const <PageEntry>[]).any(
+          (entry) =>
+              (entry.kind == PageEntryKind.reply ||
+                  entry.kind == PageEntryKind.agentNote) &&
+              entryNumberOf(entry.id) > upTo,
+        );
     bool changes(AgentPage each) =>
         each.replyUnseen || (version ?? 0) > each.seenVersion;
     if (!_pages.any((each) => each.id == id && changes(each))) return;
@@ -8913,7 +8965,7 @@ class FakeBackend implements Backend {
       for (final each in _pages)
         each.id == id
             ? each.copyWith(
-                replyUnseen: false,
+                replyUnseen: since && each.replyUnseen,
                 seenVersion: math.max(version ?? 0, each.seenVersion),
               )
             : each,
@@ -8953,23 +9005,18 @@ class FakeBackend implements Backend {
     ];
   }
 
-  /// The number of the latest note, write or reply in [view]'s thread, as
-  /// 3 for `n3`; 0 for none.
-  static int _lastNumberIn(AgentPageView view) => view.thread.fold(
-    0,
-    (last, each) => math.max(last, entryNumberOf(each.id)),
-  );
-
   /// Each note whose replies the window read, by its page, in order.
   final pageReads = <(PageId, String)>[];
 
   /// Reads note [note]'s replies as the server does: while it has one you
   /// haven't read, its view's thread gains your read up to its latest
   /// reply, its agent's own note that starts it one too (S333), which
-  /// clears the mark on every watch.
+  /// clears the mark on every watch; or up to [upTo], where one came since
+  /// what was drawn (S830).
   @override
-  Future<void> readPageNote(PageId id, String note) async {
+  Future<void> readPageNote(PageId id, String note, {int? upTo}) async {
     pageReads.add((id, note));
+    _readGoes((id, note), upTo);
     final view = _pageViews[id];
     if (view == null || !view.unread.contains(note)) return;
     tellPage(
@@ -8982,8 +9029,10 @@ class FakeBackend implements Backend {
           upTo: view.thread.fold<int>(
             0,
             (last, each) =>
-                (each.kind == PageEntryKind.reply && each.note == note) ||
-                    (each.kind == PageEntryKind.agentNote && each.id == note)
+                ((each.kind == PageEntryKind.reply && each.note == note) ||
+                        (each.kind == PageEntryKind.agentNote &&
+                            each.id == note)) &&
+                    (upTo == null || entryNumberOf(each.id) <= upTo)
                 ? math.max(last, entryNumberOf(each.id))
                 : last,
           ),
@@ -11489,9 +11538,14 @@ class FakeBackend implements Backend {
   /// since, and the review's own head and time stand. A folder the review
   /// doesn't hold changes nothing.
   @override
-  Future<void> seeReview(PageId page, {String? folder}) async {
+  Future<void> seeReview(
+    PageId page, {
+    String? folder,
+    Map<String, String>? heads,
+  }) async {
     reviewsSeen.add(page);
     reviewFoldersSeen.add(folder);
+    _readGoes(page, heads);
     final review = _reviews[page];
     if (review == null) return;
     final state = review.state;

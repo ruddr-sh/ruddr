@@ -3167,9 +3167,22 @@ final class ReviewService {
   /// time moves with a whole Seen, or one of its own line alone: a PR's, a
   /// local branch's, or what landed on a team's branch.
   ///
+  /// With [heads], the head the app had drawn of each folder by its key,
+  /// each is seen there, so what came since is new still, and a folder or a
+  /// unit it hadn't drawn is left (S830; [_lookedAt]). None says them all,
+  /// as they stand now, as an app from before does.
+  ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a [folder] of none of its folders.
-  Future<void> seen(int pageId, {String? folder}) async {
+  /// a [folder] of none of its folders, or a head that's no commit's id.
+  Future<void> seen(
+    int pageId, {
+    String? folder,
+    Map<String, String>? heads,
+  }) async {
+    if (heads?.values.where((head) => !_commitId.hasMatch(head)).firstOrNull
+        case final head?) {
+      throw DecisionService._invalid('"$head" is no commit\'s id');
+    }
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
       if (folder != null && _sourceNow(pageId, folder) == null) {
@@ -3177,16 +3190,21 @@ final class ReviewService {
           'review $pageId has no folder "$folder"',
         );
       }
-      // Whether this Seen looks at the folder keyed [key].
-      bool sees(String key) => folder == null || key == folder;
+      // Each folder this Seen looks at, by its key, at the head it was seen.
+      final at = {
+        for (final source in _sourcesOf(pageId))
+          if (folder == null || source.key == folder)
+            source.key: ?await _lookedAt(source, heads),
+      };
+      bool sees(String key) => at.containsKey(key);
       final row = _rows[pageId]!;
       // When, History's flag's time (S200).
       final now = _decisions._now().toUtc();
       if (row.source == ReviewSource.pr || row.source == ReviewSource.local) {
         // A local branch's, what wasn't committed where it's checked out
         // (S283).
-        final head = row.uncommitted ?? row.head;
-        if (row.seenHead == head) return;
+        final head = at[''];
+        if (head == null || row.seenHead == head) return;
         _rows[pageId] = await _updated(
           row.copyWith(seenHead: head, seenAt: now),
           (t) => [t.seenHead, t.seenAt],
@@ -3199,20 +3217,20 @@ final class ReviewService {
           for (final unit in units)
             if (sees(unit.unit)) unit,
         ];
-        if ((!sees('') || row.seenHead == row.head) &&
-            looked.every((unit) => unit.seenHead == unit.head)) {
+        if ((!sees('') || row.seenHead == at['']) &&
+            looked.every((unit) => unit.seenHead == at[unit.unit])) {
           return;
         }
         if (sees('')) {
           _rows[pageId] = await _updated(
-            row.copyWith(seenHead: row.head, seenAt: now),
+            row.copyWith(seenHead: at[''], seenAt: now),
             (t) => [t.seenHead, t.seenAt],
           );
         }
         final seen = {
           for (final unit in units)
             if (sees(unit.unit))
-              unit.unit: unit.copyWith(seenHead: unit.head, seenAt: now)
+              unit.unit: unit.copyWith(seenHead: at[unit.unit], seenAt: now)
             // One this Seen leaves, seen before S459 with no time of its
             // own, keeps the review's, which this Seen moves.
             else if (sees('') && _timeless(unit.seenHead, unit.seenAt))
@@ -3235,14 +3253,14 @@ final class ReviewService {
             if (sees(_keyOf(row.folder, each.folder))) each,
         ];
         if (looked.every(
-          (each) => each.seenHead == (each.uncommitted ?? each.head),
+          (each) => each.seenHead == at[_keyOf(row.folder, each.folder)],
         )) {
           return;
         }
         final seen = {
           for (final each in looked)
             each.folder: each.copyWith(
-              seenHead: each.uncommitted ?? each.head,
+              seenHead: at[_keyOf(row.folder, each.folder)],
               seenAt: now,
             ),
         };
@@ -3293,6 +3311,26 @@ final class ReviewService {
       _workMoved(pageId);
     });
   }
+
+  /// The head a Seen whose app had drawn [heads] looked at of [source]
+  /// (S830): its own now, where the app says none; else the one drawn, which
+  /// leaves what came since new. Null for one it hadn't drawn, and for one
+  /// before what you've seen since, as a Seen that comes late says: it
+  /// takes nothing back.
+  Future<String?> _lookedAt(_Source source, Map<String, String>? heads) async {
+    final now = source.uncommitted ?? source.head;
+    final drawn = heads == null ? now : heads[source.key];
+    final seen = source.seenHead;
+    if (drawn == null || drawn == now || seen == null || seen == drawn) {
+      return drawn;
+    }
+    if (seen == now) return null;
+    final met = await _git.mergeBase(source.folder, drawn, seen);
+    return met == drawn ? null : drawn;
+  }
+
+  /// A commit's id, as git writes one in full.
+  static final _commitId = RegExp(r'^[0-9a-f]{40}(?:[0-9a-f]{24})?$');
 
   /// Whether a folder's or a unit's line at [seenHead] and [seenAt] was
   /// seen before S459 kept each one's own time: it stands at its review's

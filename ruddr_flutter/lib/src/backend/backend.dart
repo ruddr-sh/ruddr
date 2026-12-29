@@ -969,8 +969,10 @@ abstract interface class Backend {
 
   /// Clears decision [id]'s mark for a reply you haven't seen, as the window
   /// does once it shows you the decision, and with [version], the version it
-  /// shows, keeps the newest you've seen on its row, never moved back.
-  Future<void> seeDecision(DecisionId id, {int? version});
+  /// shows, keeps the newest you've seen on its row, never moved back. With
+  /// [upTo], the number of the latest entry of its thread it had drawn, a
+  /// reply that comes since keeps the mark (S830).
+  Future<void> seeDecision(DecisionId id, {int? version, int? upTo});
 
   /// Tells the server you see chat [id] (S82's chats.seen): the window does
   /// as it shows the chat and as it stops showing it, so that its row's
@@ -980,8 +982,10 @@ abstract interface class Backend {
   /// the server reads as it starts, and is told again each time the
   /// models' stream opens again, as after the server's restart. With none,
   /// you saw news that came while it shows (A512), which changes nothing of
-  /// that.
-  Future<void> seeChat(ChatId id, {bool? shows});
+  /// that. [upTo] is when the latest news of it the window had drawn came,
+  /// by its rows ([Chat.forYouAt]): what comes since is news still (S830).
+  /// None from a server whose rows don't say.
+  Future<void> seeChat(ChatId id, {bool? shows, DateTime? upTo});
 
   /// Every page agents put on their chats (pages.md, *S52's rule* 1 and 7),
   /// in the order they were opened: the list now, then the list again after
@@ -1149,14 +1153,16 @@ abstract interface class Backend {
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
   /// [version], Seen's, keeps it as the newest you've seen, never moved
-  /// back.
-  Future<void> seeAgentPage(PageId id, {int? version});
+  /// back. With [upTo], the number of the latest entry of its threads the
+  /// window had drawn, what its agent says since keeps the mark (S830).
+  Future<void> seeAgentPage(PageId id, {int? version, int? upTo});
 
   /// Reads the replies in page [id]'s note [note], as `n3`, as the window
   /// does once its card shows whole: its mark for a reply you haven't read
-  /// goes on every device, as the page's thread gains your read. The
+  /// goes on every device, as the page's thread gains your read, up to
+  /// [upTo], the number of the latest reply it had drawn (S830). The
   /// page's own mark stays for [seeAgentPage].
-  Future<void> readPageNote(PageId id, String note);
+  Future<void> readPageNote(PageId id, String note, {int? upTo});
 
   /// Review, in [chat]'s ⋮ (S115's reviews.open): opens the review of its
   /// branch against its repository's default branch on it, or brings back
@@ -1566,7 +1572,13 @@ abstract interface class Backend {
   /// key in a team's review, as its scope (S459; review.md, *A unit scopes
   /// the review*): that unit's folder's head alone, at its own time, the
   /// others' where and when you last looked.
-  Future<void> seeReview(PageId page, {String? folder});
+  /// [heads] is the head the window had drawn of each of its folders and
+  /// units, by its key: what comes since is new still (S830).
+  Future<void> seeReview(
+    PageId page, {
+    String? folder,
+    Map<String, String>? heads,
+  });
 
   /// Reopen: closed review [page] open again, as its agent's `ruddr review
   /// open` brings it back (S334; review/p7 A: "Reopen brings its code back,
@@ -2188,7 +2200,9 @@ abstract interface class Backend {
   /// Your read of [thread], once the window showed it whole: its agent's
   /// messages up to its latest are no longer ones you haven't read, on
   /// every device. Returns the thread.
-  Future<ChatThread> readThread(ChatThreadId thread);
+  /// With [upTo], its [ChatThread.agentAt] as it was drawn, a message that
+  /// comes since is unread still (S830).
+  Future<ChatThread> readThread(ChatThreadId thread, {DateTime? upTo});
 
   /// Your [title] for [thread], or none for its first message's first
   /// words again (L165): its watchers are told, and its number stays.

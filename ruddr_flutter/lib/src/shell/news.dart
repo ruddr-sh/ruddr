@@ -131,11 +131,14 @@ class SeesChat extends HookConsumerWidget {
 /// agent's lines. The first two say which (S520): the server reads a chat
 /// that shows first as it starts, which news moves nothing of. A call that
 /// doesn't go is let go: the next one tells it, as the one that says what
-/// shows once the server is back in reach.
+/// shows once the server is back in reach. Each says the latest news the
+/// window had of the chat's team as it went ([_latestForYou]), so that what
+/// comes while it's on its way is news still (S830).
 final chatSeenProvider = Provider<void>((ref) {
   Future<void> see(ChatId id, {bool? shows}) async {
+    final upTo = _latestForYou(id, ref.read(chatsProvider).value);
     try {
-      await ref.read(backendProvider).seeChat(id, shows: shows);
+      await ref.read(backendProvider).seeChat(id, shows: shows, upTo: upTo);
     } on Object catch (error, stack) {
       debugPrint('chats.seen for $id: $error\n$stack');
     }
@@ -281,6 +284,21 @@ DateTime? _latestNewsOf(
   final chat = chats?.where((each) => each.id == id).firstOrNull;
   if (chat == null) return null;
   return _newsOf(chat, chats!, decisions).fold(null, _later);
+}
+
+/// When the latest event for you of chat [id]'s team came, as [chats] have
+/// it, the server's own time ([Chat.forYouAt]), seen or not: the start of
+/// time for none yet, and for a chat not listed yet, as the app starts. Null
+/// where its row, from a server before its machine's reading, doesn't say.
+DateTime? _latestForYou(ChatId id, List<Chat>? chats) {
+  final none = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  final chat = chats?.where((each) => each.id == id).firstOrNull;
+  if (chat == null) return none;
+  if (chat.machineAtWork == null && chat.forYouAt == null) return null;
+  return [
+    chat,
+    ...membersOf(chat, chats!),
+  ].map((each) => each.forYouAt).fold(none, _later);
 }
 
 /// The later of [one] and [other], either when the other is null.

@@ -1332,7 +1332,15 @@ class PageHeadButtons extends ConsumerWidget {
           onSeen: shown == null
               ? null
               : () => _reportedIn(
-                  ref.read(backendProvider).seeAgentPage(page, version: shown),
+                  ref
+                      .read(backendProvider)
+                      .seeAgentPage(
+                        page,
+                        version: shown,
+                        upTo:
+                            ref.read(pageViewProvider(page)).value?.lastEntry ??
+                            0,
+                      ),
                   'while marking a page seen',
                 ),
           toSend: toSend,

@@ -117,11 +117,13 @@ class ThreadsEndpoint extends Endpoint {
   });
 
   /// Your read of thread [threadId], once the app showed it whole: its
-  /// agent's messages up to its latest are no longer unread. Returns it.
+  /// agent's messages up to [upTo], its `agentAt` as the app had drawn it,
+  /// are no longer unread, and one that came since is still (S830); with
+  /// none, as an app from before says, up to its latest. Returns it.
   /// An agent's process is refused (§20).
-  Future<ChatThread> read(Session session, int threadId) =>
+  Future<ChatThread> read(Session session, int threadId, {DateTime? upTo}) =>
       RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.threads.read(threadId);
+        return RuddrServices.threads.read(threadId, upTo: upTo);
       });
 
   /// Your [title] for thread [threadId]; blank, its first message's first

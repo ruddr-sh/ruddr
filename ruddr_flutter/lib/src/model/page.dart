@@ -754,6 +754,10 @@ class AgentPageView {
       _notes[this] ??= pageNotesOf(thread, unread: unread, opened: opened);
   static final _notes = Expando<List<PageNote>>('notes');
 
+  /// The number of its thread's latest entry, as [lastNumberOf] reads it: what
+  /// a read of the page says it had drawn (S830).
+  int get lastEntry => lastNumberOf(thread.map((entry) => entry.id));
+
   /// It with [entry], the next of its thread, as the server streams it: a
   /// reply marks its note as one with a reply you haven't read, as its
   /// agent's own note marks itself (S333), and a read of yours that reaches
@@ -1136,6 +1140,12 @@ List<PageNote> pageNotesOf(
 /// for `n7`; 0 for none.
 int entryNumberOf(String? id) =>
     int.tryParse(RegExp(r'^n(\d+)$').firstMatch(id ?? '')?.group(1) ?? '') ?? 0;
+
+/// The number of the latest of a thread's entries, by their [ids], each as
+/// [entryNumberOf] reads it: what a read says it had drawn (S830). 0 for
+/// none.
+int lastNumberOf(Iterable<String?> ids) =>
+    ids.fold(0, (last, id) => math.max(last, entryNumberOf(id)));
 
 /// The tag of the element [path] ends on, as the app's script writes paths:
 /// `#desktop > div:nth-child(3) > button:nth-child(2)` ends on a button.

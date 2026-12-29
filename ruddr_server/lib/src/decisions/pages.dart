@@ -2370,11 +2370,17 @@ final class PageService {
 
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
   /// [version], the version you looked at (Seen), keeps the newest you
-  /// have on its row, for every device, never moved back.
+  /// have on its row, for every device, never moved back. With [upTo], the
+  /// number of the latest entry of its threads the app had drawn, 0 for none,
+  /// its agent's word that came since keeps the mark (S830).
   ///
   /// Throws [AgentException] `notFound` for no such page, or a [version]
   /// it doesn't have.
-  Future<void> seen(int pageId, {int? version}) => _decisions._write(() async {
+  Future<void> seen(
+    int pageId, {
+    int? version,
+    int? upTo,
+  }) => _decisions._write(() async {
     final row = await _pageById(pageId);
     if (version != null && (version < 1 || version > row.latestVersion)) {
       throw DecisionService._notFound('${row.topic} has no v$version');
@@ -2382,9 +2388,17 @@ final class PageService {
     final seenVersion = version != null && version > row.seenVersion
         ? version
         : row.seenVersion;
-    if (row.replyUnseen || seenVersion != row.seenVersion) {
+    final replyUnseen =
+        row.replyUnseen &&
+        upTo != null &&
+        (await _threadOf(row)).any(
+          (entry) =>
+              (entry['kind'] == 'agentNote' || _agentSaid(entry)) &&
+              _numberOf(entry['id']) > upTo,
+        );
+    if (row.replyUnseen != replyUnseen || seenVersion != row.seenVersion) {
       await _update(
-        row.copyWith(replyUnseen: false, seenVersion: seenVersion),
+        row.copyWith(replyUnseen: replyUnseen, seenVersion: seenVersion),
         (t) => [t.replyUnseen, t.seenVersion],
       );
     }
@@ -2392,13 +2406,19 @@ final class PageService {
 
   /// Reads the replies in [note]'s thread on page [pageId], as the app
   /// does once that note's card shows whole: an entry of the thread up to
-  /// its latest reply, which every device's [get] streams take. Nothing is
-  /// written while none of them is unread. The page's own mark stays for
-  /// [seen].
+  /// its latest reply, or to [upTo], the number of the latest the app had
+  /// drawn, which leaves one that came since unread (S830); every device's
+  /// [get] streams take it. Nothing is written while none of them is unread,
+  /// or for a read that comes after a later one. The page's own mark stays
+  /// for [seen].
   ///
   /// Throws [AgentException] `notFound` for no such page, or no such note
   /// on it.
-  Future<void> read(int pageId, String note) => _decisions._write(() async {
+  Future<void> read(
+    int pageId,
+    String note, {
+    int? upTo,
+  }) => _decisions._write(() async {
     final row = await _pageById(pageId);
     final thread = await _threadOf(row);
     final starter = _noteOf(thread, note);
@@ -2406,11 +2426,16 @@ final class PageService {
       throw DecisionService._notFound('${row.topic} has no note $note');
     }
     if (!_unreadIn(thread, row).contains(starter)) return;
-    await _addToThread(row, {
-      'kind': 'read',
-      'note': starter,
-      'upTo': _lastReplyIn(thread, starter),
-    });
+    final last = _lastReplyIn(thread, starter);
+    final to = upTo == null ? last : math.min(upTo, last);
+    final read = thread.fold(
+      0,
+      (most, entry) => entry['kind'] == 'read' && entry['note'] == starter
+          ? math.max(most, entry['upTo'] as int? ?? 0)
+          : most,
+    );
+    if (to <= read) return;
+    await _addToThread(row, {'kind': 'read', 'note': starter, 'upTo': to});
   });
 
   /// Sets how your notes on page [pageId] and its questions reach its

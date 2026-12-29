@@ -95,17 +95,25 @@ class ChatsEndpoint extends Endpoint {
   /// across restarts, on every device. With [shows], whether it shows from
   /// now on on the device that calls (S520): one that shows has its reads
   /// go first among the start's, and its model first on that device's
-  /// stream, told again as the app's connection comes back. An app from
-  /// before names none. An agent's process is refused (§20, Only the
+  /// stream, told again as the app's connection comes back. With [upTo],
+  /// the latest `forYouAt` the app had drawn of the chat and its members, the
+  /// start of time for none, an event for you that came since is news still,
+  /// on every device (S830): seenAt stops there, never moved back. An app
+  /// from before names neither. An agent's process is refused (§20, Only the
   /// app speaks for you).
-  Future<void> seen(Session session, int chatId, {bool? shows}) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        await RuddrServices.chatList.seen(
-          chatId,
-          shows: shows,
-          device: Pairing.appOf(session),
-        );
-      });
+  Future<void> seen(
+    Session session,
+    int chatId, {
+    bool? shows,
+    DateTime? upTo,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.chatList.seen(
+      chatId,
+      shows: shows,
+      device: Pairing.appOf(session),
+      upTo: upTo,
+    );
+  });
 
   /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has
   /// ended and nothing waits, at once when that is so already. Its line

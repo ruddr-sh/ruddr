@@ -327,7 +327,12 @@ void main() {
 
         expect(seensOf(api), [
           ['seenChat', retryFix.value, true],
-          ['seenChat', retryFix.value, null],
+          [
+            'seenChat',
+            retryFix.value,
+            null,
+            DateTime(2026, 11, 6, 14, 1).toUtc(),
+          ],
         ]);
       },
     );
@@ -355,7 +360,12 @@ void main() {
 
         expect(seensOf(api), [
           ['seenChat', retryFix.value, true],
-          ['seenChat', retryFix.value, null],
+          [
+            'seenChat',
+            retryFix.value,
+            null,
+            DateTime(2026, 11, 6, 14, 1).toUtc(),
+          ],
         ]);
       },
     );
@@ -395,8 +405,8 @@ class LosesSeens extends FakeBackend {
   var losing = 0;
 
   @override
-  Future<void> seeChat(ChatId id, {bool? shows}) {
-    if (losing == 0) return super.seeChat(id, shows: shows);
+  Future<void> seeChat(ChatId id, {bool? shows, DateTime? upTo}) {
+    if (losing == 0) return super.seeChat(id, shows: shows, upTo: upTo);
     losing--;
     return Future.error(StateError('out of reach'));
   }
