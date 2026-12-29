@@ -41,6 +41,11 @@ class FakeDrafts {
   final putUpsWait = <Future<void>>[];
   final readsWait = <Future<void>>[];
 
+  /// Why the server never takes a picture, if it doesn't, and how many it
+  /// was asked to take.
+  String? neverTakes;
+  int askedToTake = 0;
+
   /// What the box at [place] holds; none for one that's empty.
   ChatDraft? heldAt(DraftPlace place) => _held[place];
 
@@ -115,7 +120,9 @@ class FakeDrafts {
   }
 
   Future<String> putUp(YourImage image) async {
+    askedToTake++;
     if (putUpsWait.isNotEmpty) await putUpsWait.removeAt(0);
+    if (neverTakes case final why?) throw Refused(why);
     final id = 'picture-${pictures.length + 1}';
     pictures[id] = YourImage(name: image.name, bytes: image.bytes, id: id);
     return id;

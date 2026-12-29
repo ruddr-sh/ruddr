@@ -12,6 +12,7 @@ Map<String, Object?> imageToJson(YourImage image) => {
   'name': image.name,
   if (image.read) 'bytes': base64Encode(image.bytes),
   'id': ?image.id,
+  'refused': ?image.refused,
 };
 
 /// The image [json] holds; null for none.
@@ -20,6 +21,7 @@ YourImage? imageFromJson(Object? json) => switch (json) {
     name: name,
     bytes: base64Decode(bytes),
     id: json['id'] as String?,
+    refused: json['refused'] as String?,
   ),
   {'name': final String name, 'id': final String id} => YourImage.kept(
     id: id,

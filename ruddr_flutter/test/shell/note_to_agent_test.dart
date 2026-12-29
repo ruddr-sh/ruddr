@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -263,12 +264,16 @@ class RefusesBefore extends FakeBackend {
   final refused = StateError('The picture did not come.');
 
   @override
-  Future<Uint8List> noteImage(String note, String id) async {
+  FutureOr<Picture> readPicture(
+    String id,
+    PictureAt at, {
+    PictureRoom? room,
+  }) async {
     if (id == beforeId && times > 0) {
       times--;
       throw refused;
     }
-    return super.noteImage(note, id);
+    return super.readPicture(id, at, room: room);
   }
 }
 
@@ -280,9 +285,13 @@ class HoldsBefore extends RefusesBefore {
   final _arrives = Completer<void>();
 
   @override
-  Future<Uint8List> noteImage(String note, String id) async {
+  FutureOr<Picture> readPicture(
+    String id,
+    PictureAt at, {
+    PictureRoom? room,
+  }) async {
     if (id == beforeId && times == 0) await _arrives.future;
-    return super.noteImage(note, id);
+    return super.readPicture(id, at, room: room);
   }
 
   /// Lets [before] come.

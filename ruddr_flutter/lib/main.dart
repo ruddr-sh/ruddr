@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'src/app.dart';
 import 'src/backend/backend.dart';
+import 'src/backend/device_pictures.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
@@ -322,6 +323,13 @@ Future<void> main(List<String> given) async {
   // where this one ends before it's back (chat.md, *Your message shows as
   // you send it*).
   final sends = KeptSendsFile.here();
+  // The pictures this device has, those you sent from it and those it read,
+  // so that none crosses your connection twice (A585): on the phone, those
+  // of this run alone.
+  final pictures = DevicePictures.here(
+    phone: phone,
+    folder: cacheFolderHere('pictures'),
+  );
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
@@ -399,7 +407,11 @@ Future<void> main(List<String> given) async {
           built: server,
           platform: defaultTargetPlatform,
           kept: () async => [...launched, ...await kept.read()],
-          unpaired: () => sends?.forget(),
+          unpaired: () {
+            sends?.forget();
+            pictures.forget();
+          },
+          pictures: pictures,
         )
       : null;
   // What you send in your voice carries the token this app was given at
@@ -410,7 +422,7 @@ Future<void> main(List<String> given) async {
           final local? => ClientApi.local(local),
           // Away from the phone, a build always has its server's address.
           null => ClientApi.at(server!),
-        })
+        }, pictures: pictures)
       : null;
   if (backend != null) {
     unawaited(

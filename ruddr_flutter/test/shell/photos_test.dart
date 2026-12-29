@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:ruddr_flutter/src/model/picture_size.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
-import 'package:ruddr_flutter/src/shell/message_images.dart' show imageSizeOf;
 
 import '../support/file_dialog.dart';
 import '../support/images.dart';

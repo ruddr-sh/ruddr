@@ -171,7 +171,9 @@ class DraftSync {
     final pictures = _formOf(key).images;
     final ids = <FutureOr<String?>>[
       for (final picture in _waitingIn(key))
-        picture.image.id ?? _putUp(key, picture),
+        // One the server refused isn't there, and stays this device's.
+        picture.image.id ??
+            (picture.image.refused == null ? _putUp(key, picture) : null),
     ];
     return () async {
       final kept = <KeptPicture>[];
@@ -192,10 +194,13 @@ class DraftSync {
 
   /// Puts up each picture waiting in the box known by [key] that the server
   /// doesn't keep, whose id its draft then names (S748). One that doesn't
-  /// make it stays with its box, on this device, and goes with its bytes.
+  /// make it stays with its box, on this device, and goes up with its
+  /// message; one the server never takes stands there with why, and isn't
+  /// put up again by itself (A585).
   void _putsUp(Object? key) {
     for (final picture in _waitingIn(key)) {
-      if (picture.image.id != null || _notPutUp.contains(picture.mark)) {
+      final YourImage(:id, :refused) = picture.image;
+      if (id != null || refused != null || _notPutUp.contains(picture.mark)) {
         continue;
       }
       unawaited(_putUp(key, picture));
@@ -204,12 +209,17 @@ class DraftSync {
 
   /// Puts [picture] up, once however often it's asked for on its way, and
   /// names it in the box known by [key] while that holds it; its id, or none
-  /// where it doesn't make it.
+  /// where it doesn't make it, or the server takes it only in what it goes
+  /// with.
   Future<String?> _putUp(Object? key, MarkedImage picture) {
     final MarkedImage(:mark, :image) = picture;
     return _puttingUp[mark] ??= () async {
       try {
         final id = await _ref.read(backendProvider).putUpImage(image);
+        if (id == null) {
+          _notPutUp.add(mark);
+          return null;
+        }
         _notPutUp.remove(mark);
         if (_ref.mounted &&
             _ref.read(composerImagesProvider.notifier).keptAs(key, mark, id)) {
@@ -217,6 +227,16 @@ class DraftSync {
         }
         return id;
       } catch (error, stack) {
+        if (error case Refused(:final reason, passes: false)) {
+          if (_ref.mounted &&
+              _ref
+                  .read(composerImagesProvider.notifier)
+                  .refusedFor(key, mark, reason)) {
+            // With why, as this device keeps its box.
+            _writesSoon(key, _writesOf(key));
+          }
+          return null;
+        }
         _notPutUp.add(mark);
         _failed(error, stack, 'while putting up a picture');
         return null;
@@ -1051,8 +1071,9 @@ class BoxSends {
   bool _again;
 
   /// Sends with [go], given the box's place, none where the server keeps it
-  /// by none, nor for one that's [late], having waited for its turn or for
-  /// the server. The send [sendId] doesn't go once you took it back
+  /// by none, nor for one that's [late], having waited for its turn, for the
+  /// server or for its pictures to be up, since you may have written in the
+  /// box meanwhile. The send [sendId] doesn't go once you took it back
   /// ([DraftSync.sendFrom]).
   Future<T> call<T>(
     Future<T> Function(DraftPlace? box) go, {

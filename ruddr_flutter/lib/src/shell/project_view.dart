@@ -14,7 +14,6 @@ import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/unposted.dart' show UnpostedKind;
 import '../model/routine.dart';
-import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -2177,6 +2176,8 @@ class NoteCard extends HookConsumerWidget {
     // Its foot's clip asks its box to pick image files (L114).
     final pick = useState<Object?>(null);
     final refused = useState<String?>(null);
+    // Those the server never takes, which its foot says at rest too (A585).
+    final never = refusedAmong([for (final image in note.images) ?image.image]);
     // What the server says of a note you aren't writing in shows; its text
     // comes into its box as it changes ([_NoteText]).
     if (!open) {
@@ -2457,9 +2458,10 @@ class NoteCard extends HookConsumerWidget {
                                   ),
                           ),
                           // Open, its foot, with its clip at its start, as
-                          // the note dialog's (design page 20; L114).
+                          // the note dialog's (design page 20; L114), which
+                          // stays while it says why a picture never goes.
                           Fold(
-                            child: !open
+                            child: !open && never == null
                                 ? null
                                 : Padding(
                                     padding: const EdgeInsets.only(top: 6),
@@ -2470,7 +2472,7 @@ class NoteCard extends HookConsumerWidget {
                                             refused.value = null;
                                             pick.value = Object();
                                           },
-                                          refused: refused.value,
+                                          refused: refused.value ?? never,
                                         ),
                                       ],
                                     ),
@@ -2503,7 +2505,7 @@ class NoteCard extends HookConsumerWidget {
 }
 
 /// A note's images at rest, under its words, as a message's are under its
-/// (L114): each its picture, once this device has it, and the number its
+/// (L114): each its picture, once it comes, and the number its
 /// marker in the words shows. A click opens one whole.
 class _NoteShots extends StatelessWidget {
   const _NoteShots({required this.note});
@@ -2518,19 +2520,12 @@ class _NoteShots extends StatelessWidget {
       child: MessageShots(
         shots: [
           for (final (index, image) in note.images.indexed)
-            switch (image.image) {
-              final own? => YourShot(
+            if (image.image case final own?)
+              YourShot(
                 key: ValueKey(index),
                 image: own,
                 number: marked.contains(index + 1) ? index + 1 : null,
               ),
-              null => MessageShot(
-                key: ValueKey(index),
-                bytes: null,
-                label: imageNameOf(image.id ?? ''),
-                number: marked.contains(index + 1) ? index + 1 : null,
-              ),
-            },
         ],
       ),
     );

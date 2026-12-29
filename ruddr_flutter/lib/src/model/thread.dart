@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/pictures.dart' show pictureNameOf;
 
 import 'chat.dart';
 import 'chat_map.dart';
@@ -7,6 +8,7 @@ import 'decision.dart';
 import 'goals.dart' show GoalLine, GoalStep;
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
+import 'picture.dart';
 import 'routine.dart' show RoutineStep;
 import 'shortcuts.dart' show MessageChip;
 
@@ -181,8 +183,9 @@ final class Sending {
   /// line says so, and Send again sends it as it was.
   final bool notSent;
 
-  /// Whether it waits for the server, out of reach or its answer lost, or
-  /// for one before it that does, so that its line says it's on its way,
+  /// Whether it waits for the server, out of reach or its answer lost, for
+  /// its pictures to go up (A585), or for one before it that does, so that
+  /// its line says it's on its way,
   /// and Cancel takes it back (A515): it goes by itself once the server is
   /// back.
   final bool waits;
@@ -271,13 +274,22 @@ final class SendUnknown extends SendFate {
 /// equal; each chip is its own, as a paste twice makes two.
 @immutable
 final class YourImage {
-  const YourImage({required this.name, required this.bytes, this.id});
+  const YourImage({
+    required this.name,
+    required this.bytes,
+    this.id,
+    this.refused,
+  }) : at = const InBoxes();
 
-  /// One the server keeps among your drafts' pictures by [id] (S748), as a
-  /// draft from another device brings it: its bytes are the server's to
-  /// give.
-  YourImage.kept({required String this.id, required this.name})
-    : bytes = Uint8List(0);
+  /// One the server keeps by [id], [at] a place of yours, as a draft from
+  /// another device brings it (S748), or a note (A585): its bytes are the
+  /// server's to give.
+  YourImage.kept({
+    required String this.id,
+    required this.name,
+    this.at = const InBoxes(),
+  }) : bytes = Uint8List(0),
+       refused = null;
 
   final String name;
 
@@ -288,11 +300,23 @@ final class YourImage {
   /// its bytes once the server keeps it; null until then.
   final String? id;
 
+  /// Where the server has it, by its [id].
+  final PictureAt at;
+
+  /// Why the server never takes it, in its words, for one it refused: it
+  /// stands in its box, dimmed, its clip saying why, and isn't put up again
+  /// by itself (A585). Null for any other.
+  final String? refused;
+
   /// Whether this device has its bytes.
   bool get read => bytes.isNotEmpty;
 
   /// It as the server keeps it by [id], or, with none, as one it doesn't.
   YourImage withId(String? id) => YourImage(name: name, bytes: bytes, id: id);
+
+  /// It as one the server never takes, for [why].
+  YourImage refusedFor(String why) =>
+      YourImage(name: name, bytes: bytes, refused: why);
 
   @override
   bool operator ==(Object other) =>
@@ -312,8 +336,7 @@ final class YourImage {
 /// keeps ([YourMessage.images]), was sent by, after the time the server
 /// saved it at (S72), as `pasted-1432.png`: what a screen reader calls it,
 /// and its chip once Up brings it back.
-String imageNameOf(String id) =>
-    id.replaceFirst(RegExp(r'^\d{8}T\d{6}\.\d{3}Z-'), '');
+String imageNameOf(String id) => pictureNameOf(id);
 
 /// The token that stands where the image [number] stood in your words, as
 /// the agent gets them: `[image 1]`, which the server can't take for

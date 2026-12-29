@@ -121,7 +121,7 @@ class HeldPictures extends FakeBackend {
   final _gate = Completer<void>();
 
   @override
-  Future<String> putUpImage(YourImage image) async {
+  Future<String?> putUpImage(YourImage image) async {
     await _gate.future;
     return super.putUpImage(image);
   }

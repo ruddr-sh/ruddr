@@ -75,6 +75,8 @@ import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
+import '../model/picture.dart';
+import '../model/picture_size.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
@@ -346,10 +348,29 @@ class FakeBackend implements Backend {
   final _startedFrom = <DraftPlace, ChatId>{};
 
   @override
-  Future<String> putUpImage(YourImage image) => boxDrafts.putUp(image);
+  Future<String?> putUpImage(YourImage image) => boxDrafts.putUp(image);
 
+  /// Each goes in what it's of, as to a server that takes them only so.
   @override
-  Future<Uint8List> draftImage(String id) => boxDrafts.image(id);
+  Future<void> putUpImages(List<YourImage> images) async {}
+
+  /// The picture whole, whatever the room: as the server has it, and from
+  /// then on at once, as a device keeps what it read.
+  @override
+  FutureOr<Picture> readPicture(String id, PictureAt at, {PictureRoom? room}) =>
+      _onDevice[(id, at)] ?? _readThere(id, at);
+
+  final _onDevice = <(String, PictureAt), Picture>{};
+
+  Future<Picture> _readThere(String id, PictureAt at) async {
+    final bytes = await switch (at) {
+      InChat(:final chat) => image(chat, id),
+      OnPage(:final page) => _pageImage(page, id),
+      InNote(:final note) => _noteImage(note, id),
+      InBoxes() => boxDrafts.image(id),
+    };
+    return _onDevice[(id, at)] = (bytes: bytes, whole: imageSizeOf(bytes));
+  }
 
   /// How many items a page holds.
   final int pageSize;
@@ -3412,7 +3433,6 @@ class FakeBackend implements Backend {
   /// The bytes of the image [id] of a message of yours in [chat], as the
   /// server keeps them: one set, or one a send or a launch carried. Each
   /// waits on its way while [holdImages] holds them.
-  @override
   Future<Uint8List> image(ChatId chat, String id) async {
     if (_heldImages case final held?) {
       final read = Completer<void>();
@@ -6882,6 +6902,12 @@ class FakeBackend implements Backend {
         if (_gone.contains(note.id)) {
           throw StateError('note ${note.id} was deleted');
         }
+        // Its new images go up first, as the server's do.
+        for (final NoteImage(:id, :image) in note.images) {
+          if (id == null && image != null && image.id == null) {
+            await putUpImage(image);
+          }
+        }
         final at = _clock.now();
         final images = [
           for (final image in note.images)
@@ -6920,8 +6946,7 @@ class FakeBackend implements Backend {
     return id;
   }
 
-  @override
-  Future<Uint8List> noteImage(String note, String id) async =>
+  Future<Uint8List> _noteImage(String note, String id) async =>
       _noteImages[(note, id)] ??
       (throw StateError('no image $id in note $note'));
 
@@ -8141,8 +8166,7 @@ class FakeBackend implements Backend {
   /// The server reads the page's chat itself, whatever its rows' list
   /// says: while the rows it lists don't hold the page yet, as on their
   /// way, it waits for the one that does.
-  @override
-  Future<Uint8List> pageImage(PageId page, String id) async {
+  Future<Uint8List> _pageImage(PageId page, String id) async {
     AgentPage? rowIn(List<AgentPage> pages) =>
         pages.where((each) => each.id == page).firstOrNull;
     final row = _pageImages.containsKey((page, id))

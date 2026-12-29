@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -368,9 +369,9 @@ void main() {
           picture.bytes,
         );
 
-        final bytes = await backend.noteImage(retryNote().id, kept);
+        final read = await backend.readPicture(kept, InNote(retryNote().id));
 
-        expect(bytes, picture.bytes);
+        expect(read.bytes, picture.bytes);
       });
     },
   );
