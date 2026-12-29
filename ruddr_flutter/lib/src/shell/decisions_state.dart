@@ -155,9 +155,7 @@ final listedDecisionsProvider = Provider<List<ListedDecision>>((ref) {
       if (decision.open)
         ListedDecision(
           decision,
-          decision.question.isEmpty
-              ? '${decision.topicLabel} ${decision.codeLabel}'
-              : decision.question,
+          decision.question.isEmpty ? decision.name : decision.question,
         ),
   ];
 });

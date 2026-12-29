@@ -116,7 +116,7 @@ void main() {
 
       testWidgets(
         "when its agent replies in your note's thread on the page at 14:40, then in P8's at 14:41, "
-        'then the bar over its box names Decisions page, then P8.',
+        'then the bar over its box names Decisions page, then Shell P8.',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -128,7 +128,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(chipsOf(tester), ['Decisions page', 'P8']);
+          expect(chipsOf(tester), ['Decisions page', 'Shell P8']);
         },
       );
 
@@ -249,7 +249,7 @@ void main() {
       );
 
       testWidgets(
-        'when its agent replies on the page and on P8, and the P8 chip is clicked, '
+        'when its agent replies on the page and on P8, and the Shell P8 chip is clicked, '
         "then P8 opens beside the chat at its thread's foot, its reply in sight.",
         (tester) async {
           await startWithReview(tester, backend);
@@ -260,7 +260,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await clickChip(tester, 'P8');
+          await clickChip(tester, 'Shell P8');
 
           expect(
             drawnShareOf(
@@ -282,7 +282,7 @@ void main() {
             AnsweredChat.decisionReply,
           );
           await letPageSettle(tester);
-          await clickChip(tester, 'P8');
+          await clickChip(tester, 'Shell P8');
 
           ProviderScope.containerOf(
             tester.element(find.byType(RuddrApp)),
@@ -317,7 +317,7 @@ void main() {
             AnsweredChat.decisionReply,
           );
           await letPageSettle(tester);
-          await clickChip(tester, 'P8');
+          await clickChip(tester, 'Shell P8');
 
           await expandPanel(tester);
 
@@ -403,7 +403,7 @@ void main() {
           await letPageSettle(tester);
 
           await clickChip(tester, 'Decisions page');
-          await clickChip(tester, 'P8');
+          await clickChip(tester, 'Shell P8');
 
           expect(
             (
@@ -447,7 +447,7 @@ void main() {
 
       testWidgets(
         'when its agent replies on the page at 14:40, then on P8 at 14:41, '
-        "then Design pages' row reads Decision · P8: Design pages replied.",
+        "then Design pages' row reads Decision · Shell P8: Design pages replied.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -460,7 +460,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            rowLine('Decision · P8: Design pages replied'),
+            rowLine('Decision · Shell P8: Design pages replied'),
             findsOneWidget,
           );
         },
@@ -576,7 +576,7 @@ void main() {
           final widths = await eachFrame(
             tester,
             motionLimit,
-            () => drawnWidthOf(tester, chipNamed('P8')),
+            () => drawnWidthOf(tester, chipNamed('Shell P8')),
           );
 
           expect(
@@ -584,7 +584,7 @@ void main() {
               order: chipsOf(tester).join(', '),
               between: widths.any((width) => width > 0 && width < widths.last),
             ),
-            (order: 'Decisions page, P8', between: true),
+            (order: 'Decisions page, Shell P8', between: true),
           );
         },
       );
@@ -627,7 +627,7 @@ void main() {
             AnsweredChat.decisionReply,
           );
           await letPageSettle(tester);
-          final whole = drawnWidthOf(tester, chipNamed('P8'));
+          final whole = drawnWidthOf(tester, chipNamed('Shell P8'));
           final page = tester.getRect(chipNamed('Decisions page'));
 
           await backend.seeDecision(DecisionsPage.p8.id);
@@ -635,7 +635,7 @@ void main() {
             tester,
             motionLimit,
             () => (
-              width: drawnWidthOf(tester, chipNamed('P8')),
+              width: drawnWidthOf(tester, chipNamed('Shell P8')),
               page: tester.getRect(chipNamed('Decisions page')),
             ),
           );
@@ -810,7 +810,7 @@ void main() {
         );
         await letPageSettle(tester);
 
-        await clickChip(tester, 'P8');
+        await clickChip(tester, 'Shell P8');
 
         expect(
           drawnShareOf(
@@ -822,7 +822,7 @@ void main() {
       });
 
       testWidgets(
-        "when its agent replies on P9 The overlay keeps its own window, so the App tab stays as it is., and P9's chip is tapped, "
+        "when its agent replies on P9 The overlay keeps its own window, so the App tab stays as it is., and the chip of Decisions page P9 is tapped, "
         "then the page opens with P9 at its thread's foot, its reply in sight.",
         (tester) async {
           await startPhoneWithPage(
@@ -838,7 +838,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await clickChip(tester, 'P9');
+          await clickChip(tester, 'Decisions page P9');
 
           expect(
             drawnShareOf(

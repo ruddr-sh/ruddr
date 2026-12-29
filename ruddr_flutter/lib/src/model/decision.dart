@@ -323,6 +323,10 @@ class Decision {
   /// Its topic as its header shows it, [topicLabelOf] it: `Design pages`.
   String get topicLabel => topicLabelOf(topic);
 
+  /// Its name where its topic isn't said beside it, as a line in its chat:
+  /// `Shell P8`, since a chat with two topics can have two P8s.
+  String get name => '$topicLabel $codeLabel';
+
   Decision copyWith({
     DecisionState? state,
     int? latestVersion,

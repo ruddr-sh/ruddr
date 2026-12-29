@@ -29,8 +29,8 @@ import 'pages_state.dart' show agentPageProvider;
 /// What [thread] is on, as your note's line in the chat names it (S356;
 /// threads.md, *A reply to your note says where it is*): a review's lines
 /// as `picker.dart 42–43`, else the review; a page by its topic; a
-/// decision by its code; and by the server's title where the window holds
-/// no row of it.
+/// decision by its topic and code; and by the server's title where the
+/// window holds no row of it.
 String answeredNameOf(WidgetRef ref, AnsweredThread thread) {
   String? pageName(PageId page) =>
       ref.watch(agentPageProvider(page).select((page) => page?.topicLabel));
@@ -45,7 +45,7 @@ String answeredNameOf(WidgetRef ref, AnsweredThread thread) {
               (decisions) => decisions.value
                   ?.where((each) => each.id == id)
                   .firstOrNull
-                  ?.codeLabel,
+                  ?.name,
             ),
           ) ??
           thread.title,
