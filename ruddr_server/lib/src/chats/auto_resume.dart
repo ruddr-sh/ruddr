@@ -10,6 +10,7 @@ import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/enter_pressed.dart' show OwnKey;
 import '../agents/limit_questions.dart';
+import '../agents/server_hc.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
@@ -1801,7 +1802,8 @@ final class AutoResume {
   }
 
   /// Whether [agentId]'s screen, chat [chatId]'s, moved past its limit's
-  /// [question] within [questionWithin] of its answer.
+  /// [question] within [questionWithin] of its answer: never, once [agentId]
+  /// ended.
   Future<bool> _movedPast(
     int chatId,
     String agentId,
@@ -1814,7 +1816,8 @@ final class AutoResume {
         return true;
       }
       if (looking.elapsed >= questionWithin) return false;
-      await Future<void>.delayed(screenEvery);
+      await agents.gateway.whileRuns(agentId, within: screenEvery);
+      if (!agents.gateway.runs(agentId)) return false;
     }
     return false;
   }

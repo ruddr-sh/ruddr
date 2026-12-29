@@ -4883,7 +4883,8 @@ final class AgentService {
   /// is. That one more read comes too when no read answered within the hold,
   /// as on a machine too slow to read it then (L504), so a message its box
   /// still holds never stays on its way.
-  /// Refused, it holds nothing more.
+  /// Refused, it holds nothing more, and nor does one whose agent ended: its
+  /// last read tells whether its box still held it (S798).
   Future<void> _goIn(
     String agentId,
     _GoingIn going,
@@ -4938,9 +4939,14 @@ final class AgentService {
         await Future.any([
           going.inTranscript,
           refusal.future,
-          Future<void>.delayed(left < pasteEvery ? left : pasteEvery),
+          gateway.whileRuns(
+            agentId,
+            within: left < pasteEvery ? left : pasteEvery,
+          ),
         ]);
         if (going.isIn || _closed || answered == false) break;
+        // Its box went with its terminal: nothing more comes of it (S798).
+        if (!gateway.runs(agentId)) break;
         // What hc answers late, a read or the keys, holds the lane no
         // longer than the hold.
         Duration rest() => pasteHold - watch.elapsed;
@@ -4981,6 +4987,8 @@ final class AgentService {
               .timeout(rest());
         } on Object catch (error) {
           _log('could not press Enter again in $agentId: $error');
+          // None was pressed, so what its last read showed stands.
+          if (terminalEnded(error)) break;
           held = null;
           enter = null;
           pressed = Stopwatch()..start();
@@ -4998,8 +5006,8 @@ final class AgentService {
       if (going.isIn || _closed || answered == false) return;
       // No read answered within the hold, or its last Enter came after the
       // last read: one read, as long after its Enter as a read comes, tells
-      // whether the box still holds it.
-      if (held == null) {
+      // whether the box still holds it, while its agent runs.
+      if (held == null && gateway.runs(agentId)) {
         final wait = pressed == null
             ? Duration.zero
             : pasteEvery - pressed.elapsed;
