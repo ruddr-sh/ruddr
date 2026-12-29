@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart' show HitTestResult, RenderBox;
-import 'package:flutter/services.dart' show SystemNavigator;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/services.dart'
+    show PredictiveBackEvent, SwipeEdge, SystemNavigator;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +46,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/once_moved.dart';
 import '../widgets/pointer_gate.dart';
+import '../widgets/swiped_back.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/wheel_glide.dart' show jumpThenGlide;
 import '../widgets/zoom.dart';
@@ -153,7 +156,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   @override
   void initState() {
     super.initState();
-    if (_onIPhone) WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
     _frame.comes(_makesWay);
     // Resting on Pair with your PC, nothing over it, it tells its root
     // once what took it there has moved (A387): Scan or Type it slid out,
@@ -392,20 +395,6 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   /// Whether Back that nothing in the app takes leaves it, as Android's does.
   bool _leavesApp() => defaultTargetPlatform == TargetPlatform.android;
 
-  /// The sheet or screen taking input. A kept page leaving the stack can
-  /// still be above it while it slides out.
-  Route<Object?>? _front() {
-    Route<Object?>? top;
-    _navigator.currentState?.popUntil((route) {
-      top = route;
-      return true;
-    });
-    return switch (top) {
-      final PhoneRoute screen => screen.shows,
-      final over => over,
-    };
-  }
-
   bool _noticeList(ScrollMetricsNotification notice) {
     final origin = notice.context;
     if (notice.metrics.axis == Axis.vertical &&
@@ -422,8 +411,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
 
   @override
   void handleStatusBarTap() {
-    if (ModalRoute.of(context)?.isCurrent == false) return;
-    final route = _front();
+    if (!_onIPhone || ModalRoute.of(context)?.isCurrent == false) return;
+    final route = _shows;
     if (route == null) return;
     _lists.removeWhere((list) => !list.mounted);
     ScrollableState? primary;
@@ -462,12 +451,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   }
 
   /// The system's Back: a sheet or a question over the screens closes, or the
-  /// screen that shows goes back ([PhoneRoute.back]; A563). On Home, it
-  /// leaves the app.
+  /// screen that shows goes back ([PhoneRoute.back]), never one still sliding
+  /// out over them ([PhoneRoute.shows]; A563). On Home, it leaves the app.
   void _back() {
     final navigator = _navigator.currentState;
     if (navigator == null) return;
-    switch (_front()) {
+    switch (_shows) {
       case final PhoneRoute screen:
         if (!screen.back(closesFind: true) && _leavesApp()) {
           unawaited(SystemNavigator.pop());
@@ -483,6 +472,86 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       case null:
     }
   }
+
+  /// What shows, which Back acts on: a sheet or a question open over the
+  /// screens, or the screen that shows, never one still sliding out over it.
+  Route<Object?>? get _shows => switch (_topOf(_navigator.currentState)) {
+    final PhoneRoute screen => screen.shows,
+    final over => over,
+  };
+
+  /// What stands on top of [navigator]'s stack, which this takes nothing off.
+  static Route<Object?>? _topOf(NavigatorState? navigator) {
+    Route<Object?>? top;
+    navigator?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    return top;
+  }
+
+  /// What Android's swipe back moves, from when it starts until the finger
+  /// lets go, and where the finger came down.
+  SwipedBack? _swiped;
+  var _swipedFrom = Offset.zero;
+
+  /// Android's swipe back starts: it moves what Back would take off, a sheet
+  /// or the screen that shows, over the one that comes back (A587). Where Back
+  /// does anything else, as closing a question or a Find ([ScreenFind]) or a
+  /// step back inside a screen, and with the phone's animations off, nothing
+  /// moves, and Back goes as the finger lets go, as the buttons' does.
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent event) {
+    final touch = event.touchOffset;
+    if (touch == null || event.isButtonEvent || !_leavesApp()) return false;
+    // A picture whole stands over the shell itself.
+    if (_topOf(Navigator.of(context)) is PopupRoute) return false;
+    final swiped = switch (_shows) {
+      final PhoneRoute screen => screen.swiped,
+      final SwipedBack sheet when sheet.takesSwipe => sheet,
+      _ => null,
+    };
+    if (swiped == null) return false;
+    _swiped = swiped..swipeTakes(left: event.swipeEdge == SwipeEdge.left);
+    _swipedFrom = touch;
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent event) {
+    final touch = event.touchOffset;
+    _swiped?.swipeFollows(
+      across: event.progress,
+      down: touch == null
+          ? 0
+          : (touch - _swipedFrom).dy /
+                MediaQuery.devicePixelRatioOf(context) /
+                PhoneShell.zoom,
+    );
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    _swiped?.swipeStays();
+    _swiped = null;
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    final swiped = _swiped;
+    _swiped = null;
+    // What left meanwhile, as its chat was deleted, leaves nothing to go back
+    // from.
+    if (swiped != null && swiped.swipeHolds) _back();
+  }
+
+  /// Whether Back does something here: on Home it leaves the app, though the
+  /// chats kept hidden stand in the stack (A131).
+  bool _takesBack() => switch (_shows) {
+    final PhoneRoute screen =>
+      screen.popDisposition != RoutePopDisposition.bubble,
+    final over => over != null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -667,10 +736,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
           Expanded(
             child: Zoom(
               factor: PhoneShell.zoom,
-              child: NavigatorPopHandler<void>(
-                // Back on Home, over the chats kept hidden in the stack
-                // (A131), leaves the app, as it did over Home alone.
-                onPopWithResult: (_) => _back(),
+              child: _TakesBack(
+                takes: _takesBack,
+                onBack: _back,
                 child: Navigator(
                   key: _navigator,
                   observers: [_over],
@@ -1009,6 +1077,55 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       _ => _keys[top],
     };
     if (page.key == shown) ref.read(phoneLineProvider.notifier).back();
+  }
+}
+
+/// [child], the phone's navigator, whose Back is [onBack] while it [takes]
+/// it, and the system's otherwise, which on Android shows what's behind the
+/// app as you swipe (A587). As Flutter's `NavigatorPopHandler`, but for the
+/// navigator's own word: it takes a chat kept hidden over Home for a screen
+/// to go back from.
+class _TakesBack extends StatefulWidget {
+  const _TakesBack({
+    required this.takes,
+    required this.onBack,
+    required this.child,
+  });
+
+  final bool Function() takes;
+  final VoidCallback onBack;
+  final Widget child;
+
+  @override
+  State<_TakesBack> createState() => _TakesBackState();
+}
+
+class _TakesBackState extends State<_TakesBack> {
+  var _takes = false;
+
+  /// Asks again, as what stands in the navigator may have moved.
+  void _ask() {
+    if (!mounted) return;
+    final takes = widget.takes();
+    if (takes != _takes) setState(() => _takes = takes);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    SchedulerBinding.instance.addPostFrameCallback((_) => _ask());
+    return PopScope(
+      canPop: !_takes,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) widget.onBack();
+      },
+      child: NotificationListener<NavigationNotification>(
+        onNotification: (_) {
+          _ask();
+          return true;
+        },
+        child: widget.child,
+      ),
+    );
   }
 }
 

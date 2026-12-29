@@ -127,12 +127,18 @@ class PageSheet extends StatefulWidget {
     required this.child,
     required this.line,
     required this.onClose,
+    required this.closesOnBack,
     this.takesAll,
   });
 
   final Widget? child;
   final Widget Function(Rect? Function() sheet, Listenable moving) line;
   final VoidCallback onClose;
+
+  /// Whether Back closes it as it stands, in place of a step back in it, as
+  /// from a thread to its list: Android's swipe back then takes it down with
+  /// the finger (A587).
+  final bool closesOnBack;
 
   /// Where it says whether it takes all the room the keyboard leaves, for
   /// its place to put away its bar meanwhile.
@@ -144,7 +150,7 @@ class PageSheet extends StatefulWidget {
 
 class _PageSheetState extends State<PageSheet>
     with TickerProviderStateMixin, GivesBoxAll
-    implements SheetMoves {
+    implements SheetMoves, SwipedBack {
   /// Where it is on its rise, from the room's foot at 0 to its place at 1:
   /// on the one curve as it rises and goes back down, and with the finger
   /// as a swipe takes it.
@@ -175,7 +181,11 @@ class _PageSheetState extends State<PageSheet>
   void initState() {
     super.initState();
     _rests = SheetRests(vsync: this)..pulled.addListener(_pulled);
+    _screen = PhoneRoute.maybeOf(context)?..sinks.add(this);
   }
+
+  /// The phone's screen it's in, whose Back closes it first; none elsewhere.
+  PhoneRoute? _screen;
 
   /// Whether it's pulled up, part of the way or all of it, which what it
   /// holds hears ([_InPageSheet]).
@@ -226,6 +236,7 @@ class _PageSheetState extends State<PageSheet>
 
   @override
   void dispose() {
+    _screen?.sinks.remove(this);
     _scroll.dispose();
     _filter.dispose();
     _rests.dispose();
@@ -263,6 +274,30 @@ class _PageSheetState extends State<PageSheet>
       Motion.of(context).medium,
       widget.onClose,
     );
+  }
+
+  @override
+  bool get takesSwipe =>
+      widget.child != null &&
+      widget.closesOnBack &&
+      _rise.isCompleted &&
+      Motion.of(context).medium > Duration.zero;
+
+  @override
+  void swipeTakes({required bool left}) {}
+
+  @override
+  void swipeFollows({required double across, required double down}) {
+    if (widget.child == null) return;
+    SheetSwipe.sinks(_rise, _panel.currentContext, across);
+  }
+
+  @override
+  bool get swipeHolds => widget.child != null;
+
+  @override
+  void swipeStays() {
+    if (widget.child != null) _up();
   }
 
   @override

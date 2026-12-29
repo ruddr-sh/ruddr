@@ -23,6 +23,7 @@ import 'hover_rest.dart';
 import 'lent_keys.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
+import 'swiped_back.dart';
 import 'system_bars.dart';
 import 'tip.dart';
 import 'touch_target.dart';
@@ -984,6 +985,20 @@ abstract final class SheetSwipe {
   /// from [at] on its rise, closes.
   static bool closes(double at, double velocity) => velocity > fling || at < .5;
 
+  /// Takes a sheet, [panel] on its [rise], down with a finger that swipes
+  /// back [across] of the screen's width (A587): as many points as the
+  /// finger went, never all the way, which Back takes it.
+  static void sinks(
+    AnimationController rise,
+    BuildContext? panel,
+    double across,
+  ) {
+    final height = panel?.size?.height ?? 0;
+    if (panel == null || height == 0) return;
+    final by = across * MediaQuery.sizeOf(panel).width;
+    rise.value = math.max(.05, 1 - by / height);
+  }
+
   /// The scrim a page's sheet pulled up leaves between it and the app bar
   /// above it (design page 21, Pulled up).
   static const underAppBar = 8.0;
@@ -1227,7 +1242,7 @@ class _SheetBackState extends State<SheetBack> {
 /// than its gap, as under a control low on the screen, is pulled up to its
 /// gap, and rests again ([SheetRests]); one already there stays, and what
 /// it holds scrolls.
-class _SheetRoute extends PopupRoute<void> implements SheetMoves {
+class _SheetRoute extends PopupRoute<void> implements SheetMoves, SwipedBack {
   _SheetRoute(
     this._popover, {
     required this._from,
@@ -1560,6 +1575,36 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   void let(double velocity) {
     if (!open) return;
     _rests.let(controller!, _height ?? 0, velocity, _motion.medium, _close);
+  }
+
+  /// Android's swipe back takes it down while Back closes it: at its place,
+  /// on top, with no step back in it ([SheetBack]).
+  @override
+  bool get takesSwipe =>
+      open &&
+      isCurrent &&
+      controller!.isCompleted &&
+      _backs.isEmpty &&
+      _motion.medium > Duration.zero;
+
+  @override
+  void swipeTakes({required bool left}) {}
+
+  @override
+  void swipeFollows({required double across, required double down}) {
+    if (!open) return;
+    SheetSwipe.sinks(controller!, _sheet.currentContext, across);
+  }
+
+  @override
+  bool get swipeHolds => open;
+
+  @override
+  void swipeStays() {
+    if (!open) return;
+    unawaited(
+      controller!.animateTo(1, duration: _motion.medium, curve: Motion.curve),
+    );
   }
 
   /// [child] in the themes between the navigator and what opened it, such

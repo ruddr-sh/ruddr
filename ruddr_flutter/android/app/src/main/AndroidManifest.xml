@@ -17,10 +17,11 @@
         android:label="Ruddr"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        tools:targetApi="31">
+        tools:targetApi="33">
         <!-- Named in full, in Ruddr's own package (A377), apart from the
              namespace, which is the test build's (A329). -->
         <activity

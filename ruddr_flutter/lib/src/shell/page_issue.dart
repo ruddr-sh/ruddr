@@ -522,6 +522,7 @@ class IssueThreads extends HookConsumerWidget {
             if (shows is! PageList) return onShows(const PageList());
             onClose();
           },
+          closesOnBack: !composing.value && shows is PageList,
           onClose: () {
             closeComposer();
             onClose();
@@ -801,6 +802,7 @@ class _IssueSheet extends StatefulWidget {
     required this.at,
     required this.bring,
     required this.onBack,
+    required this.closesOnBack,
     required this.onClose,
     required this.child,
   });
@@ -813,8 +815,10 @@ class _IssueSheet extends StatefulWidget {
   final Object? at;
   final Future<void> Function(_IssueSheetState sheet) bring;
 
-  /// Goes up a level, and puts it away whole.
+  /// Goes up a level, the last of them putting it away where [closesOnBack],
+  /// and puts it away whole.
   final VoidCallback onBack;
+  final bool closesOnBack;
   final VoidCallback onClose;
   final Widget? child;
 
@@ -938,6 +942,7 @@ class _IssueSheetState extends State<_IssueSheet>
             Positioned.fill(
               child: PageSheet(
                 onClose: widget.onClose,
+                closesOnBack: widget.closesOnBack,
                 takesAll: widget.takesAll,
                 line: (_, _) => const SizedBox.shrink(),
                 child: switch (heldInSheet(widget.child)) {
