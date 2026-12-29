@@ -137,12 +137,29 @@ final class GuardRun {
     return ended;
   }
 
+  /// Holds the guard where it is, as a busy disk does, its run going on, till
+  /// the test ends.
+  void stall() {
+    _guardProcess.kill(ProcessSignal.sigstop);
+    addTearDown(() => _guardProcess.kill(ProcessSignal.sigcont));
+  }
+
   /// Kills the guard outright, with a KILL it can't take, and waits for its
   /// end; its run, in a scope of its own, goes on.
   Future<int> killOutright() {
     _guardProcess.kill(ProcessSignal.sigkill);
     return ended;
   }
+}
+
+/// The systemd user scope the process [pid] goes in.
+String scopeOf(int pid) =>
+    File('/proc/$pid/cgroup').readAsStringSync().trim().split('/').last;
+
+/// Stops the systemd user scope [scope], as its guard would, and waits
+/// till it's down.
+Future<void> stopScope(String scope) async {
+  await Process.run('systemctl', ['--user', 'stop', scope]);
 }
 
 /// What a disk has free, in GB: what its [users] can still write, with what
