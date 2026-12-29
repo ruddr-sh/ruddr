@@ -225,6 +225,7 @@ final class LocalServer {
   /// One look at a time: called while one runs, of either kind, one more
   /// follows it, however often it's called meanwhile.
   Future<void> lookNearer() {
+    final nearer = this.nearer;
     if (nearer == null) return Future.value();
     if (_nearerNext case final next?) return next;
     final running = _looking ?? _lookingNearer;
@@ -234,19 +235,38 @@ final class LocalServer {
         return lookNearer();
       });
     }
-    final looking = _lookingNearer = _lookNearer();
+    return _moveNearer(nearer);
+  }
+
+  /// It answered nearer to a look that had moved it elsewhere before
+  /// (A615): [answered] says where, given where it is once the looks under
+  /// way have ended, or null where that's no longer nearer. It moves there
+  /// as [lookNearer] has it move, asked no second time.
+  Future<void> heardNearer(Uri? Function(Uri at) answered) async {
+    final running = _looking ?? _lookingNearer;
+    if (running != null) {
+      await running;
+      return heardNearer(answered);
+    }
+    await _moveNearer((at) async => answered(at));
+  }
+
+  /// Moves it to where [asks], given where it is, says it's nearer, with one
+  /// such move at a time ([lookNearer]).
+  Future<bool> _moveNearer(Future<Uri?> Function(Uri at) asks) {
+    final looking = _lookingNearer = _nearerBy(asks);
     looking.whenComplete(() {
       if (identical(_lookingNearer, looking)) _lookingNearer = null;
     }).ignore();
     return looking;
   }
 
-  Future<bool> _lookNearer() async {
+  Future<bool> _nearerBy(Future<Uri?> Function(Uri at) asks) async {
     final told = _told;
     Uri? found;
     var opened = true;
     try {
-      found = await nearer!(_address);
+      found = await asks(_address);
       if (found != null && told == _told) {
         opened = await opensAt?.call(found) ?? true;
       }
