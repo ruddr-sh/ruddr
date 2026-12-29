@@ -1555,16 +1555,17 @@ class MessageBox extends HookConsumerWidget {
       }
       return false;
     });
-    // The command the words start with, typed whole, that the agent's
-    // terminal keeps (shortcuts/p2 A): Send sends nothing while it does,
-    // and the agent's card opens for one the card does (n2).
-    final typedCommand = useListenableSelector(
+    // The command the words start with, whole, that the agent's terminal
+    // keeps (shortcuts/p2 A): Send sends nothing while it does, and the
+    // agent's card opens for one the card does (n2).
+    final kept = useListenableSelector(
       controller,
-      () => lists?.commands ?? false ? commandTypedIn(controller.text) : null,
-    );
-    final kept = keptCommandIn(
-      typedCommand == null ? '' : '/$typedCommand',
-      shortcuts?.value,
+      () => lists?.commands ?? false
+          ? keptCommandIn(
+              mentions.writtenOut(controller.text),
+              shortcuts?.value,
+            )
+          : null,
     );
     final cardOpens =
         kept != null &&

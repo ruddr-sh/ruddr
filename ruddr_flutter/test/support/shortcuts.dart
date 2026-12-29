@@ -258,6 +258,23 @@ abstract final class ShortcutsPage {
         ..shortcuts = {coordinator.id: claudeLists, appReviewer.id: codexLists}
         ..machineFolders[basaltFolder] = basalt
         ..machineFolders[basaltDocsFolder] = basaltDocs;
+
+  /// The page's world, Codex listing [commands] for app-reviewer and for a
+  /// new chat, its terminal keeping [keptAlone] of them with no words after
+  /// them.
+  static FakeBackend codexListing(
+    List<String> commands, {
+    required Set<String> keptAlone,
+  }) {
+    final lists = ChatShortcuts(
+      agent: AgentKind.codex,
+      commands: [for (final name in commands) Shortcut(name: name)],
+      keptAlone: keptAlone,
+    );
+    return backend()
+      ..shortcuts = {appReviewer.id: lists}
+      ..shortcutsFor = {AgentKind.codex: lists};
+  }
 }
 
 /// Has [backend] list [project]'s one worktree, which holds the file at
@@ -289,6 +306,16 @@ Future<void> showCoordinator(WidgetTester tester, FakeBackend backend) async {
     clock: drawingClock(ShortcutsPage.drawnAt),
   );
   await showChat(tester, ShortcutsPage.coordinator.id);
+}
+
+/// Starts the app on [backend] at the page's time, and opens app-reviewer.
+Future<void> showReviewer(WidgetTester tester, FakeBackend backend) async {
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(ShortcutsPage.drawnAt),
+  );
+  await showChat(tester, ShortcutsPage.appReviewer.id);
 }
 
 /// Writes [text] in the open chat's composer, its caret at its end, and

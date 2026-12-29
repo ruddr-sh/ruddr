@@ -461,6 +461,10 @@ class FakeBackend implements Backend {
   /// What was sent, in order, as the app sent it.
   final sent = <(ChatId, String)>[];
 
+  /// The messages refused as they start with a command their agent's
+  /// terminal keeps, each by its chat, in order: ones a box let go.
+  final keptRefused = <(ChatId, String)>[];
+
   /// The ids of the sends the server typed (S301), which it types once.
   final _sentIds = <String>{};
 
@@ -3244,7 +3248,9 @@ class FakeBackend implements Backend {
               r'^[A-Za-z0-9][\w:.-]*',
             ).stringMatch(words.substring(mark.length))
           : null;
-      if (name != null && keeps.kept.contains(name)) {
+      if (name != null &&
+          keeps.keeps(name, alone: text.trim() == '$mark$name')) {
+        keptRefused.add((chat, text));
         throw Refused(
           '$name is for ${described.of(kind!).program}\'s terminal',
         );
