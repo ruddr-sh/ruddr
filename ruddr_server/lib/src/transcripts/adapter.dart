@@ -150,13 +150,19 @@ DateTime? turnStartOf(TranscriptEntry entry) => switch (entry) {
 };
 
 /// Whether the turn [entry]'s line starts ([turnStartOf]) is one your own
-/// message starts (S685): drawn as yours, typed in Ruddr or in its agent's
+/// message starts (S685): yours ([isYours]), typed in Ruddr or in its agent's
 /// own terminal, never another agent's, the server's note or a background
 /// job's notice.
 bool startsYours(TranscriptEntry entry) => switch (entry) {
-  ItemEntry(:final item, typedIn: true) => item.kind == ChatItemKind.userText,
+  ItemEntry(:final item, typedIn: true) => isYours(item),
   _ => false,
 };
+
+/// Whether [item] is yours, and so makes its turn yours: a message you wrote,
+/// or an ask you sent as its box came, which draws nothing (S900;
+/// [ChatItemKind.yourAsk]).
+bool isYours(ChatItem item) =>
+    item.kind == ChatItemKind.userText || item.kind == ChatItemKind.yourAsk;
 
 /// Whether [entry]'s line ends its agent's turn, as at work reads it
 /// (S211; AgentRecord.atWork, rule 1): the turn's end ([turnEndIn]), an
@@ -459,16 +465,62 @@ String _quoted(String text, RegExp tags) => text.replaceAllMapped(
 );
 
 /// A tag [_noteTags] counts, with what follows its name up to its `>`.
-final _quotedTag = RegExp(r'<(/?(?:hc|ruddr-watch)(?=[\s>])[^<>\n]*)(>?)');
-
-/// [typedNote]'s block, the whole message, with no such tag inside it.
-final _typedNote = RegExp(
-  r'^<ruddr-watch>\n(?:(?!</?ruddr-watch>)[\s\S])*\n</ruddr-watch>$',
+final _quotedTag = RegExp(
+  r'<(/?(?:hc|ruddr-watch|ruddr-ask)(?=[\s>])[^<>\n]*)(>?)',
 );
 
-/// Whether [text] is the server's typed note ([typedNote]): one whole
-/// block. One that goes on after it, or holds a second block, stays yours.
+/// [typedNote]'s block, or [askNote]'s, the whole message, with no such tag
+/// inside it.
+final _typedNote = RegExp(
+  r'^<(ruddr-watch|ruddr-ask)>\n(?:(?!</?\1>)[\s\S])*\n</\1>$',
+);
+
+/// Whether [text] is the server's typed note ([typedNote]), or that of an ask
+/// of yours ([isAskNote]): one whole block. One that goes on after it, or
+/// holds a second block, stays yours.
 bool isTypedNote(String text) => _typedNote.hasMatch(text);
+
+/// What goes with an ask you send an agent from a review's or an issue's
+/// sheet (S900; askSent), [text], as the server types it: a note of its own,
+/// `<ruddr-ask>`, then the text, then `</ruddr-ask>`, each on a line of its
+/// own, whose tag says the ask is yours. So the turn it starts is yours, as a
+/// routine's run's is (S682), where [typedNote]'s is nobody's. The tags it
+/// quotes go in harmless, as [typedNote]'s do.
+String askNote(String text) =>
+    '<ruddr-ask>\n${_quoted(text, _quotedTag)}\n</ruddr-ask>';
+
+/// Whether [text] is that note alone ([askNote]): an ask sent as its box
+/// came, with no words of your own.
+bool isAskNote(String text) =>
+    text.startsWith('<ruddr-ask>\n') && isTypedNote(text);
+
+/// An ask of yours as its agent got it (S900; askSent), in one message: your
+/// own [words], then, on the lines after them, all that went with it, its
+/// [note] ([askNote]). Null for any other text, that note alone among them
+/// ([isAskNote]).
+({String words, String note})? askIn(String text) {
+  final whole = text.trimRight();
+  final open = whole.lastIndexOf('\n<ruddr-ask>\n');
+  if (open < 0) return null;
+  final words = whole.substring(0, open).trim();
+  final note = whole.substring(open + 1);
+  return words.isEmpty || _noteTags.hasMatch(words) || !isAskNote(note)
+      ? null
+      : (words: words, note: note);
+}
+
+/// All of [text], an ask of yours, with words of your own ([askIn]) or none
+/// ([isAskNote]), without its note's tags (S900), as one that couldn't be sent
+/// shows: nothing else stands for it. Any other text as it is.
+String askWhole(String text) {
+  final note = askIn(text)?.note ?? (isAskNote(text) ? text : null);
+  if (note == null) return text;
+  final lines = note.split('\n');
+  return [
+    ?askIn(text)?.words,
+    lines.sublist(1, lines.length - 1).join('\n'),
+  ].join('\n\n');
+}
 
 /// The server's typed skills (S45): the skills' text a Codex agent's
 /// session lacks (TaughtSkills), typed in once as one message,
@@ -704,6 +756,7 @@ TranscriptEntry messageEntry({
   if (owedAheadIn(text) case (:final ahead?, :final work)) {
     final sent = handoverNoteIn(work).words;
     final joined =
+        _joinedAsk(sent) ??
         (joins ? joinedIn(sent) : null) ??
         (isTypedWhole(sent)
             ? (words: '', notes: [sent])
@@ -719,13 +772,22 @@ TranscriptEntry messageEntry({
   // moved it is the server's, never yours (S650): the message reads as it
   // would have alone.
   text = handoverNoteIn(text).words;
+  // An ask of yours, with what went with it, which draws nothing (S900).
+  if (_joinedAsk(text) case final asked?) {
+    return joinedEntry(id: id, at: at, text: text, joined: asked);
+  }
   if (joins) {
     if (joinedIn(text) case final joined?) {
       return joinedEntry(id: id, at: at, text: text, joined: joined);
     }
   }
   return isTypedNote(text)
-      ? Skipped(typedAt: at, sentAs: SentAs(text))
+      ? joinedEntry(
+          id: id,
+          at: at,
+          text: text,
+          joined: (words: '', notes: [text]),
+        )
       : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
 }
 
@@ -733,6 +795,12 @@ TranscriptEntry messageEntry({
 /// none, and each of the [notes] beside them, whole as it was typed, in
 /// their order: another agent's message, or one of the server's or hc's.
 typedef Joined = ({String words, List<String> notes});
+
+/// [text], an ask of yours ([askIn]), as [Joined] has what one message holds.
+Joined? _joinedAsk(String text) => switch (askIn(text)) {
+  (:final words, :final note) => (words: words, notes: [note]),
+  null => null,
+};
 
 /// The messages that Claude's box joined into [text], one message as it was
 /// sent; null for a message that is one, as it was typed (L103, S697;
@@ -837,7 +905,7 @@ bool isTypedWhole(String text) =>
     isMoveNote(text);
 
 /// The tags of hc's wrapper and notices and of the server's typed note.
-final _noteTags = RegExp(r'</?(?:hc|ruddr-watch)[\s>]');
+final _noteTags = RegExp(r'</?(?:hc|ruddr-watch|ruddr-ask)[\s>]');
 
 /// The entry of message [id], [text] as it was sent, that Claude's box
 /// [joined] of several: your words first, as the line's own item, then each
@@ -860,16 +928,19 @@ TranscriptEntry joinedEntry({
     for (final note in joined.notes)
       if (!isTypedNote(note)) note,
   ];
+  final asked = joined.notes.where(isAskNote).firstOrNull;
   final yours =
       your ??
-      (joined.words.isEmpty
-          ? null
-          : chatItem(
-              id: id,
-              kind: ChatItemKind.userText,
-              at: at,
-              text: joined.words,
-            ));
+      switch (joined.words) {
+        // An ask with no words of yours is yours all the same (S900).
+        '' => asked == null ? null : messageItem(id: id, at: at, text: asked),
+        final words => chatItem(
+          id: id,
+          kind: ChatItemKind.userText,
+          at: at,
+          text: words,
+        ),
+      };
   if (yours == null && others.isEmpty) {
     return Skipped(typedAt: at, sentAs: SentAs(text));
   }
@@ -931,13 +1002,24 @@ List<String> typedNotesIn(String text) {
 /// it asked ([resumeLineIn]), labelled as its resume ([ChatItem.ruddrResume])
 /// so the app knows it by that label; the server's run of a routine
 /// ([routineNote]), its line, which opens its turn
-/// ([ChatItemKind.routineRun]); else yours, as written.
+/// ([ChatItemKind.routineRun]); an ask you sent as its box came ([askNote]),
+/// which draws nothing and opens a turn of yours ([ChatItemKind.yourAsk]);
+/// else yours, as written.
 ChatItem messageItem({
   required String id,
   required DateTime at,
   required String text,
 }) {
   text = sentWords(text);
+  if (askIn(text) case (:final words, note: _)) text = words;
+  if (isAskNote(text)) {
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.yourAsk,
+      at: at,
+      text: askWhole(text),
+    );
+  }
   if (isSkillsNote(text)) {
     return chatItem(
       id: id,

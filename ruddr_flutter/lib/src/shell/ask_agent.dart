@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/asks.dart' as asks;
 import 'package:ruddr_client/message_words.dart' show startedNameOf;
 
 import '../backend/backend.dart';
@@ -54,9 +55,7 @@ import 'time.dart';
 
 /// What Ask an agent's box starts from for the review of PR [number]
 /// (github.md, *The box holds the ask*).
-String reviewAskOf(int? number) =>
-    'Review${number == null ? '' : ' #$number'}: read its change, then '
-    'leave your notes on its lines.';
+String reviewAskOf(int? number) => asks.reviewAsk(number);
 
 /// What an ask is about when it isn't the PR's change whole, as one of its
 /// checks (A488): [id], which names it, and the [words] its box starts from.
@@ -1149,9 +1148,7 @@ final _placeholder = NewChat(
 
 /// What Start's box starts from for issue [number] (github.md, *Start
 /// opens the PRs' own sheet*).
-String issueAskOf(int number) =>
-    'Work on #$number: read it and its comments, then show me your plan '
-    'before you change anything.';
+String issueAskOf(int number) => asks.issueAsk(number);
 
 /// The role New coordinator starts in.
 const coordinatorRole = 'coordinator';

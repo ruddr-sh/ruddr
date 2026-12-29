@@ -45,6 +45,9 @@ import '../transcripts/adapter.dart'
         roleNote,
         skillsNote,
         spacedLineForm,
+        askIn,
+        askWhole,
+        isAskNote,
         isTypedWhole,
         typedNote;
 import '../transcripts/chat_links.dart' show linkKey;
@@ -73,6 +76,7 @@ import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
 import 'hc_word.dart';
+import 'held_asks.dart';
 import 'chat_rows.dart';
 import 'chat_stops.dart';
 import 'command_apart.dart';
@@ -14330,7 +14334,7 @@ final class AgentService {
     final texts = [
       for (final message in queue)
         if (message.typedAgain) ...[
-          ...message.others,
+          if (!message.asked) ...message.others,
           if (message.item case final item?) _sentAgain(chatId, message, item),
         ],
     ];
@@ -14404,8 +14408,10 @@ final class AgentService {
 
     for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[]) {
       if (!message.typedAgain) continue;
-      for (final other in message.others) {
-        queued(other, yours: false);
+      if (!message.asked) {
+        for (final other in message.others) {
+          queued(other, yours: false);
+        }
       }
       if (message.item case final item?) {
         queued(_sentAgain(chatId, message, item), yours: true);
@@ -14452,8 +14458,12 @@ final class AgentService {
   /// placeholders, Claude's own, and a goal's or a loop's paths by their
   /// places (S790) left out; and one Claude's box joined to
   /// another's (L103), yours alone, as Up gives it back, the others kept
-  /// before it.
+  /// before it. An ask of yours goes whole, what went with it after it, as its
+  /// new process has none of it ([QueuedMessage.asked]; S900).
   String _sentAgain(int chatId, QueuedMessage message, ChatItem item) {
+    if (message.asked) {
+      return withoutImageMarks(message.text, _programOf(chatId)).words;
+    }
     final ids = item.images ?? const <String>[];
     if (ids.isEmpty && message.joined.isEmpty) return message.text;
     final String words;
@@ -18203,13 +18213,17 @@ final class AgentService {
     if (live == null) return;
     // Each of those Claude's box joined into it is an ask of its own, its
     // proof spent once by its place on that line (S697).
-    final items = [
-      ?message.item,
+    final taken = [
+      if (message.item case final item?) takenWords(item),
       for (final text in message.others)
-        messageItem(id: 'pulled', at: _now().toUtc(), text: text),
+        // An ask's line draws nothing, and its note proves it (S900).
+        isAskNote(text)
+            ? text
+            : takenWords(
+                messageItem(id: 'pulled', at: _now().toUtc(), text: text),
+              ),
     ];
-    for (final (index, item) in items.indexed) {
-      final words = takenWords(item);
+    for (final (index, words) in taken.indexed) {
       if (words == null) continue;
       final (:form, :before) = _formsOf(words);
       _report(
@@ -19033,13 +19047,17 @@ final class AgentService {
     for (final send in sendOnce.unseenOf(chatId)) _sentLine(chatId, send),
   ];
 
-  /// [send]'s line in chat [chatId], drawn as it was while it was held.
+  /// [send]'s line in chat [chatId], drawn as it was while it was held; an ask
+  /// with no words of yours draws nothing, its turn yours all the same (S900).
   ChatItem _sentLine(int chatId, UnseenSend send) =>
       _heldItem(
         chatId,
         HeldMessage(chatId: chatId, text: send.text, at: send.at, seq: 0),
       ).copyWith(
         id: SendOnce.unseenItem(send.sendId),
+        kind: isAskNote(send.text)
+            ? ChatItemKind.yourAsk
+            : ChatItemKind.userText,
         queued: false,
         held: false,
         sendId: send.sendId,
@@ -19666,11 +19684,14 @@ final class AgentService {
   /// chat so, by the same item, on every device, and goes by your hand
   /// alone ([sendAgain]); another agent's shows no more, and its sender is
   /// told ([notSentOwedTo]), unless that one ended too. What the server
-  /// typed itself, and what Up pulled back, goes, as nobody waits for it;
+  /// typed itself, and what Up pulled back, goes, as nobody waits for it, but
+  /// an ask you sent with no words of your own (S900; [HeldAsks.asksAlone]);
   /// so does one whose insert hasn't landed, whose send fails ([_store]).
   Future<void> _leftNotSent(HeldMessage message, String why) async {
     final chatId = message.chatId;
-    final yours = message.caller == null && !isTypedWhole(message.text);
+    final yours =
+        message.asksAlone ||
+        message.caller == null && !isTypedWhole(message.text);
     final sender = message.caller == null ? null : message.fromChatId;
     if (message.id == null ||
         message.pulledBack ||
@@ -19899,10 +19920,13 @@ final class AgentService {
       if (message.caller == null) _heldItem(chatId, message),
     for (final message in _held[chatId] ?? <HeldMessage>[])
       // Shown once its insert lands; one Up pulled back never shows, as in
-      // Claude's queue (S57), nor a move's note, which is Ruddr's (S791).
+      // Claude's queue (S57), nor a move's note, which is Ruddr's (S791), nor
+      // an ask of yours with no words of yours, whose review's card stands in
+      // the chat (S900).
       if (message.id != null &&
           !message.pulledBack &&
-          !isMoveNote(message.text))
+          !isMoveNote(message.text) &&
+          !message.asksAlone)
         _heldItem(chatId, message),
   ];
 
@@ -19913,12 +19937,17 @@ final class AgentService {
   /// copy will once it goes in (S531): its words alone, under its goal's or
   /// its loop's line, so that the copy takes its place as it stands, as a
   /// new chat's first message does as its agent starts (A375). What's
-  /// typed stays the command, which its copy's line proves typed.
+  /// typed stays the command, which its copy's line proves typed. An ask of
+  /// yours shows your own words alone, as its line will ([askIn]; S900), and,
+  /// Not sent, all that didn't go ([askWhole]).
   ChatItem _heldItem(int chatId, HeldMessage message) {
-    final read = message.caller == null
-        ? images?.readBack(chatId, message.text)
-        : null;
-    final text = read?.text ?? message.text;
+    final said = message.caller != null
+        ? message.text
+        : message.notSent != null
+        ? askWhole(message.text)
+        : askIn(message.text)?.words ?? message.text;
+    final read = message.caller == null ? images?.readBack(chatId, said) : null;
+    final text = read?.text ?? said;
     final goal = message.caller == null ? _goalHeld(chatId, text) : null;
     final sender = _senderHeld(message);
     final threads = this.threads;

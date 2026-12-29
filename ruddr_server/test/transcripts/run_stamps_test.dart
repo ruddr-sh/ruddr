@@ -74,6 +74,36 @@ void main() {
   );
 
   test(
+    'Given another agent\'s mail, a call and the agent\'s words; an ask you sent as its box came, a call and the agent\'s words, '
+    'when they are stamped from the chat\'s start, '
+    'then those after the ask are a run of their own from 0, and the ask is in none (S900).',
+    () {
+      final items = [
+        _item(ChatItemKind.fromAgent, 'm1', 0),
+        _item(ChatItemKind.toolCall, 'c1', 1),
+        _item(ChatItemKind.assistantText, 'w1', 2),
+        _item(ChatItemKind.yourAsk, 'a1', 3),
+        _item(ChatItemKind.toolCall, 'c2', 4),
+        _item(ChatItemKind.assistantText, 'w2', 5),
+      ];
+
+      final stamped = RunStamper(noRun).stampAll(items);
+
+      expect(
+        [for (final item in stamped) (item.id, item.runId, item.runAt)],
+        [
+          ('m1', 'm1', 0),
+          ('c1', 'm1', 1),
+          ('w1', 'm1', 2),
+          ('a1', null, null),
+          ('c2', 'c2', 0),
+          ('w2', 'c2', 1),
+        ],
+      );
+    },
+  );
+
+  test(
     'Given the calls c1 and c2, with Ruddr\'s own lines among them, each as its maker marked it: a decision\'s card, its answer\'s notice, a page\'s move and a thread\'s line, '
     'when they are stamped from the chat\'s start, '
     'then c1 and c2 are c1\'s run at 0 and 1, and Ruddr\'s lines in none.',

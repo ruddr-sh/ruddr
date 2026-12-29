@@ -433,6 +433,7 @@ final class DecisionWorld {
     // Each chat's row names the issues started in it (S579), as `run`
     // wires it.
     chats.list.issuesOf = decisions.reviews.issuesOfChat;
+    chats.list.givenOf = decisions.reviews.givenTo;
     decisions.chatIssuesMoved = chats.list.issuesMoved;
     await decisions.start();
     addTearDown(() => _stop(decisions));
@@ -735,8 +736,9 @@ final class DecisionWorld {
   /// How many of each agent's `<ruddr-watch>` messages [nextWatch] read.
   final _watchesRead = <String, int>{};
 
-  /// The lines of the next `<ruddr-watch>` message the server typed into
-  /// [caller]'s agent through hc, as it types each (S157; [typedInto]),
+  /// The lines of the next `<ruddr-watch>` message, or `<ruddr-ask>` one, an
+  /// ask as its box came (S900), that the server typed into [caller]'s agent
+  /// through hc, as it types each (S157; [typedInto]),
   /// after those this read before, one line each, as it went in: what
   /// that agent was owed then. Waits up to 15 s for it, as a test process
   /// beside others can stall for seconds, and for hc's answer to it to be
@@ -751,7 +753,7 @@ final class DecisionWorld {
     ];
     await until(
       () => watches().length > read,
-      what: 'a <ruddr-watch> message typed into ${caller.agent.id}',
+      what: 'a note of the server\'s typed into ${caller.agent.id}',
     );
     // Kept once its typing ended, or once the next went in after it.
     await until(
@@ -759,11 +761,9 @@ final class DecisionWorld {
       what: 'hc\'s answer to ${caller.agent.id}\'s message kept',
     );
     _watchesRead[agentId] = read + 1;
-    final text = watches()[read];
-    return text.substring(
-      '<ruddr-watch>\n'.length,
-      text.length - '\n</ruddr-watch>'.length,
-    );
+    // Between its tags, whichever they are.
+    final lines = watches()[read].split('\n');
+    return lines.sublist(1, lines.length - 1).join('\n');
   }
 
   /// Opens [topic]/p1 "Which layout?" for [caller], a decision off any

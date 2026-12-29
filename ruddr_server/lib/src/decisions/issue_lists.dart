@@ -284,7 +284,7 @@ final class _IssueLists {
   }
 
   /// Start: gives project [projectId]'s issue [number] to chat [chatId],
-  /// one of its chats, as one message of yours ([_messageOf]): [ask], the
+  /// one of its chats, as one message ([_messageOf]): [ask], the
   /// issue's number and title, its address, the words by which its pull
   /// request closes it (L593), its opening post as the copy holds it, and
   /// your notes on it no agent was given (S591). The
@@ -403,15 +403,17 @@ final class _IssueLists {
         ),
       );
     }
+    final message = _messageOf(
+      issue,
+      asked.text,
+      closes: await _closesOf(link.projectId, issue.row),
+      notes: [...?given?.lines],
+    );
     await _decisions.agents!.sendToChat(
       link.chatId,
-      _messageOf(
-        issue,
-        asked.text,
-        closes: await _closesOf(link.projectId, issue.row),
-        notes: [...?given?.lines],
-      ),
-      chips: asked.chips,
+      message.yours,
+      after: message.after,
+      chips: message.yours.isEmpty ? const [] : asked.chips,
       keepsDraft: true,
       attempt: attempt,
     );
@@ -616,6 +618,22 @@ final class _IssueLists {
             link.repository == _repositories[projectId])
           link.number,
     ];
+  }
+
+  /// The issue last started in chat [chatId], of those its row names
+  /// ([issuesOf]), and when, as its row says it until someone writes there
+  /// ([ReviewService.givenTo]; S900): its number, and its title while the
+  /// copy holds it. Null for none.
+  ({DateTime at, String words})? _startedIn(int chatId) {
+    final projectId = _decisions.agents?.chat(chatId)?.projectId;
+    final number = issuesOf(chatId).lastOrNull;
+    if (projectId == null || number == null) return null;
+    final repository = _repositories[projectId]!;
+    final title = _copies[repository]?.issues[number]?.row.title;
+    return (
+      at: _links[projectId]![(repository, number)]!.at,
+      words: ['Issue #$number', ?title].join(' · '),
+    );
   }
 
   /// The PRs' lanes of project [projectId] read again, or its
@@ -1447,22 +1465,26 @@ final class _IssueLists {
   /// end, then its number and title, its address, that its pull request closes it, by [closes]
   /// ([_closesOf]), and its opening post as the copy holds it, then your
   /// [notes] on it that go with it (S591), as a review's give has them
-  /// ([_ReviewGives.giveTo]).
-  String _messageOf(
+  /// ([_ReviewGives.giveTo]). What you wrote of [ask] is yours alone
+  /// ([askSent]).
+  AskSent _messageOf(
     _CopiedIssue issue,
     String ask, {
     required String closes,
     List<String> notes = const [],
   }) {
     final row = issue.row;
-    return [
-      if (ask.isNotEmpty) ask,
-      '#${row.number} · ${row.title}\n'
-          'https://github.com/${row.repository}/issues/${row.number}\n'
-          'Its pull request says Closes $closes.',
-      if (row.body.trim().isNotEmpty) row.body.trim(),
-      if (notes.isNotEmpty) ...[notes.join('\n'), _ReviewGives.changesLine],
-    ].join('\n\n');
+    return askSent(
+      ask,
+      boxes: {issueAsk(row.number)},
+      rest: [
+        '#${row.number} · ${row.title}\n'
+            'https://github.com/${row.repository}/issues/${row.number}\n'
+            'Its pull request says Closes $closes.',
+        if (row.body.trim().isNotEmpty) row.body.trim(),
+        if (notes.isNotEmpty) ...[notes.join('\n'), _ReviewGives.changesLine],
+      ],
+    );
   }
 
   // ---- What it rests on.

@@ -127,9 +127,15 @@ void main() {
               ];
 
               expect(given, [
-                startsWith('Use /test on @"docs/my notes.md"\n\n#5 · '),
-                startsWith('Use \$test on docs/my notes.md\n\n#6 · '),
-                startsWith('Use /test on docs/my notes.md\n\n#7 · '),
+                startsWith(
+                  'Use /test on @"docs/my notes.md"\n\n<ruddr-ask>\n#5 · ',
+                ),
+                startsWith(
+                  'Use \$test on docs/my notes.md\n\n<ruddr-ask>\n#6 · ',
+                ),
+                startsWith(
+                  'Use /test on docs/my notes.md\n\n<ruddr-ask>\n#7 · ',
+                ),
               ]);
             },
           );
@@ -169,9 +175,15 @@ void main() {
               }
 
               expect(given, [
-                startsWith('Use /test on @"docs/my notes.md"\n\n#5 · '),
-                startsWith('Use \$test on docs/my notes.md\n\n#6 · '),
-                startsWith('Use /test on docs/my notes.md\n\n#7 · '),
+                startsWith(
+                  'Use /test on @"docs/my notes.md"\n\n<ruddr-ask>\n#5 · ',
+                ),
+                startsWith(
+                  'Use \$test on docs/my notes.md\n\n<ruddr-ask>\n#6 · ',
+                ),
+                startsWith(
+                  'Use /test on docs/my notes.md\n\n<ruddr-ask>\n#7 · ',
+                ),
               ]);
             },
           );
@@ -262,6 +274,8 @@ void main() {
                 'issue',
                 'Which month?',
               );
+              // The issue, with that note on it.
+              await harbor.world.nextWatch(codex);
               await endpoints.issues.askDraft(
                 asOwner(builder),
                 harbor.projectId,
@@ -343,9 +357,15 @@ void main() {
               ];
 
               expect(given, [
-                startsWith('Use /test on @"docs/my notes.md"\n\nhttps://'),
-                startsWith('Use \$test on docs/my notes.md\n\nhttps://'),
-                startsWith('Use /test on docs/my notes.md\n\nhttps://'),
+                startsWith(
+                  'Use /test on @"docs/my notes.md"\n\n<ruddr-ask>\nhttps://',
+                ),
+                startsWith(
+                  'Use \$test on docs/my notes.md\n\n<ruddr-ask>\nhttps://',
+                ),
+                startsWith(
+                  'Use /test on docs/my notes.md\n\n<ruddr-ask>\nhttps://',
+                ),
               ]);
             },
           );
@@ -379,9 +399,15 @@ void main() {
               }
 
               expect(given, [
-                startsWith('Use /test on @"docs/my notes.md"\n\nhttps://'),
-                startsWith('Use \$test on docs/my notes.md\n\nhttps://'),
-                startsWith('Use /test on docs/my notes.md\n\nhttps://'),
+                startsWith(
+                  'Use /test on @"docs/my notes.md"\n\n<ruddr-ask>\nhttps://',
+                ),
+                startsWith(
+                  'Use \$test on docs/my notes.md\n\n<ruddr-ask>\nhttps://',
+                ),
+                startsWith(
+                  'Use /test on docs/my notes.md\n\n<ruddr-ask>\nhttps://',
+                ),
               ]);
             },
           );

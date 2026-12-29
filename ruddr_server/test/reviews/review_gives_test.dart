@@ -12,8 +12,10 @@ import 'package:test/test.dart';
 import '../chats/support/compaction_world.dart' show claudePrompt, claudeReply;
 import '../chats/support/model_world.dart';
 import '../chats/support/sends.dart' show answerLost, stoppedBeforeTyped;
+import '../decisions/support/asks.dart';
 import '../decisions/support/decision_world.dart';
 import '../github/support/harbor_pulls.dart';
+import '../github/support/pull_shapes.dart' show checkRunShape;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
@@ -111,6 +113,7 @@ void main() {
       bool models = false,
       TranscriptPager Function(TranscriptAdapter adapter)? pager,
       String title = 'Moor the ferry',
+      List<Map<String, Object?>> runs = const [],
     }) async {
       final harbor = await harborPulls(
         sessionBuilder,
@@ -127,6 +130,7 @@ void main() {
           association: 'CONTRIBUTOR',
           at: opened,
           writes: const {'lib/dock.dart': 'moor\n'},
+          runs: runs,
         ),
       ], updated: updated);
       return harbor;
@@ -169,13 +173,24 @@ void main() {
       return asksIn(harbor, chat)[had];
     }
 
-    /// A blank line between a message's paragraphs as Claude's terminal
-    /// takes it typed, a zero-width space on it (claude_program.dart).
-    const typedBlank = '\n\u200B\n';
-
     /// The lines of review [page]'s thread, each decoded.
     List<Map<String, Object?>> threadOf(HarborPulls harbor, Page page) =>
         harbor.world.threadAt(page.folder);
+
+    /// The words Ask an agent's box comes with for PR #11's review.
+    const asItCame =
+        'Review #11: read its change, then leave your notes on its lines.';
+
+    /// What waits for chat [chatId]'s agent, as its chat shows it: its words,
+    /// and why one couldn't be sent.
+    List<(String?, String?)> waitingIn(HarborPulls harbor, int chatId) => [
+      for (final item in harbor.world.chats.agents.heldOf(chatId))
+        (item.text, item.notSent),
+    ];
+
+    /// What chat [chatId]'s row in the list says.
+    String? rowLineOf(HarborPulls harbor, int chatId) =>
+        harbor.world.chats.list.rowOf(chatId)?.line?.text;
 
     /// The watch line review [page]'s note n1 "Why moor here?" on
     /// lib/dock.dart:1 reads as, at PR #11's head.
@@ -384,12 +399,11 @@ void main() {
                 (asksIn(harbor, coordinator).length, message),
                 (
                   1,
-                  [
-                    'Look at the moorings',
+                  askTyped('Look at the moorings', [
                     url,
                     mooringLine(harbor, page),
                     changesLine,
-                  ].join(typedBlank),
+                  ]),
                 ),
               );
             },
@@ -411,6 +425,111 @@ void main() {
             );
           });
         });
+
+        group(
+          'when you ask the coordinator with the words the box came with,',
+          () {
+            late String message;
+
+            setUp(() async {
+              await harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                asItCame,
+              );
+              message = await nextAsk(harbor, coordinator);
+            });
+
+            test(
+              'then its agent gets one message, none of it yours: the ask, the PR, your note\'s line, and the line on changes (S900).',
+              () {
+                expect(
+                  (asksIn(harbor, coordinator).length, message),
+                  (
+                    1,
+                    askTyped('', [
+                      asItCame,
+                      url,
+                      mooringLine(harbor, page),
+                      changesLine,
+                    ]),
+                  ),
+                );
+              },
+            );
+
+            test('then its chat\'s row says the review.', () {
+              expect(
+                rowLineOf(harbor, coordinator.chatId),
+                'Review · Moor the ferry',
+              );
+            });
+          },
+        );
+
+        test(
+          'when you ask the coordinator with the box emptied, '
+          'then its agent gets one message, none of it yours: the PR, your note\'s line, and the line on changes (S900).',
+          () async {
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              '',
+            );
+
+            expect(
+              await nextAsk(harbor, coordinator),
+              askTyped('', [url, mooringLine(harbor, page), changesLine]),
+            );
+          },
+        );
+
+        test(
+          'when you ask the coordinator with the words the box came with, and take the review back, '
+          'then its chat\'s row says the review no more.',
+          () async {
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              asItCame,
+            );
+            await nextAsk(harbor, coordinator);
+            final given = rowLineOf(harbor, coordinator.chatId);
+            await harbor.world.reviews.takeBack(page.id!);
+
+            expect(
+              (given, rowLineOf(harbor, coordinator.chatId)),
+              ('Review · Moor the ferry', null),
+            );
+          },
+        );
+
+        test(
+          'when you ask the coordinator with the words the box came with twice under one id, and note "And the buoys?" on that line, '
+          'then its agent is asked once.',
+          () async {
+            for (var pressed = 0; pressed < 2; pressed++) {
+              await harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                asItCame,
+                // Its own in every run: chats outlive each test here.
+                sendId: 'pressed-${page.id}',
+              );
+            }
+            await noteOnDock(harbor, page.id!, 'And the buoys?');
+            await harbor.world.pages.sendNotes(page.id!);
+            // Typed after what the second press would have typed.
+            await until(
+              () => harbor.world
+                  .typedInto(coordinator.agent.id)
+                  .any((text) => text.contains('And the buoys?')),
+              what: 'the note typed after it',
+            );
+
+            expect(asksIn(harbor, coordinator), hasLength(1));
+          },
+        );
 
         group(
           'when you ask the coordinator under one id, hc types it and loses its connection before it answers, and the same ask goes again under that id once hc is back,',
@@ -591,12 +710,11 @@ void main() {
 
             expect(
               await nextAsk(harbor, second),
-              [
-                'Look at the moorings',
+              askTyped('Look at the moorings', [
                 url,
                 mooringLine(harbor, page),
                 changesLine,
-              ].join(typedBlank),
+              ]),
             );
           },
         );
@@ -653,7 +771,7 @@ void main() {
     );
 
     group(
-      'Given harbor\'s PR #11 "Moor the ferry", its review opened from its row, '
+      'Given harbor\'s PR #11 "Moor the ferry", its check "App tests" failed, its review opened from its row, '
       'and the review\'s own ask "Look at the moorings", '
       'and harbor\'s coordinator,',
       () {
@@ -667,8 +785,12 @@ void main() {
             (await harbor.world.reviewViewing(page.id!)).first.state!.ask;
 
         setUp(() async {
-          harbor = await harborWithMooring(roles: await teamRoles());
+          harbor = await harborWithMooring(
+            roles: await teamRoles(),
+            runs: [checkRunShape('App tests', conclusion: 'failure')],
+          );
           page = await harbor.world.reviews.openPull(harbor.projectId, 11);
+          await harbor.lookAt(11);
           await harbor.world.reviews.setAsk(page.id!, 'Look at the moorings');
           coordinator = await harbor.world.coordinatorInRepository(
             harbor.checkout,
@@ -693,12 +815,30 @@ void main() {
             });
 
             test('then its agent gets that ask, and the PR.', () {
-              expect(message, [aboutCheck, url].join(typedBlank));
+              expect(message, askTyped('', [aboutCheck, url]));
             });
 
             test('then the review\'s own ask stays.', () {
               expect(ask, 'Look at the moorings');
             });
+          },
+        );
+
+        test(
+          'when you ask the coordinator about one of its checks, with "Only the Linux one: " before what its box came with, '
+          'then all of that line is your message (S900).',
+          () async {
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              'Only the Linux one: $aboutCheck',
+              keepAsk: false,
+            );
+
+            expect(
+              await nextAsk(harbor, coordinator),
+              askTyped('Only the Linux one: $aboutCheck', [url]),
+            );
           },
         );
 
@@ -816,12 +956,11 @@ void main() {
               () {
                 expect(
                   harbor.world.typedInto(started.id).first,
-                  [
-                    'Look at the moorings',
+                  askTyped('Look at the moorings', [
                     url,
                     mooringLine(harbor, page),
                     changesLine,
-                  ].join(typedBlank),
+                  ]),
                 );
               },
             );
@@ -912,6 +1051,86 @@ void main() {
                 );
               },
             );
+          },
+        );
+
+        group(
+          'when you start a reviewer with the words the box came with, slow to give its first word,',
+          () {
+            late AgentView started;
+
+            setUp(() async {
+              started = await harbor.world.reviews.startReviewer(
+                page.id!,
+                LaunchRequest(kind: AgentKind.claude, cwd: '', task: asItCame),
+              );
+            });
+
+            test('then its chat shows nothing of it waiting (S900).', () {
+              expect(waitingIn(harbor, started.chatId), isEmpty);
+            });
+
+            test('then its chat\'s row says the review.', () {
+              expect(
+                rowLineOf(harbor, started.chatId),
+                'Review · Moor the ferry',
+              );
+            });
+
+            test(
+              'and its agent ends before it, '
+              'then its chat shows all it was asked, Not sent.',
+              () async {
+                harbor.world.chats.terminals.exit(started.id, exitCode: 1);
+                await until(
+                  () => waitingIn(harbor, started.chatId).isNotEmpty,
+                  what: 'the ask shown Not sent',
+                );
+
+                expect(waitingIn(harbor, started.chatId), [
+                  (
+                    [
+                      asItCame,
+                      url,
+                      mooringLine(harbor, page),
+                      changesLine,
+                    ].join('\n\n'),
+                    'its agent ended',
+                  ),
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you start a reviewer asking "Look at the moorings", slow to give its first word,',
+          () {
+            late AgentView started;
+
+            setUp(() async {
+              started = await harbor.world.reviews.startReviewer(
+                page.id!,
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: '',
+                  task: 'Look at the moorings',
+                ),
+              );
+            });
+
+            test('then those words alone wait in its chat (S900).', () {
+              expect(waitingIn(harbor, started.chatId), [
+                ('Look at the moorings', null),
+              ]);
+            });
+
+            test('then its chat\'s row says them.', () {
+              expect(
+                rowLineOf(harbor, started.chatId),
+                'Look at the moorings',
+              );
+            });
           },
         );
 

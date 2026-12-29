@@ -73,6 +73,28 @@ void main() {
     },
   );
 
+  test(
+    "Given the reviewer's mail and the agent's words, then an ask you sent as its box came, and a page beginning with the agent's plan after it, "
+    "when the page's lead is read back from before it, "
+    'then the turn is yours and goes on, which an app from before S900, which knows no such ask, draws the plan by (S900).',
+    () {
+      final items = [
+        _item(ChatItemKind.fromAgent, 'mail', 0),
+        _item(ChatItemKind.assistantText, 'words', 1),
+        _item(ChatItemKind.yourAsk, 'ask', 2),
+        _item(ChatItemKind.assistantText, 'plan', 3),
+      ];
+
+      final lead = _leadBefore(items, 3, items.sublist(3), null);
+
+      expect(_named(lead), {
+        'yours': true,
+        'turnEnded': false,
+        'yourCalls': <String>{},
+      });
+    },
+  );
+
   group(
     "Given your message and a call its limit cut short, then Ruddr's resume, and a page beginning with the agent's report after it,",
     () {

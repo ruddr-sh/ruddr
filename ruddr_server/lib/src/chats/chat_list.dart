@@ -149,6 +149,12 @@ final class ChatList {
   /// are; none without it. A move of them comes through [issuesMoved].
   List<int> Function(int chatId)? issuesOf;
 
+  /// What you gave a chat last to work on, a PR's review or an issue, as its
+  /// row says it until someone writes there, and when (S900): the decisions',
+  /// once they are; none without it. A move of it comes through
+  /// [issuesMoved].
+  ({DateTime at, String words})? Function(int chatId)? givenOf;
+
   /// Each agent's own settings, by its kind, for the context windows they
   /// give its models (§22; AgentProgram.windowInSettings); none without.
   final Map<AgentKind, AgentSettings> settings;
@@ -1293,7 +1299,8 @@ final class ChatList {
   }
 
   /// Chat [chatId]'s issues moved, as Start links one to it or Undo takes
-  /// the link back (S579): its row is sent again, naming them.
+  /// the link back (S579), or a review given to it (S900): its row is sent
+  /// again, naming them.
   void issuesMoved(int chatId) {
     final row = _rows[chatId];
     if (row == null) return;
@@ -1346,6 +1353,10 @@ final class ChatList {
   /// time ([_waitingOf]; L602): its transcript has none of it until its
   /// agent takes it, as a new chat's first message while its agent starts,
   /// or the one an agent started fresh or resumed for.
+  ///
+  /// What you gave it to work on since ([givenOf]; S900) stands as a headline
+  /// does, until someone writes: your ask draws no message where you wrote
+  /// none.
   ChatItem? _lineOf(int chatId, {DateTime? savedAt}) {
     ChatItem? ruddrs;
     for (final line in [
@@ -1373,19 +1384,33 @@ final class ChatList {
       _ => (words, wordsAt),
     };
     final headline = state?.headlineOf(chatId);
-    if (headline == null ||
-        (newestAt != null && !headline.at.isAfter(newestAt))) {
+    final given = givenOf?.call(chatId);
+    final said =
+        headline != null && (given == null || !given.at.isAfter(headline.at))
+        ? (
+            id: 'now:v${headline.version}',
+            at: headline.at,
+            words: headline.text,
+          )
+        : given == null
+        ? null
+        : (
+            id: 'given:${given.at.millisecondsSinceEpoch}',
+            at: given.at,
+            words: given.words,
+          );
+    if (said == null || (newestAt != null && !said.at.isAfter(newestAt))) {
       return newest?.copyWith(text: rowTextOf(newest));
     }
     return ChatItem(
-      id: 'now:v${headline.version}',
+      id: said.id,
       kind: ChatItemKind.stateUpdated,
       stateBlock: StateService.headline,
-      text: headline.text,
+      text: said.words,
       truncated: false,
       running: false,
       queued: false,
-      at: headline.at,
+      at: said.at,
     );
   }
 

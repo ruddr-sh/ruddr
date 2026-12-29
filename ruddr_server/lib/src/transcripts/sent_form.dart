@@ -7,9 +7,10 @@ import 'thread_routing.dart' show threadTagIn;
 // their words are (S207), whatever the server put around them as it typed
 // them, and whatever its line's reading took off again to draw them: a
 // thread's tag before your words, the words it's on after them, the note of
-// a move or what its agent was owed ahead of them, its images' paths. So both are read into the same
-// words here, and nowhere else (S740): [typedWords] of what was typed, and
-// [takenWords] of its line's item, compared as a line is ([lineForm]).
+// a move or what its agent was owed ahead of them, what went with an ask after
+// them (S900), its images' paths. So both are read into the same words here,
+// and nowhere else (S740): [typedWords] of what was typed, and [takenWords] of
+// its line's item, compared as a line is ([lineForm]).
 
 /// The words [text], a message as it's typed into an agent, is known by,
 /// its [images]' paths out of it (ChatImages.readBack): yours or another
@@ -26,6 +27,8 @@ String typedWords(String text, {int images = 0}) {
   }
   // What its lines name of its images went with their paths (S84).
   if (isTypedNote(words)) return words;
+  // Nor are those of an ask's note yours (S900).
+  if (askIn(words) case final asked?) return _wordsAlone(asked.words);
   return withImageMarks(_wordsAlone(words), images);
 }
 

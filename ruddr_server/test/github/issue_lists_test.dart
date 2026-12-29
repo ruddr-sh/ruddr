@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../decisions/support/asks.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
@@ -22,10 +23,6 @@ void main() {
 
     /// Noon of [day], December 2026.
     DateTime december(int day) => DateTime.utc(2026, 12, day, 12);
-
-    /// A blank line between a message's paragraphs as Claude's terminal
-    /// takes it typed, a zero-width space on it (claude_program.dart).
-    const typedBlank = '\n\u200B\n';
 
     /// The numbers of [rows], the latest first, as the list orders them.
     List<int> latestFirst(Map<int, IssueRow> rows) => [
@@ -840,13 +837,12 @@ void main() {
               () {
                 expect(
                   harbor.world.typedInto(started.id).first,
-                  [
-                    'Work on #5.',
+                  askTyped('Work on #5.', [
                     '#5 · Dredge the channel\n'
                         'https://github.com/$repository/issues/5\n'
                         'Its pull request says Closes #5.',
                     'Silt fills the north basin.',
-                  ].join(typedBlank),
+                  ]),
                 );
               },
             );
@@ -1180,13 +1176,12 @@ void main() {
                       if (text.contains('/issues/6')) text,
                   ],
                   [
-                    [
-                      'Work on #6.',
+                    askTyped('Work on #6.', [
                       '#6 · Paint the hull\n'
                           'https://github.com/$repository/issues/6\n'
                           'Its pull request says Closes #6.',
                       'Red below the waterline.',
-                    ].join(typedBlank),
+                    ]),
                   ],
                 );
               },
@@ -1200,6 +1195,53 @@ void main() {
               expect(
                 harbor.world.chats.list.rowOf(coordinator.chatId)!.issues,
                 [6],
+              );
+            });
+          },
+        );
+
+        group(
+          'and harbor\'s coordinator, '
+          'when you give #6 to it with the words the box came with,',
+          () {
+            const asItCame =
+                'Work on #6: read it and its comments, then show me your plan '
+                'before you change anything.';
+            late Teammate coordinator;
+
+            setUp(() async {
+              coordinator = await harbor.world.coordinatorInRepository(
+                harbor.checkout,
+              );
+              await harbor.watchIssues();
+              await harbor.world.reviews.giveIssueTo(
+                harbor.projectId,
+                6,
+                coordinator.chatId,
+                asItCame,
+              );
+            });
+
+            test(
+              'then its agent gets one message, none of it yours: the ask, #6 with its title and address, that its pull request closes it, and its post (S900).',
+              () async {
+                expect(
+                  await harbor.world.nextWatch(coordinator),
+                  [
+                    asItCame,
+                    '#6 · Paint the hull\n'
+                        'https://github.com/$repository/issues/6\n'
+                        'Its pull request says Closes #6.',
+                    'Red below the waterline.',
+                  ].join(typedBlank),
+                );
+              },
+            );
+
+            test('then its chat\'s row says the issue.', () {
+              expect(
+                harbor.world.chats.list.rowOf(coordinator.chatId)!.line?.text,
+                'Issue #6 · Paint the hull',
               );
             });
           },
@@ -2284,12 +2326,11 @@ void main() {
               final typed = await startFive();
 
               expect(typed, [
-                [
-                  'Work on #5.',
+                askTyped('Work on #5.', [
                   '#5 · Dredge the channel\n'
                       'https://github.com/harbor-dev/harbor/issues/5\n'
                       'Its pull request says Closes #5.',
-                ].join(typedBlank),
+                ]),
               ]);
             },
           );
@@ -2308,12 +2349,11 @@ void main() {
               final typed = await startFive();
 
               expect(typed, [
-                [
-                  'Work on #5.',
+                askTyped('Work on #5.', [
                   '#5 · Dredge the channel\n'
                       'https://github.com/harbor-dev/harbor/issues/5\n'
                       'Its pull request says Closes harbor-dev/harbor#5.',
-                ].join(typedBlank),
+                ]),
               ]);
             },
           );
@@ -2335,12 +2375,11 @@ void main() {
               final typed = await startFive();
 
               expect(typed, [
-                [
-                  'Work on #5.',
+                askTyped('Work on #5.', [
                   '#5 · Sand the deck\n'
                       'https://github.com/sam/harbor/issues/5\n'
                       'Its pull request says Closes sam/harbor#5.',
-                ].join(typedBlank),
+                ]),
               ]);
             },
           );

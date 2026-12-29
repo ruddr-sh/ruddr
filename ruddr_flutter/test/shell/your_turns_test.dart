@@ -145,6 +145,53 @@ final reviewerMail = FromAgent(
 
 void main() {
   group(
+    "Given a coordinator's chat whose last turn the reviewer's mail started, "
+    "and issue #5 started in it with the words its box came with, which the coordinator answers with its plan,",
+    () {
+      final thread = [
+        ...ChatState.searchThread,
+        reviewerMail,
+        AgentMessage(
+          id: 'words',
+          at: DateTime(2026, 11, 6, 14, 41),
+          text: 'B lands next.',
+        ),
+        YourAsk(id: 'ask', at: DateTime(2026, 11, 6, 14, 50)),
+        ToolCall(
+          id: 'read',
+          at: DateTime(2026, 11, 6, 14, 51),
+          name: 'Bash',
+          summary: 'gh issue view 5',
+        ),
+        AgentMessage(
+          id: 'plan',
+          at: DateTime(2026, 11, 6, 14, 52),
+          text: 'My plan is to keep the bookings on one page.',
+        ),
+      ];
+
+      testWidgets('when it opens, '
+          'then the plan stands open, a bubble (S900).', (tester) async {
+        await openSearch(tester, thread, chats: ChatState.atRest);
+
+        expect(
+          bubbleOf('My plan is to keep the bookings on one page.'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        "when it opens, then the coordinator's words on the mail stay in its run (S900).",
+        (tester) async {
+          await openSearch(tester, thread, chats: ChatState.atRest);
+
+          expect(bubbleOf('B lands next.'), findsNothing);
+        },
+      );
+    },
+  );
+
+  group(
     'Given Search open on a turn the reviewer\'s mail started after the agent\'s reply to you, in which the agent writes words and messages the prototyper after them,',
     () {
       final words = AgentMessage(

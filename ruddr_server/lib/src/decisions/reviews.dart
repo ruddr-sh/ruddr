@@ -676,6 +676,23 @@ final class ReviewService {
   /// its row names them (S579).
   List<int> issuesOfChat(int chatId) => _issueLists.issuesOf(chatId);
 
+  /// What you gave chat [chatId] last to work on, and when, as its row says
+  /// it until someone writes there (S900; ChatList.givenOf): a review Ask an
+  /// agent or New reviewer gave it, as its card does, or an issue Start did.
+  /// Null for none, and once Undo took it back.
+  ({DateTime at, String words})? givenTo(int chatId) {
+    var newest = _issueLists._startedIn(chatId);
+    for (final MapEntry(key: pageId, value: row) in _rows.entries) {
+      final page = _pages._rows[pageId];
+      if (row.givenBefore == null || page?.holder != chatId) continue;
+      final at = page!.heldSince;
+      if (newest == null || at.isAfter(newest.at)) {
+        newest = (at: at, words: 'Review · ${row.title ?? page.topic}');
+      }
+    }
+    return newest;
+  }
+
   /// Project [projectId]'s work, as `reviews.work` streams it (S130;
   /// [_WorkRows]): a snapshot of its rows, then each row as it changes or
   /// goes.

@@ -242,6 +242,13 @@ enum ChatItemKind implements _is.SerializableModel {
   /// routine. It's what Ruddr typed into its agent, never your message.
   routineRun,
 
+  /// An ask of yours that went in with the words its box came with (S900;
+  /// github.md, *Ask an agent*): a review, one of its checks or an issue you
+  /// gave this chat's agent. It draws nothing, as you wrote none of it, and
+  /// opens a turn of yours, as a routine's run does. One you wrote words in
+  /// is those words, a message of yours as any other.
+  yourAsk,
+
   /// A stop of its agent, once it's over (S747; chat.md): from the server's
   /// records (ChatStop), at `at`, when it began; why it stopped and which
   /// agent in stop, and when it was over in wentAt. One that stands is its
@@ -346,6 +353,8 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.routine;
       case 'routineRun':
         return ChatItemKind.routineRun;
+      case 'yourAsk':
+        return ChatItemKind.yourAsk;
       case 'stopped':
         return ChatItemKind.stopped;
       case 'diskOutage':
