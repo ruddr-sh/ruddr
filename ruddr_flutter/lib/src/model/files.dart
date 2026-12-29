@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/line_marks.dart';
 
 import 'chat.dart';
+import 'chat_thread.dart' show ChatThreadId;
 
 // A project's repository as Code's Files reads it (A118; S132; S148;
 // review.md, *Round 3*, Files): its worktrees, what each holds, a file of
@@ -98,6 +100,7 @@ class FilesFile {
     this.hash,
     this.language,
     this.wslDistro,
+    this.notes,
   });
 
   final String worktree;
@@ -109,6 +112,10 @@ class FilesFile {
   final String? language;
   final String? wslDistro;
 
+  /// Where each thread on its lines stands in its text (A617): one that
+  /// isn't here came since it was read. None from a server before that.
+  final Map<ChatThreadId, FilesStanding>? notes;
+
   /// Its lines, as its numbers count them from 1, split once for each
   /// read of it (A164), as its rows, its head and its colours read them;
   /// none for no text.
@@ -116,6 +123,10 @@ class FilesFile {
     final text? => _lines[this] ??= fileLinesOf(text),
     null => const [],
   };
+
+  /// What its lines are known by ([lineMarksOf]), made once for each read of
+  /// it, as its lines are split.
+  String get marks => _marks[this] ??= lineMarksOf(lines);
 
   @override
   bool operator ==(Object other) =>
@@ -127,7 +138,8 @@ class FilesFile {
       other.text == text &&
       other.hash == hash &&
       other.language == language &&
-      other.wslDistro == wslDistro;
+      other.wslDistro == wslDistro &&
+      mapEquals(other.notes, notes);
 
   @override
   int get hashCode =>
@@ -137,6 +149,7 @@ class FilesFile {
 /// Each read file's lines, once split. A file is const, as Files'
 /// fixtures are, so it can't hold them in a late field of its own.
 final _lines = Expando<List<String>>('file lines');
+final _marks = Expando<String>('file marks');
 
 /// [text]'s lines, as a file's numbers count them: the last one ending in
 /// a line break adds none after it.
@@ -169,6 +182,48 @@ typedef FilesFound = ({
   List<FilesMatch> lines,
   bool moreLines,
 });
+
+/// Where a thread on a file's lines stands in a text of it (A617): on
+/// [lines], from 1, moved by what came and went above them since it was
+/// written; none once it's outdated, one of them changed or gone, and what
+/// they read as it was written on them, [were], instead.
+@immutable
+class FilesStanding {
+  const FilesStanding.on(({int first, int last}) this.lines) : were = const [];
+  const FilesStanding.outdated(this.were) : lines = null;
+
+  final ({int first, int last})? lines;
+  final List<String> were;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FilesStanding &&
+      other.lines == lines &&
+      listEquals(other.were, were);
+
+  @override
+  int get hashCode => Object.hash(lines, Object.hashAll(were));
+}
+
+/// The lines a note of yours on a file is on as you read them (A617): what
+/// they read, and the marks of all the lines of that text ([FilesFile.marks]),
+/// by which they're found in what the file reads since.
+@immutable
+class FilesNoted {
+  const FilesNoted({required this.lines, required this.marks});
+
+  /// What a box or a send kept ([toJson]); none for what isn't one.
+  static FilesNoted? ofJson(Object? json) => switch (json) {
+    {'lines': final List<Object?> lines, 'marks': final String marks} =>
+      FilesNoted(lines: [for (final line in lines) '$line'], marks: marks),
+    _ => null,
+  };
+
+  final List<String> lines;
+  final String marks;
+
+  Map<String, Object?> toJson() => {'lines': lines, 'marks': marks};
+}
 
 /// The lines of a worktree's file a thread is on (S132's `ChatThread`
 /// place): the worktree, by its full path, the file from there, and its

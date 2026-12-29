@@ -571,6 +571,62 @@ void main() {
     ]);
   });
 
+  test(
+    "Given kestrel's review worktree, "
+    'when a note on line 7 is sent with what you noted of it, '
+    'then the server is given the line as you read it, and its text\'s marks (A617).',
+    () async {
+      final api = FakeApi();
+
+      await backendOver(api)
+          .filesNote(
+            const ProjectId(3),
+            review,
+            'lib/socket_path.dart',
+            7,
+            7,
+            'Who reads this?',
+            noted: const FilesNoted(lines: ['  return path;'], marks: 'AbC1'),
+          )
+          .then<void>((_) {}, onError: (Object _) {});
+
+      expect(api.calls.last.last, 'noted:   return path; in AbC1');
+    },
+  );
+
+  test(
+    "Given kestrel's socket_path.dart on the server, thread 51 on its lines 7 to 13, and thread 52 on a line that changed since, "
+    'when the file is read, '
+    'then 51 stands on 7 to 13, and 52 nowhere, with its line as it was (A617).',
+    () async {
+      final api = FakeApi()
+        ..filesFiles[(3, kestrel, 'lib/socket_path.dart')] = wire.FilesFile(
+          worktree: kestrel,
+          path: 'lib/socket_path.dart',
+          full: '$kestrel/lib/socket_path.dart',
+          size: 3,
+          text: 'a;\n',
+          hash: 'b41c',
+          tokens: [],
+          notes: [
+            wire.FilesNoteLines(thread: 51, first: 7, last: 13),
+            wire.FilesNoteLines(thread: 52, were: ['  return path;']),
+          ],
+        );
+
+      final file = await backendOver(
+        api,
+      ).filesFile(const ProjectId(3), kestrel, 'lib/socket_path.dart');
+
+      expect(file.notes, {
+        const ChatThreadId(51): const FilesStanding.on((first: 7, last: 13)),
+        const ChatThreadId(52): const FilesStanding.outdated([
+          '  return path;',
+        ]),
+      });
+    },
+  );
+
   group('Given the server refusing a note in a worktree no chat wrote in,', () {
     late FakeApi api;
 

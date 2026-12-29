@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +7,12 @@ import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 
 import '../backend/backend.dart';
 import '../model/files.dart';
+import '../model/markdown_edits.dart' show MarkdownEdits;
+import '../model/review.dart' show CodeSide;
 import 'files_state.dart';
 import 'page_life.dart';
 import 'page_web.dart';
+import 'review_state.dart' show linesMoved;
 
 // A Markdown file in Files read as its page (docs.md, *A Markdown file in
 // Files*; design page 73's #files-b to #files-d; A269): the page view a
@@ -53,25 +57,95 @@ class FilesPage extends ChangeNotifier {
   /// Its view's life, and your edit of it ([AgentPageLife.editing]).
   late final AgentPageLife life;
 
-  /// The file's lines, as Save last wrote it, of its page's [lines], which
-  /// its script names its blocks by as you edit it (A301): your changes
-  /// waiting move them; with none, they're the same, as on the phone,
-  /// where it isn't edited (A302).
+  /// The lines of [fileShown] that its page's [lines] stand for, which its
+  /// script names its blocks by as you edit it (A301): your changes waiting
+  /// move them; with none, they're the same, as on the phone, where it isn't
+  /// edited (A302).
   BlockLines linesInFile(BlockLines lines) => switch (life.editing.edits) {
     final edits? => edits.writtenOf(lines.first, lines.last),
     null => lines,
   };
+
+  /// The file as its page shows it, with what Save wrote of your changes to
+  /// it: what you read there, which a note on it is on, whatever the file
+  /// reads by now (A617). A later text waits beside it while your changes
+  /// hold it, and until it's drawn. Null before a version shows.
+  FilesFile? get fileShown {
+    final file = _versions[life.shown]?.file;
+    final edits = life.editing.edits;
+    if (file == null || edits == null || !edits.changes.any((e) => e.saved)) {
+      return file;
+    }
+    if (_saved case (:final of, :final saved) when identical(of, edits)) {
+      return saved;
+    }
+    final saved = FilesFile(
+      worktree: file.worktree,
+      path: file.path,
+      full: file.full,
+      text: edits.written.join('\n'),
+      language: file.language,
+      wslDistro: file.wslDistro,
+    );
+    _saved = (of: edits, saved: saved);
+    return saved;
+  }
+
+  ({MarkdownEdits of, FilesFile saved})? _saved;
+
+  /// Where [lines] of [file], the file as Files reads it now, which its notes
+  /// are on, stand on its page: in [fileShown], moved by what changed between
+  /// the two ([linesMoved]; A617), then where your changes waiting for Save
+  /// move them, as [linesInFile] reads them back (A301).
+  BlockLines linesOnPage(BlockLines lines, FilesFile? file) {
+    final (:first, :last) = _inShown(lines, file);
+    return switch (life.editing.edits) {
+      final edits? => edits.editedOf(first, last),
+      null => (first: first, last: last),
+    };
+  }
+
+  BlockLines _inShown(BlockLines lines, FilesFile? file) {
+    final shown = fileShown;
+    if (file == null || shown == null || file.text == shown.text) return lines;
+    if (!identical(file, _movedFrom) || !identical(shown, _movedTo)) {
+      _movedFrom = file;
+      _movedTo = shown;
+      _moved.clear();
+    }
+    return _moved[lines] ??= switch (linesMoved(
+      (
+        file: at.path,
+        first: lines.first,
+        last: lines.last,
+        side: CodeSide.head,
+      ),
+      from: file.lines,
+      to: shown.lines,
+    )) {
+      final moved => (
+        first: math.min(moved.first, math.max(1, shown.lines.length)),
+        last: math.min(moved.last, math.max(1, shown.lines.length)),
+      ),
+    };
+  }
+
+  /// Where lines of the one text stand in the other, each found once.
+  final _moved = <BlockLines, BlockLines>{};
+  FilesFile? _movedFrom;
+  FilesFile? _movedTo;
 
   /// The layer the Files showing it wants on its page, whether the page
   /// shows its own scrollbar, and the block of the lines a thread's go takes
   /// it to next, in the middle of the room a sheet leaves above it ([put]).
   var _layer = const PageLayer();
   var _ownBar = true;
-  ({BlockLines lines, double covered})? _going;
+  ({BlockLines lines, FilesFile? of, double covered})? _going;
   var _layering = false;
 
   /// Has its page take [layer], its own scrollbar shown while [ownBar], and,
-  /// with [goTo], go to the block that holds those lines of its page, to
+  /// with [goTo], go to the block that holds those lines [of] the file as
+  /// Files reads it now ([linesOnPage]), to
   /// the middle of the room the share [covered] of it under a sheet leaves
   /// above (A301; A340): once its page shows, as Files on the desktop and on
   /// the phone each ask for it, what they ask meanwhile after, in turn.
@@ -79,11 +153,12 @@ class FilesPage extends ChangeNotifier {
     PageLayer layer, {
     bool ownBar = true,
     BlockLines? goTo,
+    FilesFile? of,
     double covered = 0,
   }) {
     _layer = layer;
     _ownBar = ownBar;
-    if (goTo != null) _going = (lines: goTo, covered: covered);
+    if (goTo != null) _going = (lines: goTo, of: of, covered: covered);
     unawaited(_putNow());
   }
 
@@ -97,8 +172,9 @@ class FilesPage extends ChangeNotifier {
     try {
       if (ownBar != life.ownBar) await life.showOwnBar(ownBar);
       if (layer != life.put) await life.layer(layer);
-      if (going case (:final lines, :final covered)) {
-        await life.surface.go(null, lines: lines, covered: covered);
+      if (going case (:final lines, :final of, :final covered)) {
+        final on = linesOnPage(lines, of);
+        await life.surface.go(null, lines: on, covered: covered);
       }
       put = true;
     } catch (error, stack) {
@@ -140,20 +216,19 @@ class FilesPage extends ChangeNotifier {
   Object? get failure => _failure;
   Object? _failure;
 
-  /// Each version's text and drawing, while the view shows it or your edit
-  /// is of it.
-  final _versions = <int, ({String text, String drawn})>{};
+  /// Each version's file, as it read, and drawing, while the view shows it or
+  /// your edit is of it.
+  final _versions = <int, ({FilesFile file, String drawn})>{};
 
   /// Version [version]'s text; null for one it no longer keeps.
-  String? textOf(int version) => _versions[version]?.text;
+  String? textOf(int version) => _versions[version]?.file.text;
 
   /// Files read [file] as it stands: a text it hadn't is its next version
   /// once drawn, which its view shows, beside the one shown, as a page's
   /// newer version is, and which waits there while your changes hold the
   /// one shown.
   Future<void> read(FilesFile file) async {
-    final text = file.text;
-    if (text == null || file.hash == _hash) return;
+    if (file.text == null || file.hash == _hash) return;
     _hash = file.hash;
     _read = file;
     final reading = ++_reads;
@@ -178,7 +253,7 @@ class FilesPage extends ChangeNotifier {
     _failure = null;
     final version = (_version ?? 0) + 1;
     _version = version;
-    _versions[version] = (text: text, drawn: drawn);
+    _versions[version] = (file: file, drawn: drawn);
     final kept = {version, ?life.shown, ?life.editing.edits?.version};
     _versions.removeWhere((each, _) => !kept.contains(each));
     life.show((version: version, file: '${at.path}.html'));

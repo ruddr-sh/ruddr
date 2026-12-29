@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/line_marks.dart';
 import 'package:ruddr_server/src/agents/found_agents.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -2152,6 +2153,8 @@ void main() {
               first: 1,
               last: 1,
               lines: ['fn slow {'],
+              marks: lineMarksOf(['fn slow {']),
+              outdated: false,
             ),
           );
           beside = await world.threads.begin(
@@ -2163,6 +2166,8 @@ void main() {
               first: 1,
               last: 1,
               lines: ['fn slow {'],
+              marks: lineMarksOf(['fn slow {']),
+              outdated: false,
             ),
           );
           // Its record took what the notes sent it.
@@ -2270,6 +2275,8 @@ void main() {
               first: 1,
               last: 1,
               lines: ['fn slow {'],
+              marks: lineMarksOf(['fn slow {']),
+              outdated: false,
             ),
           );
           // Its record took what the note sent it.
@@ -2335,6 +2342,8 @@ void main() {
               first: 1,
               last: 1,
               lines: ['fn slow {'],
+              marks: lineMarksOf(['fn slow {']),
+              outdated: false,
             ),
           );
           second = await world.threads.begin(
@@ -2346,6 +2355,8 @@ void main() {
               first: 2,
               last: 2,
               lines: ['  return 1'],
+              marks: lineMarksOf(['  return 1']),
+              outdated: false,
             ),
           );
           // Its record took what the notes sent it.

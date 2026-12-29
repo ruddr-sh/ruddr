@@ -3764,6 +3764,7 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    wire.FilesNoted? noted,
   }) async {
     calls.add([
       'filesNote',
@@ -3777,6 +3778,7 @@ class FakeApi implements ServerApi {
       chatId,
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
+      if (noted != null) 'noted: ${noted.lines.join(' / ')} in ${noted.marks}',
     ]);
     return filesNoted ??
         (throw wire.AgentException(

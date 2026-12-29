@@ -5,6 +5,7 @@ import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/files.dart' show FilesNoted;
 import '../model/goals.dart';
 import '../model/page.dart';
 import '../model/project.dart' show ProjectId;
@@ -732,6 +733,7 @@ final class ToFileLines extends SendCall<ChatThread> {
     required this.path,
     required this.first,
     required this.last,
+    this.noted,
     this.topic,
     this.chat,
     this.named,
@@ -742,6 +744,10 @@ final class ToFileLines extends SendCall<ChatThread> {
   final String path;
   final int first;
   final int last;
+
+  /// Those lines as you read them, for the server to find them by; none for
+  /// one that an app before it kept (A617).
+  final FilesNoted? noted;
   final String? topic;
 
   /// The chat you picked to answer it; with none, the server names it (S792).
@@ -771,6 +777,7 @@ final class ToFileLines extends SendCall<ChatThread> {
         chips: send.chips,
         sendId: send.sendId,
         box: box,
+        noted: noted,
       );
 
   static ToFileLines? _of(Map<String, Object?> json) => switch (json) {
@@ -788,6 +795,7 @@ final class ToFileLines extends SendCall<ChatThread> {
         path: path,
         first: first,
         last: last,
+        noted: FilesNoted.ofJson(json['noted']),
         topic: json['topic'] as String?,
         chat: switch (json['chat']) {
           final int chat => ChatId(chat),
@@ -809,6 +817,7 @@ final class ToFileLines extends SendCall<ChatThread> {
     'path': path,
     'first': first,
     'last': last,
+    'noted': ?noted?.toJson(),
     'topic': ?topic,
     'chat': ?chat?.value,
     'named': ?named?.value,

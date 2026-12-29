@@ -1,0 +1,11 @@
+### The lines a note of yours on a file is on as you read them (A617), for
+### the server to find them in the file as it stands by the time the note
+### comes, its agent having written it since.
+class: FilesNoted
+fields:
+  ### Their text, each line's, as you read it.
+  lines: List<String>
+  ### The marks of all the lines of the file's text as you read it
+  ### (`lineMarksOf`, in ruddr_client's line_marks.dart), which say where
+  ### the note's own stand in a text since, and which of two alike they are.
+  marks: String

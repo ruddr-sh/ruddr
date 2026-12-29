@@ -240,6 +240,9 @@ class FilesEndpoint extends Endpoint {
   /// you). With the app's [sendId] for it, it starts its
   /// thread once, as `threads.start` does (S629).
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// With what you [noted], those lines as you read them, it goes on them
+  /// wherever they stand by now (A617); with none, as from an app before
+  /// it, on the lines of those numbers.
   Future<ChatThread> note(
     Session session,
     int projectId,
@@ -254,6 +257,7 @@ class FilesEndpoint extends Endpoint {
     List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
+    FilesNoted? noted,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -270,6 +274,7 @@ class FilesEndpoint extends Endpoint {
         images: images ?? const [],
         chips: chips ?? const [],
         sendId: sendId,
+        noted: noted,
       ),
     );
   });

@@ -39,6 +39,7 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
+import 'package:ruddr_client/line_marks.dart' show linesStanding;
 import 'package:ruddr_client/message_words.dart'
     show lineWordsOf, startedNameOf, titleTextsOf, writtenMentions;
 import 'package:ruddr_client/note_words.dart' show placementsFor;
@@ -12792,8 +12793,46 @@ class FakeBackend implements Backend {
   ) async {
     filesAsked.add((worktree, path));
     await filesHeld[(worktree, path)];
-    return _files[(worktree, path)] ?? (throw Refused('no file $path'));
+    final file = _files[(worktree, path)] ?? (throw Refused('no file $path'));
+    return FilesFile(
+      worktree: file.worktree,
+      path: file.path,
+      full: file.full,
+      size: file.size,
+      text: file.text,
+      hash: file.hash,
+      language: file.language,
+      wslDistro: file.wslDistro,
+      notes: _notesStanding(file),
+    );
   }
+
+  /// What each note on a file's lines noted of what it read as the server took
+  /// it, by its thread (A617); none for a fixture's, which is on the lines of
+  /// its numbers.
+  final _filesNoted = <ChatThreadId, FilesNoted>{};
+
+  /// Where each thread on [file] stands in its text, as the server finds it.
+  Map<ChatThreadId, FilesStanding> _notesStanding(FilesFile file) => {
+    for (final threads in _chatThreads.values)
+      for (final ChatThread(:id, :lines) in threads)
+        if (lines != null &&
+            lines.folder == file.worktree &&
+            lines.path == file.path)
+          id: switch (_filesNoted[id]) {
+            null => FilesStanding.on((first: lines.first, last: lines.last)),
+            final noted => switch (linesStanding(
+              noted.lines,
+              first: lines.first,
+              marks: noted.marks,
+              now: file.lines,
+              nowMarks: file.marks,
+            )) {
+              final now? => FilesStanding.on(now),
+              null => FilesStanding.outdated(noted.lines),
+            },
+          },
+  };
 
   /// Its tokens and symbols, while [hash] is still its text's.
   @override
@@ -13002,8 +13041,18 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
+    FilesNoted? noted,
   }) => _once(box: box, sendId, () async {
-    filesNotes.add((
+    ({
+      String worktree,
+      String path,
+      int first,
+      int last,
+      String text,
+      String? topic,
+      ChatId? chat,
+    })
+    asked({required int first, required int last}) => (
       worktree: worktree,
       path: path,
       first: first,
@@ -13011,8 +13060,23 @@ class FakeBackend implements Backend {
       text: text,
       topic: topic,
       chat: chat ?? _writerOf(project, worktree, path),
-    ));
+    );
+    final at = filesNotes.length;
+    filesNotes.add(asked(first: first, last: last));
     await filesNotedAfter;
+    // Its lines where they stand as the server takes it, or as you read them.
+    final file = _files[(worktree, path)];
+    final now = noted == null || file == null
+        ? null
+        : linesStanding(
+            noted.lines,
+            first: first,
+            marks: noted.marks,
+            now: file.lines,
+            nowMarks: file.marks,
+          );
+    final on = now ?? (first: first, last: last);
+    filesNotes[at] = asked(first: on.first, last: on.last);
     if (threadRefusal case final reason?) throw Refused(reason);
     final answers =
         chat ??
@@ -13022,19 +13086,29 @@ class FakeBackend implements Backend {
           'note',
         ));
     if (chips.isNotEmpty) chipsSent.add((answers, chips));
-    return _startThread(
+    final thread = _startThread(
       answers,
       _inAgentsForm(answers, text, chips),
       topic: topic,
       images: images,
-      lines: (folder: worktree, path: path, first: first, last: last),
+      lines: (folder: worktree, path: path, first: on.first, last: on.last),
       sendId: _carried(sendId),
     );
+    if (noted != null) {
+      _filesNoted[thread.id] = now == null || file == null
+          ? noted
+          : FilesNoted(lines: noted.lines, marks: file.marks);
+    }
+    return thread;
   });
 
   /// Each Markdown file of Files' drawn as its page, in order, by its
   /// worktree and path.
   final filesPagesAsked = <(String, String)>[];
+
+  /// What holds the drawing of a Markdown file of Files', by its worktree and
+  /// path, as [filesHeld] holds its read.
+  final filesPagesHeld = <(String, String), Future<void>>{};
 
   /// The file at each place drawn as its page, as the server draws it
   /// (S433), by its worktree and path, and the files such a page loads
@@ -13056,6 +13130,7 @@ class FakeBackend implements Backend {
     String path,
   ) async {
     filesPagesAsked.add((worktree, path));
+    if (filesPagesHeld[(worktree, path)] case final held?) await held;
     if (filesPages[(worktree, path)] case final page?) return page;
     if (!isMarkdownFile(path)) throw Refused('$path is no Markdown file');
     final text =

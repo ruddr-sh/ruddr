@@ -26,3 +26,6 @@ fields:
   ### None since S148: `files.tokens` gives them, by [hash]. Kept for the
   ### apps that read it until they ask that call.
   tokens: List<ReviewToken>
+  ### Where each thread on its lines stands in this text (A617), so that one
+  ### that isn't here came since it was read; null from a server before it.
+  notes: List<FilesNoteLines>?

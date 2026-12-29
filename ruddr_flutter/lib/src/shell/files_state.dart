@@ -680,9 +680,15 @@ class FilesShown {
     this.symbols = const [],
     this.lacks = const {},
     this.coloured = true,
+    this._notes,
   });
 
   final FilesFile file;
+
+  /// Where each thread on its lines stands in its text ([FilesFile.notes]),
+  /// as the latest read of that text has them.
+  Map<ChatThreadId, FilesStanding>? get notes => _notes ?? file.notes;
+  final Map<ChatThreadId, FilesStanding>? _notes;
   final CodeTokens colours;
   final CodeTokens tokens;
 
@@ -700,6 +706,18 @@ class FilesShown {
     symbols: code.symbols,
     lacks: code.lacks,
     coloured: coloured,
+    notes: _notes,
+  );
+
+  /// It with its threads where a later read of the same text has them.
+  FilesShown withNotes(Map<ChatThreadId, FilesStanding>? notes) => FilesShown(
+    file,
+    colours: colours,
+    tokens: tokens,
+    symbols: symbols,
+    lacks: lacks,
+    coloured: coloured,
+    notes: notes,
   );
 
   /// It with its grammar's [colours], all of them once [coloured].
@@ -711,6 +729,7 @@ class FilesShown {
         symbols: symbols,
         lacks: lacks,
         coloured: coloured,
+        notes: _notes,
       );
 }
 
@@ -747,20 +766,27 @@ class FilesKept {
   }
 
   /// Reads [at] from [backend], coloured by its grammar, and keeps it: the
-  /// one kept, with its tokens, while its text is the same; one being read
-  /// is read once. A text longer than the window's thread reads at once
+  /// one kept, with its tokens, while its text is the same, its threads where
+  /// this read has them; one being read is read once. A text longer than the
+  /// window's thread reads at once
   /// ([CodeGrammar.readsNow]) comes before its colours ([coloured]).
   Future<FilesShown> read(Backend backend, FilesAt at) =>
       _reading[at] ??= _read(backend, at).whenComplete(() {
         _reading.remove(at);
       });
 
+  /// The read of [at] under way; none while it isn't being read.
+  Future<FilesShown>? reading(FilesAt at) => _reading[at];
+
   Future<FilesShown> _read(Backend backend, FilesAt at) async {
     final file = await backend.filesFile(at.project, at.worktree, at.path);
     final had = _kept[at];
     if (had != null && file.hash != null && had.file.hash == file.hash) {
-      keep(at, had);
-      return had;
+      final now = mapEquals(had.notes, file.notes)
+          ? had
+          : had.withNotes(file.notes);
+      keep(at, now);
+      return now;
     }
     final text = file.text ?? '';
     final shown = text.length > CodeGrammar.readsNow
@@ -850,6 +876,8 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     final backend = ref.watch(backendProvider);
     final kept = ref.read(filesKeptProvider);
     _viewed.clear();
+    _askedFor.clear();
+    ref.listen(_notesHere, (_, _) => _readForNew(backend, kept));
     if (kept.of(at) case final had?) {
       unawaited(_colours(kept, had));
       unawaited(_again(backend, kept, had));
@@ -858,8 +886,52 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     return kept.read(backend, at).then((shown) {
       unawaited(_colours(kept, shown));
       unawaited(_tokens(backend, kept, shown));
+      scheduleMicrotask(() async {
+        if (!ref.mounted) return;
+        await future;
+        _readForNew(backend, kept);
+      });
       return shown;
     });
+  }
+
+  /// The threads on the lines of its worktree's files.
+  late final _notesHere = filesNotesProvider((
+    project: at.project,
+    worktree: at.worktree,
+  ));
+
+  /// The threads it was read again for, as they came since its last read.
+  final _askedFor = <ChatThreadId>{};
+
+  /// Reads the file again, once, for a thread on it that came since it was
+  /// read: its lines are those of what the file reads by then, which may not
+  /// be what it shows (A617).
+  void _readForNew(Backend backend, FilesKept kept) {
+    if (!ref.mounted) return;
+    final shown = state.value;
+    final notes = shown?.notes;
+    if (shown == null || notes == null) return;
+    final came = [
+      for (final thread in ref.read(_notesHere).value ?? const <ChatThread>[])
+        if (thread.lines?.path == at.path &&
+            !notes.containsKey(thread.id) &&
+            !_askedFor.contains(thread.id))
+          thread.id,
+    ];
+    if (came.isEmpty) return;
+    // One under way may have begun before it came.
+    if (kept.reading(at) case final under?) {
+      unawaited(
+        under.then(
+          (_) => scheduleMicrotask(() => _readForNew(backend, kept)),
+          onError: (_) {},
+        ),
+      );
+      return;
+    }
+    _askedFor.addAll(came);
+    unawaited(_again(backend, kept, shown));
   }
 
   /// The lines whose colours were read as they came into view, by their
@@ -910,9 +982,19 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     }
     if (!ref.mounted) return;
     if (!identical(shown, had)) {
-      _viewed.clear();
-      state = AsyncData(shown);
-      unawaited(_colours(kept, shown));
+      if (state.value case final now? when identical(now.file, shown.file)) {
+        // The same text, its threads moved: the colours read of it stay.
+        state = AsyncData(
+          shown.withColours({
+            ...now.colours,
+            ...shown.colours,
+          }, coloured: now.coloured || shown.coloured),
+        );
+      } else {
+        _viewed.clear();
+        state = AsyncData(shown);
+        unawaited(_colours(kept, shown));
+      }
     }
     return _tokens(backend, kept, shown);
   }
@@ -1040,7 +1122,8 @@ final filesNotesProvider = StreamProvider.autoDispose
     );
 
 /// Your note [words] on lines [first] to [last] of the file at [path] of
-/// [at]'s worktree, as [Backend.filesNote] starts its thread, through the
+/// [at]'s worktree, those you [noted] as you read them (A617), as
+/// [Backend.filesNote] starts its thread, through the
 /// app's one sender (A499), as a page's note goes: on its way under
 /// [going], its card's own, until the file's notes hold its thread or the
 /// server refuses it, an answer lost on the way sent again under its id,
@@ -1059,6 +1142,7 @@ Future<ChatThread> noteOnFile(
   required String path,
   required int first,
   required int last,
+  required FilesNoted? noted,
   required String words,
   String? topic,
   ChatId? chat,
@@ -1076,6 +1160,7 @@ Future<ChatThread> noteOnFile(
           path: path,
           first: first,
           last: last,
+          noted: noted,
           topic: topic,
           chat: chat,
           named: named,
@@ -1094,12 +1179,6 @@ Future<ChatThread> noteOnFile(
         chips: chips,
       );
 }
-
-/// The threads of [notes] on the file at [path], in its lines' order.
-List<ChatThread> notesOnFile(List<ChatThread> notes, String path) => [
-  for (final thread in notes)
-    if (thread.lines?.path == path) thread,
-]..sort((a, b) => a.lines!.first.compareTo(b.lines!.first));
 
 /// What Files says of [lines] of its file, as a card's `.on` does:
 /// `socket_path.dart 7–13`, or one line's number alone.

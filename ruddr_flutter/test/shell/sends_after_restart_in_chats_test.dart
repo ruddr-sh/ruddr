@@ -21,6 +21,7 @@ import '../support/focus.dart' show rowReads;
 import '../support/handed_view.dart';
 import '../support/issue_threads.dart';
 import '../support/motion.dart';
+import '../support/noted_lines.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/pull_asks.dart' show HarborAsk;
 import '../support/quiet_fixtures.dart' show QuietPage;
@@ -424,6 +425,29 @@ void main() {
 
         expect(file_note.fileThreads(backend), ['Name the session here too.']);
       });
+
+      testWidgets(
+        'when its agent writes two lines at the top of the file, and it starts again with the server there, '
+        'then the note went on the same line, 6 now (A617).',
+        (tester) async {
+          await noteAndClose(tester);
+          backend.tellFile(
+            CodeFiles.dart(
+              CodeFiles.socketPath,
+              '// Where hc listens.\n\n${CodeFiles.socketPathText}',
+            ),
+          );
+          reachAgain(backend);
+
+          await open(tester);
+          await settle(tester);
+
+          expect(await notedOn(backend, saying: 'Name the session here too.'), (
+            line: 6,
+            reads: file_note.line4,
+          ));
+        },
+      );
     },
   );
 

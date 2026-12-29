@@ -2024,7 +2024,8 @@ abstract interface class Backend {
   /// [worktree]: a thread of chat [chat], else of the chat whose agent last
   /// wrote there, titled [topic], else by your first words. Its [chips]
   /// reach the agent in its own form (S230). With its [sendId], it starts
-  /// its thread once (S629).
+  /// its thread once (S629). With what you [noted], those lines as you read
+  /// them, it's on them wherever they stand as it comes (A617).
   Future<ChatThread> filesNote(
     ProjectId project,
     String worktree,
@@ -2038,6 +2039,7 @@ abstract interface class Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
+    FilesNoted? noted,
   });
 
   /// The Markdown file at [path] of [worktree] as it stands, drawn as its

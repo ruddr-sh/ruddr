@@ -1,3 +1,4 @@
+import 'package:ruddr_client/line_marks.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -112,6 +113,8 @@ void main() {
                   first: 3,
                   last: 4,
                   lines: ['// Ask @reviewer', 'notes();'],
+                  marks: lineMarksOf(['', '', '// Ask @reviewer', 'notes();']),
+                  outdated: false,
                 ),
               );
 

@@ -41,6 +41,7 @@ import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
     as _ig2bro0f;
+import 'package:ruddr_server/src/generated/files/files_noted.dart' as _i0x9932r;
 import 'package:ruddr_server/src/generated/files/named_text.dart' as _i48h6zuz;
 import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
 import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
@@ -4000,6 +4001,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'noted': _is.ParameterDescription(
+              name: 'noted',
+              type: _is.getType<_i0x9932r.FilesNoted?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4019,6 +4025,7 @@ class Endpoints extends _is.EndpointDispatch {
                 chips: params['chips'],
                 sendId: params['sendId'],
                 box: params['box'],
+                noted: params['noted'],
               ),
         ),
         'save': _is.MethodConnector(

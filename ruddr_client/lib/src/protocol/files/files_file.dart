@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../files/files_note_lines.dart' as _ilnu38x3;
 import '../reviews/review_token.dart' as _i1rmwhk5;
 
 /// A file of a worktree as Files reads it (S132; review.md, Round 3,
@@ -29,6 +30,7 @@ abstract class FilesFile
     this.hash,
     this.language,
     required this.tokens,
+    this.notes,
   });
 
   factory FilesFile({
@@ -41,6 +43,7 @@ abstract class FilesFile
     String? hash,
     String? language,
     required List<_i1rmwhk5.ReviewToken> tokens,
+    List<_ilnu38x3.FilesNoteLines>? notes,
   }) = _FilesFileImpl;
 
   factory FilesFile.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -56,6 +59,11 @@ abstract class FilesFile
       tokens: _iiuo4gst.Protocol().deserialize<List<_i1rmwhk5.ReviewToken>>(
         jsonSerialization['tokens'],
       ),
+      notes: jsonSerialization['notes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ilnu38x3.FilesNoteLines>>(
+              jsonSerialization['notes'],
+            ),
     );
   }
 
@@ -91,6 +99,10 @@ abstract class FilesFile
   /// apps that read it until they ask that call.
   List<_i1rmwhk5.ReviewToken> tokens;
 
+  /// Where each thread on its lines stands in this text (A617), so that one
+  /// that isn't here came since it was read; null from a server before it.
+  List<_ilnu38x3.FilesNoteLines>? notes;
+
   /// Returns a shallow copy of this [FilesFile]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -104,6 +116,8 @@ abstract class FilesFile
     String? hash,
     String? language,
     List<_i1rmwhk5.ReviewToken>? tokens,
+    List<_ilnu38x3.FilesNoteLines>? notes =
+        const _isc.$UndefinedList<_ilnu38x3.FilesNoteLines>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -118,6 +132,7 @@ abstract class FilesFile
       if (hash != null) 'hash': hash,
       if (language != null) 'language': language,
       'tokens': tokens.toJson(valueToJson: (v) => v.toJson()),
+      if (notes != null) 'notes': notes?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -134,6 +149,8 @@ abstract class FilesFile
       if (hash != null) 'hash': hash,
       if (language != null) 'language': language,
       'tokens': tokens.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (notes != null)
+        'notes': notes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -156,6 +173,7 @@ class _FilesFileImpl extends FilesFile {
     String? hash,
     String? language,
     required List<_i1rmwhk5.ReviewToken> tokens,
+    List<_ilnu38x3.FilesNoteLines>? notes,
   }) : super._(
          worktree: worktree,
          path: path,
@@ -166,6 +184,7 @@ class _FilesFileImpl extends FilesFile {
          hash: hash,
          language: language,
          tokens: tokens,
+         notes: notes,
        );
 
   /// Returns a shallow copy of this [FilesFile]
@@ -182,6 +201,8 @@ class _FilesFileImpl extends FilesFile {
     Object? hash = _Undefined,
     Object? language = _Undefined,
     List<_i1rmwhk5.ReviewToken>? tokens,
+    List<_ilnu38x3.FilesNoteLines>? notes =
+        const _isc.$UndefinedList<_ilnu38x3.FilesNoteLines>(),
   }) {
     return FilesFile(
       worktree: worktree ?? this.worktree,
@@ -193,6 +214,9 @@ class _FilesFileImpl extends FilesFile {
       hash: hash is String? ? hash : this.hash,
       language: language is String? ? language : this.language,
       tokens: tokens ?? this.tokens.map((e0) => e0.copyWith()).toList(),
+      notes: notes is _isc.UndefinedSentinel
+          ? this.notes?.map((e0) => e0.copyWith()).toList()
+          : notes,
     );
   }
 }
