@@ -264,6 +264,8 @@ const outputDrain = 30;
 ///   only when every listed file did, and the check goes on; else it ends
 ///   with their exit, 1 when that was 0. With no list, as when their files
 ///   line fails or their part gives none, none passed whole, as it says.
+///   One that couldn't start, as its report says (S807; tests_report.dart),
+///   is said so, with why, and as neither.
 ///
 /// With [record], as a check GitHub is told of (S885), it writes what ran as
 /// its last act, once every step passed ([LandRecord]), and says what it's to
@@ -648,6 +650,7 @@ _run() {
     _status=${PIPESTATUS[0]}
     _reportCounts=$_scratch/counts \
       _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
+    _reportUnstarted "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/unstarted"
     return 0
   fi
   mkfifo "$_scratch/pipe" || exit 70
@@ -850,8 +853,9 @@ _aloneTests() {
 }
 # Says each file of $_scratch/all, the step's list, that no run's report
 # showed passing whole ($_scratch/done): failing, when its first run's or
-# a rerun's output named a test of it failing, else not run; then how many
-# of the listed passed whole (S473). Fails unless every listed file did,
+# a rerun's output named a test of it failing; else as one that couldn't
+# start, and why, when a report said so ($_scratch/unstarted; S807); else
+# not run; then how many of the listed passed whole (S473). Fails unless every listed file did,
 # and with no list, as its files line failed or its part gives none.
 _whole() {
   if [ "$_listing" != 1 ]; then
@@ -863,22 +867,33 @@ _whole() {
   awk -v folder="$_folder" "$_reportAwk"'
     FILENAME == ARGV[1] { if ($0 != "") passed[rel($0)] = 1; next }
     FILENAME == ARGV[2] { if ($0 != "") named[rel($0)] = 1; next }
+    FILENAME == ARGV[3] {
+      at = index($0, "\t")
+      why[substr($0, 1, at - 1)] = substr($0, at + 1)
+      next
+    }
     {
       file = rel($0)
       if (file == "" || (file in listed)) next
       listed[file] = 1
       total++
       if (file in passed) { whole++; next }
-      print (file in named ? "failing" : "not run") "\t" file
+      if (file in named) print "failing\t" file
+      else if (file in why) print "unstarted\t" file "\t" why[file]
+      else print "not run\t" file
     }
     END { print "whole\t" whole + 0 "\t" total + 0 }
-  ' "$_scratch/done" "$_scratch/named" "$_scratch/all" > "$_scratch/whole"
+  ' "$_scratch/done" "$_scratch/named" "$_scratch/unstarted" "$_scratch/all" \
+    > "$_scratch/whole"
   _missing=0
   _of=0
   while IFS="$_tab" read -r _how _file _count; do
     if [ "$_how" = whole ]; then
       _mark "whole $_file of $_count"
       _of=$_count
+    elif [ "$_how" = unstarted ]; then
+      _mark "unstarted $_file $_count"
+      _missing=1
     else
       _mark "not whole $_file $_how"
       _missing=1
@@ -968,6 +983,7 @@ for _i in "${!_commands[@]}"; do
   if [ "${_kinds[$_i]}" = tests ]; then
     : > "$_scratch/done"
     : > "$_scratch/counts"
+    : > "$_scratch/unstarted"
     _out=$_scratch/out
     _name=${_names[$_i]}
     _run "${_commands[$_i]}"
@@ -1201,7 +1217,8 @@ final _stack = RegExp(r'^\s*(#\d|package:|dart:|<asynchronous|\(elided)');
 /// stopped at their first failure couldn't run once their rerun passed,
 /// [noRest] (S487). Tests run alone, as a nightly's (S473), say how
 /// [whole] their list passed, each listed file that didn't, [notWhole],
-/// and, with no list, why, [noList]. A check from before S469, or one
+/// each that couldn't start, [unstarted] (S807), and, with no list, why,
+/// [noList]. A check from before S469, or one
 /// whose log is gone, says no step.
 final class LandStepsRan {
   LandStepsRan._(
@@ -1212,6 +1229,7 @@ final class LandStepsRan {
     this.noRest,
     this.whole,
     this.notWhole,
+    this.unstarted,
     this.noList,
   );
 
@@ -1223,6 +1241,7 @@ final class LandStepsRan {
     String? noRest;
     ({int passed, int listed})? whole;
     final notWhole = <({String file, bool failing})>[];
+    final unstarted = <({String file, String why})>[];
     String? noList;
     // The output of the tests step that runs, of the rest of its tests,
     // or of its rerun.
@@ -1312,6 +1331,8 @@ final class LandStepsRan {
           noList = why.join(' ');
         case ['not', 'whole', final file, ...final how]:
           notWhole.add((file: file, failing: how.join(' ') == 'failing'));
+        case ['unstarted', final file, ...final why]:
+          unstarted.add((file: file, why: why.join(' ')));
       }
     }
     return LandStepsRan._(
@@ -1322,6 +1343,7 @@ final class LandStepsRan {
       noRest,
       whole,
       notWhole,
+      unstarted,
       noList,
     );
   }
@@ -1333,6 +1355,10 @@ final class LandStepsRan {
   final String? noRest;
   final ({int passed, int listed})? whole;
   final List<({String file, bool failing})> notWhole;
+
+  /// The listed files that couldn't start, each with why, as GitHub refusing
+  /// its machines (S807): nothing is known of them, so none is in [notWhole].
+  final List<({String file, String why})> unstarted;
   final String? noList;
 
   /// The tests that failed it, as its last run of them named them: those that
@@ -1350,6 +1376,14 @@ final class LandStepsRan {
   bool get passedWhole => switch (whole) {
     (:final passed, :final listed) =>
       listed > 0 && passed == listed && notWhole.isEmpty,
+    null => false,
+  };
+
+  /// Whether what kept tests run alone from passing whole is only that some
+  /// couldn't start (S807): every other listed file passed whole.
+  bool get unstartedAlone => switch (whole) {
+    (:final passed, :final listed) =>
+      unstarted.isNotEmpty && passed + unstarted.length == listed,
     null => false,
   };
 

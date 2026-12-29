@@ -10056,7 +10056,17 @@ final class Units implements OwedLines, TeamUnits {
           forced: true,
         )
         case final words?) {
-      throw LandException('its branch ${pr.branch} wasn\'t pushed: $words');
+      final why = Landing.remoteRefusal(words);
+      if (why != null) {
+        _log(
+          'the pull request of ${_namesOrCommit(land)}: GitHub refused its '
+          'push: $words',
+        );
+      }
+      throw LandException(
+        'its branch ${pr.branch} wasn\'t pushed: '
+        '${why == null ? words : 'GitHub refused it ($why)'}',
+      );
     }
     final at = _now().toUtc();
     return _pullSaved(

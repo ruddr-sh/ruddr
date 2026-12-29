@@ -14,7 +14,8 @@ import 'support/stand_in_gh.dart';
 /// this machine here, and what fails told as nightly.sh tells it, so the
 /// nightly's check reads it as before: a flake by its file, passed alone,
 /// and each run's other failures, or why GitHub gave nothing of it, on that
-/// run's one line.
+/// run's one line; and a run that couldn't start as no failure, with why
+/// (S807).
 void main() {
   setUpAll(compileNightTools);
 
@@ -102,7 +103,7 @@ void main() {
       );
 
       expect(
-        (result.lost, calls.last),
+        (result.unstarted, calls.last),
         (
           'it never started: still queued after 1 h, so it was cancelled',
           'run cancel 7',
@@ -128,7 +129,10 @@ void main() {
       );
 
       expect(
-        (result.lost, calls.where((call) => call == 'run cancel 7').length),
+        (
+          result.unstarted,
+          calls.where((call) => call == 'run cancel 7').length,
+        ),
         (
           'it never started: still queued after 1 h 2 min, so it was cancelled',
           3,
@@ -152,7 +156,7 @@ void main() {
       );
 
       expect(
-        (result.lost, result.url),
+        (result.unstarted, result.url),
         (
           'it never started: still queued after 2 h, and gh run cancel '
               'failed for 1 h, so it may go on: HTTP 500: Internal Server '
@@ -222,13 +226,61 @@ void main() {
       );
 
       expect(
-        (result.lost, result.url),
+        (result.unstarted, result.url),
         (
           'gh workflow run failed for 1 h: error connecting to '
               'api.github.com check your internet connection or '
               'https://githubstatus.com',
           null,
         ),
+      );
+    },
+  );
+
+  test(
+    'Given GitHub, which has disabled Actions for the repository, '
+    'when the night starts its run, '
+    "then it asks once, and says that GitHub refused it, in GitHub's words.",
+    () async {
+      final (:result, :calls) = await followed(
+        (call, after) => throw _Fails(
+          'could not create workflow dispatch event: HTTP 422: Actions has '
+          'been disabled for this repository. (https://api.github.com/repos/'
+          'owner/app/actions/workflows/7/dispatches)\n',
+        ),
+      );
+
+      expect(
+        (result.unstarted, calls.length),
+        (
+          'GitHub refused it (Actions has been disabled for this repository)',
+          1,
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given GitHub, which answers that it's asked too often till 02:05, and then starts the night's run, which ends with no artifact, "
+    'when the night starts its run, '
+    'then it asks again till it starts, and sees how the run ended.',
+    () async {
+      final (:result, calls: _) = await followed(
+        (call, after) => switch (call) {
+          _ when after.inMinutes < 5 => throw _Fails(
+            'HTTP 403: You have exceeded a secondary rate limit. Please wait '
+            'a few minutes before you try again. (https://api.github.com/'
+            'repos/owner/app/actions/workflows/7/dispatches)',
+          ),
+          _ when call.startsWith('workflow run') => page,
+          _ when call.startsWith('run view 7') => shown('completed', 'success'),
+          _ => '{"artifacts": []}',
+        },
+      );
+
+      expect(
+        (result.unstarted, result.lost),
+        (null, 'it ended as success and left no finding'),
       );
     },
   );
@@ -257,17 +309,18 @@ void main() {
   );
 
   test(
-    "Given a finding of the server's tests in which 23 tests of test/notes/a_test.dart failed, and which holds nothing of the four files after it, "
+    "Given a finding of the server's tests in which 23 tests of test/notes/a_test.dart failed, and one of test/notes/b_test.dart, and which holds nothing of the four files after them, "
     'when the night tells it, '
-    'then its line names 20 of the tests and three of the files, and counts the rest.',
+    'then it names each of the 24 tests by its file, and three of the four files, counting the other.',
     () {
       final told = toldOf(
         serverRun('0123abc', [
-          for (final file in ['a', 'b', 'c', 'd', 'e'])
+          for (final file in ['a', 'b', 'c', 'd', 'e', 'f'])
             'test/notes/${file}_test.dart',
         ]),
         (
           url: page,
+          unstarted: null,
           lost: null,
           findings: [
             (
@@ -276,6 +329,11 @@ void main() {
                 for (var test = 1; test <= 23; test++)
                   (name: 'note $test', words: ''),
               ],
+              again: null,
+            ),
+            (
+              name: 'test/notes/b_test.dart',
+              failures: [(name: 'tide', words: '')],
               again: null,
             ),
           ],
@@ -288,12 +346,12 @@ void main() {
             if (line.endsWith(' [E]')) line.split('_test.dart: ').skip(1),
         ],
         [
-          for (var test = 1; test <= 20; test++)
+          for (var test = 1; test <= 23; test++)
             ['test/notes/a', 'note $test [E]'],
-          ['3 more, in the log [E]'],
+          ['test/notes/b', 'tide [E]'],
           [
-            'not run: test/notes/b_test.dart, test/notes/c_test.dart, '
-                'test/notes/d_test.dart and 1 more · $page [E]',
+            'not run: test/notes/c_test.dart, test/notes/d_test.dart, '
+                'test/notes/e_test.dart and 1 more · $page [E]',
           ],
         ],
       );
@@ -308,7 +366,8 @@ void main() {
   /// when given: how the check reads it, what ran here, and the [calls] that
   /// ran it. GitHub's run of the server's tests ends with the finding
   /// [server], and a release's rehearsal with [release], each as finding.json
-  /// holds it; null for a run that fails and leaves none.
+  /// holds it; null for a run that fails and leaves none. With [disabled],
+  /// GitHub has disabled Actions for the repository, and starts neither.
   Future<({LandStepsRan steps, List<String> ranHere, List<String> calls})>
   night({
     required List<String> away,
@@ -317,9 +376,11 @@ void main() {
     String? appFails,
     required List<Object>? server,
     required List<Object>? release,
+    bool disabled = false,
   }) async {
     final calls = '${await scratchFolder('calls')}/dart';
     final gh = await StandInGh.make();
+    if (disabled) await gh.disablesActions();
     for (final (workflow, run, finding) in [
       ('night.yml', '7', server),
       ('release.yml', '8', release),
@@ -651,6 +712,61 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given GitHub, which has disabled Actions for the repository, and test/machine/loop_test.dart, which needs this machine and passes on it, '
+    "when the nightly's check runs the night,",
+    () {
+      late LandStepsRan steps;
+      late List<String> ranHere;
+
+      setUpAll(() async {
+        (:steps, :ranHere, calls: _) = await night(
+          away: ['test/notes/a_test.dart'],
+          here: 'test/machine/loop_test.dart',
+          server: null,
+          release: null,
+          disabled: true,
+        );
+      });
+
+      test(
+        "then each of GitHub's two runs is said not to have started, and why, and neither as failing (S807).",
+        () {
+          const why =
+              'GitHub refused it (Actions has been disabled for this repository)';
+          expect(
+            [steps.unstarted, steps.notWhole, steps.failing],
+            [
+              [
+                (file: 'github/server_test.dart', why: why),
+                (file: 'github/release_test.dart', why: why),
+              ],
+              isEmpty,
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      test('then only those two kept it from passing whole.', () {
+        expect(
+          [steps.whole, steps.passedWhole, steps.unstartedAlone],
+          [(passed: 1, listed: 3), false, true],
+        );
+      });
+
+      test("then this machine's file ran, once, and nothing ran again.", () {
+        expect(
+          [ranHere, steps.reruns],
+          [
+            ['test/machine/loop_test.dart'],
+            isEmpty,
+          ],
+        );
+      });
     },
   );
 }

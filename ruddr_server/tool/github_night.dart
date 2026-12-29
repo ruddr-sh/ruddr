@@ -28,9 +28,14 @@
 // there by itself is said under its own file, a flake; every other failure
 // under its run's name, with what wasn't checked, on one line. A run
 // GitHub gave nothing of is one line too, saying why: gh failing for
-// [patience], a run still not started after as long, or one still going
-// after [longest], which it cancels, or says that it couldn't, or one that
-// left no finding. Each
+// [patience], or one still going after [longest], which it cancels, or says
+// that it couldn't, or one that left no finding.
+//
+// A run that couldn't start is no failure, as nothing is known of what it
+// checks (S807): one GitHub refuses, which isn't asked for again, one gh
+// couldn't ask for within [patience], or one still queued after as long.
+// Its report says so, and why, on a line the night's check reads
+// (tests_report.dart), and no test is named as failing. Each
 // run's result is kept in the checkout's git folder, which stays as the
 // night puts the checkout back between its runs.
 //
@@ -57,9 +62,6 @@ const longest = Duration(hours: 6);
 const lookEvery = Duration(minutes: 1);
 const sayEvery = Duration(minutes: 5);
 
-/// How many tests of a run are named on its line; the log names each.
-const mostNamed = 20;
-
 /// The artifact each run leaves.
 const _artifact = 'finding';
 
@@ -73,9 +75,15 @@ typedef NightRun = ({
   List<String> expected,
 });
 
-/// What became of a night's run: its page's [url], once it started; why
-/// GitHub gave no finding of it, [lost]; and else its [findings].
-typedef NightResult = ({String? url, String? lost, List<Finding> findings});
+/// What became of a night's run: its page's [url], once GitHub had it; why
+/// it couldn't start, [unstarted]; why GitHub gave no finding of it, [lost];
+/// and else its [findings].
+typedef NightResult = ({
+  String? url,
+  String? unstarted,
+  String? lost,
+  List<Finding> findings,
+});
 
 /// The server's tests on GitHub at [commit], whose files are [expected].
 NightRun serverRun(String commit, List<String> expected) => (
@@ -98,6 +106,26 @@ final class _Lost implements Exception {
   _Lost(this.why);
 
   final String why;
+}
+
+/// Why a run couldn't start (S807).
+final class _Unstarted implements Exception {
+  _Unstarted(this.why);
+
+  final String why;
+}
+
+/// GitHub's own no to a call of gh's that failed with [words], in GitHub's
+/// words, as `Actions has been disabled for this repository`: another try of
+/// it gets the same. Null for what may pass: no answer, an error of GitHub's
+/// own, a limit on how often it's asked.
+String? refusalIn(String words) {
+  final said = RegExp(
+    r'HTTP 4(\d\d): (.*?)\.?(?: \(https?://\S+\))?$',
+  ).firstMatch(words);
+  if (said == null || const {'08', '29'}.contains(said[1])) return null;
+  final why = said[2]!;
+  return why.toLowerCase().contains('rate limit') ? null : why;
 }
 
 /// GitHub's runs, through `gh`: how the night starts one and waits for it.
@@ -128,14 +156,22 @@ final class GitHubRuns {
     String? url;
     try {
       final began = _now();
-      final started = await _asked([
-        'workflow', 'run', run.workflow, //
-        '--ref', 'main',
-        for (final MapEntry(:key, :value) in run.inputs.entries) ...[
-          '-f',
-          '$key=$value',
+      final started = await _asked(
+        [
+          'workflow', 'run', run.workflow, //
+          '--ref', 'main',
+          for (final MapEntry(:key, :value) in run.inputs.entries) ...[
+            '-f',
+            '$key=$value',
+          ],
         ],
-      ]);
+        failed: (words, {required late}) {
+          if (refusalIn(words) case final why?) {
+            throw _Unstarted('GitHub refused it ($why)');
+          }
+          if (late != null) throw _Unstarted(late);
+        },
+      );
       final page = RegExp(
         r'https://\S+/actions/runs/(\d+)',
       ).firstMatch(started);
@@ -146,9 +182,26 @@ final class GitHubRuns {
       say('${run.listed}: started, $url');
       final id = page[1]!;
       final ended = await _ended(run, id, began);
-      return (url: url, lost: null, findings: await _finding(id, ended));
+      return (
+        url: url,
+        unstarted: null,
+        lost: null,
+        findings: await _finding(id, ended),
+      );
+    } on _Unstarted catch (unstarted) {
+      return (
+        url: url,
+        unstarted: unstarted.why,
+        lost: null,
+        findings: const <Finding>[],
+      );
     } on _Lost catch (lost) {
-      return (url: url, lost: lost.why, findings: const <Finding>[]);
+      return (
+        url: url,
+        unstarted: null,
+        lost: lost.why,
+        findings: const <Finding>[],
+      );
     }
   }
 
@@ -180,13 +233,15 @@ final class GitHubRuns {
         final how = started
             ? 'it was still going after ${_took(going)}'
             : 'it never started: still $status after ${_took(going)}';
+        Exception without(String why) =>
+            started ? _Lost('$how, $why') : _Unstarted('$how, $why');
         // Else it would hold machines the day's checks need.
         final cancel = await gh(['run', 'cancel', id]);
-        if (cancel.exit == 0) throw _Lost('$how, so it was cancelled');
+        if (cancel.exit == 0) throw without('so it was cancelled');
         final failing = now.difference(lateSince);
         if (failing >= patience) {
-          throw _Lost(
-            '$how, and gh run cancel failed for ${_took(failing)}, so it may '
+          throw without(
+            'and gh run cancel failed for ${_took(failing)}, so it may '
             'go on: ${_failed(cancel)}',
           );
         }
@@ -237,8 +292,14 @@ final class GitHubRuns {
   }
 
   /// What gh prints for [args], [before] run ahead of each try: tried
-  /// again while it fails, for [patience].
-  Future<String> _asked(List<String> args, {void Function()? before}) async {
+  /// again while it fails, for [patience]. Each failure's words go to
+  /// [failed] first, with what's said once it's [late], which may throw for
+  /// them.
+  Future<String> _asked(
+    List<String> args, {
+    void Function()? before,
+    void Function(String words, {required String? late})? failed,
+  }) async {
     final since = _now();
     while (true) {
       before?.call();
@@ -247,9 +308,11 @@ final class GitHubRuns {
       final words = _failed(ran);
       final failing = _now().difference(since);
       final call = 'gh ${args.take(2).join(' ')}';
-      if (failing >= patience) {
-        throw _Lost('$call failed for ${_took(failing)}: $words');
-      }
+      final late = failing >= patience
+          ? '$call failed for ${_took(failing)}: $words'
+          : null;
+      failed?.call(words, late: late);
+      if (late != null) throw _Lost(late);
       say('$call failed, so it runs again in a minute: $words');
       await _wait(lookEvery);
     }
@@ -281,6 +344,7 @@ String keptResult(NightRun run, NightResult result) => jsonEncode({
   'inputs': run.inputs,
   'expected': run.expected,
   'url': result.url,
+  'unstarted': result.unstarted,
   'lost': result.lost,
   'findings': jsonDecode(findingJson(result.findings)),
 });
@@ -291,6 +355,7 @@ String keptResult(NightRun run, NightResult result) => jsonEncode({
     'inputs': final Map<String, Object?> inputs,
     'expected': final List<Object?> expected,
     'url': final String? url,
+    'unstarted': final String? unstarted,
     'lost': final String? lost,
     'findings': final List<Object?> findings,
   } =>
@@ -301,7 +366,12 @@ String keptResult(NightRun run, NightResult result) => jsonEncode({
         inputs: inputs.cast(),
         expected: expected.cast(),
       ),
-      (url: url, lost: lost, findings: findingsOf(jsonEncode(findings))),
+      (
+        url: url,
+        unstarted: unstarted,
+        lost: lost,
+        findings: findingsOf(jsonEncode(findings)),
+      ),
     ),
   final other => throw FormatException('no night\'s result', other),
 };
@@ -309,13 +379,24 @@ String keptResult(NightRun run, NightResult result) => jsonEncode({
 /// What the night says of a run: its [lines], as dart test's reporters
 /// write them, how much passed, then each failing test's line and its
 /// words; its json [report]'s events, as dart test writes them; and
-/// whether anything [failed], a flake too.
+/// whether anything [failed], a flake too, or couldn't start.
 typedef Told = ({List<String> lines, List<String> report, bool failed});
 
 /// What the night says of [run], whose result is [result] (Told): its
 /// flakes under their own files, with [flakes], and every other failure,
-/// and what wasn't checked, under its own name.
+/// and what wasn't checked, under its own name. Each failing test is told,
+/// however many: its night's line says how many of them it names, and a file
+/// none is told of would read as one that passed (S807; nightly.dart).
 Told toldOf(NightRun run, NightResult result, {bool flakes = true}) {
+  if (result.unstarted case final why?) {
+    return (
+      lines: ['${run.listed}: not started: $why'],
+      report: [
+        jsonEncode({'type': 'unstarted', 'path': run.listed, 'why': why}),
+      ],
+      failed: true,
+    );
+  }
   final checked = {for (final each in result.findings) each.name: each};
   final flaky = [
     if (flakes)
@@ -340,17 +421,8 @@ Told toldOf(NightRun run, NightResult result, {bool flakes = true}) {
       for (final each in flaky)
         for (final (:name, :words) in each.failures)
           (file: each.name, name: name, words: words),
-      for (final (:name, :words) in broken.take(mostNamed))
+      for (final (:name, :words) in broken)
         (file: run.listed, name: name, words: words),
-      if (broken.length > mostNamed)
-        (
-          file: run.listed,
-          name: '${broken.length - mostNamed} more, in the log',
-          words: [
-            for (final (:name, :words) in broken.skip(mostNamed))
-              '$name\n$words',
-          ].join('\n'),
-        ),
       if (missing.isNotEmpty)
         (
           file: run.listed,
@@ -483,6 +555,7 @@ final class _Night {
         // it: here they run whole.
         final result = (
           url: results[index].url,
+          unstarted: results[index].unstarted,
           lost: results[index].lost,
           findings: [
             for (final each in results[index].findings)

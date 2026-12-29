@@ -741,9 +741,11 @@ final class UnitWorld {
 
   /// A coordinator in a git repository of its own, `app`, with one commit
   /// on main and the file `notes.txt`, so its chat is in that repository's
-  /// project: among the world's repositories, which outlive its services.
-  Future<Teammate> coordinator() async {
-    final repository = await gitRepository(within: _repositories);
+  /// project: among the world's repositories, which outlive its services, in
+  /// a [folder] there when given.
+  Future<Teammate> coordinator({String folder = ''}) async {
+    final within = await Directory('$_repositories/$folder').create();
+    final repository = await gitRepository(within: within.path);
     await File('$repository/notes.txt').writeAsString('first\n');
     for (final args in [
       ['add', 'notes.txt'],

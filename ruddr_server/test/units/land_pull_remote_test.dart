@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart' show scratchFolder;
+import '../support/executables.dart' show writeExecutable;
 import 'support/land_pool.dart';
 import 'support/land_pulls.dart';
 
@@ -652,6 +653,46 @@ exec git upload-pack "\$1"''');
               expect(after, here);
             });
           });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, writing server/s80.txt, passed, '
+        'and GitHub refusing each push of a branch with "no new branches",',
+        () {
+          late PullLands lands;
+
+          setUpAll(() async {
+            lands = await _started(sessionBuilder, _onMain, {
+              'S80': {'server/s80.txt': 'S80\n'},
+            });
+            writeExecutable(
+              '${lands.remote}/hooks/pre-receive',
+              '#!/bin/sh\necho "no new branches" >&2\nexit 1\n',
+            );
+          });
+
+          test(
+            'when you land S80 by pull request, '
+            'then you\'re woken with one line, which says that GitHub refused its branch, in GitHub\'s words (S807).',
+            () async {
+              await lands.land('S80');
+
+              final wakes = await lands.pool.world.wakesOf(
+                lands.pool.coordinator,
+              );
+              expect(
+                wakes.last,
+                matches(
+                  RegExp(
+                    r"^unit S80 not landed: its branch \S+ wasn't pushed: "
+                    r'GitHub refused it \(no new branches\) · .*$',
+                  ),
+                ),
+              );
+            },
+          );
         },
       );
     },

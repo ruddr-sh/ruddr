@@ -365,7 +365,7 @@ void main() {
 
           test(
             'when GitHub refuses it, '
-            'then server-implementer\'s call is refused with its words, and server-reviewer is woken with them.',
+            'then server-implementer\'s call is refused with its words, and server-reviewer is woken with them, each in one sentence (S807).',
             () async {
               team.letPushes();
               final refused = await asking;
@@ -374,17 +374,11 @@ void main() {
               expect(
                 [refused, await team.told(team.reviewer)],
                 [
-                  allOf(
-                    startsWith('nothing was pushed: '),
-                    contains('no new branches'),
-                  ),
+                  'nothing was pushed: GitHub refused it (no new branches)',
                   [
-                    allOf(
-                      contains(
-                        ' · try ${numberIn(joined)} ran nothing, as its push '
-                        'was refused: ',
-                      ),
-                      contains('no new branches'),
+                    endsWith(
+                      ' · try ${numberIn(joined)} didn\'t run: GitHub refused '
+                      'it (no new branches)',
                     ),
                   ],
                 ],

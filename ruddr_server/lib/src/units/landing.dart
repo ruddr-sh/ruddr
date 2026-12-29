@@ -42,6 +42,11 @@ final class LateDownload extends LandException {
 /// What a land's command did: its exit and its output's last lines.
 typedef LandRun = ({int exit, String tail});
 
+/// A commit a branch took since another ([Landing.commitsBetween]): its
+/// [subject] (S473), and the [files] it changes, from the repository's root
+/// (S807).
+typedef LandedCommit = ({String commit, String subject, List<String> files});
+
 /// A land's pull request as GitHub has it now (S425): its [number], its
 /// [state], `OPEN`, `CLOSED` or `MERGED`, the commit its branch's [head]
 /// is at, its merge's commit once [merged], and its [url].
@@ -305,26 +310,39 @@ final class Landing {
   }
 
   /// The commits in [cwd]'s repository after [from] up to [to], oldest
-  /// first, each with its subject (S473): what came in since a nightly's
-  /// last clean tip.
+  /// first: what came in since a nightly's file last passed (S473).
   ///
   /// Throws [LandException] with git's words.
-  Future<List<({String commit, String subject})>> commitsBetween(
+  Future<List<LandedCommit>> commitsBetween(
     String cwd,
     String from,
     String to,
   ) async {
     final listed = await _git(cwd, [
+      '-c',
+      'core.quotePath=false',
       'log',
       '--reverse',
-      '--format=%H%x09%s',
+      '--no-renames',
+      '--name-only',
+      '--format=%x00%H%x09%s',
       '$from..$to',
     ]);
     if (listed.exitCode != 0) throw LandException(_words(listed));
     return [
-      for (final line in const LineSplitter().convert('${listed.stdout}'))
-        if (line.indexOf('\t') case final tab when tab > 0)
-          (commit: line.substring(0, tab), subject: line.substring(tab + 1)),
+      for (final each in '${listed.stdout}'.split('\x00'))
+        if (const LineSplitter().convert(each) case [
+          final said,
+          ...final files,
+        ] when said.contains('\t'))
+          (
+            commit: said.substring(0, said.indexOf('\t')),
+            subject: said.substring(said.indexOf('\t') + 1),
+            files: [
+              for (final file in files)
+                if (file.isNotEmpty) file,
+            ],
+          ),
     ];
   }
 
@@ -1405,13 +1423,27 @@ final class Landing {
     return url.exitCode == 0 ? '${url.stdout}'.trim() : null;
   }
 
-  /// Whether [words], what [push] said, are the remote's own no to the
-  /// branch, which it says of each it refuses (S679), never a connection
-  /// that failed: another push of it gets the same.
-  static bool remoteRefused(String words) => _refusedThere.hasMatch(words);
+  /// Why the remote refused a branch, when [words], what [push] said, are
+  /// its own no to it, which it says of each it refuses (S679), as another
+  /// push of it gets the same: the error of its own words, else their first
+  /// line, else what git puts beside the branch (S807). Null for a
+  /// connection that failed.
+  static String? remoteRefusal(String words) {
+    final refused = _refusedThere.firstMatch(words);
+    if (refused == null) return null;
+    final said = [for (final each in _saidThere.allMatches(words)) each];
+    final error = said.where((each) => each[1] != null).firstOrNull;
+    return (error ?? said.firstOrNull)?[2] ?? refused[1] ?? 'it says no more';
+  }
 
   static final _refusedThere = RegExp(
-    r'^ *! \[(remote )?rejected\]',
+    r'^ *! \[(?:remote )?rejected\][^\n]*?(?: \(([^\n]*)\))? *$',
+    multiLine: true,
+  );
+
+  /// A line of a remote's own words that says something, as an error or not.
+  static final _saidThere = RegExp(
+    r'^remote: *(error: *)?(\S[^\n]*?)[. ]*$',
     multiLine: true,
   );
 

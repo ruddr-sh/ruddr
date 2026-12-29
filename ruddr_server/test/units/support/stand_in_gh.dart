@@ -38,8 +38,9 @@ import '../../support/executables.dart' show writeExecutable;
 /// let go, as GitHub slow to answer. The runs a push of a commit started
 /// are in `started/<commit>.json`, none until it's there (S679); the run
 /// `workflow run` starts of a workflow is the one `workflows/<workflow>`
-/// names (S635); `rebase-off` turns off the repository's setting that lets a
-/// pull request merge with its commits kept (S806); the statuses it's told of
+/// names (S635), and none once `actions-disabled` is there; `rebase-off` turns
+/// off the repository's setting that lets a pull request merge with its commits
+/// kept (S806); the statuses it's told of
 /// commits are the lines of `statuses`, each the commit, its state, its
 /// context and its words (S885); `protected` has a branch take a merge only
 /// once its head's `checks` passed, as told of `any` source, or, of `actions`,
@@ -184,6 +185,10 @@ case "$1 $2" in
     cat "$here/runs/$3.log"
     ;;
   'workflow run')
+    if [[ -f $here/actions-disabled ]]; then
+      echo "could not create workflow dispatch event: HTTP 422: Actions has been disabled for this repository. (https://api.github.com/repos/owner/app/actions/workflows/7/dispatches)" >&2
+      exit 1
+    fi
     if [[ ! -f $here/workflows/$3 ]]; then
       echo "HTTP 404: workflow $3 not found on the default branch" >&2
       exit 1
@@ -669,6 +674,10 @@ final class StandInGh {
       await artifactOf(run, 'finding', {'finding.json': jsonEncode(finding)});
     }
   }
+
+  /// Has GitHub refuse to start any run, as it does once Actions are
+  /// disabled for the repository.
+  Future<void> disablesActions() => File('$folder/actions-disabled').create();
 
   /// A repository whose `origin` is a GitHub repository's, where the
   /// stand-in reads a run, as gh reads one of the repository it runs in.

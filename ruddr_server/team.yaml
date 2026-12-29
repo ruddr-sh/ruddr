@@ -57,7 +57,8 @@ projects: # how each project's units land (S80), by its name
     #   # under its own guard at a member run's weight, so no land waits on it; files lists its tests'
     #   # files first, and a night is clean only when each passed whole in a json report; each failing
     #   # file runs again by itself, given to rerun; its line wakes the coordinator: clean, or what
-    #   # failed or didn't run and the lands since the last clean night
+    #   # failed or didn't run and the lands since each file last passed; one whose files couldn't
+    #   # start, as GitHub refused its machines, says so once
     #   at: '02:00'
     #   guard: GUARD_PROFILE=suite GUARD_CPU_WEIGHT=20 .agents/skills/design-qa-coordinator/scripts/guarded-test.sh
     #   cores: 5
