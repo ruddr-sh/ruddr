@@ -1,11 +1,15 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/chats/chat_marks.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../transcripts/support/fixtures.dart' show scratchFolder;
+
 /// The mark of a chat's map (S643): a map that only grew comes from the
 /// newest stretch the app holds on, and one that changed before it comes
-/// whole. A stretch's place is its cursor's number, and its messages are
-/// made up.
+/// whole; and the key a server keeps to make its marks with (S819). A
+/// stretch's place is its cursor's number, and its messages are made up.
 void main() {
   /// Three stretches of [first], 4 and [newest] messages, those of [then]
   /// after them, and a day that starts in each.
@@ -94,6 +98,57 @@ void main() {
   });
 
   test(
+    'Given a data folder whose marks\' key was left empty, as by a PC that went off as it was written, '
+    'when the server takes its key there at two starts, '
+    'then both take one key, made anew and kept (S819).',
+    () async {
+      final folder = await scratchFolder();
+      await File('${folder.path}/${MarkMaker.keyFile}').writeAsString('');
+
+      final first = await MarkMaker.keyAt(folder.path);
+      final second = await MarkMaker.keyAt(folder.path);
+
+      expect(
+        [
+          first.isEmpty,
+          second,
+          await File('${folder.path}/${MarkMaker.keyFile}').readAsString(),
+        ],
+        [false, first, first],
+      );
+    },
+  );
+
+  test(
+    'Given a data folder that can\'t take the marks\' key, a folder of its name in its place, '
+    'when the server takes its key there at two starts, '
+    'then each start has a key of its own, and says why.',
+    () async {
+      final folder = await scratchFolder();
+      final path = '${folder.path}/${MarkMaker.keyFile}';
+      await Directory(path).create();
+      final said = <String>[];
+
+      final first = await MarkMaker.keyAt(folder.path, log: said.add);
+      final second = await MarkMaker.keyAt(folder.path, log: said.add);
+
+      expect(
+        [first.isEmpty, second.isEmpty, first == second],
+        [
+          false,
+          false,
+          false,
+        ],
+      );
+      expect(said, hasLength(2));
+      expect(
+        said,
+        everyElement(startsWith('could not keep the marks\' key in $path: ')),
+      );
+    },
+  );
+
+  test(
     'Given the mark of a chat, its turn with two records, its state, its threads and its map in it, '
     'when the app gives it back as text, '
     'then it reads as it was made.',
@@ -104,6 +159,7 @@ void main() {
           ChatMark(
                 turn: (
                   turn: 'a',
+                  foot: 'b',
                   records: {maker.record(7, empty), maker.record(7, mapOf())},
                 ),
               )
@@ -116,6 +172,7 @@ void main() {
       expect(
         [
           read.turn?.turn,
+          read.turn?.foot,
           read.turn?.records,
           read.state,
           read.threads,
@@ -123,6 +180,7 @@ void main() {
         ],
         [
           'a',
+          'b',
           mark.turn!.records,
           mark.state,
           mark.threads,

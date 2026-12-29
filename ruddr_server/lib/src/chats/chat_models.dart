@@ -63,8 +63,10 @@ final class ChatModels {
     this.buildsAtOnce,
     this.buildPace,
     this.recordPace,
+    String? marksKey,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+  }) : _markKey = marksKey ?? MarkMaker.newKey(),
+       _log = log ?? ((_) {});
 
   final AgentService agents;
   final ChatList list;
@@ -135,10 +137,11 @@ final class ChatModels {
   /// builds name their stream (S342).
   var _opened = 0;
 
-  /// What the marks its streams give are made with (S643; [MarkMaker]): its
-  /// own since it started, as what an app held of an earlier start comes
-  /// whole.
-  final _markKey = MarkMaker.newKey();
+  /// What the marks its streams give are made with (S643; [MarkMaker]): the
+  /// server's own, kept with its data ([MarkMaker.keyAt]; S819), so that an
+  /// app that comes back after a restart gets what changed alone; without
+  /// one, its own since it started.
+  final String _markKey;
 
   /// Counts the reads that complete, so that a device's stream tells
   /// none older than what it told.
@@ -841,6 +844,16 @@ final class ChatModels {
       serial: read.value.serial,
       told: read.value.told,
     ), read.seq);
+  }
+
+  /// Chat [chatId]'s turn once it's kept whole (S519): as the server
+  /// starts, it's kept with its newest page alone first, its pages older
+  /// than that and its fill read after it.
+  Future<_Seen<({ChatTurn turn, int? serial, int told})>> _wholeTurnOf(
+    int chatId,
+  ) async {
+    await transcripts.keptWhole(chatId);
+    return _turnOf(chatId);
   }
 
   Future<_Seen<ChatDecision?>> _decisionOf(
@@ -1636,10 +1649,8 @@ final class _Client {
       );
     } else {
       if (marks case final marks?) {
-        chat.sent = (
-          turn: chat.turnRead ?? marks.turn(chatId, model.turn),
-          records: {},
-        );
+        final (:turn, :foot) = chat.turnRead ?? marks.turn(chatId, model.turn);
+        chat.sent = (turn: turn, foot: foot, records: {});
       }
       _add(
         ChatModelEvent(
@@ -1706,13 +1717,16 @@ final class _Client {
   /// The records of chat [chatId]'s model, as read, when its app holds them
   /// and its turn as they stand, by the mark it gave (S643); null when it
   /// doesn't, told as soon as one differs, its turn first, which [reads]
-  /// reads, or when anything moves in the chat before they're read, so that
-  /// its model waits for no more than it did. No other chat waits for these
-  /// reads, as none does for a model's records: [compares] is told before
-  /// they begin, and the maps held for every chat's answer wait for this
-  /// one's no more, as its app draws what it holds of it. [chat] holds each
-  /// record from before it's read, so that what moves of it meanwhile is
-  /// told after.
+  /// reads, or when anything moves in the chat before they're read. So its
+  /// model waits for no more than it did, but in one case: a turn that ends as
+  /// the app's does and isn't the app's may be kept with its newest page alone
+  /// yet, as the server starts (S519), so it's compared again once it's kept
+  /// whole (S819), its model waiting for that. One that went on since is told
+  /// at once. No other chat waits for these reads, as none does for a model's
+  /// records: [compares] is told before they begin, and the maps held for
+  /// every chat's answer wait for this one's no more, as its app draws what it
+  /// holds of it. [chat] holds each record from before it's read, so that what
+  /// moves of it meanwhile is told after.
   Future<_Records?> _standing(
     int chatId,
     _Told chat,
@@ -1722,11 +1736,38 @@ final class _Client {
     final marks = this.marks;
     final named = chat.named.turn;
     if (marks == null || named == null) return null;
-    final turn = (await reads.turn).value.turn;
-    if ((chat.turnRead = marks.turn(chatId, turn)) != named.turn) return null;
+    // Its turn as read, which each compare is of.
+    Future<ChatTurn> read() async {
+      final (:turn, :serial, told: _) = (await reads.turn).value;
+      chat
+        ..turnRead = marks.turn(chatId, turn)
+        ..serial = serial
+        ..top = _Told.topOf(turn);
+      return turn;
+    }
+
+    var turn = await read();
+    if (chat.turnRead!.foot != named.foot) return null;
     final moves = chat.moves = Completer<void>();
     compares();
     _awaitsNoMore(chatId);
+    if (chat.turnRead!.turn != named.turn) {
+      chat.awaitsWhole = true;
+      final whole = models._wholeTurnOf(chatId);
+      final came = await Future.any([
+        whole.then((_) => true),
+        moves.future.then((_) => false),
+      ]);
+      chat.awaitsWhole = false;
+      if (came) {
+        reads.turn = whole;
+        turn = await read();
+      }
+      if (chat.turnRead!.turn != named.turn) {
+        chat.moves = null;
+        return null;
+      }
+    }
     final stood = <String>{};
     // One that isn't as the app holds it is a move like any other.
     void compare(Object card) {
@@ -2243,6 +2284,7 @@ final class _Client {
           ChatMark(
             turn: (
               turn: sent.turn,
+              foot: sent.foot,
               records: {...sent.records.values},
             ),
           ),
@@ -2326,9 +2368,8 @@ final class _Client {
     if (chat == null) return;
     if (!chat.modeled) {
       chat.waiting.add(fact);
-      // Its model goes now, unless the server only caught up with it, which
-      // every answer says.
-      if (fact is! _TailMoved) chat.moved();
+      // Its model goes now.
+      if (chat.isMovedBy(fact)) chat.moved();
       return;
     }
     if (switch (fact) {
@@ -2411,14 +2452,11 @@ final class _Client {
       ):
         chat.seqs[_Kind.turn] = seq;
         final turn = value! as ChatTurn;
-        final top = _Told.topOf(turn);
-        // The kept turn it holds, from the same place on: a view that moved
-        // left what fills it as it was (S614).
-        if (serial != null && serial == chat.serial && top == chat.top) return;
+        if (chat.holdsTurn(serial, turn)) return;
         if (told != null && told > chat.tailUpTo) chat.tailUpTo = told;
         chat
           ..serial = serial
-          ..top = top;
+          ..top = _Told.topOf(turn);
         final refs = ChatModels._refsIn(turn.items);
         // The turn's decisions and pages are exactly its own: those it no
         // longer holds go with the old one.
@@ -2805,10 +2843,31 @@ final class _Told {
   ChatMark mark = ChatMark.none;
   String markTold = '';
 
-  /// Its turn's digest as read to compare it with [named]'s, and done once
-  /// it moves while its records are ([_Client._standing]); null else.
-  String? turnRead;
+  /// Its turn's digests as last read to compare it with [named]'s, and
+  /// done once it moves while its app's copy is compared
+  /// ([_Client._standing]); null else.
+  ({String turn, String foot})? turnRead;
   Completer<void>? moves;
+
+  /// Whether its turn is awaited whole, to compare it with [named]'s
+  /// ([_Client._standing]; S819).
+  var awaitsWhole = false;
+
+  /// Whether [fact] moves it as its app's copy is compared: not that the
+  /// server only caught up with it, which every answer says, nor that the
+  /// turn compared is kept whole now, or is told as kept.
+  bool isMovedBy(_Fact fact) => switch (fact) {
+    _TailMoved() => false,
+    _Part(kind: _Kind.turn, :final serial, :final value) =>
+      !awaitsWhole && !holdsTurn(serial, value! as ChatTurn),
+    _ => true,
+  };
+
+  /// Whether the kept turn numbered [serial], [turn] as read, is the one it
+  /// holds, from the same place on: a view that moved left what fills it as
+  /// it was (S614).
+  bool holdsTurn(int? serial, ChatTurn turn) =>
+      serial != null && serial == this.serial && topOf(turn) == top;
 
   /// It moves, goes, or isn't as its app holds it: its records are compared
   /// no more.
@@ -2819,7 +2878,7 @@ final class _Told {
   /// The digests of the turn its model sent, and of each record told since
   /// by its name, till they're all in, when they're marked together; null
   /// then, once either changed, and for an app that takes no mark.
-  ({String turn, Map<String, String> records})? sent;
+  ({String turn, String foot, Map<String, String> records})? sent;
 
   /// The name of a decision and of a page among [sent]'s records.
   static String decisionName(int id) => 'd$id';
@@ -3331,7 +3390,9 @@ final class _ModelReads {
   /// What times them; null for `chat.model`'s.
   final _BuildClock? clock;
 
-  late final Future<_Seen<({ChatTurn turn, int? serial, int told})>> turn;
+  /// Its turn, as read; read again once it's kept whole, for an app that
+  /// may hold it so ([_Client._standing]).
+  late Future<_Seen<({ChatTurn turn, int? serial, int told})>> turn;
 
   /// Each of its parts but its records.
   late final Map<ChatModelPart, _PartRead> parts;

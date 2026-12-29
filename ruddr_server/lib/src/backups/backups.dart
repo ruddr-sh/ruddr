@@ -119,10 +119,12 @@ final class Backups {
   /// copies of git's objects; `bundle/`, `hooks/` and `migrations/` are
   /// the build's; `maps/` and `work/` are read again from the transcripts;
   /// `call-times/` keeps a day of call times; `port` is written at each
-  /// start; the database's `-wal` and `-shm` are in its copy;
-  /// `ruddr.db.before-*` are copies from before a migration, an update's
-  /// (WayBack) or by hand; and the scripts, `install.sh`, `uninstall.sh` and
-  /// `restore.sh`, are the install's.
+  /// start; `marks.key` is made anew where a backup or an update's copy is
+  /// put back, so that no mark a device holds says anything of older data
+  /// (S819; MarkMaker.keyAt); the database's `-wal` and `-shm` are in its
+  /// copy; `ruddr.db.before-*` are copies from before a migration, an
+  /// update's (WayBack) or by hand; and the scripts, `install.sh`,
+  /// `uninstall.sh` and `restore.sh`, are the install's.
   static const entries = [
     'decisions',
     'pages',

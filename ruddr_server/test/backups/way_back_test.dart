@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart' show whyNotStartedIn;
 import 'package:ruddr_server/src/backups/way_back.dart';
+import 'package:ruddr_server/src/chats/chat_marks.dart' show MarkMaker;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:test/test.dart';
 
@@ -297,6 +298,53 @@ void main() {
 
       expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
       expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  test(
+    'Given data of migration 2 whose copy was made, and the key the server marks chats with, '
+    'when the server puts the copy back, '
+    'then that key is gone, so no mark given since the copy is known.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+      await MarkMaker.keyAt(folder);
+      final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+      await wayBack.putBack();
+
+      expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  test(
+    'Given data of migration 2 whose copy was made, a note "half" added to it since, and a key that can\'t be deleted, a folder in its place, '
+    'when the server puts the copy back, '
+    'then the data is as it was all the same.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas', 'half']);
+      _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+      await writeFiles(folder, {'marks.key/in the way': ''});
+      final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+      await wayBack.putBack();
+
+      expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
+    },
+  );
+
+  test(
+    'Given data of migration 2 with no copy of it, and the key the server marks chats with, '
+    'when the server puts back what an update kept, '
+    'then that key stays.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      final key = await MarkMaker.keyAt(folder);
+      final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+      await wayBack.putBack();
+
+      expect(File('$folder/marks.key').readAsStringSync(), key);
     },
   );
 

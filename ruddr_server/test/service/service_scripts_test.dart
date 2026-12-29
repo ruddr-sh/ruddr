@@ -2793,7 +2793,7 @@ exec /usr/bin/mv "$@"
   );
 
   group(
-    'Given a service installed from a bundle, its database with its log, its decision and its workflow, and a backup of other data, with its own database, decision, workflow and a page,',
+    'Given a service installed from a bundle, its database with its log, its marks\' key, its decision and its workflow, and a backup of other data, with its own database, marks\' key, decision, workflow and a page,',
     () {
       late _Scripts scripts;
       late String backup;
@@ -2807,6 +2807,9 @@ exec /usr/bin/mv "$@"
         File(
           '${scripts.serviceDir}/ruddr.db-wal',
         ).writeAsStringSync('your database\'s log');
+        File(
+          '${scripts.serviceDir}/marks.key',
+        ).writeAsStringSync('your marks\' key');
         File('${scripts.serviceDir}/decisions/3/1/decision.md')
           ..createSync(recursive: true)
           ..writeAsStringSync('your decision');
@@ -2821,6 +2824,9 @@ exec /usr/bin/mv "$@"
           ..createSync(recursive: true)
           ..writeAsStringSync('the backup\'s page');
         File('$backedUp/team.yaml').writeAsStringSync('the backup\'s workflow');
+        File(
+          '$backedUp/marks.key',
+        ).writeAsStringSync('the backup\'s marks\' key');
         makeDatabase('$backedUp/ruddr.db', const ['the backup\'s note']);
         backup = (await Backups(
           dataFolder: backedUp,
@@ -2875,7 +2881,7 @@ exec /usr/bin/mv "$@"
         );
 
         test(
-          'then the data folder holds the backup\'s database, decision, page and workflow, and no log of the database it replaced.',
+          'then the data folder holds the backup\'s database, decision, page and workflow, no log of the database it replaced, and no marks\' key, so that the server makes another (S819).',
           () {
             final service = scripts.serviceDir;
             expect(
@@ -2885,6 +2891,7 @@ exec /usr/bin/mv "$@"
                 File('$service/pages/2/1/page.md').readAsStringSync(),
                 File('$service/team.yaml').readAsStringSync(),
                 File('$service/ruddr.db-wal').existsSync(),
+                File('$service/marks.key').existsSync(),
               ],
               [
                 ['the backup\'s note'],
@@ -2892,13 +2899,14 @@ exec /usr/bin/mv "$@"
                 'the backup\'s page',
                 'the backup\'s workflow',
                 false,
+                false,
               ],
             );
           },
         );
 
         test(
-          'then what it replaced is set aside: your database with its log, your decision and your workflow.',
+          'then what it replaced is set aside: your database with its log, your marks\' key, your decision and your workflow.',
           () {
             final aside = asides.single;
             expect(
@@ -2906,18 +2914,21 @@ exec /usr/bin/mv "$@"
                 _Scripts.filesIn(aside),
                 rowsOf('$aside/ruddr.db', 'note', 'text'),
                 File('$aside/ruddr.db-wal').readAsStringSync(),
+                File('$aside/marks.key').readAsStringSync(),
                 File('$aside/decisions/3/1/decision.md').readAsStringSync(),
                 File('$aside/team.yaml').readAsStringSync(),
               ],
               [
                 [
                   'decisions/3/1/decision.md',
+                  'marks.key',
                   'ruddr.db',
                   'ruddr.db-wal',
                   'team.yaml',
                 ],
                 ['your note'],
                 'your database\'s log',
+                'your marks\' key',
                 'your decision',
                 'your workflow',
               ],

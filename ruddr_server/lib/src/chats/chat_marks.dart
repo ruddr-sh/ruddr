@@ -1,17 +1,19 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:serverpod/serverpod.dart' show SerializationManager;
 
 import '../generated/protocol.dart';
+import '../whole_file.dart';
 import 'chat_streams.dart' show mapFrom;
 
 /// What an app holds of a chat's turn, by the digest of the turn as it was
-/// sent, and that of each of its decisions and pages ([MarkMaker.record]):
-/// each on its own, so that the first that differs says so, whatever the
-/// others' reads wait for.
-typedef TurnMark = ({String turn, Set<String> records});
+/// sent, that of its foot ([MarkMaker.turn]), and that of each of its
+/// decisions and pages ([MarkMaker.record]): each on its own, so that the
+/// first that differs says so, whatever the others' reads wait for.
+typedef TurnMark = ({String turn, String foot, Set<String> records});
 
 /// How many bytes of a digest a mark holds, and how many characters they
 /// make.
@@ -42,6 +44,7 @@ final class ChatMark {
   factory ChatMark.read(String text) {
     if (text.split('.') case [
       final turn,
+      final foot,
       final records,
       final state,
       final threads,
@@ -50,7 +53,9 @@ final class ChatMark {
       final whole,
     ]) {
       return ChatMark(
-        turn: turn.isEmpty ? null : (turn: turn, records: _digestsIn(records)),
+        turn: turn.isEmpty
+            ? null
+            : (turn: turn, foot: foot, records: _digestsIn(records)),
         state: state.isEmpty ? null : state,
         threads: threads.isEmpty ? null : threads,
         map: switch (int.tryParse(stretches)) {
@@ -74,13 +79,14 @@ final class ChatMark {
   final String? threads;
   final MapMark? map;
 
-  /// This mark as the app keeps it, some 50 characters and 8 for each
+  /// This mark as the app keeps it, some 60 characters and 8 for each
   /// decision and page of its turn; empty for [none].
   String get text =>
       turn == null && state == null && threads == null && map == null
       ? ''
       : [
           turn?.turn ?? '',
+          turn?.foot ?? '',
           turn?.records.join() ?? '',
           state ?? '',
           threads ?? '',
@@ -160,25 +166,74 @@ enum MarkedPart { turn, state, threads, map }
 
 /// Makes the digests of [ChatMark]s for one device's stream (S643), of what
 /// the server sends of each chat, as it sends it: with [key], the server's
-/// own since it started, so that none an app kept from an earlier start
-/// matches; and with the stream's [view] and whether it takes [cards], so
-/// that none a stream of another device gave does.
+/// own ([keyAt]), so that none another server gave matches; and with the
+/// stream's [view] and whether it takes [cards], so that none a stream of
+/// another device gave does.
 final class MarkMaker {
   MarkMaker({required String key, ChatView? view, required bool cards})
     : _of = '$key ${jsonEncode(view)} $cards';
 
   final String _of;
 
-  /// A key for a server's marks, of its own at each start.
+  /// A key for a server's marks, no other's.
   static String newKey() {
     final random = Random.secure();
     return base64Url.encode([
-      for (var byte = 0; byte < 16; byte++) random.nextInt(256),
+      for (var byte = 0; byte < _keyBytes; byte++) random.nextInt(256),
     ]);
   }
 
-  /// [turn], chat [chatId]'s.
-  String turn(int chatId, ChatTurn turn) => _digest(chatId, 'turn', turn);
+  static const _keyBytes = 16;
+
+  /// The name of the file a server keeps its key in ([keyAt]).
+  static const keyFile = 'marks.key';
+
+  /// The key kept in [dataFolder] ([keyFile]), made there once, so that a
+  /// mark holds as long as what it marks is the same, whichever start gave
+  /// it (S819). It's in no backup, restore.sh sets it aside with the data it
+  /// replaces, and it goes where the copy from before an update is put back
+  /// (WayBack.putBack, install.sh): no mark given since the backup or the
+  /// copy was made says anything of the older data. One that can't be read
+  /// or kept is this start's alone, as [log] says, and every chat then comes
+  /// whole.
+  static Future<String> keyAt(
+    String dataFolder, {
+    void Function(String message)? log,
+  }) async {
+    final file = File('$dataFolder/$keyFile');
+    try {
+      if (await file.exists()) {
+        final kept = (await file.readAsString()).trim();
+        if (_isKey(kept)) return kept;
+      }
+      final made = newKey();
+      await writeFileWhole(file.path, made);
+      return made;
+    } on FileSystemException catch (error) {
+      log?.call('could not keep the marks\' key in ${file.path}: $error');
+      return newKey();
+    }
+  }
+
+  static bool _isKey(String text) {
+    try {
+      return base64Url.decode(text).length == _keyBytes;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// [turn], chat [chatId]'s, and its foot: its newest item, but for its
+  /// place in its run, which a turn read with its newest page alone may not
+  /// know yet. The foot says that a turn went on, however far up it's read.
+  ({String turn, String foot}) turn(int chatId, ChatTurn turn) => (
+    turn: _digest(chatId, 'turn', turn),
+    foot: _digest(
+      chatId,
+      'foot',
+      turn.items.lastOrNull?.copyWith(runId: null, runAt: null) ?? '',
+    ),
+  );
 
   /// [card], a decision or a page of chat [chatId]'s model as it's sent.
   String record(int chatId, Object card) => _digest(chatId, 'record', card);

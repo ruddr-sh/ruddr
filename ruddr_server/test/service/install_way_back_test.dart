@@ -639,6 +639,73 @@ exec /usr/bin/cp "$@"
     },
   );
 
+  test(
+    'Given Ruddr installed, the key it marks chats with, and an update whose server ends once it has migrated your data, '
+    'when it\'s updated, '
+    'then the update is taken back and that key is gone, so no mark given since the copy is known.',
+    () async {
+      final pc = await _installed('key-with-a-copy');
+      final key = File('${pc.data}/marks.key');
+      await key.writeAsString('the key');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.ends,
+        ),
+      );
+
+      final updated = await pc.install(update);
+
+      expect(updated.err, _takenBack('ended as it started'));
+      expect(_standing(pc), _oldRuns);
+      expect(key.existsSync(), isFalse);
+    },
+  );
+
+  test(
+    'Given Ruddr installed, a key that can\'t be deleted, a folder in its place, and an update whose server ends once it has migrated your data, '
+    'when it\'s updated, '
+    'then the Ruddr before it runs whole on your data all the same.',
+    () async {
+      final pc = await _installed('key-in-the-way');
+      await Directory('${pc.data}/marks.key/in the way').create(
+        recursive: true,
+      );
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.ends,
+        ),
+      );
+
+      await pc.install(update);
+
+      expect(_standing(pc), _oldRuns);
+    },
+  );
+
+  test(
+    'Given Ruddr installed, the key it marks chats with, and an update whose server ends with nothing to migrate, '
+    'when it\'s updated, '
+    'then the update is taken back and that key stays.',
+    () async {
+      final pc = await _installed('key-with-no-copy');
+      final key = File('${pc.data}/marks.key');
+      await key.writeAsString('the key');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(then: StandInServer.ends),
+      );
+
+      final updated = await pc.install(update);
+
+      expect(updated.err, _takenBack('ended as it started'));
+      expect(key.readAsStringSync(), 'the key');
+    },
+  );
+
   group(
     'Given Ruddr installed, and an update whose server migrates your data and then never answers,',
     () {
