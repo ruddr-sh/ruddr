@@ -5,10 +5,10 @@ import '../theme/motion.dart';
 
 /// Its child, whose size glides from the last one as what the child shows
 /// changes (motion.md: what changes moves from where it was to where it
-/// goes), on a small change's short motion. Given other room, it takes the
-/// child's size at once, since nothing else moves; under reduced motion it
-/// always does. What the child shows past the size, as it grows, is cut.
-/// With [glidesOn], it glides only what changes as that does.
+/// goes), on a small change's short motion, or for its [duration]. Given other
+/// room, it takes the child's size at once, since nothing else moves; under
+/// reduced motion it always does. What the child shows past the size, as it
+/// grows, is cut. With [glidesOn], it glides only what changes as that does.
 ///
 /// Flutter's AnimatedSize, which this stands for, runs again each time its
 /// room changes, and fails on reduced motion's zero duration.
@@ -17,6 +17,7 @@ class GlideSize extends StatefulWidget {
     super.key,
     this.alignment = Alignment.centerLeft,
     this.glidesOn,
+    this.duration,
     required this.child,
   });
 
@@ -29,6 +30,9 @@ class GlideSize extends StatefulWidget {
   /// archived); every other change it takes at once, and while it glides,
   /// what the child shows past the size is cut. Null glides every change.
   final Object? glidesOn;
+
+  /// How long it glides; null as long as a small change does.
+  final Duration? duration;
 
   final Widget child;
 
@@ -51,12 +55,6 @@ class _GlideSizeState extends State<GlideSize>
   late final _gliding = Motion.curved(_glide);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _glide.duration = Motion.of(context).short;
-  }
-
-  @override
   void dispose() {
     _gliding.dispose();
     _glide.dispose();
@@ -64,14 +62,17 @@ class _GlideSizeState extends State<GlideSize>
   }
 
   @override
-  Widget build(BuildContext context) => _Glide(
-    glide: _glide,
-    gliding: _gliding,
-    alignment: widget.alignment,
-    gated: widget.glidesOn != null,
-    glidesOn: widget.glidesOn,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    _glide.duration = widget.duration ?? Motion.of(context).short;
+    return _Glide(
+      glide: _glide,
+      gliding: _gliding,
+      alignment: widget.alignment,
+      gated: widget.glidesOn != null,
+      glidesOn: widget.glidesOn,
+      child: widget.child,
+    );
+  }
 }
 
 class _Glide extends SingleChildRenderObjectWidget {

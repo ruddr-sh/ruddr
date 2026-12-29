@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/thread.dart' show YourMessage;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ChatThreadLine;
 import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/control.dart' show Control;
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -23,6 +24,7 @@ import 'far_day_test.dart'
         letGo,
         openScrolledUp,
         openScrolledUpOnThePhone;
+import 'chat_head_rows_test.dart' show openInWindow, resizeWindow, teamOfEight;
 import 'chat_threads_test.dart' show fieldIn;
 import 'scrollbar_test.dart' show daysOfMessages, openSearch, searchOver;
 
@@ -251,7 +253,43 @@ Map<String, Rect> picture(WidgetTester tester) => {
   'its line': toTenths(tester.getRect(theLine)),
 };
 
+/// The box of the line of the thread on [topic], as wide as its words.
+Rect lineBox(WidgetTester tester, String topic) => tester.getRect(
+  find
+      .ancestor(
+        of: find.descendant(
+          of: find.byType(ChatThreadLine),
+          matching: find.text(topic, findRichText: true),
+        ),
+        matching: find.byType(Control),
+      )
+      .first,
+);
+
 void main() {
+  testWidgets(
+    "Given Conflict resolution v2 with a thread's line in its chat, its topic cut short in a window 700 wide, "
+    'when the window widens to 1280, '
+    'then by the next frame the line is as wide as its whole topic, and stands where it stays.',
+    (tester) async {
+      const topic = 'Back off on an empty queue';
+      await openInWindow(tester, teamOfEight(), width: 700);
+      final before = lineBox(tester, topic);
+
+      resizeWindow(tester, 1280);
+      await tester.pump();
+      await tester.pump();
+      final next = lineBox(tester, topic);
+      await settle(tester);
+      final stays = lineBox(tester, topic);
+
+      expect(
+        (next: next, wider: stays.width > before.width),
+        (next: stays, wider: true),
+      );
+    },
+  );
+
   group('Given Search closed on the desktop, its last two messages yours,', () {
     late FakeBackend backend;
 
