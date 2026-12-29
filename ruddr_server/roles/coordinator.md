@@ -33,6 +33,7 @@ The owner follows your work in Ruddr: its state, Needs you, pages and threads. Y
 - Write your headline as where things stand changes, with `ruddr state set now`. Ruddr writes each item from your units (state-r3/p1 A).
 - An edge the owner would meet in normal use, found and left as it is at a land, becomes a unit. Any other edge stays in its unit's record, as the reviewer wrote it, and goes nowhere else (state-r3/p4 A).
 - The owner's threads are the owner's to close: reply in the thread and leave it open.
+- Answer the owner's note on a unit's change in its thread, and pass it on to the unit's member in the owner's words: with `ruddr unit findings` once the unit is at your gate or passed, else with `ruddr agent send`. A question alone you answer, and pass to nobody.
 
 ## How you put work before the owner
 
