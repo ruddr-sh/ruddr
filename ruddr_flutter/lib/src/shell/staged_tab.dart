@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart' show actLateProvider;
 import '../model/chat.dart';
+import '../model/thread.dart' show YourImage;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -15,6 +16,7 @@ import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
 import 'composer.dart';
+import 'composer_images.dart' show ImageThumb;
 import 'message_text.dart';
 import 'staged.dart';
 import 'time.dart';
@@ -252,9 +254,10 @@ class StagedList extends HookConsumerWidget {
   }
 }
 
-/// One staged message in the list (`.stg-r`): its words, two lines at the
-/// most, and when it was staged, which its icons take the place of as you
-/// rest on it; on the phone, its icons always, larger.
+/// One staged message in the list (`.stg-r`): its words, or, with none, its
+/// pictures, two lines at the most, and when it was staged, which its icons
+/// take the place of as you rest on it; on the phone, its icons always,
+/// larger.
 class _StagedRow extends HookConsumerWidget {
   const _StagedRow({
     super.key,
@@ -329,18 +332,24 @@ class _StagedRow extends HookConsumerWidget {
       offset: const Offset(4, -3),
       child: acts,
     );
-    // Its words as its bubble's text reads them on a line (A69): their
-    // marks drawn, never written.
-    final words = MessageLine(
-      staged.text,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: phone ? 14 : 13,
-        height: 1.45,
-        color: palette.ink2,
-      ),
+    final style = TextStyle(
+      fontSize: phone ? 14 : 13,
+      height: 1.45,
+      color: palette.ink2,
     );
+    // Its words as its bubble's text reads them on a line (A69): their
+    // marks drawn, never written. With none, its pictures (L664).
+    final words = staged.box.text.trim().isEmpty
+        ? _StagedPictures(
+            pictures: notifier.picturesIn(chat, staged),
+            style: style,
+          )
+        : MessageLine(
+            staged.box.text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          );
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => hovered.value = true,
@@ -395,4 +404,55 @@ class _StagedRow extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// What the list shows of a message staged with no words (L664): each of its
+/// [pictures], small in its own frame, and its name, one after another, on
+/// two lines at the most, as words are.
+class _StagedPictures extends StatelessWidget {
+  const _StagedPictures({required this.pictures, required this.style});
+
+  final List<YourImage> pictures;
+  final TextStyle style;
+
+  /// The room between a picture and its name, and after its name.
+  static const _gap = 6.0, _apart = 12.0;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        for (final (index, picture) in pictures.indexed)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: index < pictures.length - 1 ? _apart : 0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: _gap,
+                children: [
+                  ImageThumb(
+                    image: picture,
+                    radius: Radii.control(ImageThumb.size.height),
+                  ),
+                  Flexible(
+                    child: Text(
+                      picture.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+    style: style,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+  );
 }
