@@ -68,6 +68,14 @@ class Reach extends ValueNotifier<ServerReach> {
   /// When a stream last heard the server.
   DateTime? _heard;
 
+  /// The streams that hear the server: each heard it, and hasn't dropped
+  /// since.
+  final _hearing = <Object>{};
+
+  /// Whether one dropped, the server not heard since: by one that still hears
+  /// it, that one failed alone, and by any other, the gap ends ([gaps]).
+  var _gap = false;
+
   /// [stream] dropped, or failed to open again, [again], and opens again
   /// [after] a wait, through [now] if asked sooner.
   void waits(
@@ -77,6 +85,8 @@ class Reach extends ValueNotifier<ServerReach> {
     required VoidCallback now,
   }) {
     final at = _now;
+    if (!_dropped.containsKey(stream)) _gap = true;
+    _hearing.remove(stream);
     final since = _dropped[stream] ??= at;
     _waiting[stream] = (next: at.add(after), now: now);
     // Heard by another stream since it dropped, the server answers: this
@@ -95,6 +105,12 @@ class Reach extends ValueNotifier<ServerReach> {
   /// does once the server is back from a restart, such as its update's:
   /// what a watch a server from before it ended opens again by.
   final heardAgain = ValueNotifier(0);
+
+  /// How many gaps ended: the server heard again after it was lost, or after
+  /// a drop, by the first stream to open since, one new to it too, however
+  /// short the gap. What went into the connection before can hang there, so
+  /// what waits for that goes on by this (A517).
+  final gaps = ValueNotifier(0);
 
   /// How many times you asked it to try now ([tryNow]), told before any
   /// stream opens: a phone's ways in then dial Anywhere whatever they waited
@@ -124,16 +140,19 @@ class Reach extends ValueNotifier<ServerReach> {
   void answered(Object stream) {
     _heard = _now;
     final dropped = _dropped.remove(stream) != null;
+    final heardAll = !_hearing.add(stream);
+    final gapEnds = value.lost || _gap && !heardAll;
+    _gap = false;
     if (dropped) {
       _restarting = null;
       _restartEnds?.cancel();
       _restartEnds = null;
     }
     _waiting.remove(stream);
-    if (value.lost) {
-      value = const ServerReach.reached();
-      _openWaiting();
-    }
+    final lost = value.lost;
+    if (lost) value = const ServerReach.reached();
+    if (gapEnds) gaps.value++;
+    if (lost) _openWaiting();
     if (dropped) heardAgain.value++;
   }
 
@@ -144,6 +163,7 @@ class Reach extends ValueNotifier<ServerReach> {
     _disposed = true;
     _restartEnds?.cancel();
     heardAgain.dispose();
+    gaps.dispose();
     asked.dispose();
     super.dispose();
   }
@@ -152,6 +172,7 @@ class Reach extends ValueNotifier<ServerReach> {
   /// goes, while no provider may change (A515), so the next try it leaves
   /// is told right after.
   void forget(Object stream) {
+    _hearing.remove(stream);
     _dropped.remove(stream);
     if (_waiting.remove(stream) == null || !value.lost) return;
     scheduleMicrotask(() {

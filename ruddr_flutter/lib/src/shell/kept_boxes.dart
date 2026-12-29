@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -125,21 +124,33 @@ Object? begunOn(
     ? null
     : read(boxBesideProvider.notifier).of(box, noteOn);
 
-/// Which time your boxes were told what they hold: none yet, what this
-/// device kept, then what the server has. What stood open over what you'd
-/// begun, as a new note's card, opens on it again then, never as you write in
-/// it on another device ([useBegun]).
+/// How many times your boxes were told what they hold: none yet, what this
+/// device kept, then what the server has, and each time one took back what
+/// the last start left on its way and didn't go (A517). What stood open over
+/// what you'd begun, as a new note's card, opens on it again then, never as
+/// you write in it on another device ([useBegun]).
 final boxesToldProvider = NotifierProvider<BoxesTold, int>(BoxesTold.new);
 
 class BoxesTold extends Notifier<int> {
+  var _whole = false;
+
   @override
   int build() => 0;
 
   /// What this device kept of them is in them.
-  void left() => state = math.max(state, 1);
+  void left() {
+    if (state == 0) state = 1;
+  }
 
   /// The server told them all.
-  void whole() => state = 2;
+  void whole() {
+    if (_whole) return;
+    _whole = true;
+    state++;
+  }
+
+  /// One took back what didn't go.
+  void back() => state++;
 }
 
 /// Calls [open] as its place opens, or as the window first learns what your

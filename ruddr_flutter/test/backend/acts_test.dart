@@ -26,12 +26,12 @@ Acts actsIn(ProviderContainer container) =>
     container.read(actsProvider.notifier);
 
 /// Your answer of [options] to P8, waiting on you, as its field gives it.
-Touch<Decision> answerOfP8(List<String> options) => answering(
-  DecisionsPage.p8,
-  DecisionsPage.p8View,
-  options,
-  withNotes: false,
-);
+Touch<Decision> answerOfP8(List<String> options) =>
+    answering(DecisionsPage.p8.id, [
+      for (final option in DecisionsPage.p8View.options)
+        if (options.contains(option.id))
+          TitledOption(option.id, option.title ?? ''),
+    ], withNotes: false);
 
 /// P8 marked with a reply you haven't seen, an act on it beside an answer.
 final Touch<Decision> seeingP8 = Touch(

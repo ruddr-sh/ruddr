@@ -399,27 +399,19 @@ class IssueThreads extends HookConsumerWidget {
       // It goes as any note now, its card with it.
       firstNote.value = null;
       final kept = trimmedWithChips(words, chips);
-      final from = ref.read(draftSyncProvider).sending(newNoteDraft(page.id));
-      final backend = ref.read(backendProvider);
       final entry = await ref
           .read(goingProvider.notifier)
           .send(
             newNoteGoing(page.id, on),
-            (sendId) => from(
-              (box) => backend.noteOnPage(
-                page.id,
-                version: page.latestVersion,
-                path: on.path,
-                text: on.path,
-                address: '',
-                words: kept.text,
-                images: images,
-                chips: kept.chips,
-                quoted: on.words,
-                sendId: sendId,
-                box: box,
-              ),
+            ToNewNote(
+              page.id,
+              version: page.latestVersion,
+              path: on.path,
+              text: on.path,
+              address: '',
+              quoted: on.words,
             ),
+            from: newNoteDraft(page.id),
             landed: (sendId, {made}) =>
                 pageEntrySent(page.id, sendId, made: made),
             words: kept.text,

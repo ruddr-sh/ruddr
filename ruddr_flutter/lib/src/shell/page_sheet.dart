@@ -1189,6 +1189,15 @@ class _NoteField extends ConsumerWidget {
     final note = this.note;
     final key = box;
     final ask = ref.watch(threadBoxesProvider.select((all) => all[key]));
+    // The lines GitHub's thread is on, as a note in it says them.
+    String linesOf(int thread) =>
+        ref
+            .read(reviewProvider(page))
+            .value
+            ?.github
+            ?.threadOf(thread)
+            ?.notePath ??
+        '';
     final draft = this.draft;
     // In GitHub's thread, its head's Note and Comment say where its words
     // go (page 88; review-r6/p3 A).
@@ -1209,7 +1218,6 @@ class _NoteField extends ConsumerWidget {
         if (empty) ref.read(threadBoxesProvider.notifier).doneEditing(key);
       },
     );
-    final backend = ref.read(backendProvider);
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     final previewing = ref.watch(
@@ -1238,7 +1246,43 @@ class _NoteField extends ConsumerWidget {
       final goings = ref.read(goingProvider.notifier);
       final acts = ref.read(actsProvider.notifier);
       final previews = ref.read(boxPreviewsProvider.notifier);
-      final from = ref.read(draftSyncProvider).sending(key);
+      // Your words for GitHub, on their way until the page's thread holds the
+      // draft they made, an answer lost on the way sent again under its id,
+      // which the server takes once, one from another device since standing
+      // (A347). They stand as the thread's draft from the press (A517), but
+      // to a server that may take them twice, whose lost answer brings them
+      // back to the box.
+      Future<PageEntry> drafts(
+        ToPage to, {
+        String? note,
+        ({int id, String path})? thread,
+      }) {
+        final sendId = newSendId();
+        Future<PageEntry> send() => goings.send(
+          unshownGoing(key),
+          to,
+          from: key,
+          words: kept.text,
+          sendId: sendId,
+          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+        );
+        if (!ref.read(sendsAgainProvider)) return send();
+        return acts.act(
+          [
+            draftingIn(
+              page,
+              note: note,
+              thread: thread,
+              words: kept.text,
+              at: ref.read(clockProvider).now(),
+              sendId: sendId,
+            ),
+          ],
+          send,
+          what: goingNoteId(sendId),
+        );
+      }
+
       // The box emptied as its words went, which ended its edit of a
       // draft: once they're taken, it may edit another you opened since,
       // which stays.
@@ -1248,37 +1292,16 @@ class _NoteField extends ConsumerWidget {
         if (images.isNotEmpty) {
           throw const Refused('a comment on GitHub takes words alone');
         }
-        // On its way until the page's thread holds the draft it made, an
-        // answer lost on the way sent again under its id, which the server
-        // takes once, a Comment from another device since standing (A347).
-        await goings.send(
-          unshownGoing(key),
-          (sendId) => from(
-            (box) => backend.commentOnGitHub(
-              page,
-              github,
-              kept.text,
-              sendId: sendId,
-              box: box,
-            ),
-          ),
-          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+        final path = linesOf(github);
+        await drafts(
+          ToGitHubThread(page, github, OnGitHub.comment, path: path),
+          thread: (id: github, path: path),
         );
       } else if (editsDraft) {
         try {
-          // As Comment goes (A347).
-          await goings.send(
-            unshownGoing(key),
-            (sendId) => from(
-              (box) => backend.editDraft(
-                page,
-                note,
-                kept.text,
-                sendId: sendId,
-                box: box,
-              ),
-            ),
-            landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+          await drafts(
+            ToPageNote(page, note, PageWords.editDraft, gitHub: github),
+            note: note,
           );
         } catch (_) {
           // Its words come back to the box ([MessageBox.onSend]), still
@@ -1296,30 +1319,15 @@ class _NoteField extends ConsumerWidget {
           what: note,
           () => goings.send(
             key,
-            (sendId) => note == null && github != null
-                ? from(
-                    (box) => backend.noteOnGitHub(
-                      page,
-                      github,
-                      kept.text,
-                      draft: false,
-                      images: images,
-                      chips: kept.chips,
-                      sendId: sendId,
-                      box: box,
-                    ),
+            note == null && github != null
+                ? ToGitHubThread(
+                    page,
+                    github,
+                    OnGitHub.note,
+                    path: linesOf(github),
                   )
-                : from(
-                    (box) => backend.writeInPageNote(
-                      page,
-                      note ?? '',
-                      kept.text,
-                      images: images,
-                      chips: kept.chips,
-                      sendId: sendId,
-                      box: box,
-                    ),
-                  ),
+                : ToPageNote(page, note ?? '', PageWords.reply, gitHub: github),
+            from: key,
             landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
             words: kept.text,
             images: images,
@@ -1340,34 +1348,27 @@ class _NoteField extends ConsumerWidget {
       List<MessageChip> chips,
     ) async {
       final kept = trimmedWithChips(text, chips);
-      final from = ref.read(draftSyncProvider).sending(key);
       await ref
           .read(goingProvider.notifier)
           .send(
             draftCommentGoing(key),
-            (sendId) => note == null && github != null
-                ? from(
-                    (box) => backend.noteOnGitHub(
-                      page,
-                      github,
-                      kept.text,
-                      draft: true,
-                      images: images,
-                      chips: kept.chips,
-                      sendId: sendId,
-                      box: box,
-                    ),
+            note == null && github != null
+                ? ToGitHubThread(
+                    page,
+                    github,
+                    OnGitHub.askDraft,
+                    path: linesOf(github),
                   )
-                : from(
-                    (box) => backend.askDraft(
-                      page,
-                      note ?? '',
-                      kept.text,
-                      chips: kept.chips,
-                      sendId: sendId,
-                      box: box,
-                    ),
+                : ToPageNote(
+                    page,
+                    note ?? '',
+                    PageWords.askDraft,
+                    gitHub: github,
                   ),
+            from: key,
+            words: kept.text,
+            images: images,
+            chips: kept.chips,
             landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           );
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,15 +8,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
-import '../model/chat.dart';
-import '../model/chat_thread.dart';
-import '../model/goals.dart';
 import '../model/pairing.dart' show AppPairing;
-import '../model/shortcuts.dart';
-import '../model/thread.dart';
+import '../model/shortcuts.dart' show MessageChip;
+import '../model/thread.dart' show YourImage;
+import 'draft_sync.dart' show DraftAsSent, draftSyncProvider, newSendId;
 import 'kept_box_draft.dart';
-import 'kept_words.dart';
+import 'kept_boxes.dart' show boxBesideProvider;
 import 'pairing_state.dart' show appPairingProvider;
+import 'send_to.dart';
+import 'sent_once.dart';
+import 'time.dart';
 import 'window_place.dart';
 
 // What you sent stays yours until the server has it (A515; chat.md, *Your
@@ -31,155 +33,6 @@ import 'window_place.dart';
 /// before this device keeps it, whether or not the server was lost
 /// meanwhile: an ordinary one, answered long before, is never written.
 const keptAfter = Duration(seconds: 1);
-
-/// Where a send of yours goes, and what draws it there on its way.
-@immutable
-sealed class SendTo {
-  const SendTo();
-
-  Map<String, Object?> _toJson();
-
-  /// The place of the box it's written in.
-  DraftPlace get box;
-
-  /// What [json] says; null for a kind this build doesn't know, from a
-  /// later one.
-  static SendTo? _of(Map<String, Object?> json) => switch (json) {
-    {'kind': 'message', 'chat': final int chat, 'shown': final String shown} =>
-      ToChat(
-        ChatId(chat),
-        thread: switch (json['thread']) {
-          final int thread => ChatThreadId(thread),
-          _ => null,
-        },
-        shown: shown,
-        goal: switch (json['goal']) {
-          {'loop': final bool loop} && final Map<String, Object?> goal =>
-            GoalLine(
-              step: GoalStep.started,
-              loop: loop,
-              everySeconds: goal['every'] as int?,
-            ),
-          _ => null,
-        },
-        keepsDraft: json['keepsDraft'] == true,
-        // A thread's reply's own box's, which has no number a chat's says.
-        draft: json[json['thread'] is int ? 'box' : 'draft'] as int?,
-      ),
-    _ => null,
-  };
-}
-
-/// A message to [chat], or a reply in its [thread].
-final class ToChat extends SendTo {
-  const ToChat(
-    this.chat, {
-    this.thread,
-    required this.shown,
-    this.goal,
-    this.keepsDraft = false,
-    this.draft,
-  });
-
-  final ChatId chat;
-  final ChatThreadId? thread;
-
-  /// Its words as its agent gets them, which its bubble shows.
-  final String shown;
-
-  /// The goal or the loop it sets, if one.
-  final GoalLine? goal;
-
-  /// Whether it goes leaving its chat's draft as it is ([Sending]).
-  final bool keepsDraft;
-
-  /// Its box's draft as it first went, by its number; null with none told.
-  final int? draft;
-
-  @override
-  DraftPlace get box => switch (thread) {
-    final thread? => DraftPlace(DraftPlaceKind.thread, thread.value),
-    null => DraftPlace.chat(chat, ''),
-  };
-
-  @override
-  Map<String, Object?> _toJson() => {
-    'kind': 'message',
-    'chat': chat.value,
-    'thread': ?thread?.value,
-    'shown': shown,
-    if (goal case final goal?)
-      'goal': {'loop': goal.loop, 'every': ?goal.everySeconds},
-    if (keepsDraft) 'keepsDraft': true,
-    thread == null ? 'draft' : 'box': ?draft,
-  };
-}
-
-/// A send of yours that waits for the server, as this device keeps it: the
-/// id it goes with, when you sent it, your words as they go, the images
-/// they carry, the chips you picked in them, and where it goes.
-@immutable
-final class KeptSend {
-  const KeptSend({
-    required this.sendId,
-    required this.at,
-    required this.to,
-    required this.words,
-    this.images = const [],
-    this.chips = const [],
-  });
-
-  final String sendId;
-  final DateTime at;
-  final SendTo to;
-  final String words;
-  final List<YourImage> images;
-  final List<MessageChip> chips;
-
-  /// How long one goes by itself: the server lets go of a send's id after a
-  /// day, so one it had taken would be typed twice.
-  static const lasts = Duration(days: 1);
-
-  /// Why one older than that comes back to its box.
-  static const tooOld = 'it waited over a day';
-
-  Map<String, Object?> _toJson() => {
-    'id': sendId,
-    'at': at.toUtc().toIso8601String(),
-    'to': to._toJson(),
-    'words': words,
-    if (images.isNotEmpty)
-      'images': [for (final image in images) imageToJson(image)],
-    if (chips.isNotEmpty) 'chips': [for (final chip in chips) chipToJson(chip)],
-  };
-
-  static KeptSend? _of(Object? json) {
-    if (json case {
-      'id': final String sendId,
-      'at': final String at,
-      'to': final Map<String, Object?> to,
-      'words': final String words,
-    }) {
-      final (sent, where) = (DateTime.tryParse(at), SendTo._of(to));
-      if (sent == null || where == null) return null;
-      return KeptSend(
-        sendId: sendId,
-        at: sent.toLocal(),
-        to: where,
-        words: words,
-        images: [
-          for (final image in json['images'] as List? ?? const [])
-            ?imageFromJson(image),
-        ],
-        chips: [
-          for (final chip in json['chips'] as List? ?? const [])
-            ?chipFromJson(chip),
-        ],
-      );
-    }
-    return null;
-  }
-}
 
 /// What this device keeps of what waits for the server: the [sends], in the
 /// order they were kept, what you typed in each of the [boxes] that the
@@ -241,7 +94,7 @@ class KeptSendsFile with KeptWhole<KeptSends> {
       }) {
         return KeptSends(
           pairing,
-          [for (final send in sends) ?KeptSend._of(send)],
+          [for (final send in sends) ?KeptSend.fromJson(send)],
           // None from a build before them.
           boxes: [
             if (json['boxes'] case final List<Object?> boxes)
@@ -257,7 +110,7 @@ class KeptSendsFile with KeptWhole<KeptSends> {
 
   static String encode(KeptSends kept) => jsonEncode({
     'pairing': kept.pairing,
-    'sends': [for (final send in kept.sends) send._toJson()],
+    'sends': [for (final send in kept.sends) send.toJson()],
     if (kept.boxes.isNotEmpty)
       'boxes': [for (final box in kept.boxes) box.toJson()],
   });
@@ -283,12 +136,26 @@ final pairingNameProvider = Provider<String?>((ref) {
 /// What waits for the server now, kept on this device.
 final keptSendsProvider = Provider<KeepsSends>(KeepsSends.new);
 
+/// A message you took back before the server answered it (A515), with
+/// Cancel here or on another device: it ends as one refused does, its row
+/// in its chat's threads as it was, and nothing says why.
+class TakenBack extends Refused {
+  const TakenBack() : super('you took it back');
+}
+
 /// Keeps each send of yours that waits for the server, from when it begins
 /// to until the server answers it or you take it back, and what you typed in
 /// each box that the server doesn't have, until it does. An app that isn't
 /// paired keeps none.
 class KeepsSends {
-  KeepsSends(this._ref) : _started = _ref.read(keptSendsAtStartProvider);
+  KeepsSends(this._ref) : _started = _ref.read(keptSendsAtStartProvider) {
+    _ref.onDispose(() {
+      for (final soon in _soon) {
+        soon.cancel();
+      }
+      _closed.complete();
+    });
+  }
 
   final Ref _ref;
 
@@ -299,7 +166,17 @@ class KeepsSends {
   var _left = const <KeptSend>[];
   var _boxesLeft = const <KeptBoxDraft>[];
 
+  /// Once the app closes: nothing of what waits goes on here any more, and
+  /// the next start sends it.
+  final _closed = Completer<void>();
+
+  /// When each on its way that nothing answered yet is kept ([until]).
+  final _soon = <Timer>{};
+
   final _sends = <String, KeptSend>{};
+
+  /// The ids of those you took back while they go ([drop]).
+  final _dropped = <String>{};
   final _boxes = <DraftPlace, KeptBoxDraft>{};
   String? _pairing;
 
@@ -310,6 +187,15 @@ class KeepsSends {
     final left = _left;
     _left = const [];
     return left;
+  }
+
+  /// The box each of them was written in, with the draft of it they went by.
+  List<(DraftPlace, int)> draftsLeft(String pairing) {
+    _paired(pairing);
+    return [
+      for (final KeptSend(:box, :draft) in _left)
+        if (box != null && draft != null) (box, draft),
+    ];
   }
 
   /// What the last start left typed in your boxes through [pairing], this
@@ -334,8 +220,231 @@ class KeepsSends {
     if (_boxes.remove(place) != null) _write();
   }
 
+  /// Your [words], with the [images] and the [chips] they carry, as they go
+  /// to [to] now, under [sendId], made as you acted, or an id of their own:
+  /// written in the box known by [from], if in one, with what it keeps
+  /// [beside] them, or did as you sent them.
+  KeptSend made(
+    SendTo to, {
+    Object? from,
+    String? beside,
+    String words = '',
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => KeptSend(
+    sendId: sendId ?? newSendId(),
+    at: _ref.read(clockProvider).now(),
+    to: to,
+    words: words,
+    images: images,
+    chips: chips,
+    box: _ref.read(draftSyncProvider).placeOf(from),
+    beside: beside ?? _ref.read(boxBesideProvider.notifier).extraOf(from),
+  );
+
+  /// Gives [send], by [call], told whether it waited before, to the server
+  /// until it answers, and answers what it made (A515, A517): an answer
+  /// lost goes again by itself under its id once the server is back, after
+  /// those you sent to the same place before it ([sendInTurn]). While it
+  /// waits, which [waits] is told, this device keeps it, as it does one a
+  /// second on its way, so that an app closed on it sends it at its next
+  /// start; one that [waited] so goes on. Kept, it holds the words of the
+  /// box known by [from], which this device lets go of, and the [draft] of
+  /// it they went by. It goes for a day ([KeptSend.lasts]). Nothing once it
+  /// [ended]. The server's refusal throws, and so does a lost answer where
+  /// the server may take one twice ([sendsAgainProvider]). It never ends
+  /// once the app closed on it, so that nothing goes on from it there. One
+  /// this device never [keeps] is the server's to keep. One that never
+  /// [SendTo.goesByItself] goes once, waiting for none before it, and a lost
+  /// answer throws: this device keeps it only for its words to be back in
+  /// their box, should the app close on it.
+  Future<({T made})?> until<T>(
+    KeptSend send,
+    Future<T> Function(bool late) call, {
+    Object? from,
+    DraftAsSent? draft,
+    Future<void>? ended,
+    bool waited = false,
+    bool keeps = true,
+    void Function()? waits,
+  }) {
+    final never = Completer<({T made})?>();
+    return _until(
+      send,
+      call,
+      from: from,
+      draft: draft,
+      ended: Future.any([?ended, _closed.future]),
+      waited: waited,
+      kept: keeps,
+      waits: waits,
+    ).then(
+      (sent) => _ref.mounted ? sent : never.future,
+      onError: (Object error, StackTrace stack) =>
+          _ref.mounted ? Error.throwWithStackTrace(error, stack) : never.future,
+    );
+  }
+
+  Future<({T made})?> _until<T>(
+    KeptSend send,
+    Future<T> Function(bool late) call, {
+    required Object? from,
+    required DraftAsSent? draft,
+    required Future<void> ended,
+    required bool waited,
+    required bool kept,
+    required void Function()? waits,
+  }) async {
+    bool takesOnce() => _ref.mounted && _ref.read(sendsAgainProvider);
+    bool again() => send.to.goesByItself && takesOnce();
+    void keeps() {
+      if (!kept || !takesOnce()) return;
+      keep(send.wroteAs(draft?.version));
+      // Its words are the send's to keep now.
+      if (from != null) _ref.read(draftSyncProvider).went(from);
+    }
+
+    var late = waited;
+    final turn = send.to.goesByItself
+        ? _ref.read(sendTurnsProvider).take(send.to.place, waits: waited)
+        : null;
+    final soon = Timer(keptAfter, keeps);
+    _soon.add(soon);
+    try {
+      final sent = await sendInTurn<T>(
+        _ref.read(backendProvider).reach,
+        () async {
+          if (_ref.mounted &&
+              _ref.read(clockProvider).now().difference(send.at) >
+                  KeptSend.lasts) {
+            throw const Refused(KeptSend.tooOld);
+          }
+          return call(late);
+        },
+        turn: turn,
+        ended: ended,
+        again: again,
+        waits: () {
+          waits?.call();
+          if (turn == null || !again()) return;
+          if (!turn.waits || soon.isActive) keeps();
+          soon.cancel();
+          late = turn.waits = true;
+        },
+      );
+      letGo(send.sendId);
+      return sent;
+    } catch (_) {
+      // Refused, or lost where it goes no more.
+      letGo(send.sendId);
+      rethrow;
+    } finally {
+      soon.cancel();
+      _soon.remove(soon);
+    }
+  }
+
+  /// Sends what [made] makes of them to [to] ([go]).
+  Future<T> send<T>(
+    SendCall<T> to, {
+    Object? from,
+    String? beside,
+    String words = '',
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => go(
+    made(
+      to,
+      from: from,
+      beside: beside,
+      words: words,
+      images: images,
+      chips: chips,
+      sendId: sendId,
+    ),
+    to,
+    from: from,
+  );
+
+  /// Gives [send] to the server by its own call ([SendCall.go]) until it
+  /// answers, as [until] does, and answers what it made.
+  Future<T> go<T>(
+    KeptSend send,
+    SendCall<T> to, {
+    Object? from,
+    bool waited = false,
+  }) async => (await goUntil(send, to, from: from, waited: waited))!.made;
+
+  /// [go], each time once [after], until it [ended]. Written in the box
+  /// known by [from], it goes with that box's draft ([BoxSends]), which is
+  /// its own words where it [waited] over a restart. With [picks], what of
+  /// its chips its agent takes, it goes with those, once they're known.
+  /// [waits] is told as it waits for the server, and as an answer of its is
+  /// lost. One that [wentBefore] under its id, by a press of yours, may have
+  /// emptied its box on the server then, which does that once for an id, so
+  /// this device empties it, as for one that waited.
+  Future<({T made})?> goUntil<T>(
+    KeptSend send,
+    SendCall<T> to, {
+    Object? from,
+    bool waited = false,
+    Future<void>? after,
+    FutureOr<List<MessageChip>>? picks,
+    Future<void>? ended,
+    void Function()? waits,
+    bool wentBefore = false,
+  }) {
+    final sync = _ref.read(draftSyncProvider);
+    final sends = from == null
+        ? null
+        : sync.sending(
+            from,
+            waited: waited ? DraftAsSent(send.draft) : null,
+            wentBefore: wentBefore,
+          );
+    if (sends != null && waited) sync.goesOn(from, sends.draft);
+    // Pressed for that moment alone, it doesn't go once the server was away,
+    // as behind a draft's write that hung meanwhile.
+    final reach = _ref.read(backendProvider).reach;
+    final gaps = reach.gaps.value;
+    Future<T> goes(Backend backend, KeptSend going, DraftPlace? box) =>
+        to.goesByItself || !reach.value.lost && reach.gaps.value == gaps
+        ? to.go(backend, going, box)
+        : Future.error(const OutOfReach());
+    return until(
+      send,
+      (late) async {
+        if (after != null) await after;
+        final going = picks == null ? send : send.withChips(await picks);
+        final backend = _ref.read(backendProvider);
+        try {
+          return await (sends == null
+              ? goes(backend, going, null)
+              : sends(
+                  (box) => goes(backend, going, box),
+                  sendId: send.sendId,
+                  late: late,
+                ));
+        } on Refused {
+          rethrow;
+        } catch (_) {
+          waits?.call();
+          rethrow;
+        }
+      },
+      from: from,
+      draft: sends?.draft,
+      ended: ended,
+      waited: waited,
+      waits: waits,
+    );
+  }
+
   /// Keeps [send] while it waits.
   void keep(KeptSend send) {
+    if (_dropped.contains(send.sendId)) return;
     if (_ref.read(pairingNameProvider) case final pairing?) _paired(pairing);
     if (_pairing == null) return;
     _sends[send.sendId] = send;
@@ -346,6 +455,17 @@ class KeepsSends {
   void letGo(String sendId) {
     if (_sends.remove(sendId) != null) _write();
   }
+
+  /// You took the send [sendId] back while it goes: the next start sends
+  /// nothing of it, and what's held of it here until then doesn't go
+  /// ([DraftSync.sendFrom]).
+  void drop(String sendId) {
+    _dropped.add(sendId);
+    letGo(sendId);
+  }
+
+  /// Whether you took the send [sendId] back ([drop]).
+  bool dropped(String? sendId) => _dropped.contains(sendId);
 
   /// This app is paired, by [pairing]: what the last start left through it
   /// is kept on, and what it left through another goes.
@@ -363,7 +483,7 @@ class KeepsSends {
     _boxesLeft = [
       for (final box in started.boxes)
         if (!_left.any(
-          (send) => send.to.box == box.place && !box.at.isAfter(send.at),
+          (send) => send.box == box.place && !box.at.isAfter(send.at),
         ))
           box,
     ];

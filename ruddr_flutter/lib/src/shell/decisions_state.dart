@@ -33,7 +33,7 @@ import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
 import '../model/named_file.dart' show FileIn;
 import '../model/thread.dart' show YourImage;
-import 'draft_sync.dart';
+import 'draft_sync.dart' show draftSyncProvider;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
@@ -43,6 +43,7 @@ import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
 import 'routines_state.dart' show chatRoutinesProvider, listsRoutines;
+import 'send_to.dart';
 import 'sent_once.dart';
 import 'trail.dart';
 
@@ -103,6 +104,36 @@ class DecisionViewFollow extends KeptFollow<DecisionId, DecisionView> {
   }
 }
 
+/// Decision [id]'s view as [kept], your edit of its [note], makes it, as the
+/// server will (S136; A517): its words in the place of those it had.
+Touch<DecisionViewOf> editingOnDecision(
+  DecisionId id,
+  String note,
+  KeptSend kept,
+) {
+  bool holds(DecisionViewOf held) =>
+      held.view.thread.any((entry) => entry.madeBy(kept.sendId));
+  return Touch(
+    decisionViewActs,
+    id,
+    makes: (held) => holds(held)
+        ? held
+        : (
+            id: held.id,
+            view: held.view.gained(
+              DecisionEntry(
+                kind: DecisionEntryKind.edit,
+                at: kept.at,
+                edits: note,
+                text: kept.words,
+                chips: kept.chips,
+              ),
+            ),
+          ),
+    shows: holds,
+  );
+}
+
 /// The entry your words sent with [sendId] made, as decision [id]'s view
 /// holds it, as its panel shows it ([decisionViewProvider]), which takes
 /// their place where they stood on their way (A338): the one carrying
@@ -122,8 +153,7 @@ ProviderListenable<DecisionEntry?> decisionEntrySent(
       view.value?.thread
           .where(
             (entry) =>
-                entry.sendId == sendId ||
-                entry.editsTaken.contains(sendId) ||
+                entry.madeBy(sendId) ||
                 (made?.id != null && entry.id == made?.id),
           )
           .firstOrNull,
@@ -3028,6 +3058,11 @@ List<String> answeredWith(
 /// waiting in it to go with what its field gives (S192).
 KeptBox decisionDraft(DecisionId id) => PlaceBox(DraftPlace.decision(id));
 
+/// What the box your [note] on decision [id] is edited in, as it waits, is
+/// known by.
+KeptBox decisionEditDraft(DecisionId id, String note) =>
+    PlaceBox(DraftPlace.decision(id, 'edit:$note'));
+
 /// What you're about to give decision [id], which each decision keeps, its
 /// panel closed or showing another too: its words are its box's
 /// ([decisionDraft]), and its picks and its pin what the box keeps beside
@@ -3064,8 +3099,8 @@ final answerLateProvider = Provider.family<bool, DecisionId>(
       ref.watch(actsProvider.select((acts) => lateIn(acts, decisionActs, id))),
 );
 
-/// [decision], at [view], as your answer of [options] makes it, in the
-/// frame you give it, as the server will once it takes it (S76): open, it
+/// [decision] as your answer of [options] makes it, in the frame you give
+/// it, as the server will once it takes it (S76): open, it
 /// waits on its agent with your answer, which its options' titles name;
 /// one that waits [withNotes] for Send notes waits on no one, with it
 /// (S136). Its card folds, its counts fall and its panel passes on at once
@@ -3073,36 +3108,39 @@ final answerLateProvider = Provider.family<bool, DecisionId>(
 /// answer, or once the decision is no longer open, as its agent settled it
 /// meanwhile, whose word stands.
 Touch<Decision> answering(
-  Decision decision,
-  DecisionView view,
-  List<String> options, {
+  DecisionId decision,
+  List<TitledOption> options, {
   required bool withNotes,
   ActsOn<Decision> on = decisionActs,
-}) {
-  final titles = {
-    for (final option in view.options) option.id: option.title ?? '',
-  };
-  final answered = List<TitledOption>.unmodifiable([
-    for (final option in options) TitledOption(option, titles[option] ?? ''),
-  ]);
-  return Touch(
-    on,
-    decision.id,
-    makes: (held) => !held.open
-        ? held
-        : held.copyWith(
-            waitsOn: () => withNotes ? null : WaitsOn.agent,
-            waitsSince: () => null,
-            answered: () => answered,
-          ),
-    shows: (held) =>
-        !held.open ||
-        (held.answered != null &&
-            listEquals([
-              for (final option in held.answered!) option.id,
-            ], options)),
-  );
-}
+}) => Touch(
+  on,
+  decision,
+  makes: (held) => !held.open
+      ? held
+      : held.copyWith(
+          waitsOn: () => withNotes ? null : WaitsOn.agent,
+          waitsSince: () => null,
+          answered: () => options,
+        ),
+  shows: (held) =>
+      !held.open ||
+      (held.answered != null &&
+          listEquals(
+            [for (final option in held.answered!) option.id],
+            [for (final option in options) option.id],
+          )),
+);
+
+/// [options] of [view], by id, each with the title its answer names it by.
+List<TitledOption> _titled(DecisionView view, List<String> options) =>
+    List.unmodifiable([
+      for (final option in options)
+        TitledOption(
+          option,
+          view.options.where((each) => each.id == option).firstOrNull?.title ??
+              '',
+        ),
+    ]);
 
 class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// An answer read for its page's notes ([withPageNotes]) before it goes:
@@ -3113,28 +3151,21 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// you give while it's on its way goes after it (A426).
   Future<void> _answered = Future<void>.value();
 
-  /// Your answer of [options] to [decision] at [view], as it touches the
+  /// Your answer of [options] to [decision], as it touches the
   /// decisions' list and, where its chat's model holds it, the chat's card
   /// ([answering]): it stands in each until each tells it.
   List<Touch<Decision>> _answeringIn(
     Decision decision,
-    DecisionView view,
-    List<String> options, {
+    List<TitledOption> options, {
     required bool withNotes,
   }) => [
-    answering(decision, view, options, withNotes: withNotes),
+    answering(id, options, withNotes: withNotes),
     if (ref
             .read(chatModelsProvider)[decision.chat]
             ?.decisions
-            .containsKey(decision.id) ??
+            .containsKey(id) ??
         false)
-      answering(
-        decision,
-        view,
-        options,
-        withNotes: withNotes,
-        on: chatDecisionActs,
-      ),
+      answering(id, options, withNotes: withNotes, on: chatDecisionActs),
   ];
 
   DecisionFieldNotifier(this.id);
@@ -3315,7 +3346,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       return null;
     }
     final given = state;
-    final from = ref.read(draftSyncProvider).sending(decisionDraft(id));
+    // The picks and the pin that go with it, which its field lets go of now.
+    final beside = ref
+        .read(boxBesideProvider.notifier)
+        .extraOf(decisionDraft(id));
     final boxImages = ref.read(composerImagesProvider.notifier);
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
     _clear(leaves: note);
@@ -3332,7 +3366,6 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     final picks = ref
         .read(givenPicksProvider)
         .takenIn(decision.chat, kept.chips);
-    final backend = ref.read(backendProvider);
     // What didn't go comes back with its images, each where its token
     // stood.
     DecisionField back() => images.isEmpty
@@ -3349,27 +3382,21 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             .read(goingProvider.notifier)
             .send(
               decisionDraft(id),
-              (sendId) async {
-                await after;
-                final chips = await picks;
-                return from(
-                  (box) => backend.noteDecision(
-                    id,
-                    version: view.version,
-                    pin: giving.pin,
-                    text: kept.text,
-                    images: images,
-                    chips: chips,
-                    sendId: sendId,
-                    box: box,
-                  ),
-                );
-              },
+              ToDecisionNote(
+                id,
+                chat: decision.chat,
+                version: view.version,
+                pin: giving.pin,
+              ),
+              from: decisionDraft(id),
+              beside: beside,
+              after: after,
+              picks: picks,
               landed: (sendId, {made}) =>
                   decisionEntrySent(id, sendId, made: made),
               words: kept.text,
               images: images,
-              chips: picks is List<MessageChip> ? picks : kept.chips,
+              chips: kept.chips,
               pin: giving.pin,
             );
         return null;
@@ -3381,30 +3408,24 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         DecisionGiving(options: []) => 'none',
         DecisionGiving(:final options) => options.join(', '),
       };
+      final options = _titled(view, giving.options);
       final going = ref
           .read(actsProvider.notifier)
           .actThatWaits(
-            _answeringIn(decision, view, giving.options, withNotes: withNotes),
+            _answeringIn(decision, options, withNotes: withNotes),
             (waits) => _sends(
-              (sendId) async {
-                final chips = await picks;
-                return from(
-                  (box) => backend.answerDecision(
-                    id,
-                    version: view.version,
-                    options: giving.options,
-                    note: kept.text.isEmpty ? null : kept.text,
-                    images: images,
-                    chips: chips,
-                    withNotes: withNotes,
-                    sendId: sendId,
-                    box: box,
-                  ),
-                );
-              },
-              options: giving.options,
+              ToAnswer(
+                id,
+                chat: decision.chat,
+                version: view.version,
+                options: options,
+                withNotes: withNotes,
+              ),
+              from: decisionDraft(id),
+              beside: beside,
               words: kept.text,
-              chips: picks is List<MessageChip> ? picks : kept.chips,
+              chips: kept.chips,
+              picks: picks,
               images: images,
               waits: waits,
             ),
@@ -3440,26 +3461,32 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     return null;
   }
 
-  /// Sends your answer of [options], with your [words] and [images], through
-  /// [call]: on its way in the decision's thread, as a note is
-  /// ([goingProvider]), until the entry it made takes its place or the
-  /// server refuses it (A568). [waits] is told as it waits for the server.
+  /// Sends your answer [to] this decision, with your [words] and [images],
+  /// and the [picks] of their [chips] its agent takes: on its way in the
+  /// decision's thread, as a note is ([goingProvider]), until the entry it
+  /// made takes its place or the server refuses it (A568). Written in the
+  /// field, it's [from] there, with what it kept [beside] them. [waits] is
+  /// told as it waits for the server.
   Future<DecisionEntry> _sends(
-    Future<DecisionEntry> Function(String sendId) call, {
-    required List<String> options,
+    ToAnswer to, {
     required void Function() waits,
+    Object? from,
+    String? beside,
     String words = '',
     List<MessageChip> chips = const [],
+    FutureOr<List<MessageChip>>? picks,
     List<YourImage> images = const [],
   }) => ref
       .read(goingProvider.notifier)
       .send(
         decisionDraft(id),
-        call,
+        to,
         landed: (sendId, {made}) => decisionEntrySent(id, sendId, made: made),
-        options: options,
+        from: from,
+        beside: beside,
         words: words,
         chips: chips,
+        picks: picks,
         images: images,
         waits: waits,
       );
@@ -3483,7 +3510,6 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       return null;
     }
     _saysNoMore();
-    final backend = ref.read(backendProvider);
     final word = check.checkAnswer.word;
     var went = false;
     _answering = true;
@@ -3492,16 +3518,15 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       final going = ref
           .read(actsProvider.notifier)
           .actThatWaits(
-            _answeringIn(check, view, const [], withNotes: withNotes),
+            _answeringIn(check, const [], withNotes: withNotes),
             (waits) => _sends(
-              (sendId) => backend.answerDecision(
+              ToAnswer(
                 id,
+                chat: check.chat,
                 version: view.version,
                 options: const [],
                 withNotes: withNotes,
-                sendId: sendId,
               ),
-              options: const [],
               waits: waits,
             ),
             what: const DecisionGiving.answer([], ''),

@@ -17,10 +17,10 @@ import '../model/review.dart'
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
 import 'code_left.dart';
-import 'draft_sync.dart';
 import 'find_field.dart';
 import 'kept_boxes.dart';
 import 'phone_line.dart' show PhoneLineOf;
+import 'send_to.dart';
 import 'sent_once.dart' show goingProvider;
 
 // Code's Files in the window (A118; A129; review.md, *Round 3*, Files;
@@ -1009,13 +1009,15 @@ final filesNotesProvider = StreamProvider.autoDispose
 /// app's one sender (A499), as a page's note goes: on its way under
 /// [going], its card's own, until the file's notes hold its thread or the
 /// server refuses it, an answer lost on the way sent again under its id,
-/// which the server takes once (S629). Read as you send it, as its card can
-/// go before it answers.
+/// which the server takes once (S629), over a restart too, with what its
+/// [box] kept [beside] it as you sent it (A517). Read as you send it, as its
+/// card can go before it answers.
 Future<ChatThread> noteOnFile(
   WidgetRef ref,
   FilesNotesAt at, {
   required Object going,
   required KeptBox box,
+  required String? beside,
   required String path,
   required int first,
   required int last,
@@ -1025,28 +1027,21 @@ Future<ChatThread> noteOnFile(
   List<YourImage> images = const [],
   List<MessageChip> chips = const [],
 }) {
-  final backend = ref.read(backendProvider);
-  final from = ref.read(draftSyncProvider).sending(box);
   return ref
       .read(goingProvider.notifier)
       .send(
         going,
-        (sendId) => from(
-          (box) => backend.filesNote(
-            at.project,
-            at.worktree,
-            path,
-            first,
-            last,
-            words,
-            topic: topic,
-            chat: chat,
-            images: images,
-            chips: chips,
-            sendId: sendId,
-            box: box,
-          ),
+        ToFileLines(
+          at.project,
+          at.worktree,
+          path: path,
+          first: first,
+          last: last,
+          topic: topic,
+          chat: chat,
         ),
+        from: box,
+        beside: beside,
         landed: (sendId, {made}) => filesNotesProvider(at).select(
           (notes) => notes.value
               ?.where(

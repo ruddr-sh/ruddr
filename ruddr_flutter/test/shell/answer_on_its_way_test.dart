@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
+import 'package:ruddr_flutter/src/model/box_draft.dart'
+    show BoxDraft, DraftPlace;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart'
     show DecisionCardView;
@@ -397,6 +398,118 @@ void main() {
             ],
           );
         },
+      );
+    },
+  );
+
+  group(
+    'Given P8 in the side panel, A picked, and "As today." written in its box, its draft\'s write hanging as the connection dropped,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = alone(DecisionsPage.p8, DecisionsPage.p8Card));
+
+      testWidgets(
+        "when you answer A and the connection is back at the streams' first try, "
+        'then the server has your answer, though the write still hangs (A517).',
+        (tester) async {
+          await showBesideItsCard(
+            tester,
+            backend,
+            DecisionsPage.p8,
+            overrides: cutOffStart(backend, sends: SendsOnDevice()),
+          );
+          await pick(tester, 'Docked, with Pop out');
+          backend.boxDrafts.setsWait.add(Completer<void>().future);
+          await writeInDecision(tester, 'As today.');
+          await tester.pump(draftPause);
+          dropsBriefly(backend);
+
+          await tester.tap(footButton('Answer A'));
+          await tester.pump(const Duration(milliseconds: 500));
+          hearsAtItsFirstTry(backend);
+          await deliver(tester);
+          await settle(tester);
+
+          expect(
+            [
+              for (final (_, entry) in backend.decided)
+                (entry.kind, entry.options.join(', '), entry.text),
+            ],
+            [(DecisionEntryKind.answer, 'A', 'As today.')],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P8 in the side panel, A answered, the answer's call hanging as the connection dropped, "
+    "when the connection is back at the streams' first try, "
+    'then the server has your answer, though the call still hangs (A517).',
+    (tester) async {
+      final backend = alone(DecisionsPage.p8, DecisionsPage.p8Card);
+      await showBesideItsCard(
+        tester,
+        backend,
+        DecisionsPage.p8,
+        overrides: cutOffStart(backend, sends: SendsOnDevice()),
+      );
+      await pick(tester, 'Docked, with Pop out');
+      backend.sendsWait.add(Completer<void>().future);
+      await clickAnswer(tester, 'Answer A');
+      dropsBriefly(backend);
+      await tester.pump(const Duration(milliseconds: 500));
+      final before = backend.decided.length;
+
+      hearsAtItsFirstTry(backend);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (
+          before: before,
+          after: [
+            for (final (_, entry) in backend.decided)
+              (entry.kind, entry.options.join(', ')),
+          ].join(' | '),
+        ),
+        (before: 0, after: '(DecisionEntryKind.answer, A)'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given "Check the margins." in P8\'s box, written there on another device, and no connection, '
+    'when it is sent from here and the connection is back 1.5 s later, '
+    'then the server has the one note, and the box holds nothing, here or there.',
+    (tester) async {
+      final backend = alone(DecisionsPage.p8, DecisionsPage.p8Card);
+      final box = DraftPlace.decision(DecisionsPage.p8.id);
+      backend.boxDrafts.write(box, const BoxDraft(text: 'Check the margins.'));
+      await showBesideItsCard(
+        tester,
+        backend,
+        DecisionsPage.p8,
+        overrides: cutOffStart(backend, sends: SendsOnDevice()),
+      );
+      await deliver(tester);
+      cutOff(backend);
+      await deliver(tester);
+
+      await tester.tap(footSend);
+      await deliver(tester);
+      await backAfter(tester, backend, const Duration(milliseconds: 1500));
+
+      expect(
+        (
+          noted: [
+            for (final (_, entry) in backend.decided) entry.text,
+          ].join(' | '),
+          here: boxOfP8(tester),
+          there: backend.boxDrafts.heldAt(box)?.text,
+        ),
+        (noted: 'Check the margins.', here: '', there: null),
       );
     },
   );

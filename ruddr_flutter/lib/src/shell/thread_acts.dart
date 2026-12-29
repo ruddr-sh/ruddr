@@ -4,6 +4,7 @@ import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/files.dart' show FilesLines;
 import '../model/quoted_words.dart';
 
 // What your acts on a chat's threads make of them, as the server will once
@@ -77,15 +78,15 @@ var _started = 0;
 
 /// A thread of [chat]'s you start [at] with your first words, [text],
 /// titled [title], from its message [fromItem] at [fromAt] or on the [words]
-/// you selected in it, beside its threads [known], under [sendId], the id
-/// it's sent with, as the server will start it (S94): numbered after them,
-/// on your title or else your first line, counting the message it's from as
-/// its first reply. It stands under an id of its own, below every id the
-/// server gives, until the server's answer names it, or, before the answer
-/// comes, the thread the server tells carrying [sendId] (S629; A445). From
-/// a server before it, whose threads carry none, it's the first thread of
-/// [chat]'s that none of [known] is, from the same message, on the same
-/// topic: its first words.
+/// you selected in it, or on a file's [lines], beside its threads [known],
+/// under [sendId], the id it's sent with, as the server will start it (S94):
+/// numbered after them, on your title or else your first line, counting the
+/// message it's from as its first reply. It stands under an id of its own,
+/// below every id the server gives, until the server's answer names it, or,
+/// before the answer comes, the thread the server tells carrying [sendId]
+/// (S629; A445). From a server before it, whose threads carry none, it's the
+/// first thread of [chat]'s that none of [known] is, from the same message,
+/// on the same topic: its first words.
 Touch<ChatThread> starting(
   ChatId chat, {
   required DateTime at,
@@ -96,6 +97,7 @@ Touch<ChatThread> starting(
   String? fromItem,
   DateTime? fromAt,
   QuotedWords? words,
+  FilesLines? lines,
 }) {
   final id = ChatThreadId(-++_started);
   final topic = title.trim().isNotEmpty ? title.trim() : untitledTopicOf(text);
@@ -111,6 +113,7 @@ Touch<ChatThread> starting(
     replies: fromItem == null ? 0 : 1,
     lastAt: at,
     yoursIn: true,
+    lines: lines,
   );
   final ids = {for (final each in known) each.id};
   return Touch(

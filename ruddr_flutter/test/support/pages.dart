@@ -3,6 +3,7 @@ import 'dart:convert' show utf8;
 import 'dart:io' show File, HttpOverrides;
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart' show Clock;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -1100,6 +1101,7 @@ Future<void> startWithPage(
   PageWeb web, {
   WindowFrame? frame,
   Size size = desktopDrawing,
+  Clock? clock,
   List<Override> overrides = const [],
 }) async {
   tester.view
@@ -1110,7 +1112,7 @@ Future<void> startWithPage(
     tester,
     backend: backend,
     frame: frame,
-    clock: drawingClock(_pagesTime),
+    clock: clock ?? drawingClock(_pagesTime),
     overrides: [pageWebProvider.overrideWithValue(web), ...overrides],
   );
   await readDecisions(tester);

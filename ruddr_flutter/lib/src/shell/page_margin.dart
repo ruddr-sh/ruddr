@@ -1508,8 +1508,10 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
 /// Whether [entry] stands among its thread's entries ([_usePageEntries]): a
 /// PR's review's drafts for GitHub (S258) stand at the thread's foot, the
 /// latest alone ([ThreadDraft]); your note with no words at all, as
-/// Resolve begins one in GitHub's thread (S304), says nothing.
+/// Resolve begins one in GitHub's thread (S304), says nothing; nor does one
+/// on its way after a restart, whose words stand as they go ([noteOnItsWay]).
 bool _drawnIn(PageEntry entry) => switch (entry.kind) {
+  _ when noteOnItsWay(entry) => false,
   PageEntryKind.draft || PageEntryKind.discard => false,
   PageEntryKind.note || PageEntryKind.write =>
     (entry.words ?? '').trim().isNotEmpty ||
@@ -1644,7 +1646,7 @@ List<Widget> _usePageEntries(
               // its images (S136).
               edit: switch (entry.id) {
                 final id? => (
-                  draft: PlaceBox(DraftPlace.page(page, 'edit:$id')),
+                  draft: pageEditDraft(page, id),
                   words: entry.words ?? '',
                   chips: entry.chips,
                   images: switch (row?.chat) {
@@ -1660,25 +1662,15 @@ List<Widget> _usePageEntries(
                   // made, an answer lost on the way sent again under its
                   // id (A347).
                   keep: (going, words, images, chips) {
-                    final backend = ref.read(backendProvider);
-                    final from = ref
-                        .read(draftSyncProvider)
-                        .sending(PlaceBox(DraftPlace.page(page, 'edit:$id')));
                     return ref
                         .read(goingProvider.notifier)
                         .send<PageEntry>(
                           going,
-                          (sendId) => from(
-                            (box) => backend.editPageNote(
-                              page,
-                              id,
-                              words,
-                              images: images,
-                              chips: chips,
-                              sendId: sendId,
-                              box: box,
-                            ),
-                          ),
+                          ToPageNote(page, id, PageWords.edit),
+                          from: pageEditDraft(page, id),
+                          words: words,
+                          images: images,
+                          chips: chips,
                           landed: (sendId, {made}) =>
                               pageEntrySent(page, sendId, made: made),
                         );

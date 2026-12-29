@@ -258,7 +258,7 @@ void losePageActs(FakeBackend backend) => backend
 /// [backend]'s server answers its window again, and takes what comes.
 void takePageActsAgain(FakeBackend backend) => backend
   ..pageActFailure = null
-  ..reach.value = const ServerReach.reached();
+  ..reachServer();
 
 /// Holds each decision's latest version [backend] sends on its way, for as
 /// long as the test runs or until it completes, made in the test's own

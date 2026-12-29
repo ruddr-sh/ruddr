@@ -55,10 +55,26 @@ class FakeDrafts {
   /// is back.
   void tellAgain() => _told.add(_whole);
 
+  /// What each watch waits for before it tells what the boxes hold, as one
+  /// still opening; none unless set.
+  Future<void>? watchesWait;
+
   Stream<DraftsTold> watch() => Stream.multi((listener) {
-    listener.add(_whole);
-    final changes = _told.stream.listen(listener.add);
-    listener.onCancel = changes.cancel;
+    StreamSubscription<DraftsTold>? changes;
+    var canceled = false;
+    listener.onCancel = () {
+      canceled = true;
+      return changes?.cancel();
+    };
+    void start() {
+      if (canceled) return;
+      listener.add(_whole);
+      changes = _told.stream.listen(listener.add);
+    }
+
+    final wait = watchesWait;
+    if (wait == null) return start();
+    unawaited(wait.then((_) => start()));
   });
 
   /// This device writes [draft] in the box at [place].

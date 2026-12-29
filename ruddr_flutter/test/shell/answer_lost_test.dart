@@ -65,8 +65,9 @@ import 'review_pull_test.dart'
 // as before. So does a question on a state's block (A347), under its id
 // (S497), drawn in the block's thread meanwhile (A502). So do the edit of a
 // note that waits, the edit of a draft for GitHub and Comment in GitHub's
-// thread, which no thread draws on their way: their box stays empty
-// meanwhile, or open and empty for an edit.
+// thread: their box stays empty meanwhile, or open and empty for the edit
+// of a note, and all but that edit stand where they'll be from the press
+// (A517).
 
 /// The app's build numbered [app], as its install names it, and
 /// [backend]'s server saying it runs one numbered [server] (S282): to a
@@ -2363,7 +2364,7 @@ void main() {
 
       testWidgets(
         "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
-        "then its box closes on its agent's draft, saying nothing of them not sent, the edit on its way.",
+        "then its box closes on your words, saying nothing of them not sent, the edit on its way (A517).",
         (tester) async {
           await show(tester);
 
@@ -2373,10 +2374,7 @@ void main() {
             (
               boxes: yourReviewBox.evaluate().length,
               drafted: yourReviewCard(
-                find.textContaining(
-                  PullReview.summaryDrafted.words!,
-                  findRichText: true,
-                ),
+                find.textContaining('The pick reads well.', findRichText: true),
               ).evaluate().length,
               notSent: yourReviewCard(
                 find.textContaining('Not sent'),

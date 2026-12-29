@@ -11,7 +11,11 @@ import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart';
 import 'changes_state.dart' show changesProvider, installedBuildNumberProvider;
 import 'draft_sync.dart' show newSendId;
-import 'time.dart';
+import 'kept_boxes.dart' show KeptBox, boxBesideProvider;
+import 'kept_sends.dart';
+import 'machine_state.dart' show machineCalledProvider;
+import 'pc_press.dart' show pcPressProvider;
+import 'send_to.dart';
 
 // The one way a send of yours goes to the server (A338; startup.md, *A
 // message is on its way until a caught-up server confirms or refuses it*):
@@ -63,7 +67,9 @@ final sendsAgainProvider = Provider<bool>((ref) {
 /// back, at once where that came while it was on its way: [reach] reached
 /// after it was lost, or a stream that dropped heard again
 /// ([Reach.heardAgain]), as after a gap too short to be a loss, or a
-/// restart the server said it makes. The server's refusal throws, as
+/// restart the server said it makes. With the server reached all along, no
+/// such word may come, so it goes again after a pause too ([_pauseAfter];
+/// A517). The server's refusal throws, as
 /// [Refused]. What it gives must be made once however often it goes, as
 /// the server answers a project of a folder it holds (L243); a send's id
 /// does that for the rest ([sendUnderId]). [waits] is told each time it
@@ -79,19 +85,28 @@ Future<T> sendOnce<T>(
   waits: waits,
 ))!.made;
 
+/// How long one whose answer was lost again, the server reached all along,
+/// waits to go again, after [pauses] such waits: 5 s, doubling to a minute,
+/// where it stays.
+Duration _pauseAfter(int pauses) => switch (pauses) {
+  < 4 => const Duration(seconds: 5) * (1 << pauses),
+  _ => const Duration(minutes: 1),
+};
+
 /// [sendOnce], until [ended] comes, as where the send went already holds
 /// what it made: then it stops at once, a call still on its way included,
 /// whose answer no one waits for, and answers nothing. With [again], an
 /// answer lost goes again only while it says so, and else throws what lost
-/// it; and a call still on its way as the server is back, which went before
-/// that, holds it no more: it goes again beside it, as a call into a dropped
-/// connection can hang for Serverpod's 20 s (A568), and the first answer
-/// counts, but for a refusal while one that went after it is on its way. A server's [Unconfirmed] goes again at once while [again]
-/// says so, as its answer says whether anything went; one again, or one that
-/// can't go again, is the refusal it carries. With a [turn], it goes each
-/// time only once those before it that wait have gone; and [waits] is told
-/// each time it begins to wait, for them or for the server, and as the
-/// server is lost while its answer is still to come.
+/// it; and a call still on its way as a gap in reaching the server ends
+/// ([Reach.gaps]), which went before that, holds it no more: it goes again
+/// beside it, as a call into a dropped connection can hang for Serverpod's
+/// 20 s (A568), and the first answer counts, but for a refusal while one that
+/// went after it is on its way. A server's [Unconfirmed] goes again at once
+/// while [again] says so, as its answer says whether anything went; one
+/// again, or one that can't go again, is the refusal it carries. With a
+/// [turn], it goes each time only once those before it that wait have gone;
+/// and [waits] is told each time it begins to wait, for them or for the
+/// server, and as the server is lost while its answer is still to come.
 Future<({T made})?> _sendOnce<T>(
   Reach reach,
   Future<T> Function() call,
@@ -103,7 +118,6 @@ Future<({T made})?> _sendOnce<T>(
   var ends = false;
   unawaited(ended.then((_) => ends = true));
   // Each time the server is back, counted, and what the next one completes.
-  var lost = reach.value.lost;
   var timesBack = 0;
   var next = Completer<void>();
   // Goes again beside the call on its way; null with none on its way.
@@ -116,14 +130,12 @@ Future<({T made})?> _sendOnce<T>(
   }
 
   void heard() {
-    if (reach.value.lost) {
-      lost = true;
-      waits?.call();
-    } else if (lost) {
-      lost = false;
-      back();
-      if (again?.call() ?? false) beside?.call();
-    }
+    if (reach.value.lost) waits?.call();
+  }
+
+  void gapEnded() {
+    back();
+    if (again?.call() ?? false) beside?.call();
   }
 
   // Once those before it that wait have gone: whether it still goes.
@@ -177,11 +189,13 @@ Future<({T made})?> _sendOnce<T>(
   }
 
   reach.addListener(heard);
+  reach.gaps.addListener(gapEnded);
   reach.heardAgain.addListener(back);
   try {
     var wentAgain = false;
     var unconfirmed = false;
-    if (lost) waits?.call();
+    var pauses = 0;
+    heard();
     while (!ends) {
       if (turn?.ahead != null && !await inTurn()) return null;
       final from = timesBack;
@@ -210,7 +224,12 @@ Future<({T made})?> _sendOnce<T>(
       final cameBack = timesBack > from && !reach.value.lost;
       if (((wentAgain && !atOnce) || reach.value.lost) && !cameBack && !ends) {
         waits?.call();
-        await Future.any([next.future, ended]);
+        final paused = Completer<void>();
+        final pause = reach.value.lost
+            ? null
+            : Timer(_pauseAfter(pauses++), paused.complete);
+        await Future.any([next.future, ended, paused.future]);
+        pause?.cancel();
       }
       wentAgain = true;
     }
@@ -218,6 +237,7 @@ Future<({T made})?> _sendOnce<T>(
   } finally {
     beside = null;
     reach.removeListener(heard);
+    reach.gaps.removeListener(gapEnded);
     reach.heardAgain.removeListener(back);
   }
 }
@@ -273,39 +293,128 @@ class Unanswered {
   }
 }
 
-/// Gives [call], a message of yours to a chat, to the server until it
-/// answers ([sendUnderId]), in its [turn] among those you wrote there
-/// (A515; chat.md, *Your message shows as you send it*), telling [waits]
-/// each time it waits for them or for the server. Whether the server
-/// answered; false once you took it back ([back]), a call still on its way
-/// included.
-Future<bool> sendInTurn(
+/// Why what GitHub gets at once is back in its box as [pc]'s answer to it was
+/// lost.
+String postUnanswered(String pc) =>
+    "$pc didn't answer, so it may have posted it";
+
+/// The one way a new note's words go ([PostsOnce.send]), so that GitHub gets
+/// a review's Add single comment by your press alone, and once.
+final postsOnceProvider = Provider<PostsOnce>(PostsOnce.new);
+
+class PostsOnce {
+  PostsOnce(this._ref);
+
+  final Ref _ref;
+
+  /// What a box keeps beside its words once they went to GitHub with no
+  /// answer: the id they went under, where to, and what they were. It goes
+  /// with them wherever they go, over a restart and to your other devices.
+  static const _went = 'went';
+
+  /// The id [words] went from [box] to [to] under, with no answer since; null
+  /// for none, as once you changed them.
+  String? _idOf(KeptBox box, ToNewNote to, String words) =>
+      switch (_ref.read(boxBesideProvider.notifier).of(box, _went)) {
+        {
+          'sendId': final String sendId,
+          'path': final path,
+          'address': final address,
+          'words': final went,
+        }
+            when path == to.path && address == to.address && went == words =>
+          sendId,
+        _ => null,
+      };
+
+  /// [words] went from [box] to [to] under [sendId], with no answer: your
+  /// next press sends them under that.
+  void wentAs(KeptBox box, ToNewNote to, String words, String sendId) =>
+      _ref.read(boxBesideProvider.notifier).put(box, _went, {
+        'sendId': sendId,
+        'path': to.path,
+        'address': to.address,
+        'words': words,
+      });
+
+  /// What went from [box] under [sendId] was answered.
+  void _answered(KeptBox box, String sendId) {
+    final beside = _ref.read(boxBesideProvider.notifier);
+    if (beside.of(box, _went) case {'sendId': final went} when went == sendId) {
+      beside.put(box, _went, null);
+    }
+  }
+
+  /// Sends [words], written in [box], to [to] with [send]. What GitHub gets
+  /// at once ([SendTo.goesByItself]) goes under the id it went under before
+  /// while no answer to that came, so that GitHub gets it once however often
+  /// you press, over a restart and from another device too. With the PC out
+  /// of reach, or its answer lost, it doesn't go again by itself: that
+  /// throws, as [Refused], for its box to say. Add review comment on those
+  /// words goes under that id too: the server's draft of them stands in your
+  /// review by then, which is why the card says it in Add single comment's
+  /// place, and is what it asks for.
+  Future<T> send<T>(
+    KeptBox box,
+    ToNewNote to,
+    String words,
+    Future<T> Function({String? sendId, bool wentBefore}) send,
+  ) async {
+    final forGitHub = !to.goesByItself || to.via == NewNoteVia.comment;
+    final before = forGitHub ? _idOf(box, to, words) : null;
+    if (to.goesByItself && before == null) return send();
+    final press = _ref.read(pcPressProvider);
+    if (press.why case final why? when !to.goesByItself) throw Refused(why);
+    final sendId = before ?? newSendId();
+    try {
+      final made = await send(sendId: sendId, wentBefore: before != null);
+      _answered(box, sendId);
+      return made;
+    } on Refused {
+      _answered(box, sendId);
+      rethrow;
+    } catch (error) {
+      wentAs(box, to, words, sendId);
+      if (to.goesByItself) rethrow;
+      throw Refused(switch (error) {
+        OutOfReach() => press.whyFailed(error)!,
+        _ => postUnanswered(_ref.read(machineCalledProvider)),
+      });
+    }
+  }
+}
+
+/// Gives [call], a send of yours, to the server until it answers
+/// ([sendUnderId]), in its [turn] among those you sent there, if any (A515;
+/// chat.md, *Your message shows as you send it*), telling [waits] each time
+/// it waits for them or for the server, and answers what it made; nothing
+/// once it [ended], as you took it back, a call still on its way included.
+Future<({T made})?> sendInTurn<T>(
   Reach reach,
-  Future<void> Function() call, {
-  required SendTurn turn,
-  required Future<void> back,
+  Future<T> Function() call, {
+  required SendTurn? turn,
+  required Future<void> ended,
   required bool Function() again,
   required void Function() waits,
 }) async {
   try {
     return await _sendOnce(
-          reach,
-          call,
-          back,
-          again: again,
-          turn: turn,
-          waits: waits,
-        ) !=
-        null;
+      reach,
+      call,
+      ended,
+      again: again,
+      turn: turn,
+      waits: waits,
+    );
   } finally {
-    turn.end();
+    turn?.end();
   }
 }
 
-/// Your messages on their way to each chat, in the order you wrote them
-/// (A515): one that waits for the server holds those after it, so that
-/// they reach the agent in that order; with none waiting, each goes at
-/// once.
+/// Your sends on their way to each place, a chat, a decision or a page, in
+/// the order you made them (A515, A517): one that waits for the server
+/// holds those after it there, so that they reach the agent in that order,
+/// and none elsewhere; with none waiting, each goes at once.
 final sendTurnsProvider = Provider<SendTurns>((_) => SendTurns._());
 
 class SendTurns {
@@ -313,7 +422,7 @@ class SendTurns {
 
   final _of = <Object, List<SendTurn>>{};
 
-  /// The next turn in [place], as a chat, which [waits] from the start
+  /// The next turn in [place], as a chat's, which [waits] from the start
   /// when what's sent waited for the server already.
   SendTurn take(Object place, {bool waits = false}) {
     final turn = SendTurn._(this, place)..waits = waits;
@@ -322,7 +431,7 @@ class SendTurns {
   }
 }
 
-/// One message's turn among those on their way to its chat ([SendTurns]).
+/// One send's turn among those on their way to its place ([SendTurns]).
 class SendTurn {
   SendTurn._(this._turns, this._place);
 
@@ -458,43 +567,91 @@ class Goings extends Notifier<Map<Object, List<Going>>> {
     return const {};
   }
 
-  /// Sends [words], written in the box [box], with the [images] and the
-  /// [chips] they carry, and a decision's note's [pin] or its answer's
-  /// [options], through [call], under a send's id of their own, until the
-  /// server answers
-  /// ([sendUnderId]), and answers what it made. They stand on their way
-  /// under [box] until where they went holds the entry they made, which
-  /// takes their place there, or until the server refuses them, which
-  /// throws, as [Refused], and they leave, as they do with what lost their
-  /// answer where they can't go again ([sendsAgainProvider]). [landed] reads that entry there: the one carrying
-  /// their id, or, once the server answered it [made], the one with its id,
-  /// as a server before S491 carries no send's id. Held there before the
-  /// server's answer comes, it's what the send made, and the send ends.
-  /// Past [Acts.wait], or once an answer of theirs was lost or they wait for
-  /// the server, they're late until it answers them ([Going.late]), as
-  /// [waits] is told.
+  /// Sends [words], and the [images] and the [chips] they carry, to [to],
+  /// a decision's note with its [pin], under [sendId], made as you acted, or
+  /// a send's id of their own, once [after] when it's given, until the
+  /// server answers ([KeepsSends.goUntil]), and answers what it made. With
+  /// [picks], those of their chips that their agent takes go, once they're
+  /// known. They were written in the box known by [from], with what it keeps
+  /// [beside] them, or did as you sent them. They stand on their way under
+  /// [box] until where they went holds the entry they made, which takes
+  /// their place there, or until the server refuses them, which throws, as
+  /// [Refused], and they leave, as they do with what lost their answer where
+  /// they can't go again ([sendsAgainProvider]). [landed] reads that entry
+  /// there: the one carrying their id, or, once the server answered it
+  /// [made], the one with its id, as a server before S491 carries no send's
+  /// id. Held there before the server's answer comes, it's what the send
+  /// made, and the send ends. Past [Acts.wait], or once an answer of theirs
+  /// was lost or they wait for the server, they're late until it answers
+  /// them ([Going.late]), as [waits] is told. [wentBefore] is what
+  /// [KeepsSends.goUntil] says of it.
   Future<T> send<T>(
     Object box,
-    Future<T> Function(String sendId) call, {
+    SendCall<T> to, {
     required ProviderListenable<T?> Function(String sendId, {T? made}) landed,
+    required Object? from,
+    String? beside,
     String words = '',
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? pin,
-    List<String>? options,
+    Future<void>? after,
+    FutureOr<List<MessageChip>>? picks,
     void Function()? waits,
+    String? sendId,
+    bool wentBefore = false,
+  }) => goOn(
+    box,
+    ref
+        .read(keptSendsProvider)
+        .made(
+          to,
+          from: from,
+          beside: beside,
+          words: words,
+          images: images,
+          chips: picks is List<MessageChip> ? picks : chips,
+          sendId: sendId,
+        ),
+    to,
+    landed: landed,
+    from: from,
+    pin: pin,
+    after: after,
+    picks: picks,
+    waits: waits,
+    wentBefore: wentBefore,
+  );
+
+  /// The same for [kept], under the id it has: one the last start left
+  /// [waited] for the server already (A517), late from the start.
+  Future<T> goOn<T>(
+    Object box,
+    KeptSend kept,
+    SendCall<T> to, {
+    required ProviderListenable<T?> Function(String sendId, {T? made}) landed,
+    required Object? from,
+    String? pin,
+    Future<void>? after,
+    FutureOr<List<MessageChip>>? picks,
+    void Function()? waits,
+    bool waited = false,
+    bool wentBefore = false,
   }) async {
-    final sendId = newSendId();
+    final KeptSend(:sendId) = kept;
     _put(
       box,
       Going(
         sendId: sendId,
-        at: ref.read(clockProvider).now(),
-        words: words,
-        images: images,
-        chips: chips,
+        at: kept.at,
+        words: kept.words,
+        images: kept.images,
+        chips: kept.chips,
         pin: pin,
-        options: options,
+        options: switch (to) {
+          ToAnswer(:final options) => [for (final option in options) option.id],
+          _ => null,
+        },
       ),
     );
     _waits[sendId] = Timer(Acts.wait, () => _lately(box, sendId, late: true));
@@ -503,6 +660,7 @@ class Goings extends Notifier<Map<Object, List<Going>>> {
       waits?.call();
     }
 
+    if (waited) waiting();
     final held = Completer<T>();
     var heard = _onceHeld(landed(sendId), (entry) {
       _take(box, sendId);
@@ -510,22 +668,19 @@ class Goings extends Notifier<Map<Object, List<Going>>> {
     });
     final ({T made})? sent;
     try {
-      sent = await _sendOnce(
-        ref.read(backendProvider).reach,
-        () async {
-          try {
-            return await call(sendId);
-          } on Refused {
-            rethrow;
-          } catch (_) {
-            waiting();
-            rethrow;
-          }
-        },
-        held.future,
-        again: () => ref.mounted && ref.read(sendsAgainProvider),
-        waits: waiting,
-      );
+      sent = await ref
+          .read(keptSendsProvider)
+          .goUntil(
+            kept,
+            to,
+            from: from,
+            after: after,
+            picks: picks,
+            ended: held.future.then<void>((_) {}, onError: (_) {}),
+            waited: waited,
+            wentBefore: wentBefore,
+            waits: waiting,
+          );
     } catch (_) {
       // Refused, or lost where it can't go again: what the server took
       // meanwhile, held already, stands.

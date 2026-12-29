@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart' show Clock;
 import 'package:ruddr_client/counts.dart' show withThousands;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -71,12 +72,14 @@ Future<void> codeThreadAnswered(WidgetTester tester) => tester.runAsync(
 
 /// Starts the app as a desktop drawing on [backend], [size] big, with
 /// Design pages open, as a page's tests do; in [frame], a desktop's window,
-/// whose lines beside the panel take a drag, when given.
+/// whose lines beside the panel take a drag, when given; telling the time by
+/// [clock], else a page's tests'.
 Future<void> startWithReview(
   WidgetTester tester,
   FakeBackend backend, {
   WindowFrame? frame,
   Size size = desktopDrawing,
+  Clock? clock,
   List<Override> overrides = const [],
 }) => startWithPage(
   tester,
@@ -84,6 +87,7 @@ Future<void> startWithReview(
   FakePageWeb(),
   frame: frame,
   size: size,
+  clock: clock,
   overrides: overrides,
 );
 

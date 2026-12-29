@@ -58,9 +58,10 @@ import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'chat_draws.dart';
 import 'composer.dart';
 import 'decision_thread.dart' show YouDisc;
-import 'draft_sync.dart' show draftSyncProvider, newSendId;
+import 'draft_sync.dart' show newSendId;
 import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
+import 'kept_sends.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
 import 'chat_menu.dart' show chatActionsProvider;
@@ -75,6 +76,7 @@ import 'message_text.dart' show MessageLine, MessageText;
 import 'named_files.dart' show SaidIn, saidIn;
 import 'on_show.dart' show useSeen;
 import 'open_chat.dart' show typeInProvider;
+import 'send_to.dart';
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
 import 'thread_view.dart' show ThreadNote;
@@ -84,7 +86,6 @@ import 'warm_chat.dart' show WarmScope;
 import 'thread_acts.dart';
 import 'time.dart';
 import 'read_selection.dart';
-import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 
 // The looks a [ThreadCard] takes, the one card's (A187), with it.
 export 'margin.dart' show ThreadCardLook;
@@ -1938,6 +1939,7 @@ class _CardHead extends ConsumerWidget {
               unawaited(
                 resolveThread(
                   ProviderScope.containerOf(context, listen: false),
+                  thread.chat,
                   thread.id,
                 ),
               );
@@ -1955,19 +1957,19 @@ class _CardHead extends ConsumerWidget {
   }
 }
 
-/// Resolves [thread] as you, as its agent's `ruddr thread resolve` does,
-/// an act of yours ([resolving]; A425): it stands resolved in the frame you
-/// ask, its card moving to Settled then. It goes under an id made as you
+/// Resolves [chat]'s [thread] as you, as its agent's `ruddr thread resolve`
+/// does, an act of yours ([resolving]; A425): it stands resolved in the frame
+/// you ask, its card moving to Settled then. It goes under an id made as you
 /// ask, the same when it goes again after a drop, which the server takes
 /// once (S629; A445). One the server refuses stands again as it was, its
 /// card where it stood. Read through [container], as the card that asked
 /// moves to Settled meanwhile.
 Future<void> resolveThread(
   ProviderContainer container,
+  ChatId chat,
   ChatThreadId thread,
 ) async {
   final sendId = newSendId();
-  final backend = container.read(backendProvider);
   try {
     await container.read(actsProvider.notifier).act(
       [
@@ -1977,12 +1979,9 @@ Future<void> resolveThread(
           sendId: sendId,
         ),
       ],
-      () => sendUnderId(
-        backend.reach,
-        (sendId) => backend.resolveThread(thread, sendId: sendId),
-        sendId: sendId,
-        again: () => container.read(sendsAgainProvider),
-      ),
+      () => container
+          .read(keptSendsProvider)
+          .send(ToThreadResolve(chat, thread), sendId: sendId),
     );
   } on Object catch (_) {
     // The thread stays open, its card where it stood.
@@ -2016,24 +2015,91 @@ Future<void> startThreadIn(
   List<YourImage> images = const [],
   List<MessageChip> chips = const [],
 }) async {
-  final now = container.read(clockProvider).now();
+  final to = ToNewThread(
+    chat,
+    title: title,
+    from: from?.id,
+    fromAt: from?.at,
+    quoted: quoted,
+  );
+  return _starts(
+    container,
+    container
+        .read(keptSendsProvider)
+        .made(to, from: written, words: text, images: images, chips: chips),
+    to,
+    chat,
+    written: written,
+    title: title,
+    from: from,
+    fromItem: from?.id,
+    fromAt: from?.at,
+    quoted: quoted,
+  );
+}
+
+/// The new thread [kept] starts by [to], in [chat], which the last start
+/// left on its way, goes on (A517): its card stands among the chat's
+/// threads again, the panel left as it is.
+Future<void> threadGoesOn(
+  ProviderContainer container,
+  KeptSend kept,
+  SendCall<ChatThread> to,
+  ChatId chat, {
+  required Object? written,
+  String title = '',
+  String? fromItem,
+  DateTime? fromAt,
+  QuotedWords? quoted,
+  FilesLines? lines,
+}) => _starts(
+  container,
+  kept,
+  to,
+  chat,
+  written: written,
+  title: title,
+  fromItem: fromItem,
+  fromAt: fromAt,
+  quoted: quoted,
+  lines: lines,
+  waited: true,
+);
+
+/// Starts [kept]'s thread in [chat] by [to], as [startThreadIn] says; one
+/// that [waited] for the server over a restart opens nothing.
+Future<void> _starts(
+  ProviderContainer container,
+  KeptSend kept,
+  SendCall<ChatThread> to,
+  ChatId chat, {
+  required Object? written,
+  required String title,
+  ThreadItem? from,
+  String? fromItem,
+  DateTime? fromAt,
+  QuotedWords? quoted,
+  FilesLines? lines,
+  bool waited = false,
+}) async {
   final kind = container
       .read(chatsProvider)
       .value
       ?.where((each) => each.id == chat)
       .firstOrNull
       ?.kind;
-  final sendId = newSendId();
+  final KeptSend(:sendId, :at, words: text, :images, :chips) = kept;
   final touch = starting(
     chat,
-    at: now,
+    at: at,
     text: text,
     title: title,
     known: container.read(chatModelsProvider)[chat]?.threads ?? const [],
     sendId: sendId,
-    fromItem: from?.id,
-    fromAt: from?.at,
+    fromItem: fromItem,
+    fromAt: fromAt,
     words: quoted,
+    lines: lines,
   );
   final going = touch.key! as ChatThreadId;
   final starts = container.read(threadStartsProvider.notifier);
@@ -2042,7 +2108,7 @@ Future<void> startThreadIn(
     ?from,
     YourMessage(
       id: 'going:thread:${going.value}',
-      at: now,
+      at: at,
       text: kind == null
           ? text
           : writtenFor(text, chips, container.read(agentProvider(kind))),
@@ -2068,32 +2134,15 @@ Future<void> startThreadIn(
     }
   }
 
-  panel.openThread(chat, going);
-  final backend = container.read(backendProvider);
-  final sends = container.read(draftSyncProvider).sending(written);
+  if (!waited) panel.openThread(chat, going);
   try {
     await container
         .read(actsProvider.notifier)
         .act(
           [touch],
-          () => sendUnderId(
-            backend.reach,
-            (sendId) => sends(
-              (box) => backend.startThread(
-                chat,
-                text,
-                topic: title.trim().isEmpty ? null : title.trim(),
-                fromItem: from?.id,
-                images: images,
-                chips: chips,
-                quoted: quoted,
-                sendId: sendId,
-                box: box,
-              ),
-            ),
-            sendId: sendId,
-            again: () => container.read(sendsAgainProvider),
-          ),
+          () => container
+              .read(keptSendsProvider)
+              .go(kept, to, from: written, waited: waited),
           // The server's thread stands from its answer until the stream
           // tells it.
           landed: (started) {
@@ -3173,6 +3222,7 @@ class ThreadResolve extends StatelessWidget {
       onResolve: () => unawaited(
         resolveThread(
           ProviderScope.containerOf(context, listen: false),
+          thread.chat,
           thread.id,
         ),
       ),

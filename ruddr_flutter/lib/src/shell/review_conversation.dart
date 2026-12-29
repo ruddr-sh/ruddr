@@ -18,6 +18,7 @@ import '../widgets/buttons.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart' show FaceOf;
@@ -26,11 +27,13 @@ import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'page_pane.dart'
     show DraftInPlace, draftEditedIn, noteBoxOf, threadBoxesProvider;
-import 'pages_state.dart' show agentPageProvider, pageViewProvider;
+import 'pages_state.dart'
+    show agentPageProvider, noteOnItsWay, pageViewProvider;
 import 'review_history.dart' show HistoryMark, HistoryMarkKind;
 import 'review_post.dart';
 import 'review_state.dart';
-import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
+import 'kept_sends.dart' show keptSendsProvider;
+import 'send_to.dart' show ToReviewSummary;
 import 'time.dart';
 
 // A PR's Conversation (S258; review.md, *The list*: "Conversation is the
@@ -628,7 +631,7 @@ class YourReviewCard extends ConsumerWidget {
         drafted != null &&
         ref.watch(draftEditedIn(noteBoxOf(page, note))) == drafted.id;
 
-    final asksLate = ref.watch(actLateProvider(_summaryAsk(page)));
+    final asksLate = ref.watch(actLateProvider(summaryAsk(page)));
     final pending = review.github?.pending;
     final words = switch ((drafted?.words, pending?.body)) {
       (final drafted?, _) when drafted.trim().isNotEmpty => drafted.trim(),
@@ -665,7 +668,11 @@ class YourReviewCard extends ConsumerWidget {
           note: note,
           draft: drafted,
         ),
-        _ when words != null => DecisionText(words),
+        // Dimmed while it's on its way (A517).
+        _ when words != null => PendingDim(
+          on: drafted != null && noteOnItsWay(drafted),
+          child: DecisionText(words),
+        ),
         _ => null,
       },
       foot: [
@@ -862,31 +869,21 @@ class DraftedBy extends ConsumerWidget {
 
 /// What Draft comment on your review of [page] is on its way as
 /// ([Act.what]): one ask at a time.
-Object _summaryAsk(PageId page) => (#reviewSummary, page);
+Object summaryAsk(PageId page) => (#reviewSummary, page);
 
 /// Draft comment on your review: asks the page's agent for its summary, once
 /// however often it's pressed before the server answers, an answer lost on
-/// the way asked again under its send's id (A509), its foot saying On its
-/// way past [Acts.wait]; a call the server doesn't take is reported.
+/// the way asked again under its send's id (A509), over a restart too (A517),
+/// its foot saying On its way past [Acts.wait]; a call the server doesn't
+/// take is reported.
 Future<void> _askSummary(WidgetRef ref, PageId page) async {
-  final what = _summaryAsk(page);
+  final what = summaryAsk(page);
   if (ref.read(actsProvider).any((act) => act.what == what)) return;
-  final backend = ref.read(backendProvider);
-  // Its rule read from the providers above, as each answer is lost: you may
-  // have left the review by then.
-  final providers = ProviderScope.containerOf(ref.context, listen: false);
+  final keeps = ref.read(keptSendsProvider);
   try {
     await ref
         .read(actsProvider.notifier)
-        .act(
-          const [],
-          () => sendUnderId(
-            backend.reach,
-            (sendId) => backend.askReviewSummary(page, '', sendId: sendId),
-            again: () => providers.read(sendsAgainProvider),
-          ),
-          what: what,
-        );
+        .act(const [], () => keeps.send(ToReviewSummary(page)), what: what);
   } catch (error, stack) {
     FlutterError.reportError(
       FlutterErrorDetails(
