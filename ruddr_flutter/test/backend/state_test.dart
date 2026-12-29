@@ -662,6 +662,33 @@ void main() {
       },
     );
 
+    test(
+      "when its snapshot comes with S24's unit landed as a report, and S25's landed from a server before S794, which says nothing of it, "
+      "then S24's result is a report, and S25's isn't.",
+      () async {
+        final before = s24Unit(
+          wire.UnitStatus.landed,
+        ).copyWith(name: 'S25').toJson()..remove('reports');
+        api.states[80]!.last.add(
+          snapshot(
+            units: [
+              s24Unit(wire.UnitStatus.landed).copyWith(reports: true),
+              wire.StateUnit.fromJson(before),
+            ],
+          ),
+        );
+        final state = await states.next;
+
+        expect(
+          [
+            for (final unit in state.units)
+              (unit.name, unit.status, unit.reports),
+          ],
+          [('S24', UnitStatus.landed, true), ('S25', UnitStatus.landed, false)],
+        );
+      },
+    );
+
     test("when S24's unit starts after a snapshot that had it queued, "
         'then the state has S24 under way, its start its step.', () async {
       api.states[80]!.last.add(

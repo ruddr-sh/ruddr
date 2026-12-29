@@ -401,8 +401,15 @@ class FilesPlaces extends Notifier<FilesPlace> {
 
   /// Opens [file], as a name in a chat's words does (A529), at the lines it
   /// gives, [first] to [last], which light up for a moment; the tree's
-  /// folders open as in [from], the file it was named over, if one was.
+  /// folders open as in [from], the file it was named over, if one was. In a
+  /// worktree come since they were listed, as the folder of a team's first
+  /// report (S794), they're listed again.
   void openNamed(FileIn file, {int? first, int? last, FilesPlace? from}) {
+    final worktrees = filesWorktreesProvider(file.project);
+    final listed = ref.read(worktrees).value;
+    if (listed != null && !listed.any((each) => each.path == file.worktree)) {
+      ref.invalidate(worktrees);
+    }
     state = FilesPlace(
       worktree: file.worktree,
       file: file.path,
@@ -502,9 +509,17 @@ FilesWorktree? shownWorktreeOf(
 /// are read: a chat's door's, the one the chat works in, as they come.
 final filesWorktreeProvider = Provider.autoDispose
     .family<FilesWorktree?, FilesOf>((ref, files) {
-      final worktrees = ref.watch(filesWorktreesProvider(files.project)).value;
+      final listed = ref.watch(filesWorktreesProvider(files.project));
+      final worktrees = listed.value;
       if (worktrees == null) return null;
       final place = ref.watch(filesPlaceProvider(files));
+      // The one it names isn't there yet as they're listed again for it: none
+      // is read in its place meanwhile (S794).
+      if (listed.isLoading &&
+          place.worktree != null &&
+          !worktrees.any((each) => each.path == place.worktree)) {
+        return null;
+      }
       return shownWorktreeOf(
         worktrees,
         place,

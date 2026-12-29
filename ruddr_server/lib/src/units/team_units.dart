@@ -24,6 +24,10 @@ abstract interface class TeamUnits {
   /// given, else [patchOf]'s.
   Future<String> landingPatchOf(TeamUnit unit, int round, {String? sha});
 
+  /// The folder of each team's units' reports (S794), by its coordinator's
+  /// chat: of those with a unit that handed one in.
+  Map<int, String> get reports;
+
   /// The units [unit] is built over, not landed, whose patches apply
   /// before its own, the one on the branch first.
   List<TeamUnit> overOf(TeamUnit unit);

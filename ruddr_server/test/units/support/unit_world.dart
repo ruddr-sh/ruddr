@@ -843,6 +843,15 @@ final class UnitWorld {
     );
   }
 
+  /// The path of a Markdown file holding [text], as a member writes a report,
+  /// named [name], in a folder of its own that goes after the test or group
+  /// that made it.
+  Future<String> reportSaying(String text, {String name = 'report.md'}) async {
+    final path = '${await _patchFolder()}/$name';
+    await File(path).writeAsString(text);
+    return path;
+  }
+
   /// A folder of its own for a patch and what it's made from.
   Future<String> _patchFolder() async {
     final folder = await Directory('/dev/shm').createTemp('patch.');

@@ -135,8 +135,15 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'show',
-      const ArgumentShape(positional: ['unit']),
-      (client, token, args) => client.units.show(token, args[0]),
+      const ArgumentShape(
+        positional: ['unit'],
+        options: {'notes': CliOption.flag},
+      ),
+      (client, token, args) => client.units.show(
+        token,
+        args[0],
+        notes: args.flag('notes'),
+      ),
     );
     action(
       'next',
@@ -150,16 +157,19 @@ final class UnitCommand extends RuddrFamily {
       'done',
       ArgumentShape(
         positional: const ['unit'],
-        options: const {'patch': CliOption.value},
+        options: const {'patch': CliOption.value, 'report': CliOption.value},
         text: true,
-        validate: (raw, args) => requireArguments(args.value('patch') != null),
+        // Its patch, its report (S794), or both.
+        validate: (raw, args) => requireArguments(
+          args.value('patch') != null || args.value('report') != null,
+        ),
       ),
       (client, token, args) async => client.units.done(
         token,
         args[0],
-        // As the member names it, from its own folder.
-        File(args.value('patch')!).absolute.path,
+        _fileOf(args.value('patch')),
         await context.textOf(args),
+        report: _fileOf(args.value('report')),
       ),
       // Its patch is tried on the coordinator's HEAD first, where what a
       // generator writes of it may be made again.
@@ -240,11 +250,7 @@ final class UnitCommand extends RuddrFamily {
         token,
         args[0],
         note: await context.textIfAnyOf(args),
-        // As the reviewer names it, from its own folder.
-        tests: switch (args.value('tests')) {
-          final tests? => File(tests).absolute.path,
-          null => null,
-        },
+        tests: _fileOf(args.value('tests')),
       ),
       // Its tests patch is tried on the coordinator's HEAD first.
       timeout: (args) =>
@@ -288,6 +294,11 @@ final class UnitCommand extends RuddrFamily {
       timeout: (_) => const Duration(minutes: 2),
     );
   }
+
+  /// The whole path of the file [named] as its caller names it, from its own
+  /// folder; null for none.
+  static String? _fileOf(String? named) =>
+      named == null ? null : File(named).absolute.path;
 
   @override
   String get name => 'unit';

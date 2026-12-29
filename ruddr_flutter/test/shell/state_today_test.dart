@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -31,6 +32,7 @@ Future<void> openToday(
   FakeBackend backend, {
   Size window = const Size(1280, 800),
   DateTime? at,
+  List<Override> overrides = const [],
 }) async {
   await showStatePage(
     tester,
@@ -38,6 +40,7 @@ Future<void> openToday(
     StatePage.syncV2.id,
     window: window,
     at: at,
+    overrides: overrides,
   );
   await openState(tester);
 }

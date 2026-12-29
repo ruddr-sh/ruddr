@@ -206,6 +206,68 @@ void main() {
     );
 
     group(
+      'Given a team whose server-implementer handed S1, "Read a", in with a report, which its reviewer reads, its project\'s work followed,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late Teammate reviewer;
+        late List<WorkEvent> events;
+
+        setUpAll(() async {
+          world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          coordinator = await world.coordinator();
+          final implementer = await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+          reviewer = await world.member(
+            coordinator,
+            'reviewer',
+            name: 'server-reviewer',
+          );
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Read a'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await world.units.done(
+            implementer.token,
+            'S1',
+            null,
+            '',
+            report: await world.reportSaying('# a\n'),
+          );
+          await world.endTurn(implementer);
+          await world.watchWith(reviewer, 'unit S1 to review');
+          events = await workOf(world, coordinator);
+          await until(
+            () => countsNow(events, coordinator) == (1, 0),
+            what: 'the team\'s row counting S1 in flight',
+          );
+        });
+
+        group('when its reviewer passes it,', () {
+          setUpAll(() async {
+            await world.units.pass(reviewer.token, 'S1');
+            await until(
+              () => countsNow(events, coordinator)?.$1 == 0,
+              what: 'the team\'s row counting S1 out of flight',
+            );
+          });
+
+          test(
+            'then its team\'s row, first counting one in flight, is told again counting none in flight and none landed today (S794).',
+            () {
+              expect(countsTold(events, coordinator), [(1, 0), (0, 0)]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
       'Given a team on its clock at 23:30 on December 7, its timers held, whose project app lands on the branch "stop", its coordinator\'s folder on stop, S1, "Write a", built by server-implementer, writing a.txt, landed then, its project\'s work followed,',
       () {
         late UnitWorld world;

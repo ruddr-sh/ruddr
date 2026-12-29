@@ -36,11 +36,11 @@ Usage: ruddr <group> <command> …, a line each below.
   unit commit       Queues your staged files to land as a commit of their own.
   unit show         Prints a unit of your team.
   unit next         Prints your unit, its findings first, else your next.
-  unit done         Hands your unit on with its patch and your note.
+  unit done         Hands your unit on with its patch, or its report, and your note.
   unit try          Runs your folder's tests on GitHub's machines.
   unit ask          Asks your coordinator about your unit.
   unit findings     Gives a unit's findings to its member.
-  unit pass         Passes a unit you review: it's ready to land.
+  unit pass         Passes a unit you review: it's ready to land, or reported.
   rows add          Writes a doc's rules as rows, from the table you give.
   rows mark         Marks a row built, a gap or changed, with its evidence.
   rows ls           Lists a doc's rows, or each doc's count.

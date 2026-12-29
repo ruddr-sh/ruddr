@@ -188,7 +188,8 @@ abstract class TeamUnit
   /// Its reviews so far: the round its last done began.
   int round;
 
-  /// The sha256 of its last done's patch, as the server copied it.
+  /// The sha256 of its last done's patch, as the server copied it; null
+  /// for one that handed in a report alone (S794).
   String? patchSha;
 
   DateTime addedAt;

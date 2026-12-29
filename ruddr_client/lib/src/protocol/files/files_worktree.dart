@@ -67,7 +67,8 @@ abstract class FilesWorktree
 
   String name;
 
-  /// The branch it has checked out; null for a detached HEAD.
+  /// The branch it has checked out; null for a detached HEAD. Of the folder
+  /// of a team's units' reports (S794), its coordinator's name.
   String? branch;
 
   /// The commit it's at; null for none yet.

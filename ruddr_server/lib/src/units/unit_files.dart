@@ -12,9 +12,11 @@ import '../server_clock.dart';
 /// with its reviewer's tests (S513), `<unit>.r<round>-tests.patch`, and
 /// the patch it lands as with them, `<unit>.r<round>-passed.patch`, with
 /// the tree its review worktree was laid out as,
-/// `<unit>.r<round>-review.tree`; and `<unit>.log`, what the tool that
-/// last failed its hand-in or its review printed (L540). What a unit is and
-/// where it stands are the database's, and no file copies them (team/p7 C).
+/// `<unit>.r<round>-review.tree`; each done's report (S794),
+/// `reports/<unit>.r<round>.md`, in a folder of their own, which Files
+/// reads; and `<unit>.log`, what the tool that last failed its hand-in or
+/// its review printed (L540). What a unit is and where it stands are the
+/// database's, and no file copies them (team/p7 C).
 /// The decisions a brief names are kept as its unit is added, and read
 /// again as the units start (S613), as a brief changes only through Ruddr.
 final class UnitFiles {
@@ -33,6 +35,14 @@ final class UnitFiles {
   /// The patch of coordinator [chatId]'s unit [unit]'s done of [round].
   String patchOf(int chatId, String unit, int round) =>
       '${folderOf(chatId)}/$unit.r$round.patch';
+
+  /// The folder of coordinator [chatId]'s units' reports (S794).
+  String reportsOf(int chatId) => '${folderOf(chatId)}/reports';
+
+  /// The report of coordinator [chatId]'s unit [unit]'s done of [round]
+  /// (S794).
+  String reportOf(int chatId, String unit, int round) =>
+      '${reportsOf(chatId)}/$unit.r$round.md';
 
   /// The tests patch its reviewer passed coordinator [chatId]'s unit
   /// [unit]'s [round] with (S513), as [keepPassed] copied it.
@@ -121,10 +131,11 @@ final class UnitFiles {
     return staged.path;
   }
 
-  /// [stage]s the patch at [source], and returns where, with its sha256.
+  /// [stage]s the patch or the report at [source], and returns where, with
+  /// its sha256.
   ///
   /// Throws [FileSystemException] for a [source] it can't read.
-  Future<({String staged, String sha})> stagePatch(
+  Future<({String staged, String sha})> stageFile(
     int chatId,
     String source,
   ) async {
@@ -138,6 +149,7 @@ final class UnitFiles {
   /// Keeps the copy at [staged] ([stage]) at [path] at once, in place of
   /// what [path] held.
   Future<void> keep(String staged, String path) async {
+    await Directory(path).parent.create(recursive: true);
     await File(staged).rename(path);
   }
 

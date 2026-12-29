@@ -22,6 +22,7 @@ import '../team/team_service.dart';
 import '../sent_in.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart' show typedNote;
+import '../units/unit_rows.dart';
 
 /// The chats' state (quiet.md, The state; design page 8, What the agent
 /// writes; SPEC §20): a chat's agent keeps where things stand in items
@@ -1875,7 +1876,8 @@ final class StateService {
   /// move of its review's text, which names its reviewers (S395). It names
   /// the unit whose land it waits for while that land hasn't ended, its
   /// unit not among [landed], and it's neither landed nor dropped itself,
-  /// and the one whose land ends its hold while it's held (S407).
+  /// and the one whose land ends its hold while it's held (S407); and
+  /// whether its result is a report alone (S794; [UnitRows.isReport]).
   static StateUnit _unitViewOf(
     TeamUnit unit,
     List<UnitStep> steps, {
@@ -1896,6 +1898,7 @@ final class StateService {
       _ => null,
     },
     heldUntil: unit.status == UnitStatus.held ? unit.heldUntil : null,
+    reports: UnitRows.isReport(unit),
     place: unit.place,
     item: unit.item,
     steps: [

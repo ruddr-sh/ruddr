@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math' show Random, max, min;
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 import 'package:ruddr_client/review_moves.dart';
 import 'package:ruddr_client/text_way.dart';
 import 'package:serverpod/serverpod.dart'
@@ -997,6 +998,13 @@ final class Units implements OwedLines, TeamUnits {
     if (kept != null && await files.shaOf(passed) == kept) return passed;
     return patchOf(now, round);
   }
+
+  @override
+  Map<int, String> get reports => {
+    for (final unit in _units.values)
+      if (unit.reportSha != null)
+        unit.coordinatorChatId: files.reportsOf(unit.coordinatorChatId),
+  };
 
   @override
   List<TeamUnit> overOf(TeamUnit unit) => _overChain(unit);
@@ -2072,7 +2080,7 @@ final class Units implements OwedLines, TeamUnits {
     final line = await _locked(() async {
       final dropped = _unitIn(caller.id!, unit);
       if (_isOver(dropped)) {
-        throw _invalid('${dropped.name} is ${dropped.status.name} already');
+        throw _invalid('${dropped.name} is ${_statusOf(dropped)} already');
       }
       // Its merge asked on GitHub (S425), or its commits started (S599),
       // outside the units' lock, it may land still.
@@ -2331,7 +2339,8 @@ final class Units implements OwedLines, TeamUnits {
       final held = [for (final name in units) _unitIn(caller.id!, name)];
       for (final unit in held) {
         if (_isOver(unit) || unit.status == UnitStatus.held) {
-          throw _invalid('${unit.name} is ${unit.status.name} already');
+          final stands = _isOver(unit) ? _statusOf(unit) : unit.status.name;
+          throw _invalid('${unit.name} is $stands already');
         }
         // Its commits started outside the units' lock, it may land still
         // (S599).
@@ -2342,7 +2351,7 @@ final class Units implements OwedLines, TeamUnits {
       final base = untilLand == null ? null : _unitIn(caller.id!, untilLand);
       if (base != null && _isOver(base)) {
         throw _invalid(
-          '${base.name} is ${base.status.name} already: hold until a unit '
+          '${base.name} is ${_statusOf(base)} already: hold until a unit '
           'not landed yet',
         );
       }
@@ -2428,7 +2437,16 @@ final class Units implements OwedLines, TeamUnits {
         ),
       if (ruling.trim().isNotEmpty) ruling.trim(),
     ].join('\n\n');
-    return _locked(() async {
+    final fresh = flag
+        ? await _freshOfLanding(caller.id!, [
+            for (final name in units)
+              if (_named(caller.id!, name) case final unit?
+                  when UnitRows.isReport(unit))
+                unit,
+          ])
+        : const <int, StartsFresh>{};
+    final ended = <TeamUnit>[];
+    final lines = await _locked(() async {
       final released = [for (final name in units) _unitIn(caller.id!, name)];
       for (final unit in released) {
         if (unit.status != UnitStatus.held &&
@@ -2461,34 +2479,40 @@ final class Units implements OwedLines, TeamUnits {
         final atCoordinator = _parkedAtItsCoordinator(unit);
         final TeamUnit saved;
         if (flag) {
+          final steps = [
+            _stepOf(
+              UnitStepKind.released,
+              TeamService.coordinator,
+              text: atCoordinator
+                  ? 'its findings kept as flags: $findings'
+                  : 'its repeat kept as a flag: $findings',
+            ),
+            _stepOf(
+              UnitStepKind.passed,
+              TeamService.coordinator,
+              // The ruling, the pass's reason (L205).
+              text: ruled.isEmpty ? null : ruled,
+              patchSha: unit.patchSha,
+            ),
+          ];
+          final kept = atCoordinator
+              ? 'its findings kept as flags'
+              : 'its repeat kept as a flag';
+          // A report is done with its pass (S794).
+          if (UnitRows.isReport(unit)) {
+            ended.addAll(await _reportEnds(unit, steps: steps, fresh: fresh));
+            printed.add('${unit.name} · passed, $kept: reported');
+            continue;
+          }
           saved = await _write(
             unit.copyWith(
               status: UnitStatus.passed,
               passedAt: _now().toUtc(),
               handedAt: null,
             ),
-            steps: [
-              _stepOf(
-                UnitStepKind.released,
-                TeamService.coordinator,
-                text: atCoordinator
-                    ? 'its findings kept as flags: $findings'
-                    : 'its repeat kept as a flag: $findings',
-              ),
-              _stepOf(
-                UnitStepKind.passed,
-                TeamService.coordinator,
-                // The ruling, the pass's reason (L205).
-                text: ruled.isEmpty ? null : ruled,
-                patchSha: unit.patchSha,
-              ),
-            ],
+            steps: steps,
           );
-          printed.add(
-            atCoordinator
-                ? '${saved.name} · passed, its findings kept as flags'
-                : '${saved.name} · passed, its repeat kept as a flag',
-          );
+          printed.add('${saved.name} · passed, $kept');
         } else {
           final from =
               'unit ${unit.name} findings, round ${unit.round}, from '
@@ -2515,11 +2539,11 @@ final class Units implements OwedLines, TeamUnits {
                 unit,
                 ruled.isEmpty
                     ? '$from · $allows · fix them, then '
-                          'ruddr unit done ${unit.name} --patch <file>\n'
+                          '${_doneAgain(unit)}\n'
                           '$findings'
                     : '$from · $allows, with a ruling '
-                          '· fix them as it rules, then ruddr unit done '
-                          '${unit.name} --patch <file>\n'
+                          '· fix them as it rules, then '
+                          '${_doneAgain(unit)}\n'
                           '${_rulingHead(unit.round + 1)}\n$ruled\n'
                           'The findings, round ${unit.round}:\n$findings',
               ),
@@ -2537,6 +2561,8 @@ final class Units implements OwedLines, TeamUnits {
         ...printed,
       ].join('\n');
     });
+    await _reviewsGone(caller.id!, ended);
+    return lines;
   }
 
   /// Answers the last question on unit [unit] of the caller's team with
@@ -2583,12 +2609,14 @@ final class Units implements OwedLines, TeamUnits {
 
   // Everyone's.
 
-  /// Unit [unit] of the caller's team: its status, its people, its steps
-  /// and its brief, as `ruddr unit show` prints them.
+  /// Unit [unit] of the caller's team: its status, its people, its patch
+  /// and its report, its steps and its brief, as `ruddr unit show` prints
+  /// them; with [notes], `--notes`, each step's text whole, in their order
+  /// (S794).
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `notFound` for a unit the team hasn't.
-  Future<String> show(String token, String unit) async {
+  Future<String> show(String token, String unit, {bool notes = false}) async {
     final caller = await team.callerOf(token);
     final shown = _unitIn(_teamOf(caller), unit);
     final steps = await withSession(
@@ -2604,11 +2632,12 @@ final class Units implements OwedLines, TeamUnits {
       _headOf(shown),
       if (shown.patchSha case final sha?)
         'patch ${await _patchToLand(shown)} · sha256 $sha',
+      ?_reportLine(shown),
       if (remade != null)
         '${_remadeWords(remade)} · its land applies ${remade.patch} · '
             'sha256 ${remade.sha}',
       'steps:',
-      for (final step in steps) ..._stepLinesOf(step),
+      for (final step in steps) ..._stepLinesOf(shown, step, whole: notes),
       '',
       brief?.trimRight() ??
           '(its brief is gone: ${files.briefOf(shown.coordinatorChatId, shown.name)})',
@@ -2781,32 +2810,33 @@ final class Units implements OwedLines, TeamUnits {
         : ['nothing for you now', ...queue].join('\n');
   }
 
-  /// Hands the caller's unit [unit] on, done with its patch at [patch], an
-  /// absolute path, and [note]: to its reviewer, or the coordinator for a
-  /// light one. One still queued is started and handed on in one step
-  /// (S688), whichever unit the caller has in hand, which stays there. The
-  /// patch must apply, as it stands or three-way (S298), on the
-  /// coordinator's HEAD, or its team's worktree's when its settings give it
-  /// one ([_placeOf]), over the patches of the units it's built over, the
-  /// whole chain of those not landed yet ([_overChain]), passed or still in
-  /// review. Returns the CLI's line, as
-  /// `S79 · to server-reviewer, round 1 · sha256 3b10923f1846 · end your
-  /// turn: your next comes as a line`, its last words from what the member
-  /// takes up next ([_aheadOf]): the unit it holds to go on with, a line to
-  /// come, or `ruddr unit next`'s words for nothing to take.
+  /// Hands the caller's unit [unit] on, done with its patch at [patch], its
+  /// report at [report] (S794), or both, each an absolute path, and [note]: to
+  /// its reviewer, or the coordinator for a light one. One still queued is
+  /// started and handed on in one step (S688), whichever unit the caller has in
+  /// hand, which stays there. A patch must apply ([_patchChecked]); a report is
+  /// a Markdown file, kept as it stands now, a round's beside another's. A unit
+  /// with a report and no patch lands nothing: it's done as it passes ([pass]).
+  /// Returns the CLI's line, as `S79 · to server-reviewer, round 1 · sha256
+  /// 3b10923f1846 · end your turn: your next comes as a line`, a report's
+  /// sha256 said as one, its last words from what the member takes up next
+  /// ([_aheadOf]): the unit it holds to go on with, a line to come, or `ruddr
+  /// unit next`'s words for nothing to take.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a unit not the caller's, one it can't hand in now
-  /// ([_notHandedIn]), a patch that can't be read or doesn't apply, or a
+  /// ([_notHandedIn]), neither file, a patch that can't be read or doesn't
+  /// apply, a report that can't be read or isn't Markdown, or a
   /// team whose settings put it where it can't be ([_placeOf]); `notFound`
   /// for a unit the team hasn't; `failed` when git fails for a reason of
   /// its own, no patch's (S703).
   Future<String> done(
     String token,
     String unit,
-    String patch,
-    String note,
-  ) async {
+    String? patch,
+    String note, {
+    String? report,
+  }) async {
     final caller = await _member(token);
     final teamId = caller.coordinatorChatId!;
     final named = _unitIn(teamId, unit);
@@ -2814,11 +2844,182 @@ final class Units implements OwedLines, TeamUnits {
     if (_notHandedIn(named) case final why?) {
       throw _invalid('${named.name} is ${_statusOf(named)}: $why');
     }
-    if (!await File(patch).exists() || await File(patch).length() == 0) {
+    if (patch == null && report == null) {
+      throw _invalid(
+        'give its patch, --patch <file>, its report, --report <file>, or '
+        'both',
+      );
+    }
+    if (patch != null && !await _holdsText(patch)) {
       throw _invalid('no patch at $patch');
     }
-    final place = await _placeOf(agents.chat(teamId)!);
-    final chain = _overChain(named);
+    if (report != null && !await _holdsText(report)) {
+      throw _invalid('no report at $report');
+    }
+    if (report != null && !isMarkdownFile(report)) {
+      throw _invalid('$report is no Markdown file, as a report is');
+    }
+    final checked = patch == null ? null : await _patchChecked(named, patch);
+    // What it leaves and the tests it changes, refused here so no review
+    // round goes on them (S373; checks.md, checks 2 and 5).
+    final left = _leftToNone(named, [note]);
+    if (left.isNotEmpty) {
+      throw _invalid(
+        '${_leavesWords(named.name, left)}: name the unit that takes it, or '
+        'ask for one with ruddr unit ask ${named.name}; Leaves: none when '
+        'nothing is left',
+      );
+    }
+    final unnamed = checked == null
+        ? const <PinnedChange>[]
+        : await _unnamedChanges(checked.folder, patch!, note);
+    if (unnamed.isNotEmpty) {
+      throw _invalid(
+        '${_changesWords(named.name, unnamed)}\nname the decision that '
+        'changed their rule on a line of your note, as Changes: '
+        '<topic>/p<n> <option>',
+      );
+    }
+    // Copied and hashed before the units' lock, and kept as its round's
+    // once the lock takes the hand-in (S599).
+    final staged = <String, ({String staged, String sha})>{};
+    try {
+      for (final (what, file) in [('patch', patch), ('report', report)]) {
+        if (file == null) continue;
+        staged[what] = await files.stageFile(teamId, file);
+      }
+      return await _locked(() async {
+        final current = _units[named.id]!;
+        // One still queued may have gone to another member meanwhile (S688).
+        _mustBeMembers(current, agents.chat(caller.id!) ?? caller);
+        // A hand-in its checks held while another took the next round, and
+        // that round's findings came, goes no further: it was made for the
+        // round it saw (S599). One handed to its member meanwhile is the
+        // same round's.
+        if (current.round != named.round || _notHandedIn(current) != null) {
+          throw _invalid('${current.name} is ${_statusOf(current)} now');
+        }
+        final starts = current.status == UnitStatus.queued;
+        final round = current.round + 1;
+        // Its copy, [what] it is, kept at [path], and its sha256; null for
+        // none.
+        Future<({String path, String sha})?> kept(
+          String what,
+          String path,
+        ) async {
+          final copy = staged.remove(what);
+          if (copy == null) return null;
+          await files.keep(copy.staged, path);
+          return (path: path, sha: copy.sha);
+        }
+
+        final keptPatch = await kept(
+          'patch',
+          files.patchOf(teamId, current.name, round),
+        );
+        final keptReport = await kept(
+          'report',
+          files.reportOf(teamId, current.name, round),
+        );
+        final at = _now().toUtc();
+        final saved = await _write(
+          current.copyWith(
+            status: UnitStatus.review,
+            round: round,
+            patchSha: keptPatch?.sha,
+            reportSha: keptReport?.sha,
+            startedAt: starts ? at : current.startedAt,
+            doneAt: at,
+            handedAt: null,
+          ),
+          steps: [
+            if (starts)
+              _stepOf(
+                UnitStepKind.started,
+                current.member,
+                round: current.round,
+              ),
+            _stepOf(
+              UnitStepKind.done,
+              current.member,
+              text: note.trim().isEmpty ? null : note,
+              patchSha: keptPatch?.sha,
+              base: checked?.base,
+              over: checked == null
+                  ? null
+                  : [
+                      for (final each in checked.chain)
+                        '${each.name}:${each.round}'
+                            '${each.patchSha == null ? '' : ':${each.patchSha}'}',
+                    ],
+            ),
+          ],
+          lines: [
+            if (current.reviewer == null)
+              _wakeOf(
+                current,
+                [
+                  'unit ${current.name} done, light, round $round, by '
+                      '${current.member}',
+                  for (final (what, file) in [
+                    ('patch', keptPatch),
+                    ('report', keptReport),
+                  ])
+                    if (file case (:final path, :final sha)?)
+                      'its $what $path · sha256 $sha',
+                  'ruddr unit findings ${current.name}, or unit '
+                      'pass ${current.name}'
+                      '${note.trim().isEmpty ? '' : '\n${note.trim()}'}',
+                ].join(' · '),
+              ),
+          ],
+        );
+        _changed(saved);
+        // A member that holds another unit goes on with it: no line comes
+        // for it at its rest, as [_consider] hands nothing to a member with
+        // one in hand (L254).
+        final ahead = switch (_aheadOf(teamId, saved.member)) {
+          _InHand(:final unit) => 'go on with ${unit.name} · ruddr unit next',
+          _Waiting() => 'end your turn: your next comes as a line',
+          _NothingAhead() => _nothingFor(teamId, saved.member),
+        };
+        return [
+          '${saved.name} · to ${saved.reviewer ?? 'the coordinator'}, '
+              'round $round',
+          if (keptPatch?.sha case final sha?) 'sha256 ${sha.substring(0, 12)}',
+          if (keptReport?.sha case final sha?)
+            'its report\'s sha256 ${sha.substring(0, 12)}',
+          ahead,
+        ].join(' · ');
+      });
+    } finally {
+      // Not kept: the lock refused the hand-in.
+      for (final copy in staged.values) {
+        await files.drop(copy.staged);
+      }
+    }
+  }
+
+  /// Whether there's a file at [path], and it isn't empty.
+  static Future<bool> _holdsText(String path) async =>
+      await File(path).exists() && await File(path).length() > 0;
+
+  /// Checks that [patch], the one [unit] is handed in with, applies, as it
+  /// stands or three-way (S298), on the coordinator's HEAD, or its team's
+  /// worktree's when its settings give it one ([_placeOf]), over the patches
+  /// of the units it's built over, the whole chain of those not landed yet
+  /// ([_overChain]), passed or still in review: that folder, the commit it
+  /// was checked on, null for one with none, and that chain.
+  ///
+  /// Throws [AgentException]: `invalid` for a patch that doesn't apply, or a
+  /// team whose settings put it where it can't be; `failed` when git fails
+  /// for a reason of its own (S703); `unavailable` once the server stops.
+  Future<({String folder, String? base, List<TeamUnit> chain})> _patchChecked(
+    TeamUnit unit,
+    String patch,
+  ) async {
+    final place = await _placeOf(agents.chat(unit.coordinatorChatId)!);
+    final chain = _overChain(unit);
     // The commit it's checked on, where a team's review reads it once HEAD
     // moved on (S131).
     String? base;
@@ -2837,21 +3038,21 @@ final class Units implements OwedLines, TeamUnits {
         place.folder,
         [...await _patchesOf(chain), patch],
         at: base ?? 'HEAD',
-        what: ReviewWorktrees.reviewOf([named.name]),
+        what: ReviewWorktrees.reviewOf([unit.name]),
         migrations: MigrationRemake.remake,
         generators: _generatorsOf(place.project),
       );
     } on RemakeStopped {
-      throw _restarting('${named.name} wasn\'t handed in: hand it in');
+      throw _restarting('${unit.name} wasn\'t handed in: hand it in');
     }
     if (conflict case ReviewWorktreeException(:final message, patch: null)) {
-      throw _gitFailed('${named.name} wasn\'t handed in', message);
+      throw _gitFailed('${unit.name} wasn\'t handed in', message);
     }
     if (conflict case ReviewWorktreeException(
       message: final words,
     )) {
       final over = await _baseItAppliesOver(
-        named,
+        unit,
         chain,
         patch,
         conflict,
@@ -2859,113 +3060,16 @@ final class Units implements OwedLines, TeamUnits {
         base ?? 'HEAD',
       ).timeout(_hintWithin, onTimeout: () => null);
       throw _invalid(
-        '${named.name}\'s patch doesn\'t apply on ${place.head}'
+        '${unit.name}\'s patch doesn\'t apply on ${place.head}'
         '${chain.isEmpty ? '' : ' over ${_namesOf(chain)}'}: $words'
-        '${await _logNamed(named, conflict)}'
+        '${await _logNamed(unit, conflict)}'
         '${over == null ? '' : '\nit applies over ${over.name}, not landed '
                   'yet: ask your coordinator for ruddr unit move '
-                  '${named.name} --over ${over.name}, then hand it in '
+                  '${unit.name} --over ${over.name}, then hand it in '
                   'again'}',
       );
     }
-    // What it leaves and the tests it changes, refused here so no review
-    // round goes on them (S373; checks.md, checks 2 and 5).
-    final left = _leftToNone(named, [note]);
-    if (left.isNotEmpty) {
-      throw _invalid(
-        '${_leavesWords(named.name, left)}: name the unit that takes it, or '
-        'ask for one with ruddr unit ask ${named.name}; Leaves: none when '
-        'nothing is left',
-      );
-    }
-    final unnamed = await _unnamedChanges(place.folder, patch, note);
-    if (unnamed.isNotEmpty) {
-      throw _invalid(
-        '${_changesWords(named.name, unnamed)}\nname the decision that '
-        'changed their rule on a line of your note, as Changes: '
-        '<topic>/p<n> <option>',
-      );
-    }
-    // Copied and hashed before the units' lock, and kept as its round's
-    // patch once the lock takes the hand-in (S599).
-    final staged = await files.stagePatch(teamId, patch);
-    var keptIt = false;
-    return _locked(() async {
-      final current = _units[named.id]!;
-      // One still queued may have gone to another member meanwhile (S688).
-      _mustBeMembers(current, agents.chat(caller.id!) ?? caller);
-      // A hand-in its checks held while another took the next round, and
-      // that round's findings came, goes no further: it was made for the
-      // round it saw (S599). One handed to its member meanwhile is the
-      // same round's.
-      if (current.round != named.round || _notHandedIn(current) != null) {
-        throw _invalid('${current.name} is ${_statusOf(current)} now');
-      }
-      final starts = current.status == UnitStatus.queued;
-      final round = current.round + 1;
-      final kept = (
-        path: files.patchOf(teamId, current.name, round),
-        sha: staged.sha,
-      );
-      await files.keep(staged.staged, kept.path);
-      keptIt = true;
-      final at = _now().toUtc();
-      final saved = await _write(
-        current.copyWith(
-          status: UnitStatus.review,
-          round: round,
-          patchSha: kept.sha,
-          startedAt: starts ? at : current.startedAt,
-          doneAt: at,
-          handedAt: null,
-        ),
-        steps: [
-          if (starts)
-            _stepOf(
-              UnitStepKind.started,
-              current.member,
-              round: current.round,
-            ),
-          _stepOf(
-            UnitStepKind.done,
-            current.member,
-            text: note.trim().isEmpty ? null : note,
-            patchSha: kept.sha,
-            base: base,
-            over: [
-              for (final each in chain)
-                '${each.name}:${each.round}'
-                    '${each.patchSha == null ? '' : ':${each.patchSha}'}',
-            ],
-          ),
-        ],
-        lines: [
-          if (current.reviewer == null)
-            _wakeOf(
-              current,
-              'unit ${current.name} done, light, round $round, by '
-              '${current.member} · its patch ${kept.path} · sha256 '
-              '${kept.sha} · ruddr unit findings ${current.name}, or unit '
-              'pass ${current.name}'
-              '${note.trim().isEmpty ? '' : '\n${note.trim()}'}',
-            ),
-        ],
-      );
-      final short = kept.sha.substring(0, 12);
-      _changed(saved);
-      // A member that holds another unit goes on with it: no line comes
-      // for it at its rest, as [_consider] hands nothing to a member with
-      // one in hand (L254).
-      final ahead = switch (_aheadOf(teamId, saved.member)) {
-        _InHand(:final unit) => 'go on with ${unit.name} · ruddr unit next',
-        _Waiting() => 'end your turn: your next comes as a line',
-        _NothingAhead() => _nothingFor(teamId, saved.member),
-      };
-      return '${saved.name} · to ${saved.reviewer ?? 'the coordinator'}, '
-          'round $round · sha256 $short · $ahead';
-    }).whenComplete(() async {
-      if (!keptIt) await files.drop(staged.staged);
-    });
+    return (folder: place.folder, base: base, chain: chain);
   }
 
   /// Why its member can't hand [unit] in now, after what it is
@@ -3152,9 +3256,11 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Passes unit [unit]'s review: it's ready to land, which wakes the
-  /// coordinator. Its [note], the nits and flags that ride the pass (S310;
-  /// team/p15 A), is kept as the pass's step and comes under the
-  /// coordinator's line. Returns the CLI's line, `S79 · passed, round 2`.
+  /// coordinator; one whose result is a report is done with it, and reads as
+  /// reported, as nothing of it lands (S794; [_reportEnds]). Its [note], the
+  /// nits and flags that ride the pass (S310; team/p15 A), is kept as the
+  /// pass's step and comes under the coordinator's line. Returns the CLI's
+  /// line, `S79 · passed, round 2`.
   ///
   /// With [tests], the absolute path of its reviewer's tests patch (S513;
   /// the reviewer's role, on a shared-state unit), it passes with the
@@ -3191,24 +3297,33 @@ final class Units implements OwedLines, TeamUnits {
     }
     final kept = note.trim();
     final reviewed = _reviewedBy(caller, unit);
+    final teamId = reviewed.coordinatorChatId;
+    final report = UnitRows.isReport(reviewed);
+    if (report && tests != null) {
+      throw _invalid(
+        '${reviewed.name} handed in a report, which has no tests: pass it '
+        'without --tests',
+      );
+    }
     final composed = tests == null ? null : await _withTests(reviewed, tests);
+    final fresh = report
+        ? await _freshOfLanding(teamId, [reviewed])
+        : const <int, StartsFresh>{};
+    var ended = const <TeamUnit>[];
     ({String tests, String passed, String sha})? staged;
     try {
       await _passable(
         reviewed,
         kept,
-        composed?.patch ??
-            files.patchOf(
-              reviewed.coordinatorChatId,
-              reviewed.name,
-              reviewed.round,
-            ),
+        report
+            ? null
+            : composed?.patch ??
+                  files.patchOf(teamId, reviewed.name, reviewed.round),
         at: composed?.base ?? 'HEAD',
       );
       // Its tests patch and the patch it lands as, written and hashed
       // before the units' lock, and kept beside its round's patch within it
       // (S599; [UnitFiles.stage]).
-      final teamId = reviewed.coordinatorChatId;
       if (composed != null) {
         staged = (
           tests: await files.stage(teamId, composed.tests),
@@ -3216,13 +3331,38 @@ final class Units implements OwedLines, TeamUnits {
           sha: sha256.convert(composed.bytes).toString(),
         );
       }
-      return await _locked(() async {
+      final line = await _locked(() async {
         final current = _reviewedBy(caller, unit);
         if (current.round != reviewed.round ||
             current.patchSha != reviewed.patchSha) {
           throw _invalid(
             '${current.name}\'s patch changed as you passed it: pass it again',
           );
+        }
+        final by = _nameOf(caller);
+        final wakes = current.reviewer != null && _laneOf(current).wakesOnPass;
+        if (report) {
+          ended = await _reportEnds(
+            current,
+            steps: [
+              _stepOf(
+                UnitStepKind.passed,
+                by,
+                text: kept.isEmpty ? null : kept,
+              ),
+            ],
+            lines: [
+              if (wakes)
+                _wakeOf(
+                  current,
+                  'unit ${current.name} reported, round ${current.round}, '
+                  'passed by $by · its report ${_reportOf(current)}'
+                  '${kept.isEmpty ? '' : '\n$kept'}',
+                ),
+            ],
+            fresh: fresh,
+          );
+          return '${current.name} · passed, round ${current.round}: reported';
         }
         String? passed;
         if (staged case (:final tests, passed: final lands, :final sha)?) {
@@ -3238,7 +3378,6 @@ final class Units implements OwedLines, TeamUnits {
           passed = sha;
         }
         final sha = passed ?? current.patchSha;
-        final by = _nameOf(caller);
         final saved = await _write(
           current.copyWith(
             status: UnitStatus.passed,
@@ -3255,7 +3394,7 @@ final class Units implements OwedLines, TeamUnits {
             ),
           ],
           lines: [
-            if (current.reviewer != null && _laneOf(current).wakesOnPass)
+            if (wakes)
               _wakeOf(
                 current,
                 'unit ${current.name} passed, round ${current.round}, by $by '
@@ -3268,6 +3407,8 @@ final class Units implements OwedLines, TeamUnits {
         return '${saved.name} · passed, round ${saved.round}'
             '${passed == null ? '' : ' · sha256 ${passed.substring(0, 12)}'}';
       });
+      await _reviewsGone(teamId, ended);
+      return line;
     } finally {
       await composed?.scratch.delete(recursive: true);
       // Not kept: the lock refused the pass.
@@ -3407,14 +3548,15 @@ final class Units implements OwedLines, TeamUnits {
   /// ([_leftToNone]), or a test pinned to a decision that [patch], the
   /// patch it passes with, its round's or that with its reviewer's tests
   /// (S513), changes or drops, which its done's `Changes:` doesn't name
-  /// ([_unnamedChanges]); [patch] applies on [at], a commit or a tree.
+  /// ([_unnamedChanges]); [patch] applies on [at], a commit or a tree, and is
+  /// null for a report, which changes none (S794).
   ///
   /// Throws [AgentException] `invalid` for either, or for tests that
   /// can't be read before its patch.
   Future<void> _passable(
     TeamUnit unit,
     String note,
-    String patch, {
+    String? patch, {
     required String at,
   }) async {
     final left = _leftToNone(unit, [note]);
@@ -3424,6 +3566,7 @@ final class Units implements OwedLines, TeamUnits {
         'of the team\'s not dropped; Leaves: none when nothing is left',
       );
     }
+    if (patch == null) return;
     final coordinator = agents.chat(unit.coordinatorChatId)!;
     final unnamed = await _unnamedChanges(
       (await _placeOf(coordinator, checked: false)).folder,
@@ -6173,13 +6316,29 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// The units of [base]'s team, neither landed nor dropped, that name it
-  /// as the unit they're built over, by their ids' order.
+  /// as the unit they're built over, or name one that reported since, itself
+  /// built over it (S794), by their ids' order.
   List<TeamUnit> _builtOver(TeamUnit base) => [
     for (final unit in _units.openIn(base.coordinatorChatId))
-      if (unit.overUnit != null &&
-          _named(base.coordinatorChatId, unit.overUnit!)?.id == base.id)
-        unit,
+      if (_standsOn(unit, base)) unit,
   ];
+
+  /// Whether [unit] is built over [base], those that reported between them
+  /// passed over, as they left nothing to land ([_builtOver]).
+  bool _standsOn(TeamUnit unit, TeamUnit base) {
+    final seen = {unit.id};
+    var at = unit;
+    while (at.overUnit != null) {
+      final over = _named(at.coordinatorChatId, at.overUnit!);
+      if (over == null || !seen.add(over.id)) return false;
+      if (over.id == base.id) return true;
+      if (over.status != UnitStatus.landed || !UnitRows.isReport(over)) {
+        return false;
+      }
+      at = over;
+    }
+    return false;
+  }
 
   /// Refuses to land [units], a team's, while a unit neither landed
   /// nor dropped is built over one of them and isn't among them (L276):
@@ -11026,15 +11185,12 @@ final class Units implements OwedLines, TeamUnits {
   /// Hands on each unit of team [teamId] held until one of [landed] lands
   /// (S428; [hold]), as [release] does, once that land has ended whole:
   /// its release's step, by Ruddr, names the land and its commit, as
-  /// `A244 landed as abc1234`, which the line handing it on says
-  /// ([_landReleased]). Within the units' lock.
+  /// `A244 landed as abc1234`, or the unit that reported (S794), which the
+  /// line handing it on says ([_landReleased]). Within the units' lock.
   Future<void> _releaseHeldUntil(int teamId, List<TeamUnit> landed) async {
     for (final base in landed) {
       final name = base.name.toLowerCase();
-      final words = switch (_landedAs[base.id]) {
-        final commit? => '${base.name} landed as $commit',
-        null => '${base.name} landed',
-      };
+      final words = '${base.name} ${_endedAs(base)}';
       for (final unit in _units.openIn(teamId)) {
         if (unit.status != UnitStatus.held ||
             unit.heldUntil?.toLowerCase() != name) {
@@ -11126,16 +11282,36 @@ final class Units implements OwedLines, TeamUnits {
     await _reviewsGone(coordinatorChatId, marked);
   }
 
-  /// [landed]'s work, within the units' lock, each unit in the commit it
-  /// landed as (S227): then each unit's implementer and reviewer is asked,
-  /// once, to remove what it made for them ([_askToRemove]), by [fresh],
-  /// when they start fresh, read before the lock ([_freshOfLanding]).
-  /// Returns the units it marked, whose review worktrees its caller
-  /// removes after the lock ([_reviewsGone], S613).
+  /// Ends [unit], whose result is a report (S794), with its pass's [steps]
+  /// and the [lines] they owe, within the units' lock: what waits for its
+  /// land starts, and what a land does of its unit is done, all in the pass's
+  /// own write, so it never stands passed, waiting for a land no one calls.
+  /// [fresh] is as [_markLanded] takes it. Returns what that does, for
+  /// [_reviewsGone] after the lock.
+  Future<List<TeamUnit>> _reportEnds(
+    TeamUnit unit, {
+    required List<_Step> steps,
+    List<_Line> lines = const [],
+    required Map<int, StartsFresh> fresh,
+  }) => _markLanded(
+    unit.coordinatorChatId,
+    [(name: unit.name, commit: null)],
+    fresh: fresh,
+    passing: (steps: steps, lines: lines),
+  );
+
+  /// [landed]'s work, within the units' lock, each unit in the commit it landed
+  /// as (S227), or as its pass ends it, with [passing], its steps and the lines
+  /// they owe ([_reportEnds]): then each unit's implementer and reviewer is
+  /// asked, once, to remove what it made for them ([_askToRemove]), by [fresh],
+  /// when they start fresh, read before the lock ([_freshOfLanding]). Returns
+  /// the units it marked, whose review worktrees its caller removes after the
+  /// lock ([_reviewsGone], S613).
   Future<List<TeamUnit>> _markLanded(
     int coordinatorChatId,
     List<({String name, String? commit})> landed, {
     required Map<int, StartsFresh> fresh,
+    ({List<_Step> steps, List<_Line> lines})? passing,
   }) async {
     final marked = <TeamUnit>[];
     final commits = <int, String?>{};
@@ -11152,20 +11328,25 @@ final class Units implements OwedLines, TeamUnits {
         await _releaseHeldUntil(coordinatorChatId, [unit]);
       }
       final audits = _auditsAfter(unit);
+      final at = _now().toUtc();
       final saved = await _write(
         unit.copyWith(
           status: UnitStatus.landed,
-          landedAt: _now().toUtc(),
+          passedAt: passing == null ? unit.passedAt : at,
+          landedAt: at,
           handedAt: null,
           heldFrom: null,
           landFailed: null,
         ),
-        steps: [_stepOf(UnitStepKind.landed, 'ruddr', text: commit)],
-        lines: audits,
+        steps: [
+          ...?passing?.steps,
+          _stepOf(UnitStepKind.landed, 'ruddr', text: commit),
+        ],
+        lines: [...?passing?.lines, ...audits],
         // Its asks to be woken, which say what `unit show` says.
         landEnds: (
           units: [unit.id!],
-          words: commit == null ? 'landed' : 'landed as $commit',
+          words: _endedAs(unit),
           failed: false,
         ),
         also: switch (rows) {
@@ -11206,7 +11387,9 @@ final class Units implements OwedLines, TeamUnits {
           if (_reviews(unit)) (unit.reviewer!, unit),
         ],
       ],
-      (units) => _landedWords([for (final unit in units) commits[unit.id]]),
+      (units) => units.every(UnitRows.isReport)
+          ? _reported
+          : _landedWords([for (final unit in units) commits[unit.id]]),
       fresh: fresh,
     );
     return [
@@ -11330,8 +11513,7 @@ final class Units implements OwedLines, TeamUnits {
         )
         .lastOrNull;
     final ids = [for (final row in rows) '${row.doc}#${row.number}'].join(', ');
-    final landed =
-        'unit ${unit.name} landed${commit == null ? '' : ' as $commit'}';
+    final landed = 'unit ${unit.name} ${_endedAs(unit)}';
     final at = commit == null ? '' : ' at $commit';
     const how = 'ruddr rows mark <row> built|gap|changed';
     if (navigator == null) {
@@ -11625,8 +11807,17 @@ final class Units implements OwedLines, TeamUnits {
     unit.member,
     unit,
     'unit ${unit.name} findings, round ${unit.round}, from $by · fix them, '
-    'then ruddr unit done ${unit.name} --patch <file>\n${text.trim()}',
+    'then ${_doneAgain(unit)}\n${text.trim()}',
   );
+
+  /// How [unit] is handed in, as its findings' lines and its member's next
+  /// say it: with a patch, or with what its last round was, a report or both
+  /// (S794), as a round keeps only what it's handed.
+  static String _doneAgain(TeamUnit unit) => [
+    'ruddr unit done ${unit.name}',
+    if (!UnitRows.isReport(unit)) '--patch <file>',
+    if (unit.reportSha != null) '--report <file>',
+  ].join(' ');
 
   /// [line], owed to [unit]'s team's member [name]; null, logged, for a
   /// member the team hasn't.
@@ -11975,7 +12166,8 @@ final class Units implements OwedLines, TeamUnits {
       }
       final at = _now().toUtc();
       final started = current.status == UnitStatus.queued;
-      final rewrites = _laneOf(current).tests == 'reviewer';
+      final rewrites =
+          _laneOf(current).tests == 'reviewer' && !UnitRows.isReport(current);
       // The land that ended its hold, which its line names (S428).
       final released = line ? await _landReleased(current) : null;
       final landed = released == null ? '' : ' · $released';
@@ -12040,8 +12232,18 @@ final class Units implements OwedLines, TeamUnits {
     try {
       final patches = [
         ...await _patchesOf(_overChain(unit)),
-        files.patchOf(teamId, unit.name, unit.round),
+        // A report has none (S794): it's read beside the code it's of.
+        if (!UnitRows.isReport(unit))
+          files.patchOf(teamId, unit.name, unit.round),
       ];
+      // A report with no patch under it, in a folder with no commit of
+      // git's: there's no code to lay out beside it, so it's read alone
+      // (S794).
+      if (patches.isEmpty &&
+          await worktrees.homeWithHead(place.folder) == null) {
+        _unmadeReviews.remove(unit.id)?.again.cancel();
+        return (own: null);
+      }
       final prepared = await worktrees.prepare(
         place.folder,
         unit.name,
@@ -12054,12 +12256,15 @@ final class Units implements OwedLines, TeamUnits {
       // tests are read against ([_withTests]), and its new files
       // ([laidOutIn]).
       await files.keepReviewTree(teamId, unit.name, unit.round, (
-        tree: prepared.trees.last,
+        tree: prepared.trees.lastOrNull ?? prepared.head,
         head: prepared.head,
       ));
-      return (own: prepared.remade.lastOrNull);
+      return (
+        own: UnitRows.isReport(unit) ? null : prepared.remade.lastOrNull,
+      );
     } on ReviewWorktreeException catch (error) {
-      if (error.patch == null) {
+      // A report has no patch of its own that its member could mend.
+      if (error.patch == null || UnitRows.isReport(unit)) {
         await _reviewUnmade(unit, error.message);
         return null;
       }
@@ -13127,12 +13332,13 @@ final class Units implements OwedLines, TeamUnits {
       ),
       UnitStatus.held => item('${unit.name} · held'),
       UnitStatus.dropped => item('${unit.name} · dropped'),
-      UnitStatus.landed => item(
-        '${unit.name} · landed${switch (_landedAs[unit.id]) {
-          final commit? => ' as $commit',
-          null => '',
-        }}',
+      // Its report by a link, which the app draws as its file's chip, a
+      // click away (S794).
+      UnitStatus.landed when UnitRows.isReport(unit) => item(
+        '${unit.name} · ${_endedAs(unit)} · '
+        '[its report](${Uri.file(_reportOf(unit)).path})',
       ),
+      UnitStatus.landed => item('${unit.name} · ${_endedAs(unit)}'),
     };
   }
 
@@ -13625,7 +13831,7 @@ final class Units implements OwedLines, TeamUnits {
     final base = _unitIn(teamId, over);
     if (_isOver(base)) {
       throw _invalid(
-        '${base.name} is ${base.status.name}: build over a unit not landed '
+        '${base.name} is ${_statusOf(base)}: build over a unit not landed '
         'yet',
       );
     }
@@ -13741,20 +13947,19 @@ final class Units implements OwedLines, TeamUnits {
 
   /// The units [unit] is built over, base first, whose patches apply before
   /// its own: the one it names, the one that one names, and so on, while
-  /// each hasn't landed and has a patch.
+  /// each hasn't landed and has a patch. One whose result is a report has
+  /// none to apply, reported or not, and those under it still do (S794).
   List<TeamUnit> _overChain(TeamUnit unit) {
     final chain = <TeamUnit>[];
     final seen = {unit.id};
     var at = unit;
     while (at.overUnit != null) {
       final over = _named(at.coordinatorChatId, at.overUnit!);
-      if (over == null ||
-          over.status == UnitStatus.landed ||
-          over.round == 0 ||
-          !seen.add(over.id)) {
-        break;
+      if (over == null || over.round == 0 || !seen.add(over.id)) break;
+      if (!UnitRows.isReport(over)) {
+        if (over.status == UnitStatus.landed) break;
+        chain.insert(0, over);
       }
-      chain.insert(0, over);
       at = over;
     }
     return chain;
@@ -13811,7 +14016,12 @@ final class Units implements OwedLines, TeamUnits {
     final review = unit.status == UnitStatus.review;
     final coordinator = agents.chat(teamId);
     final over = _overChain(unit);
-    final overs = [for (final each in over) '${each.name}\'s'].join(' and ');
+    final applied = [
+      if (over.isNotEmpty)
+        '${[for (final each in over) '${each.name}\'s'].join(' and ')} '
+            'patch${over.length > 1 ? 'es' : ''}',
+      if (!UnitRows.isReport(unit)) 'its patch',
+    ];
     final name = review ? unit.reviewer ?? unit.member : unit.member;
     final rulings = _rulingsIn(steps);
     final missed = review ? _missedBy(name, steps) : const <UnitStep>[];
@@ -13824,15 +14034,19 @@ final class Units implements OwedLines, TeamUnits {
       'brief ${files.briefOf(teamId, unit.name)}',
       ..._queueAfter(teamId, name, unit),
       if (review) ...[
-        if (coordinator != null)
+        // A report's may have needed none ([_reviewMade]).
+        if (coordinator != null &&
+            (!UnitRows.isReport(unit) ||
+                await files.readReviewTree(teamId, unit.name, unit.round) !=
+                    null))
           if (await _placeOf(coordinator, checked: false) case final place)
             'worktree ${await worktrees.pathOf(place.folder, unit.name)}, '
-                'at ${place.head} with '
-                '${over.isEmpty ? '' : '$overs patch${over.length > 1 ? 'es' : ''} and '}its '
-                'patch applied',
-        'patch ${files.patchOf(teamId, unit.name, unit.round)} · sha256 '
-            '${unit.patchSha}',
-        if (_laneOf(unit).tests == 'reviewer')
+                'at ${place.head}${applied.isEmpty ? '' : ' with '
+                          '${applied.join(' and ')} applied'}',
+        if (unit.patchSha case final sha?)
+          'patch ${files.patchOf(teamId, unit.name, unit.round)} · sha256 $sha',
+        ?_reportLine(unit),
+        if (_laneOf(unit).tests == 'reviewer' && !UnitRows.isReport(unit))
           'its lane, ${unit.lane}: you rewrite its tests',
         if (unit.reviewer != null && unit.round >= 2)
           'from this round on: a blocker says meets: how the owner meets it, '
@@ -13846,7 +14060,7 @@ final class Units implements OwedLines, TeamUnits {
               'with its flags or split',
         if (missed.isNotEmpty) ...[
           'before its review came to you:',
-          for (final step in missed) ..._stepLinesOf(step, whole: true),
+          for (final step in missed) ..._stepLinesOf(unit, step, whole: true),
         ],
         for (final ruled in rulings)
           'its ruling, on its release for round ${ruled.round}: review '
@@ -13866,14 +14080,16 @@ final class Units implements OwedLines, TeamUnits {
       '',
       brief?.trimRight() ?? '(its brief is gone)',
       '',
+      if (!review && unit.reportSha == null)
+        'where its result is a report, with nothing to land, hand that file '
+            'in: --report <file> in place of --patch',
       // Its texts given as the agent it's handed to gives one (S609).
       way.read(
         review
             ? "then: ruddr unit findings ${unit.name} <<'MD', or ruddr unit "
                   "pass ${unit.name} <<'MD', its nits and flags if any"
-            : "then: ruddr unit done ${unit.name} --patch <file> <<'MD', its "
-                  'note and flags; a question: ruddr unit ask ${unit.name} '
-                  "<<'MD'",
+            : "then: ${_doneAgain(unit)} <<'MD', its note and flags; a "
+                  "question: ruddr unit ask ${unit.name} <<'MD'",
       ),
     ].join('\n');
   }
@@ -13941,17 +14157,39 @@ final class Units implements OwedLines, TeamUnits {
     ];
   }
 
-  /// [step]'s lines in `ruddr unit show`: its time, kind, who and round,
-  /// then its text. A question, blocking or not, and its answer print
-  /// whole, indented under that line (L307): the member and its reviewer
-  /// agree on the map a question holds; with [whole], any step does, as a
-  /// review's move gives its new reviewer the findings it missed (S395). A
-  /// pass gives its note's first line on that line, and the rest, its nits
-  /// and flags (S310), indented under it. Any other step gives its text's
-  /// first line on that line.
-  List<String> _stepLinesOf(UnitStep step, {bool whole = false}) {
+  /// Where [unit]'s report of its last done is kept, and its sha256 (S794),
+  /// as `ruddr unit show` and its reviewer's `ruddr unit next` say them;
+  /// null for a done with none.
+  String? _reportLine(TeamUnit unit) => switch (unit.reportSha) {
+    final sha? => 'report ${_reportOf(unit)} · sha256 $sha',
+    null => null,
+  };
+
+  /// Where the report of [unit]'s last done is kept (S794).
+  String _reportOf(TeamUnit unit) =>
+      files.reportOf(unit.coordinatorChatId, unit.name, unit.round);
+
+  /// [unit]'s [step]'s lines in `ruddr unit show`: its time, kind, who and
+  /// round, then its text. A question, blocking or not, and its answer print
+  /// whole, indented under that line (L307): the member and its reviewer agree
+  /// on the map a question holds; with [whole], any step does, as `--notes`
+  /// asks (S794), and as a review's move gives its new reviewer the findings it
+  /// missed (S395). A pass gives its note's first line on that line, and the
+  /// rest, its nits and flags (S310), indented under it. Any other step gives
+  /// its text's first line on that line. A whole text keeps its lines as they
+  /// were written, but the empty ones around them.
+  List<String> _stepLinesOf(
+    TeamUnit unit,
+    UnitStep step, {
+    bool whole = false,
+  }) {
+    // The one that ended a report is a land's, for what waits for one
+    // (S794; [_ends]).
+    final kind = step.kind == UnitStepKind.landed && UnitRows.isReport(unit)
+        ? _reported
+        : step.kind.name;
     final head =
-        '  ${_timeOf(step.at)} ${step.kind.name} by ${step.by}'
+        '  ${_timeOf(step.at)} $kind by ${step.by}'
         '${step.round > 0 ? ', round ${step.round}' : ''}';
     final text = step.text;
     if (text == null) return [head];
@@ -13964,7 +14202,11 @@ final class Units implements OwedLines, TeamUnits {
     if (whole || question) {
       return [
         '$head:',
-        for (final line in text.trim().split('\n'))
+        for (final line
+            in text
+                .trimRight()
+                .replaceFirst(RegExp(r'^(?:[ \t]*\n)+'), '')
+                .split('\n'))
           line.trim().isEmpty ? '' : '    $line',
       ];
     }
@@ -14015,8 +14257,22 @@ final class Units implements OwedLines, TeamUnits {
     UnitStatus.held when unit.heldUntil != null =>
       'held until ${unit.heldUntil} lands',
     UnitStatus.held => 'held',
+    UnitStatus.landed when UnitRows.isReport(unit) => _reported,
     final status => status.name,
   };
+
+  /// How a unit whose result is a report reads once it passed (S794),
+  /// where one whose patch landed reads as landed.
+  static const _reported = 'reported';
+
+  /// How landed [unit] ended, in words: `landed as c4c1659`; `landed` with
+  /// no commit known; `reported` for one whose result is a report (S794).
+  String _endedAs(TeamUnit unit) => UnitRows.isReport(unit)
+      ? _reported
+      : switch (_landedAs[unit.id]) {
+          final commit? => 'landed as $commit',
+          null => 'landed',
+        };
 
   static String _ordinal(int n) => switch (n % 100) {
     11 || 12 || 13 => '${n}th',

@@ -1,6 +1,7 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
@@ -323,6 +324,7 @@ abstract final class StatePage {
     required UnitStatus status,
     String? afterLand,
     String? heldUntil,
+    bool reports = false,
     required int place,
     String? item,
     List<UnitStep> steps = const [],
@@ -335,6 +337,7 @@ abstract final class StatePage {
     status: status,
     afterLand: afterLand,
     heldUntil: heldUntil,
+    reports: reports,
     place: place,
     item: item,
     steps: steps,
@@ -990,6 +993,8 @@ abstract final class StatePage {
     StateView? state,
     List<Chat>? chats,
     Map<ChatId, StateView> others = const {},
+    List<FilesWorktree> worktrees = const [],
+    List<FilesFile> files = const [],
   }) => FakeBackend(
     chats: chats ?? [syncV2, reviewer, implementer, flaky],
     projects: Projects.all,
@@ -1008,5 +1013,7 @@ abstract final class StatePage {
     decisions: [batchSize],
     decisionViews: {batchSize.id: batchSizeView},
     states: {syncV2.id: state ?? coming, flaky.id: small, ...others},
+    worktrees: {syncV2.projectId!: worktrees},
+    files: files,
   );
 }

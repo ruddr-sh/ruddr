@@ -42,6 +42,7 @@ abstract class TeamUnit
     this.item,
     required this.round,
     this.patchSha,
+    this.reportSha,
     required this.addedAt,
     this.startedAt,
     this.doneAt,
@@ -74,6 +75,7 @@ abstract class TeamUnit
     String? item,
     required int round,
     String? patchSha,
+    String? reportSha,
     required DateTime addedAt,
     DateTime? startedAt,
     DateTime? doneAt,
@@ -117,6 +119,7 @@ abstract class TeamUnit
       item: jsonSerialization['item'] as String?,
       round: jsonSerialization['round'] as int,
       patchSha: jsonSerialization['patchSha'] as String?,
+      reportSha: jsonSerialization['reportSha'] as String?,
       addedAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['addedAt']),
       startedAt: jsonSerialization['startedAt'] == null
           ? null
@@ -213,8 +216,15 @@ abstract class TeamUnit
   /// Its reviews so far: the round its last done began.
   int round;
 
-  /// The sha256 of its last done's patch, as the server copied it.
+  /// The sha256 of its last done's patch, as the server copied it; null
+  /// for one that handed in a report alone (S794).
   String? patchSha;
+
+  /// The sha256 of its last done's report, a Markdown file, as the server
+  /// copied it (S794); null for a done with none. One with a report and no
+  /// patch lands nothing: it's done as it passes, its status landed, and
+  /// reads as reported.
+  String? reportSha;
 
   DateTime addedAt;
 
@@ -284,6 +294,7 @@ abstract class TeamUnit
     String? item,
     int? round,
     String? patchSha,
+    String? reportSha,
     DateTime? addedAt,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     DateTime? doneAt = const _is.$UndefinedDateTime(),
@@ -319,6 +330,7 @@ abstract class TeamUnit
       if (item != null) 'item': item,
       'round': round,
       if (patchSha != null) 'patchSha': patchSha,
+      if (reportSha != null) 'reportSha': reportSha,
       'addedAt': addedAt.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
       if (doneAt != null) 'doneAt': doneAt?.toJson(),
@@ -420,6 +432,7 @@ class _TeamUnitImpl extends TeamUnit {
     String? item,
     required int round,
     String? patchSha,
+    String? reportSha,
     required DateTime addedAt,
     DateTime? startedAt,
     DateTime? doneAt,
@@ -450,6 +463,7 @@ class _TeamUnitImpl extends TeamUnit {
          item: item,
          round: round,
          patchSha: patchSha,
+         reportSha: reportSha,
          addedAt: addedAt,
          startedAt: startedAt,
          doneAt: doneAt,
@@ -486,6 +500,7 @@ class _TeamUnitImpl extends TeamUnit {
     Object? item = _Undefined,
     int? round,
     Object? patchSha = _Undefined,
+    Object? reportSha = _Undefined,
     DateTime? addedAt,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     DateTime? doneAt = const _is.$UndefinedDateTime(),
@@ -518,6 +533,7 @@ class _TeamUnitImpl extends TeamUnit {
       item: item is String? ? item : this.item,
       round: round ?? this.round,
       patchSha: patchSha is String? ? patchSha : this.patchSha,
+      reportSha: reportSha is String? ? reportSha : this.reportSha,
       addedAt: addedAt ?? this.addedAt,
       startedAt: startedAt is _is.UndefinedSentinel
           ? this.startedAt
@@ -628,6 +644,11 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
 
   _is.ColumnValue<String, String> patchSha(String? value) => _is.ColumnValue(
     table.patchSha,
+    value,
+  );
+
+  _is.ColumnValue<String, String> reportSha(String? value) => _is.ColumnValue(
+    table.reportSha,
     value,
   );
 
@@ -775,6 +796,10 @@ class TeamUnitTable extends _is.Table<int?> {
       'patchSha',
       this,
     );
+    reportSha = _is.ColumnString(
+      'reportSha',
+      this,
+    );
     addedAt = _is.ColumnDateTime(
       'addedAt',
       this,
@@ -877,8 +902,15 @@ class TeamUnitTable extends _is.Table<int?> {
   /// Its reviews so far: the round its last done began.
   late final _is.ColumnInt round;
 
-  /// The sha256 of its last done's patch, as the server copied it.
+  /// The sha256 of its last done's patch, as the server copied it; null
+  /// for one that handed in a report alone (S794).
   late final _is.ColumnString patchSha;
+
+  /// The sha256 of its last done's report, a Markdown file, as the server
+  /// copied it (S794); null for a done with none. One with a report and no
+  /// patch lands nothing: it's done as it passes, its status landed, and
+  /// reads as reported.
+  late final _is.ColumnString reportSha;
 
   late final _is.ColumnDateTime addedAt;
 
@@ -943,6 +975,7 @@ class TeamUnitTable extends _is.Table<int?> {
     item,
     round,
     patchSha,
+    reportSha,
     addedAt,
     startedAt,
     doneAt,

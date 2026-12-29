@@ -117,9 +117,14 @@ class UnitsEndpoint extends Endpoint {
     String text,
   ) => RuddrServices.units.answer(token, unit, text);
 
-  /// `ruddr unit show <unit>` ([Units.show]).
-  Future<String> show(Session session, String token, String unit) =>
-      RuddrServices.units.show(token, unit);
+  /// `ruddr unit show <unit>` ([Units.show]); with [notes], `--notes`, each
+  /// step's text whole (S794). A CLI from before it prints them as before.
+  Future<String> show(
+    Session session,
+    String token,
+    String unit, {
+    bool? notes,
+  }) => RuddrServices.units.show(token, unit, notes: notes ?? false);
 
   /// `ruddr team report [--since <since>]` ([Units.report]; S357).
   Future<String> report(Session session, String token, String? since) =>
@@ -129,15 +134,17 @@ class UnitsEndpoint extends Endpoint {
   Future<String> next(Session session, String token) =>
       RuddrServices.units.next(token);
 
-  /// `ruddr unit done <unit> --patch <file>`, [patch] an absolute path and
-  /// its note [note] piped in ([Units.done]).
+  /// `ruddr unit done <unit>`, its note [note] piped in ([Units.done]): with
+  /// [patch], `--patch`, [report], `--report` (S794), or both, each an
+  /// absolute path. A CLI from before S794 gives a patch alone.
   Future<String> done(
     Session session,
     String token,
     String unit,
-    String patch,
-    String note,
-  ) => RuddrServices.units.done(token, unit, patch, note);
+    String? patch,
+    String note, {
+    String? report,
+  }) => RuddrServices.units.done(token, unit, patch, note, report: report);
 
   /// `ruddr unit try <path>…`, [paths] the test files and folders as named
   /// from [folder], the one it's called from ([Tries.ask]; S679).

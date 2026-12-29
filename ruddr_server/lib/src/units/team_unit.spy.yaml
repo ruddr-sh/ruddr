@@ -41,8 +41,14 @@ fields:
   item: String?
   ### Its reviews so far: the round its last done began.
   round: int
-  ### The sha256 of its last done's patch, as the server copied it.
+  ### The sha256 of its last done's patch, as the server copied it; null
+  ### for one that handed in a report alone (S794).
   patchSha: String?
+  ### The sha256 of its last done's report, a Markdown file, as the server
+  ### copied it (S794); null for a done with none. One with a report and no
+  ### patch lands nothing: it's done as it passes, its status landed, and
+  ### reads as reported.
+  reportSha: String?, scope=serverOnly
   addedAt: DateTime
   startedAt: DateTime?
   doneAt: DateTime?

@@ -36,6 +36,12 @@ class UnitRows extends MapBase<int, TeamUnit> {
   static bool isOver(TeamUnit unit) =>
       unit.status == UnitStatus.landed || unit.status == UnitStatus.dropped;
 
+  /// Whether [unit]'s result is a report and no patch, as its last done
+  /// handed it in (S794): nothing of it lands, so its pass ends it, its
+  /// status landed, and it reads as reported.
+  static bool isReport(TeamUnit unit) =>
+      unit.reportSha != null && unit.patchSha == null;
+
   /// Team [teamId]'s unit named [name], its case aside; null for none.
   TeamUnit? named(int teamId, String name) =>
       _of(_byName, (teamId: teamId, name: name.toLowerCase())).firstOrNull;

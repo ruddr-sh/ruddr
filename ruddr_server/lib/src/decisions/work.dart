@@ -777,7 +777,8 @@ final class _WorkRows {
   /// Of a team's [units], how many are in flight, started and neither
   /// landed nor dropped, and how many landed today, by the server's clock
   /// in your time zone (S374; review.md, Round 3: "a team · 4 units in
-  /// flight, 3 landed today").
+  /// flight, 3 landed today"): not one that ended in a report, which landed
+  /// nothing (S794).
   ({int inFlight, int landedToday}) _countsOf(List<TeamUnit> units) {
     final now = _decisions._now().toLocal();
     bool today(DateTime at) {
@@ -800,6 +801,7 @@ final class _WorkRows {
           .where(
             (unit) =>
                 unit.status == UnitStatus.landed &&
+                !UnitRows.isReport(unit) &&
                 switch (unit.landedAt) {
                   final at? => today(at),
                   null => false,
