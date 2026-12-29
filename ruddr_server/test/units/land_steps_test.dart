@@ -12,6 +12,7 @@ import 'support/app_suite.dart';
 import 'support/flutter_reports.dart';
 import 'support/guard_runs.dart' show lookedOnceReady, onceReadyPath;
 import 'support/land_gates.dart' show runs;
+import 'support/recorded_checks.dart' show nightlyFakes;
 
 /// A land's check a step at a time, its script run as a land runs it
 /// (S469; SPEC §19, *A check that fails on tests alone*): a part's tests
@@ -1391,7 +1392,7 @@ wait
 
       setUpAll(() async {
         worktree = await gitRepository(name: 'atlas');
-        fakes = await _nightlyFakes();
+        fakes = await nightlyFakes();
         steps = [
           _tests(
             'nightly',
@@ -1485,7 +1486,7 @@ wait
 
       setUpAll(() async {
         worktree = await gitRepository(name: 'atlas');
-        fakes = await _nightlyFakes();
+        fakes = await nightlyFakes();
         steps = [
           _tests(
             'nightly',
@@ -1537,7 +1538,7 @@ wait
 
       setUpAll(() async {
         worktree = await gitRepository(name: 'atlas');
-        fakes = await _nightlyFakes();
+        fakes = await nightlyFakes();
         steps = [
           _tests(
             'nightly',
@@ -1572,7 +1573,7 @@ wait
 
       setUpAll(() async {
         worktree = await gitRepository(name: 'atlas');
-        fakes = await _nightlyFakes();
+        fakes = await nightlyFakes();
         steps = [
           _tests(
             'nightly',
@@ -1613,7 +1614,7 @@ wait
 
       setUpAll(() async {
         worktree = await gitRepository(name: 'atlas');
-        fakes = await _nightlyFakes();
+        fakes = await nightlyFakes();
         steps = [
           _tests(
             'nightly',
@@ -1663,7 +1664,7 @@ wait
 
       setUpAll(() async {
         worktree = await gitRepository(name: 'atlas');
-        fakes = await _nightlyFakes();
+        fakes = await nightlyFakes();
         steps = [
           _tests(
             'nightly',
@@ -2124,42 +2125,6 @@ String _batchFailing(String file) => [
   'echo "+0 -1: Some tests failed."',
   'exit 1',
 ].join('; ');
-
-/// A scratch folder holding tests.sh, a nightly's tests as dart test runs
-/// them, to their end (S473; mechanics only): each file given, in turn,
-/// noted in the folder's ran as it starts. A file of `BROKEN` fails its
-/// test; one of `UNRUN` runs nothing, its report naming none of it, as a
-/// runner that stopped before it; any other passes, in the json report at
-/// `RUDDR_TESTS_REPORT`, as dart test writes it. It ends with 1 when one
-/// failed, else 0.
-Future<String> _nightlyFakes() async {
-  final folder = await scratchFolder('nightly-fakes');
-  await File('$folder/tests.sh').writeAsString(r'''
-report=${RUDDR_TESTS_REPORT:-/dev/null}
-echo '{"protocolVersion":"0.1.2","type":"start","time":0}' >> "$report"
-status=0
-id=0
-for file in "$@"; do
-  [[ " $UNRUN " == *" $file "* ]] && continue
-  echo "$file" >> "$FAKES/ran"
-  if [[ " $BROKEN " == *" $file "* ]]; then
-    echo "00:00 +0 -1: $file: a test [E]"
-    status=1
-    continue
-  fi
-  echo "00:00 +1: $file: a test"
-  {
-    echo "{\"suite\":{\"id\":$id,\"platform\":\"vm\",\"path\":\"$file\"},\"type\":\"suite\",\"time\":0}"
-    echo "{\"group\":{\"id\":$((id + 1)),\"suiteID\":$id,\"parentID\":null,\"name\":\"\",\"testCount\":1},\"type\":\"group\",\"time\":0}"
-    echo "{\"test\":{\"id\":$((id + 2)),\"name\":\"a test\",\"suiteID\":$id,\"groupIDs\":[$((id + 1))]},\"type\":\"testStart\",\"time\":0}"
-    echo "{\"testID\":$((id + 2)),\"result\":\"success\",\"skipped\":false,\"hidden\":false,\"type\":\"testDone\",\"time\":0}"
-  } >> "$report"
-  id=$((id + 3))
-done
-exit "$status"
-''');
-  return folder;
-}
 
 /// A files line that prints test/a_test.dart, test/b_test.dart and
 /// test/c_test.dart.

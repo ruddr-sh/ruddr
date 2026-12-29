@@ -87,7 +87,9 @@ enum LaneSource {
 /// lands.md): a team on a branch of its own takes it no more than its
 /// push; [prsAtOnce] of them run their CI at once on a branch, the rest
 /// queued behind them (S670), as `prs_at_once` says, else
-/// [prsAtOnceUnlessNamed]. Its [generators] write files of its own that no
+/// [prsAtOnceUnlessNamed]. Its project's checks run on GitHub, or, with
+/// [prsHere], `checks: here`, on this PC's [checkers], which tell GitHub what
+/// they came to (S885), as when GitHub runs none. Its [generators] write files of its own that no
 /// patch's are merged into (S759; [LandGenerator]). Its [nightly] runs every
 /// test at its branch's tip each night (S473; [LandNightly]), none when it
 /// names none.
@@ -103,6 +105,7 @@ typedef ProjectLand = ({
   List<LandChecker> checkers,
   bool prs,
   int prsAtOnce,
+  bool prsHere,
   LandNightly? nightly,
   LandTries? tries,
 });
@@ -366,6 +369,7 @@ final class TeamWorkflow {
 ///     check: …
 ///     prs: true # each land of one unit by pull request, CI on GitHub
 ///     prs_at_once: 4 # how many run their CI at once, 2 unless named
+///     checks: here # by this PC's checkers, GitHub told what they came to; github unless named
 ///     parts: # by the paths a land's patches touch, in this order
 ///       server: { paths: [ruddr_server/], check: …, after: … }
 ///       generated: { paths: [ruddr_server/lib/src/generated/, 'ruddr_server/lib/src/**/*.spy.yaml'], check: … }
@@ -746,6 +750,7 @@ ProjectLand _project(YamlNode node, String name) {
     'checkers',
     'prs',
     'prs_at_once',
+    'checks',
     'nightly',
     'tries',
   });
@@ -842,6 +847,28 @@ ProjectLand _project(YamlNode node, String name) {
       );
     }
   }
+  final prsHere = switch (fields.nodes['checks']) {
+    null || YamlScalar(value: 'github') => false,
+    YamlScalar(value: 'here') => true,
+    final other => throw TeamSettingsException(
+      '${_at(other)}: project $name\'s checks is github or here: where a '
+      'land by pull request is checked',
+    ),
+  };
+  // Its lands by pull request go to those on this PC alone (S885).
+  if (prsHere &&
+      checkers.isNotEmpty &&
+      !checkers.any(
+        (checker) =>
+            checker.host == null &&
+            (checker.parts?.toSet().containsAll(named) ?? true),
+      )) {
+    throw TeamSettingsException(
+      '${_at(fields.nodes['checks']!)}: project $name checks its lands by '
+      'pull request here, so one of its checkers on this PC takes all its '
+      'parts',
+    );
+  }
   return (
     branch: _branchAt(branch, 'project $name\'s branch'),
     push: _pushOf(fields.nodes['push'], 'project $name') ?? const [],
@@ -865,6 +892,7 @@ ProjectLand _project(YamlNode node, String name) {
         '${_at(other)}: project $name\'s prs_at_once is a whole number from 1',
       ),
     },
+    prsHere: prsHere,
     nightly: switch (fields.nodes['nightly']) {
       null => null,
       final node => _nightly(node, name),

@@ -126,7 +126,10 @@ _reportNamed() {
 # or skipped, its setUpAll, its tearDownAll and its loading among them, as
 # many as it counts, as did its suite's own. A test started that didn't
 # end, as a run ended in a tearDownAll leaves it, keeps its file out. A
-# report of several runs, each from its start, reads as each.
+# report of several runs, each from its start, reads as each. With
+# _reportCounts, each file the reports name joins the file that names, a line
+# each: 1 for one shown whole, else 0, then how many of its tests were green,
+# red and skipped, then its path, a tab between them (S885).
 _reportPassedWhole() {
   _reportFolder=$1
   shift
@@ -135,7 +138,7 @@ _reportPassedWhole() {
     [ -s "$_report" ] && _reportFiles[${#_reportFiles[@]}]=$_report
   done
   [ "${#_reportFiles[@]}" = 0 ] && return 0
-  awk -v folder="$_reportFolder" "$_reportAwk"'
+  awk -v folder="$_reportFolder" -v counted="${_reportCounts:-}" "$_reportAwk"'
     /"type":"start"/ { run++ }
     /"type":"suite"/ { path[run SUBSEP number("id")] = rel(word("path")) }
     /"type":"group"/ {
@@ -171,8 +174,14 @@ _reportPassedWhole() {
       test = run SUBSEP number("testID")
       if (test in of) {
         open[of[test]]--
-        if (word("result") != "success") bad[of[test]] = 1
-        else if ($0 !~ /"hidden":true/) got[of[test]]++
+        if (word("result") != "success") {
+          bad[of[test]] = 1
+          red[of[test]]++
+        } else if ($0 !~ /"hidden":true/) {
+          got[of[test]]++
+          if ($0 ~ /"skipped":true/) skipped[of[test]]++
+          else green[of[test]]++
+        }
       }
     }
     /"type":"error"/ {
@@ -182,8 +191,16 @@ _reportPassedWhole() {
     END {
       for (id in file) {
         own = "suite" SUBSEP suiteOf[id]
+        whole = 0
         if (!(id in bad) && open[id] + 0 == 0 && got[id] + 0 == want[id] &&
-            !(own in bad) && open[own] + 0 == 0) print file[id]
+            !(own in bad) && open[own] + 0 == 0) {
+          print file[id]
+          whole = 1
+        }
+        if (counted != "") {
+          print whole "\t" green[id] + 0 "\t" red[id] + 0 "\t" \
+            skipped[id] + 0 "\t" file[id] >> counted
+        }
       }
     }
   ' "${_reportFiles[@]}"

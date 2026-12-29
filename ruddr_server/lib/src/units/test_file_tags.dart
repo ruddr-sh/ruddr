@@ -145,6 +145,22 @@ SuitePlatform vmOn(String os) => SuitePlatform(
   os: OperatingSystem.findByIoName(os),
 );
 
+/// Whether the tests of the file at [path] run on this machine, by its library
+/// `@TestOn`, as dart test reads it on a vm here (S885). True for one that
+/// names no platform, one whose words dart test couldn't read either, and one
+/// that isn't there: nothing says then that a run left it out rightly.
+bool runsHere(String path) {
+  if (!path.endsWith('.dart')) return true;
+  try {
+    final platforms = testOnOf(path, File(path).readAsStringSync());
+    return platforms?.evaluate(vmOn(Platform.operatingSystem)) ?? true;
+  } on FileSystemException {
+    return true;
+  } on TestBatchesException {
+    return true;
+  }
+}
+
 /// The library annotations of the test file at [path], which holds [text],
 /// those of its first directive, with its import prefixes.
 ({List<Annotation> annotations, Set<String> prefixes}) _libraryOf(

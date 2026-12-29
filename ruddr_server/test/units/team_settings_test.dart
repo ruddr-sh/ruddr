@@ -291,6 +291,78 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose project kestrel says checks: here, project heron says checks: github, and project finch names none, '
+    'when the server reads it, then kestrel\'s lands by pull request alone are checked on this PC (S885).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: main
+    checks: here
+  heron:
+    branch: main
+    checks: github
+  finch:
+    branch: main
+''');
+
+      final projects = TeamSettings(path: path).current.projects;
+
+      expect(
+        [
+          for (final name in ['kestrel', 'heron', 'finch'])
+            projects[name]?.prsHere,
+        ],
+        [true, false, false],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel says checks: there, '
+    'when the server reads it, then it is refused on that line: checks is github or here (S885).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: main
+    checks: there
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 4: project kestrel\'s checks is github or here: where a land '
+        'by pull request is checked',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel says checks: here, and whose one checker is on another machine, '
+    'when the server reads it, then it is refused on that line: a checker on this PC takes all its parts (S885).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: main
+    checks: here
+    guard: guarded-test.sh
+    checkers:
+      mac: { host: kestrel-mac, folder: checker, load: 3 }
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 4: project kestrel checks its lands by pull request here, so '
+        'one of its checkers on this PC takes all its parts',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose project kestrel runs a nightly at 02:00 with its guard, 5 cores, 5 jobs, its files line, its tests and its rerun, and project heron names none, '
     'when the server reads it, then kestrel\'s nightly is all of those, and heron has none (S473; lands-speed/p5 C).',
     () async {
