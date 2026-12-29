@@ -377,6 +377,35 @@ final class PullWorld {
     _world.chats.terminals.finish(agent.agentId, reason: 'stopped_by_restart');
   }
 
+  /// hc is stopped by hand, [agent]'s terminal ended with it, and started
+  /// again at [backAt], the server up all along (S772).
+  Future<void> hcStopped(PulledAgent agent, {required DateTime backAt}) async {
+    final terminals = _world.chats.terminals..refuseRun = 'unavailable';
+    terminals.finish(agent.agentId, reason: 'server_stop');
+    await untilPaused(agent);
+    await _world.chats.core.down();
+    await until(
+      () => !_world.chats.agents.gateway.connected,
+      what: 'hc\'s connection to drop',
+    );
+    terminals.refuseRun = null;
+    moveTo(backAt);
+    await _world.chats.core.restart(
+      seq: 0,
+      terminals: terminals.records.values.toList(),
+    );
+    await until(
+      () =>
+          _world.chats.agents.gateway.connected &&
+          !_world.chats.agents.resyncing,
+      what: 'hc back',
+    );
+  }
+
+  /// What hc was last asked to run for [agent]'s chat.
+  List<String> latestRunOf(PulledAgent agent) =>
+      _world.runsFor(agent.chatId).last;
+
   /// Pause all, pulled at [at], compacting large contexts first with
   /// [compactFirst].
   Future<void> pullAt(DateTime at, {bool compactFirst = false}) async {

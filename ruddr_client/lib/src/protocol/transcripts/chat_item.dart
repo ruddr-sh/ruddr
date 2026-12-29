@@ -489,8 +489,8 @@ abstract class ChatItem
 
   /// A pause's line a restart made ([ChatItemKind.paused], in its own
   /// chat; S233): what stopped its terminal, as hc told it, "WSL
-  /// restarted", "WSL shut down" or "hc's holder stopped". Null for every
-  /// other item.
+  /// restarted", "WSL shut down", "hc's holder stopped" or "hc was
+  /// stopped". Null for every other item.
   String? pauseWhy;
 
   /// The chat's own images your message carried (S72), in order: their

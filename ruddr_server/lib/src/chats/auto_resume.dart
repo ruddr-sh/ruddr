@@ -2845,10 +2845,12 @@ final class AutoResume {
   /// it while the server ran (S233; startup/p2 A), timed from now,
   /// coordinators before members, a minute apart: hc lost their terminals
   /// together. None while a lost terminal's transcript is still read
-  /// ([_readLosses]; S452), whose restart may open one to go first. A
-  /// start takes its own up ([_takeUp]).
+  /// ([_readLosses]; S452), whose restart may open one to go first; nor
+  /// while hc is away or stopping ([AgentService.hcAway]; S772), which
+  /// launches none: they go as it's back. A start takes its own up
+  /// ([_takeUp]).
   Future<void> _restartsFirst() async {
-    if (_lossReads.isNotEmpty) return;
+    if (_lossReads.isNotEmpty || agents.hcAway) return;
     final now = _now().toUtc();
     final untimed = [
       for (final chat in agents.chats.values)
