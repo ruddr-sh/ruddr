@@ -210,9 +210,14 @@ class MentionsFor extends InheritedTheme {
   /// The chat the words at [context] are for: the nearest [MentionsFor]'s,
   /// else the chat open.
   static ChatId? of(BuildContext context, WidgetRef ref) =>
+      among(context, () => ref.watch(openChatIdProvider));
+
+  /// As [of], the chat open read by [open], as a key's handler reads it
+  /// once.
+  static ChatId? among(BuildContext context, ChatId? Function() open) =>
       switch (context.dependOnInheritedWidgetOfExactType<MentionsFor>()) {
         final scope? => scope.chat,
-        null => ref.watch(openChatIdProvider),
+        null => open(),
       };
 
   /// Whether the words at [context] are a page's or a decision's ([note]):

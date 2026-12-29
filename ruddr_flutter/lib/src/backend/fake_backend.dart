@@ -13112,26 +13112,23 @@ class FakeBackend implements Backend {
 
   /// Review [page]'s code at its head, as the server reads its folder by
   /// its key (S209): a PR's worktree, its [Review.path]; else its folder's
-  /// path, the review's own where it has no folders.
-  String _reviewTopOf(PageId page, String folder) {
+  /// path, the review's own where it has no folders. Null for one of its
+  /// folders whose path isn't said, which holds no files here. A key of
+  /// none of its folders is refused, as the server refuses it.
+  String? _reviewTopOf(PageId page, String folder) {
     final review = _reviews[page] ?? (throw Refused('no review ${page.value}'));
-    final keyed = review.folders.isEmpty
-        ? (folder.isEmpty ? review.path : null)
-        : review.folders.where((each) => each.key == folder).firstOrNull?.path;
-    final top = keyed == null
-        ? null
-        : review.source == ReviewSource.pr
-        ? review.path
-        : keyed;
-    if (top == null) {
-      throw Refused('review ${page.value} has no folder "$folder"');
-    }
-    return top;
+    final folders = review.folders;
+    final has = folders.isEmpty
+        ? folder.isEmpty
+        : folders.any((each) => each.key == folder);
+    if (!has) throw Refused('review ${page.value} has no folder "$folder"');
+    if (folders.isEmpty || review.source == ReviewSource.pr) return review.path;
+    return folders.firstWhere((each) => each.key == folder).path;
   }
 
   /// What Find finds in [worktree]'s files for [words], as the server
-  /// does.
-  FilesFound _foundIn(String worktree, String words) {
+  /// does; nothing in one whose path isn't said.
+  FilesFound _foundIn(String? worktree, String words) {
     final wanted = words.toLowerCase();
     final files = [
       for (final MapEntry(key: (top, path), value: file) in _files.entries)

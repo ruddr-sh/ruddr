@@ -259,7 +259,21 @@ class Popover extends StatefulWidget {
 /// ([Popover.asks]), as Role… in a chat's menu asks for its menu.
 class PopoverAsks extends ChangeNotifier {
   /// Opens the popover that listens, unless it's open.
-  void ask() => notifyListeners();
+  void ask() {
+    _closes = false;
+    notifyListeners();
+  }
+
+  /// Closes the popover that listens, at once, if it's open, from outside a
+  /// build: before what a key opens in its place, so that that one borrows
+  /// the keys from where they were (L699).
+  void close() {
+    _closes = true;
+    notifyListeners();
+  }
+
+  /// Whether the last word was to close.
+  var _closes = false;
 }
 
 class _PopoverState extends State<Popover> implements TickerProvider {
@@ -508,7 +522,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// [Popover.asks] asked: it opens at once, or after this frame while the
   /// tree is being built, as a route can't be pushed then.
   void _asked() {
-    if (!mounted || _open) return;
+    if (!mounted) return;
+    if (widget.asks!._closes) return _close();
+    if (_open) return;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

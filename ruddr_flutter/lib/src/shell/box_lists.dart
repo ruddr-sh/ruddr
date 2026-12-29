@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
@@ -21,6 +22,7 @@ import 'composer_text.dart';
 import 'files_state.dart';
 import 'image_marks.dart';
 import 'mentions.dart';
+import 'open_chat.dart' show openChatIdProvider;
 import 'time.dart';
 
 // The one list a box opens (A85, A175; mentions.md, shortcuts.md): @ lists
@@ -381,14 +383,23 @@ final _wholeCommand = RegExp(r'^\s*/([A-Za-z0-9][\w:.-]*)(?=\s|$)');
 /// out ([MentionMarks.writtenOut]), that its agent's terminal keeps, as
 /// [lists] name them (shortcuts/p2 A; n2): Send sends nothing while it does.
 /// One kept only alone, as Codex's `/goal`, goes once words follow it
-/// (A573). Null for none.
+/// (A573). Until the lists come, those the agent's card does
+/// ([cardCommands]), which wait for nobody (L699). Null for none.
 String? keptCommandIn(String words, ChatShortcuts? lists) {
   final command = _wholeCommand.firstMatch(words);
-  if (command == null || lists == null) return null;
+  if (command == null) return null;
   final name = command[1]!;
+  if (lists == null) return cardCommands.contains(name) ? name : null;
   final alone = words.substring(command.end).trim().isEmpty;
   return lists.keeps(name, alone: alone) ? name : null;
 }
+
+/// The commands an agent's card does, by name, while its [lists] are still
+/// on their way; those they name once they're there.
+Set<String> cardCommandsOf(ChatShortcuts? lists) => lists?.card ?? cardCommands;
+
+/// The commands Ruddr does itself, in the agent's card.
+const cardCommands = {'model', 'effort'};
 
 /// Where a skill or a command comes from, as its row says it at its end
 /// (design page 39's `.ml-r .s`; the coordinator's answer 5 on A175): the
@@ -665,6 +676,36 @@ BoxPicker useBoxPicker(
       ? null
       : ref.watch(agentProvider(shortcuts.agent));
   final open = at != null && dismissed.value != at.start;
+  // The rows for [at], what you type after a mark: as it's drawn, [see]
+  // watching what they come from, and as a key comes, which goes by the
+  // words the box holds then, whatever it last drew (L699).
+  List<Listed> rowsFor(BoxQuery at, _See see) => switch (at.mark) {
+    r'$' when agentOf == null => [
+      waitingSkillsRow(below: lists?.answersBelow ?? false),
+    ],
+    r'$' => switch ((shortcuts, agent)) {
+      (final known?, final agent?) => shortcutRows(
+        known.skills,
+        agent,
+        at.query,
+        command: false,
+        phone: phone,
+      ),
+      _ => const [],
+    },
+    '/' => switch ((shortcuts, agent)) {
+      (final known?, final agent?) => shortcutRows(
+        known.commands,
+        agent,
+        at.query,
+        command: true,
+        phone: phone,
+      ),
+      _ => const [],
+    },
+    '#' => _fileRows(see, lists!, at.query, phone: phone),
+    _ => _mentionRows(context, see, at.query),
+  };
   final List<Listed> found;
   final keptLine =
       kept != null && agent != null && !shortcuts!.card.contains(kept.name);
@@ -675,33 +716,7 @@ BoxPicker useBoxPicker(
   } else if (!open) {
     found = const [];
   } else {
-    found = switch (at.mark) {
-      r'$' when agentOf == null => [
-        waitingSkillsRow(below: lists?.answersBelow ?? false),
-      ],
-      r'$' => switch ((shortcuts, agent)) {
-        (final known?, final agent?) => shortcutRows(
-          known.skills,
-          agent,
-          at.query,
-          command: false,
-          phone: phone,
-        ),
-        _ => const [],
-      },
-      '/' => switch ((shortcuts, agent)) {
-        (final known?, final agent?) => shortcutRows(
-          known.commands,
-          agent,
-          at.query,
-          command: true,
-          phone: phone,
-        ),
-        _ => const [],
-      },
-      '#' => _fileRows(ref, lists!, at.query, phone: phone),
-      _ => _mentionRows(context, ref, at.query),
-    };
+    found = rowsFor(at, ref.watch);
   }
   // Where the mark it lists for stands in the words while it shows, the
   // kept command's / or what you type after's mark, and as it folds back,
@@ -711,12 +726,15 @@ BoxPicker useBoxPicker(
   if (found.isNotEmpty) mark.value = keptLine ? kept.at : at?.start;
   // The row picked by the keys or the pointer, while you type the same.
   final chosen = useState((start: -1, query: '', index: 0));
-  final picking = found.any((row) => row is! PickListed || row.picks);
-  final selected = !picking
+  int selectedOf(List<Listed> rows, BoxQuery? at) =>
+      !rows.any((row) => row is! PickListed || row.picks)
       ? -1
-      : open && chosen.value.start == at.start && chosen.value.query == at.query
-      ? math.min(chosen.value.index, math.max(0, found.length - 1))
+      : at != null &&
+            chosen.value.start == at.start &&
+            chosen.value.query == at.query
+      ? math.min(chosen.value.index, rows.length - 1)
       : 0;
+  final selected = selectedOf(found, open ? at : null);
 
   final portal = useMemoized(OverlayPortalController.new);
   final motion = Motion.of(context);
@@ -814,11 +832,26 @@ BoxPicker useBoxPicker(
   }
 
   void choose(int index) {
+    final at = typed();
     if (at == null) return;
     chosen.value = (start: at.start, query: at.query, index: index);
   }
 
+  // The rows as a key comes, and which of them Enter picks: this frame's,
+  // but where the words changed since, theirs.
+  ({List<Listed> rows, int selected}) now() {
+    final now = typed();
+    if (keptLine || now == at) {
+      return (rows: found, selected: selectedOf(found, open ? at : null));
+    }
+    final rows = now == null || dismissed.value == now.start
+        ? const <Listed>[]
+        : rowsFor(now, ref.read);
+    return (rows: rows, selected: selectedOf(rows, now));
+  }
+
   return BoxPicker._(
+    now: now,
     found: found,
     shown: shown.value,
     selected: selected,
@@ -831,7 +864,7 @@ BoxPicker useBoxPicker(
     close: () {
       if (keptLine) {
         keptDismissed.value = kept.name;
-      } else if (at != null) {
+      } else if (typed() case final at?) {
         dismissed.value = at.start;
       }
     },
@@ -842,16 +875,16 @@ BoxPicker useBoxPicker(
 /// The agents @ lists for what you typed after it, [query]: the team of the
 /// chat the box's words are for first ([MentionsFor]), that chat leading it
 /// in a page's or a decision's note, then every chat.
-List<Listed> _mentionRows(BuildContext context, WidgetRef ref, String query) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+List<Listed> _mentionRows(BuildContext context, _See see, String query) {
+  final chats = see(chatsProvider).value ?? const <Chat>[];
   final rows = mentionablesFor(
-    switch (MentionsFor.of(context, ref)) {
+    switch (MentionsFor.among(context, () => see(openChatIdProvider))) {
       final chat? => chats.where((each) => each.id == chat).firstOrNull,
       null => null,
     },
     chats,
-    ref.read(clockProvider).now(),
-    agents: ref.watch(agentsProvider).value ?? Agents.none,
+    see(clockProvider).now(),
+    agents: see(agentsProvider).value ?? Agents.none,
     note: MentionsFor.noteAt(context),
   );
   return [for (final found in findMentions(rows, query)) AgentListed(found)];
@@ -861,30 +894,27 @@ List<Listed> _mentionRows(BuildContext context, WidgetRef ref, String query) {
 /// `~/` or `/` lists that folder on the machine; else the project's files
 /// [lists] names, once they're read.
 List<Listed> _fileRows(
-  WidgetRef ref,
+  _See see,
   BoxLists lists,
   String query, {
   required bool phone,
 }) {
   if (machinePathOf(query) case (:final folder, query: final typed)) {
-    return switch (ref.watch(machineFolderProvider(folder)).value) {
+    return switch (see(machineFolderProvider(folder)).value) {
       final entries? => machineFileRows(entries, typed, phone: phone),
       null => const [],
     };
   }
   final files = lists.files;
   if (files == null) return const [];
-  final at = ref.watch(boxFilesProvider(files));
+  final at = see(boxFilesProvider(files));
   if (at == null) return const [];
-  final tree = ref.watch(filesTreeProvider(at)).value;
+  final tree = see(filesTreeProvider(at)).value;
   if (tree == null) return const [];
   final name =
-      ref
-          .watch(projectsProvider)
-          .value
-          ?.where((each) => each.id == files.project)
-          .firstOrNull
-          ?.name ??
+      see(
+        projectsProvider,
+      ).value?.where((each) => each.id == files.project).firstOrNull?.name ??
       '';
   return projectFileRows(
     tree.filePaths,
@@ -895,9 +925,14 @@ List<Listed> _fileRows(
   );
 }
 
+/// How a list's rows read what they come from: watching it as they're
+/// drawn, or reading it once as a key comes.
+typedef _See = T Function<T>(ProviderListenable<T> from);
+
 /// The list a box opens ([useBoxPicker]), as it stands.
 final class BoxPicker {
   BoxPicker._({
+    required this._now,
     required this.found,
     required this._shown,
     required this.selected,
@@ -910,6 +945,10 @@ final class BoxPicker {
     required this._close,
     required this._composing,
   });
+
+  /// The rows for the words the box holds now, and which of them Enter
+  /// picks, whether they're drawn yet or not; none while it is closed.
+  final ({List<Listed> rows, int selected}) Function() _now;
 
   /// The rows it shows; none while it is closed.
   final List<Listed> found;
@@ -936,7 +975,8 @@ final class BoxPicker {
   /// its own.
   final bool Function() _composing;
 
-  /// What it does with [event] while it is open: ↑ and ↓ move, Enter and
+  /// What it does with [event] while it is open, by the words in the box as
+  /// it comes, which it may not have drawn yet (L699): ↑ and ↓ move, Enter and
   /// Tab pick, Escape closes; null for a key it leaves to the field, Ctrl+Tab
   /// the window's among them (A370), and
   /// for every key while it is closed, or while an input method composes a
@@ -944,7 +984,9 @@ final class BoxPicker {
   /// nothing in it picks, as the line a command its agent's terminal keeps
   /// shows, Escape alone is its own.
   KeyEventResult? key(KeyEvent event) {
-    if (found.isEmpty || _composing()) return null;
+    if (_composing()) return null;
+    final (:rows, :selected) = _now();
+    if (rows.isEmpty) return null;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       if (event is KeyDownEvent) _close();
@@ -965,11 +1007,11 @@ final class BoxPicker {
     if (!keys.contains(key)) return null;
     if (event is KeyUpEvent) return KeyEventResult.handled;
     if (key == LogicalKeyboardKey.arrowDown) {
-      _choose(math.min(selected + 1, found.length - 1));
+      _choose(math.min(selected + 1, rows.length - 1));
     } else if (key == LogicalKeyboardKey.arrowUp) {
       _choose(math.max(selected - 1, 0));
     } else if (event is KeyDownEvent) {
-      _pick(found[selected]);
+      _pick(rows[selected]);
     }
     return KeyEventResult.handled;
   }

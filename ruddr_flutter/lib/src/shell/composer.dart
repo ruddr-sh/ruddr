@@ -2208,7 +2208,7 @@ class MessageBox extends HookConsumerWidget {
     controller.project = lists?.files?.project;
     // Whether a chip in it waits for its agent's lists to say if it goes as
     // its chip: Send waits with it, as for a note's chat to answer.
-    final listsPending = useListenableSelector(controller, () {
+    bool waitsForLists() {
       final text = controller.text;
       for (var i = 0; i < text.length; i++) {
         if (mentions.chipOf(text.codeUnitAt(i)) case final ShortcutChip pick
@@ -2217,23 +2217,19 @@ class MessageBox extends HookConsumerWidget {
         }
       }
       return false;
-    });
+    }
+
     // The command the words start with, whole, that the agent's terminal
     // keeps (shortcuts/p2 A): Send sends nothing while it does, and the
     // agent's card opens for one the card does (n2).
-    final kept = useListenableSelector(
-      controller,
-      () => lists?.commands ?? false
-          ? keptCommandIn(
-              mentions.writtenOut(controller.text),
-              shortcuts?.value,
-            )
-          : null,
-    );
-    final cardOpens =
-        kept != null &&
+    String? keeps() => lists?.commands ?? false
+        ? keptCommandIn(mentions.writtenOut(controller.text), shortcuts?.value)
+        : null;
+    bool opensCard(String? kept) =>
         lists?.openCard != null &&
-        (shortcuts?.value?.card.contains(kept) ?? false);
+        cardCommandsOf(shortcuts?.value).contains(kept);
+    final kept = useListenableSelector(controller, keeps);
+    final cardOpens = opensCard(kept);
     final scroll = useMemoized(_FieldScroll.new);
     useEffect(() => scroll.dispose, [scroll]);
     final fit = useMemoized(_Words.new);
@@ -2343,14 +2339,16 @@ class MessageBox extends HookConsumerWidget {
       if (onSend == null ||
           (!blank && !written()) ||
           !(ready?.call() ?? true) ||
-          listsPending) {
+          waitsForLists()) {
         return false;
       }
       // /model and /effort typed whole open the agent's card, which does
       // what they do, and the box empties as a sent message's does; another
       // command the agent's terminal keeps sends nothing (n2).
+      // It goes by the words as they stand, drawn yet or not (L699).
+      final kept = keeps();
       if (kept != null) {
-        if (!cardOpens) return false;
+        if (!opensCard(kept)) return false;
         lists!.openCard!();
         controller.clear();
         return true;

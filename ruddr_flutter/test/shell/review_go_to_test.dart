@@ -320,7 +320,7 @@ void main() {
 
       testWidgets(
         'when Ctrl K is pressed, picke typed while its symbols are on their way, and their read is refused, '
-        'then Go to lists the picker chosen, its test and the note, with no symbols.',
+        "then Go to lists the picker chosen, its test and the note, and says under Symbols that it couldn't look for them (L699).",
         (tester) async {
           await openInCode(tester, backend);
           await pressCtrlK(tester);
@@ -332,13 +332,25 @@ void main() {
           held.completeError(StateError('Refused'));
           await letPageSettle(tester);
 
-          expect(goToShown(tester), [
-            'FILES',
-            '> [picke]r.dart | ruddr_flutter/lib/src/shell',
-            '[picke]r_test.dart | ruddr_flutter/test/shell',
-            'THREADS',
-            'Lines 42–43 · [picke]r.dart | Return before keeping it?',
-          ]);
+          expect(
+            (
+              listed: goToShown(tester).join('\n'),
+              couldnt: inGoTo(
+                find.textContaining("Couldn't look for symbols"),
+              ).evaluate().length,
+            ),
+            (
+              listed: [
+                'SYMBOLS',
+                'FILES',
+                '> [picke]r.dart | ruddr_flutter/lib/src/shell',
+                '[picke]r_test.dart | ruddr_flutter/test/shell',
+                'THREADS',
+                'Lines 42–43 · [picke]r.dart | Return before keeping it?',
+              ].join('\n'),
+              couldnt: 1,
+            ),
+          );
         },
       );
 
