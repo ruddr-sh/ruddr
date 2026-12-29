@@ -1067,7 +1067,7 @@ final class AutoResume {
           // Its limit keeps its own line, as a subscription's does, on its
           // account as Providers names it (S380; agents.md, Auto resume, In
           // the chat, once): once, never for the same limit told again.
-          if (!_limitLineOf(chatId, at: at, line: failure.line)) {
+          if (!agents.keepsLimit(chatId, at: at, line: failure.line)) {
             await agents.limitReached(
               chatId,
               at: at,
@@ -1139,17 +1139,6 @@ final class AutoResume {
     }
     _watchLogins();
   }
-
-  /// Whether chat [chatId] keeps a usage limit's line met at [at], or
-  /// standing for the transcript's [line] (S380): the limit told again, as
-  /// its tail and its read tell it, or a resumed session's transcript.
-  bool _limitLineOf(int chatId, {required DateTime at, String? line}) => agents
-      .switchLinesOf(chatId)
-      .any(
-        (each) =>
-            each.kind == ChatItemKind.limitReached &&
-            (each.at.isAtSameMomentAs(at) || (line != null && each.id == line)),
-      );
 
   /// The room of [chat]'s agent's subscriptions (S204, S319), Main's alone
   /// for an agent that takes none, as Antigravity (S640); null without

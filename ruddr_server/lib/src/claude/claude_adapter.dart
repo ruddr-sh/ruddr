@@ -748,6 +748,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
     if (id is! String || content is! String) return const Skipped();
     final text = withoutAnsi(content).trim();
     if (text.isEmpty) return const Skipped();
+    if (json['subtype'] == 'informational' && text.startsWith(_limitNotice)) {
+      return const Skipped();
+    }
     return ItemEntry(
       chatItem(id: id, kind: ChatItemKind.notice, at: at, text: text),
       // Its informational line names the line it tells of as its parent:
@@ -759,6 +762,14 @@ final class ClaudeAdapter implements TranscriptAdapter {
       },
     );
   }
+
+  /// How Claude Code's informational line of a usage limit begins (L689):
+  /// 2.1.358's "Usage limit reached · set to continue automatically at
+  /// 11am", after its API error line, and "Usage limit reached again · …",
+  /// before the one of a turn the same limit refused, so neither names the
+  /// error in one way. Ruddr's own lines of the limit and its wait say what
+  /// both do.
+  static const _limitNotice = 'Usage limit reached';
 
   static int? _count(Object? value) =>
       value is int && value >= 0 ? value : null;

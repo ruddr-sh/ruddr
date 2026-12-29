@@ -93,6 +93,7 @@ import 'enter_pressed.dart';
 import 'feature_reads.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
+import 'limit_lines.dart';
 import 'limit_questions.dart';
 import 'trust_questions.dart';
 import 'live_terminal.dart';
@@ -13816,6 +13817,16 @@ final class AgentService {
     ),
   );
 
+  /// Whether chat [chatId] keeps a usage limit met at [at], or standing for
+  /// the transcript's [line] (S380), drawn or not (L689).
+  bool keepsLimit(int chatId, {required DateTime at, String? line}) =>
+      (_switches[chatId] ?? const <ChatSwitch>[]).any(
+        (each) =>
+            each.ranOut &&
+            (each.at.isAtSameMomentAs(at) ||
+                (line != null && each.line == line)),
+      );
+
   /// The transcript line chat [chatId]'s latest usage limit's line stands
   /// for (S219); null while only its question told it, or for none.
   String? limitLineOf(int chatId) =>
@@ -13886,12 +13897,7 @@ final class AgentService {
       _log('could not correct chat $chatId\'s $name line: $error');
       return;
     }
-    final was = _switchLine(kept[index]).id;
-    kept[index] = corrected;
-    _tellSwitch(corrected);
-    if (_switchLine(corrected).id != was && !_linesGone.isClosed) {
-      _linesGone.add((chatId: chatId, id: was));
-    }
+    _tellSwitches(chatId, () => kept[index] = corrected);
   }
 
   /// Records that Ruddr answered [chatId]'s agent's limit question for you
@@ -14646,8 +14652,8 @@ final class AgentService {
       _log('could not record chat ${record.chatId}\'s switch line: $error');
       return false;
     }
-    (_switches[record.chatId] ??= []).add(kept);
-    _tellSwitch(kept);
+    final lines = _switches[record.chatId] ??= [];
+    _tellSwitches(record.chatId, () => lines.add(kept));
     return true;
   }
 
@@ -14685,19 +14691,61 @@ final class AgentService {
   static bool _besideTurns(ChatSwitch record) =>
       record.pinned != null || record.picked != null || record.removed != null;
 
-  /// Tells [record]'s line to its watchers: its chat's, and its thread's
-  /// copy, marked with it, for one met in a thread's turn (S549).
-  void _tellSwitch(ChatSwitch record) {
-    if (_liveLines.isClosed) return;
-    final line = _switchLine(record);
-    _liveLines.add((chatId: record.chatId, line: line));
-    if (record.threadId case final threadId?) {
-      _liveLines.add((
-        chatId: record.chatId,
-        line: line.copyWith(threadId: threadId),
-      ));
+  /// Has [change] change chat [chatId]'s switch lines, and tells its watchers
+  /// what it changed of those drawn ([_drawnSwitches]): each line that is new
+  /// or says something else, and its thread's copy, marked with it, for one
+  /// met in a thread's turn (S549); and each that's drawn nowhere now. A
+  /// limit told again tells none; one that turns out to be new, as the wait
+  /// after it says (L689), is told then, before that wait.
+  void _tellSwitches(int chatId, void Function() change) {
+    final wasIn = _drawnEverywhere(chatId);
+    change();
+    final isIn = _drawnEverywhere(chatId);
+    if (!_liveLines.isClosed) {
+      for (final (:line, :threadId) in isIn) {
+        if (wasIn.any(
+          (was) => identical(was.line, line) && was.threadId == threadId,
+        )) {
+          continue;
+        }
+        final drawn = _switchLine(line);
+        _liveLines.add((
+          chatId: chatId,
+          line: threadId == null ? drawn : drawn.copyWith(threadId: threadId),
+        ));
+      }
+    }
+    if (_linesGone.isClosed) return;
+    final ids = {for (final each in isIn) _switchLine(each.line).id};
+    final gone = {for (final each in wasIn) _switchLine(each.line).id};
+    for (final id in gone.difference(ids)) {
+      _linesGone.add((chatId: chatId, id: id));
     }
   }
+
+  /// Chat [chatId]'s switch lines where each is drawn, oldest first: in the
+  /// chat, and in the thread it was met in after it (S549).
+  List<({ChatSwitch line, int? threadId})> _drawnEverywhere(int chatId) {
+    final inChat = _drawnSwitches(chatId).toSet();
+    final inThreads = {
+      for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+        ?each.threadId,
+    }.expand((threadId) => _drawnSwitches(chatId, threadId: threadId)).toSet();
+    return [
+      for (final each in _switches[chatId] ?? const <ChatSwitch>[]) ...[
+        if (inChat.contains(each)) (line: each, threadId: null),
+        if (inThreads.contains(each)) (line: each, threadId: each.threadId),
+      ],
+    ];
+  }
+
+  /// Chat [chatId]'s switch lines that are drawn, oldest first, or, with
+  /// [threadId], those met in that thread's turns: each usage limit once
+  /// while the wait for its reset stands ([limitsOnce]; L689).
+  List<ChatSwitch> _drawnSwitches(int chatId, {int? threadId}) => limitsOnce([
+    for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+      if (threadId == null || each.threadId == threadId) each,
+  ]);
 
   /// [record]'s line in its chat (S204): a limit's, under the id of the
   /// transcript's line it takes the place of, else `limit:<id>`; a
@@ -14754,20 +14802,20 @@ final class AgentService {
     at: record.at,
   );
 
-  /// The lines of [chatId]'s switches at a limit (S204), oldest first.
+  /// The lines of [chatId]'s switches at a limit (S204), oldest first, each
+  /// limit once while the wait for its reset stands (L689).
   List<ChatItem> switchLinesOf(int chatId) => [
-    for (final each in _switches[chatId] ?? const <ChatSwitch>[])
-      _switchLine(each),
+    for (final each in _drawnSwitches(chatId)) _switchLine(each),
   ];
 
   /// The lines of [chatId]'s switches at a limit met in the turns its
   /// thread [threadId] ran (S549; [ChatSwitch.threadId]), oldest first,
   /// each marked with it: the thread's copies of those its chat shows too,
-  /// a limit's in place of the agent's own line of it, as the chat's.
+  /// a limit's in place of the agent's own line of it, as the chat's, and
+  /// once there while the wait for its reset stands (L689).
   List<ChatItem> switchLinesIn(int chatId, int threadId) => [
-    for (final each in _switches[chatId] ?? const <ChatSwitch>[])
-      if (each.threadId == threadId)
-        _switchLine(each).copyWith(threadId: threadId),
+    for (final each in _drawnSwitches(chatId, threadId: threadId))
+      _switchLine(each).copyWith(threadId: threadId),
   ];
 
   /// Chat [chatId]'s usage limits that no thread was recorded for (S549;

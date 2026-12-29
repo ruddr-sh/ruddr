@@ -1371,7 +1371,10 @@ final class ChatList {
     }
     final waiting = _waitingOf(chatId);
     final told = _words[chatId];
-    final toldAt = told?.at ?? savedAt;
+    // The agent's own words of a usage limit are none of the chat's words, the
+    // limit's line standing for them, drawn or not (L689).
+    final refused = savedAt != null && agents.keepsLimit(chatId, at: savedAt);
+    final toldAt = told?.at ?? (refused ? null : savedAt);
     final (
       words,
       wordsAt,

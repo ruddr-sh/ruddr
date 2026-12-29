@@ -3863,9 +3863,9 @@ final class TranscriptService {
   }
 
   /// The runs of tries among [lines] that reach into [kept]'s stretches
-  /// (S244), from their stop to their end, as one text: a map cut while
-  /// they were others, as before a run's record was written or its end, is
-  /// cut anew.
+  /// (S244), from their stop to their end, and the usage limits, which stand
+  /// for their own refusals (L689), as one text: a map cut while they were
+  /// others, as before a run's record was written or its end, is cut anew.
   static String _runsInto(KeptMap kept, List<ChatItem> lines) {
     final to = kept.stretches.lastOrNull?.to;
     if (to == null) return '';
@@ -3875,7 +3875,9 @@ final class TranscriptService {
           :final since?,
         ) when !since.isAfter(to))
           '${line.id}@${since.toIso8601String()}-'
-              '${line.lostConnection?.endedAt?.toIso8601String() ?? ''}',
+              '${line.lostConnection?.endedAt?.toIso8601String() ?? ''}'
+        else if (line.kind == ChatItemKind.limitReached && !line.at.isAfter(to))
+          line.id,
     ]..sort()).join('\n');
   }
 
@@ -4188,7 +4190,11 @@ final class TranscriptService {
           line,
     ]);
     final read = [
-      for (final item in withoutTries(page.items, runs))
+      for (final item in withoutTries(page.items, [
+        ...recorded,
+        ...runs,
+        ...placed,
+      ]))
         item.threadId == null ? item.copyWith(threadId: threadId) : item,
     ];
     final items = inRange.isEmpty ? read : _merged(read, inRange);
