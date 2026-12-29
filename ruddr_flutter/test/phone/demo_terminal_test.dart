@@ -65,15 +65,20 @@ Future<void> chooseInItsMenu(WidgetTester tester, String item) async {
 }
 
 /// Taps into the terminal [view] shows, which brings the keyboard up for
-/// it, then types [line] on the keyboard and its Enter, and lets what the
-/// terminal prints draw.
-Future<void> typeIn(WidgetTester tester, Finder view, String line) async {
+/// it, then types [text] on the keyboard, with no Enter.
+Future<void> typeOnto(WidgetTester tester, Finder view, String text) async {
   await tester.tapAt(terminalShows(tester, view).center);
   await tester.pump(kDoubleTapTimeout);
   // The keyboard's field keeps two spaces before what you type, as the
   // phone's keys read a Backspace from them.
-  tester.testTextInput.enterText('  $line');
+  tester.testTextInput.enterText('  $text');
   await tester.pump();
+}
+
+/// Types [line] into the terminal [view] shows, as [typeOnto] does, and the
+/// keyboard's Enter, and lets what the terminal prints draw.
+Future<void> typeIn(WidgetTester tester, Finder view, String line) async {
+  await typeOnto(tester, view, line);
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await letTheDemoMove(tester);
 }
@@ -421,6 +426,63 @@ void main() {
     },
   );
 
+  group(
+    "Given an Android phone that holds no token, in the demo, a message sent to Search, its agent's terminal open,",
+    () {
+      testWidgets(
+        'when git st is typed, its turn runs to its reply, and atus and Enter are typed, '
+        'then the command it ran stands above your line, and git status runs whole.',
+        (tester) async {
+          await openInTheDemo(tester, DemoWorld.searchId);
+          await sendFromComposer(tester, 'Run the lint on the search code.');
+          await chooseInItsMenu(tester, "Agent's terminal");
+
+          await typeOnto(tester, agentTerminal, 'git st');
+          await letBeats(tester, 3);
+          await typeIn(tester, agentTerminal, 'atus');
+
+          expect(
+            terminalText(tester, agentTerminal),
+            '/work/harbor \$ npm test -- search\n'
+            'PASS  src/search/match.test.ts\n'
+            'Tests: 12 passed, 12 total\n'
+            '/work/harbor \$ npm run lint -- src/search\n'
+            '0 problems in src/search\n'
+            '/work/harbor \$ git status\n'
+            'On branch main\n'
+            'nothing to commit, working tree clean\n'
+            '/work/harbor \$',
+          );
+        },
+      );
+
+      testWidgets(
+        'when a line too long for one row of the screen is typed, and its turn runs to its reply, '
+        'then that line stands once, whole, under the command it ran.',
+        (tester) async {
+          const long =
+              'git log --oneline --decorate --graph --all -- src/search/match.ts src/search/index.ts';
+          await openInTheDemo(tester, DemoWorld.searchId);
+          await sendFromComposer(tester, 'Run the lint on the search code.');
+          await chooseInItsMenu(tester, "Agent's terminal");
+
+          await typeOnto(tester, agentTerminal, long);
+          await letBeats(tester, 3);
+
+          expect(
+            terminalText(tester, agentTerminal),
+            '/work/harbor \$ npm test -- search\n'
+            'PASS  src/search/match.test.ts\n'
+            'Tests: 12 passed, 12 total\n'
+            '/work/harbor \$ npm run lint -- src/search\n'
+            '0 problems in src/search\n'
+            '/work/harbor \$ $long',
+          );
+        },
+      );
+    },
+  );
+
   testWidgets(
     "Given an Android phone that holds no token, in the demo, ls typed into Search's agent's terminal, "
     "when Leave is tapped, Try a demo again, and Agent's terminal chosen in Search's menu, "
@@ -763,7 +825,7 @@ void main() {
 
     test(
       'when gi is typed, and its agent runs git status, printing nothing of its own, '
-      'then gi stays on its line, and the run follows on a line of its own with what the shell answers to it.',
+      'then the run stands with what the shell answers to it, and gi stays under it, after the prompt (L705).',
       () {
         shell
           ..take(utf8.encode('gi'))
@@ -771,10 +833,33 @@ void main() {
 
         expect(
           shell.screen,
-          '/work/harbor \$ gi\n'
           '/work/harbor \$ git status\n'
           'On branch main\n'
           'nothing to commit, working tree clean\n'
+          '/work/harbor \$ gi',
+        );
+      },
+    );
+
+    test(
+      'when ls and Enter then lz are typed, its agent runs git status, and Backspace, s and Enter are typed, '
+      "then the run stands above your second ls, which lists harbor's made-up files as the first did.",
+      () {
+        shell
+          ..take(utf8.encode('ls${keyBytes.enter}lz'))
+          ..ran((command: 'git status', printed: null))
+          ..take(utf8.encode(keyBytes.backspace))
+          ..take(utf8.encode('s${keyBytes.enter}'));
+
+        expect(
+          shell.screen,
+          '/work/harbor \$ ls\n'
+          'README.md  docs  package.json  src  test\n'
+          '/work/harbor \$ git status\n'
+          'On branch main\n'
+          'nothing to commit, working tree clean\n'
+          '/work/harbor \$ lz\b \bs\n'
+          'README.md  docs  package.json  src  test\n'
           '/work/harbor \$ ',
         );
       },
