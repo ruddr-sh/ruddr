@@ -3,17 +3,20 @@ import 'dart:io';
 
 /// The version of package [name] this server's packages were fetched at,
 /// as its lock has it: the end of its folder's name in the pub cache.
-String lockedVersion(String name) {
+String lockedVersion(String name) =>
+    packageFolder(name).split('/').last.substring(name.length + 1);
+
+/// The folder of package [name] in the pub cache, as this server's packages
+/// were fetched.
+String packageFolder(String name) {
   final config =
       jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
           as Map<String, dynamic>;
   final package = (config['packages'] as List)
       .cast<Map<String, dynamic>>()
       .firstWhere((package) => package['name'] == name);
-  final folder = Uri.parse(
-    '${package['rootUri']}',
-  ).pathSegments.lastWhere((segment) => segment.isNotEmpty);
-  return folder.substring(name.length + 1);
+  final folder = Uri.parse('${package['rootUri']}').toFilePath();
+  return folder.endsWith('/') ? folder.substring(0, folder.length - 1) : folder;
 }
 
 /// The folder of package [name]'s program as `dart run` or `dart test`

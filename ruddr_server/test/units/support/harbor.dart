@@ -37,14 +37,15 @@ final class Harbor {
     'harbor_client/lib/src/protocol',
   ];
 
-  /// What writes them, as its project's settings run it from its top.
+  /// What writes them, as its project's settings run it from its top: its
+  /// packages are fetched already, as each of its trees holds them.
   static const generates =
-      'cd harbor_server && dart pub get --offline > /dev/null && '
-      'dart run serverpod_cli --no-analytics generate';
+      'cd harbor_server && dart run serverpod_cli --no-analytics generate';
 
   /// harbor with [models], `lib/src/<name>.spy.yaml` each, by its name,
   /// and the migration its `serverpod_cli` makes of them; with [generates],
-  /// what its generator writes of them too (mechanics only).
+  /// what its generator writes of them too, its calls written over
+  /// [_callsOwn] (mechanics only).
   static Future<Harbor> make(
     Map<String, String> models, {
     bool generates = false,
@@ -67,7 +68,8 @@ final class Harbor {
           'hooks:\n'
           '  user_defines:\n'
           '    sqlite3:\n'
-          '      source: system\n',
+          '      source: system\n'
+          '${generates ? await _callsOwn(folder.path) : ''}',
       'harbor_server/config/generator.yaml': 'type: server\n',
       'harbor_server/config/development.yaml':
           'apiServer:\n'
@@ -103,11 +105,43 @@ final class Harbor {
         if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
       }
     }
-    final (:migration, files: made) = await harbor._created(trains: true);
+    if (generates) await harbor._trainedByACall();
+    final (:migration, files: made) = await harbor._created(
+      trains: !generates,
+    );
     if (migration == null) throw StateError('harbor made no migration');
     files.addAll(made);
     if (generates) files.addAll(await harbor._generated());
     return harbor;
+  }
+
+  /// Has the calls of the harbor in [folder] written over a package
+  /// `serverpod` of its own: the pinned one's settings and migrations, which
+  /// its generator reads as a module's, and a library of the two classes a
+  /// call names. Its pubspec's lines that say so. The generator reads all
+  /// that a call's file imports at each run, and Serverpod's own library is
+  /// 1,791 files, 76 s of CPU a run where these two take 12 (S816).
+  static Future<String> _callsOwn(String folder) async {
+    final package = Directory('$folder/serverpod');
+    await Directory('${package.path}/lib').create(recursive: true);
+    for (final read in ['config', 'migrations']) {
+      await Link('${package.path}/$read').create(
+        '${packageFolder('serverpod')}/$read',
+      );
+    }
+    await File('${package.path}/pubspec.yaml').writeAsString(
+      'name: serverpod\n'
+      'version: $serverpod\n'
+      'environment:\n'
+      '  sdk: ^3.12.2\n',
+    );
+    await File('${package.path}/lib/serverpod.dart').writeAsString(
+      'abstract class Endpoint {}\n\n'
+      'abstract class Session {}\n',
+    );
+    return 'dependency_overrides:\n'
+        '  serverpod:\n'
+        '    path: ${package.path}\n';
   }
 
   String get _server => '$_folder/harbor_server';
@@ -151,7 +185,9 @@ final class Harbor {
   Future<Map<String, String>> generating(Map<String, String> sources) async {
     final kept = await _written(sources);
     final generated = await _generated();
-    final (migration: _, :files) = await _created();
+    final files = sources.values.any((text) => text.contains('\ntable: '))
+        ? (await _created()).files
+        : const <String, String>{};
     await _putBack({...sources, ...generated, ...files}.keys, kept);
     return {
       ...sources,
@@ -159,6 +195,17 @@ final class Harbor {
         if (committed[path] != text) path: text,
       ...files,
     };
+  }
+
+  /// What its generator writes of [sources], its models and its endpoints
+  /// by their paths from its top, over [committed]: every file of its
+  /// [generated] folders. Its folder is left as [committed] holds it
+  /// (mechanics only).
+  Future<Map<String, String>> writing(Map<String, String> sources) async {
+    final kept = await _written(sources);
+    final written = await _generated();
+    await _putBack({...sources, ...written}.keys, kept);
+    return written;
   }
 
   /// Its migrations' registry as a person leaves it by hand (S769): it lists
@@ -289,8 +336,7 @@ final class Harbor {
 
   /// The migration `create-migration` made in its folder now, null for
   /// none, and its files and its registry, by their paths from the top. With
-  /// [trains], its `serverpod_cli` is kept as that run compiled it
-  /// ([_trained]).
+  /// [trains], its `serverpod_cli` is kept as that run compiled it ([_cli]).
   Future<({String? migration, Map<String, String> files})> _created({
     bool trains = false,
   }) async {
@@ -298,12 +344,7 @@ final class Harbor {
     final before = registry.existsSync()
         ? await registry.readAsLines()
         : const <String>[];
-    await _dart([
-      if (trains) ...await _trained() else ...['run', 'serverpod_cli'],
-      '--no-analytics',
-      'create-migration',
-    ]);
-    if (trains) await File(_training).rename(await _program());
+    await _cli('create-migration', trains: trains);
     final made = [
       for (final line in await registry.readAsLines())
         if (line.trim().isNotEmpty &&
@@ -327,6 +368,32 @@ final class Harbor {
                 .readAsStringSync(),
       },
     );
+  }
+
+  /// Runs its `serverpod_cli`'s [command]; with [trains], kept as that run
+  /// compiled it ([_trained]).
+  Future<void> _cli(String command, {bool trains = false}) async {
+    await _dart([
+      if (trains) ...await _trained() else ...['run', 'serverpod_cli'],
+      '--no-analytics',
+      command,
+    ]);
+    if (trains) await File(_training).rename(await _program());
+  }
+
+  /// Keeps its `serverpod_cli` as a run that generates for a call compiled
+  /// it, which reads its code as Dart's analyzer does: that call is in its
+  /// folder for that run alone (S816).
+  Future<void> _trainedByACall() async {
+    final call = File('$_server/lib/src/train_endpoint.dart');
+    await call.writeAsString(
+      "import 'package:serverpod/serverpod.dart';\n\n"
+      'class TrainEndpoint extends Endpoint {\n'
+      '  Future<void> train(Session session) async {}\n'
+      '}\n',
+    );
+    await _cli('generate', trains: true);
+    await call.delete();
   }
 
   /// What runs its `serverpod_cli` once and writes it, as that run compiled
@@ -355,7 +422,7 @@ final class Harbor {
   /// What its generator writes of its folder as it is now, each file by its
   /// path from the top.
   Future<Map<String, String>> _generated() async {
-    await _dart(['run', 'serverpod_cli', '--no-analytics', 'generate']);
+    await _cli('generate');
     return generatedIn(_folder);
   }
 
