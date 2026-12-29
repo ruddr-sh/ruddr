@@ -90,7 +90,7 @@ final class SparkleInstall implements Install {
   /// Has Sparkle put the next version in, and open it, which finds the view
   /// where every window keeps it ([HandedView]).
   @override
-  Future<bool> start(List<String> args) async {
+  Future<bool> start(List<String> args, {bool closed = false}) async {
     await sparkle.open();
     // macOS would have ended this app.
     return false;

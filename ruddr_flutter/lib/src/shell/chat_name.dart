@@ -14,6 +14,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/floating.dart';
+import '../widgets/held_here.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show PopPanel;
@@ -511,7 +512,7 @@ enum NameFieldLook {
 /// leaves the name as it was. Its owner keeps what you typed as the focus
 /// leaves it. It takes the focus as it comes when [autofocus], as a name
 /// turning into it does.
-class NameField extends StatelessWidget {
+class NameField extends HookWidget {
   const NameField({
     super.key,
     required this.field,
@@ -548,6 +549,9 @@ class NameField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // The name you're typing, until it's kept or left.
+    final opened = useMemoized(() => field.text, [field]);
+    useHeldHere(() => field.text != opened);
     final text = TextField(
       controller: field,
       focusNode: focus,

@@ -27,6 +27,9 @@ class FakeWindowsToasts extends FlutterLocalNotificationsPlatform
   /// The toasts that show, in order, each by its app's ID and its tag.
   final showing = <(String app, String tag)>[];
 
+  /// The XML of each toast that shows, by its tag.
+  final xml = <String, String>{};
+
   DidReceiveNotificationResponseCallback? _clicked;
 
   /// You click a toast whose `launch` is [launch].
@@ -54,8 +57,10 @@ class FakeWindowsToasts extends FlutterLocalNotificationsPlatform
     switch (call.method) {
       case 'show':
         showing.add(toast);
+        xml[toast.$2] = given['xml']! as String;
       case 'remove':
         showing.remove(toast);
+        xml.remove(toast.$2);
     }
     return null;
   }

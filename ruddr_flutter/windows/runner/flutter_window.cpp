@@ -1,10 +1,13 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
 #include <winrt/base.h>
 
 #include <cstdlib>
 #include <functional>
 #include <optional>
+#include <utility>
+#include <variant>
 
 #include "call_notifications.h"
 #include "flutter/generated_plugin_registrant.h"
@@ -58,6 +61,16 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), asks_.get());
   window_place_ =
       WindowPlaceChannel(flutter_controller_->engine()->messenger(), this);
+  closed_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "ruddr/closed",
+          &flutter::StandardMethodCodec::GetInstance());
+  closed_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) { HandleClosed(call, *result); });
+  clock_icon_ = std::make_unique<ClockIcon>(
+      flutter_controller_->engine()->messenger(), GetHandle(), asks_.get());
   store_updates_ = std::make_unique<StoreUpdates>(
       flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -71,6 +84,8 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   store_updates_ = nullptr;
+  clock_icon_ = nullptr;
+  closed_channel_ = nullptr;
   window_place_ = nullptr;
   call_notifications_ = nullptr;
   network_marks_ = nullptr;
@@ -84,15 +99,49 @@ void FlutterWindow::OnDestroy() {
 
 AskedWindow FlutterWindow::Asked() {
   return {
-      [this] { return closes_; },
-      [this] { return shown_; },
+      [this] { return closed_.ends(); },
+      [this] { return closed_.Opens(); },
       [this] { return ::IsIconic(GetHandle()) != FALSE; },
       [this] { ::ShowWindow(GetHandle(), SW_RESTORE); },
-      [this] { ::ShowWindow(GetHandle(), SW_SHOW); },
+      [this] { Unhide(); },
       // With one of Windows' own dialogs open over it, that one has the keys.
       [this] { ::SetForegroundWindow(::GetLastActivePopup(GetHandle())); },
-      [] { ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS); },
+      [this] {
+        // Windows leaves the icon of a program that ends so.
+        if (clock_icon_) clock_icon_->TakeAtEnd();
+        ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
+      },
   };
+}
+
+void FlutterWindow::Unhide() {
+  ::ShowWindow(GetHandle(),
+               std::exchange(opens_maximized_, false) ? SW_SHOWMAXIMIZED
+                                                      : SW_SHOW);
+}
+
+void FlutterWindow::HandleClosed(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    flutter::MethodResult<flutter::EncodableValue>& result) {
+  const auto* yes = std::get_if<bool>(call.arguments());
+  if (call.method_name() == "goesOn") {
+    closed_.GoesOn(yes != nullptr && *yes);
+    result.Success();
+  } else if (call.method_name() == "drawn") {
+    const bool opened = closed_.Drawn();
+    if (!opened) {
+      opens_maximized_ = yes != nullptr && *yes;
+      // As Windows says of a window it hides: Flutter draws nothing from then
+      // on, where one that never showed counts as shown.
+      ::SendMessageW(GetHandle(), WM_SHOWWINDOW, FALSE, 0);
+    }
+    result.Success(flutter::EncodableValue(opened));
+  } else if (call.method_name() == "open") {
+    Answers(Ask::kForward, Asked());
+    result.Success();
+  } else {
+    result.NotImplemented();
+  }
 }
 
 LRESULT
@@ -105,13 +154,31 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   if (message == WM_CLOSE) {
+    if (closed_.Hides(::IsWindowVisible(hwnd) != FALSE)) {
+      ::ShowWindow(hwnd, SW_HIDE);
+      return 0;
+    }
+    // Its icon goes by its own window, which goes before this one does: after
+    // that, the taskbar may leave it there.
+    if (clock_icon_) clock_icon_->TakeAtEnd();
     // Flutter takes the first for itself: the app keeps the window's place,
     // then closes it by another (DesktopFrame.didRequestAppExit).
-    closes_ = true;
+  } else if (message == WM_QUERYENDSESSION) {
+    closed_.SystemEnds(true);
+  } else if (message == WM_ENDSESSION) {
+    closed_.SystemEnds(wparam != FALSE);
+    // Windows leaves the icon of a program it ends for an update; as you sign
+    // out it goes with the taskbar, which nothing waits for here.
+    if (wparam != FALSE && (lparam & ENDSESSION_CLOSEAPP) != 0 &&
+        clock_icon_) {
+      clock_icon_->TakeAtEnd();
+    }
   } else if (message == WM_WINDOWPOSCHANGED &&
              (reinterpret_cast<const WINDOWPOS*>(lparam)->flags &
               SWP_SHOWWINDOW) != 0) {
-    shown_ = true;
+    closed_.Shown();
+  } else if (message == ClockIcon::TaskbarStarted() && clock_icon_) {
+    clock_icon_->PutBack();
   }
 
   if (store_updates_ && store_updates_->HandleMessage(message, wparam)) {

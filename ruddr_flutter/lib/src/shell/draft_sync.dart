@@ -787,6 +787,27 @@ class DraftSync {
       one.title == other.title &&
       listEquals(one.images, other.images);
 
+  /// Whether a box holds something you began that waits on this start: what
+  /// the server hasn't got yet, a picture too; words it has nowhere to keep
+  /// for now, as those you write in a new chat while its first message starts
+  /// it; or a call let go of as the server was back, which can still land
+  /// over what you wrote since, for this start to write that again
+  /// ([_cameLate]). What the server has, the next start opens with.
+  bool get holdsYours {
+    final drafts = _ref.read(composerDraftsProvider);
+    final images = _ref.read(composerImagesProvider);
+    return {...drafts.keys, ...images.keys, ..._composers.keys}.any((key) {
+      if (_awaitsPicture(key)) return true;
+      if (_keeperOf(key) == null) return (drafts[key] ?? '').trim().isNotEmpty;
+      final writes = _composers[key];
+      return writes != null &&
+          (writes.typed ||
+              writes.pause != null ||
+              writes.writing > 0 ||
+              writes.awaitsLate);
+    });
+  }
+
   /// Writes what the composer known by [key] holds now, after what went to
   /// its chat before it. A new chat's waits for its agent to start.
   void _write(Object? key, _Writes writes) {
@@ -1033,6 +1054,9 @@ class _Writes {
 
   /// Those from before the server was back that haven't ended yet ([back]).
   final _late = <_Call>[];
+
+  /// Whether one of them can still land.
+  bool get awaitsLate => _late.isNotEmpty;
 
   /// Writes [call] with [go] once what went to the chat before it, written
   /// or sent, has gone: at once when nothing is on its way.

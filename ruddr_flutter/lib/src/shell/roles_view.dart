@@ -23,6 +23,7 @@ import '../widgets/chips.dart';
 import '../widgets/cut_line.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/held_here.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
@@ -288,7 +289,9 @@ class RolesView extends Notifier<RolesAndTeams?> {
 
   @override
   RolesAndTeams? build() {
-    ref.onDispose(() => _wait?.cancel());
+    ref
+      ..onDispose(() => _wait?.cancel())
+      ..onDispose(HeldHere.join(() => _unsaved != null));
     return null;
   }
 

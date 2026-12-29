@@ -5,11 +5,15 @@ import 'package:dbus/dbus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/shell/clock_icon.dart';
+import 'package:ruddr_flutter/src/shell/goes_on_closed.dart';
 import 'package:ruddr_flutter/src/shell/linux_notifications.dart';
 import 'package:ruddr_flutter/src/shell/linux_presence.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart' show ChatNames;
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
+
+import 'calls.dart' show CallsPage;
 
 /// Who on a desktop tells how long since its last input, as each names
 /// itself on D-Bus.
@@ -41,6 +45,10 @@ enum IdleTeller {
   final String path;
   final String method;
 }
+
+/// How long the app may take to hear a click on it, on a machine that's busy,
+/// before the test fails.
+const hangs = Duration(minutes: 1);
 
 /// What a notification says: its [title] over its [body].
 typedef LinuxNotification = ({String title, String body});
@@ -165,7 +173,7 @@ class LinuxDesktop {
   }
 
   /// The app's notifications on it.
-  late final SystemNotifications notifications = _time.run(
+  late SystemNotifications notifications = _time.run(
     () => _RealTimeNotifications(LinuxNotifications(session: session), _time),
   );
 
@@ -177,6 +185,21 @@ class LinuxDesktop {
     ),
   );
 
+  /// Starts the next version's, [startedWith] what the one before gave it,
+  /// until it hears the desktop.
+  Future<void> startsNext({required List<String> startedWith}) =>
+      _tester.runAsync(() async {
+        final next = LinuxNotifications(
+          session: session,
+          startedWith: startedWith,
+        );
+        notifications = _RealTimeNotifications(next, _time);
+        // What it's asked waits until it listens, and the bus answers its ping
+        // once it knows so.
+        await next.remove(CallsPage.screenCheck);
+        await _clients.last.ping();
+      });
+
   /// Lets it answer all that the app asked of it, and the app hear it.
   Future<void> answer() async {
     await _tester.idle();
@@ -184,11 +207,23 @@ class LinuxDesktop {
     await _tester.idle();
   }
 
+  /// The one that says Ruddr goes on, closed.
+  ClosedNote get closedNote => notifications as ClosedNote;
+
+  /// Picks [action], a button's name or `default` for a click on it, on the
+  /// notification called [title].
+  Future<void> pick(String title, String action, {required String token}) =>
+      _tester.runAsync(() async {
+        final heard = closedNote.closedPicked.first.timeout(hangs);
+        await _notifications!.click(title, token: token, action: action);
+        await heard;
+      });
+
   /// Clicks the notification of [call], as GNOME tells the app: the token
   /// for its window, then the click, then that it's gone.
   Future<void> click(Call call, {required String token}) async {
     await _tester.runAsync(() async {
-      final heard = notifications.opened.first;
+      final heard = notifications.opened.first.timeout(hangs);
       await _notifications!.click(call.heading, token: token);
       await heard;
     });
@@ -232,10 +267,11 @@ class _InRealTime {
   }
 }
 
-class _RealTimeNotifications implements SystemNotifications {
+class _RealTimeNotifications
+    implements SystemNotifications, ClosedNote, HandsOverNotifications {
   _RealTimeNotifications(this._of, this._time);
 
-  final SystemNotifications _of;
+  final LinuxNotifications _of;
   final _InRealTime _time;
 
   @override
@@ -247,6 +283,18 @@ class _RealTimeNotifications implements SystemNotifications {
 
   @override
   Stream<OpenedCall> get opened => _of.opened;
+
+  @override
+  Future<void> showClosed() => _time.ask(_of.showClosed);
+
+  @override
+  Future<void> takeClosedDown() => _time.ask(_of.takeClosedDown);
+
+  @override
+  Stream<ClockPick> get closedPicked => _of.closedPicked;
+
+  @override
+  List<String> get handedOver => _of.handedOver;
 }
 
 class _RealTimePresence implements PcPresence {
@@ -278,10 +326,14 @@ class _Notifications extends DBusObject {
   int _idOf(String title) =>
       shown.entries.singleWhere((each) => each.value.title == title).key;
 
-  Future<void> click(String title, {required String token}) async {
+  Future<void> click(
+    String title, {
+    required String token,
+    String action = 'default',
+  }) async {
     final id = _idOf(title);
     await _tell('ActivationToken', [DBusUint32(id), DBusString(token)]);
-    await _tell('ActionInvoked', [DBusUint32(id), const DBusString('default')]);
+    await _tell('ActionInvoked', [DBusUint32(id), DBusString(action)]);
     shown.remove(id);
     await _tell('NotificationClosed', [DBusUint32(id), const DBusUint32(2)]);
   }

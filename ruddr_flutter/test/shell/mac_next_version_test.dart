@@ -158,7 +158,7 @@ void main() {
         expect(sparkle.replacedBy, ruddr110());
         expect(handed.kept, contains('--chat=${ChatState.search.id.value}'));
         // Closed by itself, the app would come back only as you open it.
-        expect(frame.calls, isNot(contains(FrameCall.close)));
+        expect(frame.calls, isNot(contains(FrameCall.quit)));
       },
       variant: mac,
     );
@@ -174,7 +174,7 @@ void main() {
       await tester.tap(reopen);
       await settle(tester);
 
-      expect(frame.calls, isNot(contains(FrameCall.close)));
+      expect(frame.calls, isNot(contains(FrameCall.quit)));
       expect(reopen, findsNothing);
     }, variant: mac);
 

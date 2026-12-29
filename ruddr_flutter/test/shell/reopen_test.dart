@@ -250,7 +250,7 @@ void main() {
     'Given Search open in a desktop window with another build installed,',
     () {
       testWidgets('when Reopen is clicked, '
-          'then the installed app is started, and the window closes.', (
+          'then the installed app is started, and this one ends.', (
         tester,
       ) async {
         setDesktopDrawingSize(tester);
@@ -269,7 +269,7 @@ void main() {
         await tester.pump();
 
         expect(install.starts, hasLength(1));
-        expect(frame.calls, [FrameCall.close]);
+        expect(frame.calls, [FrameCall.quit]);
       });
 
       testWidgets('when Reopen is clicked and the app it starts comes up, '

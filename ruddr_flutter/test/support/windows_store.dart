@@ -58,6 +58,9 @@ class FakeWindowsStore {
   /// the app still runs.
   String? replacedBy;
 
+  /// What Windows gives the one it opens in its place.
+  String? opensWith;
+
   Future<Object?> _handle(MethodCall call) async {
     if (!inReach) throw PlatformException(code: 'store');
     switch (call.method) {
@@ -69,11 +72,13 @@ class FakeWindowsStore {
         if (downloads) downloaded.add(has!);
         return downloads;
       case 'install':
-        final asking = call.arguments! as bool;
+        final {'asking': bool asking, 'args': String args} =
+            call.arguments! as Map;
         if (asking) asked++;
         if (installFails && !asking) throw PlatformException(code: 'store');
         if (!(asking ? youAllow : installsQuietly)) return false;
         replacedBy = has;
+        opensWith = args;
         // Windows ended the app: no answer reaches it.
         return Completer<Object?>().future;
       default:
