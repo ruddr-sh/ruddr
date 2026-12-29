@@ -351,10 +351,15 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   /// How tall a file's row stands, as its words grow with the phone's text.
   double _fileRow = _fileRowHeight;
 
+  /// How tall what a file with no lines to show says stands ([NoLines]),
+  /// with the room over it.
+  double _noLinesTall = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _fileRow = TextSize.box(context, _fileRowHeight);
+    _noLinesTall = _boxFoot - _boxTop + NoLines.heightOf(context);
     final motion = Motion.of(context);
     _opening.duration = motion.medium;
     _foldIn.duration = motion.medium;
@@ -998,6 +1003,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     };
     final laidFor = [
       _fileRow,
+      _noLinesTall,
       diff?.files ?? commit?.files,
       opened,
       shown,
@@ -1068,6 +1074,14 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           height: moves?.top ?? _boxTop,
           depth: 1,
         ),
+        // One with no lines to show says why in their place (L679).
+        if (noLinesOf(file) != null)
+          CodeAside(
+            file,
+            ('no lines', file.path),
+            height: _noLinesTall,
+            depth: 1,
+          ),
         if (moves == null) ...lines else ...movingOf(lines, moves),
         CodeAside(file, ('foot', file.path), height: _boxFoot, depth: 1),
       ];
@@ -1534,6 +1548,11 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     Widget asideOf(CodeAside aside) => switch (aside.key) {
       ('file', final String path) when path != shown?.path =>
         rowOf[path] ?? const SizedBox.shrink(),
+      // In the middle of its box, whose foot keeps more room than its top.
+      ('no lines', _) => Padding(
+        padding: const EdgeInsets.fromLTRB(10, _boxFoot - _boxTop, 10, 0),
+        child: NoLines(aside.file),
+      ),
       _ => const SizedBox.shrink(),
     };
     final pinnable = switch (shown) {

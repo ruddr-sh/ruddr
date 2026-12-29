@@ -1,9 +1,12 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show NoLines;
 
 import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../phone/review_folders_test.dart' show showDesignPagesOnPhone;
@@ -27,6 +30,20 @@ ReviewFile noLines(
   ],
 );
 
+/// Opens the file at [path] under its commit in History, as a click on its
+/// row does. Returns what the open box says in its lines' place.
+Future<List<String>> openedInHistory(WidgetTester tester, String path) async {
+  await tester.tap(historyFileRow(path));
+  await letPageSettle(tester);
+  final said = inHistory(find.byType(NoLines)).hitTestable();
+  return [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(of: said, matching: find.byType(Text)),
+    ))
+      text.data!,
+  ];
+}
+
 void main() {
   readsSemantics();
 
@@ -38,61 +55,62 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
+        final files = [
+          noLines(
+            'assets/logo.png',
+            'logo',
+            status: ReviewFileStatus.added,
+            binary: true,
+          ),
+          noLines(
+            'assets/mark.png',
+            'mark',
+            status: ReviewFileStatus.changed,
+            binary: true,
+          ),
+          noLines(
+            'assets/old.png',
+            'old',
+            status: ReviewFileStatus.removed,
+            binary: true,
+          ),
+          noLines(
+            'fonts/plex.ttf',
+            'plex',
+            status: ReviewFileStatus.added,
+            binary: true,
+          ),
+          noLines(
+            'lib/stop.dart',
+            'stop',
+            status: ReviewFileStatus.renamed,
+            binary: false,
+            from: 'lib/halt.dart',
+          ),
+          const ReviewFile(
+            path: 'lib/road.dart',
+            from: 'lib/way.dart',
+            status: ReviewFileStatus.renamed,
+            changes: [
+              ReviewChange(
+                id: 'road',
+                newStart: 1,
+                newCount: 1,
+                commits: [ReviewPage.second],
+                lines: [
+                  ReviewLine(
+                    kind: ReviewLineKind.added,
+                    newLine: 1,
+                    text: 'road();',
+                  ),
+                ],
+              ),
+            ],
+          ),
+          addedFile('lib/a.dart', 'a1', ['a();'], by: ReviewPage.second),
+        ];
         backend = stagedReview(
-          [
-            noLines(
-              'assets/logo.png',
-              'logo',
-              status: ReviewFileStatus.added,
-              binary: true,
-            ),
-            noLines(
-              'assets/mark.png',
-              'mark',
-              status: ReviewFileStatus.changed,
-              binary: true,
-            ),
-            noLines(
-              'assets/old.png',
-              'old',
-              status: ReviewFileStatus.removed,
-              binary: true,
-            ),
-            noLines(
-              'fonts/plex.ttf',
-              'plex',
-              status: ReviewFileStatus.added,
-              binary: true,
-            ),
-            noLines(
-              'lib/stop.dart',
-              'stop',
-              status: ReviewFileStatus.renamed,
-              binary: false,
-              from: 'lib/halt.dart',
-            ),
-            const ReviewFile(
-              path: 'lib/road.dart',
-              from: 'lib/way.dart',
-              status: ReviewFileStatus.renamed,
-              changes: [
-                ReviewChange(
-                  id: 'road',
-                  newStart: 1,
-                  newCount: 1,
-                  commits: [ReviewPage.second],
-                  lines: [
-                    ReviewLine(
-                      kind: ReviewLineKind.added,
-                      newLine: 1,
-                      text: 'road();',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            addedFile('lib/a.dart', 'a1', ['a();'], by: ReviewPage.second),
-          ],
+          files,
           commits: [
             stagesCommit(ReviewPage.second, 'feat: Stops', [
               'logo',
@@ -103,6 +121,13 @@ void main() {
               'road',
               'a1',
             ]),
+          ],
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              files: files,
+            ),
           ],
         );
       });
@@ -187,6 +212,69 @@ void main() {
           findsOneWidget,
         );
       });
+
+      testWidgets(
+        'when logo.png, mark.png, old.png and stop.dart are each clicked in turn under their commit in History, '
+        'then the box that opens under each picture says Binary, and the one under the file renamed alone Renamed.',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+
+          final added = await openedInHistory(tester, 'assets/logo.png');
+          final changed = await openedInHistory(tester, 'assets/mark.png');
+          final removed = await openedInHistory(tester, 'assets/old.png');
+          final renamed = await openedInHistory(tester, 'lib/stop.dart');
+
+          expect(
+            [added, changed, removed, renamed],
+            [
+              ['Binary'],
+              ['Binary'],
+              ['Binary'],
+              ['Renamed'],
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when logo.png, mark.png and old.png are each tapped in turn under their commit in History on the phone, '
+        'then the box that opens under each says Binary.',
+        (tester) async {
+          await showDesignPagesOnPhone(tester, backend);
+          await tester.tap(inWorkLine(find.text('Its work')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('History')));
+          await letPageSettle(tester);
+
+          final added = await openedInHistory(tester, 'assets/logo.png');
+          final changed = await openedInHistory(tester, 'assets/mark.png');
+          final removed = await openedInHistory(tester, 'assets/old.png');
+
+          expect(
+            [added, changed, removed],
+            [
+              ['Binary'],
+              ['Binary'],
+              ['Binary'],
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when a.dart is clicked under its commit in History, '
+        'then the box that opens under it holds its line alone, and says neither.',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+
+          final said = await openedInHistory(tester, 'lib/a.dart');
+
+          expect(said, isEmpty);
+          expect(historyCodeShown(tester), ['1 + a();']);
+        },
+      );
     },
   );
 }
