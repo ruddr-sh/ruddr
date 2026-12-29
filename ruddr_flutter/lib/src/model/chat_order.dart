@@ -39,13 +39,14 @@ bool isRuddrs(ThreadItem item) =>
 /// Whether [item] is a message of yours with no line yet, which waits to go
 /// in: on its way from this window, kept by the server for its agent, or in
 /// its agent's queue, one its agent took among them until its line comes. One
-/// that says it wasn't sent waits no more, and stays where it is as the chat
-/// goes on under it, but one sent behind its agent's turn, which stands at the
-/// thread's foot until it goes ([entriesOf]). So does another agent's that the
-/// server keeps, as a coordinator's that moves its member to another agent
-/// (A525).
+/// that says it wasn't sent waits no more, whichever says it, this window or
+/// the server ([YourMessage.notSent]), and stays where it is as the chat goes
+/// on under it, but one sent from here behind its agent's turn, which stands
+/// at the thread's foot until it goes ([entriesOf]). So does another agent's
+/// that the server keeps, as a coordinator's that moves its member to another
+/// agent (A525).
 bool waitsToGoIn(ThreadItem item) => switch (item) {
-  _ when isQueued(item) => true,
+  YourMessage(waiting: true) || FromAgent(held: true) => true,
   YourMessage(:final sending?) => sending.behind || !sending.notSent,
   _ => false,
 };

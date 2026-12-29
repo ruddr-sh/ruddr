@@ -71,6 +71,9 @@ class BoxAims extends Notifier<Map<Object?, BoxAim>> {
       },
   };
 
+  /// What [box] sets as it sends; null for a message.
+  BoxAim? of(Object? box) => state[box];
+
   /// [box] sets [aim] as it sends.
   void set(Object? box, BoxAim aim) =>
       ref.read(boxBesideProvider.notifier).put(box, _name, switch (aim) {

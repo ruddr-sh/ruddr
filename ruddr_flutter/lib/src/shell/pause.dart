@@ -15,8 +15,10 @@ import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cut_line.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/tip.dart';
 import 'chat_acts.dart' show pausedWith;
 import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
@@ -432,20 +434,41 @@ class HeldLine extends ConsumerWidget {
       );
     }
 
-    return WaitLine(label: heldLabel(agent), onCancel: cancel);
+    return WaitLine(
+      label: heldLabel(agent),
+      acts: [(label: 'Cancel', onTap: cancel)],
+    );
   }
 }
 
-/// The line under a message that waits for its agent, at its right edge:
-/// [label], then Cancel once something can take it back ([onCancel]); none
-/// under a new chat's first message until the server holds it (L602).
-class WaitLine extends StatelessWidget {
-  const WaitLine({super.key, required this.label, this.onCancel});
+/// What you can do about a message of yours from the line under it
+/// ([WaitLine]): what it says, and what a click on it does.
+typedef WaitAct = ({String label, VoidCallback onTap});
 
-  /// What it waits for, as [heldLabel] says it.
+/// The line under a message of yours that isn't in yet, at its right edge:
+/// [label], how it stands, what it waits for as [heldLabel] says it, that
+/// it's on its way, or that it wasn't sent, with why; then what you can do
+/// about it, [acts], as Cancel, or Send again and Edit, each a [QueueLink].
+/// None under a new chat's first message until the server holds it (L602),
+/// nor in an archived chat. Under a message on its way, held or not sent
+/// alike, in the chat and in its threads, on every device (S766).
+class WaitLine extends StatelessWidget {
+  const WaitLine({
+    super.key,
+    required this.label,
+    this.cuts = false,
+    this.acts = const [],
+  });
+
+  /// How the message stands.
   final String label;
 
-  final VoidCallback? onCancel;
+  /// Whether [label] gives way where it and [acts] are too long for one
+  /// line, cut with …, as why a message wasn't sent is, which its tip says
+  /// whole; else the line wraps.
+  final bool cuts;
+
+  final List<WaitAct> acts;
 
   @override
   Widget build(BuildContext context) {
@@ -453,20 +476,25 @@ class WaitLine extends StatelessWidget {
       fontSize: FontSizes.xs,
       color: Palette.of(context).ink3,
     );
-    final cancel = onCancel;
-    final before = cancel == null ? label : '$label · ';
+    // Each act after a dot of its own.
+    final links = [
+      for (final act in acts) ...[
+        const TextSpan(text: ' · '),
+        AmongWords(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: QueueLink(
+            label: act.label,
+            style: who,
+            firstClickOnly: true,
+            onTap: act.onTap,
+          ),
+        ),
+      ],
+    ];
+    final said = [for (final act in acts) ' · ${act.label}'].join();
     final line = Text.rich(
-      TextSpan(
-        text: before,
-        children: [
-          if (cancel != null)
-            AmongWords(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: QueueLink(label: 'Cancel', style: who, onTap: cancel),
-            ),
-        ],
-      ),
+      TextSpan(text: label, children: links),
       style: who,
       textAlign: TextAlign.end,
     );
@@ -476,20 +504,41 @@ class WaitLine extends StatelessWidget {
       // it, as the page's `.who` wraps, each line as tall as text makes it,
       // so that Cancel takes its tap on whichever line it ends.
       child: LayoutBuilder(
-        builder: (context, constraints) =>
-            _fitsOneLine(
-              context,
-              cancel == null ? label : '${before}Cancel',
-              who,
+        builder: (context, constraints) {
+          final room =
               constraints.maxWidth -
-                  QueueLink.room * TextSize.times(context, FontSizes.xs),
-            )
-            ? LineBox(
-                fontSize: FontSizes.xs,
-                alignment: AlignmentDirectional.centerEnd,
-                child: line,
-              )
-            : Align(alignment: AlignmentDirectional.centerEnd, child: line),
+              acts.length *
+                  QueueLink.room *
+                  TextSize.times(context, FontSizes.xs);
+          final whole = _fitsOneLine(context, '$label$said', who, room);
+          if (!whole && !(cuts && _fitsOneLine(context, '…$said', who, room))) {
+            return Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: line,
+            );
+          }
+          return LineBox(
+            fontSize: FontSizes.xs,
+            alignment: AlignmentDirectional.centerEnd,
+            child: whole
+                ? line
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Flexible(
+                        child: Tip(
+                          tip: label,
+                          onPhoneTap: true,
+                          child: CutLine(label, style: who),
+                        ),
+                      ),
+                      Text.rich(TextSpan(children: links), style: who),
+                    ],
+                  ),
+          );
+        },
       ),
     );
   }

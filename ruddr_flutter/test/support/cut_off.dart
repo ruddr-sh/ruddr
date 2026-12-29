@@ -32,6 +32,7 @@ class CutOff extends FakeBackend {
     super.projects,
     super.chatThreads,
     super.threadItems,
+    super.images,
     super.clock,
   }) : super(
          // As the server tells each chat's, one with nothing written too.
@@ -150,6 +151,14 @@ class CutOff extends FakeBackend {
       stopsLoop: stopsLoop,
     ),
   );
+
+  @override
+  Future<void> sendAgain(ChatId chat, String message) =>
+      _take(message, null, () => super.sendAgain(chat, message));
+
+  @override
+  Future<void> cancel(ChatId chat, String message) =>
+      _reach(() => super.cancel(chat, message));
 
   @override
   Future<ChatThread> writeInThread(

@@ -556,8 +556,18 @@ abstract interface class Backend {
   Future<List<ChatId>> updateAll();
 
   /// Takes back [message], a message of [chat]'s the server keeps until an
-  /// agent is up (SPEC §21), before it goes in.
+  /// agent is up (SPEC §21), before it goes in, or one that never went in
+  /// ([YourMessage.notSent]; S766), as Edit does: once, one that isn't there
+  /// any more refused as [NoMessage]. One that goes again as you ask is
+  /// [Refused], and stays as it is.
   Future<void> cancel(ChatId chat, String message);
+
+  /// Sends [message], a message of [chat]'s or of a thread of it that never
+  /// went in ([YourMessage.notSent]; S766), again, as the server kept it, its
+  /// images and your picks with it, so from any device: it goes as your
+  /// message does, starting an agent that ended. Refused, it stands Not sent
+  /// with the new reason.
+  Future<void> sendAgain(ChatId chat, String message);
 
   /// Writes [text] as what you're writing in [chat], for every device, with
   /// its [images] in their places, its [chips] and what the app keeps beside
@@ -2370,6 +2380,12 @@ class Unconfirmed implements Exception {
 /// does once you confirm.
 class NoFolder extends Refused {
   const NoFolder(super.reason);
+}
+
+/// A message to take back that the server doesn't keep any more, in its words:
+/// another device took it back first, or it went ([Backend.cancel]).
+class NoMessage extends Refused {
+  const NoMessage(super.reason);
 }
 
 /// A PC none of whose ways in answers, as the phone pairs with it on the

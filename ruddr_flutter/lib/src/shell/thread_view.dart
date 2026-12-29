@@ -2292,13 +2292,7 @@ class _EntryState extends ConsumerState<_Entry>
               drawnAs: _draws.drawnAs,
               onInterrupt: interrupt,
               onEditQueued: () => unawaited(editQueued(ref, chat)),
-              line: switch (bubble) {
-                Bubble(held: final message?) => HeldLine(
-                  chat: chat,
-                  message: message,
-                ),
-                _ => sendingLineOf(chat, bubble),
-              },
+              line: sendingLineOf(chat, bubble),
             ),
             final Run run => InfoRun(
               run: run,
@@ -2623,9 +2617,9 @@ class BubbleView extends StatefulWidget {
   final VoidCallback? onEditQueued;
 
   /// What a message says under it in place of Queued and Interrupt and
-  /// send: one the server keeps, as [HeldLine] does, a new chat's first on
-  /// its way there ([WaitLine]), or one on its way that waits for the
-  /// server or wasn't sent ([sendingLineOf]).
+  /// send: one the server keeps, that waits for the server or that wasn't
+  /// sent ([sendingLineOf]), or a new chat's first on its way there
+  /// ([WaitLine]).
   final Widget? line;
 
   @override
@@ -3074,8 +3068,8 @@ class MessageWords extends StatelessWidget {
             gap: index == 0 ? 0 : MessageText.blockGap,
             onPage: onPage,
             images: switch (block) {
-              YourMessage(:final sending, :final images) =>
-                (sending?.images ?? images).length,
+              YourMessage(:final ownImages, :final images) =>
+                (ownImages ?? images).length,
               _ => 0,
             },
             // Yours draw the skills, commands and files you picked back
@@ -3246,14 +3240,7 @@ class ThreadNote extends ConsumerWidget {
         ),
         _ => null,
       },
-      line: switch ((bubble, chat)) {
-        (Bubble(held: final message?), final chat?) => HeldLine(
-          chat: chat,
-          message: message,
-        ),
-        (_, final chat?) => sendingLineOf(chat, bubble, thread: thread),
-        _ => null,
-      },
+      line: chat == null ? null : sendingLineOf(chat, bubble, thread: thread),
     );
   }
 }

@@ -67,6 +67,8 @@ final class YourMessage extends ThreadItem {
     this.queued = false,
     this.held = false,
     this.heldFor,
+    this.notSent,
+    this.chips = const [],
     this.sending,
     this.sendId,
     this.goal,
@@ -107,6 +109,45 @@ final class YourMessage extends ThreadItem {
   /// note 3).
   final ChatId? heldFor;
 
+  /// Why it never went in, in the server's words, `its agent ended`, when it
+  /// waited, [held], for an agent that ended first (S766): it waits no more,
+  /// and stands as Not sent on every device, still [held] and [queued] by the
+  /// same id, until you send it again or take it back to edit; null for any
+  /// other.
+  final String? notSent;
+
+  /// Whether it waits to go in: [queued], and not left by the agent it
+  /// waited for ([notSent]).
+  bool get waiting => queued && notSent == null;
+
+  /// The skills, commands and files you picked in it while the server keeps
+  /// it, [held], each where it stands in [text], which Edit brings back as
+  /// your picks on any device (S766); none on any other.
+  final List<MessageChip> chips;
+
+  /// Those of its images this window holds, as it sends it, which show in
+  /// place of the ones the server keeps by their ids, [images]; null where
+  /// none does, as for one that goes again as the server kept it
+  /// ([Sending.kept]).
+  List<YourImage>? get ownImages => switch (sending) {
+    Sending(kept: null, images: final own) => own,
+    _ => null,
+  };
+
+  /// It, which the server says wasn't sent, for [why].
+  YourMessage notSentFor(String why) => YourMessage(
+    id: id,
+    at: at,
+    text: text,
+    images: images,
+    queued: queued,
+    held: held,
+    notSent: why,
+    chips: chips,
+    sendId: sendId,
+    goal: goal,
+  );
+
   /// Where it stands while it is on its way from this window, before the
   /// agent's transcript or the server has it: null for one they brought.
   final Sending? sending;
@@ -128,6 +169,7 @@ final class Sending {
     this.chips = const [],
     this.sendId,
     this.keepsDraft = false,
+    this.kept,
   });
 
   /// Whether it waits under the line of what the agent does now, with what
@@ -163,6 +205,12 @@ final class Sending {
   /// the chat does, which Send again does too.
   final bool keepsDraft;
 
+  /// The id of the message it goes again as, one the server keeps as Not
+  /// sent ([YourMessage.notSent]; S766): the server sends what it kept of it,
+  /// its images by the ids it keeps them by ([YourMessage.images]), and
+  /// refused, it stands there again; null for one this window alone holds.
+  final String? kept;
+
   /// It as it stands now, [behind] what the agent does, [notSent] or
   /// [waits].
   Sending standing({bool? behind, bool? notSent, bool? waits}) => Sending(
@@ -174,6 +222,7 @@ final class Sending {
     chips: chips,
     sendId: sendId,
     keepsDraft: keepsDraft,
+    kept: kept,
   );
 }
 
@@ -1578,7 +1627,8 @@ final class Bubble extends ThreadEntry {
 
   bool get yours => blocks.first is YourMessage;
 
-  /// Whether it is a message of yours that waits for the agent to take it.
+  /// Whether it is a message of yours that waits for the agent to take it,
+  /// or waited until that agent ended ([YourMessage.notSent]).
   bool get queued => switch (blocks.first) {
     YourMessage(:final queued) => queued,
     _ => false,
@@ -1601,7 +1651,11 @@ final class Bubble extends ThreadEntry {
   /// Whether it waits at the thread's foot, under the line of what the agent
   /// does now: a message of yours the agent hasn't taken, or one on its way
   /// behind them.
-  bool get waits => queued || (sending?.behind ?? false);
+  bool get waits => switch (blocks.first) {
+    YourMessage(:final waiting, :final sending) =>
+      waiting || (sending?.behind ?? false),
+    _ => false,
+  };
 
   @override
   List<ThreadItem> get items => blocks;
@@ -2167,10 +2221,10 @@ List<ThreadEntry> entriesOf(
     }
     final last = entries.lastOrNull;
     switch (item) {
-      case YourMessage(queued: true) ||
+      case YourMessage(waiting: true) ||
           YourMessage(sending: Sending(behind: true)):
         queued.add(Bubble([item]));
-      case YourMessage(sending: _?):
+      case YourMessage(sending: _?) || YourMessage(notSent: _?):
         entries.add(Bubble([item]));
       case YourMessage():
         entries.add(Bubble([item]));

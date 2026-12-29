@@ -3177,6 +3177,10 @@ ThreadItem? itemOf(wire.ChatItem item) {
         final chat? when item.held => ChatId(chat),
         _ => null,
       },
+      // Why one it kept never went in, and what you picked in it (S766),
+      // none from a server before it.
+      notSent: item.notSent,
+      chips: messageChipsOf(item.chips),
       sendId: item.sendId,
       // The goal or the loop it set (S531), none from a server before it.
       goal: goalLineOf(item.goalLine),

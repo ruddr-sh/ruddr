@@ -75,16 +75,16 @@ class MessageImages extends StatelessWidget {
 
   /// Whether [message] shows any.
   static bool any(YourMessage message) =>
-      (message.sending?.images ?? message.images).isNotEmpty;
+      (message.ownImages ?? message.images).isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
-    final count = (message.sending?.images ?? message.images).length;
+    final count = (message.ownImages ?? message.images).length;
     final marked = markedImagesIn(message.text, count);
     int? numberOf(int index) => marked.contains(index + 1) ? index + 1 : null;
     return MessageShots(
       shots: [
-        if (message.sending case Sending(:final images))
+        if (message.ownImages case final images?)
           for (final (index, image) in images.indexed)
             YourShot(
               key: ValueKey(index),

@@ -291,7 +291,11 @@ List<String> underKept(WidgetTester tester) => [
   ))
     ?switch (line) {
       Text(:final data?) => data,
-      Text(textSpan: TextSpan(:final text?)) => text,
+      Text(textSpan: TextSpan(:final text?, :final children)) => [
+        text,
+        for (final part in children ?? const <InlineSpan>[])
+          if (part case TextSpan(:final text?)) text,
+      ].join(),
       _ => null,
     },
 ];
