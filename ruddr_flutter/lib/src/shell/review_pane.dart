@@ -697,11 +697,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// inline does (motion.md, *The review*).
   final _pilesOpen = <String>{};
 
-  /// What flashes what the code went to last (motion.md, *The review*:
-  /// going to a change pulses it; A136): the changes it crossed, or lines
-  /// around the changes.
-  late final _flash = CodeFlash(this);
-
   /// How far each fold stands open (review.md, *Round 5*'s *The code*:
   /// a click opens 20 more toward the change, or all of them), by its key
   /// ([CodeFold.key]), at the head of its file it was opened at; the files
@@ -1113,8 +1108,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The cursor moved: the places of the name it's on are read, as its
-  /// language's server marks them, and those of a name it left go.
+  /// language's server marks them, and those of a name it left go. On the
+  /// phone it reads nothing: its line's edges alone show there.
   void _cursorMoved() {
+    if (_phone) return;
     final at = _cursor.at;
     final index = at == null ? null : _layout.indexOf(at.row);
     final row = index == null ? null : _layout.rows[index];
@@ -1270,12 +1267,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       side: where.side,
     );
     if (!reachedIn(_heldOf(where.file), lines)) return _peekWhere(where);
-    void go() {
-      _goToLines(lines, again: go);
-      final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
-      if (row != null) _cursor.put((row: row.id, offset: where.offset ?? 0));
-    }
-
+    void go() => _standOn(lines, again: go, offset: where.offset ?? 0);
     go();
   }
 
@@ -2731,7 +2723,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       layout.dispose();
     }
     _rested.dispose();
-    _flash.dispose();
     _foldInCurved.dispose();
     disposePeek();
     _held?.release();
@@ -3065,13 +3056,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (peekHeld?.read?.place case final place?) _goToPlace(place);
   }
 
-  /// Takes the code to [place]'s line, closing the peek, its line pulsing
-  /// as the code lands on it ([_goToLines]).
+  /// Takes the code to [place]'s line, closing the peek, the cursor on its
+  /// name ([_standOn]).
   void _goToPlace(ReviewDefinition place) {
     if (_fileOf(place) == null) return;
     closePeek();
+    if (!_phone) _codeFocus.requestFocus();
     final lines = _linesOf(place);
-    void go() => _goToLines(lines, again: go, pulses: true);
+    void go() => _standOn(lines, again: go, offset: place.start);
     go();
   }
 
@@ -3345,11 +3337,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// rest of the way (motion.md, *The review*: landing far down the page
   /// jumps, then glides over the last 120 px); at once under reduced
   /// motion; once the code's view is there.
-  void _goToRow(
-    CodeRowKey key, {
-    VoidCallback? landed,
-    double? Function(int index)? under,
-  }) => unawaited(_landOn(key, landed: landed, under: under));
+  void _goToRow(CodeRowKey key, {double? Function(int index)? under}) {
+    // The phone's cursor marks the line gone to last alone ([_standOn]).
+    if (_phone) _cursor.clear();
+    unawaited(_landOn(key, under: under));
+  }
 
   /// [_goToRow]'s landing, a third down; with [under], its row's leading
   /// edge as far down the view as [under] says for it, by its index, as ↑
@@ -3358,14 +3350,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// go of the row the view held ([_held]).
   Future<void> _landOn(
     CodeRowKey key, {
-    VoidCallback? landed,
     double? Function(int index)? under,
   }) async {
     if (!mounted) return;
     if (!_scroll.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _scroll.hasClients) {
-          unawaited(_landOn(key, landed: landed, under: under));
+          unawaited(_landOn(key, under: under));
         }
       });
       return;
@@ -3383,17 +3374,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       offset: down ?? 0,
       glide: Motion.of(context).medium,
     );
-    if (mounted) landed?.call();
-  }
-
-  /// Flashes [changes], or [lines] around them ([CodeFlash.on]).
-  void _pulseOn({
-    Set<String> changes = const {},
-    CodeLines? lines,
-    bool edge = false,
-  }) {
-    if (!mounted) return;
-    _flash.on(Motion.of(context), changes: changes, lines: lines, edge: edge);
   }
 
   /// How far down the code's view the row at [index] stands under the bar:
@@ -3443,9 +3423,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// page 93, rule 11): the change before and after the one you stand on
   /// among every change [section] shows of its file, reviewed ones too,
   /// faded at its first and its last; with none of its file to stand on,
-  /// ↓ goes to its first. Each lands its change under the bar with a short
-  /// mark at its edge ([_stepTo]). The pill's ‹ › and j, k keep to the
-  /// changes left ([stepIn]).
+  /// ↓ goes to its first. Each lands its change under the bar ([_stepTo]).
+  /// The pill's ‹ › and j, k keep to the changes left ([stepIn]).
   Widget _stepsOf(
     ReviewSection section,
     List<ReviewSection> sections,
@@ -3465,6 +3444,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         : at + 1 < changes.length
         ? changes[at + 1]
         : null;
+    void stepTo(ReviewChange change) =>
+        _stepTo(section.file, change, reviewed: marked.contains(change.id));
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3472,28 +3453,33 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           glyph: Glyphs.arrowUp,
           label: 'Previous change',
           tip: previousChangeTip,
-          onPressed: up == null ? null : () => _stepTo(section.file, up),
+          onPressed: up == null ? null : () => stepTo(up),
         ),
         IconButtonGhost(
           glyph: Glyphs.arrowDown,
           label: 'Next change',
           tip: nextChangeTip,
-          onPressed: down == null ? null : () => _stepTo(section.file, down),
+          onPressed: down == null ? null : () => stepTo(down),
         ),
       ],
     );
   }
 
   /// Puts you on [change] of [file], reviewed or not, as a click on it
-  /// does, the code landing its first row under the bar ([_underTheBar])
-  /// and marking its first line's edge as it lands (page 93, rule 11).
-  void _stepTo(ReviewFile file, ReviewChange change) {
+  /// does, the code landing its first row under the bar ([_underTheBar]).
+  /// The ring on its box says that you're on it, or the cursor, on its first
+  /// line that shows, for a reviewed one, which takes no ring.
+  void _stepTo(ReviewFile file, ReviewChange change, {required bool reviewed}) {
     ref.read(reviewPlaceProvider(widget.page).notifier).stand(change.id);
-    _goToRow(
-      CodeChangeRow(file.path, change.id),
-      under: _underTheBar,
-      landed: () => _pulseOn(changes: {change.id}, edge: true),
-    );
+    _goToRow(CodeChangeRow(file.path, change.id), under: _underTheBar);
+    if (!reviewed) return;
+    final line = _layout.rows
+        .whereType<CodeLine>()
+        .where((row) => row.change?.id == change.id && CodeCursor.readable(row))
+        .firstOrNull;
+    if (line == null) return;
+    _codeFocus.requestFocus();
+    _cursor.put((row: line.id, offset: 0));
   }
 
   /// What scrolls the phone's code sideways while its lines don't wrap.
@@ -4942,12 +4928,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // Back where you left it, it lands nowhere else.
     final standsBack = _wentFor < 0 && _back != null;
     if (byPlace || byPage) {
-      // The code opening on the change in front of you goes to none: the
-      // review's own open, and a file's, a commit's or a lens's, which
-      // name no change, land on their first change left quietly, its gold
-      // bar marking it (review/p4 A; L284). Going to a change pulses it,
-      // and so does the panel's pick of a thread going to its lines.
-      final opening = _wentFor < 0 || place.at == null;
+      // Nothing is lit as the code lands (review/p4 A; L723): the ring on its
+      // box marks the change in front of you, and its card a thread.
       _wentFor = place.goes;
       if (byPage) _pageWentFor = widget.goes;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -4975,10 +4957,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           if (fronts == null || !_settled.any(fronts.holds)) {
             if (_scroll.hasClients) _scroll.jumpTo(0);
           } else {
-            _goToRow(
-              fronts,
-              landed: opening ? null : () => _pulseOn(changes: {fronts.change}),
-            );
+            _goToRow(fronts);
           }
         }
         // The panel's pick of a note takes the code to it; a pick of a
@@ -5257,7 +5236,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // The code's own ground, one for every place it shows
             // (review-r6/p1 A).
             ground: palette.codeInks.ground,
-            pulse: _flash.pulse,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             lightOf: _lightOf,
@@ -5968,7 +5946,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       riseOf: _riseOf,
                       textOf: _textOf,
                       layout: _layout,
-                      pulse: _flash.pulse,
+                      cursor: _cursor,
                       wraps: ref.watch(codeWrapsProvider),
                       across: _phoneAcross,
                       scroll: _scroll,
@@ -6287,24 +6265,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Takes the code to the note the panel shows, as its pick asks (A196),
-  /// a note's row's or one of GitHub's: to its lines ([_goToLines]),
-  /// pulsing them as it lands (motion.md, *The review*: going to a change
-  /// pulses it), or to its file's pile, opened; one whose file left the
-  /// review stands alone in the code's place, with no code to go to.
+  /// a note's row's or one of GitHub's: to its lines ([_goToLines]), its
+  /// card open under them, or to its file's pile, opened; one whose file
+  /// left the review stands alone in the code's place, with no code to go
+  /// to.
   void _goToShownNote() {
     if (widget.shows case PageNoteShows(:final note)) {
-      _goToNote(note, again: _goToShownNote, pulses: true);
+      _goToNote(note, again: _goToShownNote);
     }
   }
 
   /// Takes the code to [note]'s thread, wherever it stands, as
-  /// [_goToShownNote] does, [again] going on once the file it's in shows,
-  /// its lines pulsing as it lands on them when [pulses] says.
-  void _goToNote(
-    String note, {
-    required VoidCallback again,
-    bool pulses = false,
-  }) {
+  /// [_goToShownNote] does, [again] going on once the file it's in shows.
+  void _goToNote(String note, {required VoidCallback again}) {
     final found = _threadNamed(note);
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     // A closed review's stands in the code's place, which has no code to
@@ -6321,13 +6294,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final lines = found == null ? null : reviewThreadLinesOf(found, review);
     if (lines == null || review == null) return;
     _foldOverCode();
-    _goToLines(
-      lines,
-      again: again,
-      pulses: pulses,
-      toFile: true,
-      toThread: true,
-    );
+    _goToLines(lines, again: again, toFile: true, toThread: true);
   }
 
   /// Takes the code to the pile of outdated threads at [file]'s foot
@@ -6368,14 +6335,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Lines the file shown whole doesn't reach stay where they are
   /// ([reachedIn]), but a thread's, [toFile], whose row in the list takes the
   /// code to its file's top (A151's answer). A thread's, [toThread], go to
-  /// their last, under which its card opens. As the code lands on them, they
-  /// pulse when [pulses] says (motion.md, *The review*: going to a change
-  /// pulses it): the lines of each change they cross, or theirs alone
-  /// around the changes.
+  /// their last, under which its card opens. Nothing lights them as the code
+  /// lands (L723): what stays there says where it is, a thread's card, or
+  /// the cursor ([_standOn]).
   void _goToLines(
     CodeLines lines, {
     required VoidCallback again,
-    bool pulses = false,
     bool toFile = false,
     bool toThread = false,
   }) {
@@ -6400,20 +6365,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final to = toThread && !_phone
           ? _rows.lastWhere(shows, orElse: () => row)
           : _rows.firstWhere(shows, orElse: () => row);
-      // Where the code lands, the lines that pulse: every change they
-      // cross, the first's to the last's.
-      final changes = {
-        for (final line in _rows.whereType<CodeLine>().where(shows))
-          ?line.change?.id,
-      };
-      return _goToRow(
-        CodeRowOf(to.id),
-        landed: !pulses
-            ? null
-            : () => changes.isEmpty
-                  ? _pulseOn(lines: lines)
-                  : _pulseOn(changes: changes),
-      );
+      return _goToRow(CodeRowOf(to.id));
     }
     final file = review.files
         .where((file) => pathAt(file, lines.side) == lines.file)
@@ -6535,6 +6487,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// (A364).
   final _testsReading = TestsReading();
 
+  /// Takes the code to [lines] as [_goToLines] does, [again] going on as
+  /// there, and stands the cursor on the first of them, [offset] into it, as
+  /// a click there puts it: a definition's or a usage's, a test's, those a
+  /// commit wrote, or words found. What sends it there gives the code the
+  /// keys, with which the cursor shows; the phone's code, which has none,
+  /// marks its line alone.
+  void _standOn(
+    CodeLines lines, {
+    required VoidCallback again,
+    int offset = 0,
+  }) {
+    _goToLines(lines, again: again);
+    final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
+    if (row != null) _cursor.put((row: row.id, offset: offset));
+  }
+
   /// What the code's head says of the review's tests while [shows] is
   /// Tests, once read; none otherwise.
   ({ReviewTests tests, TestsReading reading})? _testsHeadOf(
@@ -6548,7 +6516,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The review's Tests in the code's place (A364; review.md, *Tests as
   /// sentences*), once read: a row's mark reviews its test, a group's
   /// everything under it, a file's head's its file whole, and a row's ↗
-  /// takes the code to its file at its call, pulsing it.
+  /// takes the code to its file at its call, the cursor on its line.
   Widget _testsOf(Review review) {
     final tests = ref.watch(reviewScopedTestsProvider(widget.page));
     if (tests == null) {
@@ -6570,7 +6538,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onMarkFile: _markFile,
       onOpenAt: (path, line, side) {
         final lines = (file: path, first: line, last: line, side: side);
-        void go() => _goToLines(lines, again: go, pulses: true);
+        if (!_phone) _codeFocus.requestFocus();
+        void go() => _standOn(lines, again: go);
         go();
       },
     );
@@ -6640,9 +6609,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// its row in Threads does (A197; review.md, *The list*: "each comment on
   /// lines linking to its thread"): inline at its lines, the code going
   /// there, in its file's pile, or alone in the code's place. On the phone,
-  /// the code goes to its lines, pulsing as it lands on them, as it did
-  /// before threads stood inline (A190), and the thread opens in the page's
-  /// sheet over it.
+  /// the code goes to its lines, as it did before threads stood inline
+  /// (A190), and the thread opens in the page's sheet over it.
   void _openGitHubThread(ReviewGitHubThread thread) {
     final key = gitHubThreadKey(thread.id);
     if (_phone) {
@@ -6653,7 +6621,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           last: line,
           side: thread.side,
         );
-        void go() => _goToLines(lines, again: go, pulses: true);
+        void go() => _goToLines(lines, again: go);
         go();
       }
       return _openThread(key);
@@ -6664,7 +6632,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// History in the code's place (A154), [commit] open in it, by its id
   /// ([ReviewCommit.id]), the newest for none: a commit opens in place,
   /// Review its changes makes it the lens, and Go to it in this review
-  /// takes the code to its lines, pulsing as it lands on them. Given the
+  /// takes the code to its lines, the cursor on the first of them. Given the
   /// window or docked, a note on a commit's lines opens under them, as
   /// [threads] of that commit's lines do, a new one's box for [agent]
   /// (A296).
@@ -6714,7 +6682,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             now.commitOf(commit.key) ?? commit,
             path,
           );
-          if (lines != null) _goToLines(lines, again: go, pulses: true);
+          if (lines != null) _standOn(lines, again: go);
           // Its lines in, who wrote them on their way: on to the commit's
           // own once they come.
           if (reviewFileOf(now, path) case final file?
@@ -6727,6 +6695,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           }
         }
 
+        if (!_phone) _codeFocus.requestFocus();
         go();
       },
       folderHeadOf: (folder) => ReviewFolderHead(

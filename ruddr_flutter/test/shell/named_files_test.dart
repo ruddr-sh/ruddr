@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show RichText;
 import 'package:flutter_test/flutter_test.dart';
@@ -15,10 +16,10 @@ import 'package:ruddr_flutter/src/shell/info_run.dart' show FileName;
 import 'package:ruddr_flutter/src/shell/mentions.dart' show FileChip;
 import 'package:ruddr_flutter/src/shell/message_text.dart' show MessageText;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
-import 'package:ruddr_flutter/src/widgets/flash.dart' show FlashFade;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/app.dart';
+import '../support/code_cursor.dart' show caretIn, clickWord, numbersInInk;
 import '../support/files_fixtures.dart';
 import '../support/keys.dart';
 import '../support/links.dart';
@@ -36,7 +37,7 @@ import 'team_lines_test.dart' show clipboardOf;
 
 // The files an agent names in its words (A529; design page 127's `#desk`):
 // each is a chip of its icon and its name, as the server tells it, and opens
-// beside the chat, at its line, lit for a moment; its ‹ goes back to the
+// beside the chat, the cursor on its line (L723); its ‹ goes back to the
 // file before it, then to what the panel showed.
 
 /// Opens Design pages on the desktop, on [backend].
@@ -61,9 +62,15 @@ Future<void> openNamed(WidgetTester tester, String words) async {
   await letPageSettle(tester);
 }
 
-/// The line of socket_path.dart the answer names, and the one before it.
-final ninth = filesLineText('    throw StateError(');
-final eighth = filesLineText('  if (runtime == null || runtime.isEmpty) {');
+/// The same with the mouse, whose press takes the keys from the box you
+/// write in, as on a desktop.
+Future<void> openNamedByMouse(WidgetTester tester, String words) async {
+  await tester.tapAt(
+    wordsAt(tester, words).center,
+    kind: PointerDeviceKind.mouse,
+  );
+  await letPageSettle(tester);
+}
 
 /// The run's line of the file named [name].
 Finder runsFile(String name) => find.byWidgetPredicate(
@@ -94,9 +101,6 @@ Future<void> pickInTree(WidgetTester tester, String name) async {
   await letPageSettle(tester);
   await openInTree(tester, [name]);
 }
-
-/// Matches a flash midway.
-final _lit = allOf(greaterThan(0), lessThan(1));
 
 void main() {
   readsSemantics();
@@ -154,22 +158,49 @@ void main() {
       });
 
       testWidgets('when socket_path.dart:9 is clicked, '
-          'then its line 9 alone is lit, and settles.', (tester) async {
+          'then the cursor stands at the start of its line 9 (L723).', (
+        tester,
+      ) async {
         await showDesignPages(tester, backend);
 
-        await clickFileChip(tester, 'socket_path.dart:9');
-        await framesUntilFound(tester, inFilesCode(find.byType(FlashFade)));
-        await tester.pump(midMotion);
-        final midway = (
-          its: flashOver(tester, ninth),
-          before: flashOver(tester, eighth),
-        );
-        await letPageSettle(tester);
-        final after = flashOver(tester, ninth);
+        await openNamedByMouse(tester, 'socket_path.dart:9');
 
-        expect(midway.its, allOf(greaterThan(0), lessThan(1)));
-        expect((before: midway.before, after: after), (before: 0, after: 0));
+        expect(caretIn(tester, filesCode), (
+          line: '    throw StateError(',
+          offset: 0,
+        ));
       });
+
+      testWidgets('when socket_path.dart:9 is clicked, '
+          "then its line 9's number alone is in ink (L723).", (tester) async {
+        await showDesignPages(tester, backend);
+
+        await openNamedByMouse(tester, 'socket_path.dart:9');
+
+        expect(numbersInInk(tester, filesCode), ['9']);
+      });
+
+      testWidgets(
+        'when socket_path.dart:9 is clicked, a line of it is clicked, and socket_path.dart:9 is clicked again, '
+        'then the cursor stands at the start of its line 9 again (L723).',
+        (tester) async {
+          await showDesignPages(tester, backend);
+          await openNamedByMouse(tester, 'socket_path.dart:9');
+          await clickWord(
+            tester,
+            filesCode,
+            '  if (runtime == null || runtime.isEmpty) {',
+            'runtime',
+          );
+
+          await openNamedByMouse(tester, 'socket_path.dart:9');
+
+          expect(caretIn(tester, filesCode), (
+            line: '    throw StateError(',
+            offset: 0,
+          ));
+        },
+      );
 
       testWidgets("when mac.log, a link's chip, is clicked, "
           'then the log shows beside the chat.', (tester) async {
@@ -506,7 +537,7 @@ void main() {
   testWidgets(
     "Given an answer of Design pages' that names lines 9 to 12 of socket_path.dart, "
     'when socket_path.dart:9-12 is clicked, '
-    'then its lines 9, 11 and 12 are lit, and 13 is not.',
+    'then the cursor stands at the start of its line 9, the first of them (L723).',
     (tester) async {
       await showDesignPages(
         tester,
@@ -516,22 +547,12 @@ void main() {
         ),
       );
 
-      await clickFileChip(tester, 'socket_path.dart:9-12');
-      await framesUntilFound(tester, inFilesCode(find.byType(FlashFade)));
-      await tester.pump(midMotion);
+      await openNamedByMouse(tester, 'socket_path.dart:9-12');
 
-      expect(
-        [
-          for (final line in [
-            ninth,
-            filesLineText("      'set HC_SOCKET',"),
-            filesLineText('    );'),
-            filesLineText('  }'),
-          ])
-            flashOver(tester, line),
-        ],
-        [_lit, _lit, _lit, 0],
-      );
+      expect(caretIn(tester, filesCode), (
+        line: '    throw StateError(',
+        offset: 0,
+      ));
     },
   );
 

@@ -6,14 +6,13 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/code_screen.dart' show ChatCodeScreen;
 import 'package:ruddr_flutter/src/shell/mentions.dart' show FileChip;
 import 'package:ruddr_flutter/src/shell/message_text.dart' show MessageText;
-import 'package:ruddr_flutter/src/widgets/flash.dart' show FlashFade;
 
 import '../support/app.dart' show showChat;
+import '../support/code_cursor.dart' show linesStoodOnIn, numbersInInk;
 import '../support/files_fixtures.dart';
-import '../support/motion.dart' show framesUntilFound, midMotion, settle;
+import '../support/motion.dart' show settle;
 import '../support/named_files.dart';
 import '../support/pages.dart';
-import '../support/reviews.dart' show lineTextReading;
 import '../support/selection.dart' show longPressAcross, longPressAt;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -97,23 +96,27 @@ void main() {
         expect(fileScreen, findsNothing);
       });
 
+      testWidgets(
+        'when socket_path.dart:9 is tapped, '
+        "then its file comes on its own screen, its line 9 alone edged as the cursor's line is (L723).",
+        (tester) async {
+          await openDesignPages(tester, backend);
+
+          await clickFileChip(tester, 'socket_path.dart:9');
+          await letPageSettle(tester);
+
+          expect(linesStoodOnIn(tester, fileScreen), ['    throw StateError(']);
+        },
+      );
+
       testWidgets('when socket_path.dart:9 is tapped, '
-          'then its file comes on its own screen, its line lit.', (
-        tester,
-      ) async {
+          "then its line 9's number alone is in ink (L723).", (tester) async {
         await openDesignPages(tester, backend);
 
         await clickFileChip(tester, 'socket_path.dart:9');
-        await framesUntilFound(tester, inFileScreen(find.byType(FlashFade)));
-        await tester.pump(midMotion);
+        await letPageSettle(tester);
 
-        expect(
-          flashOver(
-            tester,
-            inFileScreen(lineTextReading('    throw StateError(')),
-          ),
-          allOf(greaterThan(0), lessThan(1)),
-        );
+        expect(numbersInInk(tester, fileScreen), ['9']);
       });
 
       testWidgets('when socket_path.dart:9 is tapped and Back pressed, '
@@ -157,7 +160,7 @@ void main() {
   testWidgets(
     "Given an answer of Design pages' that names lines 9 to 12 of socket_path.dart, on the phone, "
     'when socket_path.dart:9-12 is tapped, '
-    'then its lines 9, 11 and 12 are lit, and 13 is not.',
+    "then its line 9, the first of them, is edged alone as the cursor's line is (L723).",
     (tester) async {
       await openDesignPages(
         tester,
@@ -168,22 +171,9 @@ void main() {
       );
 
       await clickFileChip(tester, 'socket_path.dart:9-12');
-      await framesUntilFound(tester, inFileScreen(find.byType(FlashFade)));
-      await tester.pump(midMotion);
+      await letPageSettle(tester);
 
-      final lit = allOf(greaterThan(0), lessThan(1));
-      expect(
-        [
-          for (final line in [
-            '    throw StateError(',
-            "      'set HC_SOCKET',",
-            '    );',
-            '  }',
-          ])
-            flashOver(tester, inFileScreen(lineTextReading(line))),
-        ],
-        [lit, lit, lit, 0],
-      );
+      expect(linesStoodOnIn(tester, fileScreen), ['    throw StateError(']);
     },
   );
 

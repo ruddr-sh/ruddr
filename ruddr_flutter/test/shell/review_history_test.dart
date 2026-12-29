@@ -22,12 +22,13 @@ import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import '../support/app.dart' show turnWheel;
-import '../support/code_cursor.dart' show blameOn, clickWord, codeAcrossIn;
+import '../support/code_cursor.dart'
+    show blameOn, caretIn, clickWord, codeAcrossIn;
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/fixtures.dart' show TeamState;
 import '../support/motion.dart';
 import '../support/pages.dart';
-import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
+import '../support/review_details.dart' show groundsAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
@@ -367,7 +368,7 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, the picker renamed to lib/src/chats/model_picker.dart after its second commit, git reading what the second alone changed, "
     "when History opens, the second commit, its picker.dart and its diff's Go to it in this review are clicked, and the frames pass as the code goes there, "
-    'then History gives the code its place back, and the line the second commit wrote flashes once as the code lands on it.',
+    'then History gives the code its place back, and the cursor stands on the line the second commit wrote, on the one ground at every frame (L723).',
     (tester) async {
       const renamed = 'lib/src/chats/model_picker.dart';
       await openHistoryExpanded(
@@ -411,16 +412,24 @@ void main() {
       await tester.tap(
         inHistory(find.bySemanticsLabel('Go to it in this review')),
       );
-      final flashes = await flashesAsFramesPass(
+      final drawn = await groundsAsFramesPass(
         tester,
-        _secondReturn,
+        [_secondReturn],
         frames: 16,
         step: Motion.full.short ~/ 4,
       );
 
       expect(
-        (history: reviewHistory.evaluate().length, once: flashesOnce(flashes)),
-        (history: 0, once: true),
+        (
+          history: reviewHistory.evaluate().length,
+          cursor: caretIn(tester, reviewCode),
+          drawn: drawn.single,
+        ),
+        (
+          history: 0,
+          cursor: (line: _secondReturn, offset: 0),
+          drawn: (grounds: 1, flash: 0.0),
+        ),
       );
     },
   );
@@ -683,7 +692,7 @@ void main() {
 
       testWidgets(
         "when History opens, picker.dart is clicked in its files, its Go to it in this review clicked, and the frames pass as the code goes there, "
-        'then History gives the code its place back, and the line the commit wrote flashes once as the code lands on it, in sight.',
+        'then History gives the code its place back, and the cursor stands on the line the commit wrote, in sight, on the one ground at every frame (L723).',
         (tester) async {
           await openHistoryExpanded(tester, backend);
           await tester.tap(historyFileRow(ReviewPage.picker));
@@ -692,9 +701,9 @@ void main() {
           await tester.tap(
             inHistory(find.bySemanticsLabel('Go to it in this review')),
           );
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            _secondReturn,
+            [_secondReturn],
             frames: 16,
             step: Motion.full.short ~/ 4,
           );
@@ -702,12 +711,18 @@ void main() {
           expect(
             (
               history: reviewHistory.evaluate().length,
-              once: flashesOnce(flashes),
+              cursor: caretIn(tester, reviewCode),
+              drawn: drawn.single,
               inSight: tester
                   .getRect(reviewCode)
                   .contains(tester.getCenter(codeLine(_secondReturn))),
             ),
-            (history: 0, once: true, inSight: true),
+            (
+              history: 0,
+              cursor: (line: _secondReturn, offset: 0),
+              drawn: (grounds: 1, flash: 0.0),
+              inSight: true,
+            ),
           );
         },
       );

@@ -16,7 +16,7 @@ import 'named_files_test.dart' show runsFile;
 
 // Captures of the files an agent names (A529; design page 127's `#desk` and
 // `#phone`): the answer's chips, one with its tip; the menu of several of
-// one name; and the file a click opens beside the chat, its line lit.
+// one name; and the file a click opens beside the chat, the cursor on its line.
 
 /// Three files of one name, none of them touched by Design pages' agent.
 final threeSockets = {

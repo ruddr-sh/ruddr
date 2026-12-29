@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,14 +8,15 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/flash.dart';
 
+import 'code_cursor.dart' show lineGroundsIn;
 import 'descendant.dart';
 import 'pages.dart';
 import 'review_fixtures.dart';
 import 'reviews.dart';
 
 // The review's details as page 4 drew them (A136), as their tests read them:
-// a changed line's changed words, the flash on a change gone to, and the
-// definition's actions and lists.
+// a changed line's changed words, what a line gone to draws behind its
+// words, and the definition's actions and lists.
 
 /// Each run of [span]'s text on a ground of its own, in order: the words a
 /// changed line changes.
@@ -79,80 +82,32 @@ double? _flashOver(WidgetTester tester, Finder line) {
   return (box.decoration as BoxDecoration).color?.a ?? 0;
 }
 
-/// How strong the mark at the edge of the code's one line reading [text]
-/// stands now ([EdgeFlash]), from 0, none, to the accent's own; null while
-/// the code doesn't show the line.
-double? edgeMarkOn(WidgetTester tester, String text) =>
-    edgeMarkOver(tester, codeLine(text));
-
-/// The same at the edge of the code's one row [row] finds, as a reviewed
-/// deletion's.
-double? edgeMarkOver(WidgetTester tester, Finder row) {
-  if (row.evaluate().isEmpty) return null;
-  final mark = find.ancestor(of: row, matching: find.byType(EdgeFlash));
-  if (mark.evaluate().isEmpty) return 0;
-  final box = tester.widget<DecoratedBox>(
-    find
-        .descendant(
-          of: mark,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is DecoratedBox &&
-                widget.position == DecorationPosition.foreground,
-          ),
-        )
-        .first,
-  );
-  final border = (box.decoration as BoxDecoration).border as Border?;
-  return border?.left.color.a ?? 0;
-}
-
-/// How strong the flash over the code's line reading [text] stands at
-/// each of [frames] frames, [step] apart, as they pass ([flashOn]): null
-/// for a frame that doesn't show the line.
-Future<List<double?>> flashesAsFramesPass(
-  WidgetTester tester,
-  String text, {
-  required int frames,
-  required Duration step,
-}) async {
-  final flashes = <double?>[];
-  for (var frame = 0; frame < frames; frame++) {
-    await tester.pump(step);
-    flashes.add(flashOn(tester, text));
-  }
-  return flashes;
-}
-
-/// How strong the flash over each of the code's lines reading [texts]
-/// stands at each of [frames] frames, [step] apart, as they pass, one list
-/// a line, in [texts]' order ([flashesAsFramesPass]).
-Future<List<List<double?>>> linesFlashAsFramesPass(
+/// What each of the code's lines reading [texts] draws behind its words over
+/// the next [frames] frames, [step] apart, in [texts]' order, the frames that
+/// don't show it left out: how many grounds, 1 for one that never changes
+/// and 0 for a line no frame shows, and the strongest flash over it, 0 for
+/// none ([flashOn]).
+Future<List<({int grounds, double flash})>> groundsAsFramesPass(
   WidgetTester tester,
   List<String> texts, {
   required int frames,
   required Duration step,
 }) async {
-  final flashes = [for (final _ in texts) <double?>[]];
+  final grounds = [for (final _ in texts) <Color?>{}];
+  final flashes = [for (final _ in texts) 0.0];
   for (var frame = 0; frame < frames; frame++) {
     await tester.pump(step);
     for (final (at, text) in texts.indexed) {
-      flashes[at].add(flashOn(tester, text));
+      final flash = flashOn(tester, text);
+      if (flash == null) continue;
+      grounds[at].add(lineGroundsIn(tester, reviewCode, text).ground);
+      flashes[at] = math.max(flashes[at], flash);
     }
   }
-  return flashes;
-}
-
-/// Whether [flashes] flash once and settle: the line shown from the first
-/// that shows the flash on, each no stronger than the one before it.
-bool flashesOnce(List<double?> flashes) {
-  final first = flashes.indexWhere((flash) => flash != null && flash > 0);
-  if (first < 0) return false;
-  for (var at = first + 1; at < flashes.length; at++) {
-    final flash = flashes[at];
-    if (flash == null || flash > flashes[at - 1]!) return false;
-  }
-  return true;
+  return [
+    for (final (at, _) in texts.indexed)
+      (grounds: grounds[at].length, flash: flashes[at]),
+  ];
 }
 
 /// What [finder] finds in the definition's peek.

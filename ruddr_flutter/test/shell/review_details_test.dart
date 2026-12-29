@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/code_cursor.dart' show caretIn;
 import '../support/links.dart';
 import '../support/pages.dart';
 import '../support/review_details.dart';
@@ -21,8 +22,9 @@ import 'review_code_test.dart' show keepFirst, pickFirst, testFirst;
 import 'team_review_test.dart' show added, openTeamReview;
 
 // The review's details as page 4 drew them (A136; review-speed/p1 (6)): a
-// changed line's changed words on a stronger ground; a change the code goes
-// to flashing once; Open in VS Code in the code's head and in the
+// changed line's changed words on a stronger ground; what stays where the
+// code goes, the ring on a change's box or the cursor, with nothing lit for a moment
+// (review/p4 A; L723); Open in VS Code in the code's head and in the
 // definition's peek; and the peek following a name, listing its usages at
 // its declaration and a class's implementations, a click on a place going
 // there, Back returning.
@@ -188,7 +190,7 @@ final Map<(CodeUses, ReviewPosition), List<CodeUse>> modelUses = {
     useOn(44, 10, '    _keep(model);'),
   ],
   (CodeUses.usages, modelClassDeclared): [
-    useOn(5, 35, importLine),
+    useOn(5, 34, importLine),
     useOn(25, 26, fallbackLine),
     useOn(41, 12, '  void pick(Model model) {', changed: true),
   ],
@@ -420,7 +422,7 @@ void main() {
 
       testWidgets(
         'when Space is pressed after a click on the code and the frames pass as the code goes on to the second change, '
-        "then the second change's first line flashes once as the code lands and settles to no flash.",
+        "then the second change's first line is in front of you, on the one ground at every frame (L723).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -428,16 +430,16 @@ void main() {
           await tester.pump();
 
           await tester.sendKeyEvent(LogicalKeyboardKey.space);
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            keepFirst,
+            [keepFirst],
             frames: 16,
             step: Motion.full.short ~/ 4,
           );
 
           expect(
-            (once: flashesOnce(flashes), last: flashes.last),
-            (once: true, last: 0.0),
+            (front: lineRowOf(tester, keepFirst).front, drawn: drawn.single),
+            (front: true, drawn: (grounds: 1, flash: 0.0)),
           );
         },
       );
@@ -447,7 +449,7 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, none of its changes marked, the system's animations off, "
     'when Space is pressed after a click on the code and the frames pass, '
-    "then the second change's first line shows at every frame, with no flash.",
+    "then the second change's first line shows at every frame.",
     (tester) async {
       setReducedMotion(tester);
       await startWithReview(tester, ReviewPage.backend());
@@ -456,14 +458,13 @@ void main() {
       await tester.pump();
 
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
-      final flashes = await flashesAsFramesPass(
-        tester,
-        keepFirst,
-        frames: 6,
-        step: Motion.full.short,
-      );
+      final shown = <int>[];
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(Motion.full.short);
+        shown.add(codeLine(keepFirst).evaluate().length);
+      }
 
-      expect(flashes, everyElement(0));
+      expect(shown, everyElement(1));
     },
   );
 
@@ -476,32 +477,29 @@ void main() {
 
       testWidgets(
         "when the picker's test is opened from the list and the frames pass as the code goes there, "
-        "then the code shows the test's first change, and its first line never flashes.",
+        "then the test's first change's first line is in front of you, on the one ground at every frame (L723).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await tester.tap(inReviewList(find.text('picker_test.dart')));
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            testFirst,
+            [testFirst],
             frames: 16,
             step: Motion.full.short ~/ 4,
           );
 
           expect(
-            (
-              shown: flashes.last != null,
-              flashed: flashes.any((flash) => (flash ?? 0) > 0),
-            ),
-            (shown: true, flashed: false),
+            (front: lineRowOf(tester, testFirst).front, drawn: drawn.single),
+            (front: true, drawn: (grounds: 1, flash: 0.0)),
           );
         },
       );
 
       testWidgets(
         "when the picker's test and after it the picker are opened from the list, The change after is clicked, and the frames pass as the code goes on, "
-        "then the picker's second change's first line flashes once as the code lands and settles to no flash.",
+        "then the picker's second change's first line is in front of you, on the one ground at every frame (L723).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -511,16 +509,16 @@ void main() {
           await letPageSettle(tester);
 
           await tester.tap(inReview(find.bySemanticsLabel('The change after')));
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            keepFirst,
+            [keepFirst],
             frames: 16,
             step: Motion.full.short ~/ 4,
           );
 
           expect(
-            (once: flashesOnce(flashes), last: flashes.last),
-            (once: true, last: 0.0),
+            (front: lineRowOf(tester, keepFirst).front, drawn: drawn.single),
+            (front: true, drawn: (grounds: 1, flash: 0.0)),
           );
         },
       );
@@ -792,15 +790,15 @@ void main() {
 
       testWidgets(
         "when model, where it's declared on the peek's line 41, then its usage on line 43 are clicked, and the frames pass as the code goes there, "
-        "then the peek closes, and the second change's lines flash once as the code lands and settle to no flash.",
+        "then the peek closes, and the cursor stands on model on line 43, on the one ground at every frame (L723).",
         (tester) async {
           await openModelPeek(tester, backend);
           await clickPeekWord(tester, 41, 'model');
 
           await tester.tap(inPeek(find.text('picker.dart:43')));
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            keepLine,
+            [keepLine],
             frames: 16,
             step: Motion.full.short ~/ 4,
           );
@@ -808,57 +806,53 @@ void main() {
           expect(
             (
               peek: theDefinition.evaluate().length,
-              once: flashesOnce(flashes),
-              last: flashes.last,
+              cursor: caretIn(tester, reviewCode),
+              drawn: drawn.single,
             ),
-            (peek: 0, once: true, last: 0.0),
+            (
+              peek: 0,
+              cursor: (line: keepLine, offset: keepLine.indexOf('model')),
+              drawn: (grounds: 1, flash: 0.0),
+            ),
           );
         },
       );
 
       testWidgets(
-        "when Model on the peek's line 41, then Model where it's declared on its line 3, then its usage on the picker's line 25 are clicked, and the frames pass as the code goes there, "
-        'then the lines between the changes open, and line 25 flashes once as the code lands and settles to no flash.',
+        "when Model on the peek's line 41, then Model where it's declared on its line 3, then its usage on the picker's line 25 are clicked, "
+        'then the lines between the changes open, and the cursor stands on Model on line 25 (L723).',
         (tester) async {
           await openModelPeek(tester, backend);
           await clickPeekWord(tester, 41, 'Model');
           await clickPeekWord(tester, 3, 'Model');
 
           await tester.tap(inPeek(find.text('picker.dart:25')));
-          final flashes = await flashesAsFramesPass(
-            tester,
-            fallbackLine,
-            frames: 24,
-            step: Motion.full.short ~/ 4,
-          );
+          await letPageSettle(tester);
 
-          expect(
-            (once: flashesOnce(flashes), last: flashes.last),
-            (once: true, last: 0.0),
-          );
+          expect(caretIn(tester, reviewCode), (
+            line: fallbackLine,
+            offset: fallbackLine.indexOf('Model'),
+          ));
         },
       );
 
       testWidgets(
-        "when Model on the peek's line 41, then Model where it's declared on its line 3, then its usage on the picker's line 5 are clicked, and the frames pass as the code goes there, "
-        'then the lines above the first change open, and line 5 flashes once as the code lands and settles to no flash, as a line between the changes does (review.md, *Round 5*: every run of lines folds and opens the same way).',
+        "when Model on the peek's line 41, then Model where it's declared on its line 3, then its usage on the picker's line 5 are clicked, "
+        'then the lines above the first change open, and the cursor stands on Model on line 5, as on a line between the changes (review.md, *Round 5*: every run of lines folds and opens the same way; L723).',
         (tester) async {
           await openModelPeek(tester, backend);
           await clickPeekWord(tester, 41, 'Model');
           await clickPeekWord(tester, 3, 'Model');
 
+          // The lines open first, then the code glides up to them.
           await tester.tap(inPeek(find.text('picker.dart:5')));
-          final flashes = await flashesAsFramesPass(
-            tester,
-            importLine,
-            frames: 24,
-            step: Motion.full.short ~/ 4,
-          );
+          await letPageSettle(tester);
+          await letPageSettle(tester);
 
-          expect(
-            (once: flashesOnce(flashes), last: flashes.last),
-            (once: true, last: 0.0),
-          );
+          expect(caretIn(tester, reviewCode), (
+            line: importLine,
+            offset: importLine.indexOf('Model'),
+          ));
         },
       );
 
@@ -900,8 +894,8 @@ void main() {
       );
 
       testWidgets(
-        "when the picker's row in the list, model on line 42 with Ctrl held, Model on the peek's line 41, Implementations and its implementation are clicked, and the frames pass as the code goes there, "
-        "then the peek closes, and the test's second change, where FakeModel is, flashes once as the code lands and settles to no flash.",
+        "when the picker's row in the list, model on line 42 with Ctrl held, Model on the peek's line 41, Implementations and its implementation are clicked, "
+        "then the peek closes, and the cursor stands on FakeModel, in the test's second change (L723).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -917,20 +911,20 @@ void main() {
           await letPageSettle(tester);
 
           await tester.tap(inPeek(find.text('picker_test.dart:30')));
-          final flashes = await flashesAsFramesPass(
-            tester,
-            fakeModelLine,
-            frames: 24,
-            step: Motion.full.short ~/ 4,
-          );
+          await letPageSettle(tester);
 
           expect(
             (
               peek: theDefinition.evaluate().length,
-              once: flashesOnce(flashes),
-              last: flashes.last,
+              cursor: caretIn(tester, reviewCode),
             ),
-            (peek: 0, once: true, last: 0.0),
+            (
+              peek: 0,
+              cursor: (
+                line: fakeModelLine,
+                offset: fakeModelLine.indexOf('FakeModel'),
+              ),
+            ),
           );
         },
       );
@@ -939,8 +933,8 @@ void main() {
 
   testWidgets(
     "Given the picker's review given the window, its first commit's changes shown from History, ModelList's definition open under the picker's line 13, its language knowing Model's usages on the picker's lines 5, 25 and 41, "
-    "when Model on the peek's line 6, then Model where it's declared on its line 3, then its usage on the picker's line 41, in the second change the first commit's view leaves out, are clicked, and the frames pass as the code goes there, "
-    'then the second change flashes once as the code lands and settles to no flash.',
+    "when Model on the peek's line 6, then Model where it's declared on its line 3, then its usage on the picker's line 41, in the second change the first commit's view leaves out, are clicked, "
+    'then the cursor stands on Model on line 41 (L723).',
     (tester) async {
       await startWithReview(tester, detailsBackend());
       await openReviewExpanded(tester);
@@ -952,17 +946,12 @@ void main() {
       await clickPeekWord(tester, 3, 'Model');
 
       await tester.tap(inPeek(find.text('picker.dart:41')));
-      final flashes = await flashesAsFramesPass(
-        tester,
-        keepFirst,
-        frames: 24,
-        step: Motion.full.short ~/ 4,
-      );
+      await letPageSettle(tester);
 
-      expect(
-        (once: flashesOnce(flashes), last: flashes.last),
-        (once: true, last: 0.0),
-      );
+      expect(caretIn(tester, reviewCode), (
+        line: keepFirst,
+        offset: keepFirst.indexOf('Model'),
+      ));
     },
   );
 
@@ -1007,8 +996,8 @@ void main() {
       );
 
       testWidgets(
-        "when Model's usage on line 25 is clicked from its usages in the peek, model on line 42 is clicked with Ctrl held, and the lines then come as the frames pass, "
-        "then model's definition stands open, and line 25 never flashes.",
+        "when Model's usage on line 25 is clicked from its usages in the peek, model on line 42 is clicked with Ctrl held, and the lines then come, "
+        "then model's definition stands open, and the cursor doesn't go to line 25.",
         (tester) async {
           await listModelUsages(tester, backend);
           await tester.tap(inPeek(find.text('picker.dart:25')));
@@ -1016,29 +1005,24 @@ void main() {
 
           await ctrlClickWord(tester, line42, 'model');
           held.complete();
-          final flashes = await flashesAsFramesPass(
-            tester,
-            fallbackLine,
-            frames: 24,
-            step: Motion.full.short ~/ 4,
-          );
+          await letPageSettle(tester);
 
           expect(
             (
               head: peekHeadOf(tester),
-              flashed: flashes.any((flash) => (flash ?? 0) > 0),
+              onLine25: caretIn(tester, reviewCode)?.line == fallbackLine,
             ),
             (
               head: 'Definition ${ReviewPage.picker}:41 this repo',
-              flashed: false,
+              onLine25: false,
             ),
           );
         },
       );
 
       testWidgets(
-        "when Model's usage on line 25 is clicked from its usages in the peek, model on line 42 with Ctrl held and then model where it's declared on the peek's line 41 are clicked, and the lines then come as the frames pass, "
-        "then the peek lists model's usages, and line 25 never flashes.",
+        "when Model's usage on line 25 is clicked from its usages in the peek, model on line 42 with Ctrl held and then model where it's declared on the peek's line 41 are clicked, and the lines then come, "
+        "then the peek lists model's usages, and the cursor doesn't go to line 25.",
         (tester) async {
           await listModelUsages(tester, backend);
           await tester.tap(inPeek(find.text('picker.dart:25')));
@@ -1047,26 +1031,21 @@ void main() {
           await ctrlClickWord(tester, line42, 'model');
           await clickPeekWord(tester, 41, 'model');
           held.complete();
-          final flashes = await flashesAsFramesPass(
-            tester,
-            fallbackLine,
-            frames: 24,
-            step: Motion.full.short ~/ 4,
-          );
+          await letPageSettle(tester);
 
           expect(
             (
               head: peekHeadOf(tester),
-              flashed: flashes.any((flash) => (flash ?? 0) > 0),
+              onLine25: caretIn(tester, reviewCode)?.line == fallbackLine,
             ),
-            (head: '3 usages of model', flashed: false),
+            (head: '3 usages of model', onLine25: false),
           );
         },
       );
 
       testWidgets(
-        "when Model's usage on line 25 is clicked from its usages in the peek, model on line 42 with Ctrl held and then the peek's Close are clicked, and the lines then come as the frames pass, "
-        'then no peek stands, and line 25 never flashes.',
+        "when Model's usage on line 25 is clicked from its usages in the peek, model on line 42 with Ctrl held and then the peek's Close are clicked, and the lines then come, "
+        "then no peek stands, and the cursor doesn't go to line 25.",
         (tester) async {
           await listModelUsages(tester, backend);
           await tester.tap(inPeek(find.text('picker.dart:25')));
@@ -1075,19 +1054,14 @@ void main() {
           await ctrlClickWord(tester, line42, 'model');
           await tester.tap(peekAction('Close'));
           held.complete();
-          final flashes = await flashesAsFramesPass(
-            tester,
-            fallbackLine,
-            frames: 24,
-            step: Motion.full.short ~/ 4,
-          );
+          await letPageSettle(tester);
 
           expect(
             (
               peek: theDefinition.evaluate().length,
-              flashed: flashes.any((flash) => (flash ?? 0) > 0),
+              onLine25: caretIn(tester, reviewCode)?.line == fallbackLine,
             ),
-            (peek: 0, flashed: false),
+            (peek: 0, onLine25: false),
           );
         },
       );

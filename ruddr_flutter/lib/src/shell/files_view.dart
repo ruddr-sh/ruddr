@@ -96,7 +96,7 @@ import 'page_web.dart'
         PageNoteClick,
         PagePlaces,
         PageSaveKey;
-import 'window_keys.dart' show windowKey, windowKeysWork;
+import 'window_keys.dart' show boxHasCursor, windowKey, windowKeysWork;
 import 'pages_elsewhere.dart';
 import 'path_tree.dart';
 import 'project_work.dart';
@@ -838,11 +838,6 @@ String useSettled(String text, {Duration pause = filesFindPause}) {
 /// narrower than a review's list (`.rv-list`).
 const filesTreeWidth = 252.0;
 
-/// The lines of the file at [path] that [lit] names, as its code lights
-/// them.
-CodeLines litLinesOf(String path, ({int first, int last}) lit) =>
-    (file: path, first: lit.first, last: lit.last, side: CodeSide.head);
-
 /// What the tree's button's tip says it holds (L623), as a review's list's
 /// does.
 const filesTreeTip = 'The tree: Find and the files';
@@ -1447,9 +1442,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// opened, or you asked for its threads: with resolved ones alone, its
   /// margin waits for Threads.
   bool _stood = false;
-
-  /// What lights the lines a name gave (A529).
-  late final _flash = CodeFlash(this);
 
   /// The rows laid out, where each starts, and as they come to rest, in
   /// the code view the review's code shares (A133).
@@ -2101,17 +2093,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// Goes to [where], a kept scope's line or a symbol's, the cursor on its
-  /// name once the code shows it.
+  /// name once the code shows it ([_goToLine]).
   void _goToWhere(CodeWhere where) {
     _codeFocus.requestFocus();
     ref
         .read(filesPlaceProvider(widget.files).notifier)
-        .openFile(widget.path, line: where.line);
-    final row = _layout.rows
-        .whereType<CodeLine>()
-        .where((row) => row.line.newLine == where.line)
-        .firstOrNull;
-    if (row != null) _cursor.put((row: row.id, offset: where.offset ?? 0));
+        .openFile(widget.path, line: where.line, offset: where.offset ?? 0);
   }
 
   /// How many lines the code's pane shows, less one: what the page keys
@@ -2167,7 +2154,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _pages.release(page);
     }
     _leaveEscapes();
-    _flash.dispose();
     _scroll.dispose();
     _layout.dispose();
     _cards.dispose();
@@ -2436,12 +2422,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     if (peekHeld?.read?.place case final place?) _openFileAt(place);
   }
 
-  /// Opens [place]'s file in Files, at its line, closing the peek.
+  /// Opens [place]'s file in Files, the cursor on its name, closing the
+  /// peek.
   void _openFileAt(ReviewDefinition place) {
     closePeek();
     ref
         .read(filesPlaceProvider(widget.files).notifier)
-        .openFile(place.path, line: place.line);
+        .openFile(place.path, line: place.line, offset: place.start);
   }
 
   /// What the language's server says of [name], on [row]'s line.
@@ -2535,15 +2522,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     return viewport > 0 ? width / viewport : 1.0;
   }
 
-  /// Takes the code to [line] ([FileStands.goTo]), then lights what Files'
-  /// place says lights up there.
+  /// Takes the code to [line] ([FileStands.goTo]), the cursor on it once
+  /// it's there, where Files' place says on it, as a click there puts it: the
+  /// code has the keys, with which the cursor shows, unless you're writing.
+  /// A thread's lines have its card beside them, focused, and no cursor.
   void _goToLine(int line) {
-    final lit = ref.read(filesPlaceProvider(widget.files)).lit;
+    final place = ref.read(filesPlaceProvider(widget.files));
+    if (place.focused != null) return _stands.goTo(line);
+    if (!boxHasCursor()) _codeFocus.requestFocus();
     _stands.goTo(
       line,
-      there: () {
-        if (lit == null || !mounted) return;
-        _flash.on(Motion.of(context), lines: litLinesOf(widget.path, lit));
+      there: (row) {
+        if (mounted) _cursor.put((row: row, offset: place.offset));
       },
     );
   }
@@ -2907,7 +2897,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             ],
             taken: _composing ? _new : null,
             composing: _composing,
-            pulse: _flash.pulse,
             cursor: _cursor,
             cursorEndOf: _blameOf,
             focus: _codeFocus,

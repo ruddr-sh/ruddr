@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 
 import '../support/builds.dart' show builtOf;
+import '../support/code_cursor.dart' show linesStoodOnIn, numbersInInk;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
@@ -210,6 +211,57 @@ void main() {
           'model_names_cache.dart': false,
           'model_picker_state.dart': false,
           'model_picker_strings.dart': false,
+        },
+      );
+    },
+  );
+
+  // The phone's code has no cursor to read by: the line gone to takes the
+  // cursor's line's two edges (L723).
+  group(
+    "Given picker.dart open in the review's History on the phone, on its second commit,",
+    () {
+      const wrote = '    return ModelList(models, picked: picked);';
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+
+      testWidgets(
+        'when Go to it in this review is tapped, '
+        "then the code shows the line the commit wrote, edged alone as the cursor's line is (L723).",
+        (tester) async {
+          await openHistoryOnPhone(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.tap(
+            inHistory(find.bySemanticsLabel('Go to it in this review')),
+          );
+          await letPageSettle(tester);
+
+          expect(linesStoodOnIn(tester, phoneCode), [wrote]);
+        },
+      );
+
+      testWidgets(
+        'when Go to it in this review is tapped, '
+        "then the number of the line the commit wrote, 13, alone is in ink (L723).",
+        (tester) async {
+          await openHistoryOnPhone(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.tap(
+            inHistory(find.bySemanticsLabel('Go to it in this review')),
+          );
+          await letPageSettle(tester);
+
+          expect(numbersInInk(tester, phoneCode), ['13']);
         },
       );
     },

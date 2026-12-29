@@ -6,20 +6,18 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show SheetThread;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
-import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
-import '../support/builds.dart';
 import '../support/buttons.dart' show pressedFace, toggleFaceOf;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
-import '../support/review_details.dart' show flashesOnce, phoneFlashOn;
+import '../support/review_details.dart' show phoneFlashOn;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
@@ -1150,8 +1148,8 @@ void main() {
     },
   );
 
-  // motion.md, *The review*: going to a change pulses it (review/p4 A;
-  // L315), the lines it lands on alone building for their flash (A320).
+  // Nothing lights a line gone to (review/p4 A; L723): on the phone a
+  // thread's says where it is in the sheet, over its lines.
   group(
     'Given Design pages open on the phone, the picker 100 lines long, and your note on its line 60,',
     () {
@@ -1170,7 +1168,7 @@ void main() {
 
       testWidgets(
         "when Open review, the picker's row, Threads and your note's row are tapped, and the frames pass as the code goes there, "
-        'then line 60 flashes once as the code lands and settles to no flash.',
+        'then line 60 comes in sight, with no flash in any frame.',
         (tester) async {
           await _openThreadsOf(tester, backend);
 
@@ -1184,44 +1182,11 @@ void main() {
           }
 
           expect(
-            (once: flashesOnce(flashes), last: flashes.last),
-            (once: true, last: 0.0),
-          );
-        },
-      );
-
-      testWidgets(
-        "when Open review, the picker's row, Threads and your note's row are tapped, and the frames pass as the code goes there, "
-        'then neither the review nor its code builds in any of the frames line 60 flashes in.',
-        (tester) async {
-          await _openThreadsOf(tester, backend);
-
-          await tester.tap(
-            inReviewList(find.textContaining('Why sixty?', findRichText: true)),
-          );
-          final frames = <({int pane, int code, double? flash})>[];
-          for (var frame = 0; frame < 40; frame++) {
-            var code = 0;
-            final pane = await buildsOf<ReviewPane>(() async {
-              code = await buildsOf<ReviewPhoneCode>(
-                () => tester.pump(Motion.full.short ~/ 4),
-              );
-            });
-            frames.add((
-              pane: pane,
-              code: code,
-              flash: phoneFlashOn(tester, _sixty),
-            ));
-          }
-
-          final flashing = frames.where((frame) => (frame.flash ?? 0) > 0);
-          expect(
             (
-              flashed: flashing.isNotEmpty,
-              pane: flashing.fold(0, (all, frame) => all + frame.pane),
-              code: flashing.fold(0, (all, frame) => all + frame.code),
+              inSight: flashes.last != null,
+              flashed: flashes.any((flash) => (flash ?? 0) > 0),
             ),
-            (flashed: true, pane: 0, code: 0),
+            (inSight: true, flashed: false),
           );
         },
       );

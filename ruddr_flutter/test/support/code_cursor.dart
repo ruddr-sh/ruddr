@@ -49,6 +49,35 @@ Iterable<ReviewLineRow> _linesIn(WidgetTester tester, Finder code) {
   return null;
 }
 
+/// The phone's lines in the code [code] finds that it marks as the one gone
+/// to, with the cursor's line's two edges, each by its text.
+List<String> linesStoodOnIn(WidgetTester tester, Finder code) => [
+  for (final line in tester.widgetList<ReviewPhoneLine>(
+    find.descendant(of: code, matching: find.byType(ReviewPhoneLine)),
+  ))
+    if (line.stoodOn) line.row.line.text,
+];
+
+/// The numbers in the gutter of the code [code] finds that are drawn in the
+/// theme's ink, the desktop's lines or the phone's, the scopes kept over it
+/// left out.
+List<String> numbersInInk(WidgetTester tester, Finder code) {
+  final kept = find
+      .descendant(of: keptScopes, matching: find.byType(LinePaint))
+      .evaluate()
+      .toSet();
+  return [
+    for (final element
+        in find
+            .descendant(of: code, matching: find.byType(LinePaint))
+            .evaluate())
+      if (!kept.contains(element))
+        if ((element.widget as LinePaint).number case final number
+            when number.style?.color == Palette.of(element).ink)
+          number.toPlainText(),
+  ];
+}
+
 /// What the selection of the code [code] finds holds, as it's drawn on
 /// each line, a line break between them; empty for none.
 String selectedIn(WidgetTester tester, Finder code) => [
