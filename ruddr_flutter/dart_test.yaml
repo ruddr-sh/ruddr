@@ -13,7 +13,8 @@ tags:
     skip: 'starts the server over a scratch hc core; run with `flutter test --tags server --run-skipped`'
   # Tests that build the server for production and install it as the app
   # does, in a scratch home: run them with
-  # `flutter test --tags service --run-skipped`.
+  # `flutter test --tags service --run-skipped`. Each night runs them on the
+  # machine it's on (tool/ci/nightly.sh, L652).
   service:
     skip: 'builds the server for production and installs it; run with `flutter test --tags service --run-skipped`'
   # Tests that build the Android app with Gradle, as `flutter build apk`

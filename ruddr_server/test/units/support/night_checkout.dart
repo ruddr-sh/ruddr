@@ -29,15 +29,17 @@ Future<void> compileNightTools() async => _tools = await kernelTools([
 ]);
 
 /// A checkout holding this repository's nightly.sh, github_night.sh,
-/// units.sh and fetch.sh, with an empty ruddr_client and a ruddr_server
-/// whose test folder holds [files], empty, as paths from it, and [texts],
-/// each holding its text. [units], when given, stands in for units.sh, and
-/// [fetch] for fetch.sh; [dart] for dart, in a bin folder beside it, first
-/// on its PATH, where nothing the check puts back reaches (mechanics only).
+/// units.sh and fetch.sh, with an empty ruddr_client, a ruddr_flutter of one
+/// empty test and a ruddr_server whose test folder holds [files], empty, as
+/// paths from it, and [texts], each holding its text. [units], when given,
+/// stands in for units.sh, and [fetch] for fetch.sh; [dart] for dart, and
+/// [flutter] for flutter, in a bin folder beside it, first on its PATH, where
+/// nothing the check puts back reaches (mechanics only).
 Future<NightCheckout> nightCheckout({
   required List<String> files,
   Map<String, String> texts = const {},
   required String dart,
+  String? flutter,
   String? units,
   String? fetch,
 }) async {
@@ -54,6 +56,9 @@ Future<NightCheckout> nightCheckout({
   if (units != null) writeExecutable('$checkout/tool/ci/units.sh', units);
   if (fetch != null) writeExecutable('$checkout/tool/ci/fetch.sh', fetch);
   await Directory('$checkout/ruddr_client').create();
+  await File(
+    '$checkout/ruddr_flutter/test/service/app_test.dart',
+  ).create(recursive: true);
   for (final file in files) {
     await File('$checkout/ruddr_server/$file').create(recursive: true);
   }
@@ -65,6 +70,7 @@ Future<NightCheckout> nightCheckout({
   final bin = await Directory.systemTemp.createTemp('atlas-bin.');
   addTearDown(() => bin.delete(recursive: true));
   writeExecutable('${bin.path}/dart', dart);
+  if (flutter != null) writeExecutable('${bin.path}/flutter', flutter);
   return (checkout: checkout, bin: bin.path);
 }
 
@@ -144,6 +150,34 @@ $cases    esac ;;
 esac
 exit 71
 ''';
+
+/// A stand-in flutter (mechanics only): `pub` passes; `test` logs its words in
+/// the file [calls], but for its json report's, then runs the test file they
+/// end with, whose one test, `the server answers`, passes, or [fails] with
+/// the words given, said and reported as flutter test does, which names the
+/// file in its report by its whole path.
+String standInFlutter({required String calls, String? fails}) {
+  final report = [
+    '{"protocolVersion":"0.1.1","type":"start","time":0}',
+    '{"suite":{"id":0,"platform":"vm","path":"%s"},"type":"suite","time":0}',
+    '{"group":{"id":1,"suiteID":0,"parentID":null,"name":"","testCount":1},"type":"group","time":0}',
+    '{"test":{"id":2,"name":"the server answers","suiteID":0,"groupIDs":[1]},"type":"testStart","time":0}',
+    '{"testID":2,"result":"${fails == null ? 'success' : 'failure'}","skipped":false,"hidden":false,"type":"testDone","time":0}',
+  ].join(r'\n');
+  final said = fails == null
+      ? '00:01 +1: All tests passed!'
+      : '00:01 +0 -1: the server answers [E]\n  $fails';
+  return '''#!/bin/bash
+[ "\$1" != pub ] || exit 0
+echo "flutter \$*" | sed -E 's/ --file-reporter [^ ]+//' >> ${shellWord(calls)}
+for arg; do
+  case \$arg in json:*) out=\${arg#json:} ;; esac
+done
+printf ${shellWord('$report\n')} "\$PWD/\${!#}" > "\$out"
+printf '%s\n' ${shellWord(said)}
+exit ${fails == null ? 0 : 1}
+''';
+}
 
 /// What [script]'s files line prints in [night]'s checkout.
 Future<ProcessResult> filesListed(NightCheckout night, String script) =>

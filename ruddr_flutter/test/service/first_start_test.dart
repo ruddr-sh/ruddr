@@ -8,14 +8,18 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show backendProvider;
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
+import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/shell/carried_server.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
 
 import '../../../ruddr_client/test/support/server_ports.dart';
 import '../support/carried_build.dart';
+import '../support/iroh.dart' show until;
 import '../support/local_servers.dart';
 import '../support/wsl.dart' show ServerNotUpYet;
 
@@ -25,7 +29,9 @@ import '../support/wsl.dart' show ServerNotUpYet;
 // as tool/carry_server.cmake installs it, read by the app's start, and set
 // up by its startup through LinuxServerSetup, which runs the install.sh it
 // carries, in a scratch home whose settings.yaml names free ports:
-// `flutter test --tags service --run-skipped`.
+// `flutter test --tags service --run-skipped`. The app's own backend, started
+// beside it with no token kept, pairs itself with that server once it
+// answers, as a first start does, and asks it what it runs.
 //
 // The install, and the server it starts, run as you in a mount namespace of
 // their own where Windows' drive, /mnt/c, is an empty folder, so the
@@ -88,10 +94,11 @@ void main() {
       group("when the app's window starts, as its first start does,", () {
         late Startup ended;
         late String systemctl;
-        late wire.ServerChanges changes;
+        late AppPairing stands;
+        late ServerChanges changes;
         late bool installed;
         late String head;
-        late int commits;
+        late int number;
 
         setUpAll(() async {
           final container = ProviderContainer(
@@ -103,6 +110,13 @@ void main() {
             ],
           );
           addTearDown(container.dispose);
+          final app = ServerBackend.at(Uri.parse('http://localhost:$port/'));
+          addTearDown(app.end);
+          await app.startPairing(
+            keep: MemoryTokens(),
+            platform: TargetPlatform.linux,
+            phone: false,
+          );
           final setUp = Completer<Startup>();
           container.listen<Startup>(startupProvider, (_, state) {
             final done =
@@ -123,16 +137,21 @@ void main() {
               '${File('$root/state/server.log').readAsStringSync()}',
             );
           }
-          final client = wire.Client('http://127.0.0.1:$port/');
-          addTearDown(client.close);
-          changes = await client.changes.list();
+          await until(
+            () => app.pairing.value != AppPairing.unknown,
+            what: 'the server to say where the app stands',
+          );
+          stands = app.pairing.value;
+          changes = await app.serverChanges();
           installed = await setup.installed();
           head = '${(await Process.run('git', ['rev-parse', 'HEAD'])).stdout}'
               .trim();
-          commits = int.parse(
-            '${(await Process.run('git', ['rev-list', '--count', 'HEAD'])).stdout}'
-                .trim(),
-          );
+          number =
+              int.parse(
+                '${(await Process.run('git', ['rev-list', '--count', 'HEAD'])).stdout}'
+                    .trim(),
+              ) +
+              int.parse(File('../tool/build_offset').readAsStringSync().trim());
         });
 
         test(
@@ -149,6 +168,10 @@ void main() {
           },
         );
 
+        test('then the app stands paired with that server.', () {
+          expect(stands, AppPairing.paired);
+        });
+
         test(
           "then the server answers on the port settings.yaml names, with the build the app carries, this checkout's, and its number.",
           () {
@@ -159,7 +182,7 @@ void main() {
                 carried.build,
                 carried.buildNumber,
               ],
-              [head, commits, head, commits],
+              [head, number, head, number],
             );
           },
         );
