@@ -987,18 +987,17 @@ final class ThreadService implements ThreadIndex {
         :final kind,
       ):
         if (!_threads.containsKey(threadId)) return;
-        final span = ThreadSpan(
-          threadId: threadId,
-          chatId: told.chatId,
-          path: path,
-          start: start,
-          end: end,
-          at: at,
-          kind: kind,
+        _spanCame(
+          ThreadSpan(
+            threadId: threadId,
+            chatId: told.chatId,
+            path: path,
+            start: start,
+            end: end,
+            at: at,
+            kind: kind,
+          ),
         );
-        _inTurn(() async {
-          if (await _spanCame(span)) _settle(span);
-        });
       // Its agent's words alone: a limit's notice, or any line its adapter
       // reads as a failure, is no answer of its (S549).
       case TailItems(:final items, :final places):
@@ -1018,17 +1017,25 @@ final class ThreadService implements ThreadIndex {
     }
   }
 
-  /// Keeps [span] as the tail told it: new, or its end come. Returns
-  /// whether it's a new run, to read on from its start at once ([_settle]),
-  /// for the words its agent wrote in it before the tail told it, as a run
-  /// a restart found under way holds.
-  Future<bool> _spanCame(ThreadSpan span) async {
+  /// Takes [span] as the tail told it: new, or its end come. It's known
+  /// here at once, so a page read from now on has its lines in its thread,
+  /// as one read after your message's fate is told typed (S781), and it's
+  /// written in its turn. A new run is then read on from its start
+  /// ([_settle]), for the words its agent wrote in it before the tail told
+  /// it, as a run a restart found under way holds.
+  void _spanCame(ThreadSpan span) {
     final kept = _keptOf(span);
-    if (kept != null && kept.end == span.end) return false;
-    await _keepSpan(
+    if (kept != null && kept.end == span.end) return;
+    final begins =
+        kept == null && span.kind == ThreadSpanKind.turn && span.end == null;
+    _knowSpan(
       kept == null ? span : kept.copyWith(end: span.end, kind: span.kind),
     );
-    return kept == null && span.kind == ThreadSpanKind.turn && span.end == null;
+    _inTurn(() async {
+      // As it stands by its turn; none once its chat is deleted.
+      if (_keptOf(span) case final known?) await _storeSpan(known);
+      if (begins) _settle(span);
+    });
   }
 
   /// [span] as it's kept now, by its thread and where it starts; null for
@@ -1139,7 +1146,7 @@ final class ThreadService implements ThreadIndex {
       row.agentIn,
     );
     if (!counts && !reopens && !newer) return;
-    if (counts) await _keepSpan(turn.copyWith(answered: true));
+    if (counts) await _countSpan(turn, answered: true);
     // Its last, unless yours came after it, or it was its last already.
     final last = await _isAfter(row.chatId, at, place, row.lastAt, row.lastIn);
     final written = await _update(
@@ -1274,7 +1281,7 @@ final class ThreadService implements ThreadIndex {
     ThreadSpan turn,
     DateTime? agentAt,
   ) async {
-    await _keepSpan(turn.copyWith(answered: false));
+    await _countSpan(turn, answered: false);
     // Yours, the latest: the row's last message where it was yours, as a
     // message Claude holds queued that starts no span yet, else the
     // latest that started one of its spans.
@@ -1588,16 +1595,25 @@ final class ThreadService implements ThreadIndex {
     ]);
   }
 
-  /// Writes [span], new or changed, by its thread and where it starts.
-  Future<void> _keepSpan(ThreadSpan span) async {
-    final kept = await withSession(
-      (session) => ThreadSpan.db.upsertRow(
-        session,
-        span.copyWith(id: null),
-        conflictColumns: (t) => [t.threadId, t.path, t.start],
-        updateColumns: (t) => [t.end, t.kind, t.answered],
-      ),
-    );
+  /// Keeps [span], new or changed: known here ([_knowSpan]), then written.
+  Future<void> _keepSpan(ThreadSpan span) {
+    _knowSpan(span);
+    return _storeSpan(span);
+  }
+
+  /// Keeps whether [turn] is counted [answered], known here once it's
+  /// written, so one that couldn't be is counted at its agent's next words.
+  /// Its end may come from the tail meanwhile ([_spanCame]), and stays.
+  Future<void> _countSpan(ThreadSpan turn, {required bool answered}) async {
+    ThreadSpan counted() =>
+        (_keptOf(turn) ?? turn).copyWith(answered: answered);
+    await _storeSpan(counted());
+    _knowSpan(counted());
+  }
+
+  /// Knows [span] from here, in place of what it was, by its thread and
+  /// where it starts ([_keptOf]).
+  void _knowSpan(ThreadSpan span) {
     final spans = _spans[span.chatId] ??= [];
     spans.removeWhere(
       (each) =>
@@ -1605,8 +1621,18 @@ final class ThreadService implements ThreadIndex {
           each.path == span.path &&
           each.start == span.start,
     );
-    spans.add(kept ?? span);
+    spans.add(span);
   }
+
+  /// Writes [span], new or changed, by its thread and where it starts.
+  Future<void> _storeSpan(ThreadSpan span) => withSession(
+    (session) => ThreadSpan.db.upsertRow(
+      session,
+      span.copyWith(id: null),
+      conflictColumns: (t) => [t.threadId, t.path, t.start],
+      updateColumns: (t) => [t.end, t.kind, t.answered],
+    ),
+  );
 
   /// [row]'s file of its agent's messages, as a page's thread is kept.
   ThreadFile _fileOf(ChatThread row) =>

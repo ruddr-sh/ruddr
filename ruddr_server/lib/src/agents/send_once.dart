@@ -372,15 +372,21 @@ final class SendOnce {
 
   /// What became of the message the app sent with [sendId], as kept once
   /// the server stopped watching it go in, if it watches it now
-  /// ([watching]): a message left in its agent's box is none then.
+  /// ([watching]): a message left in its agent's box is none then. Its
+  /// record is written before the server's memory has it, so nothing it
+  /// tells next may lag behind this answer (S781): one typed is known by its
+  /// line from here ([_proven]), and one refused is told once its send is
+  /// over, which takes back what it changed, as the thread it started.
   Future<SendFate> fateOf(String sendId) async {
     await _watched[sendId];
-    final row = await withSession(
-      (session) => SentMessage.db.findFirstRow(
-        session,
-        where: (t) => t.sendId.equals(sendId),
-      ),
-    );
+    var row = await _rowOf(sendId);
+    while (row?.refused != null) {
+      final going = _going[sendId];
+      if (going == null) break;
+      await going;
+      row = await _rowOf(sendId);
+    }
+    if (row?.typedItem case final item?) _proven(sendId, item);
     return switch (row) {
       null => SendFate(kind: SendFateKind.none),
       SentMessage(:final typedItem?) => SendFate(
@@ -396,6 +402,14 @@ final class SendOnce {
       _ => SendFate(kind: SendFateKind.saved),
     };
   }
+
+  /// The record of the send [sendId]; null for none.
+  Future<SentMessage?> _rowOf(String sendId) => withSession(
+    (session) => SentMessage.db.findFirstRow(
+      session,
+      where: (t) => t.sendId.equals(sendId),
+    ),
+  );
 
   /// Sends chat [chatId]'s message through [first], once for [sendId]: a
   /// send of an id saved or typed before answers what [again] makes of its
@@ -785,11 +799,17 @@ final class SendOnce {
   /// as the store of its record or of what the server held wrote it
   /// ([writesOf]).
   void typed(int chatId, String sendId, String item) {
-    _sendOfItem[item] = sendId;
-    if (_stopAfter.remove(item) case final line?) _answered(sendId, line);
+    _proven(sendId, item);
     if (!_typings.isClosed) {
       _typings.add((chatId: chatId, item: item, sendId: sendId));
     }
+  }
+
+  /// Knows [item] as the send [sendId]'s own line from here, and the loop's
+  /// stop its agent made after it, where that send is a Stop, as its answer.
+  void _proven(String sendId, String item) {
+    _sendOfItem[item] = sendId;
+    if (_stopAfter.remove(item) case final line?) _answered(sendId, line);
   }
 
   /// Lets go of what waits on it: a chat a start would type again types

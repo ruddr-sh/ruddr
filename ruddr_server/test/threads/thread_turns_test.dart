@@ -1,4 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/chat_tail.dart'
+    show TailThreadSpan;
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
@@ -11,6 +13,7 @@ import '../chats/support/compaction_world.dart'
         claudeTakenMidTurn,
         claudeTurnEnd,
         claudeWork;
+import '../chats/support/held_sessions.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
@@ -688,6 +691,90 @@ void main() {
               );
             },
           );
+        },
+      );
+
+      group(
+        'Given your question in the thread "Parser", Claude\'s "Checking." in the turn it started, and the write that counts that turn answered done, its answer yet to reach the server,',
+        () {
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late HeldSessions threads;
+
+          setUpAll(() async {
+            threads = HeldSessions(builder);
+            world = await ThreadWorld.start(
+              builder,
+              now: () => at(0),
+              threadSessions: threads.call,
+            );
+            addTearDown(threads.release);
+            chat = await world.claudeChat();
+            await world.threads.begin(
+              chat.chatId,
+              'Is the parser done?',
+              topic: 'Parser',
+            );
+            threads.holdOnceWritten((session) async {
+              final spans = await ThreadSpan.db.find(
+                session,
+                where: (t) => t.chatId.equals(chat.chatId),
+              );
+              return spans.any((span) => span.answered);
+            });
+            await appendLines(chat.path, [
+              claudePrompt(
+                'p1',
+                '[thread t1 · Parser] Is the parser done?',
+                at(1),
+              ),
+              claudeReply('r1', 'Checking.', at(2), tokens: 9),
+            ]);
+            await untilDone(threads.held, 'its turn written answered');
+          });
+
+          group('when Claude ends the turn, and that answer comes,', () {
+            late List<ThreadSpan> kept;
+
+            setUpAll(() async {
+              await appendLines(chat.path, [claudeTurnEnd('e1', at(3))]);
+              await until(
+                () => world.told.any(
+                  (told) => switch (told.event) {
+                    TailThreadSpan(:final end) => end != null,
+                    _ => false,
+                  },
+                ),
+                what: 'the turn\'s end told',
+              );
+              threads.release();
+              await world.threads.written;
+              kept = await ThreadSpan.db.find(
+                builder.build(),
+                where: (t) => t.chatId.equals(chat.chatId),
+              );
+            });
+
+            test('then the turn is over for the server, and answered.', () {
+              expect(
+                [
+                  for (final span in world.threads.spansOf(chat.chatId))
+                    (over: span.end != null, answered: span.answered),
+                ],
+                [(over: true, answered: true)],
+              );
+            });
+
+            test('then a restart finds it over, and answered.', () {
+              expect(
+                [
+                  for (final span in kept)
+                    (over: span.end != null, answered: span.answered),
+                ],
+                [(over: true, answered: true)],
+              );
+            });
+          });
         },
       );
     },
