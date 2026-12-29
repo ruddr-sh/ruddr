@@ -56,10 +56,12 @@ import 'page_pane.dart'
         PageHeadTitle;
 import 'page_web.dart';
 import 'pages_elsewhere.dart';
-import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
+import 'pages_state.dart' show agentPageProvider;
+import 'phone_line.dart';
 import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
+import 'trail.dart';
 import 'window_bar.dart' show WindowFrameRegion;
 import 'window_keys.dart';
 
@@ -323,23 +325,16 @@ final liveNewPageProvider = NotifierProvider<LiveNewPage, NewPageAsked?>(
 );
 
 class LiveNewPage extends Notifier<NewPageAsked?> {
-  /// The panel a new page asked for alone took the place of, and whose it
-  /// is, for closing it to give back ([ask]); null for one asked for in a
-  /// live page's head.
-  ({Object? owner, SidePanel panel})? _back;
-
   @override
   NewPageAsked? build() => null;
 
   /// Asks for a new page in [chat]'s head, as a live page's Ctrl+T, + in
-  /// its strip and New page do, in place of an address typed there; the
-  /// panel one asked for alone before it took is given back first.
-  void open(ChatId? chat) => _open(NewPageAsked(chat));
-
-  void _open(NewPageAsked asked) {
-    _giveBack();
+  /// its strip and New page do, in place of an address typed there; one
+  /// asked for alone before it is put away first.
+  void open(ChatId? chat) {
+    _putAway(state);
     ref.read(liveAddressProvider.notifier).edit(null);
-    state = asked;
+    state = NewPageAsked(chat);
   }
 
   /// Asks for a new page from anywhere in [chat], as Ctrl+T there and + in
@@ -348,8 +343,8 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   /// after the one on screen ([open]; live.md, *Round 2: the head beside the
   /// page*), Pages showing again if another kind did; else alone under
   /// Pages, in place of what the panel held, the panel opening on it if it
-  /// was closed ([SidePanelNotifier.askNewPage]). Closing it gives the
-  /// panel back as it was.
+  /// was closed ([SidePanelNotifier.askNewPage]). Closing it goes back to
+  /// what the panel showed.
   void ask(ChatId chat) {
     final shown = ref.read(sidePanelProvider);
     final page = shown.agentPage;
@@ -367,23 +362,13 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     final there = head == chat;
     // Its field is there already, with what you typed in it.
     if (there && shown.shows == PanelKind.pages && state?.chat == chat) return;
-    _open(NewPageAsked(chat));
+    open(chat);
     if (there) {
       if (shown.shows != PanelKind.pages) {
         ref.read(sidePanelProvider.notifier).choose(PanelKind.pages);
       }
       return;
     }
-    // A page in the panel comes back where it stood, its state and as far
-    // down, as when the chat area leaves it (A60).
-    final spot = switch (shown.agentPage) {
-      final page? => ref.read(pageSpotsProvider).here(page),
-      null => null,
-    };
-    _back = (
-      owner: ref.read(panelOwnerProvider),
-      panel: spot == null ? shown : shown.at(spot),
-    );
     ref.read(sidePanelProvider.notifier).askNewPage(chat);
   }
 
@@ -395,26 +380,26 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     }
   }
 
-  /// Gives the head its title back, and a new page asked for alone the
-  /// panel it took the place of, as it was ([ask]).
+  /// Gives the head its title back, and puts one asked for alone away.
   void close() {
+    final asked = state;
     state = null;
-    _giveBack();
+    _putAway(asked);
   }
 
   /// Leaves it as the phone's Back takes its screen off, what it stood over
   /// Back's to show ([PhoneLine.back]).
-  void leave() {
-    state = null;
-    _back = null;
-  }
+  void leave() => state = null;
 
-  /// Gives back the panel a new page asked for alone took the place of.
-  void _giveBack() {
-    final back = _back;
-    _back = null;
-    if (back == null) return;
-    ref.read(sidePanelProvider.notifier).giveBack(back.owner, back.panel);
+  /// Puts [asked] away where it was asked for alone: its chat's panel, shown
+  /// or not, goes back to what it was asked over, as the phone does to the
+  /// screen under it.
+  void _putAway(NewPageAsked? asked) {
+    final chat = asked?.chat;
+    if (chat == null) return;
+    final shows = ref.read(sidePanelProvider).newPageOf == chat;
+    if (shows && ref.backOnPhone()) return;
+    ref.read(sidePanelsProvider.notifier).putNewPageAway(chat);
   }
 
   /// Opens what its field took, and gives the head its title back
@@ -424,7 +409,6 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     if (asked == null) return;
     if (asked.typed.trim().isEmpty) return close();
     state = null;
-    _back = null;
     openNewPage(ref.read, asked.typed, chat: asked.chat);
   }
 
@@ -434,7 +418,6 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     final asked = state;
     if (asked == null) return;
     state = null;
-    _back = null;
     openLivePage(ref.read, url, from: asked.chat, next: true);
   }
 }
@@ -685,8 +668,8 @@ class _LineLink extends StatelessWidget {
 /// sites (live.md, *Round 2: the head beside the page*; design page 50's
 /// `.nh`; web-nav/p1 A, p2 D), one row:
 /// - the panel's ‹ first ([PanelBack]; L370): with the page on screen,
-///   back to its chat's Pages ([onPages]); with a site on screen, the
-///   site's own, walking its history alone, dimmed at its first;
+///   back to where it was opened from ([BackTip.backTipOf]); with a site on
+///   screen, the site's own, walking its history alone, dimmed at its first;
 /// - the page's title whole ([PageHeadTitle]), with its own × while a site
 ///   is open, and the line between it and the sites while both stand;
 /// - the sites as tabs, the globe + after the last ([_Sites]), a new site's
@@ -716,13 +699,7 @@ class LiveHead extends HookConsumerWidget {
     this.owner,
     this.expanded = false,
     this.alone = false,
-    this.onPages,
   });
-
-  /// Back to the chat's Pages, the page's ‹ while it is on screen (the
-  /// owner, 2026-12-07; L370); null for a page with no Pages to go back to
-  /// ([pagesBackOf]).
-  final VoidCallback? onPages;
 
   /// The chat whose sites stand in it ([sitesChatOf]).
   final ChatId? chat;
@@ -778,8 +755,6 @@ class LiveHead extends HookConsumerWidget {
     final toolFolds = useMemoized(RowFolds.new);
     final tools = useState<_ToolsWidth?>(null);
     final pageShows = page != null && site == null;
-    // The page's ‹, back to Pages, while it is on screen (L370).
-    final toPages = pageShows ? onPages : null;
     // A Markdown page's switch after its +, while it shows (A268).
     final modeWidth =
         pageShows &&
@@ -803,7 +778,7 @@ class LiveHead extends HookConsumerWidget {
               : _stripFoldsIn(
                   box.maxWidth,
                   count: sites.length,
-                  back: toPages != null || opened,
+                  back: pageShows || opened,
                   titled: page != null,
                   pageShows: pageShows,
                   tools: pageShows || site != null,
@@ -861,12 +836,16 @@ class LiveHead extends HookConsumerWidget {
             ),
             children: [
               // One ‹ at its start, the panel's (L370): the page's, back to
-              // Pages, while the page is on screen; else the site's (p1 A),
-              // dimmed with nowhere to go.
-              if (toPages != null)
+              // where it was opened from, from any depth of it (L115), while
+              // the page is on screen; else the site's (p1 A), dimmed with
+              // nowhere to go.
+              if (pageShows)
                 LayoutId(
                   id: _HeadPart.back,
-                  child: PanelBack(label: 'Back to Pages', onPressed: toPages),
+                  child: PanelBack(
+                    label: ref.backTipOf(owner, (PlaceKind.page, page)),
+                    onPressed: panel.goBack,
+                  ),
                 )
               else if (opened)
                 LayoutId(
@@ -1587,12 +1566,16 @@ class SiteIcon extends StatelessWidget {
 /// Shows [site], one of its chat's, on screen in the panel, as a click on
 /// its tab or on its row in the chat's Pages does: beside the page of
 /// Ruddr's, which stays at the head's left (live.md, *Round 2: the head
-/// beside the page*). On a Linux that has the app draw none, one that wasn't
+/// beside the page*). Escape goes back to [place], the list its row is in,
+/// or for a tab, where what it took the place of would. On a Linux that has
+/// the app draw none, one that wasn't
 /// on screen already opens in your browser too ([openElsewhere]; A485).
-void showSite(WidgetRef ref, LivePage site) {
+void showSite(WidgetRef ref, LivePage site, {Place? place}) {
   final stood = ref.read(livePagesProvider).onScreen == site.id;
   ref.read(livePagesProvider.notifier).show(site.id);
-  ref.read(sidePanelProvider.notifier).openWeb(site.url, from: site.chat);
+  ref
+      .read(sidePanelProvider.notifier)
+      .openWeb(site.url, from: site.chat, place: place);
   if (!stood) openElsewhere(ref.read, () => site.url);
 }
 

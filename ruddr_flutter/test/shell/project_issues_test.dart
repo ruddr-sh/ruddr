@@ -1394,7 +1394,7 @@ void main() {
           await tester.tap(inIssueRow(5983, find.text('#5602')));
           await settle(tester);
 
-          await tester.tap(findTip('Back to the issues'));
+          await tester.tap(findTip('Back to Issues'));
           await settle(tester);
 
           expect(issueRow(5983), findsOneWidget);

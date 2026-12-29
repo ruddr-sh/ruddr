@@ -135,7 +135,7 @@ void main() {
         expect(
           (
             backOff: headButton(tester, 'Back').onPressed == null,
-            app: inLiveHead(findTip('Back to Pages')).evaluate().length,
+            app: inLiveHead(findTip('Back to Design pages')).evaluate().length,
           ),
           (backOff: true, app: 0),
         );
@@ -152,7 +152,7 @@ void main() {
     });
 
     testWidgets('when its line is clicked and Escape is pressed, '
-        "then Design pages' list takes the web page's place, as Pages does.", (
+        'then the panel closes, back on the chat the line is in.', (
       tester,
     ) async {
       await clickLine(tester);
@@ -160,7 +160,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await letPageSettle(tester);
 
-      expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
+      expect(find.byType(SidePanelView), findsNothing);
       expect(find.byType(WebPagePane), findsNothing);
     });
 

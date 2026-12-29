@@ -57,11 +57,10 @@ import 'window_keys_test.dart' show clickComposer;
 /// The chat's Code door.
 Finder get codeDoor => doorTo(PanelKind.code);
 
-/// The review's ‹, back to the chat's work.
+/// The review's ‹, back to the chat's code, which lists its work.
 Finder get backToWork => inReview(
   find.byWidgetPredicate(
-    (widget) =>
-        widget is BackButtonGhost && widget.label == "Back to the chat's work",
+    (widget) => widget is BackButtonGhost && widget.label == 'Back to Code',
   ),
 );
 
@@ -260,7 +259,7 @@ void main() {
 
       testWidgets(
         "when Brief's Code door and then its work's row are clicked, "
-        "then the review of Brief's work stands in the door beside the chat, its ‹ back to the chat's work.",
+        "then the review of Brief's work stands in the door beside the chat, its ‹ back to the chat's Code.",
         (tester) async {
           await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
@@ -381,7 +380,7 @@ void main() {
 
       testWidgets(
         "when Brief's Code door, its work's row, the panel's Expand, its ✕ and then its row in kestrel's Code are clicked, "
-        "then the review stands given the window, its ‹ back to Code's Work.",
+        'then the review stands given the window, its ‹ back to Code.',
         (tester) async {
           await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
@@ -398,10 +397,7 @@ void main() {
           expect(
             (
               panel: tester.getRect(find.byType(SidePanelView)),
-              back: find
-                  .bySemanticsLabel("Back to Code's Work")
-                  .evaluate()
-                  .length,
+              back: find.bySemanticsLabel('Back to Code').evaluate().length,
             ),
             (panel: tester.getRect(find.byType(WindowBody)), back: 1),
           );

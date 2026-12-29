@@ -31,6 +31,7 @@ import 'message_text.dart' show titleSpansOf;
 import 'on_its_way.dart';
 import 'team.dart' show hasEnded;
 import 'time.dart';
+import 'trail.dart';
 
 // A project's Code (A115; review.md, *Round 3: where Review lives*; round
 // 3 of design page 4, `#d-code`): its Work, the work to review in the
@@ -516,6 +517,7 @@ class ProjectWork extends HookConsumerWidget {
                                     page: row.page,
                                     expand: chat == null,
                                     waiting: group == ReviewGroup.waitingOnYou,
+                                    from: PlaceHere.of(context, ref),
                                   ),
                             ),
                       ],

@@ -329,7 +329,6 @@ void main() {
           await showDesignPages(tester, backend);
           await openThePage(tester);
           await pressAndroidBack(tester);
-          await pressAndroidBack(tester);
           backend.tellPage(
             PagesPage.id,
             v1Replied.gained(PagesPage.n4).gained(PagesPage.n4Reply),
@@ -355,7 +354,6 @@ void main() {
         (tester) async {
           await showDesignPages(tester, backend);
           await openThePage(tester);
-          await pressAndroidBack(tester);
           await pressAndroidBack(tester);
           backend.tellPage(
             PagesPage.id,

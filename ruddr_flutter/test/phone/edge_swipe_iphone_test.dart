@@ -416,7 +416,7 @@ void main() {
   testWidgets(
     "Given the decisions page open from Design pages' chat on an iPhone, its threads up in its sheet, "
     'when it is swiped from the edge 70% across and let go, '
-    "then it follows the finger, and the chat's Pages show, as ← leaves it from any depth.",
+    "then it follows the finger, and the chat it was opened from shows, as ← leaves it from any depth.",
     (tester) async {
       await startPhoneWithPage(tester, PagesPage.backend(), FakePageWeb());
       await showChat(tester, PagesPage.chat.id);
@@ -429,7 +429,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(held, greaterThan(.5));
-      expect(phoneShows(tester), "Design pages' Pages");
+      expect(phoneShows(tester), 'Design pages');
     },
     variant: iPhone,
   );

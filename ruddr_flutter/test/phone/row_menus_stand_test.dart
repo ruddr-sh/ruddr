@@ -19,7 +19,7 @@ import '../support/fixtures.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart' show ClaudeArtifact;
-import '../support/pages.dart' show letPageSettle, siteWeb;
+import '../support/pages.dart' show letPageSettle, pagesButton, siteWeb;
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/phone_head_fixtures.dart';
 import '../support/project_terminals.dart';
@@ -322,6 +322,8 @@ void main() {
       );
       await openArtifact(tester);
       await tester.tap(liveUp);
+      await letPageSettle(tester);
+      await tester.tap(pagesButton);
       await letPageSettle(tester);
       final row = find.byType(LivePageRow);
       final page = tester.widget<LivePageRow>(row).page;

@@ -67,6 +67,7 @@ import 'status_bar.dart';
 import 'team.dart';
 import 'thread_state.dart' show boxOf;
 import 'time.dart';
+import 'trail.dart';
 import 'web_page_pane.dart' show LiveNewPage, liveNewPageProvider;
 import 'warm_chat.dart' show OverList;
 import 'window_keys.dart' show Keys;
@@ -727,6 +728,7 @@ class ChatActions {
         chat,
         expand: true,
         unit: unit,
+        from: (PlaceKind.chat, chat),
         open: (backend) => backend.openReview(chat),
         doing: "while opening a team's review",
       );
@@ -753,10 +755,11 @@ class ChatActions {
   /// meanwhile, given the window first when [expand], as the opening's
   /// own request (A132). Its answer lands in that panel, shown or not, as
   /// wide as it is then, on [unit]'s row when given, at what waits on you
-  /// while [waiting] (A230), at [commit] in History when given (L364); one
-  /// the server refuses says why in the menu's toast. Once its panel closed, or a page, a web
-  /// page or another review took its place, or a Back left it, its answer,
-  /// a refusal too, lands nowhere.
+  /// while [waiting] (A230), at [commit] in History when given (L364); it
+  /// goes back to where it was opened [from], what the panel stands over for
+  /// null. One the server refuses says why in the menu's toast. Once its panel
+  /// closed, or a page, a web page or another review took its place, or a Back
+  /// left it, its answer, a refusal too, lands nowhere.
   void _reviewIn(
     ChatId? chat, {
     required bool expand,
@@ -766,11 +769,12 @@ class ChatActions {
     required Future<PageId> Function(Backend backend) open,
     required String doing,
     String? refused,
+    Place? from,
   }) {
     final toast = _ref.read(menuToastProvider.notifier);
     final asked = _ref
         .read(sidePanelProvider.notifier)
-        .reviewOnItsWay(chat, expand: expand);
+        .reviewOnItsWay(chat, expand: expand, from: from);
     bool lands({PageId? page}) =>
         _ref.read(sidePanelProvider.notifier).reviewLands(asked, page: page);
     _ask(chat, (backend) async {
@@ -808,23 +812,25 @@ class ChatActions {
 
   /// A row of a project's Code (A115; review.md, *Round 3*): opens its
   /// review given the window, in Code's own panel, whose ‹ comes back to
-  /// Code ([pagesBackToView]): [page], once one is open, else the review of
-  /// [chat]'s work, which the server opens; one it refuses says why in the
-  /// menu's toast, as Review's does. A row of a chat's Code door opens it
-  /// in the door, beside the chat, with no [expand] (A156). Its answer
-  /// lands in the panel it was asked in, shown or not, unless that panel
-  /// closed, or a later row's opening took its place ([_reviewIn]): the
-  /// last one asked for stays, whichever the server answers first. One
-  /// that waits on you opens at what does, once it's [waiting] (A230); one
-  /// asked for a [commit], at that commit in History (L364).
+  /// Code, or to where it was opened [from]: [page], once one is open, else the
+  /// review of [chat]'s work, which the server opens; one it refuses says why
+  /// in the menu's toast, as Review's does. A row of a chat's Code door opens
+  /// it in the door, beside the chat, with no [expand] (A156). Its answer lands
+  /// in the panel it was asked in, shown or not, unless that panel closed, or a
+  /// later row's opening took its place ([_reviewIn]): the last one asked for
+  /// stays, whichever the server answers first. One that waits on you opens at
+  /// what does, once it's [waiting] (A230); one asked for a [commit], at that
+  /// commit in History (L364).
   void reviewWork(
     ChatId chat, {
     PageId? page,
     bool expand = true,
     bool waiting = false,
     String? commit,
+    Place? from,
   }) => _reviewIn(
     chat,
+    from: from,
     expand: expand,
     waiting: waiting,
     commit: commit,
@@ -834,12 +840,13 @@ class ChatActions {
 
   /// A PR's row in its project's PRs (github-prs/p3 A; S567): opens its
   /// review given the window where the lane was, in the PRs view's own
-  /// panel, whose ‹ comes back to the lane as you left it
-  /// ([pagesBackToView]): the one project [project] has of PR [number], as
+  /// panel, whose ‹ comes back to the lane as you left it, or to the issue
+  /// it was opened [from]: the one project [project] has of PR [number], as
   /// it stands, or one no chat holds, yours alone, which starts nothing.
   /// One the server refuses says why in the menu's toast.
-  void reviewPull(ProjectId project, int number) => _reviewIn(
+  void reviewPull(ProjectId project, int number, {Place? from}) => _reviewIn(
     null,
+    from: from,
     expand: true,
     open: (backend) async => (await backend.openPull(project, number)).id,
     doing: "while opening a PR's review",

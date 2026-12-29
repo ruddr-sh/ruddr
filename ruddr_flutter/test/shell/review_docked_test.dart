@@ -27,11 +27,11 @@ const line42 = '    if (model == state) return;';
 const line43 = '    state = model;';
 const testLine = "  test('Given a model picked, …', () {});";
 
-/// The review's ‹, back to the chat's work.
-Finder get backToWork => inReview(
+/// The review's ‹, back to the chat it was opened from.
+Finder get backToChat => inReview(
   find.byWidgetPredicate(
     (widget) =>
-        widget is BackButtonGhost && widget.label == "Back to the chat's work",
+        widget is BackButtonGhost && widget.label == 'Back to Design pages',
   ),
 );
 
@@ -80,7 +80,7 @@ void main() {
 
       await openReviewDocked(tester);
 
-      final back = tester.getRect(backToWork);
+      final back = tester.getRect(backToChat);
       final button = tester.getRect(listButton);
       expect(
         (

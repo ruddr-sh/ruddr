@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/bar_panel.dart' show PanelBack;
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
@@ -10,12 +11,14 @@ import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart' show startViewOf;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
+import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/semantics.dart';
 import 'page_margin_test.dart'
     show endsBeside, lineOf, n1Card, n1Rule, onScreen, twoNotesBackend, webWith;
@@ -275,7 +278,7 @@ void main() {
   testWidgets(
     'Given the decisions page docked beside Design pages, opened from its card, in a desktop window with another build installed, '
     'when Reopen is clicked, the page closes, and the app it starts comes up, '
-    "then its panel lists Design pages' pages in the page's place, as one picked from them does (L62).",
+    'then its panel is closed, back on the chat the page was opened from.',
     (tester) async {
       final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
@@ -298,8 +301,7 @@ void main() {
         web: FakePageWeb(),
       );
 
-      expect(pagesList, findsOneWidget);
-      expect(find.byType(PagePane), findsNothing);
+      expect(find.byType(SidePanelView), findsNothing);
     },
   );
 
@@ -435,6 +437,120 @@ void main() {
         },
         {'kind': PanelKind.pages, 'head': 1},
       );
+    },
+  );
+
+  testWidgets(
+    "Given Where things stand picked from Design pages' Pages, docked beside it, in a desktop window with another build installed, "
+    "when Reopen is clicked, the app it starts comes up and the page's ‹ is clicked, "
+    "then Design pages' Pages show, where it was picked.",
+    (tester) async {
+      final backend = KestrelPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openPages(tester);
+      await tester.tap(
+        find.descendant(
+          of: pagesList,
+          matching: find.textContaining('Where things stand · '),
+        ),
+      );
+      await letPageSettle(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+      await tester.tap(find.byType(PanelBack));
+      await letPageSettle(tester);
+
+      expect(pagesList, findsOneWidget);
+      expect(find.byType(PagePane), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, opened from its card, in a desktop window with another build installed, '
+    "when Reopen is clicked, the app it starts comes up and the page's ‹ is clicked, "
+    'then the panel closes, back on the chat.',
+    (tester) async {
+      final backend = KestrelPages.backend();
+      final install = FakeInstall(build: 'b2');
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openPageIn(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+      await tester.tap(find.byType(PanelBack));
+      await letPageSettle(tester);
+
+      expect(find.byType(SidePanelView), findsNothing);
+    },
+  );
+
+  test(
+    "Given the flags a window kept before A522, the decisions page picked from Design pages' Pages, "
+    'when Ruddr starts with them, '
+    'then the page goes back to that list.',
+    () {
+      final flags = [
+        '--chat=${PagesPage.chat.id.value}',
+        '--panel=pages',
+        '--page=${PagesPage.id.value}',
+        '--pages-of=${PagesPage.chat.id.value}',
+      ];
+
+      final Object? chat = PagesPage.chat.id;
+      final trail = startViewOf(flags).trail[chat];
+
+      expect(trail?[(PlaceKind.page, PagesPage.id)]?.from, (
+        PlaceKind.pages,
+        PagesPage.chat.id,
+      ));
+    },
+  );
+
+  test(
+    "Given the flags a window kept before A522, a review picked in Design pages' Code, "
+    'when Ruddr starts with them, '
+    "then the review goes back to the chat's Code.",
+    () {
+      final flags = [
+        '--chat=${ReviewPage.chat.id.value}',
+        '--panel=code',
+        '--review=${ReviewPage.id.value}',
+        '--code-of=${ReviewPage.chat.id.value}',
+      ];
+
+      final Object? chat = ReviewPage.chat.id;
+      final trail = startViewOf(flags).trail[chat];
+
+      expect(trail?[(PlaceKind.page, ReviewPage.id)]?.from, (
+        PlaceKind.code,
+        ReviewPage.chat.id,
+      ));
     },
   );
 

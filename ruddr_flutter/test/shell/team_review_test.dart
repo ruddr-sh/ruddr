@@ -661,7 +661,7 @@ void main() {
 
       testWidgets(
         "when its project's Code is left on its Files, its re-review's card's Review is clicked, and the review's ‹ twice, "
-        "then its project's Code shows its Work, as the ‹ says, the review gone.",
+        'then its chat shows again, as the ‹ says, the review gone.',
         (tester) async {
           await openToday(tester, backend);
           final project = TeamReview.chat.projectId!;
@@ -675,19 +675,19 @@ void main() {
           );
           await tester.tap(onCard(find.text('Review')));
           await letPageSettle(tester);
-          await tester.tap(find.bySemanticsLabel("Back to Code's Work"));
+          await tester.tap(find.bySemanticsLabel('Back to Sync v2'));
           await letPageSettle(tester);
-          await tester.tap(find.bySemanticsLabel("Back to Code's Work"));
+          await tester.tap(find.bySemanticsLabel('Back to Sync v2'));
           await letPageSettle(tester);
 
           final container = containerOf(tester);
           expect(
             (
-              view: container.read(openPageProvider)?.$2,
-              shows: container.read(codeShowsProvider(project)),
+              view: container.read(openPageProvider),
+              chat: container.read(panelOwnerProvider),
               review: container.read(sidePanelProvider).code.review,
             ),
-            (view: ProjectPage.code, shows: CodeShows.work, review: null),
+            (view: null, chat: TeamReview.chat.id, review: null),
           );
         },
       );

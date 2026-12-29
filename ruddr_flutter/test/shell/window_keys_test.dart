@@ -495,13 +495,15 @@ void main() {
     );
 
     testWidgets('when Escape is pressed in the page, as its view hands it on, '
-        "then the panel goes up to the chat's pages.", (tester) async {
+        'then the panel closes, back on the chat it was opened from.', (
+      tester,
+    ) async {
       final web = await openDrift(tester);
 
       web.shownSite.press(SiteKey.escape);
       await letPageSettle(tester);
 
-      expect(panelOf(tester).pagesShown, PagesPage.chat.id);
+      expect(panelOf(tester).open, isFalse);
     });
 
     testWidgets(
@@ -585,7 +587,7 @@ void main() {
 
     testWidgets(
       'when Escape is pressed in the page, as its script hands it on, '
-      "then the panel goes up to the chat's pages.",
+      'then the panel closes, back on the chat it was opened from.',
       (tester) async {
         final web = await openDesignPages(tester, withAllDoors());
         await openPageIn(tester);
@@ -593,7 +595,7 @@ void main() {
         web.shown.tell(const PageKey(SiteKey.escape));
         await letPageSettle(tester);
 
-        expect(panelOf(tester).pagesShown, PagesPage.chat.id);
+        expect(panelOf(tester).open, isFalse);
       },
     );
 

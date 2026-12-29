@@ -986,7 +986,12 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       )
           when words == null =>
         () => ref.read(openChatIdProvider.notifier).open(toChat),
-      Artifact(:final url?) => () => openWebPage(ref, url, from: widget.chat),
+      Artifact(:final url?) => () => openWebPage(
+        context,
+        ref,
+        url,
+        from: widget.chat,
+      ),
       _ => null,
     };
     if (open != null) {

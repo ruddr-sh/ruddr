@@ -115,12 +115,16 @@ Finder get pageTitle => inLiveHead(find.byType(PageHeadTitle));
 Finder siteTab(String title) => inLiveHead(find.bySemanticsLabel(title));
 
 /// What stands in the panel's head, left to right, by what each is: the
-/// page's ‹ Pages, the site's ←, the page's title, the line, each site's tab by its title, +,
-/// the page's Threads and Note, the site's Reload and ⋯, then Collapse or
-/// Expand and ✕.
+/// page's ‹, wherever it goes, the site's ←, the page's title, the line,
+/// each site's tab by its title, +, the page's Threads and Note, the site's
+/// Reload and ⋯, then Collapse or Expand and ✕.
 List<String> headParts(WidgetTester tester) {
   final parts = {
-    '‹': headButton('Back to Pages'),
+    '‹': inLiveHead(
+      find.byWidgetPredicate(
+        (widget) => widget is PanelBack && widget.label.startsWith('Back to '),
+      ),
+    ),
     '←': headButton('Back'),
     'page': pageTitle,
     '|': inLiveHead(find.byType(PageSitesLine)),
@@ -289,7 +293,7 @@ void main() {
 
     testWidgets(
       "when drift and Flutter's testing docs open from its chat's links, "
-      "then the site's ← is the panel's ‹, the one the page's Back to Pages is (L370).",
+      "then the site's ← is the panel's ‹, the one the page's Back to Design pages is (L370).",
       (tester) async {
         await openBeside(tester, [drift, testing]);
 
@@ -339,7 +343,7 @@ void main() {
 
       testWidgets(
         "when the page's title is clicked, "
-        "then the head's one ‹ goes back to Pages, the site's ← gone from it, and the page shows in the site's place (L370).",
+        "then the head's one ‹ goes back to the chat, the site's ← gone from it, and the page shows in the site's place (L370).",
         (tester) async {
           await openBeside(tester, [drift, testing]);
 
@@ -347,15 +351,17 @@ void main() {
 
           expect(
             (
-              toPages:
+              toChat:
                   tester
-                      .widget<PanelBack>(headButtonPiece('Back to Pages'))
+                      .widget<PanelBack>(
+                        headButtonPiece('Back to Design pages'),
+                      )
                       .onPressed !=
                   null,
               site: headButton('Back').evaluate().length,
               shown: siteOnScreen(tester),
             ),
-            (toPages: true, site: 0, shown: null),
+            (toChat: true, site: 0, shown: null),
           );
         },
       );

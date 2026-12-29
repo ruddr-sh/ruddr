@@ -13,7 +13,7 @@ import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/app.dart';
 import '../support/ask_once.dart';
 import '../support/page_fixtures.dart' show ClaudeArtifact;
-import '../support/pages.dart' show letPageSettle, siteWeb;
+import '../support/pages.dart' show letPageSettle, pagesButton, siteWeb;
 import '../support/chat_menu.dart';
 import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
@@ -314,12 +314,14 @@ void main() {
       }
 
       testWidgets(
-        "when the app bar's ← is tapped and then its row in the chat's Pages long-pressed, "
+        "when the app bar's ← is tapped, the chat's Pages opened and its row there long-pressed, "
         "then its sheet holds its app bar's ⋯ menu: Back, Reload, Forward, a line, Address…, Copy the address, Open in Chrome, a line, Pin and Close the page.",
         (tester) async {
           await openTheArtifact(tester);
 
           await tester.tap(liveUp);
+          await letPageSettle(tester);
+          await tester.tap(pagesButton);
           await letPageSettle(tester);
           await tester.longPress(find.byType(LivePageRow));
           await settle(tester);

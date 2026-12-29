@@ -192,6 +192,7 @@ class ReadSelection extends HookConsumerWidget {
     void search(SelectableRegionState area) {
       area.hideToolbar();
       searchSelected(
+        context,
         ref,
         selected.value,
         chat: chat ?? ref.read(openChatProvider)?.id,

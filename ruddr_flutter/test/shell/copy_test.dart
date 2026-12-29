@@ -839,12 +839,9 @@ void main() {
         );
         await showChat(tester, ChatState.search.id);
 
-        // The link opens its live page over the chat's pages (A93), and
-        // Back goes up to them, then to the chat, with no tap to take a
-        // mark away.
+        // The link opens its live page over the chat, and Back goes to the
+        // chat (A522), with no tap to take a mark away.
         await tester.tapOnText(rangeOf('its page'));
-        await settle(tester);
-        await tester.binding.handlePopRoute();
         await settle(tester);
         await tester.binding.handlePopRoute();
         await settle(tester);

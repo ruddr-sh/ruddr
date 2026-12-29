@@ -350,12 +350,12 @@ void main() {
 
       testWidgets(
         'when it opens docked in the panel, '
-        "then ‹ Pages stands whole at the head's start, before the page's title (L370).",
+        "then ‹ stands whole at the head's start, before the page's title (L370).",
         (tester) async {
           await openAtLeast(tester, backend, web, update: true);
 
           final head = tester.getRect(find.byType(LiveHead));
-          final back = tester.getRect(headButton('Back to Pages'));
+          final back = tester.getRect(headButton('Back to Design pages'));
           expect(
             (
               inside: back.left >= head.left,

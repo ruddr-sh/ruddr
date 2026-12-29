@@ -28,7 +28,6 @@ import 'message_text.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
 import 'time.dart';
-import 'trail.dart';
 import 'on_its_way.dart';
 
 // A project's Decisions view (the decisions page's view, find and built
@@ -493,8 +492,7 @@ class ChatDecisions extends HookConsumerWidget {
         },
       ),
     );
-    // What's opened from here goes back here (L175).
-    return PlaceHere(place: DecisionsPlace(chat), child: list);
+    return list;
   }
 }
 

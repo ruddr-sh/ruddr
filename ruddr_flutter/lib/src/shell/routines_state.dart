@@ -65,6 +65,11 @@ List<Routine> _asAsked(List<Routine> listed, Map<RoutineId, RoutineAsk> asks) =>
         },
     ]);
 
+/// Whether a chat with [routines] stands them in a list, which one opened from
+/// it goes back to: two or more; a chat with one alone opens it at once
+/// (routines.md, *In its chat*).
+bool listsRoutines(List<Routine>? routines) => (routines?.length ?? 0) > 1;
+
 /// Chat [ChatId]'s routines of [shownRoutinesProvider]'s, on and off; on
 /// their way until the server says.
 final chatRoutinesProvider = Provider.autoDispose

@@ -11,9 +11,9 @@ import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhonePlaceKey;
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
-import 'package:ruddr_flutter/src/shell/phone_line.dart' show PhoneKind;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
@@ -52,22 +52,28 @@ List<String> phoneStack(WidgetTester tester) => [
     switch (page.key) {
       ValueKey<Type>(:final value) => '$value',
       PhonePlaceKey(:final kind) => switch (kind) {
-        PhoneKind.agentScreen => 'EmergencyScreen',
-        PhoneKind.view => 'ProjectScreen',
-        PhoneKind.issue => 'IssueScreen',
-        PhoneKind.file => 'FilesFileScreen',
-        PhoneKind.pages => 'PagesScreen',
-        PhoneKind.decisions => 'DecisionsScreen',
-        PhoneKind.threads => 'ThreadsScreen',
-        PhoneKind.code => 'ChatCodeScreen',
-        PhoneKind.page => 'PageScreen',
-        PhoneKind.site => 'LivePageScreen',
-        PhoneKind.newPage => 'NewPageAsked',
-        PhoneKind.decision => 'DecisionScreen',
-        PhoneKind.history => 'DecisionHistoryScreen',
-        PhoneKind.version => 'DecisionVersionScreen',
-        PhoneKind.review || PhoneKind.reviewAsked => 'ReviewScreen',
-        PhoneKind.home || PhoneKind.chat || PhoneKind.newChat => '$kind',
+        PlaceKind.agentScreen => 'EmergencyScreen',
+        PlaceKind.view => 'ProjectScreen',
+        PlaceKind.issue => 'IssueScreen',
+        PlaceKind.file => 'FilesFileScreen',
+        PlaceKind.pages => 'PagesScreen',
+        PlaceKind.decisions => 'DecisionsScreen',
+        PlaceKind.threads => 'ThreadsScreen',
+        PlaceKind.code => 'ChatCodeScreen',
+        PlaceKind.page => 'PageScreen',
+        PlaceKind.site => 'LivePageScreen',
+        PlaceKind.newPage => 'NewPageAsked',
+        PlaceKind.decision => 'DecisionScreen',
+        PlaceKind.history => 'DecisionHistoryScreen',
+        PlaceKind.version => 'DecisionVersionScreen',
+        PlaceKind.review || PlaceKind.reviewAsked => 'ReviewScreen',
+        // None of these is a screen with such a key.
+        PlaceKind.home ||
+        PlaceKind.chat ||
+        PlaceKind.newChat ||
+        PlaceKind.terminals ||
+        PlaceKind.routines ||
+        PlaceKind.routine => '$kind',
       },
       _ => 'ChatScreen',
     },

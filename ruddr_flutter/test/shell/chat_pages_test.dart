@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/bar_panel.dart' show PanelBack;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
-import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveHead;
@@ -18,7 +17,6 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import '../support/app.dart';
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/decision_panel.dart' show foldShown;
-import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
 import '../support/focus.dart';
 import '../support/motion.dart';
@@ -30,7 +28,6 @@ import 'page_margin_test.dart' show n4Card;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 import 'page_resolve_note_test.dart' show resolveOf;
 import 'reopen_view_test.dart' show clickReopen;
-import 'up_one_level_test.dart' show pressEscape;
 
 // A chat's pages from its header (design page 9, The chat's pages;
 // navigation.md, One door per kind and Every list in three groups): Pages,
@@ -466,40 +463,6 @@ void main() {
           },
         );
       });
-
-      testWidgets(
-        "when kestrel's Decisions view shows, P9's row is clicked and then Escape is pressed past the margin to the page, and once more, "
-        "then Design pages' list takes the page's place, the panel's head naming kestrel · Design pages (L62).",
-        (tester) async {
-          await startWithPage(tester, backend, web);
-          await showProject(
-            tester,
-            Projects.kestrel.id,
-            page: ProjectPage.decisions,
-          );
-          await tester.tap(inView(find.text(PagesPage.p9Question)));
-          await letPageSettle(tester);
-
-          await pressEscape(tester);
-          await pressEscape(tester);
-          await pressEscape(tester);
-
-          expect(headingsAndRows(tester).take(4), [
-            'WAITING ON YOU',
-            'Decisions page · v2 · 1 question',
-            'ANSWERED',
-            'Where things stand · v2 · 2 threads wait on Design pages',
-          ]);
-          expect(find.byType(PagePane), findsNothing);
-          expect(
-            find.descendant(
-              of: find.byType(SidePanelView),
-              matching: find.text('kestrel · Design pages'),
-            ),
-            findsOneWidget,
-          );
-        },
-      );
 
       testWidgets(
         'when the decisions page is open, picked from Pages, and Pages is clicked again, '

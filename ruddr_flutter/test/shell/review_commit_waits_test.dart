@@ -18,7 +18,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/state_strip.dart' show restMouseOn;
 import 'review_card_test.dart' show pushedTo44;
-import 'review_docked_test.dart' show backToWork;
+import 'review_docked_test.dart' show backToChat;
 import 'review_outdated_test.dart'
     show card, clickRowInThreads, inIt, line44, short, standsRightUnder;
 
@@ -273,13 +273,13 @@ void main() {
 
           expect(
             (
-              back: backToWork.hitTestable().evaluate().length,
+              back: backToChat.hitTestable().evaluate().length,
               list: listButton.hitTestable().evaluate().length,
               name: shownOf(tester, nameOnBar('picker')),
               waits: shownOf(tester, commitWaits),
               since: shownOf(tester, sinceWords),
               apart: standApart(tester, [
-                backToWork,
+                backToChat,
                 listButton,
                 nameOnBar('picker'),
                 waitsDot,
@@ -397,7 +397,7 @@ void main() {
 
       expect(
         (
-          back: backToWork.hitTestable().evaluate().length,
+          back: backToChat.hitTestable().evaluate().length,
           list: listButton.hitTestable().evaluate().length,
           name: shownOf(tester, nameOnBar('picker')),
           waits: shownOf(tester, commitWaits),
@@ -446,7 +446,7 @@ void main() {
 
       expect(
         (
-          back: backToWork.hitTestable().evaluate().length,
+          back: backToChat.hitTestable().evaluate().length,
           list: listButton.hitTestable().evaluate().length,
           name: shownOf(tester, nameOnBar(PullReview.title)),
           post: postOnHead.hitTestable().evaluate().length,

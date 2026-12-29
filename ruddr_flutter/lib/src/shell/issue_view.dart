@@ -42,6 +42,7 @@ import 'phone_line.dart';
 import 'project_prs.dart' show pullClosingProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
 import 'time.dart';
+import 'trail.dart';
 import 'window_bar.dart';
 
 // An issue opened (A432; github.md, *An issue, opened*; design page 106's
@@ -124,7 +125,7 @@ int? issueNumberOf(Uri link, String repository) {
 bool openIssueLinked(BuildContext context, WidgetRef ref, Uri link) {
   if (FormFactor.of(context) != FormFactor.phone) return false;
   final chat = switch (ref.read(phoneTopProvider).place) {
-    (PhoneKind.chat || PhoneKind.threads, final ChatId chat) => chat,
+    (PlaceKind.chat || PlaceKind.threads, final ChatId chat) => chat,
     _ => null,
   };
   final of = ref
@@ -445,7 +446,14 @@ class IssueView extends HookConsumerWidget {
                               margin: EdgeInsets.zero,
                               onOpen: () => ref
                                   .read(chatActionsProvider)
-                                  .reviewPull(project.id, pull.number),
+                                  .reviewPull(
+                                    project.id,
+                                    pull.number,
+                                    from: (
+                                      PlaceKind.issue,
+                                      (project.id, number),
+                                    ),
+                                  ),
                             ),
                           ),
                       ],
@@ -635,9 +643,6 @@ class IssueBar extends ConsumerWidget {
   /// The room between its name and what comes after it.
   static const _gap = 8.0;
 
-  /// What its ‹ says, back to [from].
-  static String backLabelOf(ProjectPage from) => 'Back to ${from.label}';
-
   /// What it names while its title shows in its card.
   static const issuesLabel = 'Issues';
 
@@ -685,7 +690,12 @@ class IssueBar extends ConsumerWidget {
         ),
         child: WindowRow(
           children: [
-            BackButtonGhost(label: backLabelOf(from), onPressed: onBack),
+            BackButtonGhost(
+              label: ref.watch(
+                backToProvider((PlaceKind.view, (project, from))),
+              ),
+              onPressed: onBack,
+            ),
             const SizedBox(width: 6),
             // Short of room, its name is cut first, down to [nameLeast],
             // then its page's tools fold into ⋯, as a page's do.

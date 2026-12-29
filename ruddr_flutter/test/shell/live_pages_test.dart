@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
 import '../support/app.dart';
@@ -215,19 +216,19 @@ void main() {
       },
     );
 
-    testWidgets('when Ctrl+W is pressed in its page, '
-        "then it closes, and Design pages' pages list in its place.", (
-      tester,
-    ) async {
-      await openArtifact(tester);
+    testWidgets(
+      'when Ctrl+W is pressed in its page, '
+      'then it closes, and the panel with it, back on the chat its line is in.',
+      (tester) async {
+        await openArtifact(tester);
 
-      web.shownSite.press(SiteKey.close);
-      await letPageSettle(tester);
+        web.shownSite.press(SiteKey.close);
+        await letPageSettle(tester);
 
-      expect(web.shownSite.disposed, isTrue);
-      expect(find.byType(WebPagePane), findsNothing);
-      expect(pagesList, findsOneWidget);
-    });
+        expect(web.shownSite.disposed, isTrue);
+        expect(find.byType(SidePanelView), findsNothing);
+      },
+    );
 
     testWidgets(
       'when Ctrl+L is pressed in its page, '

@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import 'live_pages.dart';
+import 'trail.dart';
 import 'window_place.dart';
 
 // Your search engine (live.md, *A new page*; page 19 v6; L119): words a new
@@ -151,12 +152,18 @@ void openNewPage(
 /// Searches [words] you selected with your search engine, as Search beside
 /// Copy does (live.md, *A new page*): its results a live page of [chat] in
 /// the panel, the chat staying where it is.
-void searchSelected(WidgetRef ref, String words, {required ChatId? chat}) {
+void searchSelected(
+  BuildContext context,
+  WidgetRef ref,
+  String words, {
+  required ChatId? chat,
+}) {
   if (words.trim().isEmpty) return;
   openLivePage(
     ref.read,
     searchingWith(ref.read(searchEngineProvider)).searchFor(words),
     from: chat,
+    place: PlaceHere.of(context, ref),
   );
 }
 

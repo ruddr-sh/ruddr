@@ -237,7 +237,7 @@ List<String> reopenArgs({
   Map<PageId, ReviewPlace> places = const {},
   Map<PageId, ReviewSpot> spots = const {},
   Map<ChatId, String> terminals = const {},
-  Map<OpenDecision, Opened> trail = const {},
+  Map<Object?, PanelTrail> trail = const {},
   ChatsStand? list,
 }) => [
   if (chat != null) ...[
@@ -390,8 +390,8 @@ Object? _ownerNamed(String key) {
 }
 
 /// [panel]'s flags, as Reopen hands it over, each named for [of], its
-/// [holder], when it is another's than the open chat's, where the decision
-/// it holds was opened from as [trail] has it, where you stand in the review
+/// [holder], when it is another's than the open chat's, where each thing it
+/// holds was opened from as [trail] has it, where you stand in the review
 /// it holds as [places] and [spots] have it, where its Code door's Files
 /// stand as [doors] and [doorSpots] have it (A278), and the tab its terminals
 /// show as [terminals] has it: none for one that holds nothing.
@@ -404,16 +404,14 @@ List<String> _panelArgs(
   required Map<ChatId, FilesPlace> doors,
   required Map<ChatId, FilesSpot> doorSpots,
   required Map<ChatId, String> terminals,
-  required Map<OpenDecision, Opened> trail,
+  required Map<Object?, PanelTrail> trail,
 }) {
   if (!panel.open) return const [];
-  // The list Decisions shows, or the one its decision was picked from.
-  final decisionsOf = switch (panel.decision) {
-    null => panel.decisionsOf,
-    final id => switch (trail[(holder: holder, id: id)]?.from) {
-      DecisionsPlace(:final chat) => chat,
-      _ => null,
-    },
+  final opened = {
+    for (final thing in panel.things)
+      ?_placeKey(thing): ?_placeKey(
+        trail[holder]?[thing]?.from ?? areaOf(holder),
+      ),
   };
   final at = of == null ? '' : '@${_ownerKey(of)}';
   String flag(String name, [Object? value]) =>
@@ -446,7 +444,7 @@ List<String> _panelArgs(
       ],
     ],
     if (panel.pagesOf case final chat?) flag('pages-of', chat.value),
-    if (decisionsOf case final chat?) flag('decisions-of', chat.value),
+    if (panel.decisionsOf case final chat?) flag('decisions-of', chat.value),
     if (panel.threadsOf case final chat?) ...[
       flag('threads-of', chat.value),
       if (panel.threadShows case ThreadFocus(:final thread, :final panel)) ...[
@@ -503,6 +501,7 @@ List<String> _panelArgs(
       if (spots[review] case final spot?)
         flag('review-stands', jsonEncode(spot)),
     ],
+    if (opened.isNotEmpty) flag(_openedFrom, jsonEncode(opened)),
   ];
 }
 
@@ -560,7 +559,7 @@ ReviewShows? _shownIn(String? named) {
 /// by its page (A251), and where its code stands (L630); the tab each chat's terminals they hold show, by its
 /// chat (A257); where each Files that shows stands, Code's by its project
 /// and a Code door's by its chat (A278), and the file open there (L630);
-/// where each decision they hold was opened from (A520); and where the
+/// where each thing they hold was opened from (A520, A522); and where the
 /// chats' list stands (L641). What [args] don't
 /// name, or name as this build can't read, it opens without.
 ({
@@ -575,7 +574,7 @@ ReviewShows? _shownIn(String? named) {
   Map<PageId, ReviewSpot> spots,
   FilesSpots fileSpots,
   Map<ChatId, String> terminals,
-  Map<OpenDecision, Opened> trail,
+  Map<Object?, PanelTrail> trail,
   ChatsStand? list,
 })
 startViewOf(List<String> args) {
@@ -713,13 +712,111 @@ startViewOf(List<String> args) {
     },
     trail: {
       for (final (:owner, :flags, :panel) in handed)
-        if ((panel?.decision, int.tryParse(flags['decisions-of'] ?? '')) case (
-          final id?,
-          final chat?,
-        ))
-          (holder: owner, id: id): Opened(DecisionsPlace(ChatId(chat))),
+        if (panel != null) owner: _trailIn(flags, panel),
     },
   );
+}
+
+/// Where each thing [panel] holds was opened from, as its flags [named] hand
+/// it over ([_openedFrom]). A window before A522 handed the lists alone: a
+/// decision and a page went back to theirs, a review to its chat's code, and
+/// a routine to its chat's others.
+PanelTrail _trailIn(Map<String, String> named, SidePanel panel) {
+  if (_jsonIn(named[_openedFrom]) case final Map<String, Object?> handed) {
+    return {
+      for (final MapEntry(:key, :value) in handed.entries)
+        if ((_placeNamed(key), _placeNamed('$value')) case (
+          final thing?,
+          final from?,
+        ) when panel.things.contains(thing))
+          thing: Opened(from),
+    };
+  }
+  final chats = {
+    for (final list in [PlaceKind.pages, PlaceKind.decisions, PlaceKind.code])
+      list: int.tryParse(named['${list.name}-of'] ?? ''),
+    PlaceKind.routines: panel.routines?.of.value,
+  };
+  return {
+    for (final thing in panel.things)
+      if (switch (thing.$1) {
+            PlaceKind.decision => PlaceKind.decisions,
+            PlaceKind.routine => PlaceKind.routines,
+            _ when thing == (PlaceKind.page, panel.code.review) =>
+              PlaceKind.code,
+            _ => PlaceKind.pages,
+          }
+          case final list)
+        if (chats[list] case final chat?) thing: Opened((list, ChatId(chat))),
+  };
+}
+
+/// The flag that hands over where each thing a panel holds was opened from
+/// ([PanelTrail]), a place by a place, each as [_placeKey] names it.
+const _openedFrom = 'opened-from';
+
+/// How a flag names [place]: its kind, then, after a slash, which one, as
+/// `decisions/12`, `page/7` or `view/3/code`; null for one no window hands
+/// over.
+String? _placeKey(Place place) => switch (place) {
+  (PlaceKind.view, final Object owner) => 'view/${_ownerKey(owner)}',
+  (PlaceKind.issue, (final ProjectId project, final int number)) =>
+    'issue/${project.value}/$number',
+  (PlaceKind.routine, final String name) => 'routine/$name',
+  (PlaceKind.site, null) => 'site/',
+  (
+    PlaceKind.chat ||
+        PlaceKind.pages ||
+        PlaceKind.decisions ||
+        PlaceKind.threads ||
+        PlaceKind.code ||
+        PlaceKind.terminals ||
+        PlaceKind.routines ||
+        PlaceKind.page ||
+        PlaceKind.site ||
+        PlaceKind.decision,
+    final int id,
+  ) =>
+    '${place.$1.name}/$id',
+  _ => null,
+};
+
+/// The place [key] names ([_placeKey]); null for one this build can't read.
+Place? _placeNamed(String key) {
+  final slash = key.indexOf('/');
+  if (slash < 0) return null;
+  final kind = PlaceKind.values.asNameMap()[key.substring(0, slash)];
+  final which = key.substring(slash + 1);
+  final id = int.tryParse(which);
+  return switch (kind) {
+    PlaceKind.view => switch (_ownerNamed(which)) {
+      final (ProjectId, ProjectPage) view => (PlaceKind.view, view),
+      _ => null,
+    },
+    PlaceKind.issue => switch ([
+      for (final part in which.split('/')) int.tryParse(part),
+    ]) {
+      [final project?, final number?] => (
+        PlaceKind.issue,
+        (ProjectId(project), number),
+      ),
+      _ => null,
+    },
+    PlaceKind.routine => (PlaceKind.routine, which),
+    PlaceKind.site when which.isEmpty => (PlaceKind.site, null),
+    PlaceKind.page => id == null ? null : (PlaceKind.page, PageId(id)),
+    PlaceKind.decision =>
+      id == null ? null : (PlaceKind.decision, DecisionId(id)),
+    PlaceKind.chat ||
+    PlaceKind.pages ||
+    PlaceKind.decisions ||
+    PlaceKind.threads ||
+    PlaceKind.code ||
+    PlaceKind.terminals ||
+    PlaceKind.routines ||
+    PlaceKind.site => id == null ? null : (kind!, ChatId(id)),
+    _ => null,
+  };
 }
 
 /// Where you stand in [review], the one a panel holds, as the flags
@@ -799,7 +896,9 @@ SidePanel? _panelOf(
       _ => const PageList(),
     },
     pageThreads: page != null && named.containsKey('page-threads'),
-    pagesOf: pagesOf == null ? null : ChatId(pagesOf),
+    pagesOf: page != null || web != null || pagesOf == null
+        ? null
+        : ChatId(pagesOf),
     // The site on screen, beside the page of Ruddr's it holds, if one
     // (live.md, *Round 2: the head beside the page*).
     webPage: web,

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/bar_panel.dart' show PanelBack;
 import 'package:ruddr_flutter/src/shell/chat_doors.dart' show ChatDoor;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart' show ListedRow;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
@@ -409,20 +410,19 @@ void main() {
       expect(fieldHasKeys(tester), isTrue);
     });
 
-    testWidgets(
-      'when Ctrl+T is pressed in its composer, '
-      'then the field stands alone, with no page under it and no Back to Pages.',
-      (tester) async {
-        await openBrief(tester);
+    testWidgets('when Ctrl+T is pressed in its composer, '
+        'then the field stands alone, with no page under it and no ‹.', (
+      tester,
+    ) async {
+      await openBrief(tester);
 
-        await ctrlTInComposer(tester);
-        await letPageSettle(tester);
+      await ctrlTInComposer(tester);
+      await letPageSettle(tester);
 
-        expect(newPageField, findsOneWidget);
-        expect(siteUnder, findsNothing);
-        expect(inLiveHead(findTip('Back to Pages')), findsNothing);
-      },
-    );
+      expect(newPageField, findsOneWidget);
+      expect(siteUnder, findsNothing);
+      expect(inLiveHead(find.byType(PanelBack)), findsNothing);
+    });
 
     testWidgets('when Ctrl+T is pressed in its composer, '
         "then the new page's field opens, its header with no Pages door yet.", (

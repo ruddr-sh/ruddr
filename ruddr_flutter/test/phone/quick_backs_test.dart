@@ -248,21 +248,31 @@ void main() {
       }
 
       testWidgets('when Back is pressed twice, 120 ms apart, '
-          "then the chat's Pages show, past the page.", (tester) async {
+          'then Home shows, past the page, and the app is still open.', (
+        tester,
+      ) async {
+        final left = hearLeaving(tester);
         await start(tester);
 
         await backsInARow(tester, 2, apart: quick);
 
-        expect(phoneShows(tester), "Design pages' Pages");
+        expect(
+          (shows: phoneShows(tester), left: left.length),
+          (shows: 'Home', left: 0),
+        );
       });
 
       testWidgets("when the chat's ← is tapped, and the page's 120 ms later, "
-          "then the chat's Pages show.", (tester) async {
+          'then Home shows, and the app is still open.', (tester) async {
+        final left = hearLeaving(tester);
         await start(tester);
 
         await arrowsInARow(tester, 2, apart: quick);
 
-        expect(phoneShows(tester), "Design pages' Pages");
+        expect(
+          (shows: phoneShows(tester), left: left.length),
+          (shows: 'Home', left: 0),
+        );
       });
     },
   );

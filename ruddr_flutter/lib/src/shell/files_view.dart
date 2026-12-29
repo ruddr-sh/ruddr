@@ -108,6 +108,7 @@ import 'review_state.dart' show linesMoved;
 import 'time.dart' show clockProvider;
 import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
 import 'side_widths.dart';
+import 'trail.dart';
 
 // Code's Files (A118; review.md, *Round 3*, Files; round 3 of design page
 // 4, `#d-files`): the repository itself, the tree of the worktree you pick,
@@ -2023,6 +2024,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                   team,
                   expand: widget.files.chat == null,
                   commit: commit.sha,
+                  from: PlaceHere.of(context, ref),
                 ),
           _ => null,
         },

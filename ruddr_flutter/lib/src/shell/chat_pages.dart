@@ -46,6 +46,7 @@ import 'read_selection.dart';
 import 'web_page_pane.dart'
     show LiveMore, LivePageRow, addressShownOf, showSite;
 import 'on_its_way.dart';
+import 'trail.dart';
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
 // navigation.md, *One door per kind* and *Every list in three groups*):
@@ -1158,6 +1159,8 @@ class ChatPagesList extends HookConsumerWidget {
       return soonest;
     });
     final panel = ref.read(sidePanelProvider.notifier);
+    void show(LivePage site) =>
+        showSite(ref, site, place: PlaceHere.of(context, ref));
     void remove(String url) =>
         ref.read(chatLinksProvider(chat!).notifier).remove(url);
 
@@ -1175,7 +1178,8 @@ class ChatPagesList extends HookConsumerWidget {
     List<Widget> rowsOf(List<ListedPage> pages, _Look look, double width) {
       String? chatFor(ListedPage listed) =>
           chat == null ? chatOf(listed.page) : null;
-      void open(ListedPage listed) => panel.pickPage(listed.page.id);
+      void open(ListedPage listed) =>
+          panel.openPage(listed.page.id, from: PlaceHere.of(context, ref));
       switch (look.style) {
         case PagesStyle.list:
           return [
@@ -1250,7 +1254,7 @@ class ChatPagesList extends HookConsumerWidget {
       Key keyOf(ArtifactLink artifact) =>
           ValueKey(('artifact', of, artifact.url));
       void open(ArtifactLink artifact) =>
-          openWebPage(ref, artifact.url, from: of);
+          openWebPage(context, ref, artifact.url, from: of);
       String titleOf(ArtifactLink artifact) =>
           artifact.title ?? addressShownOf(artifact.url);
       switch (look.style) {
@@ -1358,7 +1362,7 @@ class ChatPagesList extends HookConsumerWidget {
     Widget linkRow(ChatLink link, _Look look) {
       void open() {
         if (webAddressOf(link.url) case final url?) {
-          openWebPage(ref, url, from: chat);
+          openWebPage(context, ref, url, from: chat);
         }
       }
 
@@ -1451,12 +1455,12 @@ class ChatPagesList extends HookConsumerWidget {
                             menu: (context, ref, asked) => LiveMore.onRow(
                               page: page,
                               openOn: asked,
-                              onShow: () => showSite(ref, page),
+                              onShow: () => show(page),
                             ),
                             child: LivePageRow(
                               page: page,
                               padding: look.listRow,
-                              onTap: () => showSite(ref, page),
+                              onTap: () => show(page),
                             ),
                           ),
                       ],

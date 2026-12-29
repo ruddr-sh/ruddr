@@ -137,7 +137,7 @@ List<String> viewArgs(
     },
     // The tab each chat's terminals show (A257).
     terminals: read(shownTerminalsProvider),
-    // Where the decision each panel holds was opened from (A520).
+    // Where each thing the panels hold was opened from (A520, A522).
     trail: read(trailProvider),
     list: stands ? read(chatsSpotProvider).stands : null,
   );

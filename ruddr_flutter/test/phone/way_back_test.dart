@@ -17,6 +17,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/routines.dart';
 import '../support/routines_fixtures.dart';
 import '../support/semantics.dart';
@@ -186,7 +187,7 @@ void main() {
   testWidgets(
     "Given the decisions page's card in Design pages' chat, P9 waiting on you on it, "
     'when its Open page is tapped and Back pressed until Home, '
-    "then you go back to the page's threads, the page, the chat's Pages, then the chat.",
+    "then you go back to the page's threads, the page, then the chat.",
     (tester) async {
       await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await showChat(tester, PagesPage.chat.id);
@@ -199,7 +200,6 @@ void main() {
         'P9 on Decisions page',
         "Decisions page's threads",
         'Decisions page',
-        "Design pages' Pages",
         'Design pages',
         'Home',
       ]);
@@ -278,6 +278,58 @@ void main() {
     final way = await backToHome(tester);
 
     expect(way, ["The week's posts", 'Marketing', "Larch's Overview", 'Home']);
+  });
+
+  testWidgets("Given a link in Design pages' chat, "
+      'when it is tapped and Back pressed until Home, '
+      'then you go back to the chat first.', (tester) async {
+    await startPhoneWithPage(tester, KestrelPages.backend(), siteWeb());
+    await showChat(tester, PagesPage.chat.id);
+    await openLink(tester, Uri.parse('https://example.com/a'));
+
+    final way = await backToHome(tester);
+
+    expect(way, ['https://example.com/a', 'Design pages', 'Home']);
+  });
+
+  testWidgets("Given a review's card in Design pages' chat, "
+      'when its Open review is tapped and Back pressed until Home, '
+      'then you go back to the chat first.', (tester) async {
+    await startPhoneWithPage(tester, ReviewPage.backend(), FakePageWeb());
+    await showChat(tester, ReviewPage.chat.id);
+    await tapAndSettle(tester, find.text('Open review'));
+
+    final way = await backToHome(tester);
+
+    expect(way, ['a review', 'Design pages', 'Home']);
+  });
+
+  testWidgets("Given Marketing's routines listed over its chat, "
+      "when The week's posts is picked there and Back pressed until Home, "
+      'then you go back to the list, then the chat.', (tester) async {
+    await startPhoneOnRoutines(
+      tester,
+      RoutinesPage.backend(),
+      chat: RoutinesPage.marketing.id,
+      at: RoutinesPage.drawnAt,
+    );
+    await openRoutines(tester);
+    await clickRoutines(
+      tester,
+      find.descendant(
+        of: routinesList,
+        matching: find.text("The week's posts"),
+      ),
+    );
+
+    final way = await backToHome(tester);
+
+    expect(way, [
+      "The week's posts",
+      "Marketing's routines",
+      'Marketing',
+      'Home',
+    ]);
   });
 
   testWidgets("Given Larch's Overview, "

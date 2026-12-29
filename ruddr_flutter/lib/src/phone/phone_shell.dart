@@ -36,6 +36,7 @@ import '../shell/roles_view.dart' show RolesAndTeams, rolesViewProvider;
 import '../shell/theme_choice.dart' show themeSaidProvider;
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
+import '../shell/trail.dart';
 import '../shell/window_frame.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -189,22 +190,22 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// The key of each screen's page in the line, for as long as it stands
   /// there: a review's is the one it was on its way in.
-  final _keys = <PhonePlace, PhonePlaceKey>{};
+  final _keys = <Place, PhonePlaceKey>{};
 
   /// Each screen's page as it was built last, which comes again while it
   /// stands further down than right under the one that shows, so that news
   /// of what it shows builds nothing there.
-  final _pages = <PhonePlace, PhonePage>{};
+  final _pages = <Place, PhonePage>{};
 
   /// Each screen's content, the same as long as it stands in the line.
-  final _screenAt = <PhonePlace, Widget>{};
+  final _screenAt = <Place, Widget>{};
 
   /// The places of the line as it was built last, the one on top last.
-  var _line = const <PhonePlace>[];
+  var _line = const <Place>[];
 
   /// Which time each place was last opened again from further down the line
   /// ([PhonePage.comes]), and how many there were.
-  final _comes = <PhonePlace, int>{};
+  final _comes = <Place, int>{};
   var _again = 0;
 
   /// The chats shown as it last built, by what each is known by, the one on
@@ -457,7 +458,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     });
     // So does an issue, once its project reads another repository.
     ref.listen(phoneTopProvider.select((top) => top.place), (was, now) {
-      if (was?.$1 == PhoneKind.issue && now.$1 == PhoneKind.view) {
+      if (was?.$1 == PlaceKind.issue && now.$1 == PlaceKind.view) {
         ref.read(phoneLineProvider.notifier).went(was!);
       }
     });
@@ -465,7 +466,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     for (final place in line) {
       // A review takes its place on the screen it was on its way in.
       _keys[place] ??=
-          place.$1 == PhoneKind.review && asked?.$1 == PhoneKind.reviewAsked
+          place.$1 == PlaceKind.review && asked?.$1 == PlaceKind.reviewAsked
           ? _keys.remove(asked) ?? PhonePlaceKey(place.$1)
           : PhonePlaceKey(place.$1);
     }
@@ -480,17 +481,17 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         (chats) => chats.value?.any((each) => each.id == id) ?? false,
       ),
     );
-    final chats = <PhonePlace, ChatId>{
+    final chats = <Place, ChatId>{
       for (final place in line)
-        if (place case (PhoneKind.chat, final ChatId id) when listed(id))
+        if (place case (PlaceKind.chat, final ChatId id) when listed(id))
           place: id,
     };
     // Those further down than right under the top stay as they were drawn.
     bool nearTop(int at) => at >= line.length - 2;
     // A new chat keeps its key once it starts, so its chat carries on in
     // the screen it opened in.
-    Object? knownAt(PhonePlace place) => switch (place) {
-      (PhoneKind.chat, final ChatId id) => keys[id] ?? id,
+    Object? knownAt(Place place) => switch (place) {
+      (PlaceKind.chat, final ChatId id) => keys[id] ?? id,
       (_, final key) => key,
     };
     final showing = <Object?, ChatId>{
@@ -498,13 +499,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         knownAt(place): chat,
     };
     _comeBack(showing);
-    final pages = <PhonePlace, PhonePage>{};
+    final pages = <Place, PhonePage>{};
     for (final (at, place) in line.indexed) {
       final kept = nearTop(at) ? null : _pages[place];
       final page =
           kept ??
           switch (place) {
-            (PhoneKind.newChat, _) when draft != null => _chatPage(
+            (PlaceKind.newChat, _) when draft != null => _chatPage(
               place,
               known: draft.key,
               screen: ChatScreen(
@@ -517,7 +518,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
               // It goes as Back takes it off, where a chat's is kept.
               kept: false,
             ),
-            (PhoneKind.chat, _) => switch (chats[place]) {
+            (PlaceKind.chat, _) => switch (chats[place]) {
               final chat? => _chatPage(
                 place,
                 known: knownAt(place),
@@ -526,7 +527,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                 // (threads.md).
                 covered:
                     roles != null ||
-                    (place != top && top != (PhoneKind.threads, chat)),
+                    (place != top && top != (PlaceKind.threads, chat)),
                 duration: duration,
               ),
               // It isn't listed yet.
@@ -709,7 +710,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// [screen], its thread [covered] while anything stands over it. A chat's
   /// is [kept] once Back takes it off (A131).
   PhonePage _chatPage(
-    PhonePlace place, {
+    Place place, {
     required Object? known,
     required ChatScreen screen,
     required bool covered,
@@ -727,7 +728,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       child: InputWhileShown(
         shows: (ref) {
           final (kind, _) = ref.read(phoneTopProvider).place;
-          return (kind == PhoneKind.chat || kind == PhoneKind.newChat) &&
+          return (kind == PlaceKind.chat || kind == PlaceKind.newChat) &&
               chatAreaShows(ref, known);
         },
         child: _KeyboardBack(
@@ -738,38 +739,36 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   );
 
   /// The page of any other screen of the line, at [place].
-  PhonePage _pageAt(PhonePlace place, {required Duration duration}) =>
-      PhonePage(
-        key: _keys[place]!,
-        duration: duration,
-        comes: _comes[place] ?? 0,
-        onBack: _closed,
-        // A chat carries on under its agent's screen, and under its threads:
-        // what arrives there meanwhile, and what a thread opening or closing
-        // marks in its messages, is there in full as Back takes the screen
-        // off.
-        opaque:
-            place.$1 != PhoneKind.agentScreen && place.$1 != PhoneKind.threads,
-        child: _screenAt[place] ??= BetweenBars(
-          // Nothing reaches it once it leaves, or while another screen stands
-          // over it.
-          child: InputWhileShown(
-            shows: (ref) =>
-                ref.read(phoneTopProvider).place == place &&
-                switch (ref.read(_chatShownProvider)) {
-                  (null, listed: _) => true,
-                  (_, :final listed) => listed,
-                },
-            child: StandsAt(
-              place: place,
-              child: _screenFor(ref.read(phoneTopProvider), place),
-            ),
-          ),
+  PhonePage _pageAt(Place place, {required Duration duration}) => PhonePage(
+    key: _keys[place]!,
+    duration: duration,
+    comes: _comes[place] ?? 0,
+    onBack: _closed,
+    // A chat carries on under its agent's screen, and under its threads:
+    // what arrives there meanwhile, and what a thread opening or closing
+    // marks in its messages, is there in full as Back takes the screen
+    // off.
+    opaque: place.$1 != PlaceKind.agentScreen && place.$1 != PlaceKind.threads,
+    child: _screenAt[place] ??= BetweenBars(
+      // Nothing reaches it once it leaves, or while another screen stands
+      // over it.
+      child: InputWhileShown(
+        shows: (ref) =>
+            ref.read(phoneTopProvider).place == place &&
+            switch (ref.read(_chatShownProvider)) {
+              (null, listed: _) => true,
+              (_, :final listed) => listed,
+            },
+        child: StandsAt(
+          place: place,
+          child: _screenFor(ref.read(phoneTopProvider), place),
         ),
-      );
+      ),
+    ),
+  );
 
   /// What shows at [place] in the line, [top] the screen that shows.
-  Widget _screenFor(PhoneStep top, PhonePlace place) {
+  Widget _screenFor(PhoneStep top, Place place) {
     PhoneStep step() => top.place == place
         ? top
         : ref
@@ -777,19 +776,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
               .all
               .firstWhere((step) => step.place == place);
     return switch (place) {
-      (PhoneKind.agentScreen, final ChatId id) => OfChat(
+      (PlaceKind.agentScreen, final ChatId id) => OfChat(
         chat: id,
         builder: (context, chat) => EmergencyScreen(
           known: ref.read(chatKeysProvider)[id] ?? id,
           chat: chat,
         ),
       ),
-      (PhoneKind.view, (final ProjectId id, final ProjectPage page)) =>
+      (PlaceKind.view, (final ProjectId id, final ProjectPage page)) =>
         _OfProject(
           project: id,
           builder: (project) => ProjectScreen(project: project, page: page),
         ),
-      (PhoneKind.issue, (final ProjectId id, _)) => _OfProject(
+      (PlaceKind.issue, (final ProjectId id, _)) => _OfProject(
         project: id,
         builder: (project) => IssueScreen(
           project: project,
@@ -797,23 +796,23 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           onBack: ref.read(phoneLineProvider.notifier).back,
         ),
       ),
-      (PhoneKind.file, final FilesOf files) => FilesFileScreen(files: files),
-      (PhoneKind.pages, final ChatId chat) => PagesScreen(chat: chat),
-      (PhoneKind.decisions, final ChatId chat) => DecisionsScreen(chat: chat),
-      (PhoneKind.threads, final ChatId chat) => ThreadsScreen(chat: chat),
-      (PhoneKind.code, final ChatId chat) => ChatCodeScreen(chat: chat),
-      (PhoneKind.page, final PageId page) => PageScreen(page: page),
-      (PhoneKind.site, final chat) => LivePageScreen(chat: chat as ChatId?),
-      (PhoneKind.newPage, final ChatId chat) => LivePageScreen(
+      (PlaceKind.file, final FilesOf files) => FilesFileScreen(files: files),
+      (PlaceKind.pages, final ChatId chat) => PagesScreen(chat: chat),
+      (PlaceKind.decisions, final ChatId chat) => DecisionsScreen(chat: chat),
+      (PlaceKind.threads, final ChatId chat) => ThreadsScreen(chat: chat),
+      (PlaceKind.code, final ChatId chat) => ChatCodeScreen(chat: chat),
+      (PlaceKind.page, final PageId page) => PageScreen(page: page),
+      (PlaceKind.site, final chat) => LivePageScreen(chat: chat as ChatId?),
+      (PlaceKind.newPage, final ChatId chat) => LivePageScreen(
         chat: chat,
         alone: true,
       ),
-      (PhoneKind.decision, final DecisionId id) => DecisionScreen(id: id),
-      (PhoneKind.history, final DecisionId id) => DecisionHistoryScreen(id: id),
-      (PhoneKind.version, (final DecisionId id, final int version)) =>
+      (PlaceKind.decision, final DecisionId id) => DecisionScreen(id: id),
+      (PlaceKind.history, final DecisionId id) => DecisionHistoryScreen(id: id),
+      (PlaceKind.version, (final DecisionId id, final int version)) =>
         DecisionVersionScreen(id: id, version: version),
-      (PhoneKind.review, final PageId review) => ReviewScreen(review: review),
-      (PhoneKind.reviewAsked, _) => ReviewOnItsWayScreen(
+      (PlaceKind.review, final PageId review) => ReviewScreen(review: review),
+      (PlaceKind.reviewAsked, _) => ReviewOnItsWayScreen(
         chat: step().panel.reviewShown,
       ),
       _ => const SizedBox.shrink(),
@@ -858,10 +857,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // One that went by itself, as another took its place, isn't Back's.
     final top = ref.read(phoneTopProvider).place;
     final shown = switch (top) {
-      (PhoneKind.chat, final ChatId id) => _pageKey(
+      (PlaceKind.chat, final ChatId id) => _pageKey(
         ref.read(chatKeysProvider)[id] ?? id,
       ),
-      (PhoneKind.newChat, final key) => _pageKey(key),
+      (PlaceKind.newChat, final key) => _pageKey(key),
       _ => _keys[top],
     };
     if (page.key == shown) ref.read(phoneLineProvider.notifier).back();
@@ -885,7 +884,7 @@ _RolesLevel? _rolesLevel(RolesAndTeams? shown) => switch (shown) {
 class PhonePlaceKey extends UniqueKey {
   PhonePlaceKey(this.kind);
 
-  final PhoneKind kind;
+  final PlaceKind kind;
 }
 
 /// What [builder] builds of project [project], as the list has it.

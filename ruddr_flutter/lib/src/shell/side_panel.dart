@@ -32,7 +32,6 @@ import 'chat_area.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
 import 'routines.dart' show RoutinesShows;
-import 'routines_state.dart' show chatRoutinesProvider;
 import 'chat_threads.dart';
 import 'decision_history.dart';
 import 'decision_seen.dart';
@@ -61,6 +60,8 @@ import 'web_page_pane.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 import 'read_selection.dart';
+import 'routines_state.dart' show chatRoutinesProvider, listsRoutines;
+import 'trail.dart';
 import '../widgets/primary_key.dart';
 
 /// How tall the rail stays at the least: its header, and Needs you's heading
@@ -1973,10 +1974,10 @@ class _PagesShows extends ConsumerWidget {
             child: _HeldShows(shown: shown, owner: owner),
           ),
         ),
-        (false, final chat?) => PanelPages(
+        (false, final chat?) => PlaceHere(
           key: ValueKey((ChatPagesList, chat)),
-          chat: chat,
-          wide: shown.expanded,
+          place: (PlaceKind.pages, chat),
+          child: PanelPages(chat: chat, wide: shown.expanded),
         ),
         (false, null) => const SizedBox.shrink(),
       },
@@ -2045,16 +2046,19 @@ class _HeldShows extends HookConsumerWidget {
             fadesIn: fromSite,
             // Each page's own, its face kept as the next takes its place
             // (loading/p4 A).
-            child: FacePlace(
-              child: PagePane(
-                key: ValueKey(page),
-                page: page,
-                expanded: shown.expanded,
-                threads: shown.pageThreads,
-                shows: shown.pageShows,
-                goes: shown.pageGoes,
-                spot: shown.spot,
-                owner: owner,
+            child: PlaceHere(
+              place: (PlaceKind.page, page),
+              child: FacePlace(
+                child: PagePane(
+                  key: ValueKey(page),
+                  page: page,
+                  expanded: shown.expanded,
+                  threads: shown.pageThreads,
+                  shows: shown.pageShows,
+                  goes: shown.pageGoes,
+                  spot: shown.spot,
+                  owner: owner,
+                ),
               ),
             ),
           ),
@@ -2079,24 +2083,19 @@ class _HeldShows extends HookConsumerWidget {
 /// What Code shows (A156; review.md, *Round 4*, Where a review opens): a
 /// review the server is opening, its agent's face where it will stand,
 /// once it has been on its way a while (A132; loading.md); a review, its
-/// code drawn natively (A101), never a page, its ‹ back to the chat's
-/// work, or to Code's Work under a project's Code's panel; or the chat's
-/// code, its work or its files ([ChatCode]); each cross-fading in as the
-/// other goes (motion.md, *Side panel*), as Pages' list and its page do.
+/// code drawn natively (A101), never a page, its ‹ back to where it was
+/// opened from; or the chat's code, its work or its files ([ChatCode]); each
+/// cross-fading in as the other goes (motion.md, *Side panel*), as Pages'
+/// list and its page do.
 class _CodeShows extends ConsumerWidget {
   const _CodeShows();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
-    // What its panel belongs to, a project's Code's review going back to
-    // Code's Work under it, one its chat's door gave the window to the
-    // chat's work.
     final _PanelShown(:shown, :owner) = _PanelShown.of(context, PanelKind.code);
     final code = shown.code;
-    final panel = ref.read(sidePanelProvider.notifier);
     final reviewing = code.reviewing;
-    final back = code.of != null || code.from != null || pagesBackToView(owner);
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -2118,39 +2117,26 @@ class _CodeShows extends ConsumerWidget {
         // (loading/p4 A).
         (null, final review?, _) => KeyedSubtree(
           key: const ValueKey(ReviewPane),
-          child: FacePlace(
-            child: ReviewPane(
-              key: ValueKey(review),
-              page: review,
-              expanded: shown.whole,
-              threads: code.reviewThreads,
-              shows: code.reviewShows,
-              goes: code.reviewGoes,
-              // A PR's review, from its row, stands where the lane was, and
-              // its ‹ goes back to the lane, never docks it beside it
-              // (github-prs/p3 A).
-              onBack: switch (owner) {
-                _ when !back => null,
-                (_, ProjectPage.pullRequests || ProjectPage.issues) =>
-                  panel.leave,
-                _ => () => panel.collapseOr(panel.leave),
-              },
-              backTip: switch (owner) {
-                _ when code.of != null || code.from != null =>
-                  "Back to the chat's work",
-                // A PR's, from its row, back to its lane (github-prs/p3 A).
-                (_, ProjectPage.pullRequests) => 'Back to the PRs',
-                // A PR's, from an issue's row, back to its list (A400).
-                (_, ProjectPage.issues) => 'Back to the issues',
-                _ => "Back to Code's Work",
-              },
+          child: PlaceHere(
+            place: (PlaceKind.page, review),
+            child: FacePlace(
+              child: ReviewPane(
+                key: ValueKey(review),
+                page: review,
+                expanded: shown.whole,
+                threads: code.reviewThreads,
+                shows: code.reviewShows,
+                goes: code.reviewGoes,
+                onBack: ref.read(sidePanelProvider.notifier).goBack,
+                backTip: ref.backTipOf(owner, (PlaceKind.page, review)),
+              ),
             ),
           ),
         ),
-        (null, null, final chat?) => ChatCode(
+        (null, null, final chat?) => PlaceHere(
           key: ValueKey((ChatCode, chat)),
-          chat: chat,
-          shows: code.shows,
+          place: (PlaceKind.code, chat),
+          child: ChatCode(chat: chat, shows: code.shows),
         ),
         (null, null, null) => const SizedBox.shrink(),
       },
@@ -2181,11 +2167,19 @@ class _DecisionsShows extends StatelessWidget {
       child: switch ((shown.decision, shown.decisionsOf)) {
         (final decision?, _) => KeyedSubtree(
           key: const ValueKey(_DecisionShows),
-          child: _DecisionShows(decision: decision, shown: shown, owner: owner),
+          child: PlaceHere(
+            place: (PlaceKind.decision, decision),
+            child: _DecisionShows(
+              decision: decision,
+              shown: shown,
+              owner: owner,
+            ),
+          ),
         ),
-        (null, final chat?) => PanelDecisions(
+        (null, final chat?) => PlaceHere(
           key: ValueKey((ChatDecisions, chat)),
-          chat: chat,
+          place: (PlaceKind.decisions, chat),
+          child: PanelDecisions(chat: chat),
         ),
         (null, null) => const SizedBox.shrink(),
       },
@@ -2294,7 +2288,10 @@ class _ThreadsShows extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       switch (_PanelShown.of(context, PanelKind.threads).shown.threadsOf) {
-        final chat? => ChatThreads(chat: chat),
+        final chat? => PlaceHere(
+          place: (PlaceKind.threads, chat),
+          child: ChatThreads(chat: chat),
+        ),
         null => const SizedBox.shrink(),
       };
 }
@@ -2311,7 +2308,10 @@ class _TerminalsShows extends StatelessWidget {
       PanelKind.terminals,
     );
     return switch (shown.terminalsOf) {
-      final chat? => TerminalsShows(chat: chat, owner: owner),
+      final chat? => PlaceHere(
+        place: (PlaceKind.terminals, chat),
+        child: TerminalsShows(chat: chat, owner: owner),
+      ),
       null => const SizedBox.shrink(),
     };
   }
@@ -2329,10 +2329,11 @@ class _RoutinesShows extends StatelessWidget {
       PanelKind.routines,
     );
     return switch (shown.routines) {
-      (:final of, :final name) => RoutinesShows(
-        chat: of,
-        name: name,
-        owner: owner,
+      (:final of, :final name) => PlaceHere(
+        place: name == null
+            ? (PlaceKind.routines, of)
+            : (PlaceKind.routine, name),
+        child: RoutinesShows(chat: of, name: name, owner: owner),
       ),
       null => const SizedBox.shrink(),
     };
@@ -2447,16 +2448,27 @@ class _PanelHead extends ConsumerWidget {
         },
       },
     };
-    // A routine opened names the head, ‹ before it back to the chat's list
-    // where there is one (design page 117's `#chat-open`).
+    // A routine opened names the head, ‹ before it back to where it was
+    // opened from, the chat's list or its line in the chat (design page
+    // 117's `#chat-open`); none before a chat's only one, which its door
+    // opens on.
     final routine = kind == PanelKind.routines ? shown.routines?.name : null;
-    final backToRoutines =
-        routine != null &&
-        ref.watch(
-          chatRoutinesProvider(
-            shown.routines!.of,
-          ).select((listed) => (listed.value?.length ?? 0) > 1),
-        );
+    final Place? routineShown = routine == null
+        ? null
+        : (PlaceKind.routine, routine);
+    final routineBack =
+        routineShown != null &&
+        switch (ref.watch(
+          trailProvider.select((trail) => trail[owner]?[routineShown]?.from),
+        )) {
+          null => false,
+          (PlaceKind.routines, final ChatId chat) => ref.watch(
+            chatRoutinesProvider(
+              chat,
+            ).select((listed) => listsRoutines(listed.value)),
+          ),
+          _ => true,
+        };
     final ends = [
       if (shown.whole)
         IconButtonGhost(
@@ -2537,21 +2549,6 @@ class _PanelHead extends ConsumerWidget {
                       owner: owner,
                       expanded: shown.expanded,
                       alone: alone,
-                      // ‹ Pages, from any depth of the page (L115, L370),
-                      // once the panel is back to its width (L167).
-                      onPages:
-                          page != null &&
-                              !alone &&
-                              pagesBackOf(
-                                    shown,
-                                    owner,
-                                    pageChat: ref
-                                        .watch(agentPageProvider(page))
-                                        ?.chat,
-                                  ) !=
-                                  null
-                          ? () => panel.collapseOr(panel.leave)
-                          : null,
                       // Alone, Expand or Collapse moves the panel with the
                       // field still open, which a click anywhere else
                       // closes, giving the panel back.
@@ -2594,12 +2591,14 @@ class _PanelHead extends ConsumerWidget {
                                       mainAxisSize: MainAxisSize.min,
                                       spacing: 4,
                                       children: [
-                                        if (backToRoutines)
+                                        if (routineBack)
                                           IconButtonGhost(
                                             glyph: Glyphs.back,
-                                            label: 'Back to ${kind.label}',
-                                            onPressed: () =>
-                                                panel.openRoutine(null),
+                                            label: ref.backTipOf(
+                                              owner,
+                                              routineShown,
+                                            ),
+                                            onPressed: panel.up,
                                           ),
                                         Flexible(
                                           child: Text(

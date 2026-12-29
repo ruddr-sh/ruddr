@@ -1604,21 +1604,15 @@ class BackButtonGhost extends ConsumerWidget {
 /// A decision's ‹ in the side panel, in its header, its history's or a
 /// version's, which leaves it from any of them for where it was opened
 /// (navigation.md, *‹ goes up one level*; A79, L115, L175), its tip saying
-/// where ([backToProvider]): the chat's decisions it was picked from, or
+/// where ([BackTip.backTipOf]): the chat's decisions it was picked from, or
 /// else the chat or the project's view, the panel closing. Escape goes up
 /// one level at a time. Given the window, it first brings the panel back to
 /// its width, the decision still showing (L167). It says where decision
 /// [id] in the panel of what [owner] is goes back to ([trailProvider]).
 Widget decisionBackOf(WidgetRef ref, Object? owner, DecisionId id) {
-  final from = ref.watch(
-    trailProvider.select((trail) => trail[(holder: owner, id: id)]?.from),
-  );
   return BackButtonGhost(
-    label: ref.watch(backToProvider(from ?? AreaPlace(owner))),
-    onPressed: () {
-      final panel = ref.read(sidePanelProvider.notifier);
-      panel.collapseOr(panel.leave);
-    },
+    label: ref.backTipOf(owner, (PlaceKind.decision, id)),
+    onPressed: ref.read(sidePanelProvider.notifier).goBack,
   );
 }
 
@@ -2096,10 +2090,10 @@ class _PassedBand extends ConsumerWidget {
             .showOnPage(PageQuestionShows(answered.id));
         return;
       }
-      final here = ref.read(trailProvider.notifier).of((
-        holder: ref.read(panelOwnerProvider),
-        id: passed.to,
-      ));
+      final here = ref.read(trailProvider.notifier).of(
+        ref.read(panelOwnerProvider),
+        (PlaceKind.decision, passed.to),
+      );
       openDecisionHere(context, ref, answered.id, from: here.from);
     }
 
