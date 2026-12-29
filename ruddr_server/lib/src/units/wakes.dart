@@ -230,7 +230,8 @@ final class Wakes implements UnreadReviews {
 
   /// Asks the server to wake the caller once the agent [name] names, of
   /// its team or any chat as `chat:12`, as `agent send` finds it, ends its
-  /// turn and rests, as `ruddr wake rest` does. Returns the CLI's line,
+  /// turn and rests, or is left at rest with no process ([Units.rests]), as
+  /// `ruddr wake rest` does. Returns the CLI's line,
   /// `w4 · wakes you once reviewer rests`; for one resting now,
   /// `reviewer rests now`, keeping nothing.
   ///
@@ -242,7 +243,8 @@ final class Wakes implements UnreadReviews {
     final target = team.chatReached(caller, name);
     final agent = agents.agentOf(target.id!);
     final row = agents.rowOf(target.id!);
-    if (row?.pausedAt == null &&
+    if (!agents.asleep(target.id!) &&
+        row?.pausedAt == null &&
         !(row?.inPauseAll ?? false) &&
         (row?.endedAt != null || agent == null || !agent.live)) {
       throw AgentException(
