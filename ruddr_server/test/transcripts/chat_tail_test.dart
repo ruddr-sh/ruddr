@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -512,6 +513,27 @@ void main() {
       },
     );
   });
+
+  test(
+    'Given a tail with no transcript yet, and one its agent has written already, '
+    'when the tail moves to it and settles, '
+    'then it has told what stands in it.',
+    () async {
+      final tail = ChatTail(adapter: claude, typedByRuddr: typedThroughHc);
+      final events = collect(tail);
+      await tail.ready;
+
+      unawaited(
+        tail.switchTo(key: 'cleared', path: fixture('claude/cleared.jsonl')),
+      );
+      await tail.settled();
+
+      expect(
+        [for (final item in tailItems(events)) item.text],
+        ['Reply with one word: cleared.', 'cleared.'],
+      );
+    },
+  );
 
   group(
     'Given a tail at the end of the main Claude transcript, '

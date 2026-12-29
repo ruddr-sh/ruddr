@@ -63,6 +63,95 @@ void main() {
         expect(asPairs(lines), [(0, '{"a":1}'), (8, '{"b":2}')]);
       },
     );
+
+    test(
+      'when the file appears with two lines after the tail\'s first look, and the tail is asked to catch up, '
+      'then it has handed on both once it has.',
+      () async {
+        final file = _LookedFor(path, firstLook: Future.value());
+        final tail = file.tail(existsPoll: const Duration(milliseconds: 20));
+        final lines = collect(tail);
+        await file.firstFound;
+
+        await writeLines(path, ['{"a":1}', '{"b":2}']);
+        await tail.caughtUp();
+
+        expect(asPairs(lines), [(0, '{"a":1}'), (8, '{"b":2}')]);
+      },
+    );
+
+    test(
+      'when a tail follows it and is asked to catch up, '
+      'then it has, with no line, the file not there still.',
+      () async {
+        final tail = FileTail(path);
+        final lines = collect(tail);
+
+        await tail.caughtUp();
+
+        expect((lines.length, File(path).existsSync()), (0, false));
+      },
+    );
+  });
+
+  group('Given a transcript of two lines, written already,', () {
+    late String path;
+
+    setUp(() async {
+      path = '${(await scratchFolder()).path}/s-1.jsonl';
+      await writeLines(path, ['{"a":1}', '{"b":2}']);
+    });
+
+    test(
+      'when a tail follows it from its start and is asked to catch up at once, '
+      'then it has handed on both once it has.',
+      () async {
+        final tail = FileTail(path, from: 0);
+        final lines = collect(tail);
+
+        await tail.caughtUp();
+
+        expect(asPairs(lines), [(0, '{"a":1}'), (8, '{"b":2}')]);
+      },
+    );
+
+    test(
+      'when a tail is asked to catch up before its first look, and closes, '
+      'then what waited for it goes on.',
+      () async {
+        final look = Completer<void>();
+        addTearDown(look.complete);
+        final tail = _LookedFor(
+          path,
+          firstLook: look.future,
+        ).tail(existsPoll: const Duration(milliseconds: 20));
+        collect(tail);
+        final caughtUp = tail.caughtUp();
+
+        await tail.close();
+
+        await expectLater(caughtUp, completes);
+      },
+    );
+
+    test(
+      'when a tail is asked to catch up before its first look, and the file goes, '
+      'then what waited for it goes on.',
+      () async {
+        final look = Completer<void>();
+        final tail = _LookedFor(
+          path,
+          firstLook: look.future,
+        ).tail(existsPoll: const Duration(milliseconds: 20));
+        collect(tail);
+        final caughtUp = tail.caughtUp();
+
+        await File(path).delete();
+        look.complete();
+
+        await expectLater(caughtUp, completes);
+      },
+    );
   });
 
   group(
