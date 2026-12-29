@@ -15,8 +15,23 @@ fields:
   ### The skills and files you picked in its text (S757), as they fall in
   ### it; null for none.
   chips: List<MessageChip>?
+  ### Which of its pictures each of [images] is (A608), by the id the app gave
+  ### it as you put it in, so that one picture in it twice is two; null for a
+  ### note that no app has changed since.
+  placements: List<String>?
   ### When it was last saved, as the server's clock read it.
   updatedAt: DateTime
+  ### Its revision (A608), which only rises: the milliseconds of its first
+  ### save, and one more with each change. [titleRev] and [wordsRev] are what it
+  ### was as each was last written, 0 for one never written, and [titleAt] and
+  ### [wordsAt] when each was typed: of two devices' words the last typed
+  ### stand. Null for a note no app has changed since, which reads them off
+  ### [updatedAt].
+  rev: int?
+  titleRev: int?
+  titleAt: DateTime?
+  wordsRev: int?
+  wordsAt: DateTime?
   ### When it was deleted; null for a note that stands.
   deletedAt: DateTime?
   ### The chat that flagged it (S150; flags.md, A flag is a note an agent

@@ -737,6 +737,9 @@ class IssueReplyBox extends KeptBox {
   DraftPlace get place =>
       DraftPlace.project(project, '$issueBoxKey$number:${repository ?? ''}');
 
+  @override
+  bool get goesUntold => true;
+
   /// None once the project reads another repository: the server would keep
   /// them for that one's issue of this number.
   @override

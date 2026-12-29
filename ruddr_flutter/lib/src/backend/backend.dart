@@ -794,14 +794,54 @@ abstract interface class Backend {
     String? sendId,
   });
 
-  /// Saves [note], new or over the one with its id; the last save wins, and
-  /// the server's clock dates it. Returns it as saved. A note deleted since
-  /// is [Refused], as is one with a picture the server never takes.
-  ///
-  /// Its images (L114) go with it: those the server keeps by their ids, and
-  /// the new ones' bytes. The note it returns has each image in its place,
-  /// by the id the server keeps it as, the new ones with their bytes still.
-  Future<Note> saveNote(Note note, {DraftPlace? box});
+  /// Writes [title] as the note [id]'s, and nothing else of it (A608). A note
+  /// the server doesn't have yet starts with it in [project], which it reads for
+  /// that alone. It empties the [box] it was written in, if in one, as a message
+  /// does its own. What this device held a while says when you [typed] it, over
+  /// the note's revision then ([Note.rev]): a title typed after it on another
+  /// device stays (A589). Returns the note as it stands. One deleted since is
+  /// [NoteGone].
+  Future<Note> setNoteTitle(
+    String id,
+    ProjectId project,
+    String title, {
+    DraftPlace? box,
+    DraftTyped? typed,
+  });
+
+  /// Writes [words] as the note [id]'s, as [setNoteTitle] writes its title:
+  /// their text, with none of its pictures' tokens in it, the chips picked
+  /// there, and where this device shows each picture in it, by which of the
+  /// note's it is ([YourImage.placement]). A picture they don't name stands
+  /// where it did while the words before it are the same, else after them all,
+  /// and one the note no longer has stays out of it (A608).
+  Future<Note> setNoteWords(
+    String id,
+    ProjectId project,
+    BoxDraft words, {
+    DraftPlace? box,
+    DraftTyped? typed,
+  });
+
+  /// Puts [image] in the note [id] as its picture [placement], an id this app
+  /// gives it, [after] the words that stood before it here, or after them all
+  /// once they changed: it touches no word (A608). It goes up first. One that's
+  /// there already changes nothing, so one sent again is there once. The rest is
+  /// as [setNoteTitle] says. One the server never takes is [Refused], which
+  /// trying again doesn't change.
+  Future<Note> addNotePicture(
+    String id,
+    ProjectId project,
+    String placement,
+    YourImage image, {
+    required String after,
+    DraftPlace? box,
+  });
+
+  /// Takes the picture [placement] out of the note [id] (A608); nothing for one
+  /// that isn't there. Returns the note as it stands. One deleted since is
+  /// [NoteGone].
+  Future<Note> takeNotePicture(String id, String placement);
 
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);
@@ -2432,6 +2472,12 @@ class Refused implements Exception {
 
   @override
   String toString() => 'Refused: $reason';
+}
+
+/// The server's word that a note was deleted, on this device or another: nothing
+/// more of it is kept (A608).
+class NoteGone extends Refused {
+  const NoteGone(super.reason);
 }
 
 /// A role's or a team template's file that changed since it was read (A569):

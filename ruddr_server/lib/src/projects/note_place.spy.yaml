@@ -1,0 +1,9 @@
+### Where a picture of a note stands in its words (A608), as the app that
+### writes them shows it.
+class: NotePlace
+fields:
+  ### Which of its pictures it is, as [NoteView.placements] names it.
+  placement: String
+  ### How many of the words' UTF-16 code units, as Dart counts them, stand
+  ### before it, no picture's token among them.
+  at: int

@@ -3,17 +3,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_client/note_words.dart' show placementsFor;
 import 'package:serverpod/serverpod.dart' show Column, ColumnOrderingOperations;
 
 import '../agents/agent_service.dart';
 import '../agents/send_once.dart';
-import '../chats/box_drafts.dart' show BoxSend;
+import '../chats/box_drafts.dart'
+    show BoxDrafts, BoxSend, DraftTyped, typedWhen;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import '../github/github_words.dart';
 import '../github/unanswered.dart';
 import '../server_clock.dart';
+import 'note_parts.dart';
 import 'repositories.dart';
 import 'ruddr_folder.dart';
 import '../serial.dart';
@@ -347,7 +350,8 @@ final class ProjectService {
   /// Every project, in the order they were made, then each one made and
   /// each colour picked (S106), as `projects.watch` streams them: the
   /// snapshot is taken between two of those, so it and the changes after
-  /// it miss nothing and repeat nothing. A change of notes leaves it.
+  /// it miss nothing and repeat nothing. A change of a project's notes tells
+  /// it again too, with when it was ([_tellNotes]).
   Stream<ProjectEvent> watch() {
     StreamSubscription<ProjectEvent>? changes;
     var cancelled = false;
@@ -937,8 +941,9 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     );
   }
 
-  /// When a note last moved into each project or out of it, by its id
-  /// (S501): kept while the server runs, each later than the one before.
+  /// When a note of each project last changed, or moved into it or out of it
+  /// (S501, A608), by its id: kept while the server runs, each later than the
+  /// one before.
   final _notesMovedAt = <int, DateTime>{};
 
   /// What [given] reads on GitHub (S150, S673; github.md, Which repository
@@ -1254,14 +1259,16 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     return [for (final note in notes) _viewOf(note)];
   }
 
-  /// Saves [note]: a new one in its project, or over the one with its id,
-  /// the last save winning; its time is the server's. Returns it as saved.
-  /// Its images (L114) are the ids it names, each empty one the next of
-  /// [images], saved in the note's folder, and its id in that place; an
+  /// Saves [note] whole: a new one in its project, as an agent's `ruddr project
+  /// note` writes one, or over the one with its id, as an app before A608 saves
+  /// each change, the last save winning; its time is the server's. Returns it
+  /// as saved. Its images (L114) are the ids it names, each empty one the next
+  /// of [images], saved in the note's folder, and its id in that place; an
   /// image the note kept that it no longer names leaves the disk. What you
   /// picked in its text, its chips, is kept as you picked it, for the
   /// message it's sent to an agent in (S757): a save that names none, an
-  /// older app's, keeps the note's while its text is the same.
+  /// older app's, keeps the note's while its text is the same. A title or words
+  /// that differ from the note's count as typed now ([setTitle]).
   ///
   /// Throws [AgentException]: `invalid` for an id that isn't a UUID v4, a
   /// note moved to another project, an image's id that isn't one, new
@@ -1271,94 +1278,287 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   Future<NoteView> save(
     NoteView note, {
     List<ChatImage> images = const [],
-  }) => _write(() => _save(note.copyWith(id: note.id.toLowerCase()), images));
-
-  Future<NoteView> _save(NoteView note, List<ChatImage> added) async {
-    await _read.future;
-    if (!_uuid.hasMatch(note.id)) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'a note\'s id is a UUID v4, not ${note.id}',
-      );
-    }
-    _project(note.projectId);
+  }) async {
     final named = note.images ?? const <String>[];
-    _checkImages(note.id, named, added);
-    final at = _now().toUtc();
-    final folder = ImageFolder.note(note.id);
-    final (saved, left) = await withSession((session) async {
-      final kept = await Note.db.findFirstRow(
-        session,
-        where: (t) => t.uuid.equals(note.id),
-      );
-      if (kept?.deletedAt != null) {
-        throw AgentException(
-          kind: AgentErrorKind.gone,
-          message: 'note ${note.id} was deleted',
-        );
-      }
-      if (kept != null && kept.projectId != note.projectId) {
+    _checkImages(note.id, named, images);
+    return _changeNote(note.id, startsIn: note.projectId, (kept, now) {
+      if (kept.projectId != note.projectId) {
         throw AgentException(
           kind: AgentErrorKind.invalid,
           message: 'note ${note.id} is project ${kept.projectId}\'s',
         );
       }
-      // The new images are kept first, so the row names them once it is
-      // written, and go again if it isn't.
-      final store = images;
-      final paths = store == null || added.isEmpty
-          ? const <String>[]
-          : store.saveIn(folder, added);
-      final newIds = [for (final path in paths) store!.idIn(folder, path)!];
+      final added = _addImages(kept.uuid, images);
       var next = 0;
-      final ids = [for (final id in named) id.isEmpty ? newIds[next++] : id];
-      final picked =
-          note.chips ?? (kept?.text == note.text ? kept?.chips : null);
-      final chips = picked == null || picked.isEmpty ? null : picked;
-      final Note row;
+      final ids = [for (final id in named) id.isEmpty ? added[next++] : id];
+      final held = NoteParts.of(kept);
+      final picked = note.chips ?? (kept.text == note.text ? kept.chips : null);
+      final saved = kept.copyWith(
+        title: note.title,
+        text: note.text,
+        images: ids.isEmpty ? null : ids,
+        placements: ids.isEmpty ? null : placementsFor(ids, held.pictures),
+        chips: picked == null || picked.isEmpty ? null : picked,
+      );
+      final parts = NoteParts.of(saved);
+      return _written(
+        kept,
+        saved,
+        title: note.title == kept.title ? null : now,
+        words: held.reads(parts.words, parts.chips) ? null : now,
+      );
+    });
+  }
+
+  /// Writes note [id]'s [title], and nothing else of it (A608), as it was
+  /// [typed]: over one typed after it on another device, the note stays as it
+  /// is. A note that isn't there yet starts in project [projectId], which is
+  /// read for that alone, so that a change made before a move finds its note.
+  /// Returns the note as it stands.
+  ///
+  /// Throws [AgentException]: `invalid` for an id that isn't a UUID v4;
+  /// `notFound` for a new note's project that isn't there; `gone` for a note
+  /// deleted since.
+  Future<NoteView> setTitle(
+    String id,
+    int projectId,
+    String title, {
+    DraftTyped? typed,
+  }) => _changeNote(id, startsIn: projectId, (note, now) {
+    final at = typedWhen(
+      typed,
+      version: note.titleRev!,
+      at: note.titleAt!,
+      now: now,
+    );
+    if (at == null || title == note.title) return null;
+    return _written(note, note.copyWith(title: title), title: at);
+  });
+
+  /// Writes note [id]'s [words], with none of its pictures' tokens in them, and
+  /// the [chips] picked there, as [setTitle] does its title. [places] says
+  /// where the app that wrote them shows each picture; words neither take one
+  /// away nor bring one back ([NoteParts.withWords]).
+  ///
+  /// Throws [AgentException] as [setTitle].
+  Future<NoteView> setWords(
+    String id,
+    int projectId,
+    String words, {
+    List<NotePlace> places = const [],
+    List<MessageChip> chips = const [],
+    DraftTyped? typed,
+  }) => _changeNote(id, startsIn: projectId, (note, now) {
+    final at = typedWhen(
+      typed,
+      version: note.wordsRev!,
+      at: note.wordsAt!,
+      now: now,
+    );
+    if (at == null) return null;
+    final held = NoteParts.of(note);
+    final then = held.withWords(words, chips: chips, places: places);
+    // Words erased where there are none say when that was, over any typed before.
+    if (words.isNotEmpty && held.reads(words, chips) && held.placesAs(then)) {
+      return null;
+    }
+    return _written(note, then.onto(note), words: at);
+  });
+
+  /// Puts [image] in note [id] as its picture [placement], the app's id for it,
+  /// [after] the words that stood before it there, or after them all once they
+  /// changed (A608). It touches no word. One that's there already, as one that
+  /// goes again after its answer was lost, changes nothing.
+  ///
+  /// Throws [AgentException] as [setTitle], and `invalid` for an image
+  /// refused as a message's is.
+  Future<NoteView> addPicture(
+    String id,
+    int projectId,
+    String placement,
+    ChatImage image, {
+    required String after,
+  }) async {
+    ChatImages.checkIn(images, [image]);
+    return _changeNote(id, startsIn: projectId, (note, now) {
+      if (NoteParts.placementsOf(note).contains(placement)) return null;
+      final [added] = _addImages(note.uuid, [image]);
+      final parts = NoteParts.of(note);
+      return _written(
+        note,
+        parts.withPicture(placement, added, after: after).onto(note),
+      );
+    });
+  }
+
+  /// Takes the picture [placement] out of note [id], its file too where no
+  /// other of the note's is the same (A608). One that isn't there changes
+  /// nothing.
+  ///
+  /// Throws [AgentException]: `notFound` for no such note; `gone` for one
+  /// deleted since.
+  Future<NoteView> takePicture(String id, String placement) =>
+      _changeNote(id, (note, now) {
+        if (!NoteParts.placementsOf(note).contains(placement)) return null;
+        return _written(note, NoteParts.of(note).without(placement).onto(note));
+      });
+
+  /// [now], a change of [note], one revision on, its [title] or its [words]
+  /// typed at the time given, null for one it leaves as it was.
+  static Note _written(
+    Note note,
+    Note now, {
+    DateTime? title,
+    DateTime? words,
+  }) {
+    final rev = note.rev! + 1;
+    return now.copyWith(
+      rev: rev,
+      titleRev: title == null ? note.titleRev : rev,
+      titleAt: title ?? note.titleAt,
+      wordsRev: words == null ? note.wordsRev : rev,
+      wordsAt: words ?? note.wordsAt,
+    );
+  }
+
+  /// Keeps [added] with note [note]'s images; their ids, in order.
+  List<String> _addImages(String note, List<ChatImage> added) {
+    final store = images;
+    if (store == null || added.isEmpty) return const [];
+    final folder = ImageFolder.note(note);
+    return [
+      for (final path in store.saveIn(folder, added)) store.idIn(folder, path)!,
+    ];
+  }
+
+  /// Changes note [id] as it stands, after the changes before it: [change]
+  /// gives it changed at the time it's told, or null to leave it as it is. One
+  /// that isn't there starts empty in project [startsIn], if given one. Its row
+  /// names its new images once it's written, and they go again if it isn't;
+  /// one it no longer names leaves the disk. Every device is told that its
+  /// project's notes changed ([_tellNotes]). Returns the note as it stands.
+  Future<NoteView> _changeNote(
+    String id,
+    Note? Function(Note note, DateTime now) change, {
+    int? startsIn,
+  }) async {
+    final (note, :changed) = await _write(
+      () => _changed(id, change, startsIn: startsIn),
+    );
+    if (changed) await _tellNotes([note.projectId]);
+    return note;
+  }
+
+  /// The note [id] as [change] leaves it, for [_changeNote], and whether it
+  /// changed.
+  Future<(NoteView, {bool changed})> _changed(
+    String id,
+    Note? Function(Note note, DateTime now) change, {
+    int? startsIn,
+  }) async {
+    await _read.future;
+    final uuid = id.toLowerCase();
+    if (!_uuid.hasMatch(uuid)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'a note\'s id is a UUID v4, not $id',
+      );
+    }
+    final at = _now().toUtc();
+    final now = BoxDrafts.toMillis(at);
+    final folder = ImageFolder.note(uuid);
+    final (saved, left, :changed) = await withSession((session) async {
+      final kept = await Note.db.findFirstRow(
+        session,
+        where: (t) => t.uuid.equals(uuid),
+      );
+      if (kept?.deletedAt != null) {
+        throw AgentException(
+          kind: AgentErrorKind.gone,
+          message: 'note $uuid was deleted',
+        );
+      }
+      if (kept == null) {
+        if (startsIn == null) {
+          throw AgentException(
+            kind: AgentErrorKind.notFound,
+            message: 'no note $id',
+          );
+        }
+        _project(startsIn);
+      }
+      final note =
+          kept?.clocked ??
+          Note(
+            uuid: uuid,
+            projectId: startsIn!,
+            title: '',
+            text: '',
+            updatedAt: at,
+            rev: now.millisecondsSinceEpoch,
+            titleRev: 0,
+            titleAt: _never,
+            wordsRev: 0,
+            wordsAt: _never,
+          );
+      final then = change(note, now);
+      if (then == null && kept != null) {
+        return (kept, const <String>[], changed: false);
+      }
+      final row = (then ?? note).copyWith(updatedAt: at);
+      final had = {...?kept?.images};
+      final has = {...?row.images};
       try {
-        if (BoxSend.keeping(null, note: note.id, at: at) case final marked?) {
+        if (BoxSend.keeping(null, note: uuid, at: at) case final marked?) {
           await marked;
         }
-        row = kept == null
-            ? await Note.db.insertRow(
-                session,
-                Note(
-                  uuid: note.id,
-                  projectId: note.projectId,
-                  title: note.title,
-                  text: note.text,
-                  images: ids.isEmpty ? null : ids,
-                  chips: chips,
-                  updatedAt: at,
-                ),
-              )
-            : await Note.db.updateRow(
-                session,
-                kept.copyWith(
-                  title: note.title,
-                  text: note.text,
-                  images: ids.isEmpty ? null : ids,
-                  chips: chips,
-                  updatedAt: at,
-                ),
-              );
+        final written = kept == null
+            ? await Note.db.insertRow(session, row)
+            : await Note.db.updateRow(session, row);
+        return (written, [...had.difference(has)], changed: true);
       } catch (_) {
-        if (paths.isNotEmpty) store!.dropIn(folder, paths);
+        _dropImages(folder, has.difference(had));
         rethrow;
       }
-      final left = [
-        for (final id in kept?.images ?? const <String>[])
-          if (!ids.contains(id)) id,
-      ];
-      return (row, left);
     });
-    // What it no longer names leaves the disk once it no longer names it.
-    if (left.isNotEmpty) {
-      final store = images;
-      store?.dropIn(folder, [for (final id in left) store.pathIn(folder, id)]);
+    _dropImages(folder, left);
+    return (_viewOf(saved), changed: changed);
+  }
+
+  /// Tells [watch]'s listeners that notes of the projects [ids] changed, came
+  /// or went, each with its notes' count and when that was, by which every
+  /// device with their Notes open reads them again. In the projects' own turn,
+  /// as a colour is, so a watch's snapshot comes before or after it, its counts
+  /// and the change missing nothing; each as it is then, a colour picked
+  /// meanwhile included.
+  Future<void> _tellNotes(List<int> ids) => _find(() async {
+    final at = _now().toUtc();
+    for (final id in ids) {
+      final last = _notesMovedAt[id];
+      _notesMovedAt[id] = last == null || at.isAfter(last)
+          ? at
+          : last.add(const Duration(microseconds: 1));
     }
-    return _viewOf(saved);
+    for (final project in [
+      for (final id in ids) ..._projects.where((each) => each.id == id),
+    ]) {
+      _changes.add(
+        ProjectEvent(
+          kind: ProjectEventKind.changed,
+          project: await _counted(project),
+        ),
+      );
+    }
+  });
+
+  /// When a new note's title or words were typed, before they are.
+  static final _never = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  /// Removes the images [ids] of [folder] from the disk.
+  void _dropImages(ImageFolder folder, Iterable<String> ids) {
+    final store = images;
+    if (store == null || ids.isEmpty) return;
+    store.dropIn(folder, [for (final id in ids) store.pathIn(folder, id)]);
   }
 
   /// Refuses a save of note [id] naming the images [named], with the new
@@ -1427,6 +1627,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     }
     if (kept.deletedAt != null) return;
     await _write(() => _deleted(kept.uuid));
+    await _tellNotes([kept.projectId]);
   }
 
   /// Moves note [id] to project [projectId] (S501): the note as it stands,
@@ -1464,40 +1665,18 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           );
         }
         if (kept.projectId == projectId) return (kept, null);
+        // A change of it, so that no device takes what it read before for
+        // what came after ([NoteView.rev]).
         final moved = await Note.db.updateRow(
           session,
-          kept.copyWith(projectId: projectId),
-          columns: (t) => [t.projectId],
+          _written(kept.clocked, kept.clocked.copyWith(projectId: projectId)),
         );
         return (moved, kept.projectId);
       });
     });
     if (from != null) {
       _log('note ${moved.uuid} moves from project $from to $projectId');
-      // Told in the projects' own turn, as a colour is, so a watch's
-      // snapshot comes before or after it, its counts and the change
-      // missing nothing ([watch]); each as it is then, a colour picked
-      // meanwhile included.
-      await _find(() async {
-        final at = _now().toUtc();
-        for (final id in [from, projectId]) {
-          final last = _notesMovedAt[id];
-          _notesMovedAt[id] = last == null || at.isAfter(last)
-              ? at
-              : last.add(const Duration(microseconds: 1));
-        }
-        for (final project in [
-          for (final id in [from, projectId])
-            ..._projects.where((each) => each.id == id),
-        ]) {
-          _changes.add(
-            ProjectEvent(
-              kind: ProjectEventKind.changed,
-              project: await _counted(project),
-            ),
-          );
-        }
-      });
+      await _tellNotes([from, projectId]);
     }
     return _viewOf(moved);
   }
@@ -1889,8 +2068,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     title: note.title,
     text: note.text,
     images: note.images,
+    placements: note.images == null ? null : NoteParts.placementsOf(note),
     chips: note.chips,
     updatedAt: note.updatedAt,
+    rev: note.revision,
     by: switch (note.byChatId) {
       final chatId? => NoteAuthor(
         chatId: chatId,

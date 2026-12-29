@@ -51,10 +51,12 @@ final class MarkedImage {
 /// of their code units stand before it; null for one after them all.
 typedef KeptPicture = ({YourImage image, int? at});
 
-/// [pictures] as their box's draft names them: each the server keeps.
+/// [pictures] as their box's draft names them: each the server keeps, and each
+/// of a note's by which of its pictures it is, on its way there too (A608).
 List<DraftImage> keptOf(List<KeptPicture> pictures) => [
   for (final (:image, :at) in pictures)
-    if (image.id case final id?) DraftImage(id: id, name: image.name, at: at),
+    if (image.placement ?? image.id case final id?)
+      DraftImage(id: id, name: image.name, at: at),
 ];
 
 /// The pictures of [box], each as the server keeps it, in its place.

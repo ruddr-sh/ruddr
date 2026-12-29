@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_choice_menu.dart';
@@ -16,6 +15,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/keys.dart' show findTip;
 import '../support/motion.dart';
+import '../support/notes.dart';
 import 'note_images_test.dart'
     show openNotes, picture, pictureId, shotsIn, withPicture;
 import 'notes_test.dart' show noteCard, reportedWhile, textField;
@@ -55,8 +55,10 @@ final class RefusingSaves extends FakeBackend {
       );
 
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) async =>
-      throw StateError('Save refused');
+  Future<Note> takesNoteChange(
+    String note,
+    Future<Note> Function() change,
+  ) async => throw StateError('Save refused');
 }
 
 /// kestrel's one note, "Retry notes", on a server that holds its first
@@ -78,8 +80,11 @@ final class RefusesHeldSave extends FakeBackend {
   final refuse = Completer<void>();
 
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
-    if (saving.isCompleted) return super.saveNote(note, box: box);
+  Future<Note> takesNoteChange(
+    String note,
+    Future<Note> Function() change,
+  ) async {
+    if (saving.isCompleted) return change();
     saving.complete();
     await refuse.future.timeout(const Duration(seconds: 30));
     throw StateError('Autosave refused');
@@ -88,8 +93,8 @@ final class RefusesHeldSave extends FakeBackend {
 
 /// kestrel's one note, "Retry notes", on a server that moves a note at
 /// once, telling both projects, and holds its answer until [release]
-/// completes, telling [moving] as it holds it. [saved] holds each note it's
-/// given to save, in turn.
+/// completes, telling [moving] as it holds it. [changes] holds each note it's
+/// given a change of, by its id, in turn.
 final class LateMoveAnswer extends FakeBackend {
   LateMoveAnswer()
     : super(
@@ -104,7 +109,7 @@ final class LateMoveAnswer extends FakeBackend {
 
   final moving = Completer<void>();
   final release = Completer<void>();
-  final saved = <Note>[];
+  final changes = <String>[];
 
   @override
   Future<Note> moveNote(String id, ProjectId project) async {
@@ -115,9 +120,9 @@ final class LateMoveAnswer extends FakeBackend {
   }
 
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) {
-    saved.add(note);
-    return super.saveNote(note, box: box);
+  Future<Note> takesNoteChange(String note, Future<Note> Function() change) {
+    changes.add(note);
+    return change();
   }
 }
 
@@ -347,7 +352,7 @@ void main() {
             notesProvider(Projects.kestrel.id).notifier,
           );
           final reported = await reportedWhile(() async {
-            notes.write(retryNotes.id, text: 'Keep these new words');
+            writeWordsIn(container, retryNotes, 'Keep these new words');
             notes.moveTo(retryNotes.id, Projects.basalt.id);
             await pumpEventQueue();
           });
@@ -455,7 +460,7 @@ void main() {
       );
       await tester.pump();
       final notes = container.read(notesProvider(Projects.kestrel.id).notifier);
-      notes.write(retryNotes.id, title: 'Title the server has not saved');
+      notes.writeTitle(retryNotes.id, 'Title the server has not saved');
       await tester.pump(NotesNotifier.saveAfter);
       await backend.saving.future.timeout(const Duration(seconds: 30));
 
@@ -503,7 +508,7 @@ void main() {
         "then kestrel's Notes don't show it (S501's ruling).",
         () async {
           final id = notes.add();
-          notes.write(id, title: 'Just wrote this note');
+          notes.writeTitle(id, 'Just wrote this note');
           notes.moveTo(id, Projects.basalt.id);
           await backend.moving.future.timeout(const Duration(seconds: 30));
           await pumpEventQueue();
@@ -517,7 +522,7 @@ void main() {
         "then kestrel's Notes don't show it, and Basalt upkeep's notes hold it (S501's ruling).",
         () async {
           final id = notes.add();
-          notes.write(id, title: 'Just wrote this note');
+          notes.writeTitle(id, 'Just wrote this note');
           notes.moveTo(id, Projects.basalt.id);
           await backend.moving.future.timeout(const Duration(seconds: 30));
           backend.release.complete();
@@ -553,7 +558,7 @@ void main() {
       final notes = container.read(notesProvider(Projects.kestrel.id).notifier);
 
       final reported = await reportedWhile(() async {
-        notes.write(retryNotes.id, text: 'Keep these new words');
+        writeWordsIn(container, retryNotes, 'Keep these new words');
         notes.moveTo(retryNotes.id, Projects.basalt.id);
         await pumpEventQueue();
       });
@@ -572,13 +577,14 @@ void main() {
     "Given kestrel's note \"Retry notes\", kestrel's and Basalt upkeep's Notes open, and a server that moves a note at once and holds its answer,",
     () {
       late LateMoveAnswer backend;
+      late ProviderContainer container;
       late NotesNotifier kestrel;
       late NotesNotifier basalt;
       late ProviderSubscription<Notes> there;
 
       setUp(() async {
         backend = LateMoveAnswer();
-        final container = ProviderContainer(
+        container = ProviderContainer(
           overrides: [backendProvider.overrideWithValue(backend)],
         );
         addTearDown(container.dispose);
@@ -599,17 +605,16 @@ void main() {
           kestrel.moveTo(retryNotes.id, Projects.basalt.id);
           await backend.moving.future.timeout(const Duration(seconds: 30));
           await pumpEventQueue();
-          basalt
-            ..open(retryNotes.id)
-            ..write(retryNotes.id, text: 'Written in Basalt upkeep')
-            ..leave(retryNotes.id);
+          basalt.open(retryNotes.id);
+          writeWordsIn(container, retryNotes, 'Written in Basalt upkeep');
+          basalt.leave(retryNotes.id);
           await pumpEventQueue();
 
           expect(
             [for (final note in there.read().notes) note.text],
             ['Written in Basalt upkeep'],
           );
-          expect(backend.saved, isEmpty);
+          expect(backend.changes, isEmpty);
         },
       );
 
@@ -620,10 +625,9 @@ void main() {
           kestrel.moveTo(retryNotes.id, Projects.basalt.id);
           await backend.moving.future.timeout(const Duration(seconds: 30));
           await pumpEventQueue();
-          basalt
-            ..open(retryNotes.id)
-            ..write(retryNotes.id, text: 'Written in Basalt upkeep')
-            ..leave(retryNotes.id);
+          basalt.open(retryNotes.id);
+          writeWordsIn(container, retryNotes, 'Written in Basalt upkeep');
+          basalt.leave(retryNotes.id);
           backend.release.complete();
           await pumpEventQueue();
 

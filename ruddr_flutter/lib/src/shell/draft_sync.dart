@@ -22,6 +22,7 @@ import 'kept_sends.dart';
 import 'kept_words.dart' show draftDigest;
 import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart';
+import 'note_boxes.dart' show NoteBox;
 import 'send_to.dart' show KeptSend;
 import 'sent_once.dart' show sendsAgainProvider, serverKeepsUpProvider;
 import 'time.dart' show clockProvider;
@@ -212,6 +213,7 @@ class DraftSync {
   /// message; one the server never takes stands there with why, and isn't
   /// put up again by itself (A585).
   void _putsUp(Object? key) {
+    if (key case KeptBox(sendsPictures: true)) return;
     for (final picture in _waitingIn(key)) {
       final YourImage(:id, :refused) = picture.image;
       if (id != null || refused != null || _notPutUp.contains(picture.mark)) {
@@ -706,6 +708,8 @@ class DraftSync {
       if (writes.missed case final missed? when writes.held) {
         writes.missed = null;
         heardIn(key, missed);
+      } else if (key case KeptBox(goesUntold: true)) {
+        _writesUnwritten(key);
       }
     }
   }
@@ -751,6 +755,9 @@ class DraftSync {
           hear(box, ChatDraft(text: '', version: version));
         }
       }
+      for (final box in [..._composers.keys.whereType<KeptBox>()]) {
+        if (box.goesUntold) _writesUnwritten(box);
+      }
       _ref.read(boxesToldProvider.notifier).whole();
     }
   }
@@ -795,7 +802,10 @@ class DraftSync {
           key,
           before: before,
           text: draft.text,
-          images: pictures ?? picturesOf(draft),
+          images: switch (key) {
+            final KeptBox box => box.lays(_ref, draft, pictures),
+            _ => pictures ?? picturesOf(draft),
+          },
         );
     _ref.read(composerDraftsProvider.notifier).take(key, field);
     return field;
@@ -856,7 +866,7 @@ class DraftSync {
     DraftPlace(kind: DraftPlaceKind.project, :final key)
         when key.startsWith(issueBoxKey) =>
       null,
-    _ => PlaceBox(place),
+    _ => NoteBox.at(place) ?? PlaceBox(place),
   };
 
   /// Where the box known by [key] stands, as this device keeps it: a chat's
@@ -874,6 +884,9 @@ class DraftSync {
   void _keepsHere(Object? key, _Writes writes) {
     final place = placeOf(key);
     if (place == null) return;
+    final box = key is KeptBox ? key : null;
+    if (!(box?.keepsHere(_ref) ?? true)) return _letGo(key);
+    final sends = box?.sendsPictures ?? false;
     _ref
         .read(keptSendsProvider)
         .keepBox(
@@ -882,7 +895,13 @@ class DraftSync {
             at: writes.typedAt ?? _ref.read(clockProvider).now(),
             over: writes.over,
             draft: holds(key),
-            pictures: _formOf(key).images,
+            pictures: [
+              for (final (:image, :at) in _formOf(key).images)
+                // Its own send keeps its bytes, but of one that never goes.
+                sends && image.refused == null
+                    ? (image: image.named, at: at)
+                    : (image: image, at: at),
+            ],
           ),
         );
     // Kept by another place before its chat started.
@@ -895,9 +914,15 @@ class DraftSync {
   void _reached(Object? key, _Writes writes) =>
       _awaitsPicture(key) ? _keepsHere(key, writes) : _letGo(key);
 
-  /// Whether the box known by [key] holds a picture the server doesn't.
-  bool _awaitsPicture(Object? key) =>
-      _waitingIn(key).any((picture) => picture.image.id == null);
+  /// Whether the box known by [key] holds a picture the server doesn't, which
+  /// no send of its own keeps.
+  bool _awaitsPicture(Object? key) {
+    final sends = key is KeptBox && key.sendsPictures;
+    return _waitingIn(key).any(
+      (picture) =>
+          picture.image.id == null && (!sends || picture.image.refused != null),
+    );
+  }
 
   /// This device keeps nothing of the box known by [key]: the server has it,
   /// or it went.
@@ -931,6 +956,76 @@ class DraftSync {
         .read(keptSendsFileProvider)
         ?.written
         .timeout(_endWaits, onTimeout: () {});
+  }
+
+  /// What you typed in the box known by [key] that the server doesn't have
+  /// goes now, its pause cut short.
+  void writesNow(Object? key) {
+    final writes = _composers[key];
+    if (writes?.pause case final pause?) {
+      pause.cancel();
+      _write(key, writes!);
+    } else {
+      _writesUnwritten(key);
+    }
+  }
+
+  /// What the box known by [key] holds goes in a while, changed by more than
+  /// what you type, as a picture's place.
+  void goesSoon(Object? key) => _writesSoon(key, _writesOf(key));
+
+  /// Whether the box known by [key] holds what you typed that no write on its
+  /// way holds.
+  bool unwritten(Object? key) => switch (_composers[key]) {
+    final writes? => writes.typed || writes.pause != null,
+    null => false,
+  };
+
+  /// Once what's on its way from the box known by [key] has gone, whether it
+  /// got there or not; null with nothing on its way.
+  Future<void>? going(Object? key) => switch (_composers[key]) {
+    final writes? when writes.writing > 0 => writes.writesGone,
+    _ => null,
+  };
+
+  /// [box] stands where it says now, as a new note's does once you move it to
+  /// another project, and so does what this device keeps of it.
+  void stands(KeptBox box) {
+    final writes = _composers.remove(box);
+    if (writes == null) return;
+    _composers[box] = writes;
+    if (writes.here != null) _keepsHere(box, writes);
+  }
+
+  /// The box known by [key] holds [draft], what the server has, whatever you
+  /// typed there, as by Undo of a note you emptied.
+  void restores(Object? key, ChatDraft draft) {
+    final writes = _writesOf(key);
+    writes.pause?.cancel();
+    writes
+      ..pause = null
+      ..typed = false
+      ..held = false
+      ..written = math.max(writes.written ?? -1, draft.version)
+      ..takes(draft);
+    _letGo(key);
+    _take(key, draft.box, at: draft.at);
+  }
+
+  /// What the box known by [key] stood in went, as a note that was deleted: it
+  /// holds nothing, and nothing of it is kept or goes.
+  void forgets(Object? key) {
+    if (_composers[key] case final writes?) {
+      writes.pause?.cancel();
+      writes.slow?.cancel();
+      writes.forgotten = true;
+      _letGo(key);
+      _composers.remove(key);
+      _turns.drop(key);
+    }
+    _ref.read(composerDraftsProvider.notifier).take(key, '');
+    _ref.read(composerImagesProvider.notifier).take(key, '');
+    _ref.read(boxBesideProvider.notifier).take(key, null);
   }
 
   /// Once this device's write or change [turn] has answered with [stored],
@@ -1053,6 +1148,7 @@ class DraftSync {
                         : over,
                   ),
           );
+          if (writes.forgotten) return;
           final olderOurs = writes.hearsUnanswered(stored);
           writes.answered(digest);
           if (olderOurs && sent == null && draftDigest(stored.box) != digest) {
@@ -1085,7 +1181,7 @@ class DraftSync {
           error is Refused
               ? writes.refused(digest)
               : writes.lostDraft(digest, before, reached: reached);
-          if (call.letGo) return;
+          if (call.letGo || writes.forgotten) return;
           // What you wrote stays yours, for no draft to take its place
           // until it is written again: at your next keystroke, or at the
           // next draft the server's stream brings, once it is back, but one
@@ -1180,9 +1276,12 @@ final boxDraftsProvider = Provider<void>((ref) {
   );
   ref.onDispose(life.dispose);
   ref.listen(serverKeepsUpProvider, (before, now) {
-    if (before == null && now != null) {
-      ref.read(draftSyncProvider)._heardBuild();
-    }
+    if (before != null || now == null) return;
+    // Once all that goes by the build has it ([sendsAgainProvider]), which may
+    // be told of it after this.
+    scheduleMicrotask(() {
+      if (ref.mounted) ref.read(draftSyncProvider)._heardBuild();
+    });
   });
   if (ref.watch(pairingNameProvider) case final pairing?) {
     // A provider changes no other while it's built.
@@ -1321,6 +1420,9 @@ class _Writes {
   /// Whether it has held what you typed with the server away, since a write
   /// failed, or across a restart. Another device may have typed meanwhile.
   var held = false;
+
+  /// Whether what the box stood in went ([DraftSync.forgets]).
+  var forgotten = false;
 
   /// Whether a message or a stage of yours may have emptied the box on the
   /// server, its answer lost, as this device wrote nothing there since

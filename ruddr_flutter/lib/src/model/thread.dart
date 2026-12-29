@@ -284,6 +284,7 @@ final class YourImage {
     required this.bytes,
     this.id,
     this.refused,
+    this.placement,
   }) : at = const InBoxes();
 
   /// One the server keeps by [id], [at] a place of yours, as a draft from
@@ -293,6 +294,7 @@ final class YourImage {
     required String this.id,
     required this.name,
     this.at = const InBoxes(),
+    this.placement,
   }) : bytes = Uint8List(0),
        refused = null;
 
@@ -313,15 +315,34 @@ final class YourImage {
   /// by itself (A585). Null for any other.
   final String? refused;
 
+  /// Which of its note's pictures it is, by an id this app gave it as you put
+  /// it there, or the server read off it: a picture in a note twice is two
+  /// (A608). Null for one in no note of a project's.
+  final String? placement;
+
   /// Whether this device has its bytes.
   bool get read => bytes.isNotEmpty;
 
   /// It as the server keeps it by [id], or, with none, as one it doesn't.
-  YourImage withId(String? id) => YourImage(name: name, bytes: bytes, id: id);
+  YourImage withId(String? id) =>
+      YourImage(name: name, bytes: bytes, id: id, placement: placement);
+
+  /// It with no bytes, as what something else here keeps them for names it.
+  YourImage get named =>
+      YourImage(name: name, bytes: Uint8List(0), id: id, placement: placement);
+
+  /// It as its note's picture [placement].
+  YourImage placedAs(String placement) => YourImage(
+    name: name,
+    bytes: bytes,
+    id: id,
+    refused: refused,
+    placement: placement,
+  );
 
   /// It as one the server never takes, for [why].
   YourImage refusedFor(String why) =>
-      YourImage(name: name, bytes: bytes, refused: why);
+      YourImage(name: name, bytes: bytes, refused: why, placement: placement);
 
   @override
   bool operator ==(Object other) =>

@@ -15,7 +15,7 @@ import '../model/page.dart' show PageId;
 import '../model/picture.dart' show InNote;
 import '../model/project.dart';
 import '../model/review.dart' show ReviewBox;
-import '../model/shortcuts.dart' show ChipKind, MessageChip;
+import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart';
 import '../model/unposted.dart';
 import 'box_lists.dart' show givenPicksProvider;
@@ -26,21 +26,20 @@ import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'kept_boxes.dart';
-import 'mentions.dart' show mentionMarksProvider;
 import 'menu_toast.dart';
+import 'note_boxes.dart';
 import 'sent_once.dart' show unansweredProvider;
 import 'thread_state.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
 // notes; shell.md, *Notes stay plain* and *Notes show their last update*).
 
-/// A project's notes, the last updated first, with what you wrote in them,
-/// and the one open, which keeps its place while you write in it.
+/// A project's notes, the last updated first, as your boxes hold them, and the
+/// one open, which keeps its place while you write in it.
 @immutable
 class Notes {
   const Notes({
     this.notes = const [],
-    this.words = const {},
     this.read = false,
     this.failure,
     this.open,
@@ -48,10 +47,6 @@ class Notes {
   });
 
   final List<Note> notes;
-
-  /// Each note's text as its box holds it, by id: its images' tokens their
-  /// marks there, each image waiting in the box as a chip does (L114).
-  final Map<String, String> words;
 
   /// Whether the server's notes were read, or failed to be: until then the
   /// list shows none, so that they show at once as they come.
@@ -70,20 +65,16 @@ class Notes {
 }
 
 /// Each project's notes, read from the server as its Notes view opens, their
-/// images each as it's drawn (A585). While one of yours waits to be saved, or
-/// is being saved, or a deleted one waits on its toast's Undo, they stay as you
-/// left them, and Notes shows them so if it opens again meanwhile. None is
-/// saved empty (L133). A note's images wait in its box as a message's do
-/// before it goes ([noteDraftOf]), and each new one goes with every save of
-/// it until one lands, which keeps it by its id (L114). One the server never
-/// takes stands there with why, and the notes stay while it does (A585).
+/// images each as it's drawn (A585). What you write in them is their boxes'
+/// ([NoteTitleBox], [NoteWordsBox]), which save it and keep it wherever you go
+/// (A608). While a deleted one waits on its toast's Undo, or a move or a delete
+/// is on its way, they stay as you left them, and Notes shows them so if it
+/// opens again meanwhile. None is saved empty (L133).
 final notesProvider = NotifierProvider.autoDispose
     .family<NotesNotifier, Notes, ProjectId>(NotesNotifier.new);
 
-/// Each note's writes, by its id, whichever project's Notes made them: its
-/// saves, its move and its delete, each once the one before it answered,
-/// so a note moved to another project is written there only after its
-/// move here (S501), as the last of them to run.
+/// Each note's moves and deletes, by its id, whichever project's Notes made
+/// them, each once the one before it answered (S501).
 final noteWritesProvider = Provider<Map<String, Future<void>>>((ref) => {});
 
 class NotesNotifier extends Notifier<Notes> {
@@ -91,38 +82,29 @@ class NotesNotifier extends Notifier<Notes> {
 
   final ProjectId project;
 
-  /// How long after you stop writing in a note it is saved.
-  static const saveAfter = Duration(seconds: 1);
+  /// How long after you stop writing in a note it is saved, as what you write
+  /// in any box is.
+  static const saveAfter = draftPause;
 
   /// How long the app's exit waits for the deletes it sends at the most:
   /// with the server away or slow, the app closes anyway, and the note stays
   /// on the server (L133).
   static const exitWaits = Duration(seconds: 2);
 
-  /// The backend the notes are read from and written to, kept for the saves
-  /// that go as the view does.
+  /// The backend the notes are read from.
   late Backend _backend;
 
   /// The notes as they are now, which [state] shows.
-  var _notes = <Note>[];
+  var _notes = const <Note>[];
 
-  /// The notes written in since they were last saved, a save that failed
-  /// included, by id.
-  final _unsaved = <String>{};
-
-  /// The notes the server has, or will once the save under way lands, by
-  /// id: a delete of any other note asks nothing of it.
-  final _known = <String>{};
-
-  /// Each note as the server last kept it, by id: what Undo brings back of
-  /// one you emptied.
-  final _saved = <String, Note>{};
+  /// The notes the server has in this project, by id, as its read or the answer
+  /// to a change of them told.
+  final _here = <String>{};
 
   /// The notes deleted whose toast still shows, or sent whose message isn't
-  /// taken yet, by id: each as Undo brings it back, and whether it waited
-  /// to be saved. The server forgets each once its toast goes, and its
+  /// taken yet, by id. The server forgets each once its toast goes, and its
   /// message, if it has one, is taken.
-  final _deleted = <String, ({Note note, bool unsaved})>{};
+  final _deleted = <String>{};
 
   /// The send under way that took each note out, by the note's id: the
   /// server forgets none of them before its message is taken, and one whose
@@ -137,29 +119,17 @@ class NotesNotifier extends Notifier<Notes> {
   /// The sends that wait for their note's images to be read.
   final _reading = <Object>{};
 
-  /// The save each note waits for, after you stop writing in it, by id.
-  final _waits = <String, Timer>{};
-
-  /// The writes these notes made that haven't answered, each note's last,
-  /// by its id: the ones the notes keep for, and leave to the writes.
-  /// They run in each note's order ([noteWritesProvider]).
+  /// The moves and deletes these notes made that haven't answered, each note's
+  /// last, by its id: the ones the notes keep for, and leave to them. They run
+  /// in each note's order ([noteWritesProvider]).
   final _writes = <String, Future<void>>{};
 
-  /// The notes whose writes were queued while the notes were being read,
-  /// by id: that read's answer for them is the queue's to give.
+  /// The notes moved or deleted while the notes were being read, by id: that
+  /// read's answer for them is their own to give.
   final _writtenWhileReading = <String>{};
 
-  /// The notes a move took out whose move hasn't answered, by id, each as
-  /// it comes back if the move doesn't run or is refused (S501).
-  final _moving = <String, Note>{};
-
-  /// Each note's text as its box holds it, with its images' marks, by id
-  /// ([Notes.words]).
-  final _words = <String, String>{};
-
-  /// Each note's images by the marks that stand for them in its box, by
-  /// the note's id.
-  final _marks = <String, Map<String, NoteImage>>{};
+  /// The notes a move took out whose move hasn't answered, by id (S501).
+  final _moving = <String>{};
 
   String? _open;
   String? _added;
@@ -174,13 +144,23 @@ class NotesNotifier extends Notifier<Notes> {
   var _readAgain = false;
   Object? _failure;
 
-  /// What keeps the notes while one of them waits to be saved, or is being
-  /// saved, so that leaving Notes loses nothing.
+  /// Whether a read's notes are being told, one after another.
+  var _telling = false;
+
+  /// What keeps the notes while one of them waits on its toast, or is on its
+  /// way out, so that leaving Notes loses nothing.
   KeepAliveLink? _kept;
+
+  /// What keeps the notes, once nobody watches them, until they've left the one
+  /// open ([_gone]).
+  KeepAliveLink? _leaves;
+
+  NoteSync get _sync => ref.read(noteSyncProvider.notifier);
 
   @override
   Notes build() {
     _backend = ref.watch(backendProvider);
+    _leaves = ref.keepAlive();
     // A delete that waits on its toast goes as the app does: before it
     // exits, or on a phone as it leaves the screen, where the system may
     // end it without asking.
@@ -198,17 +178,32 @@ class NotesNotifier extends Notifier<Notes> {
       // Kept while Notes was away, they may have changed elsewhere.
       ..onResume(
         () => scheduleMicrotask(() {
-          if (ref.mounted && _wasRead) unawaited(_read());
+          if (!ref.mounted) return;
+          _leaves ??= ref.keepAlive();
+          if (_wasRead) unawaited(_read());
         }),
       )
-      ..onDispose(_stopWaiting)
-      ..onDispose(closing.dispose);
+      ..onDispose(closing.dispose)
+      ..listen(noteSyncProvider, _told)
+      ..listen(composerDraftsProvider, (_, _) => _show())
+      ..listen(composerImagesProvider, (_, _) => _show());
     unawaited(_read());
-    // A note moved on any device tells both projects when it moved, and
-    // their counts (S501): as this one's moved time changes, or its count
-    // comes to differ from the notes known here, they're read again, so a
-    // note moved here shows, and one moved away goes, whatever else
-    // changed its count meanwhile.
+    // A read the connection took with it goes again once the server is back,
+    // as what it was told of may have changed a note shown here.
+    final gaps = _backend.reach.gaps;
+    void isBack() {
+      if (_failure != null) unawaited(_read());
+    }
+
+    gaps.addListener(isBack);
+    ref.onDispose(() => gaps.removeListener(isBack));
+    // A note changed or moved on any device tells its projects when that was,
+    // and their counts (S501, A608): as this one's time changes, or its count
+    // comes to differ from the notes known here, they're read again. So what
+    // another device writes in a note shows here before you write after it, a
+    // note moved here shows, and one moved away goes, whatever else changed its
+    // count meanwhile. A change made here is read again too: another device's,
+    // told with it, would be missed else.
     ref.listen(
       projectsProvider.select(
         (all) => switch (all.value
@@ -225,7 +220,7 @@ class NotesNotifier extends Notifier<Notes> {
         if (_readingAll) {
           _readAgain = true;
         } else if (before?.movedAt != now.movedAt ||
-            now.notes != _known.length) {
+            now.notes != _here.length) {
           unawaited(_read());
         }
       },
@@ -233,11 +228,23 @@ class NotesNotifier extends Notifier<Notes> {
     return const Notes();
   }
 
+  /// The server told of a note, its own read's or the answer to a change: one
+  /// it has here now is this project's, and one it has elsewhere no more.
+  void _told(NotesHere? before, NotesHere now) {
+    bool has(NotesHere? notes, String id) =>
+        notes?.told[id]?.project == project;
+    _here.removeWhere((id) => !has(now, id));
+    for (final id in now.told.keys) {
+      if (has(now, id) && !has(before, id)) _here.add(id);
+    }
+    _show();
+  }
+
   /// Reads the project's notes again, after a read that failed.
   void reread() {
     _wasRead = false;
     _failure = null;
-    _show(_notes);
+    _show();
     unawaited(_read());
   }
 
@@ -259,189 +266,58 @@ class NotesNotifier extends Notifier<Notes> {
     }
   }
 
-  /// Reads the project's notes. The ones written here meanwhile stay as
-  /// written, a new one too, and any other has the server's words, the newest
-  /// ([_newest]); one the server held as this read began, and no longer holds,
-  /// went, moved or deleted on another device (S501), and goes here too. One
-  /// with a write queued or under way while it's read, a save, a move or a
-  /// delete, takes nothing of it: its writes' answers set it, in their order,
-  /// so a read begun before one of them never lands over it (S501).
+  /// Reads the project's notes, each of which its boxes take as they do any
+  /// draft ([NoteSync.tell]). One the server held as this read began, and no
+  /// longer holds, went, moved or deleted on another device (S501), and goes
+  /// here too. One moved or deleted here while it's read takes nothing of it:
+  /// that call's answer sets it, so a read begun before it never lands over it
+  /// (S501).
   Future<void> _readOnce() async {
-    final settled = {
-      for (final note in _notes)
-        if (_settled(note.id)) note.id,
-    };
+    bool settled(String id) => _sync.settled(id) && !_writes.containsKey(id);
+    final before = {..._here.where(settled)};
     final queued = {..._writes.keys};
     _writtenWhileReading.clear();
     final List<Note> read;
     try {
-      read = [for (final note in await _backend.notes(project)) _asDrawn(note)];
+      read = await _backend.notes(project);
     } catch (error, stack) {
-      _report(error, stack, 'while reading notes');
+      // With no connection, they're read again once it's back.
+      if (!_backend.reach.value.lost) {
+        _report(error, stack, 'while reading notes');
+      }
       if (!ref.mounted) return;
       _wasRead = true;
       _failure = error;
-      _show(_notes);
+      _show();
       return;
     }
     if (!ref.mounted) return;
-    _wasRead = true;
     _failure = null;
-    for (final id in settled) {
-      if (_settled(id) && !read.any((note) => note.id == id)) _went(id);
+    for (final id in before) {
+      if (settled(id) &&
+          _here.contains(id) &&
+          !read.any((note) => note.id == id)) {
+        if (_open == id) _open = null;
+        _sync.went(id);
+      }
     }
     queued
       ..addAll(_writtenWhileReading)
       ..addAll(_writes.keys);
-    final taken = [
-      for (final note in read)
-        if (!queued.contains(note.id)) note,
-    ];
-    final here = {for (final note in _notes) note.id: note};
-    final newest = [for (final note in taken) _newest(note, here[note.id])];
-    _known.addAll(taken.map((note) => note.id));
-    for (final note in taken) {
-      _saved[note.id] = note;
+    // They show at once, as one read.
+    _telling = true;
+    try {
+      for (final note in read) {
+        if (queued.contains(note.id)) continue;
+        _sync.tell(note);
+        final told = ref.read(noteSyncProvider).told[note.id];
+        if (told?.project == project) _here.add(note.id);
+      }
+    } finally {
+      _telling = false;
     }
-    _notes = [
-      for (final note in _notes)
-        if (!taken.any((each) => each.id == note.id)) note,
-      for (final note in newest)
-        if (!_deleted.containsKey(note.id)) note,
-    ];
-    for (final note in taken) {
-      if (!_unsaved.contains(note.id)) _bind(note.id);
-    }
-    _show(_notes);
-  }
-
-  /// [read], a note as the server has it now, as it stands in these, where it
-  /// was as [here]: yours while what you wrote in it is still to save, and the
-  /// server's otherwise, with those of yours it never takes held beside its
-  /// words (A585): where you put them, or after the words once they changed on
-  /// another device.
-  Note _newest(Note read, Note? here) {
-    if (here == null) return read;
-    if (_unsaved.contains(read.id)) return here;
-    final held = [...here.images.where(_isRefused)];
-    if (held.isEmpty) return read;
-    return switch (_saved[read.id]) {
-      final before? when _sameText(before, read) => here.copyWith(
-        title: read.title,
-        updatedAt: read.updatedAt,
-      ),
-      _ => noteHolding(read, held),
-    };
-  }
-
-  /// Whether [a] and [b], a note as the server had it and has it, hold the same
-  /// words, images and picks.
-  static bool _sameText(Note a, Note b) =>
-      a.text == b.text &&
-      listEquals(a.chips, b.chips) &&
-      listEquals(
-        [for (final image in a.images) image.id],
-        [for (final image in b.images) image.id],
-      );
-
-  /// Whether the note [id] stands as the server last kept it, none of its
-  /// writes waiting or under way.
-  bool _settled(String id) =>
-      _saved.containsKey(id) &&
-      !_unsaved.contains(id) &&
-      !_writes.containsKey(id);
-
-  /// [note] with each image the server keeps as it's drawn: by its id, and
-  /// read as large as its place takes once that shows (A585).
-  static Note _asDrawn(Note note) => note.images.isEmpty
-      ? note
-      : note.copyWith(
-          images: [
-            for (final image in note.images)
-              switch (image) {
-                NoteImage(:final id?, image: null) => NoteImage.kept(
-                  id,
-                  image: YourImage.kept(
-                    id: id,
-                    name: imageNameOf(id),
-                    at: InNote(note.id),
-                  ),
-                ),
-                _ => image,
-              },
-          ],
-        );
-
-  /// Whether [image] goes to an agent only with its bytes: one the server
-  /// keeps by an id that doesn't say what it holds, as each from before A585.
-  static bool _goesWhole(NoteImage image) => switch (image) {
-    NoteImage(:final id?, :final image) =>
-      !(image?.read ?? false) && pictureKeyOf(id) == null,
-    _ => false,
-  };
-
-  /// The note [note]'s [image] as an agent gets it, read whole from the
-  /// server where it [_goesWhole].
-  Future<NoteImage> _asSent(String note, NoteImage image) async =>
-      switch (image.id) {
-        final id? when _goesWhole(image) => NoteImage.kept(
-          id,
-          image: YourImage(
-            name: imageNameOf(id),
-            bytes: (await _backend.readPicture(id, InNote(note))).bytes,
-          ),
-        ),
-        _ => image,
-      };
-
-  /// Whether the server never takes [image].
-  static bool _isRefused(NoteImage image) => image.image?.refused != null;
-
-  /// The note [id] has each of [now]'s images as another, wherever it stands,
-  /// in the notes and in its box, or as a move took it out; and it was last
-  /// saved [at], if it was.
-  void _become(String id, Map<NoteImage, NoteImage> now, {DateTime? at}) {
-    Note became(Note note) => note.copyWith(
-      updatedAt: at,
-      images: [for (final image in note.images) now[image] ?? image],
-    );
-    _notes = [for (final each in _notes) each.id == id ? became(each) : each];
-    if (_moving[id] case final moving?) _moving[id] = became(moving);
-    _marks[id]?.updateAll((_, image) => now[image] ?? image);
-  }
-
-  /// The mark that stands for [image] in the note [id]'s box, if any does.
-  String? _markOf(String id, NoteImage image) => _marks[id]?.entries
-      .where((each) => identical(each.value, image))
-      .firstOrNull
-      ?.key;
-
-  /// Puts the note [id]'s images in its box, each marked once, and its text
-  /// there as the box holds it, each token the mark of the image it names
-  /// ([Notes.words]). The first time, the marks left in its box from before
-  /// go. What you picked in it is a pick here too, for its box to draw (S757).
-  void _bind(String id) {
-    final note = _noteOf(id);
-    if (note == null) return;
-    ref.read(mentionMarksProvider).picked(note.chips);
-    final draft = noteDraftOf(id);
-    final images = ref.read(composerImagesProvider.notifier);
-    if (!_marks.containsKey(id)) images.take(draft, '');
-    final marks = _marks[id] ??= {};
-    String? markOf(NoteImage image) {
-      if (_markOf(id, image) case final mark?) return mark;
-      final bytes = image.image;
-      if (bytes == null) return null;
-      final mark = images.mark(draft, [bytes]).single.mark;
-      marks[mark] = image;
-      return mark;
-    }
-
-    _words[id] = note.text.replaceAllMapped(imageTokens, (token) {
-      final number = int.parse(token[1]!);
-      if (number > note.images.length) return token[0]!;
-      return markOf(note.images[number - 1]) ?? token[0]!;
-    });
+    _wasRead = true;
+    _show();
   }
 
   /// Adds a new note at the top, open, its title taking the focus, and
@@ -452,59 +328,54 @@ class NotesNotifier extends Notifier<Notes> {
     final note = Note.newOn(project);
     _open = note.id;
     _added = note.id;
-    _show([note, ..._notes]);
+    _sync.begins(note);
     return note.id;
   }
 
   /// Keeps a note of [title] and [text], written elsewhere, with the
   /// [images] its tokens name and what you picked in it, as the note dialog
-  /// keeps one (design page 20, v2): saved at once, at the top until the server
-  /// dates it, and opened nothing. Returns its id.
+  /// keeps one (design page 20, v2): its own boxes hold it from then on, and
+  /// save it at once, which empties the [box] it was written in (A533). It's at
+  /// the top until the server dates it, and opened nothing. Returns its id.
   String keep({
     required String title,
     required String text,
     List<YourImage> images = const [],
     KeptBox? box,
   }) {
-    final note = _trimmed(
-      Note.newOn(project).copyWith(
-        title: title,
-        text: text,
-        images: [for (final image in images) NoteImage.added(image)],
-        chips: _pickedIn(text),
-      ),
-    );
-    _notes = [note, ..._notes];
-    _bind(note.id);
-    _unsaved.add(note.id);
-    if (box != null) _writtenIn[note.id] = box;
-    _save(note.id);
-    _show(_notes);
+    final note = Note.newOn(project);
+    final words = NoteWordsBox(project, note.id);
+    _sync
+      ..begins(note)
+      ..isFrom(note.id, box?.place);
+    final field = ref
+        .read(composerImagesProvider.notifier)
+        .placeBack(words, text.trim(), images);
+    ref.read(composerDraftsProvider.notifier)
+      ..write(NoteTitleBox(project, note.id), title)
+      ..write(words, field);
+    _sync.goesNow(note.id);
     return note.id;
   }
-
-  /// The box each note the dialog kept was written in, by the note's id,
-  /// which its first save empties (A533).
-  final _writtenIn = <String, KeptBox>{};
 
   /// Opens the note [id], leaving the one open.
   void open(String id) {
     if (_open == id) return;
     _leave();
     _open = id;
-    _show(_notes);
+    _show();
   }
 
   /// Leaves the note [id], if it is the one open: it is saved now if you
   /// wrote in it, or goes away if it's empty, and it takes its place by its
   /// last update. Its text loses the blank lines and spaces at its start
-  /// and end, as it is saved ([_trimmed]). One the server keeps that you
+  /// and end, as it is saved ([NoteSync.trims]). One the server keeps that you
   /// emptied goes as a delete does, its toast's Undo bringing it back as the
   /// server last kept it.
   void leave(String id) {
     if (_open != id) return;
     _leave();
-    _show(_notes);
+    _show();
   }
 
   void _leave() {
@@ -515,89 +386,23 @@ class NotesNotifier extends Notifier<Notes> {
     final note = _noteOf(id);
     if (note == null) return;
     if (note.isEmpty) {
-      _takeOut(id, back: _saved[id]);
+      _takeOut(id, back: ref.read(noteSyncProvider).told[id]);
       return;
     }
-    final trimmed = _trimmed(note);
-    if (trimmed.text != note.text) {
-      _notes = [for (final each in _notes) each.id == id ? trimmed : each];
-      if (_words[id] case final words?) _words[id] = words.trim();
-    }
-    if (_unsaved.contains(id)) _save(id);
+    _sync
+      ..trims(id)
+      ..goesNow(id);
   }
 
-  /// [note] as it is saved: its text without the blank lines and spaces at
-  /// its start and end, its lines between as you wrote them (the owner,
-  /// 2026-11-15, L143), and what you picked where it stands in it then.
-  static Note _trimmed(Note note) {
-    final before = note.text.length - note.text.trimLeft().length;
-    return note.copyWith(
-      text: note.text.trim(),
-      chips: [for (final chip in note.chips) chip.movedBy(-before)],
-    );
-  }
-
-  /// What you picked in [text], a note's as it's kept: whatever the agent
-  /// you send it to takes of it ([_send]), but for a command, which runs
-  /// nothing in a note.
-  List<MessageChip> _pickedIn(String text) => [
-    for (final chip in ref.read(mentionMarksProvider).chipsIn(text))
-      if (chip.kind != ChipKind.command) chip,
-  ];
-
-  /// Writes [words] in the note [id]'s box, its text as its box holds it,
-  /// with the marks of the images waiting there ([Notes.words]): the note
-  /// keeps each mark's image as its token, and a new one as one to save;
-  /// one whose mark left the words leaves the note with it (L114).
-  void writeWords(String id, String words) {
-    if (_noteOf(id) == null) return;
-    final marks = _marks[id] ??= {};
-    final (:text, images: placed) = keptForm(
-      words,
-      ref.read(composerImagesProvider)[noteDraftOf(id)] ?? const [],
-    );
-    _words[id] = words;
-    write(
-      id,
-      text: text,
-      images: [
-        for (final image in placed)
-          marks[image.mark] ??= NoteImage.added(image.image),
-      ],
-    );
-  }
-
-  /// Writes [title], and [text] with its [images] and what you picked in it,
-  /// in the note [id], which is saved a moment after you stop.
-  void write(
-    String id, {
-    String? title,
-    String? text,
-    List<NoteImage>? images,
-  }) {
-    final note = _noteOf(id);
-    if (note == null) return;
-    _notes = [
-      for (final each in _notes)
-        each.id == id
-            ? each.copyWith(
-                title: title,
-                text: text,
-                images: images,
-                chips: text == null ? null : _pickedIn(text),
-              )
-            : each,
-    ];
-    _unsaved.add(id);
-    _keep();
-    _waits.remove(id)?.cancel();
-    _waits[id] = Timer(saveAfter, () => _save(id));
-    _show(_notes);
-  }
+  /// Writes [title] as the note [id]'s, saved a moment after you stop, as its
+  /// text's own box does what you write there ([NoteWordsBox]).
+  void writeTitle(String id, String title) => ref
+      .read(composerDraftsProvider.notifier)
+      .write(NoteTitleBox(project, id), title);
 
   /// Deletes the note [id] at once, and shows the toast whose Undo brings
   /// it back whole, as it stood (L133). The server forgets it once the toast
-  /// goes, after any save of it under way has landed. An empty one the
+  /// goes, after any change of it under way has landed. An empty one the
   /// server never kept goes with no toast.
   void delete(String id) {
     final note = _noteOf(id);
@@ -623,7 +428,7 @@ class NotesNotifier extends Notifier<Notes> {
   void sendTo(String id, {required ChatId chat, required String name}) {
     final note = _noteOf(id);
     if (note == null || note.isEmpty) return;
-    if (!note.images.any(_goesWhole)) {
+    if (!note.images.any(_isToRead)) {
       return _send(note, chat: chat, name: name);
     }
     // Notes stay while the images are read, so a send you chose goes even
@@ -656,10 +461,39 @@ class NotesNotifier extends Notifier<Notes> {
     );
   }
 
+  /// Whether [image] goes to an agent only with its bytes: one the server
+  /// keeps by an id that doesn't say what it holds, as each from before A585.
+  static bool _goesWhole(NoteImage image) => switch (image.id) {
+    final id? => pictureKeyOf(id) == null,
+    null => false,
+  };
+
+  /// The note [note]'s [image] as an agent gets it, read whole from the
+  /// server where it [_goesWhole] and this device hasn't its bytes.
+  Future<NoteImage> _asSent(String note, NoteImage image) async =>
+      switch (image.id) {
+        final id? when _isToRead(image) => NoteImage.kept(
+          id,
+          image: YourImage(
+            name: imageNameOf(id),
+            bytes: (await _backend.readPicture(id, InNote(note))).bytes,
+          ),
+          placement: image.placement,
+        ),
+        _ => image,
+      };
+
+  static bool _isToRead(NoteImage image) =>
+      _goesWhole(image) && !(image.image?.read ?? false);
+
   /// Sends [note], its images' bytes read, as [sendTo] says.
   void _send(Note note, {required ChatId chat, required String name}) {
     final id = note.id;
-    final images = [for (final image in note.images) ?image.image];
+    final images = [
+      for (final image in note.images)
+        if (image.image case final own?)
+          _goesWhole(image) ? own.withId(null) : own,
+    ];
     final words = noteWordsOf(note);
     // Its title stands ahead of its text there.
     final ahead = words.length - note.text.length;
@@ -715,98 +549,47 @@ class NotesNotifier extends Notifier<Notes> {
           _backend.postIssue(id, title: title, body: body, sendId: sendId),
     );
     if (!ref.mounted) return;
-    _known.remove(id);
-    _saved.remove(id);
-    _takeOut(id, back: null);
+    _close(id);
+    unawaited(_sync.letsGo(id));
     ref.read(noteToastProvider.notifier).posted(project, id, issue, title);
   }
 
   /// Moves the note [id] to project [to] (S501), in its writes' queue: what
   /// you wrote in it not yet saved is saved first, after the saves under
-  /// way, and it moves once they all landed. It leaves these notes at once,
-  /// as you pick it, so nothing more is written in it here, and shows in
-  /// [to]'s, which are read again as the server tells it moved. When a save
-  /// before it fails, which is reported, it doesn't move; when the server
-  /// refuses the move, which is reported, or never takes one of its images,
-  /// which then says why (A585), it stays. Either way it comes back where it
-  /// was, as Undo brings back a deleted note ([_putBack]), with what you
-  /// wrote, still to save if it wasn't.
+  /// way, and it moves once they all landed ([NoteSync.moves]). It leaves these
+  /// notes at once, as you pick it, so nothing more is written in it here, and
+  /// shows in [to]'s, which are read again as the server tells it moved. When a
+  /// save before it fails, which is reported, it doesn't move, and neither does
+  /// it when the server refuses the move, which is reported: it comes back
+  /// where it was, with what you wrote. One the server doesn't have yet starts
+  /// in [to]. A picture on its way goes with its note, wherever that is.
   void moveTo(String id, ProjectId to) {
     final note = _noteOf(id);
     if (note == null || to == project) return;
     // One never saved, left empty, is nowhere to move from.
-    if (note.isEmpty && !_known.contains(id)) return;
-    if (_unsaved.contains(id)) _save(id);
-    _takeOutHere(id);
-    _moving[id] = note;
-    _show(_notes);
-    final refused = note.images.where(_isRefused).length;
+    if (note.isEmpty && !ref.read(noteSyncProvider).told.containsKey(id)) {
+      return;
+    }
+    _close(id);
+    _sync
+      ..trims(id)
+      ..goesNow(id);
+    _moving.add(id);
+    _show();
     _write(id, () async {
-      // A save before it failed: its words are still to save, here; or it
-      // went without an image, refused only now, which stands here with why.
-      final unsaved = _unsaved.contains(id);
-      final now = _moving[id]?.images.where(_isRefused).length ?? 0;
-      if (unsaved || now > refused) {
-        if (_moving.remove(id) case final back? when ref.mounted) {
-          _putBack(back, unsaved: unsaved);
-        }
-        return;
-      }
       try {
-        await _backend.moveNote(id, to);
-      } catch (_) {
-        if (_moving.remove(id) case final back? when ref.mounted) {
-          _putBack(back, unsaved: false);
-        }
-        rethrow;
+        await _sync.moves(id, to);
+      } finally {
+        _moving.remove(id);
+        if (ref.mounted) _show();
       }
-      _moving.remove(id);
-      _known.remove(id);
-      _saved.remove(id);
     }, 'while moving a note');
   }
 
-  /// Puts [note] back in the notes, one a delete or a move took out, whole,
-  /// at its place by its last update, saved again a moment after if it
-  /// waited to be: Undo of a delete, and a move that didn't run or was
-  /// refused, alike (S501).
-  void _putBack(Note note, {required bool unsaved}) {
-    final id = note.id;
-    _notes = [note, ..._notes];
-    _bind(id);
-    if (unsaved) {
-      _unsaved.add(id);
-      _waits[id] = Timer(saveAfter, () => _save(id));
-    }
-    _show(_notes);
-    _keep();
-  }
-
-  /// The note [id] went from this project, moved or deleted, here or on
-  /// another device: it leaves the notes, its box's words and images with
-  /// it, and the server holds it here no more.
-  void _went(String id) {
-    _takeOutHere(id);
-    _known.remove(id);
-    _saved.remove(id);
-  }
-
-  /// Takes the note [id] out of the notes, its box's words and images with
-  /// it, and returns whether it waited to be saved.
-  bool _takeOutHere(String id) {
-    _waits.remove(id)?.cancel();
-    final unsaved = _unsaved.remove(id);
-    _words.remove(id);
-    if (_marks.remove(id) != null) {
-      ref.read(composerImagesProvider.notifier).take(noteDraftOf(id), '');
-    }
+  /// The note [id] is no more the one open.
+  void _close(String id) {
     if (_open == id) _open = null;
     if (_added == id) _added = null;
-    _notes = [
-      for (final each in _notes)
-        if (each.id != id) each,
-    ];
-    return unsaved;
   }
 
   /// Takes the note [id] out of the notes, and, when there is something to
@@ -814,15 +597,13 @@ class NotesNotifier extends Notifier<Notes> {
   /// names the chat it was [sentTo], if it was; the server forgets one it
   /// kept then.
   void _takeOut(String id, {required Note? back, String? sentTo}) {
-    final unsaved = _takeOutHere(id);
-    _show(_notes);
+    _close(id);
     if (back == null || back.isEmpty) {
       _forget(id);
     } else {
-      _deleted[id] = (
-        note: back,
-        unsaved: unsaved && !identical(back, _saved[id]),
-      );
+      _deleted.add(id);
+      _sync.takesOut(id);
+      _show();
       ref
           .read(noteToastProvider.notifier)
           .show(project, id, lineOf: back, sentTo: sentTo);
@@ -831,42 +612,62 @@ class NotesNotifier extends Notifier<Notes> {
   }
 
   /// Brings back the note [id] deleted, whole, while its toast shows: at
-  /// its place by its last update, saved again a moment after if it waited
-  /// to be.
+  /// its place by its last update, what it had still to save going a moment
+  /// after.
   void undoDelete(String id) {
-    final deleted = _deleted.remove(id);
-    if (deleted == null) return;
+    if (!_deleted.remove(id)) return;
     _sending.remove(id);
     _goneWhileSending.remove(id);
     ref.read(noteToastProvider.notifier).hide(id);
-    _putBack(deleted.note, unsaved: deleted.unsaved);
+    _sync.comesBack(id);
+    _show();
+    _keep();
   }
 
   /// The toast of the note [id] deleted went: the server forgets it, once
   /// its message is taken if it is on its way to an agent.
   void forgetDeleted(String id) {
     if (_sending.containsKey(id)) {
-      if (_deleted.containsKey(id)) _goneWhileSending.add(id);
+      if (_deleted.contains(id)) _goneWhileSending.add(id);
       return;
     }
-    if (_deleted.remove(id) == null) return;
+    if (!_deleted.remove(id)) return;
     _forget(id);
     _keep();
   }
 
-  /// The server forgets the note [id], if it keeps it, once any save of it
-  /// under way has landed.
+  /// The server forgets the note [id], if it has it, once any change of it
+  /// under way has landed. One it doesn't forget, as with no connection, is
+  /// here again as it has it, once the project's notes are read.
   void _forget(String id) {
-    _saved.remove(id);
-    if (_known.remove(id)) {
-      _write(id, () => _backend.deleteNote(id), 'while deleting a note');
-    }
+    final known = ref.read(noteSyncProvider).told.containsKey(id);
+    final going = _sync.isGoing(id);
+    final ends = _sync.letsGo(id);
+    if (!known && !going) return;
+    var stays = false;
+    _write(id, () async {
+      if (!await ends) return;
+      try {
+        await _backend.deleteNote(id);
+      } catch (_) {
+        stays = true;
+        if (ref.mounted) _sync.stays(id);
+        rethrow;
+      }
+    }, 'while deleting a note');
+    // Once its delete ended, as a read takes nothing of a note with a write
+    // on its way.
+    unawaited(
+      _writes[id]!.whenComplete(() {
+        if (stays && ref.mounted) unawaited(_read());
+      }),
+    );
   }
 
   /// Sends the deletes that wait on their toast, the toast going with them,
   /// and returns once they land.
   Future<void> _forgetDeleted() {
-    final ids = [..._deleted.keys];
+    final ids = [..._deleted];
     for (final id in ids) {
       ref.read(noteToastProvider.notifier).hide(id);
       forgetDeleted(id);
@@ -885,115 +686,6 @@ class NotesNotifier extends Notifier<Notes> {
   /// Whether the app runs on a phone, which the system may end once it
   /// leaves the screen.
   static bool get _onPhone => isPhone(defaultTargetPlatform);
-
-  /// Saves the note [id] as it is once the saves before it have landed, so
-  /// that it names each image they kept by its id, the new ones with their
-  /// bytes; the server's time dates it once the save lands, and each new
-  /// image it carried is kept by its id from then on, its text trimmed
-  /// ([_trimmed]). One that fails is still yours to save, kept as you wrote
-  /// it, and saved again as you write in it or leave it, or as Notes goes,
-  /// its new images with it; one a move took out meanwhile keeps its words
-  /// to save, so the move doesn't run (S501). It goes without an image that
-  /// the server never takes ([_saveTaken]).
-  void _save(String id) {
-    _waits.remove(id)?.cancel();
-    final asked = _noteOf(id);
-    if (asked == null || !_unsaved.remove(id)) return;
-    // None is saved empty: one you emptied goes as you leave it (L133).
-    if (asked.isEmpty) return _keep();
-    _known.add(id);
-    _write(id, () async {
-      final ({Note sent, Note saved})? save;
-      try {
-        save = await _saveTaken(id, _noteOf(id) ?? asked);
-      } catch (_) {
-        if (ref.mounted && (_noteOf(id) != null || _moving.containsKey(id))) {
-          _unsaved.add(id);
-        }
-        rethrow;
-      }
-      if (!ref.mounted) return;
-      if (save case (:final sent, :final saved)) {
-        _landed(id, sent, saved);
-      } else if (!_saved.containsKey(id)) {
-        _known.remove(id);
-      }
-    }, 'while saving a note');
-  }
-
-  /// Saves [note], the note [id], with its new images, which go up first; and
-  /// what went, and the server's answer. One the server never takes stands in
-  /// the note with why from then on, and the note goes without it, so that no
-  /// word is lost (A585): nothing of it where that image was all it held.
-  Future<({Note sent, Note saved})?> _saveTaken(String id, Note note) async {
-    final sent = _trimmed(noteWithOnly(note, (image) => !_isRefused(image)));
-    if (sent.isEmpty) return null;
-    try {
-      final saved = switch (_writtenIn[id]) {
-        final box? => await ref.read(draftSyncProvider).sending(box)(
-          (box) => _backend.saveNote(sent, box: box),
-        ),
-        null => await _backend.saveNote(sent),
-      };
-      _writtenIn.remove(id);
-      return (sent: sent, saved: saved);
-    } on Refused catch (refused) {
-      final never = refused.passes
-          ? const <NoteImage, NoteImage>{}
-          : await _neverTaken(sent, refused.reason);
-      if (never.isEmpty || !ref.mounted) rethrow;
-      final box = ref.read(composerImagesProvider.notifier);
-      for (final MapEntry(key: image, value: now) in never.entries) {
-        if (_markOf(id, image) case final mark?) {
-          box.refusedFor(noteDraftOf(id), mark, now.image!.refused!);
-        }
-      }
-      _become(id, never);
-      return _saveTaken(
-        id,
-        note.copyWith(
-          images: [for (final image in note.images) never[image] ?? image],
-        ),
-      );
-    }
-  }
-
-  /// Those of [note]'s new images that the server never takes, each with why:
-  /// as it says of each by itself, or, a server that takes one only within its
-  /// note (S748), as it said of the save, [why].
-  Future<Map<NoteImage, NoteImage>> _neverTaken(Note note, String why) async {
-    final never = <NoteImage, NoteImage>{};
-    for (final image in note.images) {
-      final own = image.id == null ? image.image : null;
-      if (own == null) continue;
-      try {
-        if (await _backend.putUpImage(own) != null) continue;
-        never[image] = NoteImage.added(own.refusedFor(why));
-      } on Refused catch (refused) {
-        if (refused.passes) rethrow;
-        never[image] = NoteImage.added(own.refusedFor(refused.reason));
-      }
-    }
-    return never;
-  }
-
-  /// The save of [sent], the note [id], landed as [saved]: it takes the
-  /// server's time, and each new image it carried the id the server keeps
-  /// it by ([_become]).
-  void _landed(String id, Note sent, Note saved) {
-    final kept = <NoteImage, NoteImage>{};
-    for (final (index, image) in sent.images.indexed) {
-      if (image.id == null && index < saved.images.length) {
-        kept[image] = saved.images[index];
-      }
-    }
-    _saved[id] = sent.copyWith(
-      updatedAt: saved.updatedAt,
-      images: [for (final image in sent.images) kept[image] ?? image],
-    );
-    _become(id, kept, at: saved.updatedAt);
-    _show(_notes);
-  }
 
   /// Runs [write] after the note [id]'s writes before it, any project's
   /// ([noteWritesProvider]). One that fails is reported.
@@ -1019,26 +711,24 @@ class NotesNotifier extends Notifier<Notes> {
     );
   }
 
-  /// As Notes goes, leaves the note open and saves each written in since it
-  /// was last saved.
+  /// As Notes goes, leaves the note open, and what you wrote in each goes now.
   void _gone() {
     if (!ref.mounted) return;
     _leave();
-    for (final id in [..._unsaved]) {
-      _save(id);
+    for (final note in _notes) {
+      _sync.goesNow(note.id);
     }
-    _show(_notes);
+    _show();
+    _leaves?.close();
+    _leaves = null;
   }
 
-  /// Keeps the notes while one of them waits to be saved, or is being
-  /// saved, or holds an image the server never takes, or a deleted one waits
-  /// on its toast, or a sent one on its images or its message's answer, and
-  /// lets them go with Notes once none is.
+  /// Keeps the notes while one of them is on its way out, or a deleted one
+  /// waits on its toast, or a sent one on its images or its message's answer,
+  /// and lets them go with Notes once none is.
   void _keep() {
     if (!ref.mounted) return;
-    if (_unsaved.isNotEmpty ||
-        _notes.any((note) => note.images.any(_isRefused)) ||
-        _writes.isNotEmpty ||
+    if (_writes.isNotEmpty ||
         _deleted.isNotEmpty ||
         _sending.isNotEmpty ||
         _reading.isNotEmpty) {
@@ -1049,19 +739,22 @@ class NotesNotifier extends Notifier<Notes> {
     }
   }
 
-  /// Stops the saves that wait for you to stop writing, as the notes go.
-  void _stopWaiting() {
-    for (final timer in _waits.values) {
-      timer.cancel();
-    }
-    _waits.clear();
-  }
-
   Note? _noteOf(String id) => _notes.where((note) => note.id == id).firstOrNull;
 
-  /// Shows [notes], the last updated first, a new one before them, and the
-  /// open one where it was.
-  void _show(List<Note> notes) {
+  /// Shows the notes as they are now, the last updated first, a new one before
+  /// them, and the open one where it was.
+  void _show() {
+    if (_telling) return;
+    final sync = _sync;
+    final notes = [
+      // The newest first.
+      for (final MapEntry(key: id, value: note) in [
+        ...ref.read(noteSyncProvider).begun.entries,
+      ].reversed)
+        if (note.project == project && !_isOut(id)) ?sync.drawn(id),
+      for (final id in _here)
+        if (!_isOut(id)) ?sync.drawn(id),
+    ];
     final open = _open;
     final at = open == null
         ? -1
@@ -1074,16 +767,30 @@ class NotesNotifier extends Notifier<Notes> {
         if (note.id != kept?.id) note,
     ]);
     if (kept != null) sorted.insert(at.clamp(0, sorted.length), kept);
-    _notes = sorted;
+    if (_isShown(sorted)) return;
+    _notes = List.unmodifiable(sorted);
     state = Notes(
-      notes: List.unmodifiable(sorted),
-      words: Map.unmodifiable(_words),
+      notes: _notes,
       read: _wasRead,
       failure: _failure,
       open: open,
       added: _added,
     );
   }
+
+  /// Whether the note [id] is out of the list, its toast showing or its move
+  /// under way.
+  bool _isOut(String id) => _deleted.contains(id) || _moving.contains(id);
+
+  /// Whether [state] shows [notes], and all else, as they are: any box of yours
+  /// may have changed, not only a note's.
+  bool _isShown(List<Note> notes) =>
+      state.read == _wasRead &&
+      identical(state.failure, _failure) &&
+      state.open == _open &&
+      state.added == _added &&
+      state.notes.length == notes.length &&
+      notes.indexed.every((each) => identical(each.$2, state.notes[each.$1]));
 
   /// [notes], the one updated last first, one never saved before all, and
   /// those alike in the order they came.
@@ -1396,10 +1103,6 @@ String noteWordsOf(Note note) => [
   for (final part in [note.title, note.text])
     if (part.trim().isNotEmpty) part,
 ].join('\n\n');
-
-/// What the note [id]'s box is known by among the message boxes, which
-/// keeps its images ([composerImagesProvider]).
-(String, String) noteDraftOf(String id) => ('note', id);
 
 /// Reports [error], which came [doing], as the app's other refusals are.
 void _report(Object error, StackTrace stack, String doing) {

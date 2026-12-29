@@ -167,6 +167,8 @@ import 'package:ruddr_server/src/generated/pairing/phone_pairing_event.dart'
     as _ilmc9sj0;
 import 'package:ruddr_server/src/generated/projects/artifacts_event.dart'
     as _i45toe5o;
+import 'package:ruddr_server/src/generated/projects/note_place.dart'
+    as _ivib2mdu;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/posted_issue.dart'
@@ -8892,6 +8894,174 @@ class _NotesEndpoint {
             'note': note,
             'images': images,
             'box': box,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i0g739lz.NoteView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i0g739lz.NoteView> setTitle(
+    _ist.TestSessionBuilder sessionBuilder,
+    String id,
+    int projectId,
+    String title, {
+    _i7b1k3mo.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'setTitle',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'setTitle',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'projectId': projectId,
+            'title': title,
+            'box': box,
+            'typedAgo': typedAgo,
+            'typedOver': typedOver,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i0g739lz.NoteView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i0g739lz.NoteView> setWords(
+    _ist.TestSessionBuilder sessionBuilder,
+    String id,
+    int projectId,
+    String words, {
+    List<_ivib2mdu.NotePlace>? places,
+    List<_ihhibz0x.MessageChip>? chips,
+    _i7b1k3mo.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'setWords',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'setWords',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'projectId': projectId,
+            'words': words,
+            'places': places,
+            'chips': chips,
+            'box': box,
+            'typedAgo': typedAgo,
+            'typedOver': typedOver,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i0g739lz.NoteView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i0g739lz.NoteView> addPicture(
+    _ist.TestSessionBuilder sessionBuilder,
+    String id,
+    int projectId,
+    String placement,
+    _iq5rt0mt.ChatImage image, {
+    required String after,
+    _i7b1k3mo.DraftPlace? box,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'addPicture',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'addPicture',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'projectId': projectId,
+            'placement': placement,
+            'image': image,
+            'after': after,
+            'box': box,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i0g739lz.NoteView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i0g739lz.NoteView> takePicture(
+    _ist.TestSessionBuilder sessionBuilder,
+    String id,
+    String placement,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'notes',
+            method: 'takePicture',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'notes',
+          methodName: 'takePicture',
+          parameters: _ist.testObjectToJson({
+            'id': id,
+            'placement': placement,
           }),
           serializationManager: _serializationManager,
         );

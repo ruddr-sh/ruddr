@@ -22,19 +22,16 @@ List<String> _reading(Pattern pattern) => [
 
 void main() {
   group("Given the app's own code,", () {
-    test(
-      "when the boxes whose words no draft keeps are looked for, "
-      "then they're a note's text, which Notes saves as you write it, and the answer that Send feedback quotes.",
-      () {
-        final own = _reading(RegExp(r'draft:\s*(const\s+)?OwnWordsBox\('));
+    test("when the boxes whose words no draft keeps are looked for, "
+        "then they're the answer that Send feedback quotes.", () {
+      final own = _reading(RegExp(r'draft:\s*(const\s+)?OwnWordsBox\('));
 
-        expect(own, ['shell/feedback.dart', 'shell/project_view.dart']);
-      },
-    );
+      expect(own, ['shell/feedback.dart']);
+    });
 
     test(
       'when the kinds of box a place can be known by are looked for, '
-      "then they're a place's own, a chat's composer, an issue's and the words no draft keeps.",
+      "then they're a place's own, a chat's composer, an issue's, a note's title and words, and the words no draft keeps.",
       () {
         final kinds = [
           for (final code in _code.values)
@@ -50,6 +47,7 @@ void main() {
             'PlaceBox',
             'ChatBox',
             'IssueReplyBox',
+            'NoteBox',
             'OwnWordsBox',
           ]),
         );

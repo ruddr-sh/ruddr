@@ -33,6 +33,8 @@ import 'package:ruddr_client/src/protocol/files/named_text.dart' as _i9cpibsm;
 import 'package:ruddr_client/src/protocol/github/issue_found.dart' as _i5nt18m8;
 import 'package:ruddr_client/src/protocol/pages/markdown_change.dart'
     as _is8424n4;
+import 'package:ruddr_client/src/protocol/projects/note_place.dart'
+    as _iz38zo9x;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
@@ -305,6 +307,7 @@ import 'projects/folder_work_view.dart' as _iarn4dbw;
 import 'projects/github_fork.dart' as _i2wxef9x;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_author.dart' as _i2vbbbi4;
+import 'projects/note_place.dart' as _iu8v5227;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/posted_issue.dart' as _ibn6w34i;
 import 'projects/project.dart' as _il77500d;
@@ -703,6 +706,7 @@ export 'projects/folder_work_view.dart';
 export 'projects/github_fork.dart';
 export 'projects/note.dart';
 export 'projects/note_author.dart';
+export 'projects/note_place.dart';
 export 'projects/note_view.dart';
 export 'projects/posted_issue.dart';
 export 'projects/project.dart';
@@ -1116,6 +1120,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2wxef9x.GitHubFork>,
           _isc.getType<_iiahb00e.Note>,
           _isc.getType<_i2vbbbi4.NoteAuthor>,
+          _isc.getType<_iu8v5227.NotePlace>,
           _isc.getType<_ihroa95k.NoteView>,
           _isc.getType<_ibn6w34i.PostedIssue>,
           _isc.getType<_il77500d.Project>,
@@ -1514,6 +1519,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2wxef9x.GitHubFork?>,
           _isc.getType<_iiahb00e.Note?>,
           _isc.getType<_i2vbbbi4.NoteAuthor?>,
+          _isc.getType<_iu8v5227.NotePlace?>,
           _isc.getType<_ihroa95k.NoteView?>,
           _isc.getType<_ibn6w34i.PostedIssue?>,
           _isc.getType<_il77500d.Project?>,
@@ -1864,6 +1870,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_is8424n4.MarkdownChange>>,
           _isc.getType<List<_i5nt18m8.IssueFound>>,
           _isc.getType<List<_i0459iad.NoteView>>,
+          _isc.getType<List<_iz38zo9x.NotePlace>>,
+          _isc.getType<List<_iz38zo9x.NotePlace>?>,
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
           _isc.getType<List<_ijg61yu9.RepositoryPulls>>,
@@ -2133,6 +2141,7 @@ class Protocol extends _isc.SerializationManager
           'GitHubFork',
           'Note',
           'NoteAuthor',
+          'NotePlace',
           'NoteView',
           'PostedIssue',
           'Project',
@@ -3045,6 +3054,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i2vbbbi4.NoteAuthor) {
       return _i2vbbbi4.NoteAuthor.fromJson(data) as T;
+    }
+    if (t == _iu8v5227.NotePlace) {
+      return _iu8v5227.NotePlace.fromJson(data) as T;
     }
     if (t == _ihroa95k.NoteView) {
       return _ihroa95k.NoteView.fromJson(data) as T;
@@ -4358,6 +4370,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i2vbbbi4.NoteAuthor?>()) {
       return (data != null ? _i2vbbbi4.NoteAuthor.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iu8v5227.NotePlace?>()) {
+      return (data != null ? _iu8v5227.NotePlace.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ihroa95k.NoteView?>()) {
       return (data != null ? _ihroa95k.NoteView.fromJson(data) : null) as T;
@@ -6206,6 +6221,20 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iz38zo9x.NotePlace>) {
+      return (data as List)
+              .map((e) => deserialize<_iz38zo9x.NotePlace>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_iz38zo9x.NotePlace>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iz38zo9x.NotePlace>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ijf67sg8.ProjectView>) {
       return (data as List)
               .map((e) => deserialize<_ijf67sg8.ProjectView>(e))
@@ -6545,6 +6574,7 @@ class Protocol extends _isc.SerializationManager
       _i2wxef9x.GitHubFork => 'GitHubFork',
       _iiahb00e.Note => 'Note',
       _i2vbbbi4.NoteAuthor => 'NoteAuthor',
+      _iu8v5227.NotePlace => 'NotePlace',
       _ihroa95k.NoteView => 'NoteView',
       _ibn6w34i.PostedIssue => 'PostedIssue',
       _il77500d.Project => 'Project',
@@ -7209,6 +7239,8 @@ class Protocol extends _isc.SerializationManager
         return 'Note';
       case _i2vbbbi4.NoteAuthor():
         return 'NoteAuthor';
+      case _iu8v5227.NotePlace():
+        return 'NotePlace';
       case _ihroa95k.NoteView():
         return 'NoteView';
       case _ibn6w34i.PostedIssue():
@@ -8270,6 +8302,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'NoteAuthor') {
       return deserialize<_i2vbbbi4.NoteAuthor>(data['data']);
+    }
+    if (dataClassName == 'NotePlace') {
+      return deserialize<_iu8v5227.NotePlace>(data['data']);
     }
     if (dataClassName == 'NoteView') {
       return deserialize<_ihroa95k.NoteView>(data['data']);

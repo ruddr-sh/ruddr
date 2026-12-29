@@ -28,7 +28,13 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.text,
     this.images,
     this.chips,
+    this.placements,
     required this.updatedAt,
+    this.rev,
+    this.titleRev,
+    this.titleAt,
+    this.wordsRev,
+    this.wordsAt,
     this.deletedAt,
     this.byChatId,
     this.byBlock,
@@ -43,7 +49,13 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required String text,
     List<String>? images,
     List<_ilm8ku4h.MessageChip>? chips,
+    List<String>? placements,
     required DateTime updatedAt,
+    int? rev,
+    int? titleRev,
+    DateTime? titleAt,
+    int? wordsRev,
+    DateTime? wordsAt,
     DateTime? deletedAt,
     int? byChatId,
     String? byBlock,
@@ -67,9 +79,23 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
               jsonSerialization['chips'],
             ),
+      placements: jsonSerialization['placements'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['placements'],
+            ),
       updatedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
       ),
+      rev: jsonSerialization['rev'] as int?,
+      titleRev: jsonSerialization['titleRev'] as int?,
+      titleAt: jsonSerialization['titleAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['titleAt']),
+      wordsRev: jsonSerialization['wordsRev'] as int?,
+      wordsAt: jsonSerialization['wordsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wordsAt']),
       deletedAt: jsonSerialization['deletedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['deletedAt']),
@@ -102,8 +128,29 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// it; null for none.
   List<_ilm8ku4h.MessageChip>? chips;
 
+  /// Which of its pictures each of [images] is (A608), by the id the app gave
+  /// it as you put it in, so that one picture in it twice is two; null for a
+  /// note that no app has changed since.
+  List<String>? placements;
+
   /// When it was last saved, as the server's clock read it.
   DateTime updatedAt;
+
+  /// Its revision (A608), which only rises: the milliseconds of its first
+  /// save, and one more with each change. [titleRev] and [wordsRev] are what it
+  /// was as each was last written, 0 for one never written, and [titleAt] and
+  /// [wordsAt] when each was typed: of two devices' words the last typed
+  /// stand. Null for a note no app has changed since, which reads them off
+  /// [updatedAt].
+  int? rev;
+
+  int? titleRev;
+
+  DateTime? titleAt;
+
+  int? wordsRev;
+
+  DateTime? wordsAt;
 
   /// When it was deleted; null for a note that stands.
   DateTime? deletedAt;
@@ -136,7 +183,13 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<String>? images = const _is.$UndefinedList<String>(),
     List<_ilm8ku4h.MessageChip>? chips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    List<String>? placements = const _is.$UndefinedList<String>(),
     DateTime? updatedAt,
+    int? rev,
+    int? titleRev,
+    DateTime? titleAt = const _is.$UndefinedDateTime(),
+    int? wordsRev,
+    DateTime? wordsAt = const _is.$UndefinedDateTime(),
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
     int? byChatId,
     String? byBlock,
@@ -153,7 +206,13 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'text': text,
       if (images != null) 'images': images?.toJson(),
       if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
+      if (placements != null) 'placements': placements?.toJson(),
       'updatedAt': updatedAt.toJson(),
+      if (rev != null) 'rev': rev,
+      if (titleRev != null) 'titleRev': titleRev,
+      if (titleAt != null) 'titleAt': titleAt?.toJson(),
+      if (wordsRev != null) 'wordsRev': wordsRev,
+      if (wordsAt != null) 'wordsAt': wordsAt?.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
       if (byBlock != null) 'byBlock': byBlock,
@@ -173,7 +232,13 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (images != null) 'images': images?.toJson(),
       if (chips != null)
         'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (placements != null) 'placements': placements?.toJson(),
       'updatedAt': updatedAt.toJson(),
+      if (rev != null) 'rev': rev,
+      if (titleRev != null) 'titleRev': titleRev,
+      if (titleAt != null) 'titleAt': titleAt?.toJson(),
+      if (wordsRev != null) 'wordsRev': wordsRev,
+      if (wordsAt != null) 'wordsAt': wordsAt?.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
       if (byBlock != null) 'byBlock': byBlock,
@@ -220,7 +285,13 @@ class _NoteImpl extends Note {
     required String text,
     List<String>? images,
     List<_ilm8ku4h.MessageChip>? chips,
+    List<String>? placements,
     required DateTime updatedAt,
+    int? rev,
+    int? titleRev,
+    DateTime? titleAt,
+    int? wordsRev,
+    DateTime? wordsAt,
     DateTime? deletedAt,
     int? byChatId,
     String? byBlock,
@@ -233,7 +304,13 @@ class _NoteImpl extends Note {
          text: text,
          images: images,
          chips: chips,
+         placements: placements,
          updatedAt: updatedAt,
+         rev: rev,
+         titleRev: titleRev,
+         titleAt: titleAt,
+         wordsRev: wordsRev,
+         wordsAt: wordsAt,
          deletedAt: deletedAt,
          byChatId: byChatId,
          byBlock: byBlock,
@@ -253,7 +330,13 @@ class _NoteImpl extends Note {
     List<String>? images = const _is.$UndefinedList<String>(),
     List<_ilm8ku4h.MessageChip>? chips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    List<String>? placements = const _is.$UndefinedList<String>(),
     DateTime? updatedAt,
+    Object? rev = _Undefined,
+    Object? titleRev = _Undefined,
+    DateTime? titleAt = const _is.$UndefinedDateTime(),
+    Object? wordsRev = _Undefined,
+    DateTime? wordsAt = const _is.$UndefinedDateTime(),
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
     Object? byChatId = _Undefined,
     Object? byBlock = _Undefined,
@@ -271,7 +354,15 @@ class _NoteImpl extends Note {
       chips: chips is _is.UndefinedSentinel
           ? this.chips?.map((e0) => e0.copyWith()).toList()
           : chips,
+      placements: placements is _is.UndefinedSentinel
+          ? this.placements?.map((e0) => e0).toList()
+          : placements,
       updatedAt: updatedAt ?? this.updatedAt,
+      rev: rev is int? ? rev : this.rev,
+      titleRev: titleRev is int? ? titleRev : this.titleRev,
+      titleAt: titleAt is _is.UndefinedSentinel ? this.titleAt : titleAt,
+      wordsRev: wordsRev is int? ? wordsRev : this.wordsRev,
+      wordsAt: wordsAt is _is.UndefinedSentinel ? this.wordsAt : wordsAt,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
           : deletedAt,
@@ -317,9 +408,42 @@ class NoteUpdateTable extends _is.UpdateTable<NoteTable> {
     value,
   );
 
+  _is.ColumnValue<List<String>, List<String>> placements(List<String>? value) =>
+      _is.ColumnValue(
+        table.placements,
+        value,
+      );
+
   _is.ColumnValue<DateTime, DateTime> updatedAt(DateTime value) =>
       _is.ColumnValue(
         table.updatedAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> rev(int? value) => _is.ColumnValue(
+    table.rev,
+    value,
+  );
+
+  _is.ColumnValue<int, int> titleRev(int? value) => _is.ColumnValue(
+    table.titleRev,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> titleAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.titleAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> wordsRev(int? value) => _is.ColumnValue(
+    table.wordsRev,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> wordsAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.wordsAt,
         value,
       );
 
@@ -372,8 +496,32 @@ class NoteTable extends _is.Table<int?> {
       'chips',
       this,
     );
+    placements = _is.ColumnSerializable<List<String>>(
+      'placements',
+      this,
+    );
     updatedAt = _is.ColumnDateTime(
       'updatedAt',
+      this,
+    );
+    rev = _is.ColumnInt(
+      'rev',
+      this,
+    );
+    titleRev = _is.ColumnInt(
+      'titleRev',
+      this,
+    );
+    titleAt = _is.ColumnDateTime(
+      'titleAt',
+      this,
+    );
+    wordsRev = _is.ColumnInt(
+      'wordsRev',
+      this,
+    );
+    wordsAt = _is.ColumnDateTime(
+      'wordsAt',
       this,
     );
     deletedAt = _is.ColumnDateTime(
@@ -412,8 +560,29 @@ class NoteTable extends _is.Table<int?> {
   /// it; null for none.
   late final _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>> chips;
 
+  /// Which of its pictures each of [images] is (A608), by the id the app gave
+  /// it as you put it in, so that one picture in it twice is two; null for a
+  /// note that no app has changed since.
+  late final _is.ColumnSerializable<List<String>> placements;
+
   /// When it was last saved, as the server's clock read it.
   late final _is.ColumnDateTime updatedAt;
+
+  /// Its revision (A608), which only rises: the milliseconds of its first
+  /// save, and one more with each change. [titleRev] and [wordsRev] are what it
+  /// was as each was last written, 0 for one never written, and [titleAt] and
+  /// [wordsAt] when each was typed: of two devices' words the last typed
+  /// stand. Null for a note no app has changed since, which reads them off
+  /// [updatedAt].
+  late final _is.ColumnInt rev;
+
+  late final _is.ColumnInt titleRev;
+
+  late final _is.ColumnDateTime titleAt;
+
+  late final _is.ColumnInt wordsRev;
+
+  late final _is.ColumnDateTime wordsAt;
 
   /// When it was deleted; null for a note that stands.
   late final _is.ColumnDateTime deletedAt;
@@ -440,7 +609,13 @@ class NoteTable extends _is.Table<int?> {
     text,
     images,
     chips,
+    placements,
     updatedAt,
+    rev,
+    titleRev,
+    titleAt,
+    wordsRev,
+    wordsAt,
     deletedAt,
     byChatId,
     byBlock,

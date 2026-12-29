@@ -26,7 +26,9 @@ abstract class NoteView
     required this.text,
     this.images,
     this.chips,
+    this.placements,
     this.updatedAt,
+    this.rev,
     this.by,
   });
 
@@ -37,7 +39,9 @@ abstract class NoteView
     required String text,
     List<String>? images,
     List<_ilm8ku4h.MessageChip>? chips,
+    List<String>? placements,
     DateTime? updatedAt,
+    int? rev,
     _i0ljf0ms.NoteAuthor? by,
   }) = _NoteViewImpl;
 
@@ -57,9 +61,15 @@ abstract class NoteView
           : _iiuo4gst.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
               jsonSerialization['chips'],
             ),
+      placements: jsonSerialization['placements'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['placements'],
+            ),
       updatedAt: jsonSerialization['updatedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['updatedAt']),
+      rev: jsonSerialization['rev'] as int?,
       by: jsonSerialization['by'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<_i0ljf0ms.NoteAuthor>(
@@ -88,8 +98,17 @@ abstract class NoteView
   /// its text does.
   List<_ilm8ku4h.MessageChip>? chips;
 
+  /// Which of its pictures each of [images] is (A608), by the id the app gave
+  /// it as you put it in; null for a note with none. What a save sends is
+  /// ignored.
+  List<String>? placements;
+
   /// When the server last saved it; what a save sends is ignored.
   DateTime? updatedAt;
+
+  /// Its revision (A608), which only rises, one more with each change: what a
+  /// device typed over is the last it knew. What a save sends is ignored.
+  int? rev;
 
   /// The chat that flagged it, for a flag (S150; flags.md); null for a
   /// note you wrote. What a save sends is ignored.
@@ -106,7 +125,9 @@ abstract class NoteView
     List<String>? images = const _isc.$UndefinedList<String>(),
     List<_ilm8ku4h.MessageChip>? chips =
         const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    List<String>? placements = const _isc.$UndefinedList<String>(),
     DateTime? updatedAt = const _isc.$UndefinedDateTime(),
+    int? rev,
     _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
   });
   @override
@@ -119,7 +140,9 @@ abstract class NoteView
       'text': text,
       if (images != null) 'images': images?.toJson(),
       if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
+      if (placements != null) 'placements': placements?.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
+      if (rev != null) 'rev': rev,
       if (by != null) 'by': by?.toJson(),
     };
   }
@@ -135,7 +158,9 @@ abstract class NoteView
       if (images != null) 'images': images?.toJson(),
       if (chips != null)
         'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (placements != null) 'placements': placements?.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
+      if (rev != null) 'rev': rev,
       if (by != null) 'by': by?.toJsonForProtocol(),
     };
   }
@@ -145,6 +170,8 @@ abstract class NoteView
     return _isc.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _UndefinedNoteView$by extends _isc.UndefinedSentinel
     implements _i0ljf0ms.NoteAuthor {
@@ -159,7 +186,9 @@ class _NoteViewImpl extends NoteView {
     required String text,
     List<String>? images,
     List<_ilm8ku4h.MessageChip>? chips,
+    List<String>? placements,
     DateTime? updatedAt,
+    int? rev,
     _i0ljf0ms.NoteAuthor? by,
   }) : super._(
          id: id,
@@ -168,7 +197,9 @@ class _NoteViewImpl extends NoteView {
          text: text,
          images: images,
          chips: chips,
+         placements: placements,
          updatedAt: updatedAt,
+         rev: rev,
          by: by,
        );
 
@@ -184,7 +215,9 @@ class _NoteViewImpl extends NoteView {
     List<String>? images = const _isc.$UndefinedList<String>(),
     List<_ilm8ku4h.MessageChip>? chips =
         const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    List<String>? placements = const _isc.$UndefinedList<String>(),
     DateTime? updatedAt = const _isc.$UndefinedDateTime(),
+    Object? rev = _Undefined,
     _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
   }) {
     return NoteView(
@@ -198,9 +231,13 @@ class _NoteViewImpl extends NoteView {
       chips: chips is _isc.UndefinedSentinel
           ? this.chips?.map((e0) => e0.copyWith()).toList()
           : chips,
+      placements: placements is _isc.UndefinedSentinel
+          ? this.placements?.map((e0) => e0).toList()
+          : placements,
       updatedAt: updatedAt is _isc.UndefinedSentinel
           ? this.updatedAt
           : updatedAt,
+      rev: rev is int? ? rev : this.rev,
       by: by is _isc.UndefinedSentinel ? this.by?.copyWith() : by,
     );
   }

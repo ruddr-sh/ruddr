@@ -425,6 +425,41 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
+  /// `notes.setTitle(id, projectId, title, …)` (A608).
+  Future<wire.NoteView> setNoteTitle(
+    String id,
+    int projectId,
+    String title, {
+    wire.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  });
+
+  /// `notes.setWords(id, projectId, words, …)` (A608).
+  Future<wire.NoteView> setNoteWords(
+    String id,
+    int projectId,
+    String words, {
+    List<wire.NotePlace> places = const [],
+    List<wire.MessageChip> chips = const [],
+    wire.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  });
+
+  /// `notes.addPicture(id, projectId, placement, image, …)` (A608).
+  Future<wire.NoteView> addNotePicture(
+    String id,
+    int projectId,
+    String placement,
+    wire.ChatImage image, {
+    required String after,
+    wire.DraftPlace? box,
+  });
+
+  /// `notes.takePicture(id, placement)` (A608).
+  Future<wire.NoteView> takeNotePicture(String id, String placement);
+
   /// `notes.move(noteId, projectId)` (S501).
   Future<wire.NoteView> moveNote(String noteId, int projectId);
 
@@ -2707,6 +2742,65 @@ class ClientApi implements ServerApi {
   }) =>
       // A note without new images goes as one did before them.
       client.notes.save(note, images: images.isEmpty ? null : images, box: box);
+
+  @override
+  Future<wire.NoteView> setNoteTitle(
+    String id,
+    int projectId,
+    String title, {
+    wire.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) => client.notes.setTitle(
+    id,
+    projectId,
+    title,
+    box: box,
+    typedAgo: typedAgo,
+    typedOver: typedOver,
+  );
+
+  @override
+  Future<wire.NoteView> setNoteWords(
+    String id,
+    int projectId,
+    String words, {
+    List<wire.NotePlace> places = const [],
+    List<wire.MessageChip> chips = const [],
+    wire.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) => client.notes.setWords(
+    id,
+    projectId,
+    words,
+    places: places,
+    chips: chips,
+    box: box,
+    typedAgo: typedAgo,
+    typedOver: typedOver,
+  );
+
+  @override
+  Future<wire.NoteView> addNotePicture(
+    String id,
+    int projectId,
+    String placement,
+    wire.ChatImage image, {
+    required String after,
+    wire.DraftPlace? box,
+  }) => client.notes.addPicture(
+    id,
+    projectId,
+    placement,
+    image,
+    after: after,
+    box: box,
+  );
+
+  @override
+  Future<wire.NoteView> takeNotePicture(String id, String placement) =>
+      client.notes.takePicture(id, placement);
 
   @override
   Future<void> deleteNote(String id) => client.notes.delete(id);

@@ -18,10 +18,12 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 
 import 'package:ruddr_flutter/src/widgets/marked_words.dart';
 
-import 'app.dart' show ctrlEnter;
+import 'app.dart' show ctrlEnter, drawingClock;
+import 'cut_off.dart' show CutOff;
 import 'fixtures.dart';
 import 'issues.dart';
 import 'motion.dart';
+import 'pull_asks.dart' show HarborAsk;
 import 'pull_requests.dart' show inIssue, issueGlance;
 import 'selection.dart';
 
@@ -71,6 +73,16 @@ FakeBackend backendSaying(String body, {required ChatId chat}) {
     ),
   );
 }
+
+/// harbor's issues on a server whose connection can go ([CutOff]).
+CutOff cutOffHarbor() => CutOff(
+  chats: [...MadeUp.chats, HarborAsk.releaseNotes],
+  projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
+  projectIssues: {MadeUp.harbor.id: HarborIssues.all},
+  issueLooks: {MadeUp.harbor.id: HarborIssues.looks},
+  issues: {(MadeUp.harbor.id, number): HarborIssues.localDatabaseGlance},
+  clock: drawingClock(HarborIssues.drawnAt),
+);
 
 /// Starts on harbor's Issues, with [overrides], in a window of size
 /// [window], a desktop drawing's for null, and opens #6150 in the list's

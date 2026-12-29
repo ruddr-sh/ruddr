@@ -50,6 +50,7 @@ sealed class SendTo {
       ToChatOnce._of(json) ??
       ToFileLines._of(json) ??
       ToIssue._of(json) ??
+      ToNote._of(json) ??
       ToNewChat._of(json);
 
   static SendTo? _message(Map<String, Object?> json) => switch (json) {
@@ -128,6 +129,80 @@ sealed class SendCall<T> extends SendTo {
   /// [box], the one it was written in, as it takes it; none where that may
   /// hold later words of yours ([BoxSends]).
   Future<T> go(Backend backend, KeptSend send, DraftPlace? box);
+}
+
+/// A picture of the project's note [note], put in it or taken out, which is its
+/// [placement] there (A608): each goes by itself, in the order you did them,
+/// and touches no word.
+sealed class ToNote extends SendTo {
+  const ToNote(this.note, this.placement);
+
+  final String note;
+  final String placement;
+
+  @override
+  Object get place => ('note', note);
+
+  static ToNote? _of(Map<String, Object?> json) => switch (json) {
+    {
+      'kind': 'notePicture',
+      'note': final String note,
+      'placement': final String placement,
+      'project': final int project,
+    } =>
+      ToNotePicture(
+        note,
+        placement,
+        project: ProjectId(project),
+        from: placeFromJson(json['from']),
+      ),
+    {
+      'kind': 'noteTake',
+      'note': final String note,
+      'placement': final String placement,
+    } =>
+      ToNoteTake(note, placement),
+    _ => null,
+  };
+}
+
+/// The picture a send carries, put in [note] after the send's words, those that
+/// stood before it.
+final class ToNotePicture extends ToNote {
+  const ToNotePicture(
+    super.note,
+    super.placement, {
+    required this.project,
+    this.from,
+  });
+
+  /// Where a note the server doesn't have yet starts.
+  final ProjectId project;
+
+  /// The box the note was written in, where the note dialog kept it, which
+  /// empties as the server takes the note.
+  final DraftPlace? from;
+
+  @override
+  Map<String, Object?> _toJson() => {
+    'kind': 'notePicture',
+    'note': note,
+    'placement': placement,
+    'project': project.value,
+    if (from case final from?) 'from': placeToJson(from),
+  };
+}
+
+/// The picture taken out.
+final class ToNoteTake extends ToNote {
+  const ToNoteTake(super.note, super.placement);
+
+  @override
+  Map<String, Object?> _toJson() => {
+    'kind': 'noteTake',
+    'note': note,
+    'placement': placement,
+  };
 }
 
 /// Your words, or your answer, to decision [id] at [version].

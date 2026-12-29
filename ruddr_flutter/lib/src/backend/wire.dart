@@ -5,6 +5,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart' show TargetPlatform;
 
 import 'package:ruddr_client/cli_answer.dart' show cliRefusalOf, worktreePathOf;
+import 'package:ruddr_client/note_words.dart' show placementsFor;
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -28,6 +29,7 @@ import '../model/issues.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/named_file.dart';
+import '../model/note_parts.dart';
 import '../model/page.dart';
 import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
@@ -690,23 +692,40 @@ ProjectPalette paletteOf(wire.ProjectPalette palette) => switch (palette) {
 };
 
 /// [view] as a note of its project, with the images it names by their ids
-/// (L114).
-Note noteOfView(wire.NoteView view) => Note(
+/// (L114), each which of its pictures it is: a server from before A608 doesn't
+/// say, so they're those [known] has, as it was last known here, or read off
+/// them. Nor does it say the note's revision, which is then its last save's
+/// time.
+Note noteOfView(wire.NoteView view, {Note? known}) => Note(
   id: view.id,
   project: ProjectId(view.projectId),
   title: view.title,
   text: view.text,
   images: [
-    for (final id in view.images ?? const <String>[]) NoteImage.kept(id),
+    for (final (id, placement) in _picturesOf(view, known))
+      NoteImage.kept(id, placement: placement),
   ],
   chips: messageChipsOf(view.chips),
   updatedAt: view.updatedAt,
+  rev: view.rev ?? view.updatedAt?.millisecondsSinceEpoch ?? 0,
   // The chat that flagged it, and the unit it came from (S150).
   by: switch (view.by) {
     final by? => NoteBy(ChatId(by.chatId), unit: by.unit),
     null => null,
   },
 );
+
+Iterable<(String, String)> _picturesOf(wire.NoteView view, Note? known) {
+  final ids = view.images ?? const <String>[];
+  final placements = switch (view.placements) {
+    final said? when said.length == ids.length => said,
+    _ => placementsFor(
+      ids,
+      known == null ? const [] : NoteParts.of(known).pictures,
+    ),
+  };
+  return [for (final (index, id) in ids.indexed) (id, placements[index])];
+}
 
 /// [note] as the server saves it: its time is the server's. Each image it
 /// keeps by its id, and an empty one for each new one, whose bytes go with

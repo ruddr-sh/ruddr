@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_model.dart' show ChatModelsDropped;
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/shortcuts.dart' show MessageChip;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart'
@@ -31,9 +32,13 @@ class CutOff extends FakeBackend {
     super.chats = const [],
     super.threads,
     super.projects,
+    super.notes,
     super.chatThreads,
     super.threadItems,
     super.images,
+    super.projectIssues,
+    super.issueLooks,
+    super.issues,
     super.clock,
   }) : super(
          // As the server tells each chat's, one with nothing written too.
@@ -127,6 +132,9 @@ class CutOff extends FakeBackend {
     },
   );
 
+  /// Once a call gets there; it throws while the connection is gone.
+  Future<void> reaches() => _reach(() async {});
+
   @override
   Future<ChatDraft> setDraft(
     ChatId chat,
@@ -152,6 +160,27 @@ class CutOff extends FakeBackend {
     BoxDraft draft, {
     DraftTyped? typed,
   }) => _writeDraft(() => super.setBoxDraft(place, draft, typed: typed));
+
+  @override
+  Future<ChatDraft> setIssueDraft(
+    ProjectId project,
+    int number,
+    String text, {
+    bool note = false,
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    DraftTyped? typed,
+  }) => _writeDraft(
+    () => super.setIssueDraft(
+      project,
+      number,
+      text,
+      note: note,
+      images: images,
+      chips: chips,
+      typed: typed,
+    ),
+  );
 
   @override
   Future<String?> putUpImage(YourImage image) =>

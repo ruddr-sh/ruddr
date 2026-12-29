@@ -275,9 +275,9 @@ class Project {
   /// worktree to pick, and whose Work has no changes to show.
   final bool repository;
 
-  /// When a note last moved into it or out of it, as the server tells it
-  /// (S501); null for none since the server started. Its Notes are read
-  /// again as it changes, though its count stays.
+  /// When a note of its last changed (A608), or moved into it or out of it
+  /// (S501), as the server tells it; null for none since the server started.
+  /// Its Notes are read again as it changes, though its count stays.
   final DateTime? notesMovedAt;
 
   /// Its repository's own name on GitHub, `ruddr` of `owner/ruddr`; null
@@ -320,7 +320,7 @@ class Project {
     notesMovedAt: other.notesMovedAt,
   );
 
-  /// It with a note moved into it or out of it at [at] (S501).
+  /// It with a note changed in it, or moved into it or out of it, at [at].
   Project withNoteMoved(DateTime at) => _with(notesMovedAt: at);
 
   /// It drawn in [palette], as a colour tried on it.
@@ -408,6 +408,7 @@ class Note {
     this.images = const [],
     this.chips = const [],
     this.updatedAt,
+    this.rev,
     this.by,
   });
 
@@ -419,6 +420,7 @@ class Note {
       images = const [],
       chips = const [],
       updatedAt = null,
+      rev = null,
       by = null;
 
   /// Its id: a UUID v4 the app made, never used again.
@@ -445,6 +447,11 @@ class Note {
   /// When the server last saved it; null until it has.
   final DateTime? updatedAt;
 
+  /// Its revision as the server told it, which only rises, one more with each
+  /// change of it from any device (A608); null for one the server doesn't have
+  /// yet.
+  final int? rev;
+
   /// The chat that flagged it, with the unit it came from; null for yours.
   final NoteBy? by;
 
@@ -462,6 +469,7 @@ class Note {
     List<NoteImage>? images,
     List<MessageChip>? chips,
     DateTime? updatedAt,
+    int? rev,
   }) => Note(
     id: id,
     project: project ?? this.project,
@@ -470,6 +478,7 @@ class Note {
     images: images ?? this.images,
     chips: chips ?? this.chips,
     updatedAt: updatedAt ?? this.updatedAt,
+    rev: rev ?? this.rev,
     by: by,
   );
 
@@ -542,81 +551,32 @@ class PostedIssue {
 }
 
 /// An image a note's text carries (L114): one the server keeps, by its
-/// [id], with its [image] once this device has read it, or one you put in
-/// it here, its [image] alone until a save of it lands. Each is its own, as
-/// each chip is.
+/// [id], with its [image] as this device draws it, or one you put in it here,
+/// its [image] alone until the server has it. Each is its own, as each chip is,
+/// by its [placement].
 @immutable
 final class NoteImage {
-  /// One the server keeps as [id], read as [image] when it is.
-  const NoteImage.kept(String this.id, {this.image});
+  /// One the server keeps as [id], drawn as [image] where it is.
+  const NoteImage.kept(String this.id, {this.image, this._placement});
 
-  /// One you put in the note, which the next save carries.
-  const NoteImage.added(YourImage this.image) : id = null;
+  /// One you put in the note, which the server doesn't have yet.
+  const NoteImage.added(YourImage this.image) : id = null, _placement = null;
 
-  /// Its id where the server keeps it; null until a save lands it.
+  /// Its id where the server keeps it; null until it does.
   final String? id;
 
-  /// Its name and bytes, once this device has them.
+  /// Its name, and its bytes or where they're read from.
   final YourImage? image;
+
+  final String? _placement;
+
+  /// Which of its note's pictures it is (A608); null for one read off a note
+  /// from before them, which [NoteParts] names.
+  String? get placement => _placement ?? image?.placement;
 
   @override
   String toString() => 'NoteImage(${id ?? image?.name})';
 }
-
-/// [note] with only those of its images that [goes] takes, as it's saved
-/// without one that the server never takes (A585): the token of each left out
-/// leaves its text, with the space that would be left doubled or at its line's
-/// start, as a chip's × takes it; the others' are numbered anew, and each chip
-/// stands where its words do.
-Note noteWithOnly(Note note, bool Function(NoteImage image) goes) {
-  if (note.images.every(goes)) return note;
-  final numbers = <int, int>{};
-  final images = <NoteImage>[];
-  for (final (index, image) in note.images.indexed) {
-    if (!goes(image)) continue;
-    images.add(image);
-    numbers[index + 1] = images.length;
-  }
-  final moved = <({int after, int by})>[];
-  final text = note.text.replaceAllMapped(_tokenAndSpace, (token) {
-    final number = int.parse(token[1]!);
-    if (number > note.images.length) return token[0]!;
-    final spaced =
-        token.start == 0 || ' \n'.contains(note.text[token.start - 1]);
-    final now = switch (numbers[number]) {
-      final number? => '${imageToken(number)}${token[2]}',
-      null => spaced ? '' : token[2]!,
-    };
-    moved.add((after: token.start, by: now.length - token[0]!.length));
-    return now;
-  });
-  return note.copyWith(
-    text: text,
-    images: images,
-    chips: [
-      for (final chip in note.chips)
-        chip.movedBy(
-          moved
-              .where((each) => each.after < chip.start)
-              .fold(0, (sum, each) => sum + each.by),
-        ),
-    ],
-  );
-}
-
-/// [note] with [held] after its words, images of yours that the server never
-/// takes, each named there by its token (A585).
-Note noteHolding(Note note, List<NoteImage> held) => note.copyWith(
-  text: [
-    if (note.text.isNotEmpty) note.text,
-    for (final (index, _) in held.indexed)
-      imageToken(note.images.length + index + 1),
-  ].join(' '),
-  images: [...note.images, ...held],
-);
-
-/// An image's token, and the space after it, if any.
-final _tokenAndSpace = RegExp('${imageTokens.pattern}( ?)');
 
 /// [sent]'s images as a save of it landed, the server naming them [saved],
 /// in the same places: each new one kept by the id it got there, with its
@@ -624,7 +584,11 @@ final _tokenAndSpace = RegExp('${imageTokens.pattern}( ?)');
 List<NoteImage> keptImagesOf(Note sent, List<NoteImage> saved) => [
   for (final (index, image) in sent.images.indexed)
     switch ((image.id, index < saved.length ? saved[index].id : null)) {
-      (null, final id?) => NoteImage.kept(id, image: image.image),
+      (null, final id?) => NoteImage.kept(
+        id,
+        image: image.image,
+        placement: image.placement,
+      ),
       _ => image,
     },
 ];
