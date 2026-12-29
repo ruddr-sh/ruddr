@@ -15,6 +15,8 @@ import 'package:ruddr_flutter/src/shell/quick_note.dart' show quickNoteProvider;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/shell/window_place.dart';
 
 import '../support/app.dart';
 import '../support/begun.dart' show heldIn, type;
@@ -31,6 +33,7 @@ import '../support/images.dart' show chipOf, searchScreen, waitInComposer;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/system_window.dart';
 import '../support/thread_fixtures.dart' show Threaded;
 import '../support/threads.dart' show showThreads;
 import '../support/windows_notifications.dart';
@@ -41,6 +44,7 @@ import 'page_edit_test.dart' show changeFirstItem;
 import 'post_issue_test.dart'
     show fidelityCard, kestrelOnGitHub, kestrelsNotes, openPost;
 import 'quick_note_test.dart' show openNoteDialog, titleField;
+import 'window_closed_test.dart' show startClosed;
 
 // A new version that comes while Ruddr's window is closed (platform.md, *With
 // its window closed*; A546): Ruddr takes it by itself, and comes back closed,
@@ -51,7 +55,7 @@ import 'quick_note_test.dart' show openNoteDialog, titleField;
 Future<void> startB1(
   WidgetTester tester, {
   required FakeInstall install,
-  required FakeFrame frame,
+  required WindowFrame frame,
   required FakeBackend backend,
   FakeClockIcon? icon,
   SystemNotifications? notifications,
@@ -152,6 +156,138 @@ void main() {
 
     expect(install.starts, isEmpty);
     expect(find.byType(ReopenButton), findsOneWidget);
+  });
+
+  group("Given Ruddr on b1, its window Windows' own,", () {
+    late FakeInstall install;
+    late FakeClockIcon icon;
+    late SystemWindow window;
+
+    setUp(() {
+      install = FakeInstall(build: 'b1');
+      icon = FakeClockIcon();
+      window = SystemWindow();
+    });
+
+    /// Starts Ruddr in [frame], which has [window].
+    Future<void> start(WidgetTester tester, WindowFrame frame) => startB1(
+      tester,
+      install: install,
+      frame: frame,
+      backend: callsBackend(),
+      icon: icon,
+    );
+
+    /// Opens it by its icon, and has b2 there for as long as Ruddr waits before
+    /// it takes one by itself.
+    Future<void> openAsB2Comes(WidgetTester tester) async {
+      icon.pick(ClockPick.open);
+      await settle(tester);
+      install.install('b2');
+      await deliver(tester);
+      await tester.pump(renewsAfter);
+      await settle(tester);
+    }
+
+    testWidgets(
+      'when it is minimized, closed from the taskbar and opened as b2 comes, '
+      'then its window stays open, b2 waiting for your Reopen.',
+      (tester) async {
+        await start(tester, await openWindow(tester, window, KeptPlaces(null)));
+        window
+          ..minimized = true
+          ..closeFromTaskbar();
+        await settle(tester);
+
+        await openAsB2Comes(tester);
+
+        expect(
+          (
+            started: install.starts.length,
+            hidden: window.hidden,
+            ended: window.ended,
+          ),
+          (started: 0, hidden: false, ended: false),
+        );
+        expect(find.byType(ReopenButton), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'when it started closed, left maximized, and is opened as b2 comes, '
+      'then its window stays open, b2 waiting for your Reopen.',
+      (tester) async {
+        final places = KeptPlaces(
+          const WindowPlace(
+            Rect.fromLTWH(100, 100, 1280, 800),
+            maximized: true,
+          ),
+        );
+        await start(tester, await startClosed(tester, window, places));
+
+        await openAsB2Comes(tester);
+
+        expect(
+          (
+            started: install.starts.length,
+            hidden: window.hidden,
+            ended: window.ended,
+          ),
+          (started: 0, hidden: false, ended: false),
+        );
+        expect(find.byType(ReopenButton), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  });
+
+  group('Given Ruddr closed, about to start the new version there,', () {
+    late FakeInstall install;
+    late ClosingFrame frame;
+
+    setUp(() {
+      install = FakeInstall(build: 'b2');
+      frame = ClosingFrame();
+    });
+
+    /// Closes it for as long as Ruddr waits before it takes one by itself, and
+    /// opens it as Ruddr is to start it.
+    Future<void> openAsItStarts(WidgetTester tester) async {
+      await startB1(
+        tester,
+        install: install,
+        frame: frame,
+        backend: callsBackend(),
+      );
+      frame
+        ..close()
+        ..opensMeanwhile = true;
+      await tester.pump(renewsAfter);
+      await settle(tester);
+    }
+
+    testWidgets('when you open it just then, '
+        'then it stays open, the new version waiting for Reopen.', (
+      tester,
+    ) async {
+      await openAsItStarts(tester);
+
+      expect((starts: install.starts, ends: frame.calls), nothingYet);
+      expect(frame.closed.value, isFalse);
+      expect(find.byType(ReopenButton), findsOneWidget);
+    });
+
+    testWidgets('when you open it just then and close it again for a minute, '
+        'then the new version starts, to stay closed.', (tester) async {
+      await openAsItStarts(tester);
+
+      frame.close();
+      await tester.pump(renewsAfter);
+      await settle(tester);
+
+      expect(install.starts.single, contains('--closed'));
+    });
   });
 
   group('Given Ruddr on b1, holding what no other start of it would have,', () {

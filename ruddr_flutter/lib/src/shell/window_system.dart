@@ -39,8 +39,27 @@ class ClosedWindow {
     _ => null,
   };
 
-  /// The channel into the runner: `goesOn`, `drawn` and `open`.
+  /// The channel into the runner: `goesOn`, `drawn`, `open` and `closed`; and
+  /// from it `closed`, with whether it is ([hear]).
   static const channel = MethodChannel('ruddr/closed');
+
+  /// Whether the window is closed now, as the system has it.
+  Future<bool> closed() async =>
+      await channel.invokeMethod<bool>('closed') ?? false;
+
+  /// Has [turned] told each time the system hides the window or shows it,
+  /// whoever asked, whether it's closed from then on; null for no more.
+  ///
+  /// window_manager's `show` can't serve: Windows sends what it goes by for
+  /// neither a closed window that opens maximized, nor one that opens restored
+  /// from minimized (A664).
+  void hear(ValueChanged<bool>? turned) => channel.setMethodCallHandler(
+    turned == null
+        ? null
+        : (call) async {
+            if (call.method == 'closed') turned(call.arguments as bool);
+          },
+  );
 
   /// Whether closing the window from now on hides it, and Ruddr goes on; or
   /// ends Ruddr, as until the first of these.

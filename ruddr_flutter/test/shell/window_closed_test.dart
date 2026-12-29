@@ -117,6 +117,30 @@ void main() {
     expect(window.bounds, const Rect.fromLTWH(100, 100, 1280, 800));
   }, variant: byTheClock);
 
+  testWidgets('Given a minimized window that you closed from the taskbar, '
+      'when you open it, '
+      'then it shows, and Ruddr has it open.', (tester) async {
+    final window = SystemWindow();
+    final frame = await openWindow(tester, window, KeptPlaces(null));
+    frame.goesOn = true;
+    window
+      ..minimized = true
+      ..closeFromTaskbar();
+    await tester.pump();
+
+    await frame.bringForward();
+    await tester.pump();
+
+    expect(
+      (
+        hidden: window.hidden,
+        minimized: window.minimized,
+        closed: frame.closed.value,
+      ),
+      (hidden: false, minimized: false, closed: false),
+    );
+  }, variant: byTheClock);
+
   testWidgets('Given a window nobody said Ruddr goes on without, '
       'when ✕ closes it, '
       'then Ruddr ends.', (tester) async {
@@ -170,6 +194,28 @@ void main() {
       expect(
         (hidden: window.hidden, maximized: window.maximized),
         (hidden: false, maximized: true),
+      );
+    }, variant: byTheClock);
+
+    testWidgets('when a Ruddr started closed brings it forward, '
+        'then Ruddr has it open.', (tester) async {
+      final frame = await startClosed(
+        tester,
+        SystemWindow(),
+        KeptPlaces(
+          const WindowPlace(
+            Rect.fromLTWH(100, 100, 1280, 800),
+            maximized: true,
+          ),
+        ),
+      );
+
+      await frame.bringForward();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(
+        (closed: frame.closed.value, now: await frame.closedNow()),
+        (closed: false, now: false),
       );
     }, variant: byTheClock);
 

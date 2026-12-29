@@ -455,6 +455,9 @@ class _Frame implements WindowFrame {
   final ValueListenable<bool> closed = ValueNotifier(false);
 
   @override
+  Future<bool> closedNow() async => false;
+
+  @override
   final SideWidths sideWidths = const SideWidths(
     rail: 331.1,
     panel: 1514.7,

@@ -139,6 +139,9 @@ void FlutterWindow::HandleClosed(
   } else if (call.method_name() == "open") {
     Answers(Ask::kForward, Asked());
     result.Success();
+  } else if (call.method_name() == "closed") {
+    result.Success(
+        flutter::EncodableValue(::IsWindowVisible(GetHandle()) == FALSE));
   } else {
     result.NotImplemented();
   }
@@ -175,8 +178,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   } else if (message == WM_WINDOWPOSCHANGED &&
              (reinterpret_cast<const WINDOWPOS*>(lparam)->flags &
-              SWP_SHOWWINDOW) != 0) {
-    closed_.Shown();
+              (SWP_SHOWWINDOW | SWP_HIDEWINDOW)) != 0) {
+    // Windows says so here each time. By WM_SHOWWINDOW, which window_manager
+    // goes by, it doesn't for a hidden window that opens maximized, nor for
+    // one that opens restored from minimized (A664).
+    const bool visible = ::IsWindowVisible(hwnd) != FALSE;
+    if (closed_.Tells(visible) && closed_channel_) {
+      closed_channel_->InvokeMethod(
+          "closed", std::make_unique<flutter::EncodableValue>(!visible));
+    }
   } else if (message == ClockIcon::TaskbarStarted() && clock_icon_) {
     clock_icon_->PutBack();
   }

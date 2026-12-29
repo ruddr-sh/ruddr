@@ -1007,10 +1007,14 @@ class Reopener extends Notifier<bool> {
   @override
   bool build() => false;
 
-  Future<void> reopen({bool closed = false}) async {
+  /// Starts the installed app in this one's place, and ends this one once it
+  /// started: whether it asked for it to start. [closed], as Ruddr takes a new
+  /// version by itself, it asks only while the window is closed still, as the
+  /// system has it: one you opened meanwhile stays, for your Reopen (A664).
+  Future<bool> reopen({bool closed = false}) async {
     final install = ref.read(installProvider);
     final frame = ref.read(windowFrameProvider);
-    if (state || install == null || frame == null) return;
+    if (state || install == null || frame == null) return false;
     state = true;
     // Where the platform opens the new version itself, it finds the view in
     // the file every start reads (A490).
@@ -1028,6 +1032,10 @@ class Reopener extends Notifier<bool> {
     // What you've begun writing is the server's, or in this device's file,
     // for it to take up (A533).
     await ref.read(draftSyncProvider).putDown();
+    if (closed && !await frame.closedNow()) {
+      _stays(keeper);
+      return false;
+    }
     var started = false;
     try {
       started = await install.start([
@@ -1042,10 +1050,15 @@ class Reopener extends Notifier<bool> {
     if (started) {
       frame.quit();
     } else {
-      // The window stays, for Reopen to try again.
-      keeper.stays();
-      state = false;
+      _stays(keeper);
     }
+    return true;
+  }
+
+  /// This one goes on, for Reopen to try again.
+  void _stays(ViewKeeper keeper) {
+    keeper.stays();
+    state = false;
   }
 
   /// Where [page] stands in the panel now, as its pane tells; none without

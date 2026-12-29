@@ -136,11 +136,31 @@ class SystemWindow {
 
   late WidgetTester _tester;
 
-  /// Hides it or shows it, which window_manager then tells.
-  void _hides(bool hide) {
+  /// Whether it's minimized, or was as it closed.
+  bool minimized = false;
+
+  /// Hides it or shows it, which Ruddr's own runner tells however it comes to
+  /// that. window_manager tells it too, but where Windows shows a closed one
+  /// maximized, or [restores] it from minimized: Windows sends it nothing to
+  /// go by then.
+  void _hides(bool hide, {bool restores = false}) {
+    if (hidden == hide) return;
     hidden = hide;
-    unawaited(reportWindow(_tester, hide ? 'hide' : 'show'));
+    if (!restores) unawaited(reportWindow(_tester, hide ? 'hide' : 'show'));
+    unawaited(
+      _tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        ClosedWindow.channel.name,
+        ClosedWindow.channel.codec.encodeMethodCall(MethodCall('closed', hide)),
+        (_) {},
+      ),
+    );
   }
+
+  /// You close it from the taskbar.
+  void closeFromTaskbar() => _closes();
+
+  /// Windows' and Linux's runner hides one Ruddr goes on without.
+  void _closes() => goesOn && !hidden ? _hides(true) : ended = true;
 
   /// The app's own runner, on Windows and on Linux.
   Future<Object?> _answerClosed(MethodCall call) async {
@@ -151,10 +171,14 @@ class SystemWindow {
         if (openedEarly) return true;
         _opensMaximized = call.arguments as bool;
         return false;
+      case 'closed':
+        return hidden;
       case 'open':
+        final restores = _onWindows && (_opensMaximized || minimized);
         if (_opensMaximized) maximize();
         _opensMaximized = false;
-        _hides(false);
+        minimized = false;
+        _hides(false, restores: restores);
     }
     return null;
   }
@@ -185,10 +209,11 @@ class SystemWindow {
         bounds = bounds.translate(0, lowersAsItShows);
         _hides(false);
         return true;
-      // Windows' and Linux's runner hides one Ruddr goes on without.
       case 'close':
-        goesOn && !hidden ? _hides(true) : ended = true;
+        _closes();
         return true;
+      case 'isMinimized':
+        return minimized;
       case 'maximize':
         maximize();
         return true;

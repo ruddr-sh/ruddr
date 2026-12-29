@@ -489,6 +489,9 @@ class FakeFrame implements WindowFrame {
 
   @override
   final ValueNotifier<bool> closed = ValueNotifier(false);
+
+  @override
+  Future<bool> closedNow() async => closed.value;
 }
 
 /// An install whose `ruddr.build` names [build], or none, until [install]

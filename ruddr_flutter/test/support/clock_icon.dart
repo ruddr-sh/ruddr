@@ -30,6 +30,16 @@ class ClosingFrame extends FakeFrame {
     closed.value = false;
     focused.value = true;
   }
+
+  /// Whether you open it just before Ruddr next asks whether it's closed.
+  bool opensMeanwhile = false;
+
+  @override
+  Future<bool> closedNow() async {
+    if (opensMeanwhile) await bringForward();
+    opensMeanwhile = false;
+    return super.closedNow();
+  }
 }
 
 /// The desktop's icons by its clock, Ruddr's among them while it's there.
