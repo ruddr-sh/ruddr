@@ -19,6 +19,7 @@ import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart' show phoneDrawing, raiseKeyboard, setWindowSize;
+import '../support/semantics.dart' show heardOf;
 import '../support/templates.dart';
 
 // New team on the phone (A247; design page 68, `#ph-team`; agents.md, *On
@@ -97,6 +98,27 @@ void main() {
                   'reviewer · reviewer · Codex · sol · high',
             ),
           );
+        },
+      );
+
+      testWidgets(
+        'when Small team is picked in its Role, '
+        "then a screen reader hears its implementer's row by its name once, then its role and what it runs on (A629).",
+        (tester) async {
+          final reader = tester.ensureSemantics();
+          await show(tester);
+          await openRoles(tester);
+
+          await pickInRole(tester, 'Small team');
+
+          expect(
+            heardOf(
+              tester,
+              inTeamRow('implementer', find.text('implementer')),
+            ).name,
+            'implementer\nimplementer · Claude · Opus · high',
+          );
+          reader.dispose();
         },
       );
 

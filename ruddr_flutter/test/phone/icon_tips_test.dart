@@ -22,6 +22,7 @@ import '../support/pages.dart'
     show FakePageWeb, doorTo, letPageSettle, startPhoneWithPage, threadsButton;
 import '../support/phone.dart';
 import '../support/phone_decision.dart' show tapAndSettle;
+import '../support/semantics.dart' show heardOf;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'new_chat_face_test.dart' show appBarFace, openNewChatDrawing;
@@ -203,6 +204,29 @@ void main() {
       await pressLongAt(tester, justUnder(tester, threadsButton));
 
       expect(tipSays(threadsButton, 'Threads'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Design pages on the phone, '
+    "when the decisions page is opened from its card's Open page, "
+    "then a screen reader hears its bar's Threads once, by its name (A629).",
+    (tester) async {
+      final reader = tester.ensureSemantics();
+      await startPhoneWithPage(tester, PagesPage.backend(), FakePageWeb());
+      await showChat(tester, PagesPage.chat.id);
+
+      await tester.tap(find.text('Open page'));
+      await letPageSettle(tester);
+
+      expect(
+        heardOf(
+          tester,
+          find.descendant(of: threadsButton, matching: find.byType(Glyph)),
+        ),
+        (name: 'Threads', tip: '', off: false),
+      );
+      reader.dispose();
     },
   );
 }

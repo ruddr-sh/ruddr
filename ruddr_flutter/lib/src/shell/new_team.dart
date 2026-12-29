@@ -1557,9 +1557,9 @@ class _PhoneRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final onLeaveOut = this.onLeaveOut;
+    // Heard by the words it shows, its name once (A629).
     return Semantics(
       button: true,
-      label: name,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

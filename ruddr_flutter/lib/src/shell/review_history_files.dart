@@ -1911,11 +1911,11 @@ class _CommitFileRow extends HookWidget {
     final tapped = onTap == null
         ? row
         // Its own node, wherever its row stands: among History's rows or
-        // the code's.
-        : Tip(
-            tip: open ? 'Fold $file' : 'Open $file',
-            child: Semantics(
-              container: true,
+        // the code's, its tip's words in it (A629).
+        : Semantics(
+            container: true,
+            child: Tip(
+              tip: open ? 'Fold $file' : 'Open $file',
               child: ListButton(
                 hovered: hovered,
                 label: path,

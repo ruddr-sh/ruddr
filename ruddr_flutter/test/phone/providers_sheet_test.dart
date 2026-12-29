@@ -18,6 +18,7 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart' show motionLimit, uncutOf;
 import '../support/phone.dart'
     show narrowPhone, setPhoneDrawingSize, setWindowSize;
+import '../support/semantics.dart' show heardOf;
 import '../support/system.dart' show setReducedMotion;
 import '../support/templates.dart' show buttonSaying;
 import 'state_today_test.dart' show pressBack;
@@ -94,6 +95,49 @@ final resetNow = inProvidersPanel(
 );
 
 void main() {
+  testWidgets(
+    "Given Codex's week all left on the phone, as just after a reset, its account holding 2 resets, "
+    "when you tap the vendors' half of Home's foot, "
+    'then a screen reader hears Reset now, off, with Nothing to reset (A629).',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await showPhone(tester, FakeBackend(machine: codexAllLeft()));
+
+      await openProvidersSheet(tester);
+
+      expect(heardOf(tester, inProvidersPanel(find.text('Reset now'))), (
+        name: 'Reset now',
+        tip: 'Nothing to reset',
+        off: true,
+      ));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    "Given Codex with 68% of its week left, and Reset now's question open on the phone, "
+    'when a reading shows every Codex window 100% left, '
+    "then a screen reader hears the question's Reset now, off, with Nothing to reset (A629).",
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final backend = FakeBackend(machine: ProvidersDrawn.machine);
+      await showPhone(tester, backend);
+      await openProvidersSheet(tester);
+      await tapInProviders(tester, resetNow);
+
+      await tellMachine(tester, backend, codexAllLeft());
+      // The question, a route of its own, takes the reading a frame later.
+      await tester.pump();
+
+      expect(heardOf(tester, inQuestion(find.text('Reset now'))), (
+        name: 'Reset now',
+        tip: 'Nothing to reset',
+        off: true,
+      ));
+      semantics.dispose();
+    },
+  );
+
   group("Given design page 24's providers, Codex's account holding 2 resets,", () {
     late FakeBackend backend;
 

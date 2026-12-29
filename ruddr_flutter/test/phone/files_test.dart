@@ -102,6 +102,25 @@ void main() {
       });
 
       testWidgets(
+        "when Files is tapped in Code's switch, "
+        'then a screen reader hears the picker as Worktree, kestrel on projects (A629).',
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+
+          expect(
+            heardOf(
+              tester,
+              find.descendant(
+                of: worktreeChip,
+                matching: find.text('kestrel · projects'),
+              ),
+            ).name,
+            'Worktree\nkestrel · projects',
+          );
+        },
+      );
+
+      testWidgets(
         'when socket_path.dart is tapped in the tree, '
         'then its screen names it over kestrel on projects and its folder, Threads counting its one note.',
         (tester) async {

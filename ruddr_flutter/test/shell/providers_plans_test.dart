@@ -17,6 +17,7 @@ import '../support/keys.dart' show tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart' show heardOf;
 import '../support/templates.dart' show buttonSaying;
 import '../support/threads.dart' show restOn;
 
@@ -1126,6 +1127,24 @@ void main() {
         );
       });
 
+      testWidgets(
+        'when you click Codex, '
+        'then a screen reader hears Reset now, off, with Nothing to reset (A629).',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, codexMark);
+
+          expect(heardOf(tester, inProvidersPanel(find.text('Reset now'))), (
+            name: 'Reset now',
+            tip: 'Nothing to reset',
+            off: true,
+          ));
+          semantics.dispose();
+        },
+      );
+
       testWidgets('when you click Codex and rest the pointer on Reset now, '
           'then its tip says Nothing to reset.', (tester) async {
         await showDesktop(tester, backend);
@@ -1136,6 +1155,33 @@ void main() {
 
         expect(tipSays(resetNow, 'Nothing to reset'), findsOneWidget);
       });
+    },
+  );
+
+  testWidgets(
+    "Given design page 24's providers, Codex with 68% of its week left, and Reset now's confirm open on the desktop, "
+    'when a reading shows every Codex window 100% left, '
+    "then a screen reader hears the confirm's Reset now, off, with Nothing to reset (A629).",
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final backend = FakeBackend(machine: ProvidersDrawn.machine);
+      await showDesktop(tester, backend);
+      await openProvidersPanel(tester, codexMark);
+      await tapInProviders(tester, inProvidersPanel(buttonSaying('Reset now')));
+
+      await tellMachine(tester, backend, codexAllLeft());
+
+      expect(
+        heardOf(
+          tester,
+          find.descendant(
+            of: find.byType(ResetSheet),
+            matching: find.text('Reset now'),
+          ),
+        ),
+        (name: 'Reset now', tip: 'Nothing to reset', off: true),
+      );
+      semantics.dispose();
     },
   );
 

@@ -154,6 +154,25 @@ void main() {
 
       testWidgets(
         'when Files shows, '
+        'then a screen reader hears the picker as Worktree, kestrel on projects (A629).',
+        (tester) async {
+          await showKestrelFiles(tester, backend);
+
+          expect(
+            heardOf(
+              tester,
+              find.descendant(
+                of: worktreeChip,
+                matching: find.text('kestrel · projects'),
+              ),
+            ).name,
+            'Worktree\nkestrel · projects',
+          );
+        },
+      );
+
+      testWidgets(
+        'when Files shows, '
         "then Code's head picks kestrel on projects, and its tree lists kestrel's top folders.",
         (tester) async {
           await showKestrelFiles(tester, backend);

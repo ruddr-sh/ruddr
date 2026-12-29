@@ -19,6 +19,7 @@ import '../support/pause_all.dart';
 import '../support/pause_steps.dart';
 import '../support/pause_steps_fixtures.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart' show heardOf;
 
 // Pause all's sheet on the phone, on a server that stops each agent at its
 // step (A489; design page 119, `#phone-a` and `#phone-go`): the desktop's
@@ -607,6 +608,54 @@ void main() {
       await settle(tester);
 
       expect(onSheet('15 agents in 7 chats'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given every agent at rest on the phone, "
+    "when the machine's sheet opens, "
+    'then a screen reader hears how long to hold Pause all with Pause all, at its foot (A629).',
+    (tester) async {
+      final reader = tester.ensureSemantics();
+      setWindowSize(tester, phoneDrawing);
+      await showSteps(
+        tester,
+        PauseStepsPage.atRest,
+        backend: PauseStepsPage.compacting,
+      );
+
+      await openMachineSheet(tester);
+
+      expect(
+        heardOf(tester, inMachinePanel(find.text('Pause all'))).tip,
+        'Hold for a second to pause every agent',
+      );
+      reader.dispose();
+    },
+  );
+
+  testWidgets(
+    'Given every agent paused by Pause all on the phone, '
+    "when the foot's line is tapped and Pause all's sheet opens, "
+    'then a screen reader hears how long to hold Resume all with Resume all (A629).',
+    (tester) async {
+      final reader = tester.ensureSemantics();
+      setWindowSize(tester, phoneDrawing);
+      await showSteps(tester, PauseStepsPage.paused, backend: LateReturn.new);
+      // The foot's line folds open first.
+      await settle(tester);
+
+      await tester.tap(
+        onFoot(find.text('Paused at 18:42 · 16 agents in 8 chats')),
+      );
+      await settle(tester);
+
+      expect(heardOf(tester, onSheet('Resume all')), (
+        name: 'Resume all',
+        tip: 'Hold for a second to resume every agent',
+        off: false,
+      ));
+      reader.dispose();
     },
   );
 

@@ -39,6 +39,7 @@ class HeaderChip extends StatefulWidget {
     super.key,
     required this.label,
     required this.onTap,
+    this.name,
     this.ground,
     this.large = false,
     this.outlined = false,
@@ -56,6 +57,10 @@ class HeaderChip extends StatefulWidget {
 
   final String label;
   final VoidCallback onTap;
+
+  /// What it chooses, which a screen reader hears before its choice, as
+  /// Worktree in Files; null where its choice says it.
+  final String? name;
 
   /// What stands before its label, as No project's grey dot on a new
   /// chat's project chip (design page 64, pin 3): unoutlined only.
@@ -126,8 +131,10 @@ class _HeaderChipState extends State<HeaderChip> {
       height: 1,
     );
     return TouchTarget(
+      apart: true,
       child: Semantics(
         button: true,
+        label: widget.name,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),

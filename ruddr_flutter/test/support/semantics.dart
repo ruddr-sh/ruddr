@@ -31,6 +31,20 @@ Iterable<SemanticsNode> screenReaderNodes() => find.semantics
     )
     .evaluate();
 
+/// How a screen reader hears what [part] is a part of, as a button its
+/// words are on: its name, what its tip says of it, and whether it's off.
+({String name, String tip, bool off}) heardOf(
+  WidgetTester tester,
+  Finder part,
+) {
+  final data = tester.getSemantics(part).getSemanticsData();
+  return (
+    name: data.label,
+    tip: data.tooltip,
+    off: data.flagsCollection.isEnabled == Tristate.isFalse,
+  );
+}
+
 /// What a screen reader does with the one thing named [name] it reaches, its
 /// tap unless [action] says another, waiting out what that moves. One whose
 /// name stands apart from what takes it fails.
