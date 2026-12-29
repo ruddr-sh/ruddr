@@ -35,7 +35,7 @@ Future<void> startByTheClock(
   FakeClosedNote? note,
   FakeClosedTold? told,
   FakeBackend? backend,
-  FakeNotifications? notifications,
+  SystemNotifications? notifications,
 }) async {
   setDesktopDrawingSize(tester);
   await pumpApp(

@@ -10,11 +10,13 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/handed_view.dart' show closeRuddr;
 import '../support/linux_desktop.dart';
 import '../support/motion.dart';
 import '../support/system.dart' show moveAppTo;
@@ -75,6 +77,39 @@ Future<List<String>> logged(Future<void> Function() during) async {
 }
 
 void main() {
+  testWidgets(
+    "Given GNOME still showing Observações's check which Ruddr handed over as it reopened, "
+    'when the check is settled on the phone, '
+    'then GNOME takes the notification down.',
+    (tester) async {
+      final gnome = await LinuxDesktop.start(
+        tester,
+        notifies: true,
+        idle: IdleTeller.gnome,
+        tellsLock: true,
+      );
+      final app = await startOn(tester, gnome, front: false);
+      await deliverCall(tester, app.backend, screenCheck);
+      await gnome.answer();
+      final handedOver =
+          (gnome.notifications as HandsOverNotifications).handedOver;
+      await closeRuddr(tester);
+      await gnome.startsNext(startedWith: handedOver);
+      final reopened = await startOn(tester, gnome, front: false);
+      final beforeSettlement = gnome.shown.map((note) => note.body).toList();
+
+      reopened.backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
+      );
+      await deliver(tester);
+      await gnome.answer();
+
+      expect(beforeSettlement, ['Observações screen']);
+      expect(gnome.shown, isEmpty);
+    },
+    variant: onLinux,
+  );
+
   testWidgets('Given Ruddr behind another app on GNOME, '
       "when Observações's check calls, "
       'then it shows, its chat and what it needs over its title.', (

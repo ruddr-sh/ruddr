@@ -147,22 +147,33 @@ class FakeNotifications implements SystemNotifications {
   /// Each call taken down, in order.
   final removed = <Call>[];
 
+  final _active = <int, Call>{};
   final _opened = StreamController<OpenedCall>.broadcast();
 
   @override
   Future<void> show(Call call, {ChatNames chats = ChatNames.none}) async {
     shown.add(call);
     shownXml.add(toastXml(call, chats: chats));
+    _active[call.id] = call;
   }
 
   @override
-  Future<void> remove(Call call) async => removed.add(call);
+  Future<List<NotifiedCall>> showing() async =>
+      _active.values.map(notifiedCallOf).toList();
+
+  @override
+  Future<void> remove(int id) async {
+    if (_active.remove(id) case final call?) removed.add(call);
+  }
 
   @override
   Stream<OpenedCall> get opened => _opened.stream;
 
   /// Opens [call]'s notification, by its Open or a click on it.
-  void open(Call call) => _opened.add((call: call.id, item: call.item));
+  void open(Call call) {
+    _active.remove(call.id);
+    _opened.add((call: call.id, item: call.item));
+  }
 }
 
 /// The PC's presence as a test sets it: how long since its last input, and

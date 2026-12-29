@@ -95,7 +95,11 @@ final shownChatProvider = Provider.family<ChatId?, DecisionShows>((ref, shows) {
 /// forwarded it; its finished turn's chat not seen since, on any device.
 /// Null until both are first read, so that nothing reads as answered before
 /// then, and for a review's and the inbox's, which go only once opened.
-bool? stillWaits(Call call, List<Chat>? chats, List<Decision>? decisions) {
+bool? stillWaits(
+  NotifiedCall call,
+  List<Chat>? chats,
+  List<Decision>? decisions,
+) {
   if (chats == null || decisions == null) return null;
   final item = call.item;
   final chat = chats.where((each) => each.id == item.chat).firstOrNull;
@@ -110,8 +114,11 @@ bool? stillWaits(Call call, List<Chat>? chats, List<Decision>? decisions) {
       chat != null &&
           chat.approvalsReachingYou.any((each) => each.id == item.approval),
     CallType.stopped => chat != null && chat.stopReachesYou,
-    CallType.finished =>
-      chat != null && (chat.seenAt?.isBefore(call.at) ?? true),
+    CallType.finished => switch ((chat, call.at)) {
+      (null, _) => false,
+      (final chat?, final at?) => chat.seenAt?.isBefore(at) ?? true,
+      (_, null) => null,
+    },
     CallType.review || CallType.github || CallType.disk => null,
   };
 }
@@ -204,18 +211,20 @@ void Function(Call) _useNotifications(
 ) {
   final notifications = ref.watch(systemNotificationsProvider);
   final frame = ref.watch(windowFrameProvider);
-  // Each notification out, by its call's id: its call, and whether its item
-  // was seen waiting.
-  final out = useRef(<int, ({Call call, bool seen})>{});
+  // Each notification out, and whether its item was seen waiting. New calls
+  // can arrive before the list that shows them waiting.
+  final out = useMemoized(() => <int, ({NotifiedCall call, bool seen})>{}, [
+    notifications,
+  ]);
   useEffect(() {
     final opened = notifications?.opened.listen((opened) {
-      out.value.remove(opened.call);
+      out.remove(opened.call);
       unawaited(frame?.bringForward());
       openCall(ref, opened.item, shows: shows.value);
     });
     return opened?.cancel;
   }, [notifications, frame]);
-  bool? waitsNow(Call call) => stillWaits(
+  bool? waitsNow(NotifiedCall call) => stillWaits(
     call,
     ref.read(chatsProvider).value,
     ref.read(decisionsProvider).value,
@@ -224,17 +233,18 @@ void Function(Call) _useNotifications(
   // this window closed or minimized, which draws none.
   useEffect(() {
     if (notifications == null) return null;
+    var listening = true;
     void takeDown() {
       final place = now.value;
-      for (final MapEntry(key: id, value: kept) in [...out.value.entries]) {
+      for (final MapEntry(key: id, value: kept) in [...out.entries]) {
         final waits = waitsNow(kept.call);
         final seen = kept.seen || waits == true;
-        if (seen != kept.seen) out.value[id] = (call: kept.call, seen: seen);
-        final opened = place.front && place.chat == kept.call.chat;
+        if (seen != kept.seen) out[id] = (call: kept.call, seen: seen);
+        final opened = place.front && place.chat == kept.call.item.chat;
         final answered = seen && waits == false;
         if (opened || answered) {
-          out.value.remove(id);
-          unawaited(notifications.remove(kept.call));
+          out.remove(id);
+          unawaited(notifications.remove(id));
         }
       }
     }
@@ -242,7 +252,16 @@ void Function(Call) _useNotifications(
     final chats = ref.listenManual(chatsProvider, (_, _) => takeDown());
     final decisions = ref.listenManual(decisionsProvider, (_, _) => takeDown());
     now.addListener(takeDown);
+    unawaited(() async {
+      final delivered = await notifications.showing();
+      if (!listening) return;
+      for (final call in delivered) {
+        out.putIfAbsent(call.id, () => (call: call, seen: true));
+      }
+      takeDown();
+    }());
     return () {
+      listening = false;
       now.removeListener(takeDown);
       chats.close();
       decisions.close();
@@ -250,7 +269,8 @@ void Function(Call) _useNotifications(
   }, [notifications, now]);
   return (call) {
     if (notifications == null) return;
-    out.value[call.id] = (call: call, seen: waitsNow(call) ?? false);
+    final notified = notifiedCallOf(call);
+    out[call.id] = (call: notified, seen: waitsNow(notified) ?? false);
     unawaited(notifications.show(call, chats: ref.read(chatNamesProvider)));
   };
 }

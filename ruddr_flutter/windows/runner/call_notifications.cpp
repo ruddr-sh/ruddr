@@ -2,9 +2,11 @@
 
 #include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Notifications.h>
 
 #include <string>
+#include <utility>
 #include <variant>
 
 namespace {
@@ -46,6 +48,16 @@ CallNotificationsChannel(flutter::BinaryMessenger* messenger,
           toast.Tag(tag);
           toast.Group(kGroup);
           ToastNotificationManager::CreateToastNotifier(app).Show(toast);
+        } else if (call.method_name() == "showing") {
+          flutter::EncodableList payloads;
+          for (const auto& toast :
+               ToastNotificationManager::History().GetHistory(app)) {
+            if (toast.Group() != kGroup) continue;
+            const auto root = toast.Content().DocumentElement();
+            payloads.emplace_back(winrt::to_string(root.GetAttribute(L"launch")));
+          }
+          return [showing = flutter::EncodableValue(std::move(payloads))](
+                     auto& result) { result.Success(showing); };
         } else if (call.method_name() == "remove") {
           ToastNotificationManager::History().Remove(tag, kGroup, app);
         } else if (call.method_name() == "notifies") {

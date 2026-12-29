@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
@@ -8,10 +10,13 @@ import 'package:ruddr_flutter/src/shell/windows_package.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart';
+import '../support/clock_icon.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/handed_view.dart' show closeRuddr;
 import '../support/motion.dart';
 import '../support/windows_notifications.dart';
+import 'goes_on_closed_test.dart' show pressClose, startByTheClock;
 
 // The identity the calls' Windows notifications answer to (A406;
 // platform.md, *How people get it*): the package's, for an app that runs
@@ -48,6 +53,51 @@ void main() {
     );
   });
 
+  testWidgets(
+    "Given Observações's check, Search's decision and Retry fix's Allow? notified while Ruddr is closed to the desktop's corner, "
+    'when Ruddr reopens there and the check is settled on the phone, '
+    'then Windows keeps the decision and the Allow? alone.',
+    (tester) async {
+      final backend = callsBackend();
+      await startByTheClock(
+        tester,
+        frame: ClosingFrame(),
+        icon: FakeClockIcon(),
+        backend: backend,
+        notifications: await startNotifications(from: package),
+      );
+      await pressClose(tester);
+      await deliverCall(
+        tester,
+        backend,
+        shownAs(CallsPage.screenCheck, CallShow.notification),
+      );
+      await deliverCall(tester, backend, CallsPage.searchDecision);
+      await deliverCall(
+        tester,
+        backend,
+        shownAs(CallsPage.retryPush, CallShow.notification),
+      );
+      final beforeReopen = windows.showing.map((toast) => toast.$2).toList();
+
+      await closeRuddr(tester);
+      await startByTheClock(
+        tester,
+        frame: ClosingFrame(closed: true),
+        icon: FakeClockIcon(),
+        backend: backend,
+        notifications: await startNotifications(from: package),
+      );
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
+      );
+      await deliver(tester);
+
+      expect(beforeReopen, ['41', '42', '43']);
+      expect(windows.showing.map((toast) => toast.$2), ['42', '43']);
+    },
+  );
+
   group(
     'Given Ruddr run from its package, LemonSoftware.Ruddr_8wekyb3d8bbwe!Ruddr to Windows,',
     () {
@@ -69,7 +119,7 @@ void main() {
       test("when Search's decision calls, then no longer waits, "
           'then no notification of it is left.', () async {
         await notifications.show(CallsPage.searchDecision);
-        await notifications.remove(CallsPage.searchDecision);
+        await notifications.remove(CallsPage.searchDecision.id);
 
         expect(windows.showing, isEmpty);
       });

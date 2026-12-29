@@ -67,8 +67,9 @@ abstract interface class Push implements NotifyingDevice {
 final pushProvider = Provider<Push?>((ref) => null);
 
 /// A call's notification on the phone: its [id] and its [tag], which
-/// Android knows it by together, its [item], and when it was [posted].
-typedef PushedCall = ({int id, String? tag, CallItem item, DateTime posted});
+/// Android knows it by together, its [item], and when it was [posted] if
+/// the system returns that metadata with the notification.
+typedef PushedCall = ({int id, String? tag, CallItem item, DateTime? posted});
 
 /// What a call's notification on the phone says: its [title], over its
 /// [body] when it has one.
@@ -96,14 +97,19 @@ String payloadOf(CallItem item, DateTime posted) =>
 
 /// The call a notification's [payload] keeps, or null for one that isn't a
 /// call's.
-({CallItem item, DateTime posted})? pushedOf(String? payload) {
+({CallItem item, DateTime? posted})? pushedOf(String? payload) {
   if (payload == null) return null;
   try {
     if (jsonDecode(payload) case final Map<String, Object?> data) {
       final item = CallItem.fromData(data);
       final posted = int.tryParse('${data['posted']}');
-      if (item == null || posted == null) return null;
-      return (item: item, posted: DateTime.fromMillisecondsSinceEpoch(posted));
+      if (item == null || (posted == null && item.call == null)) return null;
+      return (
+        item: item,
+        posted: posted == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(posted),
+      );
     }
   } on FormatException {
     // Not a call's.
@@ -162,10 +168,9 @@ const _icon = 'ic_call';
 /// The calls' notifications on the phone, through
 /// flutter_local_notifications, on Android's one Calls channel: each posted
 /// by FCM's handler behind the app, read and taken down by the app in
-/// front. Each keeps its item and when it was posted in its tag, as in its
-/// payload: Android lists the notifications showing with their tags, but
-/// with no payload (calls.md, A42's correction 1), and iOS with their
-/// payloads, with no tag (S548).
+/// front. A numbered call's tag carries its stable identity on Android,
+/// which lists tags without payloads (calls.md, A42's correction 1). iOS
+/// lists their payloads (S548), which also carry the time they were posted.
 final class CallNotifications {
   CallNotifications(this._plugin);
 
@@ -215,6 +220,10 @@ final class CallNotifications {
   }) async {
     final kept = payloadOf(item, posted);
     final id = item.call ?? posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
+    final numberedOnAndroid =
+        defaultTargetPlatform == TargetPlatform.android && item.call != null;
+    final tag = numberedOnAndroid ? jsonEncode(item.data) : kept;
+    final previous = numberedOnAndroid ? await showing() : const <PushedCall>[];
     await _plugin.show(
       id: id,
       title: words.title,
@@ -227,11 +236,18 @@ final class CallNotifications {
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.message,
-          tag: kept,
+          tag: tag,
         ),
       ),
       payload: kept,
     );
+    // A numbered push replaces the legacy notification for the same call,
+    // including one still using the tag format with its posting time.
+    for (final shown in previous) {
+      if ((shown.id, shown.tag) != (id, tag) && shown.item.isCallOf(item)) {
+        await remove(shown);
+      }
+    }
   }
 
   /// The calls' notifications showing now, by what their tags keep, or

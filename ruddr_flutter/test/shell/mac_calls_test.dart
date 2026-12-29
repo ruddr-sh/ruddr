@@ -14,6 +14,7 @@ import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/handed_view.dart' show closeRuddr;
 import '../support/mac_notifications.dart';
 import '../support/motion.dart';
 import '../support/system.dart' show moveAppTo;
@@ -84,6 +85,33 @@ AppPlace onSearch({required bool front}) => AppPlace(
 );
 
 void main() {
+  testWidgets(
+    "Given a Mac still showing Observações's check, settled on the phone after Ruddr quit, "
+    'when Ruddr starts again behind another app, '
+    'then macOS no longer shows the check.',
+    (tester) async {
+      final app = await startOnMac(tester, front: false, allowed: true);
+      await deliverCall(tester, app.backend, screenCheck);
+      await closeRuddr(tester);
+      final beforeReopen = wordsOn(app.mac);
+      app.backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
+      );
+
+      await startOnSearch(
+        tester,
+        app.backend,
+        frame: FakeFrame(focused: false),
+        notifications: await MacNotifications.start(front: () => false),
+      );
+      await deliver(tester);
+
+      expect(beforeReopen, [screenCheckWords]);
+      expect(app.mac.shown, isEmpty);
+    },
+    variant: onAMac,
+  );
+
   testWidgets('Given a Mac that never asked whether Ruddr may notify, '
       'when Ruddr starts behind another app, '
       'then macOS asks nothing.', (tester) async {

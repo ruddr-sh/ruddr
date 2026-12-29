@@ -137,6 +137,16 @@ class FakeMacNotifications {
         return true;
       case 'cancel':
         shown.remove(call.arguments as int);
+      case 'getActiveNotifications':
+        return [
+          for (final MapEntry(key: id, value: note) in shown.entries)
+            {
+              'id': id,
+              'title': note.title,
+              'body': note.body,
+              'payload': _payloads[id],
+            },
+        ];
     }
     return null;
   }
