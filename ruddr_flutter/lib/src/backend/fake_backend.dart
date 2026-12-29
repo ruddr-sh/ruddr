@@ -13211,7 +13211,10 @@ class FakeBackend implements Backend {
   @override
   Future<void> registerDevice(String token) async {
     if (pairing.value
-        case AppPairing.waiting || AppPairing.held || AppPairing.unpaired) {
+        case AppPairing.waiting ||
+            AppPairing.held ||
+            AppPairing.heldHere ||
+            AppPairing.unpaired) {
       throw const Refused(
         'that\'s the owner\'s voice: use `ruddr agent send chat:<n>`',
       );
@@ -13243,6 +13246,23 @@ class FakeBackend implements Backend {
   Future<void> pairWith(String code) async {
     pairedWith.add(code);
     toldPaired = false;
+    pairing.value = AppPairing.paired;
+  }
+
+  /// Why the server refuses to pair this app in another's place, in its
+  /// words, while it's set.
+  String? pairingRefusal;
+
+  /// How many times this app was asked to pair in another's place.
+  var pairedHere = 0;
+
+  /// Pairs this app in the place of the one that holds its computer's
+  /// pairing, once [claiming] is done.
+  @override
+  Future<void> pairThisApp() async {
+    pairedHere++;
+    await claiming;
+    if (pairingRefusal case final reason?) throw Refused(reason);
     pairing.value = AppPairing.paired;
   }
 

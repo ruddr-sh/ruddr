@@ -18,8 +18,9 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// desktop takes at once. `waiting`: a phone, which pairs with a code a
 /// paired app made, as Pair a phone's QR carries.
 /// `held`: another holds the claim it would make, the open claim for a
-/// desktop, its push target for a phone: `ruddr pairing reset`, in your own
-/// terminal, clears it.
+/// desktop, its push target for a phone: Pair this app, on the server's own
+/// computer (`PairingState.pairsHere`), pairs a desktop in its place, and
+/// `ruddr pairing reset`, in your own terminal, clears every pairing.
 enum PairingStand implements _isc.SerializableModel {
   paired,
   open,

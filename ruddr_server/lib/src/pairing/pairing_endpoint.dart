@@ -8,8 +8,8 @@ import 'pairing.dart' show Pairing;
 /// Pairing the apps that answer as you (S269; platform.md, *Answering as
 /// you*): each gets its own token here, which every call to the server
 /// carries (S446). Its watch and a claim with a code take none, and from
-/// this machine alone ([fromThisMachine]) the open claim and a reset take
-/// none either. Errors are [AgentException]s.
+/// this machine alone ([fromThisMachine]) the open claim, a claim in
+/// another's place and a reset take none either. Errors are [AgentException]s.
 class PairingEndpoint extends Endpoint {
   /// Pairs the app on [platform] that calls: with [code], one a paired app
   /// made, as Pair a phone's QR carries; with none, the first on this
@@ -38,6 +38,11 @@ class PairingEndpoint extends Endpoint {
   /// network; none while it isn't bound. [claim] stays as it was, for an
   /// app from before, which reads its answer as the token alone.
   ///
+  /// The app names a [secret] of its own, one for each claim, which it sends
+  /// again each time it asks that claim again (A537): asked again before any
+  /// call came with the token, its answer lost on the way, it's given a token
+  /// again, the code it named spent or not.
+  ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
   /// elsewhere, the tailnet's included.
   Future<PairingToken> claimWithKeys(
@@ -46,15 +51,54 @@ class PairingEndpoint extends Endpoint {
     String? code, {
     String? endpointId,
     String? model,
-  }) async {
-    final pairing = RuddrServices.pairing;
-    final token = await _claim(
+    String? secret,
+  }) async => _answer(
+    await _claim(
       session,
       platform,
       code,
       endpointId: endpointId,
       model: model,
+      secret: secret,
+    ),
+  );
+
+  /// Pairs the desktop app on [platform] that calls in the place of the one
+  /// that holds the open claim (A537; platform.md, *Answering as you*), as
+  /// your click on Pair this app asks: the pairing from before ends, its app
+  /// told so first, and every other app stays paired, your phones among
+  /// them. Its [secret] is a claim's, as [claimWithKeys] takes one, by which
+  /// an answer that's lost is asked for again. Returns its token, as
+  /// [claimWithKeys] does.
+  ///
+  /// Throws [AgentException] `unauthorized` for one from elsewhere, the
+  /// tailnet's included, and for an app that isn't a desktop's.
+  Future<PairingToken> claimInstead(
+    Session session,
+    DevicePlatform platform, {
+    String? secret,
+  }) async {
+    if (!fromThisMachine(session) || !Pairing.onDesktop(platform)) {
+      throw AgentException(
+        kind: AgentErrorKind.unauthorized,
+        message:
+            'an app is paired in another\'s place on its server\'s own '
+            'computer alone',
+      );
+    }
+    return _answer(
+      await RuddrServices.pairing.claim(
+        platform,
+        secret: secret,
+        instead: true,
+        revoke: (app) => _revoke(session, app),
+      ),
     );
+  }
+
+  /// What a claim that pairs the app with [token] answers.
+  static PairingToken _answer(String token) {
+    final pairing = RuddrServices.pairing;
     final at = pairing.anywhereAt?.call();
     return PairingToken(
       token: token,
@@ -66,13 +110,14 @@ class PairingEndpoint extends Endpoint {
 
   /// [claim]'s and [claimWithKeys]': the token of the app on [platform]
   /// that calls, paired with [code], or with the open claim, and keeping
-  /// [endpointId], the phone's, and its [model].
+  /// [endpointId], the phone's, its [model], and its claim's [secret].
   Future<String> _claim(
     Session session,
     DevicePlatform platform,
     String? code, {
     String? endpointId,
     String? model,
+    String? secret,
   }) async {
     if (code == null && !fromThisMachine(session)) {
       throw AgentException(
@@ -88,6 +133,7 @@ class PairingEndpoint extends Endpoint {
       source: RuddrServices.wifi?.sourceOf(session),
       deviceEndpointId: endpointId,
       model: model,
+      secret: secret,
       revoke: (app) => _revoke(session, app),
     );
   }

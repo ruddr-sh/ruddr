@@ -7,6 +7,7 @@ import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../server_start_test.dart' show StartedServer;
 import '../support/proxy_stand_in.dart';
 
@@ -105,6 +106,24 @@ void main() {
       );
 
       test(
+        'when a desktop app asks to be paired in another\'s place through the tailnet, '
+        'then it is refused, as only its server\'s own computer takes that (A537).',
+        () async {
+          final refusal = await refusalOf(
+            () => keyless(
+              tailnet.port,
+            ).pairing.claimInstead(DevicePlatform.windows),
+          );
+
+          expect(
+            refusal,
+            'an app is paired in another\'s place on its server\'s own '
+            'computer alone',
+          );
+        },
+      );
+
+      test(
         'when a reset carries no token through the tailnet, '
         'then it is refused, as yours from this machine or a paired app.',
         () async {
@@ -192,6 +211,122 @@ void main() {
           final state = await phone.pairing.watch('phone-target').first;
 
           expect(state.stand, PairingStand.paired);
+        },
+      );
+
+      test(
+        'when a desktop app with no token watches its pairing from this machine, '
+        'then it is told the pairing is held, and that it can be paired in its place (A537).',
+        () async {
+          final desktop = Client('http://127.0.0.1:${server.port}/');
+          addTearDown(desktop.close);
+
+          final state = await untilDone(
+            desktop.pairing.watch(null).first,
+            'the desktop app to be told where it stands',
+          );
+
+          expect((state.stand, state.pairsHere), (PairingStand.held, true));
+        },
+      );
+
+      test(
+        'when a desktop app with no token watches its pairing through the tailnet, '
+        'then it is told the pairing is held, and that it can\'t be paired in its place (A537).',
+        () async {
+          final desktop = Client('http://127.0.0.1:${tailnet.port}/');
+          addTearDown(desktop.close);
+
+          final state = await untilDone(
+            desktop.pairing.watch(null).first,
+            'the desktop app to be told where it stands',
+          );
+
+          expect((state.stand, state.pairsHere), (PairingStand.held, false));
+        },
+      );
+
+      test(
+        'when a phone\'s app asks to be paired in its place from this machine, '
+        'then it is refused, a phone pairing by its code alone (A537).',
+        () async {
+          final phone = Client('http://127.0.0.1:${server.port}/');
+          addTearDown(phone.close);
+
+          final refusal = await refusalOf(
+            () => phone.pairing.claimInstead(DevicePlatform.android),
+          );
+
+          expect(
+            refusal,
+            'an app is paired in another\'s place on its server\'s own '
+            'computer alone',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server with your desktop app paired from this machine, and Ruddr put in again there, its app holding no token,',
+    () {
+      late StartedServer server;
+      late Client again;
+
+      setUpAll(() async {
+        // No Codex, as above.
+        final noCodex = await Directory.systemTemp.createTemp('no-codex.');
+        addTearDown(() => noCodex.delete(recursive: true));
+        server = await StartedServer.start(
+          environment: {'RUDDR_CODEX': '${noCodex.path}/codex'},
+        );
+        addTearDown(server.stop);
+        await server.appToken;
+        again = Client('http://127.0.0.1:${server.port}/');
+        addTearDown(again.close);
+      });
+
+      group(
+        'when that app is paired in its place, with the secret "of-this-app" (A537),',
+        () {
+          late String token;
+          late PairingState state;
+
+          setUpAll(() async {
+            token = (await again.pairing.claimInstead(
+              DevicePlatform.windows,
+              secret: 'of-this-app',
+            )).token;
+            again.authKeyProvider = PairedKey(token);
+            state = await untilDone(
+              again.pairing.watch(null).first,
+              'the app to be told where it stands',
+            );
+          });
+
+          test('then its watch says it stands paired.', () {
+            expect(state.stand, PairingStand.paired);
+          });
+
+          test('then the server\'s log says it was paired so.', () {
+            expect(
+              server.output,
+              contains(
+                'paired a windows app (open), in the place of the one paired '
+                'before it',
+              ),
+            );
+          });
+
+          test(
+            'then the server\'s log names neither its token nor its secret.',
+            () {
+              expect(
+                server.output,
+                allOf(isNot(contains(token)), isNot(contains('of-this-app'))),
+              );
+            },
+          );
         },
       );
     },

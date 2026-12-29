@@ -27,6 +27,15 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   you run, at its first connection after the update, or after a
 ///   [reset]. Only an app on this machine takes it (S446): its endpoint
 ///   refuses one from elsewhere, the tailnet's included.
+/// - **In another's place** (A537), an app on this machine is paired by your
+///   click on Pair this app where another holds the open claim, as after
+///   Ruddr is put in again there: the pairing from before ends, and every
+///   other stays.
+/// - **A claim asked again pairs once** (A537): the app names a secret with
+///   it, whose hash its pairing keeps until the first call that carries its
+///   token. Until then the same secret is given a token again, the one
+///   before it taken no more, so an answer lost on its way strands no app.
+///   From that call on, and for an app that names none, it's held.
 /// - **Another device, a phone too,** claims with a code a paired app made
 ///   ([makeCode], [pairPhone]), good for [codeLife], with what its QR
 ///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi]),
@@ -180,6 +189,11 @@ final class Pairing {
   /// once a pairing ended.
   Future<Map<String, int>>? _paired;
 
+  /// The paired apps whose token no call carried yet, by their ids, as
+  /// [_known] read them: each one's claim, asked again with its secret, is
+  /// given a token again (A537).
+  final _unspent = <int>{};
+
   /// Whether a paired app holds the open claim, read once; kept as claims
   /// change it, and read again once a pairing ended.
   Future<bool>? _openHeld;
@@ -190,11 +204,36 @@ final class Pairing {
     Session session,
     String token,
   ) async {
-    final id = (await _known())[tokenHashOf(token)];
+    final hash = tokenHashOf(token);
+    var id = (await _known())[hash];
+    if (id != null && _unspent.contains(id)) id = await _spend(hash);
     return id == null
         ? null
         : AuthenticationInfo('$id', {owner}, authId: '$id');
   }
+
+  /// The first call with the token of [hash] came: its claim is given no
+  /// token again from now on (A537). Its app's id, in the claims' turn, so
+  /// that of a claim asked again meanwhile the newer token alone is taken.
+  Future<int?> _spend(String hash) => _serial.run(() async {
+    final id = (await _known())[hash];
+    if (id == null || !_unspent.contains(id)) return id;
+    try {
+      await withSession(
+        (session) => PairedDevice.db.updateWhere(
+          session,
+          columnValues: (t) => [t.claimHash(null)],
+          where: (t) => t.id.equals(id),
+          noReturn: true,
+        ),
+      );
+      _unspent.remove(id);
+    } on Object catch (error) {
+      // Its token is right all the same: its next call tries again.
+      _log('could not keep that a paired app called: $error');
+    }
+    return id;
+  });
 
   /// The id of the paired app whose token [session]'s call carries; none
   /// when it carries no paired app's.
@@ -217,6 +256,12 @@ final class Pairing {
   /// while its source is held off, and when wrong, counted against the
   /// source and every code a paired app made that pairs still.
   ///
+  /// One that names the [secret] of a claim whose token no call carried yet
+  /// is that claim asked again (A537): its pairing is given a new token, and
+  /// nothing else changes. With [instead], the app is paired in the place of
+  /// the one that holds the open claim, whose pairing ends, its streams
+  /// closed by [revoke] too.
+  ///
   /// Throws [AgentException] `unauthorized` when the open claim is held,
   /// or the code pairs nothing: wrong, used, replaced or past its time;
   /// and while [source] is held off.
@@ -226,6 +271,8 @@ final class Pairing {
     String? source,
     String? deviceEndpointId,
     String? model,
+    String? secret,
+    bool instead = false,
     Future<void> Function(int app)? revoke,
   }) async {
     final (token, before) = await _serial.run(() async {
@@ -239,12 +286,14 @@ final class Pairing {
         endpointId: deviceEndpointId,
         model: _told(model),
         lastHereAt: now,
+        claimHash: secret == null ? null : tokenHashOf(secret),
       );
       if (source != null) _holdOff(source, now);
+      if (await _askedAgain(claims)) return (token, <int>[]);
       final ({PairedDevice paired, int? code, List<int> before}) claimed;
       try {
         claimed = code == null
-            ? (paired: await _claimOpen(claims), code: null, before: <int>[])
+            ? await _claimOpen(claims, instead: instead)
             : await _claimWith(code, claims);
       } on AgentException {
         if (source != null && code != null) await _wrongTry(source, now);
@@ -253,10 +302,15 @@ final class Pairing {
       final paired = claimed.paired;
       if (claimed.before.isNotEmpty) _readAgain();
       (await _known())[paired.tokenHash] = paired.id!;
+      if (paired.claimHash != null) _unspent.add(paired.id!);
       if (paired.way == PairingWay.open) _openHeld = Future.value(true);
       _log(
         'paired a ${platform.name} app (${paired.way.name})'
-        '${claimed.before.isEmpty ? '' : ', its pairing from before ended'}',
+        '${claimed.before.isEmpty
+            ? ''
+            : instead
+            ? ', in the place of the one paired before it'
+            : ', its pairing from before ended'}',
       );
       await _tellUnpaired(claimed.before);
       _tell(_changes, null);
@@ -376,9 +430,57 @@ final class Pairing {
     }
   }
 
-  Future<PairedDevice> _claimOpen(PairedDevice claims) => withSession((
-    session,
-  ) async {
+  /// Whether the app that [claims] asks again a claim whose token no call
+  /// carried yet, by its secret (A537): that pairing's token is the one it
+  /// claims with from now, and the one before it is taken no more.
+  Future<bool> _askedAgain(PairedDevice claims) async {
+    final claimHash = claims.claimHash;
+    if (claimHash == null) return false;
+    final row = await withSession((session) async {
+      final row = await PairedDevice.db.findFirstRow(
+        session,
+        where: (t) => t.claimHash.equals(claimHash),
+      );
+      if (row == null) return null;
+      await PairedDevice.db.updateRow(
+        session,
+        row.copyWith(tokenHash: claims.tokenHash),
+        columns: (t) => [t.tokenHash],
+      );
+      return row;
+    });
+    if (row == null) return false;
+    (await _known())
+      ..remove(row.tokenHash)
+      ..[claims.tokenHash] = row.id!;
+    _unspent.add(row.id!);
+    _log('paired the ${row.platform.name} app that asked again');
+    return true;
+  }
+
+  /// Gives the open claim to the app that [claims], the first to ask while
+  /// none holds it, or, [instead], in the place of the one that does, whose
+  /// pairing ends in the same transaction (A537), its id with those
+  /// [before].
+  Future<({PairedDevice paired, int? code, List<int> before})> _claimOpen(
+    PairedDevice claims, {
+    required bool instead,
+  }) => withSession((session) async {
+    if (instead) {
+      return session.db.transaction((transaction) async {
+        final before = await _endPairings(
+          session,
+          transaction,
+          (t) => t.way.equals(PairingWay.open),
+        );
+        final paired = await PairedDevice.db.insertRow(
+          session,
+          claims,
+          transaction: transaction,
+        );
+        return (paired: paired, code: null, before: before);
+      });
+    }
     if (await _holdsOpen(session)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
@@ -387,7 +489,8 @@ final class Pairing {
             'terminal, run `ruddr pairing reset`',
       );
     }
-    return PairedDevice.db.insertRow(session, claims);
+    final paired = await PairedDevice.db.insertRow(session, claims);
+    return (paired: paired, code: null, before: <int>[]);
   });
 
   /// Pairs the app that [claims] with [code], in one transaction with the
@@ -950,18 +1053,18 @@ final class Pairing {
   /// names none is a desktop, which takes the open claim unless it's held.
   /// The open claim is this machine's alone (S446; [fromThisMachine]): to
   /// a desktop calling from elsewhere it reads as held, and it pairs with
-  /// a code a paired app made.
+  /// a code a paired app made. One on this machine is told that it can be
+  /// paired in the holder's place (A537; [claim]).
   Future<PairingState> stateOf(Session session, {String? pushTarget}) async {
     final app = appOf(session);
     if (app != null && (await _known()).containsValue(app)) {
       return PairingState(stand: PairingStand.paired);
     }
     if (pushTarget == null) {
-      return PairingState(
-        stand: !fromThisMachine(session) || await _openHeldNow()
-            ? PairingStand.held
-            : PairingStand.open,
-      );
+      final here = fromThisMachine(session);
+      return here && !await _openHeldNow()
+          ? PairingState(stand: PairingStand.open)
+          : PairingState(stand: PairingStand.held, pairsHere: here);
     }
     final target = await withSession(
       (session) => Device.db.findFirstRow(
@@ -1015,14 +1118,20 @@ final class Pairing {
     return out.stream;
   }
 
-  /// Each paired app's id by its token's hash; read again after a read
-  /// that failed.
+  /// Each paired app's id by its token's hash, and [_unspent] with it; read
+  /// again after a read that failed.
   Future<Map<String, int>> _known() {
     if (_paired case final known?) return known;
     final known = _paired = withSession(
-      (session) async => {
-        for (final row in await PairedDevice.db.find(session))
-          row.tokenHash: row.id!,
+      (session) async {
+        final rows = await PairedDevice.db.find(session);
+        _unspent
+          ..clear()
+          ..addAll([
+            for (final row in rows)
+              if (row.claimHash != null) row.id!,
+          ]);
+        return {for (final row in rows) row.tokenHash: row.id!};
       },
     );
     known.then<void>(
