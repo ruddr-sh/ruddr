@@ -89,6 +89,7 @@ import 'package:ruddr_server/src/generated/chats/new_chat_draft.dart'
     as _i6b8v68g;
 import 'package:ruddr_server/src/generated/chats/pause_all_told.dart'
     as _ieyp9ysf;
+import 'package:ruddr_server/src/generated/chats/picture_up.dart' as _ig5vblb4;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
     as _iclffcjt;
 import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
@@ -417,6 +418,8 @@ class TestEndpoints {
 
   late final _DraftsEndpoint drafts;
 
+  late final _PicturesEndpoint pictures;
+
   late final _DecisionsEndpoint decisions;
 
   late final _FeedbackEndpoint feedback;
@@ -510,6 +513,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     drafts = _DraftsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    pictures = _PicturesEndpoint(
       endpoints,
       serializationManager,
     );
@@ -3606,6 +3613,54 @@ class _DraftsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_idt.ByteData>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _PicturesEndpoint {
+  _PicturesEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_ig5vblb4.PictureUp> begin(
+    _ist.TestSessionBuilder sessionBuilder,
+    String name,
+    String key,
+    int size,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pictures',
+            method: 'begin',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pictures',
+          methodName: 'begin',
+          parameters: _ist.testObjectToJson({
+            'name': name,
+            'key': key,
+            'size': size,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ig5vblb4.PictureUp>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

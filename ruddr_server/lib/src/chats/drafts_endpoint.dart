@@ -62,12 +62,14 @@ class DraftsEndpoint extends Endpoint {
   /// too, and returns its id: what a draft names it by ([DraftImage]), and
   /// what a message takes it by in place of its bytes ([ChatImage.id]). One
   /// over 20 MB, or not a PNG, JPEG, GIF or WebP by its bytes, is `invalid`.
-  /// One that no draft and no staged message has held for a day goes.
+  /// One that no draft and no staged message has held for a day goes. For an
+  /// app before S795, whose bytes go in base64: `pictures.begin` since.
   Future<String> putUp(Session session, ChatImage image) => RuddrServices
       .ownerVoice
       .speak(session, () async => RuddrServices.drafts.putUp(image));
 
-  /// The bytes of the picture [id] ([putUp]), for your other devices.
+  /// The bytes of the picture [id] ([putUp]), for your other devices, those
+  /// before S795.
   ///
   /// Throws `notFound` for one the server keeps no more.
   Future<ByteData> image(Session session, String id) =>

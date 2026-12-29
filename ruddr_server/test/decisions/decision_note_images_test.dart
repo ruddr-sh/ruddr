@@ -81,10 +81,12 @@ void main() {
               test(
                 'then its entry names red.png, kept with the chat\'s images.',
                 () {
-                  expect(entry.images, ['20261109T143000.000Z-red.png']);
+                  expect(entry.images, [
+                    pngId('20261109T143000.000Z', 'red.png'),
+                  ]);
                   expect(
                     File(
-                      keptAt('20261109T143000.000Z-red.png'),
+                      keptAt(pngId('20261109T143000.000Z', 'red.png')),
                     ).readAsBytesSync(),
                     pngBytes('red.png'),
                   );
@@ -97,7 +99,7 @@ void main() {
                   expect(
                     given,
                     "shell/p1 note n1 on A · “Too small next to [image 1]” · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}',
                   );
                 },
               );
@@ -145,8 +147,8 @@ void main() {
 
               test('then its entry names red.png, then blue.png.', () {
                 expect(entry.images, [
-                  '20261109T143000.000Z-red.png',
-                  '20261109T143000.001Z-blue.png',
+                  pngId('20261109T143000.000Z', 'red.png'),
+                  pngId('20261109T143000.001Z', 'blue.png'),
                 ]);
               });
 
@@ -156,8 +158,8 @@ void main() {
                   expect(
                     given,
                     "shell/p1 note n1 on B · “[image 1] or [image 2]?” · [image 1] and [image 2] are this message's images 1 and 2\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}\n'
-                    '${keptAt('20261109T143000.001Z-blue.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}\n'
+                    '${keptAt(pngId('20261109T143000.001Z', 'blue.png'))}',
                   );
                 },
               );
@@ -185,10 +187,12 @@ void main() {
               test(
                 'then its entry names red.png, kept with the chat\'s images.',
                 () {
-                  expect(entry.images, ['20261109T143000.000Z-red.png']);
+                  expect(entry.images, [
+                    pngId('20261109T143000.000Z', 'red.png'),
+                  ]);
                   expect(
                     File(
-                      keptAt('20261109T143000.000Z-red.png'),
+                      keptAt(pngId('20261109T143000.000Z', 'red.png')),
                     ).readAsBytesSync(),
                     pngBytes('red.png'),
                   );
@@ -202,7 +206,7 @@ void main() {
                     given,
                     "shell/p1 answer n1: A · “Like [image 1]” · [image 1] is this message's image 1 · "
                     'ruddr decision settle shell/p1 A\n'
-                    '${keptAt('20261109T143000.000Z-red.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}',
                   );
                 },
               );
@@ -247,8 +251,8 @@ void main() {
 
               test('then its entry names red.png, then blue.png.', () {
                 expect(entry.images, [
-                  '20261109T143000.000Z-red.png',
-                  '20261109T143000.001Z-blue.png',
+                  pngId('20261109T143000.000Z', 'red.png'),
+                  pngId('20261109T143000.001Z', 'blue.png'),
                 ]);
               });
 
@@ -259,8 +263,8 @@ void main() {
                     given,
                     "shell/p1 answer n1: A · “[image 1], not [image 2]” · [image 1] and [image 2] are this message's images 1 and 2 · "
                     'ruddr decision settle shell/p1 A\n'
-                    '${keptAt('20261109T143000.000Z-red.png')}\n'
-                    '${keptAt('20261109T143000.001Z-blue.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}\n'
+                    '${keptAt(pngId('20261109T143000.001Z', 'blue.png'))}',
                   );
                 },
               );
@@ -283,7 +287,7 @@ void main() {
               expect(
                 await world.nextWatch(coordinator),
                 "shell/p1 note n1 on A · [image 1] is this message's image 1\n"
-                '${keptAt('20261109T143000.000Z-red.png')}',
+                '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}',
               );
             },
           );
@@ -399,7 +403,7 @@ void main() {
                     given,
                     "shell/p1 note n1 on A · “Too small next to [image 1]” · [image 1] is this message's image 1\n"
                     '${world.directory}/images/${coordinator.chatId}/'
-                    '20261109T143000.000Z-red.png',
+                    '${pngId('20261109T143000.000Z', 'red.png')}',
                   );
                 },
               );
@@ -413,7 +417,7 @@ void main() {
                   [
                     [
                       'n1',
-                      ['20261109T143000.000Z-red.png'],
+                      [pngId('20261109T143000.000Z', 'red.png')],
                     ],
                   ],
                 );
@@ -473,7 +477,7 @@ void main() {
             );
             red =
                 '${world.directory}/images/${coordinator.chatId}/'
-                '20261109T143000.000Z-red.png';
+                '${pngId('20261109T143000.000Z', 'red.png')}';
           });
 
           test(

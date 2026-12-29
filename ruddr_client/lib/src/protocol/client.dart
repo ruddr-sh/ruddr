@@ -77,6 +77,7 @@ import 'package:ruddr_client/src/protocol/chats/new_chat_draft.dart'
     as _ieus4ktc;
 import 'package:ruddr_client/src/protocol/chats/pause_all_told.dart'
     as _i83wyyvn;
+import 'package:ruddr_client/src/protocol/chats/picture_up.dart' as _irg2s2rp;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -1801,7 +1802,8 @@ class EndpointDrafts extends _isc.EndpointRef {
   /// too, and returns its id: what a draft names it by ([DraftImage]), and
   /// what a message takes it by in place of its bytes ([ChatImage.id]). One
   /// over 20 MB, or not a PNG, JPEG, GIF or WebP by its bytes, is `invalid`.
-  /// One that no draft and no staged message has held for a day goes.
+  /// One that no draft and no staged message has held for a day goes. For an
+  /// app before S795, whose bytes go in base64: `pictures.begin` since.
   _ida.Future<String> putUp(_invvmr0o.ChatImage image) =>
       caller.callServerEndpoint<String>(
         'drafts',
@@ -1809,7 +1811,8 @@ class EndpointDrafts extends _isc.EndpointRef {
         {'image': image},
       );
 
-  /// The bytes of the picture [id] ([putUp]), for your other devices.
+  /// The bytes of the picture [id] ([putUp]), for your other devices, those
+  /// before S795.
   ///
   /// Throws `notFound` for one the server keeps no more.
   _ida.Future<_idt.ByteData> image(String id) =>
@@ -1818,6 +1821,39 @@ class EndpointDrafts extends _isc.EndpointRef {
         'image',
         {'id': id},
       );
+}
+
+/// The pictures you send, put up once (S795; SPEC §12.2): what the server
+/// has of one, before its bytes go by [PictureBytesEndpoint]. Each call
+/// refuses an agent's process (§20, Only the app speaks for you).
+/// {@category Endpoint}
+class EndpointPictures extends _isc.EndpointRef {
+  EndpointPictures(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'pictures';
+
+  /// Begins putting up the picture you pasted or picked as [name], of [size]
+  /// bytes, known by its [key], the first 20 digits of their SHA-256 in hex
+  /// (`pictureKey`). It answers with its id once the server has it, in
+  /// whichever chat, page, note or box, and none of it need go; else with
+  /// how much of it came before its connection was cut, for the rest to go
+  /// from there: by `PictureCalls.putUp`, as they are.
+  ///
+  /// Throws `invalid` for one over 20 MB, which never goes.
+  _ida.Future<_irg2s2rp.PictureUp> begin(
+    String name,
+    String key,
+    int size,
+  ) => caller.callServerEndpoint<_irg2s2rp.PictureUp>(
+    'pictures',
+    'begin',
+    {
+      'name': name,
+      'key': key,
+      'size': size,
+    },
+  );
 }
 
 /// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
@@ -7832,6 +7868,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointDrafts drafts = EndpointDrafts(this);
 
+  late final EndpointPictures pictures = EndpointPictures(this);
+
   late final EndpointDecisions decisions = EndpointDecisions(this);
 
   late final EndpointFeedback feedback = EndpointFeedback(this);
@@ -7894,6 +7932,7 @@ class Client extends _isc.ServerpodClientShared {
     'chat': chat,
     'chats': chats,
     'drafts': drafts,
+    'pictures': pictures,
     'decisions': decisions,
     'feedback': feedback,
     'reportedAnswers': reportedAnswers,

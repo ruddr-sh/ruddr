@@ -79,6 +79,7 @@ import '../changes/changes_endpoint.dart' as _izd73mre;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../chats/drafts_endpoint.dart' as _i4z5zdgx;
+import '../chats/pictures_endpoint.dart' as _i78s0548;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../feedback/feedback_endpoint.dart' as _i3n4p88h;
 import '../feedback/reported_answers_endpoint.dart' as _i8unk7c2;
@@ -172,6 +173,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'drafts',
+          null,
+        ),
+      'pictures': _i78s0548.PicturesEndpoint()
+        ..initialize(
+          server,
+          'pictures',
           null,
         ),
       'decisions': _inug42qn.DecisionsEndpoint()
@@ -2366,6 +2373,43 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['drafts'] as _i4z5zdgx.DraftsEndpoint).watch(
                 session,
               ),
+        ),
+      },
+    );
+    connectors['pictures'] = _is.EndpointConnector(
+      name: 'pictures',
+      endpoint: endpoints['pictures']!,
+      methodConnectors: {
+        'begin': _is.MethodConnector(
+          name: 'begin',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'key': _is.ParameterDescription(
+              name: 'key',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'size': _is.ParameterDescription(
+              name: 'size',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pictures'] as _i78s0548.PicturesEndpoint).begin(
+                    session,
+                    params['name'],
+                    params['key'],
+                    params['size'],
+                  ),
         ),
       },
     );

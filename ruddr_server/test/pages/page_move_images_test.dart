@@ -112,7 +112,7 @@ void main() {
                 given = await appRead(
                   world,
                   (await world.pageRowsOf(second)).single.chatId,
-                  '20261110T090000.000Z-red.png',
+                  pngId('20261110T090000.000Z', 'red.png'),
                 );
               });
 
@@ -122,7 +122,7 @@ void main() {
                   expect(watched, [
                     "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1",
                     '${world.directory}/images/${second.chatId}/'
-                        '20261110T090000.000Z-red.png',
+                        '${pngId('20261110T090000.000Z', 'red.png')}',
                   ]);
                 },
               );
@@ -188,7 +188,7 @@ void main() {
                 given = await appRead(
                   world,
                   (await world.rowsOf(second)).single.chatId,
-                  '20261110T090000.000Z-blue.png',
+                  pngId('20261110T090000.000Z', 'blue.png'),
                 );
               });
 
@@ -198,7 +198,7 @@ void main() {
                   expect(watched, [
                     "design/p1 note n1 on the question · “Overlay like [image 1]?” · [image 1] is this message's image 1",
                     '${world.directory}/images/${second.chatId}/'
-                        '20261110T090000.000Z-blue.png',
+                        '${pngId('20261110T090000.000Z', 'blue.png')}',
                   ]);
                 },
               );

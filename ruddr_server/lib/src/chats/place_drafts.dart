@@ -11,6 +11,7 @@ import '../kept_then_told.dart';
 import '../server_clock.dart';
 import 'box_drafts.dart';
 import 'chat_images.dart';
+import 'pictures.dart';
 
 /// Where a box stands, as this keeps its draft by ([DraftPlace]).
 typedef _Place = ({DraftPlaceKind kind, int id, String key});
@@ -51,6 +52,21 @@ final class PlaceDrafts {
   final Future<Set<String>> Function() issuePictures;
 
   final ChatImages? images;
+
+  /// The pictures on their way up and down (S795), those of [images].
+  ///
+  /// Throws [AgentException] `invalid` with none.
+  Pictures get pictures =>
+      _pictures ??
+      (throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'this server keeps no images',
+      ));
+  late final _pictures = switch (images) {
+    final images? => Pictures(images, now: _now),
+    null => null,
+  };
+
   final DateTime Function() _now;
   final void Function(String message) _log;
 
@@ -283,10 +299,12 @@ final class PlaceDrafts {
   }
 
   /// Removes the pictures that no draft and no staged message has held for a
-  /// day ([unheldFor]).
+  /// day ([unheldFor]), and those whose rest never came ([Pictures]).
   Future<void> clean() async {
     final gone = images?.dropUnheld(await _held(), after: unheldFor) ?? 0;
     if (gone > 0) _log('removed $gone pictures no draft holds');
+    final cut = _pictures?.dropComing() ?? 0;
+    if (cut > 0) _log('removed $cut pictures that never came whole');
   }
 
   /// The pictures every box holds, but those of chats [butOf], which are

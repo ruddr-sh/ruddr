@@ -11,7 +11,15 @@ import '../decisions/support/decision_world.dart' show pngBytes, pngImage;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
 import 'support/folders.dart';
+import '../support/picture_ids.dart';
 import '../support/sessions.dart';
+
+/// The id of the picture of [name] a note was just saved with, whenever that
+/// was: a time, then its bytes' key and its name.
+Matcher _idOf(String name) => allOf(
+  matches(r'^\d{8}T\d{6}\.\d{3}Z-'),
+  endsWith(pictureId('Z', name, pngBytes(name))),
+);
 
 /// The images a note's text carries (L114): kept as a message's are (S72),
 /// in the note's own folder, `images/notes/<note>/`, a note having no chat;
@@ -81,7 +89,7 @@ void main() {
 
         test('then the note it gets back names the image by its id.', () {
           expect(saved.images, [
-            matches(RegExp(r'^\d{8}T\d{6}\.\d{3}Z-pasted-1432\.png$')),
+            _idOf('pasted-1432.png'),
           ]);
         });
 
@@ -169,7 +177,7 @@ void main() {
           test('then it names the one kept, then the new one.', () {
             expect(saved.images, [
               kept.last,
-              matches(RegExp(r'^\d{8}T\d{6}\.\d{3}Z-again\.png$')),
+              _idOf('again.png'),
             ]);
           });
 

@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_client/pictures.dart';
+
 import '../generated/protocol.dart';
+import '../machine/libc.dart';
 import '../server_clock.dart';
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
@@ -10,9 +13,19 @@ import '../transcripts/transcript_place.dart';
 /// Your messages' images (S72; BRIEF, A pasted image; shell.md, The
 /// composer): each saved in WSL under the server's data directory, in its
 /// chat's folder, `images/<chat>/`, named by when it came, in UTC, and its
-/// own name, as `20261111T150000.000Z-pasted-1432.png`. The agent gets its
-/// path; that name is the image's id, which the app reads it back by. They
-/// stay while their chat does.
+/// key, what its bytes are known by ([pictureKeyOf]; S795), and its own
+/// name, as `20261111T150000.000Z-k0b4a9e27c1d35f688a02-pasted-1432.png`.
+/// The agent gets its path; that name is the image's id, which the app reads
+/// it back by. They stay while their chat does.
+///
+/// **One file, however many hold it** (S795): the same bytes in another
+/// folder, or twice in one, are one more name of that same file
+/// ([hardLink]), found by its key ([_kept]). So each holder has its picture
+/// at its own path and takes away its own name alone, and the disk frees
+/// the file with the last of them: nothing counts who has it. That holds
+/// because a picture's bytes never change: its file is made read-only, so an
+/// agent that would write into the one it was given can't change it for the
+/// others. On a disk that takes no links each has its own copy.
 ///
 /// Claude names no path for the images of a message it queues (probe 17),
 /// so the store notes each message with images the server types, in the
@@ -30,27 +43,39 @@ import '../transcripts/transcript_place.dart';
 /// A picture you pasted into a box is put up at once (S748; [putUp]), in one
 /// folder for all your drafts, `images/drafts/`, where a draft or a staged
 /// message holds it by its id. A message sent with it names that id in place
-/// of its bytes ([ChatImage.id]), and takes a copy of its own, so that the
-/// box can have it back when the message doesn't go. One that nothing has
-/// held for a while goes ([dropUnheld]).
+/// of its bytes ([ChatImage.id]), and takes a name of its own for it, so
+/// that the box can have it back when the message doesn't go. One that no
+/// box has held for a while goes from there ([dropUnheld]).
 final class ChatImages {
-  ChatImages({required String directory, DateTime Function()? now})
-    : directory = directory.endsWith('/')
-          ? directory.substring(0, directory.length - 1)
-          : directory,
-      _now = now ?? serverNow;
+  ChatImages({
+    required String directory,
+    DateTime Function()? now,
+    this.link = hardLink,
+  }) : directory = directory.endsWith('/')
+           ? directory.substring(0, directory.length - 1)
+           : directory,
+       _now = now ?? serverNow;
 
   /// The images' folder, `<data>/images`, an absolute path: chat 17's are
   /// in `17/` under it, and a note's in `notes/<note>/` ([ImageFolder]).
   final String directory;
 
+  /// Gives the file at a path one more name.
+  final LinkFile link;
+
   final DateTime Function() _now;
 
   /// The most an image may hold: 20 MB.
-  static const maxBytes = 20 * 1024 * 1024;
+  static const maxBytes = largestPicture;
 
-  /// An image's id: when it came, then its own name, kept to letters,
-  /// digits and `.-_`. No other name in a chat's folder is an image's.
+  /// Where each picture that has a key is, by it: read from the names on
+  /// the disk once, then each added as it's kept. A path that went since is
+  /// passed over ([_withKey]).
+  late final _kept = _keptOnDisk();
+
+  /// An image's id: when it came, then its key, which one from before S795
+  /// has none of, and its own name, kept to letters, digits and `.-_`. No
+  /// other name in a chat's folder is an image's.
   static final _id = RegExp(r'^\d{8}T\d{6}\.\d{3}Z-[A-Za-z0-9._-]+$');
 
   /// Whether [id] is named as an image's id is.
@@ -58,9 +83,6 @@ final class ChatImages {
 
   /// What an image's own name keeps.
   static final _unsafe = RegExp(r'[^A-Za-z0-9._-]+');
-
-  /// What an image's id has before its own name: when it came.
-  static final _came = RegExp(r'^\d{8}T\d{6}\.\d{3}Z-');
 
   /// The longest own name an id keeps, its end.
   static const _longestName = 120;
@@ -126,7 +148,7 @@ final class ChatImages {
     store.check(images);
   }
 
-  /// Refuses [images] as [save] does, saving nothing.
+  /// Refuses [images] as [save] does, giving none to a chat.
   ///
   /// Throws [AgentException] `invalid`, and `notFound` as [save] does.
   void check(List<ChatImage> images) {
@@ -134,10 +156,34 @@ final class ChatImages {
       if (image.id case final id?) {
         _heldAt(id);
       } else {
-        _formatOf(image.name, _bytesOf(image));
+        checkSize(image.name, image.bytes.lengthInBytes);
+        _formatOf(image.name, image.bytes);
       }
     }
   }
+
+  /// Refuses the picture [name] when its [size], in bytes, is over
+  /// [maxBytes], which none of its bytes need come for (S795).
+  ///
+  /// Throws [AgentException] `invalid`.
+  static void checkSize(String name, int size) {
+    if (size <= maxBytes) return;
+    throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'image $name is over 20 MB',
+    );
+  }
+
+  /// How many of a picture's first bytes tell what it is ([checkFormat]).
+  static const tellingBytes = 12;
+
+  /// Refuses the picture [name], whose first bytes are [head],
+  /// [tellingBytes] of them or all it has, when it isn't one the agents
+  /// read (S795).
+  ///
+  /// Throws [AgentException] `invalid`.
+  static void checkFormat(String name, Uint8List head) =>
+      _formatOf(name, ByteData.sublistView(head));
 
   /// Keeps [image], pasted into a box, among your drafts' pictures (S748),
   /// refused as a message's is, and returns its id there.
@@ -150,15 +196,73 @@ final class ChatImages {
     return id;
   }
 
-  /// Where your drafts' picture [id] is kept.
+  /// The id among your drafts' pictures of the one of [size] bytes with
+  /// [key], put up as [name]: the one that's there by that name, else the
+  /// same file under one more, wherever it's held (S795). Null when the
+  /// server has it nowhere.
+  String? heldAs(String name, {required String key, required int size}) {
+    final path = _withKey(key);
+    if (path == null || File(path).lengthSync() != size) return null;
+    final own = _ownName(name, _formatOf(name, _headOf(path)), key);
+    for (final path in _kept[key]!) {
+      final id = idIn(ImageFolder.drafts, path);
+      if (id == null || _ownOf(id) != own) continue;
+      used([id]);
+      return id;
+    }
+    return _asDraft((own: own, path: path, bytes: null));
+  }
+
+  /// Takes the file at [path], a picture with [key] that came whole, put up
+  /// as [name], among your drafts' (S795): it's that file from now on, no
+  /// copy of it. Returns its id there.
+  String takeUp(String path, {required String name, required String key}) {
+    final own = _ownName(name, _formatOf(name, _headOf(path)), key);
+    _keepAsItIs(path);
+    final id = _asDraft((own: own, path: path, bytes: null));
+    File(path).deleteSync();
+    return id;
+  }
+
+  /// Gives your drafts' folder the picture [image]; its id there.
+  String _asDraft(_Given image) {
+    final folder = _folderAt(ImageFolder.drafts);
+    Directory(folder).createSync(recursive: true);
+    final (:path, at: _) = _put(folder, _now().toUtc(), image);
+    final id = idIn(ImageFolder.drafts, path)!;
+    used([id]);
+    return id;
+  }
+
+  static ByteData _headOf(String path) {
+    final file = File(path).openSync();
+    try {
+      return ByteData.sublistView(file.readSync(tellingBytes));
+    } finally {
+      file.closeSync();
+    }
+  }
+
+  /// Where your drafts' picture [id] is kept. One that's there no more, or
+  /// that a message or a note of yours was read with, is there again by its
+  /// key while anything holds it (S795).
   ///
-  /// Throws [AgentException] `notFound`, naming it, for one that isn't there.
+  /// Throws [AgentException] `notFound`, naming it ([pictureGone]), for one
+  /// that nothing holds.
   File _heldAt(String id) {
-    final file = File(pathIn(ImageFolder.drafts, id));
-    if (_id.hasMatch(id) && file.existsSync()) return file;
+    if (_id.hasMatch(id)) {
+      final file = File(pathIn(ImageFolder.drafts, id));
+      if (file.existsSync()) return file;
+      if (_withKey(pictureKeyOf(id)) case final path?) {
+        file.parent.createSync(recursive: true);
+        _nameToo(path, file.path);
+        used([id]);
+        return file;
+      }
+    }
     throw AgentException(
       kind: AgentErrorKind.notFound,
-      message: 'the server keeps no picture $id',
+      message: pictureGone(id),
     );
   }
 
@@ -208,17 +312,28 @@ final class ChatImages {
     return gone;
   }
 
-  /// [image]'s bytes: those it brings, or those of the picture of your
-  /// drafts it names (S748), whose use it is.
+  /// What [image] gives a folder: the file of the picture of your drafts it
+  /// names (S748), whose use it is, or its bytes, and the file that has them
+  /// already, if any (S795).
   ///
-  /// Throws [AgentException] `notFound` for one the server keeps no more.
-  ByteData _bytesOf(ChatImage image) {
+  /// Throws [AgentException] `invalid`, or `notFound` for one the server
+  /// keeps no more.
+  _Given _givenBy(ChatImage image) {
     if (image.id case final id?) {
-      final bytes = _heldAt(id).readAsBytesSync();
+      final path = _heldAt(id).path;
       used([id]);
-      return ByteData.sublistView(bytes);
+      return (own: _ownOf(id), path: path, bytes: null);
     }
-    return image.bytes;
+    final ChatImage(:name, :bytes) = image;
+    checkSize(name, bytes.lengthInBytes);
+    final format = _formatOf(name, bytes);
+    final whole = Uint8List.sublistView(bytes);
+    final key = pictureKey(whole);
+    return (
+      own: _ownName(name, format, key),
+      path: _withKey(key),
+      bytes: whole,
+    );
   }
 
   /// Saves [images] in chat [chatId]'s folder, in order, and returns where
@@ -226,9 +341,8 @@ final class ChatImages {
   /// most [maxBytes]; one that isn't refuses them all, and none is saved.
   /// An own name whose extension isn't its format's gets that one, so the
   /// agents read it as what it is. One of your drafts' pictures goes by its
-  /// id, and is copied from there (S748). It saves at once, with nothing
-  /// awaited:
-  /// the message keeps its place among what goes into the agent (§22).
+  /// id (S748). It saves at once, with nothing awaited: the message keeps its
+  /// place among what goes into the agent (§22).
   /// With [typed], for a message going in now, it notes that message as
   /// [typed] does, at the time it saved them.
   ///
@@ -272,26 +386,15 @@ final class ChatImages {
     ImageFolder into,
     List<ChatImage> images,
   ) {
-    final whole = [
-      for (final image in images)
-        (name: _nameOf(image), bytes: _bytesOf(image)),
-    ];
-    final formats = [
-      for (final image in whole) _formatOf(image.name, image.bytes),
-    ];
+    final given = [for (final image in images) _givenBy(image)];
     final folder = _folderAt(into);
     Directory(folder).createSync(recursive: true);
     // Each a millisecond after the one before: their names keep their order.
     final savedAt = _now().toUtc();
     var at = savedAt;
     final paths = <String>[];
-    for (final (index, image) in whole.indexed) {
-      final saved = _write(
-        folder,
-        at,
-        _ownName(image.name, formats[index]),
-        image.bytes,
-      );
+    for (final image in given) {
+      final saved = _put(folder, at, image);
       paths.add(saved.path);
       at = saved.at.add(const Duration(milliseconds: 1));
     }
@@ -351,6 +454,7 @@ final class ChatImages {
       try {
         target.parent.createSync(recursive: true);
         source.renameSync(target.path);
+        _know(target.path);
       } on FileSystemException {
         // Gone already.
       }
@@ -363,7 +467,7 @@ final class ChatImages {
     }
   }
 
-  /// Copies [from]'s images [ids] into [to]'s folder, by the same ids,
+  /// Gives [to]'s folder [from]'s images [ids] too, by the same ids,
   /// [from]'s staying: a review's, back into its own as Undo gives it back
   /// to you (S567), while the message that named them in the chat it
   /// leaves still reads them there. One gone, or one [to] holds by that id
@@ -378,7 +482,7 @@ final class ChatImages {
       }
       try {
         target.parent.createSync(recursive: true);
-        source.copySync(target.path);
+        _nameToo(source.path, target.path);
       } on FileSystemException {
         // Gone already.
       }
@@ -481,8 +585,11 @@ final class ChatImages {
       _notesOf(chatId).items[itemId];
 
   /// The own name of image [id], as you attached it: what comes after its
-  /// time.
-  static String nameOf(String id) => id.substring(id.indexOf('Z-') + 2);
+  /// time and its key.
+  static String nameOf(String id) => pictureNameOf(id);
+
+  /// What image [id] has after its time: its key, if any, and its own name.
+  static String _ownOf(String id) => id.substring(id.indexOf('Z-') + 2);
 
   /// The images of chat [chatId], by their ids, each with the id of the line
   /// Claude drew its message with, for one it took mid-turn, whose line
@@ -602,23 +709,48 @@ final class ChatImages {
   ///
   /// Throws [AgentException] `notFound`.
   Future<ByteData> readIn(ImageFolder folder, String id) async {
-    if (_id.hasMatch(id)) {
+    if (await _realIn(folder, id) case final path?) {
       try {
-        final real = await File(
-          '${_folderAt(folder)}/$id',
-        ).resolveSymbolicLinks();
-        final root = await Directory(directory).resolveSymbolicLinks();
-        if (real == '$root/${folder.path}/$id') {
-          return ByteData.sublistView(await File(real).readAsBytes());
-        }
+        return ByteData.sublistView(await File(path).readAsBytes());
       } on FileSystemException {
-        // None there, or not a file: as none.
+        // Gone meanwhile: as none.
       }
     }
-    throw AgentException(
-      kind: AgentErrorKind.notFound,
-      message: 'no image $id in ${folder.whose}',
-    );
+    throw _noneIn(folder, id);
+  }
+
+  /// Where [folder]'s image [id] is, reached as [read] says; else, for one
+  /// that has a key, where anything else holds it (S795), as a page's
+  /// pictures are in another folder once a chat takes it.
+  ///
+  /// Throws [AgentException] `notFound`.
+  Future<String> findIn(ImageFolder folder, String id) async =>
+      await _realIn(folder, id) ??
+      (isId(id) ? _withKey(pictureKeyOf(id)) : null) ??
+      (throw _noneIn(folder, id));
+
+  static AgentException _noneIn(ImageFolder folder, String id) =>
+      AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no image $id in ${folder.whose}',
+      );
+
+  /// Where [folder]'s image [id] is, reached through no link; null for none
+  /// there.
+  Future<String?> _realIn(ImageFolder folder, String id) async {
+    if (!_id.hasMatch(id)) return null;
+    try {
+      final real = await File(
+        '${_folderAt(folder)}/$id',
+      ).resolveSymbolicLinks();
+      final root = await Directory(directory).resolveSymbolicLinks();
+      return real == '$root/${folder.path}/$id' &&
+              await FileSystemEntity.isFile(real)
+          ? real
+          : null;
+    } on FileSystemException {
+      return null;
+    }
   }
 
   /// Removes chat [chatId]'s images, its folder and its notes with them;
@@ -656,27 +788,78 @@ final class ChatImages {
 
   String _folderAt(ImageFolder folder) => '$directory/${folder.path}';
 
-  /// Writes [bytes] in [folder] as [name] after [at]'s time, a millisecond
-  /// later for each one there already of that time and name. Returns where
-  /// it went, and the time its name holds.
-  static ({String path, DateTime at}) _write(
-    String folder,
-    DateTime at,
-    String name,
-    ByteData bytes,
-  ) {
+  /// Every picture with a key on the disk, by it ([_kept]).
+  Map<String, Set<String>> _keptOnDisk() {
+    final kept = <String, Set<String>>{};
+    final folder = Directory(directory);
+    if (!folder.existsSync()) return kept;
+    for (final entity in folder.listSync(recursive: true, followLinks: false)) {
+      if (entity is File) _know(entity.path, kept);
+    }
+    return kept;
+  }
+
+  /// Notes that a picture is at [path], by its key, when it has one.
+  void _know(String path, [Map<String, Set<String>>? kept]) {
+    final name = path.substring(path.lastIndexOf('/') + 1);
+    if (pictureKeyOf(name) case final key?) {
+      ((kept ?? _kept)[key] ??= {}).add(path);
+    }
+  }
+
+  /// Where the picture with [key] is, one of its names; null for none, or
+  /// no key.
+  String? _withKey(String? key) {
+    final paths = _kept[key];
+    if (paths == null) return null;
+    paths.removeWhere((path) => !File(path).existsSync());
+    if (paths.isEmpty) _kept.remove(key);
+    return paths.firstOrNull;
+  }
+
+  /// Gives the picture at [path] the name [to] too: the same file, or where
+  /// the disk takes no links, or no more of them, a copy.
+  void _nameToo(String path, String to) {
+    try {
+      link(path, to);
+    } on FileSystemException {
+      File(path).copySync(to);
+      _keepAsItIs(to);
+    }
+    _know(to);
+  }
+
+  /// Takes the writes of the file at [path] away, on a disk that has modes:
+  /// its bytes are what its key says, for all that hold it.
+  static void _keepAsItIs(String path) {
+    try {
+      chmod(path, _readOnly);
+    } on FileSystemException {
+      // As the disk has it.
+    }
+  }
+
+  /// `r--r--r--`.
+  static const _readOnly = 0x124;
+
+  /// Puts [image] in [folder] after [at]'s time, a millisecond later for
+  /// each one there already of that time and name. Returns where it went,
+  /// and the time its name holds.
+  ({String path, DateTime at}) _put(String folder, DateTime at, _Given image) {
     for (var time = at; ; time = time.add(const Duration(milliseconds: 1))) {
-      final file = File('$folder/${_stamp(time)}-$name');
-      try {
-        file.createSync(exclusive: true);
-      } on PathExistsException {
+      final path = '$folder/${_stamp(time)}-${image.own}';
+      if (FileSystemEntity.typeSync(path, followLinks: false) !=
+          FileSystemEntityType.notFound) {
         continue;
       }
-      file.writeAsBytesSync(
-        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-        flush: true,
-      );
-      return (path: file.path, at: time);
+      if (image.path case final held?) {
+        _nameToo(held, path);
+      } else {
+        File(path).writeAsBytesSync(image.bytes!, flush: true);
+        _keepAsItIs(path);
+        _know(path);
+      }
+      return (path: path, at: time);
     }
   }
 
@@ -688,10 +871,11 @@ final class ChatImages {
         '.${digits(at.millisecond, 3)}Z';
   }
 
-  /// [name] as an id ends: each run of what it doesn't keep a `-`, with
-  /// [format]'s extension when it hasn't one of them, and at most
-  /// [_longestName] long, its end kept.
-  static String _ownName(String name, _Format format) {
+  /// The picture with [key] and [name] as an id ends: its key after a `k`,
+  /// then its name, each run of what it doesn't keep a `-`, with [format]'s
+  /// extension when it hasn't one of them, and at most [_longestName] long,
+  /// its end kept.
+  static String _ownName(String name, _Format format, String key) {
     var own = name.replaceAll(_unsafe, '-');
     if (own.replaceAll('.', '').isEmpty) own = 'image';
     final dot = own.lastIndexOf('.');
@@ -699,27 +883,18 @@ final class ChatImages {
     if (!format.extensions.contains(extension)) {
       own = '$own.${format.extensions.first}';
     }
-    return own.length <= _longestName
+    final kept = own.length <= _longestName
         ? own
         : own.substring(own.length - _longestName);
+    return 'k$key-$kept';
   }
 
-  /// The name [image] was pasted by: its own, or what your drafts' picture
-  /// was put up as (S748).
-  static String _nameOf(ChatImage image) =>
-      image.id?.replaceFirst(_came, '') ?? image.name;
-
-  /// The format of the image [name], by its [bytes].
+  /// The format of the image [name], by its [bytes], the first of them at
+  /// least ([tellingBytes]).
   ///
-  /// Throws [AgentException] `invalid` for one over [maxBytes], or one that
-  /// isn't a PNG, JPEG, GIF or WebP.
+  /// Throws [AgentException] `invalid` for one that isn't a PNG, JPEG, GIF
+  /// or WebP.
   static _Format _formatOf(String name, ByteData bytes) {
-    if (bytes.lengthInBytes > maxBytes) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'image $name is over 20 MB',
-      );
-    }
     bool holds(List<int> magic, [int at = 0]) {
       if (bytes.lengthInBytes < at + magic.length) return false;
       for (var i = 0; i < magic.length; i++) {
@@ -745,6 +920,11 @@ final class ChatImages {
         ));
   }
 }
+
+/// A picture for a folder of the store: what its id there has after its time
+/// ([ChatImages._ownOf]), and its file, one more name of the one at [path], or
+/// one of its [bytes].
+typedef _Given = ({String own, String? path, Uint8List? bytes});
 
 /// Whose images a folder of the store keeps, by its path under its
 /// [ChatImages.directory]: a chat's, in `17/`, a note's on a project, in

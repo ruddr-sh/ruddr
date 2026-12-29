@@ -18,6 +18,7 @@ import 'chats/chat_streams.dart';
 import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'chats/picks.dart';
+import 'chats/pictures.dart';
 import 'chats/place_drafts.dart';
 import 'decisions/decision_service.dart';
 import 'feedback/answer_reports.dart';
@@ -176,6 +177,9 @@ abstract final class RuddrServices {
       _drafts ?? (throw StateError('the drafts are not set up'));
 
   static set drafts(PlaceDrafts? drafts) => _drafts = drafts;
+
+  /// The pictures you send, on their way up and down (S795): the drafts'.
+  static Pictures get pictures => drafts.pictures;
 
   /// What [send] gives, a message sent from your box at [box], which it
   /// empties once it's taken ([PlaceDrafts.sending]); one that names no box,

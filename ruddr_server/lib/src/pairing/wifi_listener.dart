@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
 
+import '../chats/pictures_endpoint.dart';
 import '../loopback.dart';
+import '../raw_bodies.dart';
 import '../serial.dart';
 import '../answer_compression.dart';
 import '../stream_compression.dart';
@@ -85,6 +87,8 @@ final class WifiListener {
     compressStreams(server);
     // And its calls' answers, Anywhere's among them (S616).
     compressAnswers(server);
+    // And a picture goes up as its own bytes (S795).
+    RawBodies.leave(server, PictureBytesEndpoint.path);
     final started = await onLoopbackOnly(
       () => server.start(authenticationHandler: api.authenticationHandler),
       secure: (context: secure, at: at),

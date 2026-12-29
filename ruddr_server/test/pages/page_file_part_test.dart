@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/headless_chromium.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/pictures_kept.dart' show photoOf;
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/tools_here.dart';
@@ -100,6 +101,30 @@ void main() {
             );
           },
         );
+      },
+    );
+
+    test(
+      'Given a page that shows photo.jpg, 1,600 by 1,200, which its agent made, opened as v1, '
+      'when the app reads v1\'s photo.jpg, '
+      'then it comes whole, every byte as its agent wrote it (S795).',
+      () async {
+        final world = await DecisionWorld.start(sessionBuilder);
+        final repository = await gitRepository(name: 'atlas');
+        final coordinator = await world.coordinatorInRepository(repository);
+        final photo = photoOf(1600, 1200);
+        await File('$repository/photo.jpg').writeAsBytes(photo);
+        await writeIn(repository, 'design.html', '<img src="photo.jpg">');
+        await world.pages.open(
+          coordinator.token,
+          file: '$repository/design.html',
+          topic: 'design',
+        );
+        final page = (await world.pageRowsOf(coordinator)).single;
+
+        final read = await world.pages.file(page.id!, 1, 'photo.jpg');
+
+        expect(Uint8List.sublistView(read), photo);
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

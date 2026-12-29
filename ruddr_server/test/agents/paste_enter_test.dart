@@ -16,6 +16,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
+import '../support/picture_ids.dart';
 import 'support/pull_world.dart';
 
 /// A PNG's first bytes: what the server knows one by.
@@ -25,7 +26,8 @@ final png = ByteData.sublistView(
 
 /// The path the chat's folder in [world] gives blue.png, saved at 18:00.
 String bluePath(PullWorld world, String images) =>
-    '$images/${world.agent.chatId}/20261113T180000.000Z-blue.png';
+    '$images/${world.agent.chatId}/'
+    '${pictureId('20261113T180000.000Z', 'blue.png', Uint8List.sublistView(png))}';
 
 /// What the server did in [world]'s agent's terminal, in order.
 List<String> typedAndPressed(PullWorld world) =>

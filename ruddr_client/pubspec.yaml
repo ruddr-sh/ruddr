@@ -9,6 +9,11 @@ dependencies:
   args: ^2.7.0
   cli_tools: 0.13.2
   config: ^0.9.0
+  # What a picture is known by, its bytes' SHA-256 (S795), on both sides.
+  crypto: ^3.0.8
+  # A picture's bytes, sent and read as they are (S795): the client
+  # Serverpod's own calls go by.
+  http: ^1.6.0
   # Anywhere's QUIC streams, as both its ends pass them on (anywhere.md,
   # The binding; A332): the server's and the app's own pin, one exact
   # version, never forked.

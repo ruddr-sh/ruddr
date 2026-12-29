@@ -13,7 +13,7 @@
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// A picture you pasted into a box, as its draft keeps it (S748; chat.md,
-/// Your draft follows you): put up as you pasted it (drafts.putUp), so
+/// Your draft follows you): put up as you pasted it (pictures.begin), so
 /// that it stands on your other devices and goes as it is.
 abstract class DraftImage
     implements _is.SerializableModel, _is.ProtocolSerialization {
@@ -37,7 +37,8 @@ abstract class DraftImage
     );
   }
 
-  /// The picture's id, as drafts.putUp answered with it.
+  /// The picture's id, as pictures.begin answered with it, or that of any
+  /// picture a message or a note of yours has (S795).
   String id;
 
   /// The name you pasted it by, such as `pasted-1432.png`.

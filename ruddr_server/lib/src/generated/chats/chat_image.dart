@@ -18,8 +18,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// server saves it under its data directory, in the chat's folder, and the
 /// agent gets its path.
 ///
-/// One that was put up as it was pasted (S748; drafts.putUp) goes by its
-/// [id], with no bytes, and the server saves it from there.
+/// One that was put up as it was pasted (S748, S795; pictures.begin) goes by
+/// its [id], with no bytes, and the server saves it from there.
 abstract class ChatImage
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ChatImage._({
@@ -47,7 +47,8 @@ abstract class ChatImage
   /// Its bytes; empty for one that goes by its [id], which are never read.
   _idt.ByteData bytes;
 
-  /// Its id among the pictures of your drafts; null for one that brings its
+  /// Its id among the pictures of your drafts, or that of any picture a
+  /// message or a note of yours has (S795); null for one that brings its
   /// bytes.
   String? id;
 

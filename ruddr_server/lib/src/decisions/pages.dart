@@ -2816,20 +2816,27 @@ final class PageService {
   }
 
   /// The bytes of image [imageId] of a note on page [pageId] (S567),
-  /// wherever they're kept: with the chat that holds it, or in its own
-  /// folder while none does ([DecisionService._imagesFolderOf]), so the
-  /// app reads a picture the same way as its review is given.
+  /// wherever they're kept ([imagesOf]).
   ///
   /// Throws [AgentException] `notFound` for no such page, or no such
   /// image there.
   Future<ByteData> image(int pageId, String imageId) async {
-    final row = await _pageById(pageId);
+    final folder = await imagesOf(pageId);
     final store = _decisions.images;
     if (store == null) {
-      throw DecisionService._notFound('no image $imageId on ${row.topic}');
+      throw DecisionService._notFound('no image $imageId on page $pageId');
     }
-    return store.readIn(DecisionService._imagesFolderOf(row), imageId);
+    return store.readIn(folder, imageId);
   }
+
+  /// Where the images of the notes on page [pageId] are kept: with the chat
+  /// that holds it, or in its own folder while none does
+  /// ([DecisionService._imagesFolderOf]), so the app reads a picture the
+  /// same way as its review is given (S567).
+  ///
+  /// Throws [AgentException] `notFound` for no such page.
+  Future<ImageFolder> imagesOf(int pageId) async =>
+      DecisionService._imagesFolderOf(await _pageById(pageId));
 
   /// Page [pageId]'s row, once the rows kept were read.
   Future<Page> _pageById(int pageId) async {

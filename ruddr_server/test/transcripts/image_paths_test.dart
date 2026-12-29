@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/picture_ids.dart';
 import 'support/fixtures.dart';
 import 'support/held_reads.dart';
 
@@ -27,14 +28,28 @@ const s78ProbeFolder = '/dev/shm/s78probe/images/17';
 const s369ProbeFolder = '/dev/shm/s369probe/images/17';
 
 /// The lines of the probe fixture [name], each image path in [probeFolder],
-/// [s78ProbeFolder] or [s369ProbeFolder] moved to [folder].
-List<String> linesIn(String name, String folder) => [
+/// [s78ProbeFolder] or [s369ProbeFolder] moved to [folder], and each of
+/// [sent], a [png] the test sent as it was in the probe, when and by its name,
+/// under the id it's kept by now ([saved]).
+List<String> linesIn(
+  String name,
+  String folder, {
+  List<(String at, String name)> sent = const [],
+}) => [
   for (final line in fixtureLines(name))
-    line
-        .replaceAll(probeFolder, folder)
-        .replaceAll(s78ProbeFolder, folder)
-        .replaceAll(s369ProbeFolder, folder),
+    sent.fold(
+      line
+          .replaceAll(probeFolder, folder)
+          .replaceAll(s78ProbeFolder, folder)
+          .replaceAll(s369ProbeFolder, folder),
+      (line, each) =>
+          line.replaceAll('${each.$1}-${each.$2}', saved(each.$1, each.$2)),
+    ),
 ];
+
+/// The id [png], sent as [name], is kept by, come [at].
+String saved(String at, String name) =>
+    pictureId(at, name, Uint8List.sublistView(png));
 
 /// S78's three short paragraphs (docs/probes/s78-probe.txt), a blank line
 /// between each.
@@ -342,7 +357,7 @@ void main() {
             () {
               expect(shown(items, '37df2826-2393-41bf-a65c-8d9d07590e0b'), [
                 'Reply with one word: the main color of this image.',
-                ['20261111T160520.000Z-blue.png'],
+                [saved('20261111T160520.000Z', 'blue.png')],
               ]);
             },
           );
@@ -350,7 +365,7 @@ void main() {
           test('then the image sent alone shows green.png, with no words.', () {
             expect(shown(items, '1c807c28-3d13-4cef-a272-5d222fc2e704'), [
               '',
-              ['20261111T160520.050Z-green.png'],
+              [saved('20261111T160520.050Z', 'green.png')],
             ]);
           });
         });
@@ -399,7 +414,7 @@ void main() {
                 [queued.text, queued.images],
                 [
                   'Reply with one word: the main color of this image.',
-                  ['20261111T160520.100Z-blue.png'],
+                  [saved('20261111T160520.100Z', 'blue.png')],
                 ],
               );
             },
@@ -463,8 +478,8 @@ void main() {
                       if (item.queued) item.images,
                   ],
                   [
-                    ['20261111T161000.000Z-first.png'],
-                    ['20261111T161000.020Z-second.png'],
+                    [saved('20261111T161000.000Z', 'first.png')],
+                    [saved('20261111T161000.020Z', 'second.png')],
                   ],
                 );
               },
@@ -556,11 +571,11 @@ void main() {
                 [
                   [
                     '',
-                    ['20261111T161000.000Z-first.png'],
+                    [saved('20261111T161000.000Z', 'first.png')],
                   ],
                   [
                     '',
-                    ['20261111T161000.020Z-second.png'],
+                    [saved('20261111T161000.020Z', 'second.png')],
                   ],
                 ],
               );
@@ -575,11 +590,11 @@ void main() {
                 [
                   [
                     '',
-                    ['20261111T161000.000Z-first.png'],
+                    [saved('20261111T161000.000Z', 'first.png')],
                   ],
                   [
                     '',
-                    ['20261111T161000.020Z-second.png'],
+                    [saved('20261111T161000.020Z', 'second.png')],
                   ],
                 ],
               );
@@ -705,7 +720,7 @@ void main() {
               () {
                 expect(shown(firstTail, 'second-taken'), [
                   '',
-                  ['20261111T161000.020Z-second.png'],
+                  [saved('20261111T161000.020Z', 'second.png')],
                 ]);
               },
             );
@@ -715,7 +730,7 @@ void main() {
               () {
                 expect(shown(secondTail, 'second-taken'), [
                   '',
-                  ['20261111T161000.020Z-second.png'],
+                  [saved('20261111T161000.020Z', 'second.png')],
                 ]);
               },
             );
@@ -728,11 +743,11 @@ void main() {
                   [
                     [
                       '',
-                      ['20261111T161000.000Z-first.png'],
+                      [saved('20261111T161000.000Z', 'first.png')],
                     ],
                     [
                       '',
-                      ['20261111T161000.020Z-second.png'],
+                      [saved('20261111T161000.020Z', 'second.png')],
                     ],
                   ],
                 );
@@ -856,6 +871,7 @@ void main() {
             linesIn(
               'claude/image_paths.jsonl',
               '$images/${agent.chatId}',
+              sent: [('20261111T160000.000Z', 'claude-blue.png')],
             ).take(16),
           );
           await until(
@@ -886,7 +902,7 @@ void main() {
             test('then the queued message shows green.png.', () {
               expect(
                 itemsOf(events).singleWhere((item) => item.queued).images,
-                ['20261111T160030.000Z-green.png'],
+                [saved('20261111T160030.000Z', 'green.png')],
               );
             });
           },
@@ -1211,7 +1227,7 @@ void main() {
                 'Reply with one word: the main color of this image.\n'
                     'It is a small square of one color.\n'
                     'Answer with the color alone.',
-                ['20261112T034018.000Z-yellow.png'],
+                [saved('20261112T034018.000Z', 'yellow.png')],
               ]);
             },
           );
@@ -1226,7 +1242,7 @@ void main() {
                     '$filler\n'
                     '$filler$filler\n'
                     'Answer with the color alone.',
-                ['20261112T034034.600Z-purple.png'],
+                [saved('20261112T034034.600Z', 'purple.png')],
               ]);
             },
           );
@@ -1289,7 +1305,7 @@ void main() {
                       'color. $filler\n'
                       '$filler$filler\n'
                       'Answer with the color alone.',
-                  ['20261112T034034.600Z-purple.png'],
+                  [saved('20261112T034034.600Z', 'purple.png')],
                 ],
               );
             },
@@ -1420,7 +1436,7 @@ void main() {
               () {
                 expect(queued, [
                   'Compare it with [Image #2] from yesterday.',
-                  ['20261111T161000.000Z-first.png'],
+                  [saved('20261111T161000.000Z', 'first.png')],
                 ]);
               },
             );
@@ -1430,7 +1446,7 @@ void main() {
               () {
                 expect(shown(itemsOf(events), 'compare-taken'), [
                   'Compare it with [Image #2] from yesterday.',
-                  ['20261111T161000.000Z-first.png'],
+                  [saved('20261111T161000.000Z', 'first.png')],
                 ]);
               },
             );
@@ -1566,6 +1582,11 @@ void main() {
                 linesIn(
                   'claude/image_blank_lines.jsonl',
                   '$images/${agent.chatId}',
+                  sent: [
+                    ('20261207T230510.847Z', 'f1-blue.png'),
+                    ('20261207T230513.176Z', 'f2-green.png'),
+                    ('20261207T230519.800Z', 'f4-red.png'),
+                  ],
                 ),
               );
               await until(
@@ -1589,7 +1610,7 @@ void main() {
                 expect(world.typedInto(agent.id), [
                   '$shortTyped\n'
                       '$images/${agent.chatId}/'
-                      '20261207T230510.847Z-f1-blue.png',
+                      '${saved('20261207T230510.847Z', 'f1-blue.png')}',
                   'Reply with one word: the main color of this image.\n'
                       '$blank\n'
                       '$filler$filler\n'
@@ -1601,11 +1622,11 @@ void main() {
                       '$blank\n'
                       'Answer with the color alone.\n'
                       '$images/${agent.chatId}/'
-                      '20261207T230513.176Z-f2-green.png',
+                      '${saved('20261207T230513.176Z', 'f2-green.png')}',
                   shortTyped,
                   '$shortTyped\n'
                       '$images/${agent.chatId}/'
-                      '20261207T230519.800Z-f4-red.png',
+                      '${saved('20261207T230519.800Z', 'f4-red.png')}',
                 ]);
               },
             );
@@ -1622,7 +1643,7 @@ void main() {
                 () {
                   expect(shown(items, 'f5303c55-2f94-472a-8dfc-0bd52db0a605'), [
                     shortParagraphs,
-                    ['20261207T230510.847Z-f1-blue.png'],
+                    [saved('20261207T230510.847Z', 'f1-blue.png')],
                   ]);
                 },
               );
@@ -1641,7 +1662,7 @@ void main() {
                         '$filler$filler\n'
                         '\n'
                         'Answer with the color alone.',
-                    ['20261207T230513.176Z-f2-green.png'],
+                    [saved('20261207T230513.176Z', 'f2-green.png')],
                   ]);
                 },
               );
@@ -1661,7 +1682,7 @@ void main() {
                 () {
                   expect(shown(items, '60ba7634-0960-49f0-b2b3-bb7f770bd545'), [
                     shortParagraphs,
-                    ['20261207T230519.800Z-f4-red.png'],
+                    [saved('20261207T230519.800Z', 'f4-red.png')],
                   ]);
                 },
               );
@@ -1734,7 +1755,7 @@ void main() {
 
             expect(world.typedInto(agent.id), [
               '$shortParagraphs\n'
-                  '$images/${agent.chatId}/20261207T230510.847Z-f1-blue.png',
+                  '$images/${agent.chatId}/${saved('20261207T230510.847Z', 'f1-blue.png')}',
             ]);
           },
         );
