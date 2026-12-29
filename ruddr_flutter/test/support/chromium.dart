@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart'
-    show colorSchemeMedia, siteKeys;
+    show colorSchemeMedia, phoneViewport, siteKeys;
 
 import 'captures.dart';
 
@@ -118,7 +118,8 @@ class Chromium {
 
   /// Shows [html] in a tab of its own as the app shows an agent's page: the
   /// app's script added before the page's own; as it shows a [site]'s page,
-  /// the window's keys' alone ([siteKeys]). The tab is [size] big in CSS
+  /// the window's keys' alone ([siteKeys]); on an iPhone, with its viewport
+  /// ([phoneViewport]). The tab is [size] big in CSS
   /// pixels, under the system's reduced motion when [reducedMotion] and its
   /// dark theme when [dark]. With [holdTimers], the page's timers run only
   /// as [ChromiumPage.elapse] passes their time, as a test's clock does.
@@ -183,6 +184,7 @@ class Chromium {
           if (holdTimers) _heldTimers,
           if (bridged) _bridge,
           site ? siteKeys : pageScript,
+          if (defaultTargetPlatform == TargetPlatform.iOS) phoneViewport,
           if (bridged) _bridgeReady,
         ].join('\n'),
       },
@@ -530,6 +532,42 @@ class ChromiumPage {
     );
   }
 
+  /// Puts a finger down at [at], in CSS pixels, and leaves it there, as a
+  /// second one beside [beside] when it's given.
+  Future<void> fingerDown(Offset at, {Offset? beside}) => _send(
+    'Input.dispatchTouchEvent',
+    params: {
+      'type': 'touchStart',
+      'touchPoints': [
+        if (beside != null) {'x': beside.dx, 'y': beside.dy, 'id': 0},
+        {'x': at.dx, 'y': at.dy, 'id': beside == null ? 0 : 1},
+      ],
+    },
+  );
+
+  /// Moves the finger that is down to [at], in CSS pixels.
+  Future<void> fingerMoves(Offset at) => _send(
+    'Input.dispatchTouchEvent',
+    params: {
+      'type': 'touchMove',
+      'touchPoints': [
+        {'x': at.dx, 'y': at.dy, 'id': 0},
+      ],
+    },
+  );
+
+  /// Lifts every finger that is down.
+  Future<void> fingerUp() => _send(
+    'Input.dispatchTouchEvent',
+    params: {'type': 'touchEnd', 'touchPoints': <Object>[]},
+  );
+
+  /// Taps [at], in CSS pixels: a finger down and up again.
+  Future<void> tap(Offset at) async {
+    await fingerDown(at);
+    await fingerUp();
+  }
+
   /// Presses Ctrl on the keyboard, as the system's does, and holds it.
   Future<void> holdCtrl() => _send('Input.dispatchKeyEvent', params: _ctrlKey);
 
@@ -639,6 +677,17 @@ class ChromiumPage {
   Future<void> nextFrame() => evaluate(
     'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))',
   );
+
+  /// Waits for [what], once [met], an expression of the page's, holds, looked
+  /// at each frame: for what a tap does, which Chromium tells the page apart
+  /// from the finger's lift, later on a loaded machine.
+  Future<void> until(String met, {required String what}) =>
+      evaluate(
+        'new Promise((r) => { const look = () => { ($met) ? r(true) : requestAnimationFrame(look); }; look(); })',
+      ).timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw StateError('Waited 20 s for $what'),
+      );
 
   /// Passes [time] on the page's held timers ([Chromium.show]'s
   /// `holdTimers`), running each that falls due by then, in their order,

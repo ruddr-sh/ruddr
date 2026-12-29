@@ -2,7 +2,13 @@ import 'dart:async';
 import 'dart:convert' show utf8;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
-    show ValueListenable, clampDouble, mapEquals, setEquals;
+    show
+        TargetPlatform,
+        ValueListenable,
+        clampDouble,
+        defaultTargetPlatform,
+        mapEquals,
+        setEquals;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
