@@ -1662,23 +1662,14 @@ List<Widget> _usePageEntries(
                     // Never while it waits, which its row says.
                     null => null,
                   },
-                  // On its way until the page's thread holds the edit it
-                  // made, an answer lost on the way sent again under its
-                  // id (A347).
-                  keep: (going, words, images, chips) {
-                    return ref
-                        .read(goingProvider.notifier)
-                        .send<PageEntry>(
-                          going,
-                          ToPageNote(page, id, PageWords.edit),
-                          from: pageEditDraft(page, id),
-                          words: words,
-                          images: images,
-                          chips: chips,
-                          landed: (sendId, {made}) =>
-                              pageEntrySent(page, sendId, made: made),
-                        );
-                  },
+                  keep: (words, images, chips) => ref
+                      .read(noteEditsProvider)
+                      .keep(
+                        WaitingOnPage(page, entry, chat: chat),
+                        words,
+                        images,
+                        chips,
+                      ),
                   shows: (box) => box,
                 ),
                 null => null,

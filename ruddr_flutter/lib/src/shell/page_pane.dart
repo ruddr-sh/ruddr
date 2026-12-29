@@ -123,6 +123,7 @@ import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';
 import 'new_note_sent.dart';
+import 'note_edits.dart' show WaitingOnPage, noteEditsProvider;
 import 'page_acts.dart';
 import 'page_edit.dart';
 import 'page_life.dart';

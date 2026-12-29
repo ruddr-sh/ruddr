@@ -24,15 +24,15 @@ import 'chat_draws.dart' show drawnOf;
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
+import 'draft_sync.dart' show draftSyncProvider;
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
-import 'decisions_state.dart'
-    show decisionDraft, decisionEditDraft, decisionEntrySent;
+import 'decisions_state.dart' show decisionDraft, decisionEditDraft;
 import 'kept_boxes.dart';
+import 'note_edits.dart' show WaitingOnDecision, noteEditsProvider;
 import 'page_acts.dart' show pageActionsProvider;
 import 'pages_state.dart';
-import 'send_to.dart';
-import 'sent_once.dart' show Going, goingFrom, goingProvider, unshownGoing;
+import 'sent_once.dart' show Going, goingFrom, unshownGoing;
 import 'team.dart';
 import 'message_frame.dart';
 import 'thread_view.dart' show ThreadNote;
@@ -163,23 +163,14 @@ class DecisionThread extends HookConsumerWidget {
                 decision.chat,
                 entry.images,
               ),
-              // On its way until the decision's thread holds the edit it
-              // made, an answer lost on the way sent again under its id
-              // (A347).
-              keep: (going, words, images, chips) {
-                return ref
-                    .read(goingProvider.notifier)
-                    .send<DecisionEntry>(
-                      going,
-                      ToDecisionEdit(decision.id, id),
-                      from: decisionEditDraft(decision.id, id),
-                      words: words,
-                      images: images,
-                      chips: chips,
-                      landed: (sendId, {made}) =>
-                          decisionEntrySent(decision.id, sendId, made: made),
-                    );
-              },
+              keep: (words, images, chips) => ref
+                  .read(noteEditsProvider)
+                  .keep(
+                    WaitingOnDecision(decision.id, entry, chat: decision.chat),
+                    words,
+                    images,
+                    chips,
+                  ),
               shows: (box) => entryOf(entry, box: box),
             ),
             child: drawn,
@@ -492,9 +483,8 @@ String blockLabel(String? block) => switch (block) {
 /// [words], with the chips its place keeps in them, [chips]; the images
 /// they carried, read back to wait in the box with
 /// them, [images], null where the box takes none;
-/// how the edit is kept, with the images the box holds then, [keep], on
-/// its way under `going`, the box's key in the one sender ([Goings.send])
-/// until the thread shows it, the server's refusal coming as [Refused];
+/// how the edit is kept, with the images the box holds then, [keep]
+/// ([NoteEdits.keep]), the server's refusal coming as [Refused];
 /// and what stands in the words' place while you edit them, given the
 /// box, [shows].
 typedef NoteEdit = ({
@@ -503,7 +493,6 @@ typedef NoteEdit = ({
   List<MessageChip> chips,
   FutureOr<List<YourImage>> Function()? images,
   Future<void> Function(
-    Object going,
     String words,
     List<YourImage> images,
     List<MessageChip> chips,
@@ -600,28 +589,26 @@ class WaitingToSend extends HookConsumerWidget {
       editing.value = false;
     }
 
-    // What Enter kept from the box, on its way in the one sender under the
-    // box's own key until the note shows it (A347).
-    final going = edit == null ? null : unshownGoing(edit.draft);
-    final onItsWay = going != null && goingFrom(ref, going).isNotEmpty;
-    // Whether an edit kept from the box was taken: the box closes as the
-    // note shows it, unless you wrote in it since, which stays to keep or
-    // leave (A347).
-    final taken = useState(false);
+    // What went from the box, by its Enter or as its notes went, on its way in
+    // the one sender under the box's own key until the note shows it (A347):
+    // the box closes then, unless you wrote in it since, or it came back,
+    // which stays to keep or leave.
+    final onItsWay =
+        edit != null && goingFrom(ref, unshownGoing(edit.draft)).isNotEmpty;
+    final sends = ref.watch(
+      boxSendsProvider.select((all) => all[edit?.draft] ?? 0),
+    );
     useEffect(() {
-      if (taken.value && !onItsWay) {
+      if (sends > 0 && !onItsWay) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!context.mounted) return;
-          taken.value = false;
-          final draft = edit?.draft;
-          if (draft != null &&
-              (ref.read(composerDraftsProvider)[draft] ?? '').trim().isEmpty) {
+          if (!context.mounted || edit == null) return;
+          if (!ref.read(draftSyncProvider).holds(edit.draft).holds) {
             editing.value = false;
           }
         });
       }
       return null;
-    }, [taken.value, onItsWay]);
+    }, [sends, onItsWay]);
 
     // Whether its box opened again by itself.
     final again = useRef(false);
@@ -675,8 +662,9 @@ class WaitingToSend extends HookConsumerWidget {
       editing.value = true;
     });
 
-    // Words that went while you edited them stand as sent: the box goes,
-    // with what it held.
+    // Words that went while you edited them stand as sent, as you'd edited
+    // them ([NoteEdits.keepOpen]), and their box goes. Refused, they wait
+    // again, and it opens on them ([useBegun]).
     useEffect(() {
       if (!waits && editing.value) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -712,10 +700,7 @@ class WaitingToSend extends HookConsumerWidget {
                           draft: edit.draft,
                           takesKeys: !again.value,
                           takesImages: edit.images != null,
-                          onKeep: (words, images, chips) async {
-                            await edit.keep(going!, words, images, chips);
-                            if (context.mounted) taken.value = true;
-                          },
+                          onKeep: edit.keep,
                           onLeave: leave,
                         ),
                       )

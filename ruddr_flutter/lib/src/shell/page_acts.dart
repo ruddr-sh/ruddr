@@ -14,6 +14,7 @@ import '../model/review_tests.dart';
 import 'chat_models.dart';
 import 'decisions_state.dart' show decisionViewProvider;
 import 'menu_toast.dart';
+import 'note_edits.dart';
 import 'pages_state.dart';
 import 'review_state.dart' show reviewProvider;
 import 'sent_once.dart' show sendOnce;
@@ -336,30 +337,84 @@ class PageActions {
 
   /// Send notes on [page] (S81): what waits of your notes on it and on its
   /// questions reads as sent, and the button goes, from the frame you press
-  /// it. Pressed again before the server answers, there's nothing to send.
+  /// it. Pressed again before the server answers, there's nothing to send. A
+  /// note you're editing goes as you've edited it ([NoteEdits.keepOpen]): with
+  /// an edit the server doesn't keep, none goes.
   void sendNotes(PageId page) {
     final touches = _sendingOn(page);
     if (touches.isEmpty && _isGoing(page)) return;
+    final edits = _editsOn(page);
     _act(
       page,
-      touches,
-      (backend) => backend.sendPageNotes(page),
+      [...edits.touches, ...touches],
+      (backend) async {
+        if (edits.kept case final kept?) await kept;
+        await backend.sendPageNotes(page);
+      },
       pressed: sendNotesLabel,
       doing: "while sending a page's notes",
     );
   }
 
   /// Turns [page]'s notes [notes]' way, as its switch does (S81): to at
-  /// once, what waits goes.
-  void turnNotes(PageId page, PageNotes notes) => _act(
-    page,
-    _sendingOn(page, notes: notes),
-    (backend) => backend.setPageNotes(page, notes),
-    pressed: switch (notes) {
-      PageNotes.together => 'Notes together',
-      PageNotes.atOnce => 'Notes at once',
-    },
-    doing: "while turning a page's notes",
+  /// once, what waits goes, as with [sendNotes].
+  void turnNotes(PageId page, PageNotes notes) {
+    final touches = _sendingOn(page, notes: notes);
+    final edits = _editsOn(page);
+    _act(
+      page,
+      [...edits.touches, ...touches],
+      (backend) async {
+        if (edits.kept case final kept?) await kept;
+        await backend.setPageNotes(page, notes);
+      },
+      pressed: switch (notes) {
+        PageNotes.together => 'Notes together',
+        PageNotes.atOnce => 'Notes at once',
+      },
+      doing: "while turning a page's notes",
+    );
+  }
+
+  /// Keeps what you're editing of your notes that wait on [page], for what
+  /// gives them to an agent otherwise than [sendNotes], as Ask an agent on a
+  /// review does; it fails as [NoteEdits.keepOpen] says.
+  Future<void>? keepEdits(PageId page) => _editsOn(page).kept;
+
+  /// What you're editing of your notes that wait on [page] and on its
+  /// questions, on its way.
+  OpenEdits _editsOn(PageId page) {
+    final row = _ref.read(agentPageProvider(page));
+    final (:notes, :questions) = _waitingOn(page, row);
+    return _ref.read(noteEditsProvider).keepOpen([
+      for (final entry in notes)
+        if (entry.id != null) WaitingOnPage(page, entry, chat: row?.chat),
+      for (final (question, entries) in questions)
+        for (final entry in entries)
+          if (entry.id != null && entry.kind == DecisionEntryKind.note)
+            WaitingOnDecision(question.id, entry, chat: question.chat),
+    ]);
+  }
+
+  /// Your notes and writes that wait on [page], as [row] has it, and on each of
+  /// its questions, your answers too, wherever the window holds them.
+  ({List<PageEntry> notes, List<(Decision, List<DecisionEntry>)> questions})
+  _waitingOn(PageId page, AgentPage? row) => (
+    notes: row == null
+        ? const []
+        : _ref.read(pageViewProvider(page)).value?.waitingOn(row) ?? const [],
+    questions: [
+      for (final question in _ref.read(pageEveryQuestionProvider(page)))
+        (
+          question,
+          [
+            for (final entry
+                in _ref.read(decisionViewProvider(question.id)).value?.thread ??
+                    const <DecisionEntry>[])
+              if (waitsWithNotes(question, row, entry)) entry,
+          ],
+        ),
+    ],
   );
 
   /// Deletes your note or write [note] on [page] as it waits for Send notes
@@ -448,17 +503,15 @@ class PageActions {
     var upTo = 0;
     final questions = <(DecisionId, int)>[];
     if (sends) {
-      final view = _ref.read(pageViewProvider(page)).value;
-      for (final entry in view?.waitingOn(row) ?? const <PageEntry>[]) {
+      final waiting = _waitingOn(page, row);
+      for (final entry in waiting.notes) {
         upTo = math.max(upTo, entryNumberOf(entry.id));
       }
-      for (final question in _ref.read(pageEveryQuestionProvider(page))) {
-        final thread =
-            _ref.read(decisionViewProvider(question.id)).value?.thread ??
-            const <DecisionEntry>[];
-        final last = thread
-            .where((entry) => waitsWithNotes(question, row, entry))
-            .fold(0, (last, entry) => math.max(last, entryNumberOf(entry.id)));
+      for (final (question, entries) in waiting.questions) {
+        final last = entries.fold(
+          0,
+          (last, entry) => math.max(last, entryNumberOf(entry.id)),
+        );
         if (last > 0) questions.add((question.id, last));
       }
     }
