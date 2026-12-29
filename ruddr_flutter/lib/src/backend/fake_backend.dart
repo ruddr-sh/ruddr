@@ -4352,6 +4352,105 @@ class FakeBackend implements Backend {
     return listed;
   }
 
+  /// The watches of the roles' and the team templates' files ([watchRoles]).
+  final _roleWatches = <StreamController<void>>{};
+
+  /// When each file of a role or a team template was last written, by its
+  /// path; none for one as it came.
+  final _writtenAt = <String, DateTime>{};
+
+  @override
+  Stream<void> watchRoles({ProjectId? project}) {
+    late final StreamController<void> watch;
+    watch = StreamController(
+      onListen: () => watch.add(null),
+      onCancel: () => _roleWatches.remove(watch),
+    );
+    _roleWatches.add(watch);
+    return watch.stream;
+  }
+
+  /// The file at [path] was written, or [gone]: who watches them hears it, as
+  /// from the server's watch of their folders.
+  void _wrote(String? path, {bool gone = false}) {
+    if (path != null) {
+      gone ? _writtenAt.remove(path) : _writtenAt[path] = _clock.now();
+    }
+    for (final watch in _roleWatches) {
+      watch.add(null);
+    }
+  }
+
+  /// Has an agent write [file], in [project] for the project's own, with no
+  /// word to the app but the watch of its file (A569).
+  void agentWritesRole(RoleFile file, {ProjectId? project}) =>
+      _keepRole(file, project);
+
+  /// Has an agent write [team]'s file, as [agentWritesRole] a role's.
+  void agentWritesTeam(TeamTemplate team, {ProjectId? project}) =>
+      _keepTeam(team, project);
+
+  /// Has an agent delete role [name]'s file, of [project]'s own or yours.
+  void agentDeletesRole(
+    String name,
+    TemplatePlace place, {
+    ProjectId? project,
+  }) {
+    final file = _roleFileNow(name, place, project);
+    _setRoles(place, project, [
+      for (final role in _rolesIn(place, project))
+        if (role.name != name) role,
+    ]);
+    _bodies.remove(file.role.path);
+    _wrote(file.role.path, gone: true);
+  }
+
+  /// Has an agent delete team template [name]'s file, as [agentDeletesRole]
+  /// a role's.
+  void agentDeletesTeam(
+    String name,
+    TemplatePlace place, {
+    ProjectId? project,
+  }) {
+    final teams = _teamsIn(place, project);
+    final team = teams.firstWhere((team) => team.name == name);
+    teams.remove(team);
+    _wrote(team.path, gone: true);
+  }
+
+  /// What tells what [file] holds from what else it may, as the server's
+  /// digest of its text does.
+  static String _versionOf(TemplateFile file) => switch (file) {
+    RoleFile(:final role, :final body) => [
+      role.agent.name,
+      role.model,
+      role.effort,
+      role.lane,
+      role.reviewer,
+      role.startsFresh?.name,
+      body,
+    ].join('\n'),
+    TeamTemplate(:final coordinator, :final members, :final about) => [
+      coordinator,
+      ...members,
+      about,
+    ].join('\n'),
+  };
+
+  /// Refuses a save of what was read as [version] over what [there] holds
+  /// now, none for no file, once that's something else, as the server does
+  /// (A569).
+  static void _refuseChanged(
+    String what,
+    String? version,
+    TemplateFile? there,
+  ) {
+    if (version == null) return;
+    if (version != (there == null ? TemplateFile.none : _versionOf(there))) {
+      throw FileChanged('$what changed since it was read');
+    }
+  }
+
   /// Where [place]'s [what], `roles` or `teams`, are kept: [project]'s
   /// repository's, or Ruddr's folder.
   String _folderOf(TemplatePlace place, ProjectId? project, String what) =>
@@ -4389,17 +4488,40 @@ class FakeBackend implements Backend {
           project,
         ).where((each) => each.name == name).firstOrNull ??
         (throw StateError('no role $name of ${place.name}'));
-    return RoleFile(role: role, body: _bodies[role.path] ?? '');
+    return _asRead(RoleFile(role: role, body: _bodies[role.path] ?? ''));
   }
+
+  /// [file] with which reading it is, and when it was written.
+  RoleFile _asRead(RoleFile file) => file.copyWith(
+    version: _versionOf(file),
+    changedAt: _writtenAt[file.role.path],
+  );
+
+  /// [team] with which reading it is, and when it was written.
+  TeamTemplate _teamAsRead(TeamTemplate team) => team.copyWith(
+    version: _versionOf(team),
+    changedAt: _writtenAt[team.path],
+  );
 
   @override
   Future<RoleFile> saveRole(RoleFile file, {ProjectId? project}) async {
     rolesSaved.add((file, project));
     await _waitFirst(roleSavesWait);
+    final role = file.role;
+    final there = _rolesIn(
+      role.placed,
+      project,
+    ).any((each) => each.name == role.name);
+    _refuseChanged(
+      'role ${role.name}',
+      file.version,
+      there ? _roleFileNow(role.name, role.placed, project) : null,
+    );
     return _keepRole(file, project);
   }
 
-  /// Keeps [file] where its role's place says, in its file's path there.
+  /// Keeps [file] where its role's place says, in its file's path there, its
+  /// body trimmed as the server trims it.
   RoleFile _keepRole(RoleFile file, ProjectId? project) {
     final place = file.role.placed;
     final role = file.role.copyWith(
@@ -4415,8 +4537,9 @@ class FakeBackend implements Backend {
       roles[at] = role;
     }
     _setRoles(place, project, roles);
-    _bodies[role.path!] = file.body;
-    return RoleFile(role: role, body: file.body);
+    final body = _bodies[role.path!] = file.body.trim();
+    _wrote(role.path);
+    return _asRead(RoleFile(role: role, body: body));
   }
 
   void _setRoles(TemplatePlace place, ProjectId? project, List<Role> roles) {
@@ -4461,9 +4584,9 @@ class FakeBackend implements Backend {
     final names = {for (final team in own) team.name};
     final listed = List<TeamTemplate>.unmodifiable(
       [
-        ...own,
+        for (final team in own) _teamAsRead(team),
         for (final team in teamFiles)
-          team.copyWith(replaced: names.contains(team.name)),
+          _teamAsRead(team).copyWith(replaced: names.contains(team.name)),
       ]..sort((a, b) => a.name.compareTo(b.name)),
     );
     if (teamListsWait.isNotEmpty) await teamListsWait.removeAt(0);
@@ -4481,6 +4604,14 @@ class FakeBackend implements Backend {
   Future<TeamTemplate> saveTeam(TeamTemplate team, {ProjectId? project}) async {
     teamsSaved.add((team, project));
     await _waitFirst(teamSavesWait);
+    _refuseChanged(
+      'team template ${team.name}',
+      team.version,
+      _teamsIn(
+        team.placed,
+        project,
+      ).where((each) => each.name == team.name).firstOrNull,
+    );
     return _keepTeam(team, project);
   }
 
@@ -4491,6 +4622,8 @@ class FakeBackend implements Backend {
       place: place,
       path: '${_folderOf(place, project, 'teams')}/${team.name}.md',
       replaced: false,
+      version: null,
+      changedAt: null,
     );
     final teams = _teamsIn(place, project);
     final at = teams.indexWhere((each) => each.name == kept.name);
@@ -4499,7 +4632,8 @@ class FakeBackend implements Backend {
     } else {
       teams[at] = kept;
     }
-    return kept;
+    _wrote(kept.path);
+    return _teamAsRead(kept);
   }
 
   @override

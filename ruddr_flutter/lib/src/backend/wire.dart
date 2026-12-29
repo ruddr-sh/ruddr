@@ -3017,12 +3017,19 @@ wire.TemplatePlace wirePlaceOf(TemplatePlace place) => switch (place) {
 };
 
 /// [file] as Roles and teams edits it.
-RoleFile roleFileOf(wire.RoleTemplate file) =>
-    RoleFile(role: roleOf(file.role), body: file.body);
+RoleFile roleFileOf(wire.RoleTemplate file) => RoleFile(
+  role: roleOf(file.role),
+  body: file.body,
+  version: file.version,
+  changedAt: file.changedAt,
+);
 
 /// [file] as the server writes it.
-wire.RoleTemplate wireRoleFileOf(RoleFile file) =>
-    wire.RoleTemplate(role: wireRoleOf(file.role), body: file.body);
+wire.RoleTemplate wireRoleFileOf(RoleFile file) => wire.RoleTemplate(
+  role: wireRoleOf(file.role),
+  body: file.body,
+  version: file.version,
+);
 
 /// [team] as New team and Roles and teams show it.
 TeamTemplate teamTemplateOf(wire.TeamTemplate team) => TeamTemplate(
@@ -3035,6 +3042,8 @@ TeamTemplate teamTemplateOf(wire.TeamTemplate team) => TeamTemplate(
   place: placeOf(team.place),
   path: team.path,
   replaced: team.replaced,
+  version: team.version,
+  changedAt: team.changedAt,
 );
 
 TeamAgent _teamAgentOf(wire.TeamTemplateAgent agent) => TeamAgent(
@@ -3059,6 +3068,7 @@ wire.TeamTemplate wireTeamOf(TeamTemplate team) => wire.TeamTemplate(
   place: wirePlaceOf(team.placed),
   path: team.path,
   replaced: team.replaced,
+  version: team.version,
 );
 
 wire.TeamTemplateAgent _wireTeamAgentOf(TeamAgent agent) =>

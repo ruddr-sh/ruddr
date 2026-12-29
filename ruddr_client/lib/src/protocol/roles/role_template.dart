@@ -22,11 +22,15 @@ abstract class RoleTemplate
   RoleTemplate._({
     required this.role,
     required this.body,
+    this.version,
+    this.changedAt,
   });
 
   factory RoleTemplate({
     required _i5wooafv.AgentRole role,
     required String body,
+    String? version,
+    DateTime? changedAt,
   }) = _RoleTemplateImpl;
 
   factory RoleTemplate.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -35,6 +39,10 @@ abstract class RoleTemplate
         jsonSerialization['role'],
       ),
       body: jsonSerialization['body'] as String,
+      version: jsonSerialization['version'] as String?,
+      changedAt: jsonSerialization['changedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['changedAt']),
     );
   }
 
@@ -42,12 +50,23 @@ abstract class RoleTemplate
 
   String body;
 
+  /// What its file held as it was read (A569): a save that gives it back
+  /// is refused, `changed`, once the file holds something else. '' says
+  /// no file was there, as for a new role; null, an older app's or an
+  /// older server's, is over whatever is there.
+  String? version;
+
+  /// When its file was last written; null from an older server.
+  DateTime? changedAt;
+
   /// Returns a shallow copy of this [RoleTemplate]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   RoleTemplate copyWith({
     _i5wooafv.AgentRole? role,
     String? body,
+    String? version,
+    DateTime? changedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -55,6 +74,8 @@ abstract class RoleTemplate
       '__className__': 'RoleTemplate',
       'role': role.toJson(),
       'body': body,
+      if (version != null) 'version': version,
+      if (changedAt != null) 'changedAt': changedAt?.toJson(),
     };
   }
 
@@ -64,6 +85,8 @@ abstract class RoleTemplate
       '__className__': 'RoleTemplate',
       'role': role.toJsonForProtocol(),
       'body': body,
+      if (version != null) 'version': version,
+      if (changedAt != null) 'changedAt': changedAt?.toJson(),
     };
   }
 
@@ -73,13 +96,19 @@ abstract class RoleTemplate
   }
 }
 
+class _Undefined {}
+
 class _RoleTemplateImpl extends RoleTemplate {
   _RoleTemplateImpl({
     required _i5wooafv.AgentRole role,
     required String body,
+    String? version,
+    DateTime? changedAt,
   }) : super._(
          role: role,
          body: body,
+         version: version,
+         changedAt: changedAt,
        );
 
   /// Returns a shallow copy of this [RoleTemplate]
@@ -89,10 +118,16 @@ class _RoleTemplateImpl extends RoleTemplate {
   RoleTemplate copyWith({
     _i5wooafv.AgentRole? role,
     String? body,
+    Object? version = _Undefined,
+    DateTime? changedAt = const _isc.$UndefinedDateTime(),
   }) {
     return RoleTemplate(
       role: role ?? this.role.copyWith(),
       body: body ?? this.body,
+      version: version is String? ? version : this.version,
+      changedAt: changedAt is _isc.UndefinedSentinel
+          ? this.changedAt
+          : changedAt,
     );
   }
 }

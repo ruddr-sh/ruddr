@@ -4,9 +4,12 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_client/ruddr_client.dart' show Client, DevicePlatform;
+import 'package:ruddr_client/paired_key.dart';
+import 'package:ruddr_client/ruddr_client.dart'
+    show Client, DevicePlatform, RolesEventKind;
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../support/server_process.dart';
 
 /// The server reads its roles from the roles/ folder beside its hooks, in
@@ -50,6 +53,28 @@ void main() {
         );
       },
     );
+
+    test(
+      'when the app watches the roles and an agent then writes the reviewer\'s instructions, '
+      'then the app is told to read them, as it starts and again (A569).',
+      () async {
+        final app = Client(server.address)
+          ..authKeyProvider = PairedKey(await server.appToken);
+        addTearDown(app.close);
+        final told = <RolesEventKind>[];
+        final watch = app.roles.watch().listen((event) => told.add(event.kind));
+        addTearDown(watch.cancel);
+        await until(() => told.isNotEmpty, what: 'the watch\'s start');
+
+        await File('${scratch.path}/roles/reviewer.md').writeAsString(
+          '---\nagent: codex\nmodel: gpt-6-astra\neffort: xhigh\n---\n'
+          'You review the change named below, twice.\n',
+        );
+        await until(() => told.length > 1, what: 'the write');
+
+        expect(told, [RolesEventKind.changed, RolesEventKind.changed]);
+      },
+    );
   });
 }
 
@@ -62,6 +87,9 @@ final class _Server {
   final Process _process;
   final int _port;
   final StringBuffer _output;
+
+  /// Where the app's client reaches it.
+  String get address => 'http://127.0.0.1:$_port/';
 
   /// What the server printed so far, for failure messages.
   String get output => '$_output';
@@ -133,7 +161,7 @@ final class _Server {
   /// The token of the app paired with it as yours is (S269): the open
   /// claim, taken at the first call, which every call carries (S446).
   Future<String> get appToken => _appToken ??= () async {
-    final client = Client('http://127.0.0.1:$_port/');
+    final client = Client(address);
     try {
       return await client.pairing.claim(DevicePlatform.windows, null);
     } finally {

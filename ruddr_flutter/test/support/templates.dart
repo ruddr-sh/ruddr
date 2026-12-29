@@ -260,3 +260,26 @@ List<String> rolesListOf(WidgetTester tester) => [
   ))
     ?text.data,
 ];
+
+/// Why what you wrote isn't saved, as the line under it in [place] says it,
+/// with what it offers (A569): "Its file changed at 14:31. Yours isn't
+/// saved. · Save mine · Show the file's", on the phone in two lines; null
+/// while no line shows.
+String? unsavedIn(WidgetTester tester, Finder place) {
+  final lines = <String>[];
+  for (final text in tester.widgetList<Text>(
+    find.descendant(
+      of: descendant(of: place, matching: find.byType(UnsavedLine)),
+      matching: find.byType(Text),
+    ),
+  )) {
+    // Each act stands in the last line's words.
+    switch (text.data) {
+      case final act? when lines.lastOrNull?.contains('\uFFFC') ?? false:
+        lines.last = lines.last.replaceFirst('\uFFFC', act);
+      case final data:
+        lines.add(data ?? text.textSpan!.toPlainText());
+    }
+  }
+  return lines.isEmpty ? null : lines.join('\n');
+}

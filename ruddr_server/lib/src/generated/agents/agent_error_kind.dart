@@ -48,6 +48,10 @@ enum AgentErrorKind implements _is.SerializableModel {
   /// Too many of these came wrong from this source: none is taken from it
   /// for a while, a right one neither, as a pairing's codes (SPEC §15).
   heldOff,
+
+  /// What the call writes over changed since it was read, as a role's file
+  /// an agent wrote meanwhile (A569): nothing is written.
+  changed,
   unknown;
 
   static AgentErrorKind fromJson(String name) {
@@ -72,6 +76,8 @@ enum AgentErrorKind implements _is.SerializableModel {
         return AgentErrorKind.gone;
       case 'heldOff':
         return AgentErrorKind.heldOff;
+      case 'changed':
+        return AgentErrorKind.changed;
       case 'unknown':
         return AgentErrorKind.unknown;
       default:

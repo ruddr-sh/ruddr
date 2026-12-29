@@ -352,6 +352,7 @@ void main() {
                 path: null,
                 replaced: false,
               ),
+              version: '',
             ),
           );
 

@@ -1008,6 +1008,21 @@ class FakeApi implements ServerApi {
     return [...roleFiles];
   }
 
+  /// The watches of the roles' files, in the order they opened, for the
+  /// test to tell (A569).
+  final roleWatches = <StreamController<wire.RolesEvent?>>[];
+
+  @override
+  Stream<wire.RolesEvent?> watchRoles({int? projectId}) {
+    calls.add(['watchRoles', projectId]);
+    final watch = StreamController<wire.RolesEvent?>();
+    roleWatches.add(watch);
+    return watch.stream;
+  }
+
+  /// What [saveRole] and [saveTeam] fail with, while it's set.
+  Object? saveFailure;
+
   /// What [role], [saveRole] and [moveRole] answer.
   wire.RoleTemplate? roleTemplate;
 
@@ -1027,6 +1042,7 @@ class FakeApi implements ServerApi {
     int? projectId,
   }) async {
     calls.add(['saveRole', template, projectId]);
+    if (saveFailure case final failure?) throw failure;
     return roleTemplate ?? template;
   }
 
@@ -1056,6 +1072,7 @@ class FakeApi implements ServerApi {
     int? projectId,
   }) async {
     calls.add(['saveTeam', template, projectId]);
+    if (saveFailure case final failure?) throw failure;
     return template;
   }
 

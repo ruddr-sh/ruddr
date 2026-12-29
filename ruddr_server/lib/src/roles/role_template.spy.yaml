@@ -5,3 +5,10 @@ class: RoleTemplate
 fields:
   role: AgentRole
   body: String
+  ### What its file held as it was read (A569): a save that gives it back
+  ### is refused, `changed`, once the file holds something else. '' says
+  ### no file was there, as for a new role; null, an older app's or an
+  ### older server's, is over whatever is there.
+  version: String?
+  ### When its file was last written; null from an older server.
+  changedAt: DateTime?

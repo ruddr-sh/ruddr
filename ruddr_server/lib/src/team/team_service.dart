@@ -1045,6 +1045,7 @@ final class TeamService {
     if (roles == null) throw _invalid('this server keeps no roles');
     final project = await agents.templatesFor(cwd);
     final lead = template.coordinator;
+    if (lead.role case final role?) await roles.read(role, project: project);
     final leadKind = await roles.agentOf(lead, project: project);
     if (leadKind == null) {
       throw _invalid(
@@ -1059,6 +1060,9 @@ final class TeamService {
     for (final member in template.members) {
       final role = member.role;
       if (role == null) throw _invalid('each member has a role');
+      // Whatever agent it's given: one whose role's file is gone would have
+      // the team start without it (A569).
+      await roles.read(role, project: project);
       final given = member.name;
       if (given != null) {
         _checkName(given);

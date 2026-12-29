@@ -315,6 +315,7 @@ reviews:
   - post:
 roles:
   - list:
+  - watch:
   - role:
   - save:
   - move:

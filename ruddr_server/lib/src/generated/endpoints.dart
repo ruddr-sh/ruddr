@@ -9055,6 +9055,27 @@ class Endpoints extends _is.EndpointDispatch {
                     params['place'],
                   ),
         ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).watch(
+                session,
+                projectId: params['projectId'],
+              ),
+        ),
       },
     );
     connectors['routines'] = _is.EndpointConnector(

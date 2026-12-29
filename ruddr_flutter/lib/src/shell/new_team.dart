@@ -76,19 +76,6 @@ List<TeamTemplate> templatesToStart(List<TeamTemplate> teams) => [
       if (team.placed == place && !team.replaced) team,
 ];
 
-/// [name], or with the first number from 2 that makes it none of [taken],
-/// as the server names a member after its role, within a name's 32.
-String numberedName(String name, Set<String> taken) {
-  if (!taken.contains(name)) return name;
-  for (var number = 2; ; number++) {
-    final suffix = '-$number';
-    final stem = name.length + suffix.length > 32
-        ? name.substring(0, 32 - suffix.length)
-        : name;
-    if (!taken.contains('$stem$suffix')) return '$stem$suffix';
-  }
-}
-
 /// [name] as you typed it, made a member's name: lower case, its spaces
 /// dashes; null when it can't be one, as with no letter or digit, or more
 /// than 32.
@@ -117,18 +104,17 @@ List<TeamRow> rowsOf(
             : null,
       );
   final agents = [lead, ...?team?.members];
-  final taken = <String>{};
+  final names = [
+    lead.name ?? Role.coordinator,
+    if (team != null) ...memberNamesOf(team),
+  ];
   final rows = <TeamRow>[];
   for (final (index, agent) in agents.indexed) {
-    final name = index == 0
-        ? agent.name ?? Role.coordinator
-        : numberedName(agent.name ?? agent.role ?? 'member', taken);
-    taken.add(name);
     rows.add(
       TeamRow(
         key + index,
         agent.copyWith(
-          name: name,
+          name: names[index],
           agent: agent.agent ?? _roleIn(roles, agent.role)?.agent,
           seed: agent.seed ?? seed(index, agent),
         ),
@@ -140,6 +126,12 @@ List<TeamRow> rowsOf(
 
 Role? _roleIn(List<Role> roles, String? name) =>
     rolesToTake(roles).where((role) => role.name == name).firstOrNull;
+
+/// Whether [agent]'s role has no file among [roles], those its project can
+/// take, as one whose file was deleted since its template was written: it
+/// can't start in it, and its row says so (A569).
+bool roleGone(TeamAgent agent, List<Role> roles) =>
+    agent.role != null && _roleIn(roles, agent.role) == null;
 
 /// What [row] runs on, standing on [kind], given its agent's [lists]: what
 /// the template names or you picked, by its name in [lists] as they are now
@@ -274,9 +266,14 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// The chat each team you started opens in, once the list holds it.
   ChatId? _opening;
 
+  /// The watch of the files of the roles and templates it shows (A569).
+  StreamSubscription<void>? _watch;
+
   @override
   NewTeam? build() {
-    ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
+    ref
+      ..listen(chatsProvider, (_, chats) => _settle(chats.value))
+      ..onDispose(_unwatch);
     return null;
   }
 
@@ -292,11 +289,37 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     NewTeam(project: project, folder: folder, from: template, chosen: true),
   );
 
-  /// Shows [team], reading its project's roles and templates again.
+  /// Shows [team], reading its project's roles and templates again, and then
+  /// each time one of their files is written, comes or goes, so that a member
+  /// whose role's file goes says so before you start it.
   void _show(NewTeam team) {
     state = team;
     ref.invalidate(agentModelsProvider);
-    unawaited(_read(team.project?.id));
+    final project = team.project?.id;
+    var reading = _read(project);
+    _unwatch();
+    _watch = ref
+        .read(backendProvider)
+        .watchRoles(project: project)
+        .listen(
+          (_) => reading = reading.then((_) async {
+            // One that couldn't be read waits for your click.
+            if (ref.mounted && state?.roles != null) await _read(project);
+          }),
+          onError: (Object error, StackTrace stack) => FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription("while following the roles' files"),
+            ),
+          ),
+        );
+  }
+
+  void _unwatch() {
+    unawaited(_watch?.cancel());
+    _watch = null;
   }
 
   List<TeamRow> _rowsOf(TeamTemplate? team, List<Role> roles) {
@@ -333,7 +356,8 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
       );
     } catch (error) {
       final now = state;
-      if (ref.mounted && read.lands && now != null) {
+      // What came already stays.
+      if (ref.mounted && read.lands && now != null && now.roles == null) {
         state = now.copyWith(failure: error);
       }
       return;
@@ -471,11 +495,14 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// Its sheet closes, as Cancel closes it: what it read for it and is
   /// still on its way lands nowhere, and what it shows stays as its sheet
   /// goes away whole, until it has gone ([gone]; A241, round 4).
-  void leave() => _reads.drop(#lists);
+  void leave() {
+    _unwatch();
+    _reads.drop(#lists);
+  }
 
   /// Its sheet has gone, its close ended: it goes with it.
   void gone() {
-    _reads.drop(#lists);
+    leave();
     state = null;
   }
 
@@ -697,8 +724,13 @@ class NewTeamSheet extends ConsumerWidget {
       label: 'Start the team',
       look: ButtonLook.ink,
       tall: phone,
-      // It waits for the roles, which its rows' agents come from (A234).
-      onPressed: team.folder == null || team.roles == null
+      // It waits for the roles, which its rows' agents come from (A234), and
+      // for each agent whose role is gone to be given another, or left out
+      // (A569).
+      onPressed:
+          team.folder == null ||
+              team.roles == null ||
+              team.rows.any((row) => roleGone(row.agent, roles))
           ? null
           : () {
               notifier.start();
@@ -1098,6 +1130,9 @@ class _Link extends HookWidget {
 /// face and its name, which edits in place, [inside] the team, then its
 /// role, agent, model and effort, each a tap. The row stands on the raised
 /// hover's ground while its card shows.
+///
+/// One whose role has no file any more says so in the place of what it runs
+/// on, [goneWords], in the refusals' colour, its role still to pick (A569).
 class TeamRowView extends HookConsumerWidget {
   const TeamRowView({
     super.key,
@@ -1142,6 +1177,10 @@ class TeamRowView extends HookConsumerWidget {
   /// Its face on the phone (design page 68's `.mrow .av`).
   static const _phoneFace = 36.0;
 
+  /// What the row of the agent [name] says while its role is gone
+  /// ([roleGone]).
+  static String goneWords(String name) => "$name's role is gone";
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -1173,6 +1212,7 @@ class TeamRowView extends HookConsumerWidget {
     final carded = useState(false);
     final seed = agent.seed ?? steadySeed(name);
     final taking = rolesToTake(roles);
+    final gone = roleGone(agent, roles);
     final foot = TextSpan(
       text: lead
           ? 'For its coordinator, from its start.'
@@ -1191,10 +1231,13 @@ class TeamRowView extends HookConsumerWidget {
           ),
           name: name,
           // In no role, it says so, as the desktop's row does.
-          says: [
-            agent.role ?? 'No role',
-            runsOnLine(ref.watch(agentProvider(kind)), model, effort),
-          ].join(' · '),
+          says: gone
+              ? goneWords(name)
+              : [
+                  agent.role ?? 'No role',
+                  runsOnLine(ref.watch(agentProvider(kind)), model, effort),
+                ].join(' · '),
+          refused: gone,
           raised: carded.value,
           onTap: toggle,
           onLeaveOut: lead ? null : onLeaveOut,
@@ -1335,32 +1378,46 @@ class TeamRowView extends HookConsumerWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Popover(
-                      gap: 10,
-                      anchor: (context, toggle) => HeaderChip(
-                        label: runsOnLine(
-                          ref.watch(agentProvider(kind)),
-                          model,
-                          effort,
-                        ),
-                        outlined: true,
-                        small: true,
-                        onTap: toggle,
-                      ),
-                      panel: (context, close) => RunsOnCard(
-                        kind: kind,
-                        lists: lists,
-                        model: model,
-                        effort: effort,
-                        onKind: onKind,
-                        // Its effort too, where the model doesn't take
-                        // the one it shows (picker.md, *Effort*).
-                        onModel: (picked, taken) =>
-                            onModel(picked, taken == effort ? null : taken),
-                        onEffort: onEffort,
-                        foot: foot,
-                      ),
-                    ),
+                    child: gone
+                        ? Text(
+                            goneWords(name),
+                            // Two lines in its row, for a longer name.
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.xs,
+                              height: 1.25,
+                              color: palette.negative,
+                            ),
+                          )
+                        : Popover(
+                            gap: 10,
+                            anchor: (context, toggle) => HeaderChip(
+                              label: runsOnLine(
+                                ref.watch(agentProvider(kind)),
+                                model,
+                                effort,
+                              ),
+                              outlined: true,
+                              small: true,
+                              onTap: toggle,
+                            ),
+                            panel: (context, close) => RunsOnCard(
+                              kind: kind,
+                              lists: lists,
+                              model: model,
+                              effort: effort,
+                              onKind: onKind,
+                              // Its effort too, where the model doesn't take
+                              // the one it shows (picker.md, *Effort*).
+                              onModel: (picked, taken) => onModel(
+                                picked,
+                                taken == effort ? null : taken,
+                              ),
+                              onEffort: onEffort,
+                              foot: foot,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(width: _gap),
@@ -1387,14 +1444,16 @@ class TeamRowView extends HookConsumerWidget {
 /// A team's agent's row on the phone (design page 68's `.mrow`): its
 /// [face], its [name] and what it [says], its role and what it runs on, on
 /// one line under it, each ending in … where the row holds no more, then
-/// ✕ leaving it out, for a member, [onLeaveOut]. A tap on it, but on ✕,
-/// tells [onTap]; it stands on the raised hover's ground while [raised],
-/// fading there and back as a hover does.
+/// ✕ leaving it out, for a member, [onLeaveOut]. What it says is in the
+/// refusals' colour where it's [refused], as for one whose role is gone. A
+/// tap on it, but on ✕, tells [onTap]; it stands on the raised hover's
+/// ground while [raised], fading there and back as a hover does.
 class _PhoneRow extends StatelessWidget {
   const _PhoneRow({
     required this.face,
     required this.name,
     required this.says,
+    required this.refused,
     required this.raised,
     required this.onTap,
     required this.onLeaveOut,
@@ -1403,6 +1462,7 @@ class _PhoneRow extends StatelessWidget {
   final Widget face;
   final String name;
   final String says;
+  final bool refused;
   final bool raised;
   final VoidCallback onTap;
   final VoidCallback? onLeaveOut;
@@ -1466,7 +1526,7 @@ class _PhoneRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: FontSizes.m,
-                            color: palette.ink3,
+                            color: refused ? palette.negative : palette.ink3,
                           ),
                         ),
                       ],

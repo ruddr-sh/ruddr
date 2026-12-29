@@ -1,0 +1,8 @@
+### What an event of the roles' and the team templates' files tells (A569;
+### RolesEvent).
+enum: RolesEventKind
+serialized: byName
+default: unknown
+values:
+  - changed
+  - unknown

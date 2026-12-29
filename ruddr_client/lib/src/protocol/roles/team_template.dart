@@ -30,6 +30,8 @@ abstract class TeamTemplate
     this.place,
     this.path,
     bool? replaced,
+    this.version,
+    this.changedAt,
   }) : replaced = replaced ?? false;
 
   factory TeamTemplate({
@@ -40,6 +42,8 @@ abstract class TeamTemplate
     _ixveml4a.TemplatePlace? place,
     String? path,
     bool? replaced,
+    String? version,
+    DateTime? changedAt,
   }) = _TeamTemplateImpl;
 
   factory TeamTemplate.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -63,6 +67,10 @@ abstract class TeamTemplate
       replaced: jsonSerialization['replaced'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['replaced']),
+      version: jsonSerialization['version'] as String?,
+      changedAt: jsonSerialization['changedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['changedAt']),
     );
   }
 
@@ -86,6 +94,12 @@ abstract class TeamTemplate
   /// project.
   bool replaced;
 
+  /// What its file held as it was read, and when it was last written, as
+  /// a role's say (A569; RoleTemplate).
+  String? version;
+
+  DateTime? changedAt;
+
   /// Returns a shallow copy of this [TeamTemplate]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -97,6 +111,8 @@ abstract class TeamTemplate
     _ixveml4a.TemplatePlace? place,
     String? path,
     bool? replaced,
+    String? version,
+    DateTime? changedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -109,6 +125,8 @@ abstract class TeamTemplate
       if (place != null) 'place': place?.toJson(),
       if (path != null) 'path': path,
       'replaced': replaced,
+      if (version != null) 'version': version,
+      if (changedAt != null) 'changedAt': changedAt?.toJson(),
     };
   }
 
@@ -123,6 +141,8 @@ abstract class TeamTemplate
       if (place != null) 'place': place?.toJson(),
       if (path != null) 'path': path,
       'replaced': replaced,
+      if (version != null) 'version': version,
+      if (changedAt != null) 'changedAt': changedAt?.toJson(),
     };
   }
 
@@ -143,6 +163,8 @@ class _TeamTemplateImpl extends TeamTemplate {
     _ixveml4a.TemplatePlace? place,
     String? path,
     bool? replaced,
+    String? version,
+    DateTime? changedAt,
   }) : super._(
          name: name,
          coordinator: coordinator,
@@ -151,6 +173,8 @@ class _TeamTemplateImpl extends TeamTemplate {
          place: place,
          path: path,
          replaced: replaced,
+         version: version,
+         changedAt: changedAt,
        );
 
   /// Returns a shallow copy of this [TeamTemplate]
@@ -165,6 +189,8 @@ class _TeamTemplateImpl extends TeamTemplate {
     Object? place = _Undefined,
     Object? path = _Undefined,
     bool? replaced,
+    Object? version = _Undefined,
+    DateTime? changedAt = const _isc.$UndefinedDateTime(),
   }) {
     return TeamTemplate(
       name: name ?? this.name,
@@ -174,6 +200,10 @@ class _TeamTemplateImpl extends TeamTemplate {
       place: place is _ixveml4a.TemplatePlace? ? place : this.place,
       path: path is String? ? path : this.path,
       replaced: replaced ?? this.replaced,
+      version: version is String? ? version : this.version,
+      changedAt: changedAt is _isc.UndefinedSentinel
+          ? this.changedAt
+          : changedAt,
     );
   }
 }

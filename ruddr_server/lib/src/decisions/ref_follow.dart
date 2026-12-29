@@ -78,6 +78,41 @@ final class RefFollow {
     return follow;
   }
 
+  /// Follows what the folder at [path] holds, as [file] follows one file:
+  /// [moved] is called as anything in it is written, comes or goes, and
+  /// every [every] while it isn't there, from when it went too (A569;
+  /// Roles.watch).
+  static Future<RefFollow> folder({
+    required String path,
+    required Duration every,
+    required void Function() moved,
+    required void Function(Object error) failed,
+    FolderWatch? watch,
+  }) async {
+    final follow = RefFollow._();
+    final folder = Directory(path);
+    void poll() {
+      if (!follow._stopped) {
+        follow._timer ??= Timer.periodic(every, (_) => moved());
+      }
+    }
+
+    if (await folder.exists()) {
+      follow._watch = watched(() => (watch ?? _watchOf)(folder)).listen(
+        (_) => moved(),
+        onError: (Object error) {
+          failed(error);
+          poll();
+        },
+        onDone: poll,
+      );
+    } else {
+      poll();
+    }
+    moved();
+    return follow;
+  }
+
   static Stream<FileSystemEvent> _watchOf(Directory folder) => folder.watch();
 
   /// Whether [event], in the ref's folder, is of the ref named [name].

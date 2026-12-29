@@ -158,7 +158,13 @@ class _RoleScreen extends ConsumerWidget {
             ),
             _Field(
               label: 'Its instructions',
-              child: RoleInstructionsPeek(body: file.body, onEdit: views.edit),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RoleInstructionsPeek(body: file.body, onEdit: views.edit),
+                  UnsavedLine(shown.unsaved),
+                ],
+              ),
             ),
             _Field(
               label: 'In use by',
@@ -255,7 +261,9 @@ class _TeamScreen extends StatelessWidget {
 /// A role's instructions full screen (page 68's `#ph-edit`), over its
 /// screen: its name's instructions in the app bar, Done at its end, which
 /// writes what you typed to its file at once; Back leaves them as they
-/// were, what you typed going.
+/// were, what you typed going. While its file changed where you typed, the
+/// line under them says so, and Done waits for what you choose there
+/// ([UnsavedLine]; A569).
 class RoleInstructionsScreen extends HookConsumerWidget {
   const RoleInstructionsScreen({super.key});
 
@@ -267,8 +275,7 @@ class RoleInstructionsScreen extends HookConsumerWidget {
       (shown) => shown.editing && shown.file != null,
     );
     final file = shown?.file;
-    final typed = useRef<String?>(null);
-    if (file == null) return const SizedBox.shrink();
+    if (shown == null || file == null) return const SizedBox.shrink();
     final views = ref.read(rolesViewProvider.notifier);
     return ListScreen(
       title: "${file.role.name}'s instructions",
@@ -277,13 +284,29 @@ class RoleInstructionsScreen extends HookConsumerWidget {
         Button(
           label: 'Done',
           look: ButtonLook.ink,
-          onPressed: () => views.keep(typed.value ?? file.body),
+          onPressed: shown.unsaved == null ? views.keep : null,
         ),
       ],
-      child: RoleInstructions(
-        key: ValueKey((file.role.name, file.role.placed)),
-        body: file.body,
-        onWrite: (text) => typed.value = text,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: RoleInstructions(
+              key: ValueKey((file.role.name, file.role.placed)),
+              body: file.body,
+              onWrite: views.type,
+            ),
+          ),
+          UnsavedLine(
+            shown.unsaved,
+            padding: const EdgeInsets.fromLTRB(
+              SheetSizes.side,
+              0,
+              SheetSizes.side,
+              12,
+            ),
+          ),
+        ],
       ),
     );
   }

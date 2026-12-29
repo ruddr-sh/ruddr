@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
 import '../agents/agent_programs.dart';
+import '../decisions/ref_follow.dart';
+import '../file_watch.dart';
 import '../generated/protocol.dart';
+import '../serial.dart';
 import '../whole_file.dart';
 
 /// A role as its file holds it: what the app sees, and the body its agent
@@ -21,6 +26,16 @@ typedef RoleRead = ({
   String text,
   RoleFile? file,
   String? refusal,
+});
+
+/// A role's or a team template's file as it was read: its name without
+/// `.md`, its text, where it lives, its path, and when it was last written.
+typedef _TemplateText = ({
+  String name,
+  String text,
+  TemplatePlace place,
+  String path,
+  DateTime changedAt,
 });
 
 /// The roles a new chat's agent can start in (SPEC §19), and the team
@@ -88,6 +103,8 @@ final class Roles {
   Roles({
     required this.directory,
     this.teams,
+    this.every = const Duration(seconds: 2),
+    this.settle = const Duration(milliseconds: 100),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -97,7 +114,19 @@ final class Roles {
   /// Your team templates' folder, Ruddr's `teams/`; null for a server that
   /// keeps none of yours.
   final String? teams;
+
+  /// How often [watch] looks at a folder it can't watch, as one that isn't
+  /// there yet.
+  final Duration every;
+
+  /// How long after a write [watch] looks at its folders: a file written in
+  /// two steps is told once, whole.
+  final Duration settle;
   final void Function(String message) _log;
+
+  /// The writes to each file, by its path, one after another: none goes in
+  /// between another's look at the file and its write (A569).
+  final _writes = KeyedSerial<String>('role files');
 
   final _written = StreamController<String>.broadcast();
 
@@ -144,6 +173,80 @@ final class Roles {
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
+  /// Tells each time a file of a role or a team template changed, came or
+  /// went, yours, and with [project], a project's folder, its own (A569),
+  /// whoever wrote it; and once at first, as one may have changed since it
+  /// was read. A folder that can't be watched, as one that isn't there yet,
+  /// is looked at every [every].
+  Stream<void> watch({String? project}) {
+    final folders = [
+      directory,
+      ?teams,
+      if (project != null) ...[projectRoles(project), projectTeams(project)],
+    ];
+    final follows = <RefFollow>[];
+    final told = StreamController<void>();
+    var looking = Future<void>.value();
+    Timer? settling;
+    String? before;
+    Future<void> look() async {
+      final now = await _marksIn(folders);
+      if (now == before || told.isClosed) return;
+      before = now;
+      told.add(null);
+    }
+
+    void moved() {
+      if (told.isClosed) return;
+      settling ??= Timer(settle, () {
+        settling = null;
+        looking = looking.then((_) => look());
+      });
+    }
+
+    told
+      ..onListen = () async {
+        for (final folder in folders) {
+          final follow = await RefFollow.folder(
+            path: folder,
+            every: every,
+            moved: moved,
+            failed: (error) => _log(
+              'could not watch $folder (${error.runtimeType}): it is looked '
+              'at every ${every.inSeconds} s',
+            ),
+          );
+          if (told.isClosed) return follow.stop();
+          follows.add(follow);
+        }
+      }
+      ..onCancel = () async {
+        unawaited(told.close());
+        settling?.cancel();
+        for (final follow in follows) {
+          await follow.stop();
+        }
+      };
+    return told.stream;
+  }
+
+  /// What tells a change to any file `<name>.md` in [folders]: the mark of
+  /// each ([fileMark]), by its path.
+  static Future<String> _marksIn(List<String> folders) async {
+    final marks = <String>[];
+    for (final folder in folders) {
+      try {
+        await for (final entry in Directory(folder).list()) {
+          if (!entry.path.endsWith('.md')) continue;
+          marks.add('${entry.path} ${await fileMark(entry.path)}');
+        }
+      } on PathNotFoundException {
+        // Not there yet: no file of its.
+      }
+    }
+    return (marks..sort()).join('\n');
+  }
+
   /// Each role file in both places, the project's in [project], its
   /// folder, when given, then yours, as `ruddr team check` reads them
   /// (agents-cli/p1 2): its name, its place, its path as the check shows
@@ -169,24 +272,19 @@ final class Roles {
       ? '.agents/roles/$name.md'
       : 'roles/$name.md';
 
-  static RoleRead _readOf(
-    String name,
-    String text,
-    TemplatePlace place,
-    String path,
-  ) {
+  static RoleRead _readOf(_TemplateText read) {
     RoleFile? file;
     String? refusal;
     try {
-      file = _parseRole(name, text, place, path);
+      file = _parseRole(read);
     } on FormatException catch (error) {
       refusal = error.message;
     }
     return (
-      name: name,
-      place: place,
-      shown: shownPath(place, name),
-      text: text,
+      name: read.name,
+      place: read.place,
+      shown: shownPath(read.place, read.name),
+      text: read.text,
       file: file,
       refusal: refusal,
     );
@@ -222,10 +320,22 @@ final class Roles {
     String? project,
   }) async {
     _checkName(name, 'role');
-    final file =
-        await _roleIn(_rolesOf(place, project), place, name) ??
+    return await _readIn(
+          _rolesOf(place, project),
+          place,
+          'role',
+          name,
+          (read) {
+            final (:role, :body) = _parseRole(read);
+            return RoleTemplate(
+              role: role,
+              body: body,
+              version: _versionOf(read.text),
+              changedAt: read.changedAt,
+            );
+          },
+        ) ??
         (throw _invalid('no role $name ${_where(place)}'));
-    return RoleTemplate(role: file.role, body: file.body);
   }
 
   /// Writes [template] where its role's place says, a new role or one
@@ -240,7 +350,8 @@ final class Roles {
   ///
   /// Throws [AgentException] `invalid` for a name that isn't a role's, an
   /// agent the server doesn't run, a place that's neither, or the
-  /// project's own with no [project].
+  /// project's own with no [project]; and `changed`, writing nothing, for
+  /// one read before its file changed ([_writeOver]).
   Future<RoleTemplate> write(RoleTemplate template, {String? project}) async {
     final role = template.role;
     _checkName(role.name, 'role');
@@ -249,33 +360,73 @@ final class Roles {
     }
     final place = role.place ?? TemplatePlace.yours;
     final folder = _rolesOf(place, project);
-    AgentRole? kept;
-    try {
-      kept = (await _roleIn(folder, place, role.name))?.role;
-    } on AgentException {
-      // A file that can't be read as a role keeps nothing.
-    }
-    await writeFileWhole(
-      '$folder/${role.name}.md',
-      roleText(
-        role.copyWith(
-          skillsOff: role.skillsOff ?? kept?.skillsOff,
-          toolsOff: role.toolsOff ?? kept?.toolsOff,
-          connectorsOff: role.connectorsOff ?? kept?.connectorsOff,
-          featuresOff: role.featuresOff ?? kept?.featuresOff,
-          startsFresh: switch (role.startsFresh) {
-            null || StartsFresh.unknown => kept?.startsFresh,
-            final given => given,
-          },
-          lane: role.lane ?? kept?.lane,
-          reviewer: role.reviewer ?? kept?.reviewer,
+    final path = '$folder/${role.name}.md';
+    return _writes.run(path, () async {
+      AgentRole? kept;
+      try {
+        kept = (await _roleIn(folder, place, role.name))?.role;
+      } on AgentException {
+        // A file that can't be read as a role keeps nothing.
+      }
+      await _writeOver(
+        path,
+        'role ${role.name}',
+        template.version,
+        roleText(
+          role.copyWith(
+            skillsOff: role.skillsOff ?? kept?.skillsOff,
+            toolsOff: role.toolsOff ?? kept?.toolsOff,
+            connectorsOff: role.connectorsOff ?? kept?.connectorsOff,
+            featuresOff: role.featuresOff ?? kept?.featuresOff,
+            startsFresh: switch (role.startsFresh) {
+              null || StartsFresh.unknown => kept?.startsFresh,
+              final given => given,
+            },
+            lane: role.lane ?? kept?.lane,
+            reviewer: role.reviewer ?? kept?.reviewer,
+          ),
+          template.body,
         ),
-        template.body,
-      ),
-    );
-    _written.add(role.name);
-    return this.template(role.name, place, project: project);
+      );
+      _written.add(role.name);
+      return this.template(role.name, place, project: project);
+    });
   }
+
+  /// Writes [text] to [path], [what]'s file, over the [version] it was read
+  /// at ([_versionOf]), '' where there was none; over whatever is there for
+  /// a null one, an older app's (A569). One that holds [text] already, as
+  /// after a save whose answer was lost, is left as it is.
+  ///
+  /// Throws [AgentException] `changed`, writing nothing, when the file
+  /// holds something else than it did.
+  static Future<void> _writeOver(
+    String path,
+    String what,
+    String? version,
+    String text,
+  ) async {
+    if (version != null) {
+      String? there;
+      try {
+        there = await File(path).readAsString();
+      } on PathNotFoundException {
+        // None there.
+      }
+      if (there == text) return;
+      if (version != (there == null ? '' : _versionOf(there))) {
+        throw AgentException(
+          kind: AgentErrorKind.changed,
+          message: '$what changed since it was read',
+        );
+      }
+    }
+    await writeFileWhole(path, text);
+  }
+
+  /// What tells a file's [text] from any other's (A569).
+  static String _versionOf(String text) =>
+      sha256.convert(utf8.encode(text)).toString();
 
   /// Moves role [name] from [from] to [to], its file and its path with it
   /// (agents.md, A role: a chip that moves the file), its name going on
@@ -360,7 +511,8 @@ final class Roles {
   ///
   /// Throws [AgentException] `invalid` for a name that isn't one, a
   /// member with neither a name nor a role, or a place this server can't
-  /// write: the project's own with no [project], or yours with no [teams].
+  /// write: the project's own with no [project], or yours with no [teams];
+  /// and `changed` as [write] does.
   Future<TeamTemplate> writeTeam(
     TeamTemplate template, {
     String? project,
@@ -374,8 +526,16 @@ final class Roles {
     }
     final place = template.place ?? TemplatePlace.yours;
     final folder = _teamsOf(place, project);
-    await writeFileWhole('$folder/${template.name}.md', teamText(template));
-    return (await _teamIn(folder, place, template.name))!;
+    final path = '$folder/${template.name}.md';
+    return _writes.run(path, () async {
+      await _writeOver(
+        path,
+        'team template ${template.name}',
+        template.version,
+        teamText(template),
+      );
+      return (await _teamIn(folder, place, template.name))!;
+    });
   }
 
   /// Moves team template [name] from [from] to [to], as [move] moves a
@@ -472,8 +632,7 @@ final class Roles {
     String folder,
     TemplatePlace place,
     String what,
-    T Function(String name, String text, TemplatePlace place, String path)
-    parse,
+    T Function(_TemplateText read) parse,
   ) async {
     final directory = Directory(folder);
     if (!await directory.exists()) return [];
@@ -493,9 +652,7 @@ final class Roles {
         continue;
       }
       try {
-        found.add(
-          parse(name, await File(entry.path).readAsString(), place, entry.path),
-        );
+        found.add(parse(await _textOf(name, place, entry.path)));
       } on Object catch (error) {
         _log('left out $shown: ${_reason(error)}');
       }
@@ -512,12 +669,11 @@ final class Roles {
     TemplatePlace place,
     String what,
     String name,
-    T Function(String name, String text, TemplatePlace place, String path)
-    parse,
+    T Function(_TemplateText read) parse,
   ) async {
     final path = '$folder/$name.md';
     try {
-      return parse(name, await File(path).readAsString(), place, path);
+      return parse(await _textOf(name, place, path));
     } on PathNotFoundException {
       return null;
     } on Object catch (error) {
@@ -526,22 +682,33 @@ final class Roles {
     }
   }
 
-  static RoleFile _parseRole(
+  static Future<_TemplateText> _textOf(
     String name,
-    String text,
     TemplatePlace place,
     String path,
-  ) {
-    final (:role, :body) = parseRole(name, text);
-    return (role: role.copyWith(place: place, path: path), body: body);
+  ) async => (
+    name: name,
+    text: await File(path).readAsString(),
+    place: place,
+    path: path,
+    changedAt: (await FileStat.stat(path)).modified.toUtc(),
+  );
+
+  static RoleFile _parseRole(_TemplateText read) {
+    final (:role, :body) = parseRole(read.name, read.text);
+    return (
+      role: role.copyWith(place: read.place, path: read.path),
+      body: body,
+    );
   }
 
-  static TeamTemplate _parseTeam(
-    String name,
-    String text,
-    TemplatePlace place,
-    String path,
-  ) => parseTeam(name, text).copyWith(place: place, path: path);
+  static TeamTemplate _parseTeam(_TemplateText read) =>
+      parseTeam(read.name, read.text).copyWith(
+        place: read.place,
+        path: read.path,
+        version: _versionOf(read.text),
+        changedAt: read.changedAt,
+      );
 
   static void _checkName(String name, String what) {
     if (!namePattern.hasMatch(name)) throw _invalid('not a $what name: $name');
