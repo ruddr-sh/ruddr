@@ -30,6 +30,10 @@ enum CallType {
 
   /// The inbox's badge growing.
   github,
+
+  /// Your PC's disk takes no writes, is full, or soon is (S749), a call of
+  /// no chat, whose push has its words.
+  disk,
 }
 
 /// How a decision is answered: with one of its options, lettered A, B…,
@@ -40,7 +44,8 @@ enum DecisionKind { one, several, check }
 
 /// [type]'s words (the shell page's Calls; A42's answers): Decision, Allow?,
 /// Stopped, Reply and Finished, and Review and GitHub, which don't call yet;
-/// Ready to check for a decision that's a check, [decision] its kind.
+/// Ready to check for a decision that's a check, [decision] its kind; and
+/// the disk a call of no chat is about.
 String kindOf(CallType type, [DecisionKind? decision]) => switch (type) {
   CallType.decision when decision == DecisionKind.check => 'Ready to check',
   CallType.decision => 'Decision',
@@ -50,6 +55,7 @@ String kindOf(CallType type, [DecisionKind? decision]) => switch (type) {
   CallType.finished => 'Finished',
   CallType.review => 'Review',
   CallType.github => 'GitHub',
+  CallType.disk => "Your PC's disk",
 };
 
 /// Whether the title of a call of [type] is words an agent wrote, in

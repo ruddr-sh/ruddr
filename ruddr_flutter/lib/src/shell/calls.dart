@@ -110,7 +110,7 @@ bool? stillWaits(Call call, List<Chat>? chats, List<Decision>? decisions) {
     CallType.stopped => chat != null && chat.stopReachesYou,
     CallType.finished =>
       chat != null && (chat.seenAt?.isBefore(call.at) ?? true),
-    CallType.review || CallType.github => null,
+    CallType.review || CallType.github || CallType.disk => null,
   };
 }
 
@@ -207,8 +207,7 @@ void Function(Call) _useNotifications(
     final opened = notifications?.opened.listen((opened) {
       out.value.remove(opened.call);
       unawaited(frame?.bringForward());
-      final item = opened.item;
-      openItem(ref, item.chat, decision: item.decision, shows: shows.value);
+      openCall(ref, opened.item, shows: shows.value);
     });
     return opened?.cancel;
   }, [notifications, frame]);
@@ -365,8 +364,7 @@ void _usePush(
       (code) => unawaited(backend.pairWith(code).catchError((Object _) {})),
     );
     final taps = push.tapped.listen(
-      (item) =>
-          openItem(ref, item.chat, decision: item.decision, shows: shows.value),
+      (item) => openCall(ref, item, shows: shows.value),
     );
     final gone = push.gone.listen(
       (item) => unawaited(() async {

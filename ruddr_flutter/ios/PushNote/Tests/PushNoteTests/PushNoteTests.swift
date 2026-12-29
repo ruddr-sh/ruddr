@@ -93,6 +93,22 @@ final class PushNoteTests: XCTestCase {
     )
   }
 
+  func testGivenTheDisksNoteOfNoChatWhenShownThenItsTwoLinesShowUnderItsOwnIdAndItKeepsNoChat() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("disk"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(
+      shown,
+      Shown(
+        title: "Your PC's disk takes no writes",
+        body: "Your agents stop where they are. Nothing you send is kept until it's back.",
+        id: -3,
+        payload: ["type": "disk", "callId": "-3", "posted": "1766286000000"]
+      )
+    )
+  }
+
   func testGivenANoteWithNoWordsWhenShownThenItShowsItsKindAlone() {
     let fixture = Fixture.here
 
@@ -145,7 +161,7 @@ final class PushNoteTests: XCTestCase {
 
   func testGivenTheCallsShownWhenWhatTheyKeepIsWrittenThenItIsTheAppsNotificationIdAndItsPayloadAsJSONAsTheAppsTestsReadThem() throws {
     let fixture = Fixture.here
-    let names = ["words", "finished", "finishedAgain"]
+    let names = ["words", "finished", "finishedAgain", "disk"]
     let shown = names.map {
       PushNote.shown(userInfo: fixture.message($0), key: fixture.key, posted: posted)
     }

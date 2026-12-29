@@ -1534,7 +1534,8 @@ String countLabel(int count, String one, [String? many]) =>
     '$count ${count == 1 ? one : many ?? '${one}s'}';
 
 /// What a tile says beside its share: CPU busy, Memory as 42 of 80 GB,
-/// Disk as 105 GB free; none without its figures.
+/// Disk as 105 GB free, or what's wrong with it while it keeps nothing
+/// (A536); none without its figures.
 String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
   MachineTile.cpu => machine.cpu == null ? null : 'busy',
   MachineTile.memory => switch ((machine.ramUsed, machine.ramTotal)) {
@@ -1542,11 +1543,23 @@ String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
       '${gigabytes(used)} of ${gigabytes(total)} GB',
     _ => null,
   },
-  MachineTile.disk => switch (machine.diskFree) {
-    final free? => '${gigabytes(free)} GB free',
-    null => null,
+  MachineTile.disk => switch ((machine.diskTrouble?.kind, machine.diskFree)) {
+    (DiskTroubleKind.refuses, _) => 'takes no writes',
+    (DiskTroubleKind.full, _) => 'full',
+    (_, final free?) => '${gigabytes(free)} GB free',
+    _ => null,
   },
 };
+
+/// The level [tile] takes from what's wrong with the machine's disk (A536):
+/// red while it keeps nothing, orange while it's nearly full; none while
+/// all is well, and for any other tile.
+Level? tileTrouble(Machine machine, MachineTile tile) =>
+    switch (machine.diskTrouble) {
+      final trouble? when tile == MachineTile.disk =>
+        trouble.keepsNothing ? Level.bad : Level.warn,
+      _ => null,
+    };
 
 /// How long from [now] until [resetsAt], as Orca shows it: 2d 18h, then
 /// 2h 10m, then 45m, in whole minutes, rounded up; or its day, as "Dec 1",

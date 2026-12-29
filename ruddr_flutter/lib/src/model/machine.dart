@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/disk_words.dart' show DiskTroubleKind;
 
 import 'chat.dart';
 import 'project.dart' show ProjectId;
+
+// How the disk fails, which the server's words of it are by (S749).
+export 'package:ruddr_client/disk_words.dart' show DiskTroubleKind;
 
 /// The machine as the server last read it (SPEC §23; shell.md, *RAM as
 /// really used*, *Only the main disk*): Windows' CPU, RAM and C:, WSL's use
@@ -18,6 +22,7 @@ class Machine {
     this.diskFree,
     this.diskName,
     this.wslDiskHolds,
+    this.diskTrouble,
     this.remaining = const [],
     this.providers = const [],
     this.subscriptions = const [],
@@ -69,6 +74,10 @@ class Machine {
   /// Freeing space inside never shrinks it; only compacting it from Windows
   /// does.
   final int? wslDiskHolds;
+
+  /// What's wrong with the disk its agents' work stands on (S749;
+  /// loading.md, *A disk that takes no writes*); null while all is well.
+  final DiskTrouble? diskTrouble;
 
   /// Each vendor's windows, as last read: none for a vendor not read yet.
   final List<UsageWindow> remaining;
@@ -212,6 +221,7 @@ class Machine {
       diskFree: kept(diskFree, last.diskFree, windowsOwn: true),
       diskName: kept(diskName, last.diskName, windowsOwn: true),
       wslDiskHolds: kept(wslDiskHolds, last.wslDiskHolds, windowsOwn: true),
+      diskTrouble: diskTrouble,
       // An agent's windows not read now stand as last read while they're
       // of the subscription its new chats start on now: one new chats
       // left takes none of another's (S411; S383 round 3).
@@ -286,9 +296,11 @@ class Machine {
   /// its agents' logins, [signedOut] and [signingIn], and the kinds of
   /// account they sign in with, [signInWays], as Ruddr's adds and the
   /// agents' sign-ins change them (A401), [coreFailure], [adding],
-  /// [signedOut] and [signingIn] null when given so; the rest as it was,
-  /// why Windows' figures stopped and its proxy's port too.
+  /// [signedOut] and [signingIn] null when given so, and what's wrong with
+  /// its disk, [diskTrouble], too; the rest as it was, why Windows' figures
+  /// stopped and its proxy's port too.
   Machine copyWith({
+    Object? diskTrouble = _same,
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
     List<Subscription>? subscriptions,
@@ -310,6 +322,9 @@ class Machine {
     diskFree: diskFree,
     diskName: diskName,
     wslDiskHolds: wslDiskHolds,
+    diskTrouble: diskTrouble == _same
+        ? this.diskTrouble
+        : diskTrouble as DiskTrouble?,
     remaining: remaining ?? this.remaining,
     providers: providers ?? this.providers,
     subscriptions: subscriptions ?? this.subscriptions,
@@ -336,6 +351,42 @@ class Machine {
 
   /// What [copyWith] keeps as it was, of what it can set to none.
   static const _same = Object();
+}
+
+/// What's wrong with the disk the agents' work stands on, [kind], [since]
+/// when; and, nearly full, the drive it is, [drive], as "C:", the drive
+/// WSL's own disk grows on where [growsHere], and what's [left] on it, in
+/// bytes, each null where it wasn't read.
+@immutable
+class DiskTrouble {
+  const DiskTrouble({
+    required this.kind,
+    this.since,
+    this.drive,
+    this.left,
+    this.growsHere = false,
+  });
+
+  final DiskTroubleKind kind;
+  final DateTime? since;
+  final String? drive;
+  final int? left;
+  final bool growsHere;
+
+  /// Whether nothing is kept while it lasts.
+  bool get keepsNothing => kind != DiskTroubleKind.low;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiskTrouble &&
+      other.kind == kind &&
+      other.since == since &&
+      other.drive == drive &&
+      other.left == left &&
+      other.growsHere == growsHere;
+
+  @override
+  int get hashCode => Object.hash(kind, since, drive, left, growsHere);
 }
 
 /// Something the server couldn't find on this machine (S137): a tool, by

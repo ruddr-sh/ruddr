@@ -178,7 +178,7 @@ class _Toast extends ConsumerWidget {
               ),
         onOpen: () {
           ref.read(callToastProvider.notifier).hide(call);
-          openItem(ref, call.chat, decision: call.item.decision, shows: shows);
+          openCall(ref, call.item, shows: shows);
         },
       ),
     );

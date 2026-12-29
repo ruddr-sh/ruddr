@@ -78,7 +78,7 @@ const dropped = SocketException('Connection reset');
 /// A server that fails each message sent to a chat with [failure], while
 /// it has one.
 class FailsMessages extends FakeBackend {
-  FailsMessages({super.chats});
+  FailsMessages({super.chats, super.machine});
 
   Object? failure;
 

@@ -12,12 +12,13 @@ import '../shell/chat_draws.dart' show placedChats;
 import '../shell/chat_filter.dart';
 import '../shell/chat_find.dart';
 import '../shell/chat_list.dart';
+import '../shell/disk_trouble.dart' show phoneDiskTroubleProvider;
 import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
 import '../shell/list_spots.dart' show chatsSpotProvider;
 import '../shell/on_its_way.dart';
 import '../shell/pairing_state.dart' show readsNothingProvider;
-import '../shell/out_of_reach.dart';
+import '../shell/out_of_reach.dart' show phoneUnreachedProvider;
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart' show draftRowsProvider;
 import '../shell/project_numbers.dart' show openNumbersProvider;
@@ -67,7 +68,10 @@ class Home extends HookConsumerWidget {
     final listed = ref.watch(chatsProvider.select(readingOf));
     final blank =
         !listed.hasValue && !listed.hasError && ref.watch(readsNothingProvider);
-    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+    final unreached = ref.watch(phoneUnreachedProvider);
+    final diskTroubled = ref.watch(
+      phoneDiskTroubleProvider.select((trouble) => trouble != null),
+    );
     final projects =
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
@@ -139,9 +143,10 @@ class Home extends HookConsumerWidget {
     );
     // At its foot, the machine in Chats, and in Projects every project,
     // where the machine was, fading in and out as the views change; under
-    // them, while the server can't be reached, the foot that says so, as
-    // the machine's does in Chats, and in the demo its band, with Leave,
-    // in either view (stores-demo/p1 A).
+    // them, while the server can't be reached or its disk keeps nothing or
+    // soon won't (A536), the foot that says so, as the machine's does in
+    // Chats, and in the demo its band, with Leave, in either view
+    // (stores-demo/p1 A).
     // The same foot each time, so that what changes Home, as a chat's
     // latest line, builds no part of it.
     final machineFoot = useMemoized(
@@ -151,7 +156,9 @@ class Home extends HookConsumerWidget {
     final demo = ref.watch(leaveDemoProvider) != null;
     final lostFoot = Fold(
       fades: true,
-      child: projects && (lost || demo) ? const MachineFoot() : null,
+      child: projects && (unreached || diskTroubled || demo)
+          ? const MachineFoot(figures: false)
+          : null,
     );
     // Only the projects' foot reads the room's height; the rest is built
     // apart from it, so that the room the keyboard or the system's bars

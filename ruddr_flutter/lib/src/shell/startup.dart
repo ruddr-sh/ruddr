@@ -5,11 +5,15 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/reach.dart';
+import '../model/machine.dart';
 import '../model/pairing.dart';
+import '../theme/palette.dart';
 import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
 import '../widgets/tip.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
+import 'disk_trouble.dart';
 import 'first_minutes.dart' show FirstStop, PairRuddr, firstMinutesProvider;
 import 'mac_install.dart' show installOfferProvider;
 import 'machine_state.dart';
@@ -19,6 +23,7 @@ import 'pairing_state.dart';
 import 'server_service.dart';
 import 'server_setup.dart';
 import 'theme_choice.dart';
+import 'time.dart';
 import 'wsl.dart';
 import 'wsl_set_up.dart';
 
@@ -1028,6 +1033,29 @@ final class FootPairFailed extends FootLine {
   bool get detailed => true;
 }
 
+/// What's wrong with the disk your agents' work stands on (A536; loading.md,
+/// *A disk that takes no writes*), with nothing to click, as the server
+/// looks again by itself: painted while nothing is kept, and in the bar's
+/// own ground while it's only nearly full. The figures are as current as
+/// ever.
+final class FootDisk extends FootLine {
+  const FootDisk(this.trouble);
+
+  final DiskTrouble trouble;
+
+  @override
+  bool get painted => trouble.keepsNothing;
+
+  @override
+  bool get dimmed => false;
+
+  @override
+  String get words => diskTroubleWords(trouble);
+
+  @override
+  bool get detailed => true;
+}
+
 /// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
 /// while the start has nothing else to say (navigation.md, *Ctrl+Shift+L
 /// turns the theme*): nothing is wrong.
@@ -1087,6 +1115,10 @@ class StartLine extends Notifier<FootLine?> {
         machineProvider.select((machine) => machine.value?.coreAnswers),
         again,
       )
+      ..listen<DiskTrouble?>(
+        machineProvider.select((machine) => machine.value?.diskTrouble),
+        again,
+      )
       ..listen(appPairingProvider, again)
       ..listen<PairingHere?>(pairHereProvider, again)
       ..listen<ThemeChoice?>(themeSaidProvider, again)
@@ -1104,7 +1136,9 @@ class StartLine extends Notifier<FootLine?> {
   FootLine? _said() {
     final reach = ref.read(serverReachProvider);
     final startup = ref.read(startupProvider);
-    final core = ref.read(machineProvider).value?.coreAnswers;
+    final machine = ref.read(machineProvider).value;
+    final core = machine?.coreAnswers;
+    final trouble = machine?.diskTrouble;
     final unpaired = switch (ref.read(appPairingProvider)) {
       _ when reach.lost => null,
       AppPairing.held => const FootUnpaired(),
@@ -1137,11 +1171,17 @@ class StartLine extends Notifier<FootLine?> {
       StartupWslSetUp() => null,
       StartupReading() => unpaired,
       StartupCoreRefused(:final why) =>
-        reach.lost ? FootUnreached(reach) : FootCoreMissing(why),
+        reach.lost
+            ? FootUnreached(reach)
+            : _disk(trouble, keepsNothing: true) ?? FootCoreMissing(why),
       StartupIdle() =>
         reach.lost
             ? FootUnreached(reach)
-            : unpaired ?? (core == false ? const FootCoreMissing() : null),
+            : unpaired ??
+                  _disk(trouble, keepsNothing: true) ??
+                  (core == false
+                      ? const FootCoreMissing()
+                      : _disk(trouble, keepsNothing: false)),
     };
     final saidThere =
         firstAtRuddr &&
@@ -1160,6 +1200,14 @@ class StartLine extends Notifier<FootLine?> {
     final said = saidThere ? null : line;
     return said ?? (theme == null ? null : FootTheme(theme));
   }
+
+  /// [trouble]'s line where it [keepsNothing], or where it's nearly full:
+  /// a disk that keeps nothing comes before hc's core, which can't start on
+  /// it, and one nearly full after it.
+  static FootDisk? _disk(DiskTrouble? trouble, {required bool keepsNothing}) =>
+      trouble != null && trouble.keepsNothing == keepsNothing
+      ? FootDisk(trouble)
+      : null;
 }
 
 /// A wait of the start line's: shown once it has held for [onItsWayAfter],
@@ -1346,6 +1394,26 @@ class FootLineView extends ConsumerWidget {
       ),
       FootUnpaired() => says(
         FootWords(words: line.words, detail: unpairedDetail, wraps: wraps),
+      ),
+      FootDisk(:final trouble) => HookConsumer(
+        builder: (context, ref, _) {
+          final now = useTime(
+            ref.watch(clockProvider),
+            (now) => diskTroubleChanges(trouble, now),
+          );
+          final detail = diskTroubleDetail(trouble, now);
+          return says(
+            trouble.keepsNothing
+                ? FootWords(words: line.words, detail: detail, wraps: wraps)
+                : FootWords(
+                    words: line.words,
+                    detail: detail,
+                    glyph: Glyphs.disk,
+                    glyphInk: Palette.of(context).levelWarn,
+                    wraps: wraps,
+                  ),
+          );
+        },
       ),
       FootTheme(:final choice) => says(
         FootWords(

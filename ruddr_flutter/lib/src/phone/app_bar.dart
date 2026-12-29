@@ -1,12 +1,15 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../shell/disk_trouble.dart';
 import '../shell/out_of_reach.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_ground.dart';
@@ -15,11 +18,32 @@ import '../widgets/state_fade.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 
+/// What the head of every phone's screen over Home says, painted, one at a
+/// time, as Home's foot does.
+enum HeadTrouble {
+  /// The server can't be reached (design page 124, A).
+  unreached,
+
+  /// Its PC's disk keeps nothing (design page 128; A536). One nearly full
+  /// is Home's foot's to say.
+  disk,
+}
+
+/// What the phone's heads say now; null while nothing's wrong.
+final headTroubleProvider = Provider<HeadTrouble?>((ref) {
+  if (ref.watch(phoneUnreachedProvider)) return HeadTrouble.unreached;
+  final keepsNothing = ref.watch(
+    phoneDiskTroubleProvider.select((trouble) => trouble?.keepsNothing),
+  );
+  return keepsNothing ?? false ? HeadTrouble.disk : null;
+});
+
 /// The head of a phone's screen, [child]: its app bar, and what stands under
-/// it as one with it, as a chat's doors. While the server can't be reached,
-/// all of it is painted as Home's foot is ([unreachedPaint]; design page
-/// 124, A), its line at its foot, inside it, so that nothing moves as the
-/// paint fades in and out. Out of sight, as [shown] says, it paints nothing.
+/// it as one with it, as a chat's doors. While something's wrong
+/// ([HeadTrouble]), all of it is painted as Home's foot is
+/// ([unreachedPaint]; design page 124, A), its line at its foot, inside it,
+/// so that nothing moves as the paint fades in and out. Out of sight, as
+/// [shown] says, it paints nothing.
 class ScreenHead extends ConsumerWidget {
   const ScreenHead({super.key, this.shown = true, required this.child});
 
@@ -29,10 +53,10 @@ class ScreenHead extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final lost = shown && ref.watch(phoneUnreachedProvider);
+    final painted = shown && ref.watch(headTroubleProvider) != null;
     final paint = unreachedPaint(palette, palette.page);
     return StateFade(
-      on: lost,
+      on: painted,
       builder: (context, t, child) => DecoratedBox(
         decoration: BoxDecoration(
           color: t == 0 ? null : Color.lerp(palette.page, paint.ground, t),
@@ -53,7 +77,7 @@ class ScreenHead extends ConsumerWidget {
         ),
       ),
       child: HeadGround(
-        color: lost ? paint.ground : palette.page,
+        color: painted ? paint.ground : palette.page,
         child: child,
       ),
     );
@@ -69,7 +93,7 @@ class ScreenHeadRule extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final line = Palette.of(context).line;
     return StateFade(
-      on: ref.watch(phoneUnreachedProvider),
+      on: ref.watch(headTroubleProvider) != null,
       builder: (context, t, _) =>
           Container(height: 1, color: line.withValues(alpha: line.a * (1 - t))),
     );
@@ -77,9 +101,9 @@ class ScreenHeadRule extends ConsumerWidget {
 }
 
 /// The two lines of a phone's head: its [title], and [under] it what it is
-/// of, if anything. While the server can't be reached, its second line says
-/// so in [under]'s place ([UnreachedLine]), each fading into the other; with
-/// no [under], it opens there, the title rising to make room.
+/// of, if anything. While something's wrong ([HeadTrouble]), its second line
+/// says so in [under]'s place, each fading into the other; with no [under],
+/// it opens there, the title rising to make room.
 class ScreenHeadLines extends ConsumerWidget {
   const ScreenHeadLines({super.key, required this.title, this.under});
 
@@ -99,7 +123,7 @@ class ScreenHeadLines extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lost = ref.watch(phoneUnreachedProvider);
+    final says = ref.watch(headTroubleProvider) != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,13 +133,13 @@ class ScreenHeadLines extends ConsumerWidget {
           Stack(
             alignment: AlignmentDirectional.centerStart,
             children: [
-              ShownFade(shown: !lost, child: under),
+              ShownFade(shown: !says, child: under),
               _IntoGap(
                 gap: _GapAfterTitle.of(context),
                 child: ShownFade(
-                  shown: lost,
+                  shown: says,
                   rest: const SizedBox.shrink(),
-                  child: const UnreachedLine(),
+                  child: const _HeadTroubleLine(),
                 ),
               ),
             ],
@@ -125,10 +149,31 @@ class ScreenHeadLines extends ConsumerWidget {
             gap: _GapAfterTitle.of(context),
             child: Fold(
               fades: true,
-              child: lost ? const UnreachedLine() : null,
+              child: says ? const _HeadTroubleLine() : null,
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The line that says what's wrong, one trouble fading into the other, and
+/// the last one as it fades out itself.
+class _HeadTroubleLine extends HookConsumerWidget {
+  const _HeadTroubleLine();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(headTroubleProvider);
+    final last = useRef(now);
+    if (now != null) last.value = now;
+    final said = last.value;
+    return CrossFade(
+      alignment: Alignment.centerLeft,
+      child: switch (said) {
+        HeadTrouble.disk => DiskLine(key: ValueKey(said)),
+        HeadTrouble.unreached || null => UnreachedLine(key: ValueKey(said)),
+      },
     );
   }
 }

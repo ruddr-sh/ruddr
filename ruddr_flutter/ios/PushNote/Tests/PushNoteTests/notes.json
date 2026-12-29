@@ -6,7 +6,8 @@
     "stopped": "Stopped",
     "reply": "Reply",
     "review": "Review",
-    "github": "GitHub"
+    "github": "GitHub",
+    "disk": "Your PC's disk"
   },
   "key": "Xlt7allD9q1wgVpHhuZNyYOLTQJG74xAzy06wjMItSU",
   "publicKey": "3U6Qq5y2DYc5_iY7uUaetVfk55ITFIJPQFBDiu-wPmc",
@@ -60,6 +61,19 @@
         "type": "approval",
         "chatId": "31",
         "approvalId": "a-9"
+      }
+    },
+    "disk": {
+      "note": "93AKP5GM82mswWbi6pDf7kNo9QCqa9tGgG83Z3MvW1TIbOfE--DY52-3xKebOQCNf5UG5jPa09OwmwJAUTRYoan6aN8nZwYy2g9KH-jI4agClPKYikaEnY4C0JTwJX5vVUea5tODmSo8zrQdb2wXVK3vQyuVnJg57vsY9e7hr4HKuoxlUVb7JKdioDPnuPgSlxhGZj6lj7YTPfp4W2Z6BpiDfRkwBGepCt-b16Xie48zKUlIYTb6t3abcrDuseeUtWZbWsZwEhHvoMC9EA",
+      "fields": {
+        "type": "disk",
+        "callId": "-3",
+        "heading": "Your PC's disk takes no writes",
+        "title": "Your agents stop where they are. Nothing you send is kept until it's back."
+      },
+      "kept": {
+        "NotificationId": -3,
+        "payload": "{\"callId\":\"-3\",\"posted\":\"1766286000000\",\"type\":\"disk\"}"
       }
     },
     "gone": {

@@ -52,6 +52,7 @@ import 'decisions_state.dart' show sidePanelProvider;
 import 'compaction_marker.dart';
 import 'composer.dart';
 import 'decision_card.dart';
+import 'disk_trouble.dart';
 import 'history_wait.dart';
 import 'on_its_way.dart';
 import 'page_card.dart';
@@ -2277,6 +2278,13 @@ class _EntryState extends ConsumerState<_Entry>
               what: runsOnLabel(item.runsOn),
               detail: InfoDetail.plain(stampLabel(item.at, now)),
             ),
+            // What its machine's disk cost it while it took no writes
+            // (A536; design page 128's `.gone`).
+            DiskOutageLine(:final item) => InfoLineRow(
+              glyph: Glyphs.disk,
+              what: '',
+              detail: InfoDetail.plain(diskOutageLabel(item, now)),
+            ),
             // Where it moved to another agent (A458; design page 112's
             // `#chat-sent`): who wrote what's above it, who what's below, and
             // what that one runs on, each agent by its descriptor's name.
@@ -2689,6 +2697,7 @@ class _BubbleViewState extends State<BubbleView> {
               Sending() => widget.line,
               null when queued =>
                 widget.line ?? _queuedLine(palette, stampStyle(context)),
+              null when _fromMemory => const FromMemoryLine(),
               null => null,
             },
           ),
@@ -2697,6 +2706,12 @@ class _BubbleViewState extends State<BubbleView> {
     );
     return FramedMessage(child: message);
   }
+
+  /// Whether the server holds any of these words in memory alone (A536),
+  /// which the line under them says until they're kept.
+  bool get _fromMemory => widget.bubble.blocks.any(
+    (block) => block is AgentMessage && block.fromMemory,
+  );
 
   /// [drawn], the bubble, [yours] or the agent's, ringed while the new
   /// thread's card it starts is open, in the chat it knows.
@@ -2797,6 +2812,7 @@ class _BubbleViewState extends State<BubbleView> {
             Sending() => widget.line,
             null when bubble.queued =>
               widget.line ?? _queuedLine(palette, stampStyle(context)),
+            null when _fromMemory => const FromMemoryLine(),
             null => null,
           },
         ),

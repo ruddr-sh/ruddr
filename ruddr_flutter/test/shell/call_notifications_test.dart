@@ -308,7 +308,7 @@ void main() {
       final backend = callsBackend();
       backend.chats = seenAt(
         backend.chats,
-        turn.chat,
+        turn.chat!,
         turn.at.subtract(const Duration(hours: 1)),
       );
       final notifications = FakeNotifications();
@@ -324,7 +324,7 @@ void main() {
 
       backend.chats = seenAt(
         backend.chats,
-        turn.chat,
+        turn.chat!,
         turn.at.add(const Duration(minutes: 1)),
       );
       await tester.idle();
@@ -342,7 +342,7 @@ void main() {
       final backend = callsBackend();
       backend.chats = seenAt(
         backend.chats,
-        turn.chat,
+        turn.chat!,
         turn.at.subtract(const Duration(hours: 1)),
       );
       final notifications = FakeNotifications();

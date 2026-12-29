@@ -243,6 +243,7 @@ class FootWords extends StatelessWidget {
     this.detail,
     this.going = false,
     this.glyph,
+    this.glyphInk,
     this.ground,
     this.wraps = false,
   });
@@ -251,6 +252,10 @@ class FootWords extends StatelessWidget {
   final String? detail;
   final bool going;
   final GlyphData? glyph;
+
+  /// Its [glyph]'s ink: the second, unless given.
+  final Color? glyphInk;
+
   final Color? ground;
   final bool wraps;
 
@@ -299,7 +304,11 @@ class FootWords extends StatelessWidget {
     final detail = this.detail;
     final mark = switch ((going, glyph)) {
       (true, _) => const WaitFace(size: _mark, working: true),
-      (false, final glyph?) => Glyph(glyph, size: _mark, color: palette.ink2),
+      (false, final glyph?) => Glyph(
+        glyph,
+        size: _mark,
+        color: glyphInk ?? palette.ink2,
+      ),
       (false, null) => Glyph(
         Glyphs.offline,
         size: _mark,
@@ -458,7 +467,6 @@ class UnreachedLine extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final now = ref.watch(serverReachProvider);
     final last = useRef(now);
     if (now.lost) last.value = now;
@@ -476,39 +484,56 @@ class UnreachedLine extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: ref.read(serverReachProvider.notifier).tryNow,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    text: _unreachedWords,
-                    children: [
-                      TextSpan(
-                        text: ' · $detail',
-                        style: TextStyle(
-                          color: palette.ink2,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    height: 1.25,
-                    color: palette.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: PhoneHeadWords(words: _unreachedWords, detail: detail),
         ),
       ),
+    );
+  }
+}
+
+/// What a phone's head says under its title while it's painted (design page
+/// 124's and 128's `.hd.out em`): the warning's icon, [words], then
+/// [detail], muted, when there's any, on one line, cut at its end.
+class PhoneHeadWords extends StatelessWidget {
+  const PhoneHeadWords({super.key, required this.words, this.detail});
+
+  final String words;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              text: words,
+              children: [
+                if (detail case final detail?)
+                  TextSpan(
+                    text: ' · $detail',
+                    style: TextStyle(
+                      color: palette.ink2,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              height: 1.25,
+              color: palette.ink,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
