@@ -18,6 +18,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/control.dart';
@@ -1989,7 +1990,7 @@ class _ThreadRow extends ConsumerWidget {
             // Its file's name after its mark (review.md, *File icons*).
             if (path != null && file != null) ...[
               const TextSpan(text: '  '),
-              WidgetSpan(
+              AmongWords(
                 alignment: PlaceholderAlignment.middle,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 6),

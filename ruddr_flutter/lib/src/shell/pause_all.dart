@@ -15,6 +15,7 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/avatar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
@@ -1544,7 +1545,7 @@ class PausingRow extends HookConsumerWidget {
                     children: [
                       // A ring open on its right (design page 95's
                       // `.stp.cb`), still, as nothing it asked for turns.
-                      WidgetSpan(
+                      AmongWords(
                         alignment: PlaceholderAlignment.middle,
                         child: Padding(
                           padding: const EdgeInsets.only(right: 7),

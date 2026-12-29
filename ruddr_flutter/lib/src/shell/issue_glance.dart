@@ -20,6 +20,7 @@ import '../model/thread.dart' show YourImage;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/control.dart' show Control, ControlSays;
@@ -872,7 +873,7 @@ class IssueHeadline extends StatelessWidget {
                       TextSpan(
                         children: [
                           switch (onGitHub) {
-                            final onGitHub? => WidgetSpan(
+                            final onGitHub? => AmongWords(
                               alignment: PlaceholderAlignment.baseline,
                               baseline: TextBaseline.alphabetic,
                               child: Control(
@@ -884,7 +885,7 @@ class IssueHeadline extends StatelessWidget {
                                   TextSpan(
                                     children: [
                                       TextSpan(text: '#$number '),
-                                      WidgetSpan(
+                                      AmongWords(
                                         alignment: PlaceholderAlignment.middle,
                                         child: Glyph(
                                           Glyphs.external,

@@ -11,6 +11,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
@@ -1140,7 +1141,7 @@ class FoundRow extends HookConsumerWidget {
         if (at.isNotEmpty) add(at);
         parts.add(const TextSpan(text: ' · '));
         parts.add(
-          WidgetSpan(
+          AmongWords(
             alignment: PlaceholderAlignment.middle,
             child: Padding(
               padding: const EdgeInsets.only(right: 5),
