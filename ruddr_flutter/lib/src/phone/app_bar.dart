@@ -117,10 +117,18 @@ class ScreenHeading extends StatelessWidget {
 /// says so in [under]'s place, each fading into the other; with no [under],
 /// it opens there, the title rising to make room.
 class ScreenHeadLines extends ConsumerWidget {
-  const ScreenHeadLines({super.key, required this.title, this.under});
+  const ScreenHeadLines({
+    super.key,
+    required this.title,
+    this.under,
+    this.useGap = true,
+  });
 
   final Widget title;
   final Widget? under;
+
+  /// Whether these words may narrow the gap before the next control.
+  final bool useGap;
 
   /// The style of a title with no words yet, which keeps its line.
   static const _unnamed = TextStyle(
@@ -131,23 +139,27 @@ class ScreenHeadLines extends ConsumerWidget {
   /// The lines of a screen that doesn't know its title yet.
   const ScreenHeadLines.unnamed({super.key})
     : title = const Text('', style: _unnamed),
-      under = null;
+      under = null,
+      useGap = false;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final says = ref.watch(headTroubleProvider) != null;
+    final gap = HeadTitleGap.of(context);
+    Widget inRoom(Widget child) =>
+        useGap ? _IntoGap(gap: gap, child: child) : child;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        title,
+        inRoom(title),
         if (under case final under?)
           Stack(
             alignment: AlignmentDirectional.centerStart,
             children: [
-              ShownFade(shown: !says, child: under),
+              inRoom(ShownFade(shown: !says, child: under)),
               _IntoGap(
-                gap: _GapAfterTitle.of(context),
+                gap: gap,
                 child: ShownFade(
                   shown: says,
                   rest: const SizedBox.shrink(),
@@ -158,7 +170,7 @@ class ScreenHeadLines extends ConsumerWidget {
           )
         else
           _IntoGap(
-            gap: _GapAfterTitle.of(context),
+            gap: gap,
             child: Fold(
               fades: true,
               child: says ? const _HeadTroubleLine() : null,
@@ -190,23 +202,21 @@ class _HeadTroubleLine extends HookConsumerWidget {
   }
 }
 
-/// The gap a [PhoneAppBar] keeps between its title and its first action.
-class _GapAfterTitle extends InheritedWidget {
-  const _GapAfterTitle({required this.gap, required super.child});
+/// The room a head's lines may use before the control after them.
+class HeadTitleGap extends InheritedWidget {
+  const HeadTitleGap({super.key, required this.gap, required super.child});
 
   final double gap;
 
   static double of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_GapAfterTitle>()?.gap ?? 0;
+      context.dependOnInheritedWidgetOfExactType<HeadTitleGap>()?.gap ?? 0;
 
   @override
-  bool updateShouldNotify(_GapAfterTitle oldWidget) => gap != oldWidget.gap;
+  bool updateShouldNotify(HeadTitleGap oldWidget) => gap != oldWidget.gap;
 }
 
-/// Lets [child] run on into the [gap] after the title's room, up to the
-/// first action, as design page 124 draws the line that says the server
-/// can't be reached, which says when it tries again whole on a phone 412
-/// points wide.
+/// Lets [child] use the [gap] before cutting its words, up to the next
+/// control, as the line that says the server can't be reached does.
 class _IntoGap extends SingleChildRenderObjectWidget {
   const _IntoGap({required this.gap, required super.child});
 
@@ -336,6 +346,7 @@ class PhoneAppBar extends StatelessWidget {
     this.stays = false,
     required this.title,
     this.actions = const [],
+    this.spacing = gap,
     this.ink,
     this.isHead = true,
   });
@@ -359,6 +370,12 @@ class PhoneAppBar extends StatelessWidget {
   /// How far apart its actions stand.
   static const gap = 8.0;
 
+  static const insetWithoutBack = EdgeInsets.fromLTRB(16, 0, 8, 0);
+  static const insetWithBack = EdgeInsets.fromLTRB(8, 0, 8, 0);
+
+  /// The room after Back, and before each action.
+  final double spacing;
+
   /// What ← does, when the bar has it (`.appbar .back`).
   final VoidCallback? onBack;
 
@@ -380,7 +397,7 @@ class PhoneAppBar extends StatelessWidget {
     final onBack = this.onBack;
     final bar = Container(
       height: heightOf(context),
-      padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 8, 0, 8, 0),
+      padding: onBack == null ? insetWithoutBack : insetWithBack,
       child: Row(
         children: [
           if (onBack != null) ...[
@@ -395,12 +412,15 @@ class PhoneAppBar extends StatelessWidget {
                 onPressed: onBack,
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: spacing),
           ],
           Expanded(
-            child: _GapAfterTitle(gap: actions.isEmpty ? 0 : gap, child: title),
+            child: HeadTitleGap(
+              gap: actions.isEmpty ? 0 : spacing,
+              child: title,
+            ),
           ),
-          for (final action in actions) ...[const SizedBox(width: gap), action],
+          for (final action in actions) ...[SizedBox(width: spacing), action],
         ],
       ),
     );

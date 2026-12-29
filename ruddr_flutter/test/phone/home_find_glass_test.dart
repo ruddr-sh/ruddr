@@ -102,7 +102,8 @@ void main() {
         await tapAndSettle(tester, homeGlass);
 
         final field = tester.getRect(findOf(Home));
-        expect((field.left, field.right), (chats.left, glass.right));
+        expect(field.left, moreOrLessEquals(chats.left));
+        expect(field.right, moreOrLessEquals(glass.right));
         expect(findFocused(tester), isTrue);
         expect(linksShown(tester), 0);
       },

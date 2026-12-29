@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -24,10 +25,12 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/least_height.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/width_builder.dart';
 import '../widgets/whole_line.dart';
 import 'app_bar.dart';
 import 'phone_page.dart' show PhoneRoute;
@@ -81,9 +84,6 @@ class DecisionScreen extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ← leaves from any page, as ‹ does; the system's Back goes up
-          // a level, an option's page to the question's first ([_Pages];
-          // navigation.md, *Escape goes up one level; ‹ leaves*).
           // Out of sight, as it stood, while its box takes all the room the
           // keyboard leaves (phone.md; A418).
           Fold(
@@ -91,15 +91,7 @@ class DecisionScreen extends HookConsumerWidget {
             keeps: true,
             child: boxHasAll
                 ? null
-                : PhoneAppBar(
-                    onBack: () => PhoneRoute.of(context).leave(),
-                    title: decision == null
-                        ? const ScreenHeadLines.unnamed()
-                        : _Title(decision: decision, chat: listedAs),
-                    actions: [
-                      ?(decision == null ? null : _More(decision: decision)),
-                    ],
-                  ),
+                : _DecisionBar(decision: decision, chat: listedAs),
           ),
           Expanded(
             child: BoxFirst(
@@ -138,15 +130,89 @@ class DecisionScreen extends HookConsumerWidget {
   }
 }
 
+class _DecisionBar extends ConsumerWidget {
+  const _DecisionBar({required this.decision, required this.chat});
+
+  final Decision? decision;
+  final String? chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // ← leaves from any page. The system's Back goes from an option to
+    // the question first (navigation.md, *Escape goes up one level; ‹ leaves*).
+    void back() => PhoneRoute.of(context).leave();
+    final decision = this.decision;
+    if (decision == null) {
+      return PhoneAppBar(onBack: back, title: const ScreenHeadLines.unnamed());
+    }
+    final head = DecisionHead.of(
+      context,
+      ref,
+      decision,
+      view: ref.watch(
+        decisionViewProvider(decision.id).select((view) => view.value),
+      ),
+    );
+    return WidthBuilder(
+      builder: (context, width) {
+        // Built in stays beside the version when the topic can give way.
+        // At the cap, let the gaps close up to keep the code and Built in.
+        final atCap =
+            head.builtIn != null &&
+            TextSize.times(context, FontSizes.xs) >= TextSize.most;
+        var folded = false;
+        var spacing = PhoneAppBar.gap;
+        var titleSpacing = DecisionHeadMarks.gap;
+        if (atCap) {
+          final betweenButtons =
+              width -
+              PhoneAppBar.insetWithBack.horizontal -
+              2 * IconButtonGhost.sideOf(small: false);
+          final spare =
+              betweenButtons -
+              _Title.shortestNameWidth(context, head) -
+              DecisionHeadMarks.widthWithoutGap(context, head) -
+              DecisionHeadMarks.gap;
+          // Keep a space between the version and Built in, and another
+          // between the topic and the marks while both stay in the head.
+          const leastTitleGap = DecisionHeadMarks.gap / 2;
+          folded = spare < leastTitleGap;
+          if (!folded) {
+            titleSpacing = (spare / 2).clamp(
+              leastTitleGap,
+              DecisionHeadMarks.gap,
+            );
+            spacing = math.min(PhoneAppBar.gap, spare - titleSpacing);
+          }
+        }
+        return PhoneAppBar(
+          onBack: back,
+          spacing: spacing,
+          title: _Title(
+            decision: decision,
+            chat: chat,
+            head: head,
+            builtInMore: folded,
+            keepMarksWhole: atCap && !folded,
+            spacing: titleSpacing,
+          ),
+          actions: [_More(decision: decision, folded: folded ? head : null)],
+        );
+      },
+    );
+  }
+}
+
 /// ⋮ at the end of a decision's app bar (design page 23, The phone;
 /// navigation.md, *Doors, menus and keys*): its menu, as the phone's sheet,
 /// holds History, which shows its history on a screen of its own over it,
 /// and Copy its id, which copies its id as its project knows it, as
 /// `shell/p8`, as the desktop's header's two do.
 class _More extends StatelessWidget {
-  const _More({required this.decision});
+  const _More({required this.decision, this.folded});
 
   final Decision decision;
+  final DecisionHead? folded;
 
   @override
   Widget build(BuildContext context) => Popover(
@@ -173,6 +239,15 @@ class _More extends StatelessWidget {
               ref.read(sidePanelProvider.notifier).history();
             },
           ),
+          if (folded?.builtIn case final built?)
+            MenuItem(
+              glyph: Glyphs.commit,
+              label: built,
+              onTap: () {
+                close();
+                folded?.onBuiltIn?.call();
+              },
+            ),
           MenuItem(
             glyph: Glyphs.copy,
             label: 'Copy its id',
@@ -224,15 +299,46 @@ bool _passOn(
 /// answered, whom it waits on (design page 2's round 2, the phone's You
 /// answer), alone where that names the chat (L605).
 class _Title extends ConsumerWidget {
-  const _Title({required this.decision, required this.chat});
+  const _Title({
+    required this.decision,
+    required this.chat,
+    required this.head,
+    required this.builtInMore,
+    required this.keepMarksWhole,
+    required this.spacing,
+  });
 
   final Decision decision;
 
   /// The name of the chat that lists its agent's, once the window has it.
   final String? chat;
+  final DecisionHead head;
+  final bool builtInMore;
+  final bool keepMarksWhole;
+  final double spacing;
 
   /// How much of the first line its version and what built it take at most.
   static const _marksShare = .7;
+
+  static String _nameOf(DecisionHead head) => '${head.code} · ${head.topic}';
+
+  static TextStyle _nameStyle(BuildContext context) => TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    height: 1.25,
+    color: Palette.of(context).ink,
+  );
+
+  static double shortestNameWidth(BuildContext context, DecisionHead head) {
+    final style = _nameStyle(context);
+    final measuringStyle = MediaQuery.boldTextOf(context)
+        ? style.copyWith(fontWeight: FontWeight.bold)
+        : style;
+    return math.min(
+      lineWidthOf(context, _nameOf(head), style: measuringStyle),
+      lineWidthOf(context, '${head.code} · …', style: measuringStyle),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -250,14 +356,6 @@ class _Title extends ConsumerWidget {
         return (waiting.indexOf(entryOf(decision, pages)) + 1, waiting.length);
       }),
     );
-    final head = DecisionHead.of(
-      context,
-      ref,
-      decision,
-      view: ref.watch(
-        decisionViewProvider(decision.id).select((view) => view.value),
-      ),
-    );
     // As the panel's pill says it, in the line it stands in: after its
     // chat, or whole where it waits on that chat's own agent, so the line
     // says its name once (L605); a member's names its coordinator's chat too.
@@ -271,25 +369,21 @@ class _Title extends ConsumerWidget {
       null => chat ?? '',
     };
     final named = Text(
-      '${head.code} · ${head.topic}',
+      _nameOf(head),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        height: 1.25,
-        color: palette.ink,
-      ),
+      style: _nameStyle(context),
     );
     return ScreenHeadLines(
+      useGap: TextSize.larger(context),
       // Its topic is cut first, as in the panel's head (L95); then, with the
       // phone's text larger, what built it, so that its code stands whole.
       title: LayoutBuilder(
         builder: (context, room) => Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
-          spacing: DecisionHeadMarks.gap,
+          spacing: spacing,
           children: [
             Flexible(
               child: switch (head.onAsked) {
@@ -309,9 +403,11 @@ class _Title extends ConsumerWidget {
             ),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: room.maxWidth * _marksShare,
+                maxWidth: keepMarksWhole
+                    ? math.max(0, room.maxWidth - spacing)
+                    : room.maxWidth * _marksShare,
               ),
-              child: DecisionHeadMarks(head),
+              child: DecisionHeadMarks(head, showBuiltIn: !builtInMore),
             ),
           ],
         ),

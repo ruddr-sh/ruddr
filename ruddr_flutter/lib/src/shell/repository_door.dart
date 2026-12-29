@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/project.dart';
+import '../phone/app_bar.dart' show HeadTitleGap;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/as_it_stood.dart';
@@ -78,15 +79,22 @@ class ProjectRepository extends StatelessWidget {
     if (project.gitHubFork == null || repository == null) {
       return words(wordsOf(project, named: named));
     }
+    // Words may run into the gap before the phone's next control; the door,
+    // which a tap wouldn't reach there, stays out of it.
+    final gap = HeadTitleGap.of(context);
     return WidthBuilder(
-      builder: (context, width) {
+      builder: (context, room) {
+        final width = room - gap;
         if (width < RepositoryDoor.least) {
           return words(wordsOf(project, named: named));
         }
-        final door = RepositoryDoor(
-          project: project.id,
-          repository: repository,
-          style: style,
+        final door = Padding(
+          padding: EdgeInsetsDirectional.only(end: gap),
+          child: RepositoryDoor(
+            project: project.id,
+            repository: repository,
+            style: style,
+          ),
         );
         // What the door at its least leaves the project's name.
         final left = width - RepositoryDoor.lead - RepositoryDoor.least;

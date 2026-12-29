@@ -33,10 +33,13 @@ import '../shell/whats_new.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/popover.dart';
 import '../widgets/swipe_away.dart';
+import '../widgets/touch_target.dart' show minTouch;
 import '../widgets/wheel_glide.dart';
+import '../widgets/width_builder.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'app_bar.dart';
@@ -91,33 +94,7 @@ class Home extends HookConsumerWidget {
     // swipe between two views rebuilds what moves between them alone.
     final toFocus = useValueNotifier<double?>(null);
     final toProjects = useValueNotifier<double?>(null);
-    final bar = PhoneAppBar(
-      isHead: false,
-      title: FindBesideTitle(
-        title: ValueListenableBuilder(
-          valueListenable: toProjects,
-          builder: (context, at, _) => ViewLinks(toProjects: at),
-        ),
-        find: ListFind(projects: projects),
-        // Chats and Projects stand whole, Find beside them as its glass
-        // until it's tapped (L397).
-        keepsWidth: true,
-      ),
-      actions: const [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The filter, in Chats, its sheet holding the projects' ticks
-            // and Group by project (the shell page's phone, note 3), which
-            // folds away with the room after it in Projects (L512).
-            ChatFilter(small: false, gap: PhoneAppBar.gap),
-            // Bring in, in Chats, and + for the view's new thing
-            // (navigation.md, *One + per page*).
-            RailPlus(gap: PhoneAppBar.gap),
-          ],
-        ),
-      ],
-    );
+    final bar = _HomeBar(projects: projects, toProjects: toProjects);
     // What's new, after an update, once, and from Machine's sheet: a sheet
     // over Home.
     final whatsNew = _WhatsNewOnce(asked: asked.value);
@@ -201,6 +178,64 @@ class Home extends HookConsumerWidget {
       ),
     );
   }
+}
+
+class _HomeBar extends StatelessWidget {
+  const _HomeBar({required this.projects, required this.toProjects});
+
+  final bool projects;
+  final ValueListenable<double?> toProjects;
+
+  @override
+  Widget build(BuildContext context) => WidthBuilder(
+    builder: (context, width) {
+      final linkGap = Sizes.of(context).viewLinksGap;
+      // Find and + always stand. Filter and Bring in stand in Chats.
+      final buttons = projects ? 2 : 4;
+      final buttonWidth = IconButtonGhost.sideOf(small: false);
+      // Find reaches to the left of its painted face. Leave that room after
+      // Projects and keep at least a word space between the two labels.
+      final findGap = (minTouch - buttonWidth) / 2;
+      const leastLinkGap = PhoneAppBar.gap;
+      final roomForGaps =
+          width -
+          PhoneAppBar.insetWithoutBack.horizontal -
+          buttons * buttonWidth -
+          ViewLinks.wordsWidth(context) -
+          findGap -
+          leastLinkGap;
+      final flexibleLinkGap = linkGap - leastLinkGap;
+      final space =
+          (roomForGaps / (flexibleLinkGap + (buttons - 1) * PhoneAppBar.gap))
+              .clamp(0.0, 1.0);
+      final gap = PhoneAppBar.gap * space;
+      return PhoneAppBar(
+        isHead: false,
+        spacing: gap,
+        title: FindBesideTitle(
+          spacing: findGap,
+          title: ViewLinks(
+            toProjects: toProjects,
+            spacing: leastLinkGap + flexibleLinkGap * space,
+          ),
+          find: ListFind(projects: projects),
+          // Both links stand whole, Find beside them as its glass until it
+          // is tapped (L397). Their gaps give way before their words (A596).
+          keepsWidth: true,
+        ),
+        actions: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The filter and Bring in fold away with their gaps in Projects.
+              ChatFilter(small: false, gap: gap),
+              RailPlus(gap: gap),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Every project at Home's foot in Projects, under your thumb, where the

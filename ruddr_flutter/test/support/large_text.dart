@@ -22,14 +22,14 @@ import 'phone.dart';
 ///
 /// Words the window doesn't show, as a list's past its fold or a kept
 /// screen's, count for none, nor do those a list scrolls sideways.
-List<String> unreadable(WidgetTester tester) {
+List<String> unreadable(WidgetTester tester, {Finder? within}) {
   final window =
       Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
   final told = <String>[
     for (Object? error; (error = tester.takeException()) != null;)
       '$error'.split('\n').first,
   ];
-  final words = _wordsShown(tester, window);
+  final words = _wordsShown(window, within: within);
   for (final (index, each) in words.indexed) {
     final paragraph = each.paragraph;
     if (paragraph.textSize.height > paragraph.size.height + _hair) {
@@ -68,7 +68,7 @@ List<String> unreadable(WidgetTester tester) {
       }
     }
   }
-  for (final target in find.byType(TouchTarget).evaluate()) {
+  for (final target in _within(within, find.byType(TouchTarget)).evaluate()) {
     final box = target.renderObject! as RenderBox;
     if (!box.hasSize || _scrollsSideways(target)) continue;
     final at = MatrixUtils.transformRect(
@@ -89,6 +89,51 @@ List<String> unreadable(WidgetTester tester) {
   }
   return told;
 }
+
+/// What meets another control or runs over the edge of a phone head.
+/// A button's own text is part of the button.
+List<String> crowdedHead(WidgetTester tester, Finder head) {
+  final frame = tester.getRect(head);
+  final words = _wordsShown(frame, within: head);
+  final buttons = [
+    for (final target in _within(head, find.byType(TouchTarget)).evaluate())
+      if (target.renderObject case final RenderBox box when box.hasSize)
+        if (_boundsOf(box) case final bounds
+            when _shows(_seen(box, bounds, frame)))
+          (box: box, bounds: bounds),
+  ];
+
+  bool overlaps(Rect a, Rect b) {
+    final over = a.intersect(b);
+    return over.width > _hair && over.height > _hair;
+  }
+
+  return [
+    ...unreadable(tester, within: head),
+    if (words.isEmpty) 'the head has no visible words',
+    if (buttons.isEmpty) 'the head has no visible buttons',
+    for (final (index, button) in buttons.indexed) ...[
+      if (!frame.inflate(_hair).contains(button.bounds.topLeft) ||
+          !frame.inflate(_hair).contains(button.bounds.bottomRight))
+        'a button runs outside its head',
+      for (final other in buttons.skip(index + 1))
+        if (!_holds(button.box, other.box) &&
+            !_holds(other.box, button.box) &&
+            overlaps(button.bounds, other.bounds))
+          'two buttons meet',
+      for (final word in words)
+        if (!_holds(button.box, word.paragraph) &&
+            word.lines.any((line) => overlaps(line, button.bounds)))
+          'a button meets ${word.text}',
+    ],
+  ];
+}
+
+Finder _within(Finder? head, Finder piece) =>
+    head == null ? piece : find.descendant(of: head, matching: piece);
+
+Rect _boundsOf(RenderBox box) =>
+    MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
 
 /// A letter or a figure: a separator alone, as " · ", says nothing.
 final _words = RegExp(r'[\p{L}\p{N}]', unicode: true);
@@ -123,15 +168,11 @@ typedef _Words = ({
 });
 
 /// The words the window shows, each as the app draws it.
-List<_Words> _wordsShown(WidgetTester tester, Rect window) => [
-  for (final element in find.byType(RichText).evaluate())
+List<_Words> _wordsShown(Rect window, {Finder? within}) => [
+  for (final element in _within(within, find.byType(RichText)).evaluate())
     if (element.renderObject case final RenderParagraph paragraph
         when paragraph.attached && paragraph.hasSize)
-      if (MatrixUtils.transformRect(
-            paragraph.getTransformTo(null),
-            Offset.zero & paragraph.size,
-          )
-          case final at
+      if (_boundsOf(paragraph) case final at
           when _shows(_seen(paragraph, at, window)) &&
               _words.hasMatch(paragraph.text.toPlainText()))
         (

@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show privacyLabel;
 import 'package:ruddr_flutter/src/shell/chat_filter.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/touch_target.dart' show minTouch;
+import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart' show ChatState;
@@ -201,7 +201,7 @@ void main() {
 
     testWidgets(
       "when its text is at the phone's largest, 200 %, "
-      'then Chats and Projects stand at one size, under their size at 100 %, too narrow a phone for it.',
+      'then Chats and Projects stand whole and shrink alike once their gaps close (L513, A596).',
       (tester) async {
         await startHome(tester, size: narrowPhone, scale: largestText);
 
@@ -210,34 +210,80 @@ void main() {
         expect(
           (
             same: chats.drawn == projects.drawn,
-            under100: chats.drawn < chats.at100,
+            shrunk: chats.drawn < largestText * chats.at100,
+            whole: !cutOff(tester, 'Chats') && !cutOff(tester, 'Projects'),
           ),
-          (same: true, under100: true),
+          (same: true, shrunk: true, whole: true),
         );
       },
     );
   });
 
-  testWidgets(
-    'Given a paired phone 412 wide, on Home in Chats, '
-    "when its text is at the phone's largest, 200 %, "
-    'then Chats and Projects shrink as one to fit, at one size, under 200 % and no smaller than at 100 %.',
-    (tester) async {
-      await startHome(tester, size: phoneDrawing, scale: largestText);
+  testWidgets('Given a paired phone 412 wide, on Home in Chats, '
+      'when its text grows to 160 %, '
+      'then the gaps narrow and both labels keep the requested size (A596).', (
+    tester,
+  ) async {
+    double gapBetweenLinks() =>
+        tester.getTopLeft(find.text('Projects')).dx -
+        tester.getTopRight(find.text('Chats')).dx;
+    await startHome(tester, size: phoneDrawing, scale: 1);
+    final usualGap = gapBetweenLinks();
 
-      final chats = sizeOf(tester, 'Chats');
-      final projects = sizeOf(tester, 'Projects');
-      expect(
-        (
-          same: chats.drawn == projects.drawn,
-          shrunk: chats.drawn < largestText * chats.at100,
-          atLeast100: chats.drawn >= chats.at100,
-          apart:
-              tester.getRect(find.text('Projects')).right <=
-              tester.getRect(findGlass).left,
-        ),
-        (same: true, shrunk: true, atLeast100: true, apart: true),
+    const scale = 1.6;
+    setTextScale(tester, scale);
+    await settle(tester);
+
+    final chats = sizeOf(tester, 'Chats');
+    final projects = sizeOf(tester, 'Projects');
+    expect(
+      (
+        chats: chats.drawn / chats.at100,
+        projects: projects.drawn / projects.at100,
+        tighter: gapBetweenLinks() < usualGap,
+        apart:
+            tester.getRect(find.text('Projects')).right <=
+            tester.getRect(findGlass).left,
+      ),
+      (chats: scale, projects: scale, tighter: true, apart: true),
+    );
+  });
+
+  testWidgets(
+    'Given Home in Chats on a phone 360 points wide, '
+    'when its text grows to the cap, '
+    'then both view labels stay whole and separate and Projects ends before Find’s touch target (A596).',
+    (tester) async {
+      await startHome(tester, size: const Size(360, 800), scale: 1);
+      final chats = find.text('Chats');
+      final projects = find.text('Projects');
+      final projectsTarget = find.ancestor(
+        of: projects,
+        matching: find.byType(TouchTarget),
       );
+      final findTarget = find.descendant(
+        of: findGlass,
+        matching: find.byType(TouchTarget),
+      );
+
+      setTextScale(tester, largestText);
+      await settle(tester);
+
+      final projectsTouch = tester.renderObject<RenderTouchTarget>(
+        projectsTarget,
+      );
+      final findTouch = tester.renderObject<RenderTouchTarget>(findTarget);
+      final projectsEnd = projectsTouch.localToGlobal(
+        projectsTouch.touch.topRight,
+      );
+      final findStart = findTouch.localToGlobal(findTouch.touch.topLeft);
+      expect(
+        tester.getRect(chats).right,
+        lessThan(tester.getRect(projects).left),
+      );
+      expect(cutOff(tester, 'Chats'), isFalse);
+      expect(cutOff(tester, 'Projects'), isFalse);
+      expect(projectsEnd.dx, lessThanOrEqualTo(findStart.dx));
     },
   );
 

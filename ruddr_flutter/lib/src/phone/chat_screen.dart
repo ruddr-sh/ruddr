@@ -158,9 +158,20 @@ class ChatScreen extends HookConsumerWidget {
     // On a single line, its title with its doors after it, their icons; its
     // title stands in it with none, so that it stays itself as its first
     // door comes.
-    Widget onTheLine(Widget name) => oneLine
-        ? NameAndDoors(gap: 2, phone: true, name: name, doors: doors)
-        : name;
+    Widget onTheLine(Widget name) {
+      if (!oneLine) return name;
+      const gap = 2.0;
+      return NameAndDoors(
+        gap: gap,
+        phone: true,
+        name: HeadTitleGap(
+          gap: doors.isEmpty ? (draft == null ? PhoneAppBar.gap : 0) : gap,
+          child: name,
+        ),
+        doors: doors,
+      );
+    }
+
     void back() => PhoneRoute.of(context).back();
     final appBar = PhoneAppBar(
       isHead: false,
