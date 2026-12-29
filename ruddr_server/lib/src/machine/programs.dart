@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../starts/starts.dart';
+
 /// What a program run by [runWithin] gave: its exit code and what it
 /// printed.
 typedef ProgramRun = ({int code, String out, String err});
@@ -17,7 +19,8 @@ typedef ProgramRun = ({int code, String out, String err});
 /// [environment] is what it runs with over the server's, or alone with
 /// [includeParentEnvironment] false.
 ///
-/// Throws [ProcessException] when it can't start.
+/// It starts through the server's spawner ([Starts.here]; S825). Throws
+/// [ProcessException] when it can't start.
 Future<ProgramRun?> runWithin(
   String executable,
   List<String> arguments, {
@@ -25,7 +28,7 @@ Future<ProgramRun?> runWithin(
   Map<String, String>? environment,
   bool includeParentEnvironment = true,
 }) async {
-  final process = await Process.start(
+  final process = await Starts.here.start(
     executable,
     arguments,
     environment: environment,

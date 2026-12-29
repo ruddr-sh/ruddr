@@ -16,6 +16,7 @@ import '../hc/support/waits.dart' show absentFor, until, untilDone;
 import '../reviews/support/review_repos.dart' show commitChanges, gitIn;
 import '../server_start_test.dart' show StartedServer;
 import '../support/executables.dart' show writeExecutable;
+import '../support/lost_spawner.dart' show isThere;
 import '../support/scratch_files.dart' show takeAway;
 import '../support/tools_here.dart';
 import '../team/support/team_support.dart' show gitRepository;
@@ -475,15 +476,12 @@ void main() {
       });
 
       group('when the spawner is killed, and a run comes once both ended,', () {
-        late Object? readingEnded;
+        late int readingEnded;
+        late bool runsOn;
         late Object? waitingEnded;
         late ProcessResult next;
 
         setUpAll(() async {
-          final readingEnds = reading.exitCode.then<Object?>(
-            (code) => code,
-            onError: (Object error) => error,
-          );
           final waitingEnds = waiting.then<Object?>(
             (result) => result,
             onError: (Object error) => error,
@@ -493,17 +491,25 @@ void main() {
             throw StateError('the command runs from this process: no spawner');
           }
           Process.killPid(spawner, ProcessSignal.sigkill);
-          readingEnded = await untilDone(readingEnds, 'the reading run\'s end');
+          readingEnded = await untilDone(
+            reading.exitCode,
+            'the reading run\'s end',
+          );
+          runsOn = isThere(reading.pid);
           waitingEnded = await untilDone(waitingEnds, 'the waiting run\'s end');
           next = await starts.run('/bin/sh', ['-c', r'echo $PPID']);
         });
 
         test(
-          'then the command\'s exit is a ProcessException, as a git\'s that couldn\'t start.',
+          'then the command\'s exit is a killed one\'s, as dart:io tells it.',
           () {
-            expect(readingEnded, isA<ProcessException>());
+            expect(readingEnded, -ProcessSignal.sigkill.signalNumber);
           },
         );
+
+        test('then the command runs no more by its exit.', () {
+          expect(runsOn, isFalse);
+        });
 
         test(
           'then the run under way throws a ProcessException, as a git that couldn\'t start.',
@@ -520,6 +526,78 @@ void main() {
           },
         );
       });
+    },
+  );
+
+  group(
+    'Given starts that let a spawner go once it has had nothing to run for 100 ms,',
+    () {
+      late Starts starts;
+
+      setUp(() {
+        starts = Starts(
+          Starts.spawnerHere,
+          idle: const Duration(milliseconds: 100),
+        );
+        addTearDown(starts.close);
+      });
+
+      group(
+        'when a command runs there, its spawner ends with nothing more to run, and another command runs,',
+        () {
+          late int first;
+          late ProcessResult next;
+
+          setUp(() async {
+            first = await _parentOf(starts);
+            await until(() => !isThere(first), what: 'the spawner\'s end');
+            next = await starts.run('/bin/sh', ['-c', r'echo $PPID']);
+          });
+
+          test('then it runs in another spawner, and gives its output.', () {
+            expect(next.exitCode, 0);
+            expect(int.parse('${next.stdout}'.trim()), isNot(first));
+          });
+        },
+      );
+
+      test(
+        'when a command says nothing for a second, '
+        'then its spawner stands as long as it runs.',
+        () async {
+          final quiet = await untilDone(
+            starts.run('/bin/sh', [
+              '-c',
+              r'sleep 1; kill -0 $PPID && echo stands',
+            ]),
+            'the quiet command',
+          );
+
+          expect('${quiet.stdout}', 'stands\n');
+        },
+      );
+
+      test(
+        'when they are to keep theirs, and others like them let their own go, '
+        'then theirs stands.',
+        () async {
+          final others = Starts(
+            Starts.spawnerHere,
+            idle: const Duration(milliseconds: 100),
+          );
+          addTearDown(others.close);
+          starts.keep();
+
+          final kept = await _parentOf(starts);
+          final gone = await _parentOf(others);
+          await until(
+            () => !isThere(gone),
+            what: 'the others\' spawner\'s end',
+          );
+
+          expect(isThere(kept), isTrue);
+        },
+      );
     },
   );
 
@@ -781,6 +859,15 @@ while True:
       );
     },
   );
+}
+
+/// The parent of a command that [starts] ran to its end: its spawner.
+Future<int> _parentOf(Starts starts) async {
+  final ran = await untilDone(
+    starts.run('/bin/sh', ['-c', r'echo $PPID']),
+    'a command that says its parent',
+  );
+  return int.parse('${ran.stdout}'.trim());
 }
 
 /// The processes running in [folder], as /proc tells: each one's pid, its

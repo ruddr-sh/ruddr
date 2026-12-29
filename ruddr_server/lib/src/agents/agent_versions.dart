@@ -5,6 +5,7 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
 import '../server_clock.dart';
+import '../starts/starts.dart';
 import 'agent_machine.dart' show olderVersion;
 import 'agent_programs.dart';
 
@@ -297,7 +298,9 @@ final class AgentVersions {
     bool ownGroup = false,
   }) async {
     final command = [if (ownGroup) ...group, ...shell, program, ...arguments];
-    final process = await Process.start(command.first, command.sublist(1));
+    // An update writes, in its own group: it's no run to lose with a spawner.
+    final start = ownGroup ? Process.start : Starts.here.start;
+    final process = await start(command.first, command.sublist(1));
     // Its group's id is its own pid, as [group] started it.
     void stop() => ownGroup
         ? Process.killPid(-process.pid, ProcessSignal.sigkill)

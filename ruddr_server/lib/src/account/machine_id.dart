@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import '../machine/this_machine.dart' show MachineOs;
 import '../machine/wsl_distro.dart';
+import '../starts/starts.dart';
 
 /// This machine's id for Ruddr's cloud (S418; payments.md, Signing in and
 /// the plan): the SHA-256 of a fixed Ruddr salt and the system's own id
@@ -90,7 +91,7 @@ final class MachineId {
   /// `IOPlatformUUID`, as `ioreg -rd1 -c IOPlatformExpertDevice` tells it.
   Future<String?> _platformUuid() async {
     try {
-      final told = await Process.run(ioreg, [
+      final told = await Starts.here.run(ioreg, [
         '-rd1',
         '-c',
         'IOPlatformExpertDevice',
@@ -109,7 +110,7 @@ final class MachineId {
     final drive = await _windowsDrive();
     if (drive == null) return (null, 'Windows\' drive C: isn\'t mounted');
     try {
-      final told = await Process.run(
+      final told = await Starts.here.run(
         '$drive/Windows/System32/reg.exe',
         ['query', _cryptography, '/v', 'MachineGuid'],
         // Windows' own folder: a WSL one is a UNC path Windows warns of.

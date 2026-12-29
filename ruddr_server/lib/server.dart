@@ -164,6 +164,7 @@ import 'src/timing/timed_database.dart';
 import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/starts/spawner.dart';
+import 'src/starts/starts.dart';
 import 'src/units/units.dart';
 import 'src/units/tries.dart';
 import 'src/units/wakes.dart';
@@ -212,6 +213,8 @@ Future<Serverpod> run(
   String root = '',
 }) async {
   if (args case [startsArgument]) exit(await serveStarts(stdin, stdout));
+  // Its spawner stands as long as it does, so no start ever forks it (S825).
+  Starts.here.keep();
   WayBack? update;
   final Serverpod pod;
   try {

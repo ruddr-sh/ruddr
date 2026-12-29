@@ -12,6 +12,7 @@ import '../generated/protocol.dart';
 import '../process_end.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../starts/starts.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
@@ -754,7 +755,7 @@ $out.Flush()
   /// [path] as Windows names it, `wslpath -w`'s; null where it can't.
   static Future<String?> _windowsPathOf(String path) async {
     try {
-      final named = await Process.run('wslpath', ['-w', path]);
+      final named = await Starts.here.run('wslpath', ['-w', path]);
       final windows = '${named.stdout}'.trim();
       return named.exitCode == 0 && windows.isNotEmpty ? windows : null;
     } on ProcessException {
@@ -2628,7 +2629,7 @@ $out.Flush()
     if (last != null && now.difference(last) < diskEvery) return;
     _diskReadAt = now;
     try {
-      final result = await Process.run(df.first, df.sublist(1));
+      final result = await Starts.here.run(df.first, df.sublist(1));
       final lines = '${result.stdout}'.trim().split('\n');
       _diskUsed = result.exitCode == 0 ? int.tryParse(lines.last.trim()) : null;
     } on ProcessException {
