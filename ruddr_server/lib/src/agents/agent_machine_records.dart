@@ -754,9 +754,15 @@ final class TerminalRec extends AgentRec {
   /// hasn't been in yet.
   bool get asksFirst => live && !firstStatus && status == AgentState.blocked;
 
+  /// Whether its agent has yet to give its first word ([firstStatus]; S899):
+  /// nothing of yours, another agent's or the server's is typed into it before,
+  /// as its words may stay in its box, their Enter lost, and hc doesn't always
+  /// refuse them as still starting. It waits for its first ready (SPEC §8.3),
+  /// whatever it asks as it starts ([asksFirst]) or loads ([loading]).
+  bool get awaitsWord => live && !firstStatus;
+
   /// Whether its agent still loads the session it brings in ([loads]; S693):
-  /// nothing is typed into it till it's in, as one that can't take the
-  /// session shows an empty box of its own.
+  /// one that can't take the session shows an empty box of its own.
   bool get loading => live && loads && !firstStatus;
 
   /// Whether its program ended with the session it brings in never loaded

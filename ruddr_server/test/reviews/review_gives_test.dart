@@ -780,6 +780,7 @@ void main() {
                 chatId: started.chatId,
                 token: '',
               );
+              await harbor.world.chats.report(started.id, 'idle');
               await nextAsk(harbor, reviewer);
             });
 
@@ -853,6 +854,8 @@ void main() {
               final atOnce = await Future.wait([start(), start()]);
               await harbor.world.restart();
               started = [...atOnce, await start()];
+              // Its first word comes once the server is back (S899).
+              await harbor.world.chats.report(started.first.id, 'idle');
             });
 
             test('then each answers with one chat.', () {
@@ -873,9 +876,9 @@ void main() {
         );
 
         group(
-          'when you start a reviewer asking "Look at the moorings" under one id, hc types it and loses its connection before it answers, and the same start goes again under that id once hc is back,',
+          'when you start a reviewer asking "Look at the moorings" under one id, its agent rests, hc types it and loses its connection before it answers, and the same start goes again under that id once hc is back,',
           () {
-            late AgentErrorKind? lost;
+            late AgentView first;
             late AgentView started;
             late int? holder;
 
@@ -890,25 +893,105 @@ void main() {
                 ),
                 sendId: 'lost-start-${page.id}',
               );
-              lost = await answerLost(
+              first = await start();
+              await answerLost(
                 harbor.world.chats,
                 'Look at the moorings',
-                start,
+                () => harbor.world.chats.report(first.id, 'idle'),
               );
               holder = harbor.world.pages.rowOf(page.id!)!.holder;
               started = await start();
             });
 
-            test('then the first start fails, hc out of reach.', () {
-              expect(lost, AgentErrorKind.unavailable);
-            });
-
             test(
               'then the second answers with the reviewer the first started, which held the review meanwhile.',
               () {
-                expect(holder, started.chatId);
+                expect(
+                  (first.chatId, holder),
+                  (started.chatId, started.chatId),
+                );
               },
             );
+          },
+        );
+
+        /// What a reviewer on [kind], started to "Look at the moorings", was
+        /// typed before its first word, hc taking all it's asked to type, then
+        /// the asks it got once its agent said [words] (mechanics only).
+        Future<({List<String> before, List<String> after})> slowReviewer(
+          AgentKind kind, {
+          required List<String> words,
+        }) async {
+          final started = await harbor.world.reviews.startReviewer(
+            page.id!,
+            LaunchRequest(kind: kind, cwd: '', task: 'Look at the moorings'),
+          );
+          final reviewer = (
+            agent: started,
+            chatId: started.chatId,
+            token: '',
+          );
+          final before = harbor.world.typedInto(started.id);
+          for (final word in words) {
+            await harbor.world.chats.report(started.id, word);
+          }
+          await nextAsk(harbor, reviewer);
+          return (before: before, after: asksIn(harbor, reviewer));
+        }
+
+        test(
+          'when you start a reviewer on Claude, slow to give its first word, '
+          'then your ask goes in once it rests, and nothing before (S899).',
+          () async {
+            final typed = await slowReviewer(
+              AgentKind.claude,
+              words: ['idle'],
+            );
+
+            expect(typed.before, isEmpty);
+            expect(typed.after, hasLength(1));
+          },
+        );
+
+        test(
+          'when you start a reviewer on Codex, slow to give its first word, which works first, '
+          'then your ask goes in once it rests, and nothing before (S899).',
+          () async {
+            final typed = await slowReviewer(
+              AgentKind.codex,
+              words: ['working', 'idle'],
+            );
+
+            expect(typed.before, isEmpty);
+            expect(typed.after, hasLength(1));
+          },
+        );
+
+        test(
+          'when you start a reviewer on Antigravity, slow to give its first word, '
+          'then your ask goes in once it rests, and nothing before (S899).',
+          () async {
+            final typed = await slowReviewer(
+              AgentKind.antigravity,
+              words: ['idle'],
+            );
+
+            expect(typed.before, isEmpty);
+            expect(typed.after, hasLength(1));
+          },
+        );
+
+        test(
+          'when you start a reviewer on Grok, slow to give its first word, '
+          'then your ask goes in once it rests, and nothing before (S899).',
+          () async {
+            final typed = await slowReviewer(
+              AgentKind.grok,
+              words: ['idle'],
+            );
+
+            expect(typed.before, isEmpty);
+            expect(typed.after, hasLength(1));
           },
         );
 

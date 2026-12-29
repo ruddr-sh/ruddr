@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/fleet_shows.dart';
 import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -299,6 +300,12 @@ void main() {
               final codex = await world.chats.launch(
                 kind: AgentKind.codex,
                 cwd: repository,
+              );
+              await statusShown(
+                world.chats.agents,
+                world.chats.terminals,
+                codex.id,
+                'idle',
               );
               final taker = (
                 agent: codex,

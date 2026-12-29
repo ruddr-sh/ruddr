@@ -627,43 +627,78 @@ void main() {
       expect(run.phase, AgentPhase.ended);
     });
 
-    // Typed before its first report, as before: hc refusing it while it
-    // starts holds it for its first ready (S168, held_fix_order_test).
+    /// What was typed into its terminals, in order.
+    List<(String, Typing)> typed() => [
+      for (final it in run.effects.whereType<TypeIn>()) (it.terminal, it.what),
+    ];
+
     test(
       'when your message comes, '
-      'then it is typed into "t1", nothing held.',
+      'then it waits, nothing typed into "t1" before its first word (S899).',
       () {
         run.ask(const YourMessage());
 
-        expect(
-          [
-            run.effects.whereType<TypeIn>().map((it) => (it.terminal, it.what)),
-            run.record.held,
-          ],
-          [
-            [('t1', Typing.message)],
-            0,
-          ],
-        );
+        expect((typed().length, run.record.held), (0, 1));
+      },
+    );
+
+    test(
+      'when your message comes, and "t1" first rests, '
+      'then it is typed in, once (S899).',
+      () {
+        run.askAll([
+          const YourMessage(),
+          const Reported('t1', AgentState.idle),
+        ]);
+
+        expect(typed(), [('t1', Typing.held)]);
       },
     );
 
     test(
       'when another agent\'s message comes, '
-      'then it is typed into "t1", nothing held (chat_news_test).',
+      'then it waits, nothing typed into "t1" before its first word (S899).',
       () {
         run.ask(const TheirMessage());
 
+        expect((typed().length, run.record.held), (0, 1));
+      },
+    );
+
+    test(
+      'when another agent\'s message comes, and "t1" first rests, '
+      'then it is typed in, once (S899).',
+      () {
+        run.askAll([
+          const TheirMessage(),
+          const Reported('t1', AgentState.idle),
+        ]);
+
+        expect(typed(), [('t1', Typing.held)]);
+      },
+    );
+
+    test(
+      'when 5 minutes pass with no word of its agent\'s, and your message comes, '
+      'then it waits, its chat stopped for no status (S899).',
+      () {
+        run.pass(AgentMachine.noStatusAfter);
+        run.askAll([const NoStatus(1), const YourMessage()]);
+
         expect(
-          [
-            run.effects.whereType<TypeIn>().map((it) => (it.terminal, it.what)),
-            run.record.held,
-          ],
-          [
-            [('t1', Typing.message)],
-            0,
-          ],
+          (typed().length, run.record.held, run.record.stand),
+          (0, 1, const Stopped(StopWhy.noStatus)),
         );
+      },
+    );
+
+    test(
+      'when you pause it before its first word, and your message comes, '
+      'then it waits, nothing typed into "t1" (S899).',
+      () {
+        run.askAll([const Pause(), const YourMessage()]);
+
+        expect((typed().length, run.record.held), (0, 1));
       },
     );
 

@@ -267,6 +267,7 @@ void main() {
             'when another agent\'s message "Tests pass on main." comes through the server at 09:05, '
             'then its row still says it last had something for you at 09:00.',
             () async {
+              await world.report(agent.id, 'idle');
               final other = await world.launch();
               clock = DateTime.utc(2026, 11, 12, 9, 5);
               await world.agents.sendToChat(

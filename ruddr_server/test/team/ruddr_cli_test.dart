@@ -1155,7 +1155,7 @@ void main() {
       });
 
       test(
-        'when you note "Too small" on A, '
+        'when you note "Too small" on A, and its agent rests, '
         'then the server types it into its agent, in a ruddr-watch block.',
         () async {
           final terminal = terminals.records.entries
@@ -1164,6 +1164,7 @@ void main() {
                     (record.value['labels'] as Map)['ruddr.chat'] == '$chatId',
               )
               .key;
+          terminals.status(terminal, 'idle');
           List<Object?> typed() => [
             for (final (method, params) in core.calls)
               if (method == 'terminal.send' && params['terminal'] == terminal)

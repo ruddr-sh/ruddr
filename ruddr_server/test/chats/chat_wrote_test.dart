@@ -245,6 +245,7 @@ void main() {
             'when hc refuses "Run the parser tests.", sent through the app at 09:05, as its agent\'s terminal has ended, '
             'then its row still says you never wrote in it.',
             () async {
+              await world.report(agent.id, 'idle');
               world.terminals.refuseSend = 'finished';
               clock = DateTime.utc(2026, 12, 1, 9, 5);
               final failure = await failureOf(
@@ -306,6 +307,7 @@ void main() {
             'when another agent\'s message "Tests pass on main." comes through the server at 09:05, '
             'then its row still says you never wrote in it.',
             () async {
+              await world.report(agent.id, 'idle');
               final other = await world.launch();
               clock = DateTime.utc(2026, 12, 1, 9, 5);
               await world.agents.sendToChat(

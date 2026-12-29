@@ -1321,12 +1321,11 @@ abstract final class _Commands {
         // Never into the question its start may stand at (S604): it goes in
         // once its agent is ready, as while it was on its way.
         hold(s, yours: true);
-      case Stopped(why: StopWhy.asks):
-        // Nor a first launch's (S677).
-        hold(s, yours: true);
-      case Starting() || Stopped() when live?.loading ?? false:
-        // Nor into an agent that hasn't loaded the session it brings in
-        // (S693): it goes in once the session is in.
+      case Starting() || Running() || Compacting() || Interrupted() || Stopped()
+          when live?.awaitsWord ?? false:
+        // Nor into any agent that has yet to give its first word (S899), at a
+        // first launch's own question (S677) or loading the session it brings
+        // in (S693) too: it goes in at its first ready.
         hold(s, yours: true);
       case Running() || Compacting()
           when !move.asItStands && _Rules.messageWaits(s):
@@ -1341,13 +1340,6 @@ abstract final class _Commands {
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null:
-        typeIn(s, live.address, Typing.message);
-      // Its first launch's terminal in, before its first report: typed, as
-      // before, hc refusing it while it starts, which holds it for its
-      // first ready (S168, held_fix_order_test); but at what it asks as it
-      // starts, it's held at once (S755).
-      case Starting(comingIn: null)
-          when live != null && record.held == 0 && !live.blockedOnYou:
         typeIn(s, live.address, Typing.message);
       case Interrupted() || Stopped():
         hold(s, yours: true);
@@ -1366,11 +1358,12 @@ abstract final class _Commands {
   /// Types yours, your message or your note, into an agent pausing short of
   /// its mark, which its pause waits for again (§21): the weekly pause's it
   /// calls off. While it waits on you, or yours from before do, it's held
-  /// for it, which its pause waits for alike (S755).
+  /// for it, which its pause waits for alike (S755), and so it is before its
+  /// agent's first word (S899).
   static void _intoPause(_Step s) {
     final pause = s.record.openPause!;
     final live = s.record.liveTerminal!;
-    if (live.blockedOnYou || s.record.heldYours > 0) {
+    if (live.blockedOnYou || live.awaitsWord || s.record.heldYours > 0) {
       hold(s, yours: true);
     } else {
       typeIn(s, live.address, Typing.message);
@@ -1399,6 +1392,7 @@ abstract final class _Commands {
           when !pause.marked &&
               !pause.onItsWay &&
               !(s.record.liveTerminal?.blockedOnYou ?? false) &&
+              !(s.record.liveTerminal?.awaitsWord ?? false) &&
               s.record.heldYours == 0) {
         _intoPause(s);
         return null;
@@ -1642,11 +1636,10 @@ abstract final class _Commands {
         if (!s.world.projectHeld) startMuteAgain(s, mutes: 1);
       // Nor into the question its start may stand at (S604), as yours.
       case Stopped() when record.silentMove != null:
-      case Stopped(why: StopWhy.asks):
         hold(s, yours: false);
-      // Nor into an agent that hasn't loaded the session it brings in
-      // (S693), as yours.
-      case Starting() || Stopped() when live?.loading ?? false:
+      // Nor into one that has yet to give its first word (S899), as yours.
+      case Starting() || Running() || Compacting() || Interrupted() || Stopped()
+          when live?.awaitsWord ?? false:
         hold(s, yours: false);
       // What Ruddr has for it goes first, as ahead of yours (S782).
       case Running() || Compacting() when _Rules.messageWaits(s):
@@ -1656,10 +1649,6 @@ abstract final class _Commands {
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null &&
               (record.held == 0 || live.status == AgentState.blocked):
-        typeIn(s, live.address, Typing.message);
-      // Its first launch's terminal in, before its first report: typed, as
-      // yours is (S168, chat_news_test).
-      case Starting(comingIn: null) when live != null && record.held == 0:
         typeIn(s, live.address, Typing.message);
       case Starting() ||
           Moving() ||

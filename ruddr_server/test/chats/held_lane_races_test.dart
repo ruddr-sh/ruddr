@@ -129,7 +129,6 @@ void main() {
         setUpAll(() async {
           world = await PauseWorld.start(builder);
           agent = await world.launch();
-          world.terminals.refuseSend = 'unavailable';
         });
 
         group('when you send its first message before readiness,', () {

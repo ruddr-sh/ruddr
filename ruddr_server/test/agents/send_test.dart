@@ -14,6 +14,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_terminals.dart';
+import 'support/fleet_shows.dart' show statusShown;
 import 'support/timer_gate.dart';
 
 /// Send just sends (SPEC §9.6, the owner, 2026-11-07): the server keeps no
@@ -78,7 +79,7 @@ void main() {
     }
 
     group(
-      'Given a watched chat whose agent\'s launch hc says is still starting,',
+      'Given a watched chat whose agent has yet to give its first word, hc taking all it\'s asked to type,',
       () {
         late AgentView agent;
         late List<ChatEvent> events;
@@ -101,8 +102,7 @@ void main() {
           events = [];
           final watch = streams.watch(agent.chatId).listen(events.add);
           addTearDown(watch.cancel);
-          await until(() => events.isNotEmpty);
-          terminals.refuseSend = 'unavailable';
+          await until(() => events.isNotEmpty, what: 'the chat watched');
         });
 
         group('when a message is sent,', () {
@@ -121,17 +121,16 @@ void main() {
                       (item) => item.held == true,
                     ),
               ),
+              what: 'its line, held',
             );
-            // Long enough for any retry the server might make.
-            await Future<void>.delayed(const Duration(milliseconds: 300));
           });
 
           test('then it waits in the server for the agent\'s readiness.', () {
             expect(outcome, isTrue);
           });
 
-          test('then hc was asked to type it once.', () {
-            expect(typed(), ['First']);
+          test('then hc was asked to type nothing.', () {
+            expect(typed(), isEmpty);
           });
 
           test('then the chat shows it waiting in the server.', () {
@@ -207,6 +206,7 @@ void main() {
 
         setUp(() async {
           agent = await launch();
+          await statusShown(agents, terminals, agent.id, 'idle');
           final answer = core.onCall;
           var lost = false;
           core.onCall = (method, params) {
@@ -250,6 +250,7 @@ void main() {
 
       setUp(() async {
         agent = await launch();
+        await statusShown(agents, terminals, agent.id, 'idle');
         terminals.refuseSend = 'blocked';
       });
 

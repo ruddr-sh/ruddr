@@ -9844,7 +9844,6 @@ final class AgentService {
             caller: caller,
             interrupt: interrupt,
             ask: ask,
-            starting: moved.record.stand is m.Starting,
             attempt: attempt,
             took: took,
           );
@@ -9891,7 +9890,6 @@ final class AgentService {
     required int? ask,
     required SendAttempt attempt,
     required DateTime took,
-    bool starting = false,
   }) async {
     // Whom it's from as it's sent, whatever its lane waits for (S684).
     final sender = caller == null ? null : _senderOf(caller);
@@ -9904,18 +9902,6 @@ final class AgentService {
         pulledBack: false,
       ));
     }
-    // An agent that never reported may refuse it as still starting (§8.3):
-    // its place is taken as it is sent, so what comes meanwhile waits
-    // behind it, and it keeps that place should hc refuse it, as before.
-    final place = starting
-        ? _takePlace(
-            chatId,
-            text,
-            chips: chips,
-            caller: caller,
-            sendId: attempt.sendId,
-          )
-        : null;
     // Where its line can stand, past here (S674), should it wait in its box.
     final since = _sinceNow(chatId, at: took);
     // Its run of tries ends before its key goes (S244).
@@ -9961,7 +9947,6 @@ final class AgentService {
         text,
         chips: chips,
         caller: caller,
-        place: place,
         sendId: attempt.sendId,
         typed: (state: HeldState.inBox, since: since),
       );
@@ -10041,7 +10026,7 @@ final class AgentService {
       onError: (Object error) =>
           WordsIn.waits(error) ||
           (caller == null && asked && _asksYou(error)) ||
-          ((place != null || (caller == null && asked)) && _notSettled(error)),
+          (caller == null && asked && _notSettled(error)),
     );
     try {
       await _hc(
@@ -10062,12 +10047,10 @@ final class AgentService {
             text,
             since: since,
             caller: caller,
-            place: place,
             sendId: attempt.sendId,
             ask: ask == null ? null : (terminal, ask),
           );
         }
-        if (place != null) _leave(place);
         // The send fails, its draft kept; yours whose answer hc lost, which
         // may have gone in as its lane took it (_inLane; S207), tells you
         // wrote in it once its record proves it did (S292; [attempt]).
@@ -10083,12 +10066,10 @@ final class AgentService {
         text,
         chips: chips,
         caller: caller,
-        place: place,
         sendId: attempt.sendId,
       );
       return true;
     }
-    if (place != null) _leave(place);
     return false;
   }
 
@@ -10120,7 +10101,6 @@ final class AgentService {
     String text, {
     required _Since since,
     String? caller,
-    HeldMessage? place,
     String? sendId,
     (String, int)? ask,
     bool own = false,
@@ -10133,7 +10113,6 @@ final class AgentService {
             .where((it) => it.id == ask?.$2)
             .firstOrNull
         case final it? when it.queuedAt != null || it.takenAt != null) {
-      if (place != null) _leave(place);
       return false;
     }
     // Its write waited for as the server stops ([_write]).
@@ -10144,7 +10123,6 @@ final class AgentService {
         caller: caller,
         wakes: wakes,
         pulledBack: own,
-        place: place,
         sendId: sendId,
         typed: (state: HeldState.going, since: since),
       );
@@ -10271,6 +10249,9 @@ final class AgentService {
     bool yours = false,
   }) {
     if (record == null || record.liveTerminal == null) return false;
+    // Nor before its agent's first word (S899), whatever it asks as it starts
+    // (S677).
+    if (record.liveTerminal!.awaitsWord) return false;
     // The agent a message moves the chat from takes nothing more (S650).
     if (record.handsOver) return false;
     if (record.openPause case final pause? when pause.holdsTheirs) {
@@ -10280,13 +10261,8 @@ final class AgentService {
       return record.stand is m.Interrupted;
     }
     final typing = switch (record.stand) {
-      // Never into what its agent asks as it starts (S677).
-      m.Stopped(why: m.StopWhy.asks) => false,
       m.Running() || m.Stopped() => true,
       m.Interrupted() => resumes,
-      // Its first launch in, before its first report, as its agent in the
-      // fleet took it before (§21); a session coming in, once it's in.
-      m.Starting(comingIn: null) => true,
       m.Compacting(holds: true) => false,
       m.Compacting() => true,
       m.Pausing() => !record.openPause!.marked,
