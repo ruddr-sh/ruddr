@@ -1,4 +1,7 @@
-@Timeout(Duration(minutes: 4))
+// Its first test that takes a backup in a process of its own compiles that
+// program, once the builds other tests asked for before are done, as they go
+// one at a time (tool/test_build.sh): its limit holds them all.
+@Timeout(Duration(minutes: 15))
 library;
 
 import 'dart:async';
@@ -287,7 +290,7 @@ void main() {
       group('when the server takes a backup,', () {
         late ProcessResult taking;
         late List<String> names;
-        late List<String> archivedFiles;
+        late List<String> files;
 
         setUpAll(() async {
           taking = await Process.run(
@@ -299,8 +302,8 @@ void main() {
           );
           names = namesIn(folder);
           final archive = File('$folder/ruddr-2026-11-23T100000Z.tar.gz');
-          archivedFiles = archive.existsSync()
-              ? await filesIn(archive.path)
+          files = archive.existsSync()
+              ? namesIn(await unpack(archive.path))
               : const [];
         });
 
@@ -308,14 +311,17 @@ void main() {
           expect((taking.exitCode, taking.stderr), (0, ''));
         });
 
-        test('then the backup disk holds only the finished backup.', () {
-          expect(names, ['ruddr-2026-11-23T100000Z.tar.gz']);
-        });
+        test(
+          'then the backup disk holds only the finished backup and what it keeps beside it.',
+          () {
+            expect(names, ['kept', 'ruddr-2026-11-23T100000Z.tar.gz']);
+          },
+        );
 
         test(
           'then the backup reads back with the database and the picture.',
           () {
-            expect(archivedFiles, ['images/picture.png', 'ruddr.db']);
+            expect(files, ['images', 'ruddr.db']);
           },
         );
       });
@@ -421,7 +427,7 @@ void main() {
   );
 
   group(
-    'Given the backups of 10:00 and 11:00 in the backups folder, and a page holding 32 MB of pictures, which tar takes a while to archive,',
+    'Given the backups of 10:00 and 11:00 in the backups folder, and a database of 32 MB, which tar takes a while to archive,',
     () {
       late String data;
       late String folder;
@@ -432,7 +438,7 @@ void main() {
         data = await scratchFolder('data');
         folder = await scratchFolder('backups');
         makeDatabase('$data/ruddr.db', const ['a note']);
-        await writeRandom('$data/pages/2/1/pictures.bin', 32);
+        growDatabase('$data/ruddr.db', 32);
         backups = Backups(
           dataFolder: data,
           database: '$data/ruddr.db',
@@ -496,7 +502,7 @@ void main() {
           test(
             'then nothing of the backup cut off is left in the data folder.',
             () {
-              expect(namesIn(data), ['pages', 'ruddr.db']);
+              expect(namesIn(data), ['ruddr.db']);
             },
           );
         },
@@ -549,6 +555,7 @@ void main() {
               [
                 null,
                 [
+                  'kept',
                   'ruddr-2026-11-23T100000Z.tar.gz',
                   'ruddr-2026-11-23T110000Z.tar.gz',
                 ],
@@ -573,7 +580,7 @@ void main() {
   );
 
   group(
-    'Given the backups of 10:00 and 11:00 in the backups folder, and a page of 2 MB of x,',
+    'Given the backups of 10:00 and 11:00 in the backups folder, and a page of 200 files of 8 KB of x,',
     () {
       late String data;
       late String folder;
@@ -582,7 +589,9 @@ void main() {
         data = await scratchFolder('data');
         folder = await scratchFolder('backups');
         makeDatabase('$data/ruddr.db', const ['a note']);
-        await writeFiles(data, {'pages/2/1/page.md': 'x' * (2 << 20)});
+        await writeFiles(data, {
+          for (var n = 1; n <= 200; n++) 'pages/2/1/$n.md': 'x' * (8 << 10),
+        });
         var clock = DateTime.utc(2026, 11, 23, 10);
         final backups = Backups(
           dataFolder: data,
@@ -596,7 +605,7 @@ void main() {
       });
 
       group(
-        'when the page is emptied as tar archives the backup of 12:00, at its tenth record,',
+        'when its last file is emptied as tar archives the backup of 12:00, at its tenth record,',
         () {
           late bool emptied;
           late String page;
@@ -607,18 +616,18 @@ void main() {
               database: '$data/ruddr.db',
               folder: folder,
               at: '2026-11-23T12:00:00Z',
-              emptied: '$data/pages/2/1/page.md',
+              emptied: '$data/pages/2/1/200.md',
             );
             final unpacked = await unpack(
               '$folder/ruddr-2026-11-23T120000Z.tar.gz',
             );
-            page = await File('$unpacked/pages/2/1/page.md').readAsString();
+            page = await File('$unpacked/pages/2/1/200.md').readAsString();
           });
 
           test(
-            'then the backup of 12:00 holds the page whole, its 2 MB of x as it was copied before tar ran.',
+            'then the backup of 12:00 holds that file whole, its 8 KB of x as it was copied before tar ran.',
             () {
-              expect([emptied, page], [true, 'x' * (2 << 20)]);
+              expect([emptied, page], [true, 'x' * (8 << 10)]);
             },
           );
         },

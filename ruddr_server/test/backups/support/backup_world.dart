@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/backups/kept_once.dart';
+import 'package:ruddr_server/src/machine/libc.dart';
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 import 'package:test/test.dart';
 
@@ -63,6 +65,20 @@ void makeDatabase(String path, List<String> notes) {
   }
 }
 
+/// Grows the SQLite database [path] by [megabytes] of random bytes, which gzip
+/// can't shrink, so tar takes a while to archive it.
+void growDatabase(String path, int megabytes) {
+  final db = sqlite3.open(path);
+  try {
+    db.execute('CREATE TABLE grown (bytes BLOB)');
+    for (var n = 0; n < megabytes; n++) {
+      db.execute('INSERT INTO grown VALUES (randomblob(1048576))');
+    }
+  } finally {
+    db.close();
+  }
+}
+
 /// The text of each row of the table [table]'s column [column] in the
 /// SQLite database [path], by its id.
 List<String> rowsOf(String path, String table, String column) {
@@ -93,6 +109,28 @@ List<String> integrityOf(String path) {
   }
 }
 
+/// What `diff -r` says apart between the folders [one] and [other].
+Future<String> apart(String one, String other) async {
+  final told = await Process.run('diff', ['-r', one, other]);
+  return '${told.stdout}${told.stderr}';
+}
+
+/// The files kept once beside the backups in [folder], each by its path,
+/// sorted; none with no such folder.
+List<String> keptIn(String folder) {
+  final kept = Directory('$folder/${KeptOnce.folderName}');
+  if (!kept.existsSync()) return const [];
+  return [for (final entity in kept.listSync()) entity.path]..sort();
+}
+
+/// Turns the byte [at] of the file [path] into another, as a disk's bad
+/// sector would.
+void damageByte(String path, {required int at}) {
+  final bytes = File(path).readAsBytesSync();
+  bytes[at] ^= 0xff;
+  File(path).writeAsBytesSync(bytes);
+}
+
 /// Every file the archive [archive] holds, by its path in it, sorted; its
 /// folders left out.
 Future<List<String>> filesIn(String archive) async {
@@ -106,14 +144,25 @@ Future<List<String>> filesIn(String archive) async {
   ]..sort();
 }
 
-/// Unpacks the archive [archive] into a scratch folder, and gives that
-/// folder.
-Future<String> unpack(String archive) async {
+/// Unpacks the backup [archive] into a scratch folder, its database by its own
+/// name and the files it keeps beside it put back there, as restore.sh has
+/// them ([putKeptBack]), linked by [link], and gives that folder.
+Future<String> unpack(String archive, {LinkFile link = hardLink}) async {
   final into = await scratchFolder('unpacked');
   final unpacked = await Process.run('tar', ['-xzf', archive, '-C', into]);
   if (unpacked.exitCode != 0) {
     throw StateError('tar couldn\'t unpack $archive: ${unpacked.stderr}');
   }
+  final list = File('$into/${KeptList.fileName}');
+  if (!list.existsSync()) return into;
+  final why = await putKeptBack(
+    unpacked: into,
+    backups: File(archive).parent.path,
+    link: link,
+  );
+  if (why != null) throw StateError('unpacking $archive failed: $why');
+  await list.delete();
+  await File('$into/${KeptList.databaseName}').rename('$into/ruddr.db');
   return into;
 }
 
@@ -124,7 +173,7 @@ List<String> namesIn(String folder) => [
 ]..sort();
 
 /// Writes [megabytes] of random bytes in the file [path], which gzip can't
-/// shrink, so tar takes a while to archive it.
+/// shrink.
 Future<void> writeRandom(String path, int megabytes) async {
   final file = File(path);
   await file.parent.create(recursive: true);
@@ -132,6 +181,10 @@ Future<void> writeRandom(String path, int megabytes) async {
     '/dev/urandom',
   ).openRead(0, megabytes << 20).pipe(file.openWrite());
 }
+
+/// Overwrites the SQLite database [path] with text SQLite can't read.
+void makeDatabaseUnreadable(String path) =>
+    File(path).writeAsStringSync('no database' * 1000);
 
 /// Overwrites the page [page] of the SQLite database [path], counted from
 /// 1, with bytes no page holds, as a disk's fault would.

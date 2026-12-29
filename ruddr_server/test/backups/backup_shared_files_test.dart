@@ -28,16 +28,6 @@ void main() {
     return data;
   }
 
-  /// What `diff -r` says apart in the pages of [data] and [restored].
-  Future<String> apart(String data, String restored) async {
-    final told = await Process.run('diff', [
-      '-r',
-      '$data/pages',
-      '$restored/pages',
-    ]);
-    return '${told.stdout}${told.stderr}';
-  }
-
   group(
     'Given pages of two chats whose three versions name one picture of 1 MB, one file on disk,',
     () {
@@ -72,14 +62,20 @@ void main() {
             database: '$data/ruddr.db',
             folder: () => scratchFolder('backups'),
           ).take();
-          size = File(taken!).lengthSync();
+          size = [
+            taken!,
+            ...keptIn(File(taken).parent.path),
+          ].fold(0, (size, path) => size + File(path).lengthSync());
           restored = await unpack(taken);
-          differs = await apart(data, restored);
+          differs = await apart('$data/pages', '$restored/pages');
         });
 
-        test('then the backup holds the picture\'s bytes once.', () {
-          expect(size, inInclusiveRange(picture, picture * 3 ~/ 2));
-        });
+        test(
+          'then the backup and what it keeps beside it hold the picture\'s bytes once.',
+          () {
+            expect(size, inInclusiveRange(picture, picture * 3 ~/ 2));
+          },
+        );
 
         test('then every version has its files back, byte for byte.', () {
           expect(differs, isEmpty);
@@ -123,9 +119,9 @@ void main() {
             folder: () => scratchFolder('backups'),
             link: noLinks,
           ).take();
-          final restored = await unpack(taken!);
+          final restored = await unpack(taken!, link: noLinks);
 
-          expect(await apart(data, restored), isEmpty);
+          expect(await apart('$data/pages', '$restored/pages'), isEmpty);
         },
       );
     },

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart' show installedDataFolder;
 import 'package:ruddr_server/server.dart';
+import 'package:ruddr_server/src/backups/kept_once.dart';
 import 'package:ruddr_server/src/backups/way_back.dart';
 import 'package:ruddr_server/src/grok/grok_sdk.dart';
 import 'package:ruddr_server/src/machine/carried_server.dart';
@@ -20,7 +21,9 @@ import 'package:ruddr_server/src/units/land_runner.dart';
 /// ends. With `--answers <data folder>`, it ends well once the server there
 /// answers, and with `--update-room <data folder>`, it prints why the disk has
 /// no room for the copy an update keeps, both for install.sh too (S814;
-/// [WayBack]). With `--land-run`
+/// [WayBack]). With `--put-kept <unpacked> <backups folder>`, it puts back
+/// what a backup keeps beside it, for restore.sh (S841; [putKeptBack]). With
+/// `--land-run`
 /// first, it runs a land's command as its runner (S164; [runLand]) and ends
 /// with its exit. With `--starts` alone, [run] makes it the server's
 /// spawner (S546), until its stdin ends.
@@ -52,6 +55,12 @@ Future<void> main(List<String> args) async {
     if (why != null) stdout.writeln(why);
     await stdout.flush();
     exit(0);
+  }
+  if (args case [putKeptArgument, final unpacked, final backups]) {
+    final why = await putKeptBack(unpacked: unpacked, backups: backups);
+    if (why != null) stdout.writeln(why);
+    await stdout.flush();
+    exit(why == null ? 0 : 1);
   }
   if (args.contains(checkArgument)) {
     // Its server folder is where it runs, as the server's is: install.sh

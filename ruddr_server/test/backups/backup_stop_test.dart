@@ -1,4 +1,7 @@
-@Timeout(Duration(minutes: 4))
+// Its first test that takes a backup in a process of its own compiles that
+// program, once the builds other tests asked for before are done, as they go
+// one at a time (tool/test_build.sh): its limit holds them all.
+@Timeout(Duration(minutes: 15))
 library;
 
 import 'dart:async';
@@ -165,7 +168,7 @@ void main() {
   );
 
   group(
-    'Given the backup of 10:00 in the backups folder, and the server copying a page\'s file of 512 MB for that of 11:00, which takes it seconds,',
+    'Given the backup of 10:00 in the backups folder, and the server reading a page\'s file of 512 MB for that of 11:00, which takes it seconds,',
     () {
       late String data;
       late String folder;
@@ -187,7 +190,7 @@ void main() {
         taking = await _Taking.start(data, folder, at: '2026-11-23T11:00:00Z');
         await until(
           () => Directory('${_stageOf(data).path}/pages/2').existsSync(),
-          what: 'the page\'s copy begun',
+          what: 'the page\'s read begun',
         );
       });
 
@@ -507,7 +510,8 @@ final class _Taking {
             'case "\$1" in -*) run="$name \$1" ;; esac\n'
             'echo "\$run" >> "$scripts/ran"\n'
             'if [ "\$run" = "${holds ?? ''}" ]; then\n'
-            '  if [ "$name" = dd ]; then head -c 200 "\${1#if=}" > "\${2#of=}"; fi\n'
+            // A copy's second word is where to; a read's has none.
+            '  case "\$2" in of=*) head -c 200 "\${1#if=}" > "\${2#of=}" ;; esac\n'
             '  : > "$scripts/held"\n'
             '  exec sleep 600\n'
             'fi\n'

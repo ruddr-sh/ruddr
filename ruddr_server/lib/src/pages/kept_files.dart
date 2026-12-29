@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import '../file_bytes.dart';
 import '../machine/libc.dart';
 import '../serial.dart';
 
@@ -277,7 +277,7 @@ final class _Kept {
   /// Its paths, one for each version that keeps it.
   final List<String> names;
 
-  /// The sum of its bytes, once it was read ([_Disk._sumOf]).
+  /// The sum of its bytes, once it was read ([FileBytes.sumOf]).
   int? sum;
 }
 
@@ -293,11 +293,10 @@ typedef _Placed = ({Map<String, int> late, Map<int, List<_Kept>> ofSizes});
 final _ofVersion = RegExp(r'^/[^/]+/[^/]+/v[1-9][0-9]*/files/');
 
 /// The files the versions in [folder] keep, by their size, each with all
-/// its names: those of one file tell the same times too, so only they are
-/// asked whether they're one.
+/// its names ([FilesOnce]).
 Map<int, List<_Kept>> _filesIn(String folder) {
   final files = <int, List<_Kept>>{};
-  final alike = <(int, DateTime, DateTime), List<_Kept>>{};
+  final once = FilesOnce<_Kept>();
   final pages = Directory(folder);
   if (!pages.existsSync()) return files;
   // By path, so a join that was stopped goes on to the same files.
@@ -309,15 +308,12 @@ Map<int, List<_Kept>> _filesIn(String folder) {
     if (!_ofVersion.hasMatch(name.substring(folder.length))) continue;
     final FileStat(:type, :size, :modified, :changed) = entity.statSync();
     if (type == FileSystemEntityType.notFound) continue;
-    final ofTimes = alike[(size, modified, changed)] ??= [];
-    final known = ofTimes.where(
-      (file) => FileSystemEntity.identicalSync(file.names.first, name),
-    );
-    if (known.firstOrNull case final file?) {
+    final told = (size, modified, changed);
+    if (once.of(name, told) case final file?) {
       file.names.add(name);
     } else {
       final file = _Kept(name);
-      ofTimes.add(file);
+      once.add(name, told, file);
       (files[size] ??= []).add(file);
     }
   }
@@ -334,12 +330,6 @@ final class _Disk {
 
   /// Why the disk takes no links, once it said so.
   String? refused;
-
-  /// How much of a file is read at a time.
-  static const _chunk = 1 << 16;
-
-  /// What a sum is multiplied by at each step: FNV-1a's, for 64 bits.
-  static const _prime = 0x100000001b3;
 
   /// The system's errors for a name that isn't there (ENOENT) and a file
   /// that takes no more names (EMLINK), on Linux and macOS alike.
@@ -361,7 +351,7 @@ final class _Disk {
       if (ofSize.isEmpty || _link == null) continue;
       final int place;
       try {
-        place = _placeOf(from, ofSize, () => _sumOf(from));
+        place = _placeOf(from, ofSize, () => _bytes.sumOf(from));
       } on FileSystemException {
         // Its copy says why it can't be read.
         continue;
@@ -413,7 +403,7 @@ final class _Disk {
     final file = ofSize[at];
     if (at == 0 || _link == null) return;
     final own = _of(file, (name) {
-      file.sum ??= _sumOf(name);
+      file.sum ??= _bytes.sumOf(name);
       return name;
     });
     if (own == null) return;
@@ -448,8 +438,8 @@ final class _Disk {
     final int? its = files.length == 1 ? null : sum();
     return files.indexWhere(
       (file) =>
-          (its == null || (file.sum ??= _of(file, _sumOf)) == its) &&
-          (_of(file, (name) => _same(own, name)) ?? false),
+          (its == null || (file.sum ??= _of(file, _bytes.sumOf)) == its) &&
+          (_of(file, (name) => _bytes.same(own, name)) ?? false),
     );
   }
 
@@ -501,60 +491,6 @@ final class _Disk {
     return null;
   }
 
-  /// Whether the files [one] and [other] hold the same bytes, compared
-  /// eight at a time.
-  bool _same(String one, String other) {
-    final a = File(one).openSync();
-    try {
-      final b = File(other).openSync();
-      try {
-        while (true) {
-          final read = a.readIntoSync(_read);
-          if (b.readIntoSync(_beside) != read) return false;
-          final words = read >> 3;
-          for (var at = 0; at < words; at++) {
-            if (_readWords[at] != _besideWords[at]) return false;
-          }
-          for (var at = words << 3; at < read; at++) {
-            if (_read[at] != _beside[at]) return false;
-          }
-          if (read < _chunk) return true;
-        }
-      } finally {
-        b.closeSync();
-      }
-    } finally {
-      a.closeSync();
-    }
-  }
-
-  /// The sum of the bytes of the file [name]: eight at a time, each mixed
-  /// with all before it, so files that differ rarely have the same.
-  int _sumOf(String name) {
-    final file = File(name).openSync();
-    try {
-      var sum = 0;
-      while (true) {
-        final read = file.readIntoSync(_read);
-        final words = read >> 3;
-        for (var at = 0; at < words; at++) {
-          sum = (sum ^ _readWords[at]) * _prime;
-          sum ^= sum >>> 32;
-        }
-        for (var at = words << 3; at < read; at++) {
-          sum = (sum ^ _read[at]) * _prime;
-        }
-        if (read < _chunk) return sum;
-      }
-    } finally {
-      file.closeSync();
-    }
-  }
-
-  // What the files are read into, a part at a time, two of them side by
-  // side as they're compared; and each as its words of eight bytes.
-  final _read = Uint8List(_chunk);
-  final _beside = Uint8List(_chunk);
-  late final _readWords = _read.buffer.asUint64List();
-  late final _besideWords = _beside.buffer.asUint64List();
+  /// How files' bytes are told apart.
+  final _bytes = FileBytes();
 }
