@@ -89,6 +89,7 @@ part 'answers.dart';
 part 'issue_glances.dart';
 part 'issue_lists.dart';
 part 'issue_pages.dart';
+part 'on_github.dart';
 part 'pages.dart';
 part 'pull_checks.dart';
 part 'pull_github.dart';

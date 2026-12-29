@@ -45,6 +45,7 @@ ReviewState movedState(
     ],
     seen: move.seen ?? state.seen,
     since: move.since ?? state.since,
+    notOnGitHub: move.notOnGitHub ?? state.notOnGitHub,
     changed: move.changed ?? state.changed,
     lines: move.lines ?? state.lines,
     resolvedBases: move.resolvedBases ?? state.resolvedBases,

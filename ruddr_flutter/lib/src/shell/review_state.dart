@@ -2041,6 +2041,39 @@ String reviewHeadOf(ReviewHead review) {
   return '${shortSha(review.head)} · ${_count(review.commitCount, 'commit')}';
 }
 
+/// [reviewHeadOf] [review] as its bar says it: a local branch's with how
+/// many of its commits GitHub lacks, as `74271bd · 5 commits · 2 not on
+/// GitHub` (S793); a chat's work says it of each folder, at its head
+/// ([ReviewFolderHead]).
+String reviewDetailOf(Review review) => [
+  reviewHeadOf(review),
+  if (review.scope == null && !review.ofTeam && !review.ofWork)
+    ?notOnGitHubLabel(review.state.notOnGitHub.length),
+].join(' · ');
+
+/// What the phone's bar says of [review] after its project, whole: how it
+/// closed (S291), or, of a local branch with commits GitHub lacks, what the
+/// desktop's says of them ([reviewDetailOf]; S793), as `5 commits · 2 not on
+/// GitHub`; null for neither.
+String? reviewKeptOf(Review review) => switch (review.closed) {
+  final closed? => closed.name,
+  null when review.scope == null && !review.ofTeam && !review.ofWork =>
+    switch (notOnGitHubLabel(review.state.notOnGitHub.length)) {
+      final lacked? => '${_count(review.commitCount, 'commit')} · $lacked',
+      null => null,
+    },
+  null => null,
+};
+
+/// What a commit no branch on GitHub holds says (S793; review.md, *Commits
+/// as they land*).
+const notOnGitHub = 'not on GitHub';
+
+/// [count] commits that GitHub lacks, as the commits' count says them after
+/// it: `2 not on GitHub`; null for none.
+String? notOnGitHubLabel(int count) =>
+    count == 0 ? null : '$count $notOnGitHub';
+
 /// The number of the PR at [url], its page on GitHub, as 212 for
 /// `https://github.com/acme/rocket-sled/pull/212`; none for another.
 int? pullNumberOf(String? url) =>

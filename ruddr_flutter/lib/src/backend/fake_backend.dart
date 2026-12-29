@@ -8897,6 +8897,7 @@ class FakeBackend implements Backend {
           marked: state.marked,
           parts: state.parts,
           since: state.since,
+          notOnGitHub: state.notOnGitHub,
           files: state.files,
           commits: state.commits,
           changed: state.changed,
@@ -9476,6 +9477,7 @@ class FakeBackend implements Backend {
         marked: state.marked,
         parts: state.parts,
         since: state.since,
+        notOnGitHub: state.notOnGitHub,
         files: state.files,
         commits: [
           for (final row in state.commits)
@@ -11268,6 +11270,7 @@ class FakeBackend implements Backend {
               for (final key in state.since)
                 if (review.commitOf(key)?.folderKey != folder) key,
             ],
+            notOnGitHub: state.notOnGitHub,
             files: state.files,
             commits: state.commits,
             changed: state.changed,
@@ -11287,6 +11290,7 @@ class FakeBackend implements Backend {
           seenHead: state.head,
           marked: state.marked,
           parts: state.parts,
+          notOnGitHub: state.notOnGitHub,
           files: state.files,
           commits: state.commits,
           changed: state.changed,
@@ -12135,6 +12139,7 @@ class FakeBackend implements Backend {
           marked: state.marked,
           parts: state.parts,
           since: state.since,
+          notOnGitHub: state.notOnGitHub,
           files: state.files,
           commits: state.commits,
           changed: state.changed,

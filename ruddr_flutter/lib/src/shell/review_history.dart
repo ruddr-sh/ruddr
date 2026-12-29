@@ -879,6 +879,7 @@ List<Widget> historyListRows(
               commit: commit,
               standing: standings.of(commit),
               generated: standings.generatedOf(commit),
+              lacked: review.state.notOnGitHub.contains(commit.key),
               now: now,
               first: first,
               last: last,
@@ -953,12 +954,14 @@ class AsksLenses extends ConsumerWidget {
 }
 
 /// A commit's row on the list's line (round 4's `.tlr`), as it [standing]s,
-/// [generated] for one of generated code alone.
+/// [generated] for one of generated code alone, [lacked] for one that isn't
+/// on GitHub (S793), which it says last.
 class _ListCommit extends StatelessWidget {
   const _ListCommit({
     required this.commit,
     required this.standing,
     required this.generated,
+    required this.lacked,
     required this.now,
     required this.first,
     required this.last,
@@ -969,6 +972,7 @@ class _ListCommit extends StatelessWidget {
   final ReviewCommit commit;
   final ({HistoryMarkKind mark, int? left}) standing;
   final bool generated;
+  final bool lacked;
   final DateTime now;
   final bool first;
   final bool last;
@@ -1029,7 +1033,10 @@ class _ListCommit extends StatelessWidget {
                 for (final landed in commit.landed) _UnitChip(landed.unit),
                 Flexible(
                   child: Text(
-                    dayLabel(commit.at, now),
+                    [
+                      dayLabel(commit.at, now),
+                      if (lacked) notOnGitHub,
+                    ].join(' · '),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
@@ -1294,18 +1301,20 @@ class _Replaced extends StatelessWidget {
 
 /// A commit's row in History in the code's place (round 4's `.cmt`): its
 /// type and subject, how many of its changes are left, as it [standing]s,
-/// then its sha, its units, and who, when and how many [changes] the
-/// review counts. Once [opened], its header on its own ground (page 72's
-/// `.hc`; review.md, *Round 5*'s *Commits*), its foot round where it says
-/// nothing more under it ([whole]): who landed it, with their face, its
-/// unit and round, when, its sha, and how many [files] it changed, with
-/// the lines they add and take, once its diff is read, those the review
-/// knows it by before.
+/// then its sha, its units, who, when, how many [changes] the review
+/// counts, and that it isn't on GitHub, [lacked] (S793), last, so that
+/// nothing moves as a push takes it. Once [opened], its header on its own
+/// ground (page 72's `.hc`; review.md, *Round 5*'s *Commits*), its foot
+/// round where it says nothing more under it ([whole]): who landed it, with
+/// their face, its unit and round, when, its sha, and how many [files] it
+/// changed, with the lines they add and take, once its diff is read, those
+/// the review knows it by before.
 class _PageCommit extends StatelessWidget {
   const _PageCommit({
     required this.commit,
     required this.standing,
     required this.changes,
+    required this.lacked,
     required this.now,
     required this.first,
     required this.last,
@@ -1322,6 +1331,7 @@ class _PageCommit extends StatelessWidget {
   /// How many of its changes the review counts; null while its lens isn't
   /// read (S224), which its line says nothing of until then.
   final int? changes;
+  final bool lacked;
   final DateTime now;
   final bool first;
   final bool last;
@@ -1380,7 +1390,7 @@ class _PageCommit extends StatelessWidget {
             ],
           ),
           if (opened)
-            _CommitFacts(commit: commit, now: now, files: files)
+            _CommitFacts(commit: commit, lacked: lacked, now: now, files: files)
           else if (!commit.uncommitted)
             Row(
               spacing: 7,
@@ -1404,6 +1414,7 @@ class _PageCommit extends StatelessWidget {
                         0 => HistoryMarkKind.gone.words,
                         final changes => changesLabel(changes),
                       },
+                      if (lacked) notOnGitHub,
                     ].join(' · '),
                     maxLines: 1,
                     softWrap: false,
@@ -1427,11 +1438,13 @@ class _PageCommit extends StatelessWidget {
 class _CommitFacts extends StatelessWidget {
   const _CommitFacts({
     required this.commit,
+    required this.lacked,
     required this.now,
     required this.files,
   });
 
   final ReviewCommit commit;
+  final bool lacked;
   final DateTime now;
   final List<ReviewFile>? files;
 
@@ -1448,6 +1461,9 @@ class _CommitFacts extends StatelessWidget {
       removed += file.lines.removed;
     }
     final count = files?.length ?? commit.files.length;
+    // That it isn't on GitHub, after its files, which a push then leaves
+    // where they stand; on the phone, before them (S793).
+    final last = FormFactor.of(context) != FormFactor.phone && count > 0;
     // What isn't committed, as its title says, says when it was last
     // edited.
     final parts = <InlineSpan>[
@@ -1469,6 +1485,7 @@ class _CommitFacts extends StatelessWidget {
             color: palette.ink2,
           ),
         ),
+        if (lacked && !last) const TextSpan(text: notOnGitHub),
       ],
     ];
     final line = StrutStyle.fromTextStyle(
@@ -1489,6 +1506,7 @@ class _CommitFacts extends StatelessWidget {
                 removed: removed,
                 style: muted,
               ),
+      if (lacked && last) Text(notOnGitHub, style: muted),
     ];
     return Row(
       spacing: 6,

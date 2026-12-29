@@ -1933,6 +1933,8 @@ ReviewState reviewStateOf(wire.ReviewState state) => ReviewState(
   // before it.
   parts: Set.unmodifiable(state.parts ?? const <String>[]),
   since: List.unmodifiable(state.since),
+  // What GitHub lacks (S793): none from a server before it.
+  notOnGitHub: Set.unmodifiable(state.notOnGitHub ?? const <String>[]),
   files: state.files.map(_reviewRowOf),
   commits: state.commits.map(_reviewRowOf),
   changed: Set.unmodifiable(state.changed),
@@ -1979,6 +1981,10 @@ ReviewState _reviewStateMoved(
   since: switch (move.since) {
     final since? => List.unmodifiable(since),
     null => held.since,
+  },
+  notOnGitHub: switch (move.notOnGitHub) {
+    final lacked? => Set.unmodifiable(lacked),
+    null => held.notOnGitHub,
   },
   files: files(move.files.map(_reviewRowOf)),
   commits: commits(move.commits.map(_reviewRowOf)),

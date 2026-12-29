@@ -5069,7 +5069,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           detail: switch (review) {
             null => '',
             Review(closed: final closed?) => closed.name,
-            final review => reviewHeadOf(review),
+            final review => reviewDetailOf(review),
           },
           // A PR's Post review, last (S258; review.md, *Its head*); a closed
           // review's Reopen in its place (S334).
@@ -5853,8 +5853,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               },
         onTitle: null,
         title: review == null ? null : reviewTitleRunsOf(review),
-        // How it closed, merged or closed, whole after its project (S291).
-        kept: review?.closed?.name,
+        // How it closed, merged or closed (S291), or which of its commits
+        // aren't on GitHub (S793), whole after its project.
+        kept: review == null ? null : reviewKeptOf(review),
         // No chat: a page's bar names it once (pages.md; page-bar/p1 A).
         detail: projectName ?? '',
         waits: _commitWaitsIn(ref, version)
@@ -7211,6 +7212,7 @@ class _CodeHead extends StatelessWidget {
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: [
             '${commits.length} ${commits.length == 1 ? 'commit' : 'commits'}',
+            ?notOnGitHubLabel(review?.state.notOnGitHub.length ?? 0),
             if (pushes > 0)
               '$pushes ${pushes == 1 ? 'force push' : 'force pushes'}',
             switch (days) {

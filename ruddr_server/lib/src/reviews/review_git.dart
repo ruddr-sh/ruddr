@@ -34,6 +34,7 @@ final class GitRefs {
     this.commits,
     this.branch,
     this._remoteHeads,
+    this._upstreams,
   );
 
   final ReviewGit _git;
@@ -52,6 +53,10 @@ final class GitRefs {
   /// isn't listed aren't here.
   final Map<String, String> _remoteHeads;
 
+  /// The branch each of its branches follows, by their names, each by its
+  /// ref, as `refs/remotes/origin/main`; those that follow none aren't here.
+  final Map<String, String> _upstreams;
+
   /// Whether `origin` has any ref listed.
   bool get _origin =>
       commits.keys.any((ref) => ref.startsWith('refs/remotes/origin/'));
@@ -65,6 +70,10 @@ final class GitRefs {
 
   /// The commit [ref], a branch's full name, is at; null for none.
   String? commitOf(String ref) => commits[ref];
+
+  /// The ref of the branch [branch] follows, its upstream, whether it's
+  /// still there or not; null for one that follows none.
+  String? upstreamOf(String branch) => _upstreams[branch];
 
   /// Its repository's default branch: the one `origin`'s HEAD names, else
   /// `main` or `master` where it has one, else git's
@@ -372,18 +381,19 @@ final class ReviewGit {
     final result = await _run(folder, [
       'for-each-ref',
       '--format=%(HEAD)%00%(refname)%00%(objecttype)%00%(objectname)'
-          '%00%(*objectname)%00%(symref)',
+          '%00%(*objectname)%00%(symref)%00%(upstream)',
       'refs/heads',
       'refs/remotes',
     ]);
     final commits = <String, String>{};
     String? current;
     final remoteHeads = <String, String>{};
+    final upstreams = <String, String>{};
     if (result.exitCode == 0) {
       for (final line in '${result.stdout}'.split('\n')) {
         final fields = line.split('\x00');
-        if (fields.length != 6) continue;
-        final [mark, ref, type, id, peeled, symref] = fields;
+        if (fields.length != 7) continue;
+        final [mark, ref, type, id, peeled, symref, upstream] = fields;
         if (ref.startsWith('refs/remotes/') &&
             ref.endsWith('/HEAD') &&
             symref.isNotEmpty) {
@@ -401,6 +411,9 @@ final class ReviewGit {
         };
         if (commit != null) commits[ref] = commit;
         if (mark == '*') current = ref;
+        if (upstream.isNotEmpty && ref.startsWith('refs/heads/')) {
+          upstreams[ref.substring('refs/heads/'.length)] = upstream;
+        }
       }
     }
     return GitRefs._(
@@ -413,6 +426,7 @@ final class ReviewGit {
           ? current.substring('refs/heads/'.length)
           : await branchOf(folder),
       remoteHeads,
+      upstreams,
     );
   }
 
@@ -615,7 +629,30 @@ final class ReviewGit {
       '^$from',
     ], stop: stop);
     if (result.exitCode != 0) return among;
-    final left = '${result.stdout}'.split('\n').toSet();
+    return _amongIn('${result.stdout}', among);
+  }
+
+  /// The commits of [among] that no branch of [folder]'s remotes named
+  /// [remotes] holds, as git last fetched them, in [among]'s order (S793).
+  ///
+  /// Throws [ReviewGitException] where git can't say.
+  Future<List<String>> notOnRemotes(
+    String folder,
+    List<String> remotes,
+    List<String> among,
+  ) async => _amongIn(
+    await _out(folder, [
+      'rev-list',
+      ...among,
+      '--not',
+      for (final remote in remotes) '--remotes=$remote',
+    ]),
+    among,
+  );
+
+  /// Those of [among] that [listed], the commits `git rev-list` gave, has.
+  static List<String> _amongIn(String listed, List<String> among) {
+    final left = listed.split('\n').toSet();
     return [
       for (final sha in among)
         if (left.contains(sha)) sha,

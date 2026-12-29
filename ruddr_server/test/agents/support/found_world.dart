@@ -116,11 +116,22 @@ final class HeldRemotes implements Repositories {
 
   @override
   Future<Set<String>?> remotesOf(String folder) async {
+    await _answered();
+    return _git.remotesOf(folder);
+  }
+
+  @override
+  Future<Map<String, List<String>>?> remotesByName(String folder) async {
+    await _answered();
+    return _git.remotesByName(folder);
+  }
+
+  /// Once an answer on remotes may go: now, unless they're held.
+  Future<void> _answered() async {
     if (_held case final held?) {
       if (!_asked.isCompleted) _asked.complete();
       await held.future;
     }
-    return _git.remotesOf(folder);
   }
 
   @override

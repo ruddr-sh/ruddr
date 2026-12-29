@@ -2734,14 +2734,24 @@ int _commitsIn(Review review, String folder) => [
     if (commit.folderKey == folder && !commit.uncommitted) commit,
 ].length;
 
+/// How many of [review]'s commits in its folder keyed [folder] GitHub lacks
+/// (S793).
+int _lackedIn(Review review, String folder) => [
+  for (final commit in review.commits)
+    if (commit.folderKey == folder &&
+        review.state.notOnGitHub.contains(commit.key))
+      commit,
+].length;
+
 /// The head of a folder's group in a chat's work's list (round 3's
 /// `.ct-f`): its name and branch in mono, under a branch's glyph, or a
-/// folder's for one with nothing committed; then, fainter, where it came
-/// from, where the chat started or a worktree it made, how many commits it
-/// holds, and that it holds what isn't committed yet, once it does. In a
-/// team's (S131), what landed on its coordinator's branch says so, and a
-/// unit's group its name, under a commit's glyph, then its title. Its
-/// name keeps its room, the rest cut short first.
+/// folder's for one with nothing committed; then under it, in the grey of a
+/// commit's second line, how many commits it holds and how many of them
+/// GitHub lacks (S793), where it came from, where the chat started or a
+/// worktree it made, and that it holds what isn't committed yet, once it
+/// does. In a team's (S131), what landed on its coordinator's branch says
+/// so there, and a unit's group has its name, under a commit's glyph, then
+/// its title after it, cut short first.
 class ReviewFolderHead extends StatelessWidget {
   const ReviewFolderHead({
     super.key,
@@ -2763,11 +2773,12 @@ class ReviewFolderHead extends StatelessWidget {
     final detail = switch (unit) {
       final unit? => unit.title,
       null => [
+        if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
+        ?notOnGitHubLabel(_lackedIn(review, folder.key)),
         if (review.ofTeam)
           'landed since ${review.baseBranch}'
         else
           folder.started ? 'where it started' : 'a worktree it made',
-        if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
         if (uncommitted) notCommitted,
       ].join(' · '),
     };
@@ -2782,39 +2793,51 @@ class ReviewFolderHead extends StatelessWidget {
         color: palette.ink2,
       ),
     );
-    Text said(String words) => Text(
+    Text said(String words, double size) => Text(
       words,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+      style: TextStyle(fontSize: size, color: palette.ink3),
     );
+    final glyph = Glyph(
+      unit != null
+          ? Glyphs.commit
+          : commits > 0
+          ? Glyphs.branch
+          : Glyphs.folder,
+      size: 12,
+      color: palette.ink3,
+    );
+    // A unit's title follows its name, but where the phone's text is larger.
+    final under = unit == null || TextSize.larger(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 3),
-      child: Row(
-        spacing: 6,
-        children: [
-          Glyph(
-            unit != null
-                ? Glyphs.commit
-                : commits > 0
-                ? Glyphs.branch
-                : Glyphs.folder,
-            size: 12,
-            color: palette.ink3,
-          ),
-          Expanded(
-            // Its detail under its name where the phone's text is larger.
-            child: TextSize.larger(context)
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      named,
-                      WholeLine(child: said(detail)),
-                    ],
-                  )
-                : LayoutBuilder(
+      child: under
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Row(
+                  spacing: 6,
+                  children: [
+                    glyph,
+                    Expanded(child: named),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 18),
+                  child: WholeLine(child: said(detail, 11)),
+                ),
+              ],
+            )
+          : Row(
+              spacing: 6,
+              children: [
+                glyph,
+                Expanded(
+                  child: LayoutBuilder(
                     builder: (context, room) => Row(
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
@@ -2826,15 +2849,17 @@ class ReviewFolderHead extends StatelessWidget {
                         Flexible(
                           child: Padding(
                             padding: const EdgeInsets.only(left: 6),
-                            child: WholeLine(child: said('· $detail')),
+                            child: WholeLine(
+                              child: said('· $detail', FontSizes.xs),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-          ),
-        ],
-      ),
+                ),
+              ],
+            ),
     );
   }
 }

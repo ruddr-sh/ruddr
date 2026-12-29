@@ -33,6 +33,7 @@ abstract class ReviewState
     required this.marked,
     this.parts,
     required this.since,
+    this.notOnGitHub,
     required this.files,
     required this.commits,
     required this.changed,
@@ -51,6 +52,7 @@ abstract class ReviewState
     required List<String> marked,
     List<String>? parts,
     required List<String> since,
+    List<String>? notOnGitHub,
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
     required List<String> changed,
@@ -86,6 +88,11 @@ abstract class ReviewState
       since: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['since'],
       ),
+      notOnGitHub: jsonSerialization['notOnGitHub'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['notOnGitHub'],
+            ),
       files: _iiuo4gst.Protocol().deserialize<List<_ioryf38l.ReviewRow>>(
         jsonSerialization['files'],
       ),
@@ -148,6 +155,14 @@ abstract class ReviewState
   /// last looked at doesn't hold; none before your first Seen.
   List<String> since;
 
+  /// The commits no branch on GitHub holds (S793; review.md, *Commits as
+  /// they land*), oldest first, by their keys as [since]'s: a chat's work's
+  /// and a local branch's, told again as a push or a fetch moves what the
+  /// repository keeps of its GitHub remotes. None for a branch not there
+  /// itself, for a PR's own review, read from GitHub, and for a team's.
+  /// Null from a server before S793, as none.
+  List<String>? notOnGitHub;
+
   /// Each file, in the review's order, with its group.
   List<_ioryf38l.ReviewRow> files;
 
@@ -188,6 +203,7 @@ abstract class ReviewState
     List<String>? marked,
     List<String>? parts = const _isc.$UndefinedList<String>(),
     List<String>? since,
+    List<String>? notOnGitHub = const _isc.$UndefinedList<String>(),
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
     List<String>? changed,
@@ -209,6 +225,7 @@ abstract class ReviewState
       'marked': marked.toJson(),
       if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
+      if (notOnGitHub != null) 'notOnGitHub': notOnGitHub?.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
       'changed': changed.toJson(),
@@ -232,6 +249,7 @@ abstract class ReviewState
       'marked': marked.toJson(),
       if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
+      if (notOnGitHub != null) 'notOnGitHub': notOnGitHub?.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'changed': changed.toJson(),
@@ -261,6 +279,7 @@ class _ReviewStateImpl extends ReviewState {
     required List<String> marked,
     List<String>? parts,
     required List<String> since,
+    List<String>? notOnGitHub,
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
     required List<String> changed,
@@ -277,6 +296,7 @@ class _ReviewStateImpl extends ReviewState {
          marked: marked,
          parts: parts,
          since: since,
+         notOnGitHub: notOnGitHub,
          files: files,
          commits: commits,
          changed: changed,
@@ -300,6 +320,7 @@ class _ReviewStateImpl extends ReviewState {
     List<String>? marked,
     List<String>? parts = const _isc.$UndefinedList<String>(),
     List<String>? since,
+    List<String>? notOnGitHub = const _isc.$UndefinedList<String>(),
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
     List<String>? changed,
@@ -322,6 +343,9 @@ class _ReviewStateImpl extends ReviewState {
           ? this.parts?.map((e0) => e0).toList()
           : parts,
       since: since ?? this.since.map((e0) => e0).toList(),
+      notOnGitHub: notOnGitHub is _isc.UndefinedSentinel
+          ? this.notOnGitHub?.map((e0) => e0).toList()
+          : notOnGitHub,
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
       changed: changed ?? this.changed.map((e0) => e0).toList(),

@@ -451,7 +451,8 @@ abstract final class ReviewPage {
   );
 
   /// Where it stands with [marked] reviewed, the picker's row [pickerGroup]
-  /// and the commits since your review [since], your last review at
+  /// and the commits since your review [since], those GitHub lacks
+  /// [notOnGitHub] by their keys (S793), your last review at
   /// [seenAt] standing where [seen] says on History's line, and each note
   /// where the server [places] it now (S284): each file and commit to
   /// review while a change of it is left, else reviewed.
@@ -465,6 +466,7 @@ abstract final class ReviewPage {
     DateTime? seenAt,
     List<ReviewSeen> seen = const [],
     Map<String, ReviewNotePlace> places = const {},
+    Set<String> notOnGitHub = const {},
   }) {
     ReviewGroup groupOf(List<String> changes) => changes.every(marked.contains)
         ? ReviewGroup.reviewed
@@ -483,6 +485,7 @@ abstract final class ReviewPage {
       seen: seen,
       marked: marked,
       since: since,
+      notOnGitHub: notOnGitHub,
       changed: changed,
       places: places,
       files: [
@@ -1480,6 +1483,7 @@ abstract final class FoldersReview {
     required List<ReviewCommit> commits,
     Set<String> marked = const {},
     List<String> since = const [],
+    Set<String> notOnGitHub = const {},
   }) => reviewInFolders(
     page: id,
     folders: folders,
@@ -1487,6 +1491,7 @@ abstract final class FoldersReview {
     commits: commits,
     marked: marked,
     since: since,
+    notOnGitHub: notOnGitHub,
   );
 
   /// A backend with Design pages' chats and [review] on Design pages'
@@ -1518,8 +1523,8 @@ abstract final class FoldersReview {
 /// Review [page] of [folders], [files] and [commits], at its first folder's
 /// ends, as the server says a chat's work's, or, with its [units], a
 /// team's of [source] and [title]: standing with [marked] reviewed, the
-/// commits [since] your review by their keys, and the files [waiting] on
-/// you; each file and commit waiting on you while it's one of those, to
+/// commits [since] your review and those [notOnGitHub] by their keys, and
+/// the files [waiting] on you; each file and commit waiting on you while it's one of those, to
 /// review while a change of it is left, else reviewed, generated code apart
 /// as the server counts it ([reviewRowOf]).
 Review reviewInFolders({
@@ -1532,6 +1537,7 @@ Review reviewInFolders({
   List<ReviewUnit> units = const [],
   Set<String> marked = const {},
   List<String> since = const [],
+  Set<String> notOnGitHub = const {},
   Set<String> waiting = const {},
   String? path,
   String? wslDistro,
@@ -1570,6 +1576,7 @@ Review reviewInFolders({
       seenHead: first.at,
       marked: marked,
       since: since,
+      notOnGitHub: notOnGitHub,
       files: [
         for (final file in files)
           rowOf(file.path, generatedFile: file.generated, [

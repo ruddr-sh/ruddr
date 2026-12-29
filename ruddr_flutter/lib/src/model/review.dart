@@ -1177,6 +1177,7 @@ class ReviewState {
     this.marked = const {},
     this.parts = const {},
     this.since = const [],
+    this.notOnGitHub = const {},
     Iterable<ReviewRow> files = const [],
     Iterable<ReviewRow> commits = const [],
     this.changed = const {},
@@ -1209,6 +1210,11 @@ class ReviewState {
 
   /// The commits since your review, by their keys, oldest first.
   final List<String> since;
+
+  /// The commits no branch on GitHub holds, by their keys (S793; review.md,
+  /// *Commits as they land*): none for a branch the server knows none of
+  /// there, and for a PR's own review, which is read from GitHub.
+  final Set<String> notOnGitHub;
 
   /// Its files' rows, and its commits'.
   final ReviewRows files;
@@ -1248,6 +1254,7 @@ class ReviewState {
       setEquals(other.marked, marked) &&
       setEquals(other.parts, parts) &&
       listEquals(other.since, since) &&
+      setEquals(other.notOnGitHub, notOnGitHub) &&
       listEquals(other.files, files) &&
       listEquals(other.commits, commits) &&
       setEquals(other.changed, changed) &&
@@ -1265,6 +1272,7 @@ class ReviewState {
     Object.hashAllUnordered(marked),
     Object.hashAllUnordered(parts),
     Object.hashAll(since),
+    Object.hashAllUnordered(notOnGitHub),
     Object.hashAll(files),
     Object.hashAll(commits),
     Object.hashAllUnordered(changed),
@@ -1289,6 +1297,7 @@ class ReviewState {
     marked: Set.unmodifiable(marked),
     parts: Set.unmodifiable(parts),
     since: since,
+    notOnGitHub: notOnGitHub,
     files: files,
     commits: commits,
     changed: changed,
@@ -1799,6 +1808,7 @@ class Review implements ReviewHead {
         for (final key in state.since)
           if (keys.contains(key)) key,
       ]),
+      notOnGitHub: state.notOnGitHub,
       files: List.unmodifiable([
         for (final row in state.files)
           if (paths.contains(row.key)) row,
