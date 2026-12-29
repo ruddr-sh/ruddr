@@ -109,7 +109,7 @@ class FakeApi implements ServerApi {
   ///
   /// While [modelsHeld] is set, one opened then answers once it completes,
   /// as a server slow to answer a reconnect does; while [modelsRefused] is,
-  /// each fails as it opens, as from a server that went away.
+  /// each fails as it opens, as from a PC that says its server isn't there.
   /// The views each opening of the models told, in order (A170).
   final viewsTold = <wire.ChatView?>[];
 
@@ -131,9 +131,7 @@ class FakeApi implements ServerApi {
     modelsHolds.add(
       holds == null ? null : {for (final chat in holds) chat.chatId: chat.mark},
     );
-    if (modelsRefused) {
-      return Stream.error(const wire.WebSocketClosedException());
-    }
+    if (modelsRefused) return Stream.error(const ServerGone());
     final stream = StreamController<wire.ChatModelEvent>();
     modelStreams.add(stream);
     void answer() {
