@@ -11,8 +11,10 @@ import 'package:ruddr_flutter/src/shell/thread_row.dart' show ThreadRow;
 
 import '../shell/files_markdown_test.dart' show threadsDoc;
 import '../shell/files_test.dart' show socketPathRows;
+import '../support/app.dart' show deliver;
 import '../support/decision_panel.dart' show wordsIn;
 import '../support/files_fixtures.dart';
+import '../support/kept_not_sent.dart' show keptMessage;
 import '../support/keys.dart' show findTip;
 import '../support/motion.dart';
 import '../support/pages.dart' show letPageSettle;
@@ -128,6 +130,26 @@ void main() {
 
         expect(inTheSheet(), (rows: 2, whole: 0));
       });
+
+      testWidgets(
+        'when Threads in the file bar is tapped, and your last words in the first are left Not sent, as its agent ended, '
+        'then its row says so in the place of its replies.',
+        (tester) async {
+          await openFileThreads(tester, backend);
+          backend.writeToThread(CodeFiles.macNote.id, [
+            keptMessage('And the name on Linux?', notSent: 'its agent ended'),
+          ]);
+          await deliver(tester);
+
+          expect(
+            find.descendant(
+              of: rowOf(CodeFiles.macNote),
+              matching: find.text('Not sent'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets("when the first note's row is tapped in Threads' list, "
           'then it opens whole, alone in the sheet.', (tester) async {

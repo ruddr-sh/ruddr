@@ -3,27 +3,29 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart' show Refused;
+import '../backend/backend.dart' show Refused, chatsProvider;
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/thread.dart';
-import '../theme/palette.dart';
-import '../theme/tokens.dart';
-import '../widgets/among_words.dart';
-import '../widgets/line_box.dart';
 import 'composer.dart';
 import 'new_chat.dart';
-import 'queue_link.dart';
+import 'pause.dart' show HeldLine, WaitLine;
+import 'queue_back.dart' show editNotSent;
 import 'thread_state.dart';
 
-/// What a message of yours on its way says under it once none of its came
-/// in the 10 s after the send went through, in place of Queued and Interrupt
-/// and send: Not sent, then Send again, which sends it as it was (chat.md,
-/// *Your message shows as you send it*). A Send again the server refuses
-/// brings its words and its images back to the composer, as a refused send
-/// does, and the message leaves the thread. In one of the chat's threads
-/// ([thread]), it sends again there, and a refusal brings them back to
-/// the thread's box.
+/// What a message of yours that wasn't sent says under it, in place of
+/// Queued and Interrupt and send (chat.md, *Your message shows as you send
+/// it*; A557): Not sent, and why where the server says, as for one that
+/// waited for an agent that ended first ([YourMessage.notSent]; S766), or
+/// alone for one on its way none of whose came in the 10 s after its send
+/// went through. Then Send again, which sends it as it was, and Edit, which
+/// takes it back into the box it was written in ([editNotSent]); in an
+/// archived chat neither, until you reopen it.
+///
+/// A Send again the server refuses leaves one it keeps Not sent, with why;
+/// one this window alone holds leaves the thread, its words and its images
+/// back in the composer, as a refused send's. In one of the chat's threads
+/// ([thread]), it sends again there, and comes back to the thread's box.
 class NotSentLine extends ConsumerWidget {
   const NotSentLine({
     super.key,
@@ -46,13 +48,9 @@ class NotSentLine extends ConsumerWidget {
       final drafts = ref.read(composerDraftsProvider.notifier);
       // The composer of the chat it is in, whichever is open when it fails,
       // or the thread's box.
-      final thread = this.thread;
       final composer = boxOf(chat, thread, ref.read(chatKeysProvider));
-      final notifier = thread == null
-          ? ref.read(threadProvider(chat).notifier)
-          : ref.read(chatThreadItemsProvider((chat, thread)).notifier);
       unawaited(
-        notifier.sendAgain(message.id).catchError((
+        messagesOf(ref, chat, thread).sendAgain(message.id).catchError((
           Object error,
           StackTrace stack,
         ) {
@@ -76,14 +74,38 @@ class NotSentLine extends ConsumerWidget {
       );
     }
 
-    return _StandsLine(stands: 'Not sent', act: 'Send again', onAct: sendAgain);
+    final archived = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.any((each) => each.id == chat && each.archived) ??
+            false,
+      ),
+    );
+    return WaitLine(
+      label: switch (message.notSent) {
+        final why? => MessageBox.notSentWords(why),
+        null => 'Not sent',
+      },
+      cuts: true,
+      acts: [
+        if (!archived) ...[
+          (label: 'Send again', onTap: sendAgain),
+          (
+            label: 'Edit',
+            onTap: () =>
+                unawaited(editNotSent(ref, chat, message, thread: thread)),
+          ),
+        ],
+      ],
+    );
   }
 }
 
 /// What a message of yours says under it while it waits for the server
 /// (A515; chat.md, *Your message shows as you send it*): On its way, then
-/// Cancel, which puts it back in the box it was written in. In one of the
-/// chat's threads ([thread]), that thread's box.
+/// Cancel, which puts it back in the box it was written in, or, for one
+/// that went again from Not sent, leaves it so. In one of the chat's
+/// threads ([thread]), that thread's box.
 class OnItsWayLine extends ConsumerWidget {
   const OnItsWayLine({
     super.key,
@@ -101,79 +123,36 @@ class OnItsWayLine extends ConsumerWidget {
   final YourMessage message;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _StandsLine(
-    stands: 'On its way',
-    act: 'Cancel',
-    onAct: () => (switch (thread) {
-      null => ref.read(threadProvider(chat).notifier),
-      final thread => ref.read(
-        chatThreadItemsProvider((chat, thread)).notifier,
+  Widget build(BuildContext context, WidgetRef ref) => WaitLine(
+    label: 'On its way',
+    acts: [
+      (
+        label: 'Cancel',
+        onTap: () => messagesOf(ref, chat, thread).cancelSend(message.id),
       ),
-    }).cancelSend(message.id),
+    ],
   );
 }
 
-/// What a message of yours on its way says under it, in [chat], or in its
-/// [thread] if in one: that it waits for the server, or that it wasn't
-/// sent; null for one that says nothing.
+/// What a message of yours that isn't in yet says under it, in [chat], or in
+/// its [thread] if in one: what it waits for, while the server keeps it for
+/// its agent; that it waits for the server; or that it wasn't sent. Null for
+/// one that says nothing, or that waits in its agent's own queue.
 Widget? sendingLineOf(ChatId chat, Bubble bubble, {ChatThreadId? thread}) =>
-    switch (bubble) {
-      Bubble(
-        sending: Sending(notSent: true),
-        blocks: [final YourMessage message],
-      ) =>
+    switch (bubble.blocks) {
+      [
+        final YourMessage message &&
+            (YourMessage(notSent: _?) ||
+                YourMessage(sending: Sending(notSent: true))),
+      ] =>
         NotSentLine(chat: chat, thread: thread, message: message),
-      Bubble(
-        sending: Sending(waits: true),
-        blocks: [final YourMessage message],
-      ) =>
+      [
+        final YourMessage message && YourMessage(sending: Sending(waits: true)),
+      ] =>
         OnItsWayLine(chat: chat, thread: thread, message: message),
+      [final YourMessage message && YourMessage(held: true)] => HeldLine(
+        chat: chat,
+        message: message,
+      ),
       _ => null,
     };
-
-/// How a message of yours on its way [stands], then what you can do about
-/// it, [act].
-class _StandsLine extends StatelessWidget {
-  const _StandsLine({
-    required this.stands,
-    required this.act,
-    required this.onAct,
-  });
-
-  final String stands;
-  final String act;
-  final VoidCallback onAct;
-
-  @override
-  Widget build(BuildContext context) {
-    final who = TextStyle(
-      fontSize: FontSizes.xs,
-      color: Palette.of(context).ink3,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 3, 4, 0),
-      child: LineBox(
-        fontSize: FontSizes.xs,
-        alignment: AlignmentDirectional.centerEnd,
-        child: Text.rich(
-          TextSpan(
-            text: '$stands · ',
-            children: [
-              AmongWords(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: QueueLink(
-                  label: act,
-                  style: who,
-                  firstClickOnly: true,
-                  onTap: onAct,
-                ),
-              ),
-            ],
-          ),
-          style: who,
-        ),
-      ),
-    );
-  }
-}

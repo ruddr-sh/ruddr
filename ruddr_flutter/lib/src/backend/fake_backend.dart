@@ -3253,7 +3253,9 @@ class FakeBackend implements Backend {
     final to = _chats.where((each) => each.id == chat).firstOrNull;
     final named = to == null ? null : _pausedNamedIn(to, text);
     final waiting =
-        _threads[chat]?.any((item) => item is YourMessage && item.held) ??
+        _threads[chat]?.any(
+          (item) => item is YourMessage && item.held && item.notSent == null,
+        ) ??
         false;
     if (to != null &&
         (to.paused ||
@@ -4264,7 +4266,7 @@ class FakeBackend implements Backend {
     for (final MapEntry(key: to, value: items) in _threads.entries.toList()) {
       final going = <YourMessage>[];
       for (final item in items) {
-        if (item case YourMessage(held: true, :final heldFor)) {
+        if (item case YourMessage(held: true, notSent: null, :final heldFor)) {
           if (!_isReady(to) || (heldFor != null && !_isReady(heldFor))) break;
           going.add(item);
         }
@@ -6055,20 +6057,140 @@ class FakeBackend implements Backend {
     ];
   }
 
-  /// Takes [message] back from [chat]'s thread, as the server deletes it,
-  /// its send canceled (A228).
+  /// Takes [message] back from [chat]'s thread, or the thread of it it's in,
+  /// as the server deletes it, its send canceled (A228); refused for one
+  /// that isn't there, as one another device took back, and for one that
+  /// goes again until its Send again is answered.
   @override
   Future<void> cancel(ChatId chat, String message) async {
     cancelled.add((chat, message));
-    if (_threads[chat]
-            ?.whereType<YourMessage>()
-            .where((each) => each.id == message)
-            .firstOrNull
-            ?.sendId
-        case final sendId?) {
+    final kept = _keptOf(chat, message);
+    if (kept == null) {
+      throw NoMessage('no message $message waiting in chat ${chat.value}');
+    }
+    if (_goingAgain.contains(message)) {
+      throw Refused('message $message is going in already');
+    }
+    if (kept.message.sendId case final sendId?) {
       fates[sendId] = const SendCanceled();
     }
-    write(chat, const [], gone: [message]);
+    _putKept(chat, kept.thread, const [], gone: [message]);
+  }
+
+  /// The message of yours [id] in [chat], or in the thread of it that holds
+  /// it, and which; null for none.
+  ({YourMessage message, ChatThreadId? thread})? _keptOf(
+    ChatId chat,
+    String id,
+  ) {
+    YourMessage? among(List<ThreadItem>? items) => items
+        ?.whereType<YourMessage>()
+        .where((each) => each.id == id)
+        .firstOrNull;
+    if (among(_threads[chat]) case final message?) {
+      return (message: message, thread: null);
+    }
+    for (final MapEntry(key: thread, value: items) in _threadItems.entries) {
+      if (_threadOf(thread)?.chat != chat) continue;
+      if (among(items) case final message?) {
+        return (message: message, thread: thread);
+      }
+    }
+    return null;
+  }
+
+  /// Writes [items] to [chat], or to [thread] of it.
+  void _putKept(
+    ChatId chat,
+    ChatThreadId? thread,
+    List<ThreadItem> items, {
+    List<String> gone = const [],
+  }) => thread == null
+      ? write(chat, items, gone: gone)
+      : writeToThread(thread, items, gone: gone);
+
+  /// [chat]'s agent ends, for [why], as its terminal's end or its Stop does
+  /// it: what of yours waited for it, in the chat and in its threads, stands
+  /// Not sent, by its own item, and goes by your hand alone (S766).
+  void leaveNotSent(ChatId chat, {String why = 'its agent ended'}) {
+    List<YourMessage> left(List<ThreadItem>? items) => [
+      for (final item in items ?? const <ThreadItem>[])
+        if (item case final YourMessage message
+            when message.held && message.notSent == null)
+          message.notSentFor(why),
+    ];
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(agentId: null, running: false) : each,
+    ];
+    _starting.remove(chat);
+    if (left(_threads[chat]) case final yours when yours.isNotEmpty) {
+      write(chat, yours);
+    }
+    for (final thread in _threadItems.keys.toList()) {
+      if (_threadOf(thread)?.chat != chat) continue;
+      if (left(_threadItems[thread]) case final yours when yours.isNotEmpty) {
+        writeToThread(thread, yours);
+      }
+    }
+  }
+
+  /// The messages Not sent that go again now, their Send again not answered.
+  final _goingAgain = <String>{};
+
+  /// Each message Not sent sent again, by its chat and its id, in order.
+  final sentAgain = <(ChatId, String)>[];
+
+  /// What the next Send again's answer waits for; none while null.
+  Completer<void>? holdSendAgain;
+
+  /// Why the server refuses a Send again; it takes it while null.
+  String? sendAgainRefusal;
+
+  /// Whether what's sent again waits for its agent, as for one it starts;
+  /// else its line comes at once.
+  bool sendAgainWaits = false;
+
+  /// Sends [message] of [chat] again as the server does (S766): what it
+  /// kept of it, under its own send's id, goes in, or waits for its agent
+  /// again as a new held one, and only then its item goes. Refused, it
+  /// stands Not sent with the new reason.
+  @override
+  Future<void> sendAgain(ChatId chat, String message) async {
+    sentAgain.add((chat, message));
+    if (holdSendAgain case final hold?) {
+      holdSendAgain = null;
+      _goingAgain.add(message);
+      await hold.future;
+      _goingAgain.remove(message);
+    }
+    final kept = _keptOf(chat, message);
+    if (kept == null || kept.message.notSent == null) {
+      throw Refused('no message $message not sent in chat ${chat.value}');
+    }
+    final (message: was, :thread) = kept;
+    if (sendAgainRefusal case final why?) {
+      _putKept(chat, thread, [was.notSentFor(why)]);
+      throw Refused(why);
+    }
+    final id = '${sendAgainWaits ? 'held' : 'm'}:${_made++}';
+    if (was.sendId case final sendId?) {
+      fates[sendId] = sendAgainWaits ? const SendSaved() : SendTyped(id);
+    }
+    _putKept(chat, thread, [
+      YourMessage(
+        id: id,
+        at: _clock.now(),
+        text: was.text,
+        images: was.images,
+        queued: sendAgainWaits,
+        held: sendAgainWaits,
+        chips: sendAgainWaits ? was.chips : const [],
+        sendId: was.sendId,
+        goal: was.goal,
+      ),
+    ]);
+    _putKept(chat, thread, const [], gone: [message]);
   }
 
   /// Writes [chat]'s pause or resume at [at], in its thread, saying what

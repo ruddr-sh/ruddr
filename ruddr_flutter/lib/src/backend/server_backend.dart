@@ -1616,8 +1616,21 @@ final class ServerBackend implements Backend {
   ];
 
   @override
-  Future<void> cancel(ChatId chat, String message) =>
-      _api.cancel(chat.value, message);
+  Future<void> cancel(ChatId chat, String message) async {
+    try {
+      await _api.cancel(chat.value, message);
+    } on wire.AgentException catch (error) {
+      throw error.kind == wire.AgentErrorKind.notFound
+          ? NoMessage(error.message)
+          : refusedOf(error);
+    }
+  }
+
+  /// Every refusal stands as why it's still Not sent, hc out of reach among
+  /// them, as the server says on its item too (S766).
+  @override
+  Future<void> sendAgain(ChatId chat, String message) =>
+      _refusedIn(() => _api.sendAgain(chat.value, message));
 
   @override
   Future<ChatDraft> setDraft(

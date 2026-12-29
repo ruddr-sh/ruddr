@@ -632,8 +632,25 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<void> cancel(int chatId, String messageId) async =>
-      calls.add(['cancel', chatId, messageId]);
+  Future<void> cancel(int chatId, String messageId) async {
+    calls.add(['cancel', chatId, messageId]);
+    if (cancelRefusal case final refusal?) throw refusal;
+  }
+
+  /// What taking a message back that the server refuses throws; none while
+  /// null.
+  wire.AgentException? cancelRefusal;
+
+  /// What a Send again of a message Not sent the server refuses throws, as
+  /// the server's refusal (S766); none while null.
+  wire.AgentException? sendAgainRefusal;
+
+  @override
+  Future<bool> sendAgain(int chatId, String messageId) async {
+    calls.add(['sendAgain', chatId, messageId]);
+    if (sendAgainRefusal case final refusal?) throw refusal;
+    return false;
+  }
 
   @override
   Future<void> pause(int chatId) async {

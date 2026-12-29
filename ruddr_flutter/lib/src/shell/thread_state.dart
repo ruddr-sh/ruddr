@@ -385,6 +385,13 @@ final chatThreadItemsProvider = NotifierProvider.autoDispose
       (of) => ThreadNotifier(of.$1, of.$2),
     );
 
+/// What holds the messages of [chat]'s thread [thread], or, with none, of
+/// the chat, for an act of yours on one of them from what draws it.
+ThreadNotifier messagesOf(WidgetRef ref, ChatId chat, ChatThreadId? thread) =>
+    thread == null
+    ? ref.read(threadProvider(chat).notifier)
+    : ref.read(chatThreadItemsProvider((chat, thread)).notifier);
+
 /// What the box a reply in [thread] is written in is known by, which
 /// keeps it while the app runs.
 KeptBox threadDraft(ChatThreadId thread) =>
@@ -598,10 +605,14 @@ class ThreadNotifier extends Notifier<Thread> {
   /// says what became of it ([_noLine]).
   final _heldSends = <String, YourMessage>{};
 
-  /// What you queued here that Up is taking back, by id, out of the thread
-  /// from the frame of the press ([queueLeaves]; A519), each with what hears
-  /// that it stands in the queue again after all.
-  final _leaving = <String, (YourMessage, void Function(Set<String>))>{};
+  /// What an act of yours takes out of the thread from the frame of the
+  /// press, by id, as the server told it last: what you queued here that Up
+  /// is taking back ([takesOut]; A519), or a message Not sent that Edit is,
+  /// each with what hears that it stands here again after all; and one Not
+  /// sent that goes again, in whose place yours on its way stands
+  /// ([Sending.kept]; S766), with none, as it stands again as its send ends
+  /// ([_standsNotSent]).
+  final _leaving = <String, (YourMessage, void Function(Set<String>)?)>{};
 
   /// Whether the server is caught up with the chat, as the thread follows
   /// it while something of yours waits on it ([_followCatchingUp]).
@@ -1399,24 +1410,28 @@ class ThreadNotifier extends Notifier<Thread> {
         message,
   ];
 
-  /// Up takes back what you queued here (shell.md, *Up takes the queue
-  /// back*; A519): it leaves from the frame of the press, as what the server
-  /// says was pulled back does. What of it stands in the queue after all
-  /// comes back in it: what [queueStands] says, and what the server lists
-  /// queued again after a dropped connection, which [stands] hears.
-  void queueLeaves({required void Function(Set<String> ids) stands}) {
-    final queued = inQueue;
-    if (queued.isEmpty) return;
-    final ids = [for (final message in queued) message.id];
+  /// Takes [messages] of yours out of here, back to their box: what you
+  /// queued ([inQueue]), as Up does (shell.md, *Up takes the queue back*;
+  /// A519), or one Not sent, as Edit does (S766). They leave from the frame
+  /// of the press, as what the server says was pulled back does. What of
+  /// them stands here after all comes back: what [standAgain] says, and what
+  /// the server lists again after a dropped connection, which [stands]
+  /// hears.
+  void takesOut(
+    List<YourMessage> messages, {
+    required void Function(Set<String> ids) stands,
+  }) {
+    if (messages.isEmpty) return;
+    final ids = [for (final message in messages) message.id];
     _take(ThreadChange(gone: ids, pulled: ids), news: true);
-    for (final message in queued) {
+    for (final message in messages) {
       _leaving[message.id] = (message, stands);
     }
   }
 
-  /// Those of [ids] that Up took from here weren't pulled back: each stands
-  /// in the queue again, but one the server said went since.
-  void queueStands(Set<String> ids) {
+  /// Those of [ids] taken out of here ([takesOut]) weren't taken back: each
+  /// stands here again, but one the server said went since.
+  void standAgain(Set<String> ids) {
     if (!ref.mounted) return;
     final back = [for (final id in ids) ?_leaving.remove(id)?.$1];
     if (back.isNotEmpty) _take(ThreadChange(items: back), news: true);
@@ -1431,20 +1446,27 @@ class ThreadNotifier extends Notifier<Thread> {
   /// doesn't come back ([_gone]), and what is new pairs by order ([_pair]).
   void _requeue(List<ThreadItem> queued) {
     _stopWaiting();
-    // What Up was taking back as the connection dropped, the list has the
-    // last word on.
+    // What you were taking back as the connection dropped, the list has the
+    // last word on; what goes again stays out until its send ends.
     final leaving = {..._leaving};
     _leaving.clear();
     final stands = <void Function(Set<String>), Set<String>>{};
     for (final item in queued) {
-      if (leaving[item.id] case (_, final heard)?) {
-        stands.putIfAbsent(heard, () => {}).add(item.id);
+      switch (leaving[item.id]) {
+        case (_, final heard?):
+          stands.putIfAbsent(heard, () => {}).add(item.id);
+        case (_, null) when item is YourMessage:
+          _leaving[item.id] = (item, null);
+        default:
       }
     }
     for (final MapEntry(key: heard, value: ids) in stands.entries) {
       heard(ids);
     }
-    final now = {for (final item in queued) item.id: item};
+    final now = {
+      for (final item in queued)
+        if (!_leaving.containsKey(item.id)) item.id: item,
+    };
     final known = {for (final item in state.items) item.id};
     final left = <String, String>{
       for (final item in state.items)
@@ -1571,7 +1593,9 @@ class ThreadNotifier extends Notifier<Thread> {
       // this window, which only a new copy takes; and one that went in
       // unmatched, whose own line, which took no other, still takes it.
       bool mayTake(YourMessage other) {
-        if (other.id == item.id) return false;
+        // One the server says never went in is no copy of another by its
+        // words: only what goes under its own send's id takes it (S766).
+        if (other.id == item.id || other.notSent != null) return false;
         if (_sentAlone.contains(other.id)) {
           return stage == 3 && took < 0 && !other.at.isAfter(item.at);
         }
@@ -1600,6 +1624,9 @@ class ThreadNotifier extends Notifier<Thread> {
         if (sendId != byId) return false;
         if (_sentAlone.contains(other.id)) return stage == 3 && took < 0;
         if (!waits(other)) return false;
+        // One Not sent goes again as any you send: a copy the server keeps
+        // of it then, on whichever device, takes it.
+        if (other.notSent != null) return item.notSent == null && took < 0;
         final at = _stageOf(other)!;
         return at < stage &&
             at > took &&
@@ -1646,7 +1673,8 @@ class ThreadNotifier extends Notifier<Thread> {
       ];
       final went = {for (final each in wentIn) each.id};
       final elsewhere =
-          stage == 3 && _passes(list, item, picked, drawn.difference(went));
+          (stage == 3 || picked.notSent != null) &&
+          _passes(list, item, picked, drawn.difference(went));
       // A line that takes one shown as sent took its message whole.
       _tookTo[item.id] = _sentAlone.remove(pick) ? 2 : _stageOf(picked)!;
       _gone.add(pick);
@@ -1681,10 +1709,11 @@ class ThreadNotifier extends Notifier<Thread> {
     return list;
   }
 
-  /// Whether [line], a line of yours, stands among [list] past one of those
-  /// [drawn] from where [copy], the copy of it it takes, stands: above one
-  /// of yours sent before it that still waits, as one whose send never
-  /// reached the server; or under what came since one that waited no more.
+  /// Whether [line], a line of yours, or one that waits as it goes again,
+  /// stands among [list] past one of those [drawn] from where [copy], the
+  /// copy of it it takes, stands: above one of yours sent before it that
+  /// still waits, as one whose send never reached the server; or under what
+  /// came since one that waited no more.
   static bool _passes(
     List<ThreadItem> list,
     YourMessage line,
@@ -1693,14 +1722,17 @@ class ThreadNotifier extends Notifier<Thread> {
   ) {
     final at = list.indexWhere((each) => each.id == copy.id);
     final came = list.indexWhere((each) => each.id == line.id);
-    final waited = waitsToGoIn(copy);
+    // Whether each stands above one at [place], which [waits] or not: what
+    // waits stands under all the rest ([_place]).
+    bool above(int index, int place, {required bool waits}) =>
+        waitsToGoIn(list[index]) == waits ? index < place : waits;
+    final waited = waitsToGoIn(copy), waits = waitsToGoIn(line);
     for (final (index, each) in list.indexed) {
       if (index == at || index == came || !drawn.contains(each.id)) continue;
       if (each is Asked) continue;
-      final waits = waitsToGoIn(each);
-      // What waits stands under all the rest ([_place]).
-      final above = waited == waits ? index < at : waited;
-      if (above != (!waits && index < came)) return true;
+      if (above(index, at, waits: waited) != above(index, came, waits: waits)) {
+        return true;
+      }
     }
     return false;
   }
@@ -2204,7 +2236,7 @@ class ThreadNotifier extends Notifier<Thread> {
       final item = answeredBy(brought, _answers);
       // A copy of yours that went in doesn't come back (SPEC §21).
       if (_gone.contains(item.id)) continue;
-      // Told again as Up takes it back, it stays out of the queue.
+      // Told again as you take it back or send it again, it stays out.
       if (_leaving[item.id] case (_, final stands)?) {
         if (item case YourMessage(queued: true)) {
           _leaving[item.id] = (item, stands);
@@ -2341,6 +2373,7 @@ class ThreadNotifier extends Notifier<Thread> {
               id: id,
               at: item.at,
               text: message.text,
+              images: message.images,
               goal: message.goal,
               sending: sending.standing(
                 behind: true,
@@ -2478,48 +2511,77 @@ class ThreadNotifier extends Notifier<Thread> {
       items.any(
         (item) =>
             item is YourMessage &&
-            (item.queued || (item.sending?.behind ?? false)),
+            (item.waiting || (item.sending?.behind ?? false)),
       );
 
-  /// Sends [id], a message of yours on its way that wasn't sent, again as it
-  /// was, its images and its send's id too, which the server types once
-  /// (S301): its line goes, and the first of yours with its words has 10 s
-  /// again once the send went through. It goes on its way at the thread's
-  /// end ([_againAtTheEnd]). A send the server refuses leaves none of it,
-  /// and throws.
+  /// Sends [id], a message of yours that wasn't sent, again as it was, its
+  /// images and its send's id too, which the server types once (S301): its
+  /// line goes, and the first of yours with its words has 10 s again once
+  /// the send went through. It goes on its way at the thread's end
+  /// ([_againAtTheEnd]). A send the server refuses leaves none of it, and
+  /// throws; one of a message the server keeps ([YourMessage.notSent]),
+  /// which sends what it kept, leaves it Not sent, with why (S766).
   Future<void> sendAgain(String id) async {
-    final message = state.items
-        .whereType<YourMessage>()
-        .where((item) => item.id == id && (item.sending?.notSent ?? false))
-        .firstOrNull;
+    final message = notSentOf(id);
     if (message == null) return;
-    final sending = message.sending!;
+    final kept = message.sending == null;
+    // As the server kept it.
+    final sending =
+        message.sending ??
+        Sending(
+          behind: true,
+          chips: message.chips,
+          sendId: message.sendId,
+          keepsDraft: true,
+          kept: id,
+        );
+    if (kept) {
+      _kept ??= ref.keepAlive();
+      _leaving[id] = (message, null);
+    }
     await _sendOut(
-      _againAtTheEnd(message),
+      _againAtTheEnd(message, sending),
       sending.words ?? message.text,
       sending.images,
       chips: sending.chips,
       sendId: sending.sendId,
       keepsDraft: sending.keepsDraft,
+      kept: sending.kept,
     );
   }
 
-  /// Puts [message], one that wasn't sent, on its way again, and returns the
-  /// id it goes by: where it is when it ends the thread, else at its end, as
-  /// one you send now, since its line comes after all that came under it
-  /// (A514): it folds away where it was and opens in there, and the view
-  /// goes with it ([Thread.sends]).
-  String _againAtTheEnd(YourMessage message) {
+  /// Keeps what the thread holds, its view gone meanwhile or not, until what
+  /// it returns is called: as Edit under a message waits for its images.
+  void Function() keeps() => ref.keepAlive().close;
+
+  /// The message of yours [id] while it says it wasn't sent, this window's
+  /// own or one the server keeps so, which hasn't gone since; null for any
+  /// other.
+  YourMessage? notSentOf(String id) => state.items
+      .whereType<YourMessage>()
+      .where(
+        (item) =>
+            item.id == id &&
+            !state.taken.containsKey(id) &&
+            (item.notSent != null || (item.sending?.notSent ?? false)),
+      )
+      .firstOrNull;
+
+  /// Puts [message], one that wasn't sent, on its way again as [sending] has
+  /// it, and returns the id it goes by: where it is when it ends the thread,
+  /// drawn as it was, else at its end, as one you send now, since its line
+  /// comes after all that came under it (A514): it folds away where it was
+  /// and opens in there, and the view goes with it ([Thread.sends]).
+  String _againAtTheEnd(YourMessage message, Sending sending) {
     state = state.copyWith(sends: state.sends + 1);
     final under = state.items
         .skipWhile((item) => item.id != message.id)
         .skip(1)
         .any((item) => item is! Asked);
-    if (!under) {
+    if (!under && message.sending != null) {
       _restate(message.id, notSent: false);
       return message.id;
     }
-    final sending = message.sending!;
     final others = [
       for (final item in state.items)
         if (item.id != message.id) item,
@@ -2532,6 +2594,7 @@ class ThreadNotifier extends Notifier<Thread> {
           id: id,
           at: ref.read(clockProvider).now(),
           text: message.text,
+          images: message.images,
           goal: message.goal,
           sending: Sending(
             behind: _behind(others),
@@ -2540,12 +2603,44 @@ class ThreadNotifier extends Notifier<Thread> {
             chips: sending.chips,
             sendId: sending.sendId,
             keepsDraft: sending.keepsDraft,
+            kept: sending.kept,
           ),
         ),
       ], _pieces),
-      arrived: {...state.arrived, if (state.loaded) id},
+      arrived: {...state.arrived, if (under && state.loaded) id},
+      fromQueue: under
+          ? null
+          : {...state.fromQueue, id: state.fromQueue[message.id] ?? message.id},
     );
     return id;
+  }
+
+  /// [id], a message Not sent that went again ([Sending.kept]), didn't go:
+  /// it stands Not sent where it is, for [why] when the server refused it,
+  /// else as it said before. False for one the server said went meanwhile,
+  /// which waits for its copy, as any that went.
+  bool _standsNotSent(String id, {String? why}) {
+    final told = _leaving.remove(_sendingOf(id)?.sending?.kept)?.$1;
+    if (told == null) return false;
+    _unanswered.remove(id);
+    _saved.remove(id);
+    _landings.remove(id)?.cancel();
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item.id == id)
+            why == null ? told : told.notSentFor(why)
+          else
+            item,
+      ],
+      fromQueue: {
+        for (final MapEntry(:key, :value) in state.fromQueue.entries)
+          if (key != id) key: value,
+        // One that had folded away from where it was is drawn as it went.
+        if (state.arrived.contains(id)) told.id: id,
+      },
+    );
+    return true;
   }
 
   /// Shows [message], yours on its way, where it will land, and keeps the
@@ -2568,7 +2663,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// ends here. One whose answer was lost where it can't go again, as to an
   /// older server, waits its 10 s too, never handed back, as the server may
   /// have typed it ([answerLost]; A338). One the last start left [waited]
-  /// for the server already, by the draft it first went by.
+  /// for the server already, by the draft it first went by. One the server
+  /// [kept] as Not sent, by its id there, goes as the server kept it
+  /// ([Backend.sendAgain]), and refused, stands Not sent again
+  /// ([_standsNotSent]).
   Future<void> _sendOut(
     String id,
     String text,
@@ -2577,6 +2675,7 @@ class ThreadNotifier extends Notifier<Thread> {
     String? sendId,
     bool keepsDraft = false,
     DraftAsSent? waited,
+    String? kept,
   }) async {
     _unanswered.add(id);
     // Its box, whose draft goes with it: its thread's reply's, or the
@@ -2587,6 +2686,15 @@ class ThreadNotifier extends Notifier<Thread> {
     final bool lost;
     try {
       lost = await answerLost(() async {
+        if (kept != null) {
+          await _untilTaken(
+            id,
+            (_) => ref.read(backendProvider).sendAgain(chat, kept),
+            draft: draft,
+            waited: false,
+          );
+          return;
+        }
         switch (thread) {
           // In a thread of the chat, tagged with it (S94): an act of yours
           // on its row, which counts the reply and opens it again in the
@@ -2657,6 +2765,17 @@ class ThreadNotifier extends Notifier<Thread> {
         }
       });
     } on Refused catch (refused) {
+      if (kept != null) {
+        if (!ref.mounted) return;
+        if (!_standsNotSent(
+          id,
+          why: refused is _TakenBack ? null : refused.reason,
+        )) {
+          _restate(id, waits: false);
+          _land(id);
+        }
+        return;
+      }
       _unanswered.remove(id);
       if (ref.mounted) {
         state = state.copyWith(
@@ -2670,6 +2789,9 @@ class ThreadNotifier extends Notifier<Thread> {
       rethrow;
     }
     if (!ref.mounted) return;
+    // One the server keeps stands as it told it last, where its answer was
+    // lost and it can't go again by itself, unless it said it went.
+    if (lost && kept != null && _standsNotSent(id)) return;
     // Its answer lost, it waits for its message, as one that went does.
     if (!lost) _unanswered.remove(id);
     _restate(id, waits: false);
@@ -2748,6 +2870,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// to the box it was written in, as a refused send does, which says
   /// [why] under it (A228), if it was.
   void _backToItsBox(YourMessage message, {String? why}) {
+    // One the server keeps stands Not sent, its words where they were.
+    if (_standsNotSent(message.id, why: why)) return;
     _unanswered.remove(message.id);
     _saved.remove(message.id);
     _landings.remove(message.id)?.cancel();
@@ -2809,11 +2933,14 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// Takes [id], a message of yours that waits for the server, back into
-  /// the box it was written in, as Cancel under it does (A515): it goes no
-  /// more.
+  /// the box it was written in, as Cancel under it does (A515), or one that
+  /// says it wasn't sent, as Edit does: it goes no more. One the server
+  /// keeps as Not sent stands so again ([_standsNotSent]).
   void cancelSend(String id) {
     final message = _sendingOf(id);
-    if (message == null || !(message.sending?.waits ?? false)) return;
+    if (message == null) return;
+    final sending = message.sending!;
+    if (!sending.waits && !sending.notSent) return;
     _backs.remove(id)?.complete(false);
     _backToItsBox(message);
   }
@@ -2869,7 +2996,9 @@ class ThreadNotifier extends Notifier<Thread> {
     final sends = ref.read(keptSendsProvider);
     bool again() => ref.mounted && ref.read(sendsAgainProvider);
     void keep() {
-      if (!again()) return;
+      // The server keeps one that was Not sent itself, whatever this window
+      // does.
+      if (!again() || message.sending!.kept != null) return;
       sends.keep(
         KeptSend(
           sendId: sendId,
@@ -2997,6 +3126,7 @@ class ThreadNotifier extends Notifier<Thread> {
               id: item.id,
               at: item.at,
               text: item.text,
+              images: item.images,
               goal: item.goal,
               sending: sending.standing(
                 behind: behind,

@@ -120,7 +120,8 @@ String? fileElementOf(String path, ChatThread thread) => switch (thread.lines) {
 /// agent takes them, else its replies, none for none.
 String threadStandsOf(ChatThread thread, Thread items) =>
     switch (items.items.lastOrNull) {
-      YourMessage(sending: Sending(notSent: true)) => 'Not sent',
+      YourMessage(sending: Sending(notSent: true)) ||
+      YourMessage(notSent: _?) => 'Not sent',
       YourMessage(queued: true) => 'Queued',
       _ when thread.replies == 0 => '',
       _ => repliesLabel(thread),

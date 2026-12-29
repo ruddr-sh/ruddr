@@ -7,10 +7,13 @@ import '../backend/backend.dart';
 import '../model/agents.dart' show AgentCan;
 import '../model/chat.dart';
 import '../model/chat_thread.dart' show ChatThreadId;
+import '../model/goals.dart' show GoalLine;
 import '../model/thread.dart';
 import 'chat_threads.dart' show chatThreadsProvider;
 import 'composer.dart' show ComposerDrafts, composerDraftsProvider;
 import 'composer_images.dart' show keptImagesOf;
+import 'goal_box.dart' show BoxAim, GoalAim, LoopAim, boxAimsProvider;
+import 'mentions.dart' show mentionMarksProvider;
 import 'menu_toast.dart' show menuToastProvider;
 import 'message_images.dart' show chatImageBytesProvider;
 import 'new_chat.dart' show chatKeysProvider;
@@ -24,7 +27,8 @@ import 'thread_state.dart';
 // them back out of the agent's own box. What it answers then stands: what
 // the agent took first goes back to its thread, its words out of the box
 // while they stand there as Up put them, and what the window didn't hold, as
-// a reply in a thread not open, comes into the box after all.
+// a reply in a thread not open, comes into the box after all. Edit under a
+// message that wasn't sent takes it back the same way ([editNotSent]; S766).
 
 /// Takes what you queued in [chat], its messages and its threads' replies,
 /// back into the box whose words [box] keys, as Up does in it: ahead of
@@ -69,18 +73,128 @@ Future<void> editQueued(
   typeIn.ask(chat, thread: thread);
 }
 
-/// A message you queued, the thread that shows it, and the images it
-/// carries, as the window holds them.
+/// Edit under [message], one of yours in [chat], or in its thread [thread],
+/// that wasn't sent (A557): it comes back into the box it was written in,
+/// ahead of what's there, its images as chips, what you picked in it your
+/// picks again, and a goal or a loop set again, and that box takes the keys.
+///
+/// One the server keeps ([YourMessage.notSent]; S766) leaves the thread from
+/// the frame of the press, once its images are read, while the server takes
+/// it out. Its words stay in the box where another device took it back first,
+/// into the same box, and where the server's answer is lost, until the
+/// server, reached again, lists it in the thread still. Refused, as while it
+/// goes again from another device, it stands in the thread as it was, its
+/// words out of the box.
+Future<void> editNotSent(
+  WidgetRef ref,
+  ChatId chat,
+  YourMessage message, {
+  ChatThreadId? thread,
+}) async {
+  // Read before its images, which may come after the line went with its
+  // chat.
+  final typeIn = ref.read(typeInProvider.notifier);
+  final messages = messagesOf(ref, chat, thread);
+  if (message.sending != null) {
+    messages.cancelSend(message.id);
+    return typeIn.ask(chat, thread: thread);
+  }
+  final backend = ref.read(backendProvider);
+  final drafts = ref.read(composerDraftsProvider.notifier);
+  final marks = ref.read(mentionMarksProvider);
+  final aims = ref.read(boxAimsProvider.notifier);
+  final box = boxOf(chat, thread, ref.read(chatKeysProvider));
+  // The thread stays while its images come and the server answers, its view
+  // gone or not.
+  final letGo = messages.keeps();
+  try {
+    final List<YourImage> images;
+    try {
+      images =
+          _readImagesOf(ref, chat, message) ??
+          await keptImagesOf(backend, chat, message.images);
+    } catch (error, stack) {
+      // It stays Not sent, its images with it.
+      return _failed(error, stack, "while reading a message's images");
+    }
+    // It may have gone meanwhile, by another device.
+    if (messages.notSentOf(message.id) == null) return;
+    marks.picked(message.chips);
+    final aimed = aims.of(box);
+    final aim = _aimOf(message.goal);
+    if (aim != null) aims.set(box, aim);
+    final back = _QueueBack._(
+      drafts,
+      box,
+      drafts.wordsIn(box),
+      undone: () => switch (aimed) {
+        _ when aim == null => null,
+        final before? => aims.set(box, before),
+        null => aims.clear(box),
+      },
+    ).._leaves([(thread: messages, message: message, images: images)]);
+    back.answered = back._settles(() async {
+      try {
+        await backend.cancel(chat, message.id);
+      } on NoMessage {
+        // Another device took it back first.
+      }
+      return PulledMessages(text: message.text, images: message.images);
+    }, images: (ids) => keptImagesOf(backend, chat, ids));
+    typeIn.ask(chat, thread: thread);
+    await back.answered;
+  } finally {
+    letGo();
+  }
+}
+
+/// What the box that wrote a message under [goal]'s line set as it sent it;
+/// null for a message.
+BoxAim? _aimOf(GoalLine? goal) => switch (goal) {
+  GoalLine(loop: true, :final everySeconds) => LoopAim(everySeconds),
+  GoalLine() => const GoalAim(),
+  null => null,
+};
+
+/// The images [message], one of [chat]'s, carries, where the window has read
+/// each; null where it hasn't.
+List<YourImage>? _readImagesOf(
+  WidgetRef ref,
+  ChatId chat,
+  YourMessage message,
+) {
+  final images = <YourImage>[];
+  for (final id in message.images) {
+    final read = chatImageBytesProvider((chat, id));
+    final bytes = ref.read(read.exists) ? ref.read(read).value : null;
+    if (bytes == null) return null;
+    images.add(YourImage(name: imageNameOf(id), bytes: bytes));
+  }
+  return images;
+}
+
+void _failed(Object error, StackTrace stack, String doing) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+
+/// A message you queued, or one Not sent that you edit, the thread that
+/// shows it, and the images it carries, as the window holds them.
 typedef _Queued = ({
   ThreadNotifier thread,
   YourMessage message,
   List<YourImage> images,
 });
 
-/// What Up takes back into one box, from the press until the server says
-/// what came back ([pullBackInto]).
+/// What Up takes back into one box, or Edit does, from the press until the
+/// server says what came back ([pullBackInto], [editNotSent]).
 class _QueueBack {
-  _QueueBack._(this._drafts, this._box, this._before);
+  _QueueBack._(this._drafts, this._box, this._before, {this.undone});
 
   /// Takes it back: what the window holds of it at once, and the rest as the
   /// server answers.
@@ -101,6 +215,9 @@ class _QueueBack {
 
   final ComposerDrafts _drafts;
   final Object? _box;
+
+  /// Undoes what the box took beside the words, once they all leave it.
+  final VoidCallback? undone;
 
   /// What the box held as you pressed Up.
   final String _before;
@@ -142,13 +259,8 @@ class _QueueBack {
     final queued = <_Queued>[];
     for (final thread in threads) {
       for (final message in thread.inQueue) {
-        final images = <YourImage>[];
-        for (final id in message.images) {
-          final read = chatImageBytesProvider((chat, id));
-          final bytes = ref.read(read.exists) ? ref.read(read).value : null;
-          if (bytes == null) return null;
-          images.add(YourImage(name: imageNameOf(id), bytes: bytes));
-        }
+        final images = _readImagesOf(ref, chat, message);
+        if (images == null) return null;
         queued.add((thread: thread, message: message, images: images));
       }
     }
@@ -167,7 +279,10 @@ class _QueueBack {
   /// [queued] leaves the queue for the box.
   void _leaves(List<_Queued> queued) {
     for (final thread in {for (final each in queued) each.thread}) {
-      thread.queueLeaves(stands: _stands);
+      thread.takesOut([
+        for (final each in queued)
+          if (each.thread == thread) each.message,
+      ], stands: _stands);
     }
     _put = queued;
     _write([for (final each in queued) each.message.text].join('\n'), [
@@ -188,7 +303,7 @@ class _QueueBack {
   /// wrote since, and not sent.
   bool get _asPut => _stood != null && _drafts.wordsIn(_box) == _stood;
 
-  /// Those of [ids] stand in the queue after all: their words leave the box,
+  /// Those of [ids] stand in the thread after all: their words leave the box,
   /// unless you wrote in it since.
   void _stands(Set<String> ids) {
     final left = [
@@ -199,6 +314,7 @@ class _QueueBack {
     final asPut = _asPut;
     _put = left;
     if (!asPut) return;
+    if (left.isEmpty) undone?.call();
     _write([for (final each in left) each.message.text].join('\n'), [
       for (final each in left) ...each.images,
     ]);
@@ -208,7 +324,7 @@ class _QueueBack {
   void _goesBack(List<_Queued> each) {
     final ids = {for (final one in each) one.message.id};
     for (final thread in {for (final one in each) one.thread}) {
-      thread.queueStands(ids);
+      thread.standAgain(ids);
     }
     _stands(ids);
   }
@@ -216,22 +332,15 @@ class _QueueBack {
   Future<void> _settles(
     Future<PulledMessages?> Function() pull, {
     required Future<List<YourImage>> Function(List<String> ids) images,
-    required void Function(Refused refusal) refused,
+    void Function(Refused refusal)? refused,
   }) async {
     try {
       await _came(await pull(), images);
     } on Refused catch (refusal) {
       _goesBack(_put);
-      refused(refusal);
+      refused?.call(refusal);
     } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while pulling back the queue'),
-        ),
-      );
+      _failed(error, stack, 'while taking back what you sent');
     }
   }
 

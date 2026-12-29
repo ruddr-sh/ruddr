@@ -98,6 +98,9 @@ abstract interface class ServerApi {
   /// `agents.cancel(chatId, messageId)`.
   Future<void> cancel(int chatId, String messageId);
 
+  /// `agents.sendAgain(chatId, messageId)` (S766).
+  Future<bool> sendAgain(int chatId, String messageId);
+
   /// `agents.pause(chatId)`.
   Future<void> pause(int chatId);
 
@@ -2137,6 +2140,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> cancel(int chatId, String messageId) =>
       client.agents.cancel(chatId, messageId);
+
+  @override
+  Future<bool> sendAgain(int chatId, String messageId) =>
+      client.agents.sendAgain(chatId, messageId);
 
   @override
   Future<void> pause(int chatId) => client.agents.pause(chatId);
