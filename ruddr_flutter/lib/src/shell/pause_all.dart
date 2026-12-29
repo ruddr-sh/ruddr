@@ -610,12 +610,13 @@ class PauseAllPopovers extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sheetOpens = useState(0);
-    final sheetAt = useState(PauseAllPart.pausing);
+    // The part it opens at, and whether on your pull.
+    final sheetAt = useState((part: PauseAllPart.pausing, pulled: false));
     final waitOpens = useState(0);
     final asks = ref.watch(stopsAtStepProvider);
     final press = ref.watch(pcPressProvider);
-    void open(PauseAllPart part) {
-      sheetAt.value = part;
+    void open(PauseAllPart part, {bool pulled = false}) {
+      sheetAt.value = (part: part, pulled: pulled);
       sheetOpens.value++;
     }
 
@@ -649,7 +650,9 @@ class PauseAllPopovers extends HookConsumerWidget {
         pull().then((pull) {
           press.says(pull.why);
           if (!context.mounted || !opens) return;
-          if (pull.pulled == PauseAllPulled.taken) open(PauseAllPart.pausing);
+          if (pull.pulled == PauseAllPulled.taken) {
+            open(PauseAllPart.pausing, pulled: true);
+          }
         }),
       );
     }
@@ -709,7 +712,8 @@ class PauseAllPopovers extends HookConsumerWidget {
         // stands as Pause all does then.
         key: ValueKey(sheetOpens.value),
         onClose: close,
-        at: sheetAt.value,
+        at: sheetAt.value.part,
+        pulled: sheetAt.value.pulled,
         // Asked with an agent blocked since, it pulls nothing, and shows it.
         onPull: ({required compactFirst}) async => takes().isEmpty
             ? (pulled: PauseAllPulled.refused, why: null)
@@ -859,6 +863,7 @@ class PausingSheet extends HookConsumerWidget {
     required this.onClose,
     required this.onPull,
     this.at = PauseAllPart.pausing,
+    this.pulled = false,
   });
 
   final VoidCallback onClose;
@@ -868,6 +873,10 @@ class PausingSheet extends HookConsumerWidget {
 
   /// The part it opened at, which stands first.
   final PauseAllPart at;
+
+  /// Whether it opens on your pull, by a hold, which the server took and may
+  /// not have told yet.
+  final bool pulled;
 
   /// Its width on the desktop, its line around it.
   static const width = 600.0 + 2;
@@ -887,7 +896,10 @@ class PausingSheet extends HookConsumerWidget {
     // What it pauses: what it holds, or until the rows say so, what it
     // takes.
     final rows = all.held.isNotEmpty ? all.held : takes;
-    final seen = useRef(false);
+    // Whether what it stands for stands: from the start, but as it asks, or
+    // opens on your pull, once its pause is held. A return that still goes on
+    // until then is one from before, and its end is no news to it (A572).
+    final seen = useRef(!pulled && at != PauseAllPart.asking);
     if (all.held.isNotEmpty) seen.value = true;
     final paused = seen.value && all.step != PauseAllStep.pausing;
     final told = ref.watch(pauseAllToldProvider).value;
@@ -901,9 +913,8 @@ class PausingSheet extends HookConsumerWidget {
     // On a server that stops each agent at its step, one part shows all of
     // them, whichever it opened at, until no agent is held or on its way,
     // or all that can are back: one whose resume failed holds nothing open.
-    if (all.step == PauseAllStep.resuming) seen.value = true;
     final bringing = useRef(false);
-    if (told?.returning.isNotEmpty ?? false) {
+    if (seen.value && (told?.returning.isNotEmpty ?? false)) {
       bringing.value = true;
     } else if (all.step == PauseAllStep.pausing) {
       // Pulled again meanwhile, on another device.
@@ -1206,6 +1217,7 @@ class PausingSheet extends HookConsumerWidget {
             child: PauseSteps(
               told: told,
               asking: asking,
+              untold: !seen.value,
               going: !steps,
               onClose: onClose,
               onPull: ({required compactFirst}) async {
