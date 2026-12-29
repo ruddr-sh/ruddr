@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/note_words.dart';
 
+import 'box_draft.dart';
 import 'project.dart';
 import 'shortcuts.dart' show MessageChip;
 
@@ -53,6 +54,29 @@ final class NoteParts {
       ? [for (final image in note.images) image.placement!]
       : placementsFor([for (final image in note.images) image.id ?? '']);
 
+  /// [note] with each of its images named as the picture it is, where the server
+  /// didn't say, as one from before A608 doesn't: that of the same image in it
+  /// as last [known] here, else read off them.
+  static Note placed(Note note, {Note? known}) {
+    if (note.images.every((image) => image.placement != null)) return note;
+    final placements = placementsFor([
+      for (final image in note.images) image.id ?? '',
+    ], known == null ? const [] : NoteParts.of(known).pictures);
+    return note.copyWith(
+      images: [
+        for (final (index, image) in note.images.indexed)
+          switch (image.id) {
+            final id? => NoteImage.kept(
+              id,
+              image: image.image,
+              placement: placements[index],
+            ),
+            null => image,
+          },
+      ],
+    );
+  }
+
   static MessageChip _movedTo(MessageChip chip, int start, int end) =>
       MessageChip(kind: chip.kind, start: start, end: end, value: chip.value);
 
@@ -80,25 +104,24 @@ final class NoteParts {
   }
 }
 
-/// The changes of a note a server from before A608 takes only whole, made here
-/// on the note as it last told it, as it makes them ([NoteParts]).
+/// The changes of a note that a server from before A608 takes only whole, made
+/// here on the note as it last told it, as a newer one makes them ([NoteParts]).
 extension NoteChanges on Note {
-  /// It with [words] and the [chips] picked in them, by an app that shows its
-  /// pictures at [places] ([picturesUnder]).
-  Note withWords(
-    String words, {
-    List<MessageChip> chips = const [],
-    Iterable<({String placement, int at})> places = const [],
-  }) {
+  /// It with the text of [words] and the chips picked in it, by an app that
+  /// shows its pictures where they stand there ([picturesUnder]).
+  Note withWords(BoxDraft words) {
     final had = NoteParts.of(this);
     return NoteParts(
-      words: words,
-      chips: chips,
+      words: words.text,
+      chips: words.chips,
       pictures: picturesUnder(
-        words,
+        words.text,
         was: had.words,
         pictures: had.pictures,
-        places: places,
+        places: [
+          for (final DraftImage(id: placement, :at) in words.images)
+            (placement: placement, at: at ?? words.text.length),
+        ],
       ),
     ).onto(this);
   }

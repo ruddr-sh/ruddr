@@ -33,7 +33,6 @@ import '../model/routine.dart';
 import '../model/machine.dart';
 import '../model/named_file.dart';
 import '../model/markdown_edits.dart';
-import '../model/note_parts.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/pause_all.dart';
@@ -563,25 +562,9 @@ final class ServerBackend implements Backend {
     _show();
   }
 
-  /// Each note as the server last told it, by its id, which a server from
-  /// before A608 takes its changes over ([_noteChanged]).
-  final _notes = <String, Note>{};
-
-  /// Each note's last save whole, which the next waits for ([_savesWhole]).
-  final _notesSaving = <String, Future<void>>{};
-
-  /// [view], known from then on, but where a newer one is, as one a save
-  /// answered while its project's notes were read.
-  Note _toldNote(wire.NoteView view) {
-    final known = _notes[view.id];
-    final note = noteOfView(view, known: known);
-    if (known == null || known.rev! <= note.rev!) _notes[note.id] = note;
-    return note;
-  }
-
   @override
   Future<List<Note>> notes(ProjectId project) async => [
-    for (final view in await _api.notes(project.value)) _toldNote(view),
+    for (final view in await _api.notes(project.value)) noteOfView(view),
   ];
 
   @override
@@ -592,8 +575,6 @@ final class ServerBackend implements Backend {
     DraftPlace? box,
     DraftTyped? typed,
   }) => _noteChanged(
-    id,
-    project,
     () => _api.setNoteTitle(
       id,
       project.value,
@@ -602,8 +583,6 @@ final class ServerBackend implements Backend {
       typedAgo: typed?.ago,
       typedOver: typed?.over,
     ),
-    whole: (note) => note.copyWith(title: title),
-    box: box,
   );
 
   @override
@@ -613,32 +592,21 @@ final class ServerBackend implements Backend {
     BoxDraft words, {
     DraftPlace? box,
     DraftTyped? typed,
-  }) {
-    final places = [
-      for (final DraftImage(id: placement, :at) in words.images)
-        (placement: placement, at: at ?? words.text.length),
-    ];
-    return _noteChanged(
+  }) => _noteChanged(
+    () => _api.setNoteWords(
       id,
-      project,
-      () => _api.setNoteWords(
-        id,
-        project.value,
-        words.text,
-        places: [
-          for (final (:placement, :at) in places)
-            wire.NotePlace(placement: placement, at: at),
-        ],
-        chips: wireChipsOf(words.chips) ?? const [],
-        box: _boxOf(box),
-        typedAgo: typed?.ago,
-        typedOver: typed?.over,
-      ),
-      whole: (note) =>
-          note.withWords(words.text, chips: words.chips, places: places),
-      box: box,
-    );
-  }
+      project.value,
+      words.text,
+      places: [
+        for (final DraftImage(id: placement, :at) in words.images)
+          wire.NotePlace(placement: placement, at: at ?? words.text.length),
+      ],
+      chips: wireChipsOf(words.chips) ?? const [],
+      box: _boxOf(box),
+      typedAgo: typed?.ago,
+      typedOver: typed?.over,
+    ),
+  );
 
   @override
   Future<Note> addNotePicture(
@@ -649,8 +617,6 @@ final class ServerBackend implements Backend {
     required String after,
     DraftPlace? box,
   }) => _noteChanged(
-    id,
-    project,
     () => _pictures.sent(
       [image],
       (images) => _api.addNotePicture(
@@ -662,40 +628,26 @@ final class ServerBackend implements Backend {
         box: _boxOf(box),
       ),
     ),
-    whole: (note) => note.withPicture(
-      placement,
-      NoteImage.added(image.placedAs(placement)),
-      after: after,
-    ),
-    box: box,
   );
 
   @override
-  Future<Note> takeNotePicture(String id, String placement) => _noteChanged(
-    id,
-    _notes[id]?.project,
-    () => _api.takeNotePicture(id, placement),
-    whole: (note) => note.withoutPicture(placement),
-  );
+  Future<Note> takeNotePicture(String id, String placement) =>
+      _noteChanged(() => _api.takeNotePicture(id, placement));
 
-  /// The note [id] as [change] leaves it; a new one's project lists its notes'
-  /// counts again. A server from before A608 takes a note [whole] alone: the
-  /// change is made on the note as it last told it, and saved so, after the
-  /// saves of it before ([_savesWhole]).
-  Future<Note> _noteChanged(
-    String id,
-    ProjectId? project,
-    Future<wire.NoteView> Function() change, {
-    required Note Function(Note note) whole,
-    DraftPlace? box,
-  }) async {
-    final isNew = !_notes.containsKey(id);
+  /// A note as [change] leaves it, which the projects' stream tells the counts
+  /// of; the server's refusal, as [Refused], in its words.
+  static Future<Note> _noteChanged(
+    Future<wire.NoteView> Function() change,
+  ) async {
     try {
-      final note = _toldNote(await change());
-      if (isNew) _listProjects();
-      return note;
+      return noteOfView(await change());
     } on wire.AgentException catch (error) {
-      throw switch (error.kind) {
+      throw _noteRefusal(error);
+    }
+  }
+
+  static Refused _noteRefusal(wire.AgentException error) =>
+      switch (error.kind) {
         wire.AgentErrorKind.gone => NoteGone(
           saidOf(error),
           issue: error.issue != null,
@@ -705,47 +657,24 @@ final class ServerBackend implements Backend {
           passes: kind != wire.AgentErrorKind.invalid,
         ),
       };
-    } on ServerLacks {
-      if (isNew && project == null) rethrow;
-      return _savesWhole(id, () async {
-        final before = _notes[id] ?? Note(id: id, project: project!);
-        return _notes[id] = await saveNote(whole(before), box: box);
-      });
-    }
-  }
 
-  /// Runs [save], of the note [id] whole, once those before it have ended: two
-  /// at once, as of its title and its words, would each write over the other
-  /// with the note as it stood before both.
-  Future<Note> _savesWhole(String id, Future<Note> Function() save) {
-    final saved = (_notesSaving[id] ?? Future<void>.value()).then(
-      (_) => save(),
-    );
-    final ended = saved.then<void>((_) {}, onError: (Object _) {});
-    _notesSaving[id] = ended;
-    unawaited(
-      ended.whenComplete(() {
-        if (identical(_notesSaving[id], ended)) _notesSaving.remove(id);
-      }),
-    );
-    return saved;
-  }
-
-  /// Saves [note] whole, new or over the one with its id, as a server from
-  /// before A608 takes one: the last save wins, and the server's clock dates
-  /// it. Its images go with it, those the server keeps by their ids and the new
-  /// ones' bytes, and come back each by the id it's kept as (L114).
-  ///
-  /// The projects are listed again after it, with their notes' counts.
+  /// Its images go with it, those the server keeps by their ids and the new
+  /// ones' bytes, and come back each by the id it's kept as (L114). The projects
+  /// are listed again after it, with their notes' counts.
+  @override
   Future<Note> saveNote(Note note, {DraftPlace? box}) async {
-    final view = await _refusedIn(
-      () => _pictures.sent(
-        addedImagesOf(note),
-        (images) =>
-            _api.saveNote(viewOfNote(note), images: images, box: _boxOf(box)),
-      ),
-    );
-    final saved = noteOfView(view);
+    final Note saved;
+    try {
+      saved = noteOfView(
+        await _pictures.sent(
+          addedImagesOf(note),
+          (images) =>
+              _api.saveNote(viewOfNote(note), images: images, box: _boxOf(box)),
+        ),
+      );
+    } on wire.AgentException catch (error) {
+      throw _noteRefusal(error);
+    }
     _listProjects();
     return saved.copyWith(images: keptImagesOf(note, saved.images));
   }
@@ -762,7 +691,7 @@ final class ServerBackend implements Backend {
   @override
   Future<Note> moveNote(String id, ProjectId project) async {
     try {
-      return _toldNote(await _api.moveNote(id, project.value));
+      return noteOfView(await _api.moveNote(id, project.value));
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }

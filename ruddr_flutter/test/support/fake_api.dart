@@ -1615,6 +1615,12 @@ class FakeApi implements ServerApi {
   /// What the next save of a note whole waits on before it's answered.
   Completer<void>? holdsNoteSave;
 
+  /// What the next picture put in a note waits on before it's answered.
+  Completer<void>? holdsNotePicture;
+
+  /// What the next move of a note waits on before it's answered.
+  Completer<void>? holdsNoteMove;
+
   /// The images each save of a note carried, in order, as
   /// [saveNote] got them (L114).
   final savedNoteImages = <List<wire.ChatImage>>[];
@@ -1763,6 +1769,9 @@ class FakeApi implements ServerApi {
     wire.DraftPlace? box,
   }) async {
     calls.add(['addNotePicture', id, projectId, placement, image.name, after]);
+    final held = holdsNotePicture;
+    holdsNotePicture = null;
+    await held?.future;
     _has('notes.addPicture');
     addedNoteImages.add(_withBytes(image));
     return _changeNote(id, projectId, (note) {
@@ -1812,6 +1821,9 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.NoteView> moveNote(String noteId, int projectId) async {
     calls.add(['moveNote', noteId, projectId]);
+    final held = holdsNoteMove;
+    holdsNoteMove = null;
+    await held?.future;
     return wire.NoteView(
       id: noteId,
       projectId: projectId,

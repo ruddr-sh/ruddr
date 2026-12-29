@@ -1,21 +1,26 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/backend.dart' show NoteGone;
+import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
-import 'package:ruddr_flutter/src/model/note_parts.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/composer_images.dart';
+import 'package:ruddr_flutter/src/shell/note_boxes.dart';
+import 'package:ruddr_flutter/src/shell/notes_state.dart';
 
 import '../support/fake_api.dart';
+import '../support/notes.dart';
+import 'projects_test.dart' show pebbleSyncView;
 import 'server_backend_test.dart' show backendOver;
 
 // A change of a note reaches the server as what changed, and nothing else of
 // the note (A608); and a server from before that, which takes a note whole
-// alone, gets it on the note as it last told it.
+// alone, gets it on the note as it last told the notes' state it (A645).
 
 const _pebbleSync = ProjectId(5);
 const _id = '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70';
@@ -134,8 +139,9 @@ void main() {
     'Given the note Retry window, read, with one picture, on a server that takes a note whole alone,',
     () {
       late FakeApi api;
-      late ServerBackend backend;
-      late String placement;
+      late ProviderContainer app;
+      late Note note;
+      late String picture;
 
       setUp(() async {
         api = FakeApi()
@@ -144,45 +150,63 @@ void main() {
             'notes.addPicture', 'notes.takePicture',
           ])
           ..noteViews[_pebbleSync.value] = [_retryWindow()];
-        backend = backendOver(api);
-        final [note] = await backend.notes(_pebbleSync);
-        [placement] = NoteParts.placementsOf(note);
+        app = ProviderContainer(
+          overrides: [backendProvider.overrideWithValue(backendOver(api))],
+        );
+        addTearDown(app.dispose);
+        app.listen(notesProvider(_pebbleSync), (_, _) {});
+        await pumpEventQueue();
+        [note] = app.read(notesProvider(_pebbleSync)).notes;
+        picture = app
+            .read(composerImagesProvider)[wordsBoxOf(note)]!
+            .single
+            .mark;
         api.calls.clear();
       });
 
-      /// Two tries. written as its words, its picture before the period.
-      Future<Note> twoTries() => backend.setNoteWords(
-        _id,
-        _pebbleSync,
-        BoxDraft(
-          text: 'Two tries.',
-          images: [DraftImage(id: placement, name: 'tries.png', at: 9)],
-        ),
-      );
+      /// What you wrote in the note goes now, and gets as far as it can.
+      Future<void> goes() {
+        app.read(noteSyncProvider.notifier).goesNow(_id);
+        return pumpEventQueue();
+      }
 
-      List<Object?> saved() =>
-          api.calls.lastWhere((call) => call.first == 'saveNote');
+      Future<void> titles(String title) {
+        app.read(notesProvider(_pebbleSync).notifier).writeTitle(_id, title);
+        return goes();
+      }
+
+      Future<void> writes(String words) {
+        writeWordsIn(app, note, words);
+        return goes();
+      }
+
+      List<List<Object?>> saves() => [
+        for (final call in api.calls)
+          if (call.first == 'saveNote') call,
+      ];
 
       test('when its title is written, '
           'then the note is saved with it, the rest as it was.', () async {
-        await backend.setNoteTitle(_id, _pebbleSync, 'Retries');
+        await titles('Retries');
 
-        expect(saved(), [
-          'saveNote',
-          _id,
-          5,
-          'Retries',
-          'Three tries [image 1], a minute apart.',
-          '20261106T143200.000Z-tries.png',
+        expect(saves(), [
+          [
+            'saveNote',
+            _id,
+            5,
+            'Retries',
+            'Three tries [image 1], a minute apart.',
+            '20261106T143200.000Z-tries.png',
+          ],
         ]);
       });
 
       test('when its title is written, and then its words, '
           'then the note is saved with both.', () async {
-        await backend.setNoteTitle(_id, _pebbleSync, 'Retries');
-        await twoTries();
+        await titles('Retries');
+        await writes('Two tries$picture.');
 
-        expect(saved().skip(3), [
+        expect(saves().last.skip(3), [
           'Retries',
           'Two tries[image 1].',
           '20261106T143200.000Z-tries.png',
@@ -192,14 +216,15 @@ void main() {
       test('when its words are written with its title on its way, '
           'then the note is saved with both.', () async {
         final answer = api.holdsNoteSave = Completer<void>();
-        final titled = backend.setNoteTitle(_id, _pebbleSync, 'Retries');
-        await pumpEventQueue();
-        final worded = twoTries();
-        await pumpEventQueue();
+        await titles('Retries');
+        await writes('Two tries$picture.');
         answer.complete();
-        await Future.wait([titled, worded]);
+        await pumpEventQueue();
 
-        expect(saved().skip(3).take(2), ['Retries', 'Two tries[image 1].']);
+        expect(saves().last.skip(3).take(2), [
+          'Retries',
+          'Two tries[image 1].',
+        ]);
       });
 
       test(
@@ -207,17 +232,14 @@ void main() {
         'then the note is saved with the words, its title as it was.',
         () async {
           final answer = api.holdsNoteSave = Completer<void>();
-          Object? failure;
-          final titled = backend
-              .setNoteTitle(_id, _pebbleSync, 'Retries')
-              .then<void>((_) {}, onError: (Object error) => failure = error);
-          await pumpEventQueue();
-          final worded = twoTries();
-          answer.completeError(StateError('The connection closed.'));
-          await Future.wait([titled, worded]);
+          await titles('Retries');
+          await writes('Two tries$picture.');
+          await _reported(() async {
+            answer.completeError(StateError('The connection closed.'));
+            await pumpEventQueue();
+          });
 
-          expect(failure, isA<StateError>());
-          expect(saved().skip(3).take(2), [
+          expect(saves()[1].skip(3).take(2), [
             'Retry window',
             'Two tries[image 1].',
           ]);
@@ -229,31 +251,106 @@ void main() {
         'then the note is saved with both.',
         () async {
           final answer = api.holdsNotes = Completer<void>();
-          final read = backend.notes(_pebbleSync);
-          await backend.setNoteTitle(_id, _pebbleSync, 'Retries');
+          await api.tellProjects(
+            wire.ProjectEvent(
+              kind: wire.ProjectEventKind.snapshot,
+              projects: [
+                pebbleSyncView(
+                  notes: 1,
+                ).copyWith(notesMovedAt: DateTime.utc(2026, 11, 9, 14)),
+              ],
+            ),
+          );
+          await titles('Retries');
           answer.complete();
-          await read;
-          await twoTries();
+          await pumpEventQueue();
+          await writes('Two tries$picture.');
 
-          expect(saved().skip(3).take(2), ['Retries', 'Two tries[image 1].']);
+          expect(saves().last.skip(3).take(2), [
+            'Retries',
+            'Two tries[image 1].',
+          ]);
         },
       );
 
       test('when a picture is put in it after Three, '
-          'then the note is saved with it there, and known as put.', () async {
-        final note = await backend.addNotePicture(
-          _id,
-          _pebbleSync,
-          'dial',
-          _dial,
-          after: 'Three',
-        );
+          'then the note is saved with it there, and stands so.', () async {
+        final dial = pasteIn(app, note, _dial);
+        await writes('Three$dial tries $picture, a minute apart.');
 
-        expect(
-          [saved()[4], NoteParts.placementsOf(note).first],
-          ['Three[image 1] tries [image 2], a minute apart.', 'dial'],
-        );
+        const put = 'Three[image 1] tries [image 2], a minute apart.';
+        expect([saves().last[4], shownIn(app, note)!.text], [put, put]);
       });
+
+      test('when it is moved to Larch with a picture on its way, '
+          'then it moves once it is saved with that.', () async {
+        final answer = api.holdsNoteSave = Completer<void>();
+        final dial = pasteIn(app, note, _dial);
+        await writes('Three$dial tries $picture, a minute apart.');
+        final moved = app
+            .read(noteSyncProvider.notifier)
+            .moves(_id, const ProjectId(1));
+        await pumpEventQueue();
+        answer.complete();
+        await moved;
+
+        expect([
+          for (final call in api.calls) call.first,
+        ], containsAllInOrder(['saveNote', 'moveNote']));
+        expect(saves().map((save) => save[2]), everyElement(5));
+      });
+
+      test(
+        'when it is moved to Larch as a picture goes in it, and the server says meanwhile that it takes none apart, '
+        'then it is saved with that in Larch.',
+        () async {
+          final answer = api.holdsNotePicture = Completer<void>();
+          final moves = api.holdsNoteMove = Completer<void>();
+          final dial = pasteIn(app, note, _dial);
+          await writes('Three$dial tries $picture, a minute apart.');
+          final moved = app
+              .read(noteSyncProvider.notifier)
+              .moves(_id, const ProjectId(1));
+          await pumpEventQueue();
+          answer.complete();
+          await pumpEventQueue();
+          moves.complete();
+          await moved;
+          await pumpEventQueue();
+
+          expect(saves().map((save) => save[2]), [1]);
+        },
+      );
+
+      test(
+        'when it is let go of with its title on its way and its words behind it, '
+        'then its words go no more.',
+        () async {
+          final answer = api.holdsNoteSave = Completer<void>();
+          await titles('Retries');
+          await writes('Two tries$picture.');
+          final gone = app.read(noteSyncProvider.notifier).letsGo(_id);
+          answer.complete();
+          await gone;
+
+          expect(saves().map((save) => save[4]), [
+            'Three tries [image 1], a minute apart.',
+          ]);
+        },
+      );
     },
   );
+}
+
+/// What Ruddr reports as [act] runs, none of it a failure of the test.
+Future<List<Object>> _reported(Future<void> Function() act) async {
+  final reported = <Object>[];
+  final before = FlutterError.onError;
+  FlutterError.onError = (details) => reported.add(details.exception);
+  try {
+    await act();
+  } finally {
+    FlutterError.onError = before;
+  }
+  return reported;
 }

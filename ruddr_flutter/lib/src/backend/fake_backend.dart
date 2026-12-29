@@ -7122,14 +7122,7 @@ class FakeBackend implements Backend {
       () async => _changeNote(id, project, (note, clock, now) {
         final at = typedWhen(clock.words, typed, now);
         if (at == null) return null;
-        final written = note.withWords(
-          words.text,
-          chips: words.chips,
-          places: [
-            for (final DraftImage(id: placement, :at) in words.images)
-              (placement: placement, at: at ?? words.text.length),
-          ],
-        );
+        final written = note.withWords(words);
         if (_readsAs(written, note)) return null;
         return (note: written, title: null, words: at);
       }),
@@ -7255,7 +7248,11 @@ class FakeBackend implements Backend {
   /// deleted is refused. A title or words that differ are typed now. Its new
   /// images are kept by ids of their own, named as the server names them, and
   /// one it kept that the note no longer names goes (L114).
-  Future<Note> saveNote(Note note) async {
+  @override
+  Future<Note> saveNote(Note note, {DraftPlace? box}) =>
+      _from(box, null, () => _savesWhole(note));
+
+  Future<Note> _savesWhole(Note note) async {
     // Its new images go up first, as the server's do.
     for (final NoteImage(:id, :image) in note.images) {
       if (id == null && image != null && image.id == null) {
