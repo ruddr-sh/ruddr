@@ -33,11 +33,13 @@ import '../github/unanswered.dart';
 import '../github/whose_move.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
+import '../machine/libc.dart' show LinkFile, hardLink;
 import '../projects/project_feed.dart';
 import '../projects/project_pages.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
+import '../pages/kept_files.dart';
 import '../pages/markdown_page.dart';
 import '../pages/markdown_save.dart';
 import '../pages/page_pictures.dart';
@@ -164,6 +166,7 @@ final class DecisionService {
     Timer Function(Duration after, void Function() callback)? timer,
     void Function(String message)? log,
     Starts? starts,
+    this.linkFile = hardLink,
   }) : servers = servers ?? LanguageServers(languages: languages),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
@@ -177,6 +180,10 @@ final class DecisionService {
   /// `decisions/`.
   final String directory;
   final WithSession withSession;
+
+  /// Gives the file at a path one more name, as the pages' versions share
+  /// theirs (S788; [KeptFiles]).
+  final LinkFile linkFile;
 
   /// Who calls, from the token a call of the CLI carries (§20).
   final TeamService team;
@@ -683,10 +690,12 @@ final class DecisionService {
   /// those in the project's other repositories ([_lookAgain]), reads the
   /// commits linked, and has each review its
   /// chat holds follow its head again, which may have moved meanwhile
-  /// (S115), its leftovers swept first. The server's start calls it once,
-  /// after [start], as its list can serve the first snapshots: a decision
-  /// built and a card read meanwhile come as changes.
+  /// (S115), its leftovers swept first. Beside them, the files the pages'
+  /// versions keep twice are joined ([KeptFiles.join]; S788). The server's
+  /// start calls it once, after [start], as its list can serve the first
+  /// snapshots: a decision built and a card read meanwhile come as changes.
   Future<void> follow() async {
+    unawaited(pages._keptFiles.join());
     await _buildOnMain(_rows.values.toList());
     if (_closed) return;
     await _followMains();

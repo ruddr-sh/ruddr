@@ -22,6 +22,7 @@ import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/machine/libc.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
@@ -121,7 +122,8 @@ final class DecisionWorld {
   /// `run` sets them off once its list is ready (S545); with [follows]
   /// false, they wait for the test to ([DecisionService.follow]). With
   /// [wakes], the lines the server writes for an agent as a wake's are kept
-  /// and typed in as `run` has them (S712); none without.
+  /// and typed in as `run` has them (S712); none without. Its pages' files
+  /// are linked by [linkFile] (S788), as the disk does unless given.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -172,6 +174,7 @@ final class DecisionWorld {
     Future<void> Function()? warmingPace,
     bool follows = true,
     bool wakes = false,
+    LinkFile linkFile = hardLink,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -242,7 +245,8 @@ final class DecisionWorld {
           .._wslDistro = wslDistro
           .._teamUnits = teamUnits
           .._follows = follows
-          .._wakes = wakes;
+          .._wakes = wakes
+          .._linkFile = linkFile;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -303,6 +307,9 @@ final class DecisionWorld {
   final String _git;
   final Map<String, String> _gitEnvironment;
   final FolderWatch? _watch;
+
+  /// What gives a file of its pages one more name.
+  LinkFile _linkFile = hardLink;
 
   /// Whether its decisions type the server's wakes into the agents
   /// ([start]'s `wakes`), and what closes those of the latest start.
@@ -394,6 +401,7 @@ final class DecisionWorld {
       projects: projects,
       now: _now,
       log: logLines.add,
+      linkFile: _linkFile,
     );
     // A chat's review reads its folders from its work, as `run` wires it
     // (S130).
@@ -426,16 +434,19 @@ final class DecisionWorld {
 
   /// Stops the decisions and starts them again on the same rows and data
   /// directory, as a restart of the server does; with [pictures], the
-  /// pages pictured by what it makes from then on, and with [github], on
-  /// that client of GitHub's from then on.
+  /// pages pictured by what it makes from then on, with [github], on that
+  /// client of GitHub's from then on, and with [linkFile], its pages' files
+  /// linked by it from then on.
   Future<void> restart({
     PagePictures Function()? pictures,
     GitHubClient? github,
+    LinkFile? linkFile,
   }) async {
     await decisions.close();
     await _wakesClosed?.call();
     if (pictures != null) _pictures = pictures;
     if (github != null) _github = github;
+    if (linkFile != null) _linkFile = linkFile;
     decisions = await _decisionsOn(
       <T>(action) => action(_sessionBuilder.build()),
     );
