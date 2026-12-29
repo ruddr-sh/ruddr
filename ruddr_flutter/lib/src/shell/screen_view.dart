@@ -30,6 +30,7 @@ import 'chat_composer.dart';
 import 'composer.dart';
 import 'copy_button.dart';
 import 'input_while_shown.dart';
+import 'keys_place.dart' show useKeysTerminal;
 import 'live_terminal.dart';
 import 'open_chat.dart';
 import 'terminal_links.dart';
@@ -78,7 +79,7 @@ class ScreenView extends HookConsumerWidget {
     // The box slid up, by the ask that put you in it; null while it waits
     // docked.
     final up = useState<Object?>(null);
-    final keys = useTerminalKeys();
+    final keys = useTerminalKeys(ref, terminal);
     final focus = keys.focus;
     // The terminal and Ctrl+C's question, a click on either keeping the
     // keys where they are.
@@ -680,15 +681,19 @@ final _standsFor = {
   PhysicalKeyboardKey.slash: '/',
 };
 
-/// A terminal's keys (terminal.md, *The message box and the keys*): its
+/// The keys of [terminal] (terminal.md, *The message box and the keys*): its
 /// [focus], which only [take] lets it have, as a click in it does, so that
 /// a drag, which only selects, never takes it ([TakenFocusNode]); and
 /// [giveBack], which gives it up. The window going to the background keeps
-/// them, and what opens over the window only borrows them ([LentKeys]).
-({FocusNode focus, VoidCallback take, VoidCallback giveBack})
-useTerminalKeys() {
+/// them, what opens over the window only borrows them ([LentKeys]), and it
+/// has them again as its chat comes back with it ([useKeysTerminal]).
+({FocusNode focus, VoidCallback take, VoidCallback giveBack}) useTerminalKeys(
+  WidgetRef ref,
+  TerminalOf terminal,
+) {
   final focus = useMemoized(() => TakenFocusNode(debugLabel: 'Screen'));
   useEffect(() => focus.dispose, [focus]);
+  useKeysTerminal(ref, terminal: terminal, focus: focus);
   return (
     focus: focus,
     take: focus.take,

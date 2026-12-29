@@ -32,6 +32,7 @@ import '../support/sign_in.dart' show accountMenu, inAccountMenu, theR;
 import '../support/terminal.dart';
 import 'keys_place_test.dart' show chatField, startTerminal;
 import 'keys_sheet_test.dart' show keysSheet;
+import 'projects_rail_test.dart' show showView;
 import 'quick_note_test.dart'
     show inCorner, noteDialog, openNoteDialog, writeNote;
 import 'window_keys_test.dart' show withAllDoors;
@@ -205,6 +206,45 @@ void main() {
             terminal: '',
             message: 'Drawls the rail',
           ));
+        },
+      );
+
+      testWidgets(
+        "when its project's view is shown over it, then Chats again, and ls is typed, "
+        'then the terminal gets ls alone.',
+        (tester) async {
+          await begin(tester);
+
+          await showView(tester, 'Projects');
+          await showView(tester, 'Chats');
+          await typeWord(tester, 'ls');
+
+          expect(_typed(tester, backend), (
+            terminal: 'ls',
+            message: 'Draw the rail',
+          ));
+        },
+      );
+
+      testWidgets(
+        "when its project's view is shown over it, the chat opened from its row there, and ls is typed, "
+        'then the message gets ls.',
+        (tester) async {
+          await begin(tester);
+
+          await showView(tester, 'Projects');
+          await _click(
+            tester,
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ChatRow &&
+                  widget.chat.id == DecisionsPage.designPages.id,
+            ),
+          );
+          await typeWord(tester, 'ls');
+
+          expect(_typed(tester, backend).terminal, isEmpty);
+          expect(_typed(tester, backend).message, contains('ls'));
         },
       );
 
@@ -435,6 +475,20 @@ void main() {
           kind: PointerDeviceKind.mouse,
         );
       }
+
+      testWidgets(
+        "when its project's view is shown over it, then Chats again, and ls is typed, "
+        "then the agent's terminal gets ls alone.",
+        (tester) async {
+          await begin(tester);
+
+          await showView(tester, 'Projects');
+          await showView(tester, 'Chats');
+          await typeWord(tester, 'ls');
+
+          expect(backend.typedIn(DecisionsPage.designPages.id), 'ls');
+        },
+      );
 
       testWidgets(
         'when a quick note is opened, closed by Escape, and ls is typed, '

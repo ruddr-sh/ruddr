@@ -23,6 +23,7 @@ import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 import 'file_note_on_its_way_test.dart'
     show cardReads, pickToAnswer, titleOfNote;
 import 'files_test.dart' show ctrlClickLine;
+import 'projects_rail_test.dart' show showView;
 
 /// Where you write in the chat.
 final _chatField = find.descendant(
@@ -118,6 +119,27 @@ void main() {
       cursor: 4,
     ));
   });
+
+  testWidgets(
+    'Given a message begun in a chat beside a file, with your cursor after its first word, '
+    "when Projects is shown over the chat, then Chats again, "
+    "then the keys and your cursor are in your message, not in the file's code.",
+    (tester) async {
+      await _showFilesBeside(tester, _backend());
+      await _openFile(tester);
+      await showView(tester, 'Chats');
+      await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+
+      await showView(tester, 'Projects');
+      await showView(tester, 'Chats');
+
+      expect(boxWithKeys(tester), (
+        of: BoxOf.chat,
+        words: 'Draw the rail',
+        cursor: 4,
+      ));
+    },
+  );
 
   testWidgets(
     'Given a file open beside its chat, with the keys in its code, '

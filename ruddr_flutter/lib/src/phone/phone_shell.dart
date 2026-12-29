@@ -45,6 +45,7 @@ import '../shell/window_frame.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/lent_keys.dart';
 import '../widgets/on_top.dart';
 import '../widgets/once_moved.dart';
 import '../widgets/pointer_gate.dart';
@@ -1215,7 +1216,7 @@ class _KeyboardBack extends HookWidget {
         // first, as a chat does that closes its screen on its way to Home:
         // then the gate keeps the keyboard from it.
         scheduleMicrotask(() {
-          if (back.context?.mounted ?? false) back.requestFocus();
+          LentKeys.give(back);
         });
       }
 
