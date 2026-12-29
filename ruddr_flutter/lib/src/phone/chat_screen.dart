@@ -140,6 +140,8 @@ class ChatScreen extends HookConsumerWidget {
     final appBar = PhoneAppBar(
       isHead: false,
       onBack: () => PhoneRoute.of(context).back(),
+      // With its state open, it closes that first.
+      stays: stateOpen,
       actions: [
         // On a single line, its team's faces before ⋮, as the
         // desktop head has them.

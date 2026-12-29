@@ -46,6 +46,7 @@ class ThreadsScreen extends ConsumerWidget {
         if (!popped) ref.read(sidePanelProvider.notifier).up();
       },
       child: ListScreen(
+        stays: shows is! ThreadList,
         title: whole?.topic ?? PanelKind.threads.label,
         named: switch (whole) {
           final whole? => (style) => ThreadTitle(

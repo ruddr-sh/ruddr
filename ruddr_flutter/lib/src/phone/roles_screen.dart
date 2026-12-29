@@ -51,6 +51,7 @@ class RolesScreen extends HookConsumerWidget {
         if (!popped) views.stopNaming();
       },
       child: ListScreen(
+        stays: shown.naming != null,
         title: 'Roles and teams',
         detail: null,
         find: const TemplatesFind(),
