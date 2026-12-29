@@ -31,7 +31,8 @@ import 'motion.dart' show motionLimit;
 /// build of Ruddr ran before, at a desktop drawing's size, or [window]'s,
 /// at the time the shell page's figures were read, around [frame], a
 /// [FakeFrame] unless given, the window's root with any other
-/// [overrides]; the demo's on the drawing's clock. Answers each demo
+/// [overrides]; the demo's on the drawing's clock. In both a chat opens whole
+/// in its first frame, by [turnsProvider]. Answers each demo
 /// Try a demo makes, in order, each ended as the test ends.
 Future<List<DemoBackend>> startFirstRoots(
   WidgetTester tester,
@@ -52,12 +53,12 @@ Future<List<DemoBackend>> startFirstRoots(
     DesktopRoots(
       frame: frame ?? FakeFrame(),
       alike: [
+        turnsProvider.overrideWithValue(null),
         clockProvider.overrideWithValue(drawingClock(MachinePage.readAt)),
         onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
       ],
       overrides: [
         backendProvider.overrideWithValue(backend),
-        turnsProvider.overrideWithValue(null),
         changesAtStartProvider.overrideWithValue(
           const KnownChanges(awaitsServer: true),
         ),

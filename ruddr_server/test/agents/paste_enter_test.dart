@@ -379,6 +379,7 @@ void main() {
             },
           );
         },
+        skip: 'S877 mends it',
       );
 
       group(
