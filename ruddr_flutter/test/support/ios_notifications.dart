@@ -39,6 +39,10 @@ class FakeIOSNotifications {
   /// its payload.
   final shown = <String, Map<Object?, Object?>>{};
 
+  /// How each the app posted itself is to come, in order, as its details
+  /// tell iOS.
+  final posted = <Map<Object?, Object?>>[];
+
   /// Each permission the app asked iOS for, in turn, by what it asked:
   /// `alert`, `sound`, `badge` and the rest, each whether it was asked.
   final asked = <Map<Object?, Object?>>[];
@@ -70,6 +74,9 @@ class FakeIOSNotifications {
           'body': posted['body'],
           'payload': posted['payload'],
         };
+        if (posted['platformSpecifics'] case final Map<Object?, Object?> how) {
+          this.posted.add(how);
+        }
       case 'getActiveNotifications':
         return [
           for (final each in shown.values) {...each},

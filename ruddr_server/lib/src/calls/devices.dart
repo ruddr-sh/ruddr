@@ -100,6 +100,18 @@ final class Devices {
     (session) => Device.db.find(session, orderBy: (t) => t.registeredAt),
   );
 
+  /// The ids of the devices the paired app [pairedDeviceId] registered: its
+  /// phone's, one for each token FCM gave it and hasn't dropped since.
+  Future<List<int>> ofApp(int pairedDeviceId) => withSession(
+    (session) async => [
+      for (final device in await Device.db.find(
+        session,
+        where: (t) => t.pairedDeviceId.equals(pairedDeviceId),
+      ))
+        device.id!,
+    ],
+  );
+
   /// Forgets [fcmToken]'s device, as FCM no longer knows the token.
   Future<void> forget(String fcmToken) => withSession(
     (session) => Device.db.deleteWhere(

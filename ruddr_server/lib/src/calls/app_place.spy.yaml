@@ -17,3 +17,10 @@ fields:
   ### it's sent; an app tells it once this server said it hears it
   ### ([CallEventKind.hearsShown]).
   shown: List<int>?
+  ### The calls it showed you while nobody was there, by their ids, of those
+  ### no more in [shown] (S838): no key, click or touch came after them, as a
+  ### desktop's PC says you've left, by its 5 minutes or a lock, or as the
+  ### app left a phone's screen; until you're back. The server passes a
+  ### desktop's on, those that still wait for you; a phone's stand as its own
+  ### silent notifications, whose gone it sends. Null as [shown] is.
+  unseen: List<int>?

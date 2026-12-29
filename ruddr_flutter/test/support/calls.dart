@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/push_note.dart';
@@ -191,6 +192,31 @@ class FakePresence implements PcPresence {
   Future<void> refresh() async {}
 }
 
+/// A PC whose last key or click ages with the test's own time, from when the
+/// test makes it, in its body.
+class AgingPresence implements PcPresence {
+  DateTime _used = clock.now();
+
+  /// You press a key or click on the PC, in whichever window.
+  void use() => _used = clock.now();
+
+  /// What happens as the app next reads it, once.
+  void Function()? asItReads;
+
+  @override
+  Duration? get idle => clock.now().difference(_used);
+
+  @override
+  bool locked = false;
+
+  @override
+  Future<void> refresh() async {
+    final happens = asItReads;
+    asItReads = null;
+    happens?.call();
+  }
+}
+
 /// Starts the app on [backend] in [frame], a desktop's window, with the
 /// desktop's [notifications] and [presence] when given, and opens Search's
 /// chat.
@@ -339,11 +365,14 @@ class FakePush implements Push {
     words: (title: call.heading, body: notifiedTitle(call)),
   ));
 
-  /// Each call whose notification the app posted itself, in order.
+  /// Each call whose notification the app posted itself, in order, as its
+  /// push does; and each it posted silent, as it left the screen (S838).
   final posted = <CallPushed>[];
+  final postedSilent = <CallPushed>[];
 
   @override
-  Future<void> notify(CallPushed call) async => posted.add(call);
+  Future<void> notify(CallPushed call, {bool silent = false}) async =>
+      (silent ? postedSilent : posted).add(call);
 
   final _codes = StreamController<String>.broadcast();
 

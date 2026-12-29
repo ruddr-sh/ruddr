@@ -295,6 +295,34 @@ void main() {
     });
   });
 
+  test('Given the app you left, which showed call 41 to nobody, '
+      'when it watches the calls, and the server says it hears those shown, '
+      'then the server hears of 41 from then on alone (S838).', () async {
+    final api = FakeApi();
+    final places = StreamController<AppPlace>();
+    addTearDown(places.close);
+    Heard(backendOver(api).watchCalls(places.stream));
+
+    places.add(
+      const AppPlace(
+        platform: TargetPlatform.windows,
+        front: false,
+        unseen: [41],
+      ),
+    );
+    await pumpEventQueue();
+    await api.tellCall(hearsShown);
+    await pumpEventQueue();
+
+    expect(
+      [for (final place in api.callWatches.single.places) place.unseen],
+      [
+        null,
+        [41],
+      ],
+    );
+  });
+
   test('Given the app in front on a Linux desktop, reading Search, '
       'when it watches the calls, '
       'then the server hears its place on Linux.', () async {

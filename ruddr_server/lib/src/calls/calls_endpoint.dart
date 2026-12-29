@@ -15,7 +15,7 @@ class CallsEndpoint extends Endpoint {
   /// Each call while the app watches, from [place], where it is: it sends
   /// one at once, at each change and every 60 s. No snapshot.
   Stream<CallEvent> watch(Session session, Stream<AppPlace> place) =>
-      RuddrServices.calls.watch(place);
+      RuddrServices.calls.watch(place, app: Pairing.appOf(session));
 
   /// The newest call of [type] on chat [chatId], of [decisionId] or
   /// [approvalId] when its push named one; null for none. An Android

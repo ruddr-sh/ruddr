@@ -51,6 +51,31 @@ void main() {
   );
 
   test(
+    "Given Search's decision that the app showed as it left the screen of an Android phone, "
+    'when its notification is posted silent, '
+    'then Android is told to make no sound of it, on the Calls channel (S838).',
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      await notifications.post(
+        pushedAs(42, CallsPage.searchDecision.item),
+        (title: 'Search · Decision', body: 'Search: empty state'),
+        posted: CallsPage.at,
+        silent: true,
+      );
+
+      final details =
+          android.shown.values.single['platformSpecifics']
+              as Map<Object?, Object?>;
+      expect((details['channelId'], details['silent']), ('calls', true));
+    },
+  );
+
+  test(
     "Given Retry fix's numbered Allow? already showing on Android while Ruddr is behind, "
     'when the same numbered push is delivered again a second later, '
     'then Android shows one notification for it.',

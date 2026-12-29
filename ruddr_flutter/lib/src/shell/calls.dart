@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -20,7 +21,6 @@ import 'chat_menu.dart';
 import 'in_turn.dart' show turnsProvider;
 import 'new_chat.dart';
 import 'note_toast.dart';
-import 'on_show.dart' show OnShow;
 import 'mentions.dart' show chatNamesProvider;
 import 'machine_state.dart';
 import 'notifications_off.dart' show notificationsOffProvider;
@@ -70,29 +70,116 @@ class CallToast extends Notifier<Call?> {
   }
 }
 
-/// The calls the app showed you while you were in front, by their ids, the
-/// newest last (S834): each as its toast, or in the chat you read there. Its
-/// place tells the server of them ([AppPlace.shown]), and one that comes
-/// again, by its stream or its push, shows once.
-final callsShownProvider = NotifierProvider<CallsShown, List<int>>(
+/// The calls the app showed you: those it [shown], by their ids, the newest
+/// last; and, once you've left, those of them nobody was there for, which
+/// still waited for you as you left ([unseen]; S838), none of them shown.
+typedef ShownCalls = ({List<int> shown, List<Call> unseen});
+
+/// The calls the app showed you while you were in front (S834): each as its
+/// toast, or in the chat you read there. Its place tells the server of them
+/// ([AppPlace.shown]), and one that comes again, by its stream or its push,
+/// shows once. One with no key, click, wheel or touch after it by when you've
+/// left ([AppInSight.left]) was shown to nobody (S838), however many showed
+/// after it: while it still waits for you, it's one of those unseen, and none
+/// of those shown, until you're back.
+final callsShownProvider = NotifierProvider<CallsShown, ShownCalls>(
   CallsShown.new,
 );
 
-class CallsShown extends Notifier<List<int>> {
-  /// How many it keeps: a call may come again within seconds, its push held
-  /// while the phone had no line.
+class CallsShown extends Notifier<ShownCalls> {
+  /// How many it tells of as shown: a call may come again within seconds, its
+  /// push held while the phone had no line.
   static const _keeps = 20;
 
-  @override
-  List<int> build() => const [];
+  /// Each that may wait for you with nobody there since it showed, the oldest
+  /// first, and when that was: all of them, till you're there.
+  final _showed = <int, ({Call call, DateTime at})>{};
 
-  /// Keeps that call [id] showed. Whether it hadn't.
-  bool add(int id) {
-    if (state.contains(id)) return false;
-    final from = state.length < _keeps ? 0 : state.length - _keeps + 1;
-    state = [...state.skip(from), id];
+  @override
+  ShownCalls build() {
+    final left = ref.watch(appInSightProvider.notifier).left;
+    void heard() => switch (left.value) {
+      final since? => _leave(since),
+      null => _return(),
+    };
+    left.addListener(heard);
+    ref.onDispose(() => left.removeListener(heard));
+    return (shown: const [], unseen: const []);
+  }
+
+  /// Keeps that call [id] showed: [call], but for one that's gone before it
+  /// did. Whether it hadn't.
+  bool add(int id, {Call? call}) {
+    final (:shown, :unseen) = state;
+    if (shown.contains(id)) return false;
+    final from = shown.length < _keeps ? 0 : shown.length - _keeps + 1;
+    final there = ref.read(appInSightProvider.notifier).there;
+    _showed.removeWhere((_, showed) => !showed.at.isAfter(there));
+    if (call != null && _mayWait(call)) {
+      _showed[id] = (call: call, at: clock.now());
+    }
+    state = (shown: [...shown.skip(from), id], unseen: _without(id, unseen));
     return true;
   }
+
+  /// Call [id] came back to this device, as its notification: it stands
+  /// somewhere again.
+  void cameBack(int id) {
+    final (:shown, :unseen) = state;
+    if (unseen.any((call) => call.id == id)) {
+      state = (shown: shown, unseen: _without(id, unseen));
+    }
+  }
+
+  static List<Call> _without(int id, List<Call> calls) => [
+    for (final call in calls)
+      if (call.id != id) call,
+  ];
+
+  /// You left, your last key, click, wheel or touch at [since].
+  void _leave(DateTime since) {
+    final unseen = [
+      for (final (:call, :at) in _showed.values)
+        if (at.isAfter(since) && _waits(call)) call,
+    ];
+    _showed.clear();
+    if (unseen.isEmpty) return;
+    final ids = {for (final call in unseen) call.id};
+    state = (
+      shown: [
+        for (final id in state.shown)
+          if (!ids.contains(id)) id,
+      ],
+      unseen: unseen,
+    );
+  }
+
+  void _return() {
+    if (state.unseen.isEmpty) return;
+    state = (shown: state.shown, unseen: const []);
+  }
+
+  /// Whether [call] is of a kind that waits for you; a turn that finished only
+  /// told you, and waits for nothing.
+  static bool _mayWait(Call call) => switch (call.item.type) {
+    CallType.decision ||
+    CallType.reply ||
+    CallType.approval ||
+    CallType.stopped => true,
+    CallType.finished ||
+    CallType.review ||
+    CallType.github ||
+    CallType.disk => false,
+  };
+
+  /// Whether [call] waits for you still, as far as the app has read.
+  bool _waits(Call call) =>
+      stillWaits(
+        notifiedCallOf(call),
+        ref.read(chatsProvider).value,
+        ref.read(decisionsProvider).value,
+      ) !=
+      false;
 }
 
 /// The chat shown on top in a window that shows decisions as [shows] says,
@@ -154,11 +241,10 @@ bool? stillWaits(
 
 /// The calls (SPEC §24; calls.md), over [child]: the app's place, sent to
 /// the server at once, at each change and every [placeAgain], with those it
-/// showed you ([callsShownProvider]); each call it routes here, as the quiet
-/// toast in front or a system notification behind, once, but none for the
-/// chat you're reading; each notification taken
-/// down once its item no longer waits or you open it; and on the phone, its
-/// push.
+/// showed you, or nobody ([callsShownProvider]); each call it routes here, as
+/// the quiet toast in front or a system notification behind, once, but none
+/// for the chat you're reading; each notification taken down once its item no
+/// longer waits or you open it; and on the phone, its push.
 class Calls extends HookConsumerWidget {
   const Calls({super.key, required this.child});
 
@@ -176,13 +262,16 @@ class Calls extends HookConsumerWidget {
       final reading = place.front && place.chat == call.chat;
       if (reading || (place.front && call.showAs == CallShow.toast)) {
         // Before you now, in its chat or as its toast, which comes once.
-        final first = ref.read(callsShownProvider.notifier).add(call.id);
+        final first = ref
+            .read(callsShownProvider.notifier)
+            .add(call.id, call: call);
         if (reading || !first) return;
       }
       switch (call.showAs) {
         case CallShow.toast:
           ref.read(callToastProvider.notifier).show(call);
         case CallShow.notification:
+          ref.read(callsShownProvider.notifier).cameBack(call.id);
           notifications(call);
         case null:
       }
@@ -363,8 +452,10 @@ bool _usePairedToast(WidgetRef ref) {
 /// front, as [now] says, is its toast unless the app showed it (S834), but
 /// for the chat you're reading and your PC's disk's, which Home says; under
 /// what the phone put over the app, its notification. One that comes after the
-/// app showed it, or heard it's gone, shows nothing. Decisions show as [shows]
-/// says now.
+/// app showed it, or heard it's gone, shows nothing. As the app leaves the
+/// screen, each it showed with no touch since, waiting for you still, stands
+/// as its notification, silent (S838): whoever read it is right there.
+/// Decisions show as [shows] says now.
 void _usePush(
   WidgetRef ref,
   ValueListenable<AppPlace> now,
@@ -440,29 +531,47 @@ void _usePush(
       final id = item.call;
       final place = now.value;
       // Late, after the app showed it or heard it's gone (S834).
-      if (ref.read(callsShownProvider).contains(id)) return;
+      if (ref.read(callsShownProvider).shown.contains(id)) return;
       if (!place.front) return unawaited(push.notify(pushed));
       if (id == null || item.type == CallType.disk) return;
-      if (!ref.read(callsShownProvider.notifier).add(id)) return;
-      if (place.chat == item.chat) return;
       final chat = ref
           .read(chatsProvider)
           .value
           ?.where((each) => each.id == item.chat)
           .firstOrNull;
-      ref
-          .read(callToastProvider.notifier)
-          .show(
-            Call.pushed(
-              id,
-              item,
-              at: ref.read(clockProvider).now(),
-              heading: words.title,
-              title: words.body,
-              avatarSeed: chat?.avatarSeed ?? 'chat',
-              project: chat?.project,
-            ),
-          );
+      final call = Call.pushed(
+        id,
+        item,
+        at: ref.read(clockProvider).now(),
+        heading: words.title,
+        title: words.body,
+        avatarSeed: chat?.avatarSeed ?? 'chat',
+        project: chat?.project,
+      );
+      if (!ref.read(callsShownProvider.notifier).add(id, call: call)) return;
+      if (place.chat == item.chat) return;
+      ref.read(callToastProvider.notifier).show(call);
+    });
+    // One that stands already, as it rang before the app showed it, isn't
+    // shown again.
+    Future<void> stand(Call call) async {
+      final item = call.item.numbered(call.id);
+      final showing = await push.showing();
+      if (showing.any((shown) => shown.item.isCallOf(item))) return;
+      await push.notify((
+        item: item,
+        words: (
+          title: call.heading,
+          body: notifiedTitle(call, chats: ref.read(chatNamesProvider)),
+        ),
+      ), silent: true);
+    }
+
+    final unseen = ref.listenManual(callsShownProvider, (before, now) {
+      for (final call in now.unseen) {
+        if (before?.unseen.contains(call) ?? false) continue;
+        unawaited(stand(call));
+      }
     });
     final gone = push.gone.listen((item) {
       if (item.call case final id?) {
@@ -480,6 +589,7 @@ void _usePush(
       unawaited(codes.cancel());
       unawaited(taps.cancel());
       unawaited(called.cancel());
+      unseen.close();
       unawaited(gone.cancel());
     };
   }, [push, backend, now]);
@@ -488,7 +598,8 @@ void _usePush(
 /// Where the app is, as it changes, for the server's routing (calls.md,
 /// *A42's answers*), on the platform it runs on, in front or not
 /// ([appInSightProvider]), with the chat its window shows, where decisions
-/// show as [shows] says, and the calls it showed you ([callsShownProvider]).
+/// show as [shows] says, and the calls it showed you, or nobody
+/// ([callsShownProvider]).
 ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
   final front = useInSight(ref);
   final chat = ref.watch(shownChatProvider(shows));
@@ -499,7 +610,8 @@ ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
       platform: defaultTargetPlatform,
       front: front.value,
       chat: latestChat.value,
-      shown: shown.value,
+      shown: shown.value.shown,
+      unseen: [for (final call in shown.value.unseen) call.id],
     );
     return (now: ValueNotifier(read()), read: read);
   }, [front]);
@@ -542,20 +654,44 @@ bool inFront(WindowFrame frame, PcPresence? presence) =>
     (presence == null ||
         (!presence.locked && (presence.idle ?? Duration.zero) < awayAfter));
 
+/// How long after your last key, click, wheel or touch what comes in is read
+/// as it shows (S838): past it nobody may be there, and it's read at the next
+/// one. A bare move of the pointer is none.
+const atHandFor = Duration(seconds: 2);
+
+/// How long after the app starts, or a phone's comes before you, what comes
+/// in is read as it shows, with no touch yet (S838): its line to your PC may
+/// have to come back first.
+const comesInFor = Duration(seconds: 10);
+
+/// How long the PC may take to say it's locked, from the keys that lock it
+/// (S838), which aren't you there: what may be one of those counts once a
+/// reading that long after finds the PC unlocked.
+const _locksWithin = Duration(seconds: 2);
+
+/// How much later than an input the app heard the PC may date that same one.
+const _alike = Duration(milliseconds: 250);
+
 /// Whether you're in front (SPEC §24, *Where it goes*): the one answer the
-/// calls' place tells the server, and the one what's marked read asks
-/// ([shownChatProvider] in news.dart, [OnShow.seenOf]), so that nothing is
-/// read while a call about it goes to your phone (A450). On a desktop, as
-/// [inFront] says, read as the window takes the focus or loses it, and
-/// every [presenceRead] while it has it. On the phone, while the app shows.
-/// Read from the window, the desktop and the binding as they change, never
-/// from a build: a window that's closed or minimized, or behind a Mac's
-/// locked screen, draws none, and a phone in the background builds nothing.
+/// calls' place tells the server, and which chat shows asks
+/// ([shownChatProvider] in news.dart). On a desktop, as [inFront] says, read
+/// as the window takes the focus or loses it, and every [presenceRead] while
+/// it has it. On the phone, while the app shows. Read from the window, the
+/// desktop and the binding as they change, never from a build: a window
+/// that's closed or minimized, or behind a Mac's locked screen, draws none,
+/// and a phone in the background builds nothing.
+///
+/// In front isn't there yet: the PC counts you so for 5 minutes after your
+/// last key or click, and a phone put down until its screen goes off. So what
+/// shows is read only while it's [AppInSight.attended], in front with your
+/// hand on it lately (A450; S838); and as you've [AppInSight.left], what the
+/// app showed with no key, click, wheel or touch after was shown to nobody.
 final appInSightProvider = NotifierProvider<AppInSight, bool>(AppInSight.new);
 
-/// Whether you're in front, and, from the same focus and the same readings of
-/// the PC, whether somebody has [touched] the window lately, which its working
-/// faces move only with.
+/// Whether you're in front, and, from the same focus, the same readings of the
+/// PC and the same touches, whether you [attended] it lately, since when
+/// nobody was there once you've [left], and whether somebody has [touched] the
+/// window in the last while, which its working faces move only with.
 class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
   /// Whether somebody has touched the window in the last [awayAfter]
   /// (avatars.md, *Light on the GPU*): the pointer moved over it, a click, a
@@ -569,90 +705,282 @@ class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
   /// Until the window counts as left.
   Timer? _leaving;
 
-  void _touch() {
+  /// Whether you're in front with your hand on it (S838): in the
+  /// [atHandFor] after a key, a click, the wheel or a touch, or one of them
+  /// that the PC alone told of, and the [comesInFor] after it starts, or comes
+  /// in front on a phone. A bare move of the pointer is none. In front
+  /// alone where the desktop doesn't tell of inputs. It turns before the
+  /// provider does, so that nothing is read as you leave.
+  ValueListenable<bool> get attended => _attended;
+  final _attended = ValueNotifier(true);
+
+  /// When you were last [there], once you've left (S838): a desktop's PC has
+  /// had no input for [awayAfter], or is locked, whichever window was in front
+  /// last; or the app has left a phone's screen. Null until then, and once
+  /// you're back. It turns after the provider does.
+  ValueListenable<DateTime?> get left => _left;
+  final _left = ValueNotifier<DateTime?>(null);
+
+  /// When you were last there (S838): your last key, click, wheel or touch, as
+  /// the app heard it, or the PC told of it.
+  DateTime get there => _there;
+  var _there = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// What may be a key that locks the PC, till a reading [_locksWithin] after
+  /// finds it unlocked: a modifier alone, or what the PC alone told of.
+  DateTime? _unsure;
+
+  /// When the app last heard the pointer move, and whether it's over the window
+  /// since: till it's heard there, it may be anywhere else, where the PC alone
+  /// tells of its moves.
+  var _moved = DateTime.fromMillisecondsSinceEpoch(0);
+  var _isOver = false;
+
+  /// Whether the system tells of your inputs: a phone's touches the app
+  /// hears itself.
+  var _tells = false;
+
+  /// Whether your hand is on it, until [_handUntil], which [_handing] ends.
+  var _hand = true;
+  var _handUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _handing;
+
+  var _front = false;
+
+  /// A key, a click, the wheel or a touch now: your hand is on it [handFor].
+  void _touch([Duration handFor = atHandFor]) {
+    _there = clock.now();
+    _handFor(handFor);
+    _move();
+  }
+
+  /// Has the faces move, for [awayAfter].
+  void _move() {
     _leaving?.cancel();
     _leaving = Timer(awayAfter, () => _touched.value = false);
     _touched.value = true;
   }
 
-  bool _keyed(KeyEvent _) {
-    _touch();
+  void _handFor(Duration time) {
+    final until = clock.now().add(time);
+    if (until.isAfter(_handUntil)) _handUntil = until;
+    // It runs on past each move of the pointer, and looks as it ends.
+    _handing ??= Timer(time, _handOff);
+    _hand = true;
+    _attend();
+  }
+
+  void _handOff() {
+    final more = _handUntil.difference(clock.now());
+    _handing = more > Duration.zero ? Timer(more, _handOff) : null;
+    _hand = _handing != null;
+    _attend();
+  }
+
+  void _attend() => _attended.value = _front && (_hand || !_tells);
+
+  /// You were there [at], as a reading of the PC tells: your hand is on it till
+  /// after the next one, where that was since the last ones.
+  void _wasThere(DateTime at) {
+    if (at.isAfter(_there)) _there = at;
+    if (clock.now().difference(at) < presenceRead + _locksWithin) {
+      _handFor(presenceRead + atHandFor);
+    }
+  }
+
+  void _tell(bool front) {
+    _front = front;
+    _attend();
+    state = front;
+  }
+
+  bool _keyed(KeyEvent event) {
+    if (_modifiers.contains(event.logicalKey)) {
+      _unsure = clock.now();
+      _move();
+    } else {
+      _touch();
+    }
     return false;
   }
 
+  static final _modifiers = {
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+  };
+
   void _pointed(PointerEvent event) {
-    // A pointer that only came or went with what's under it touched nothing.
-    if (event is PointerAddedEvent ||
-        event is PointerRemovedEvent ||
-        event is PointerCancelEvent) {
-      return;
+    switch (event) {
+      // A pointer that only came or went with what's under it touched nothing.
+      case PointerAddedEvent(:final kind) || PointerRemovedEvent(:final kind):
+        if (kind != PointerDeviceKind.mouse) return;
+        _isOver = event is PointerAddedEvent;
+      case PointerCancelEvent():
+        break;
+      // The desk's bump moves it too: only the faces go by it.
+      case PointerHoverEvent():
+        _isOver = true;
+        _moved = clock.now();
+        _move();
+      default:
+        _touch();
     }
-    _touch();
   }
 
   void _hearTouches() {
     final pointers = GestureBinding.instance.pointerRouter;
     HardwareKeyboard.instance.addHandler(_keyed);
     pointers.addGlobalRoute(_pointed);
-    _touch();
+    _touch(comesInFor);
     ref.onDispose(() {
       HardwareKeyboard.instance.removeHandler(_keyed);
       pointers.removeGlobalRoute(_pointed);
       _leaving?.cancel();
+      _handing?.cancel();
+      _handing = null;
     });
   }
 
   @override
   bool build() {
-    _hearTouches();
     final frame = ref.watch(windowFrameProvider);
     if (frame == null) {
       final binding = WidgetsBinding.instance..addObserver(this);
       ref.onDispose(() => binding.removeObserver(this));
-      return switch (binding.lifecycleState) {
+      _tells = true;
+      _front = switch (binding.lifecycleState) {
         null || AppLifecycleState.resumed => true,
         _ => false,
       };
+      _hearTouches();
+      return _front;
     }
     final presence = ref.watch(pcPresenceProvider);
-    void tell() => state = inFront(frame, presence);
+    _tells = presence?.idle != null;
+    _front = inFront(frame, presence);
+    _hearTouches();
     Timer? reading;
+    var unfocused = clock.now();
+    var wasLocked = false;
+
+    // Whether [input], the PC's last, is a key or a click the app didn't hear:
+    // one a page keeps to itself, never a move, which the window hears with the
+    // pointer over it; or the one that gave another window the focus.
+    bool isYours(DateTime input) {
+      if (!frame.focused.value) {
+        return input.isAfter(unfocused.subtract(_locksWithin)) &&
+            input.isBefore(unfocused.add(_alike));
+      }
+      return _isOver &&
+          [
+            _there,
+            _moved,
+            ?_unsure,
+          ].every((heard) => input.isAfter(heard.add(_alike)));
+    }
+
+    // Counts what may have been a key that locks the PC, found unlocked after.
+    void makeSure(DateTime now) {
+      final unsure = _unsure;
+      if (unsure == null || now.difference(unsure) < _locksWithin) return;
+      _unsure = null;
+      _wasThere(unsure);
+    }
+
+    // Whether you're there, by the PC's last input and its lock.
+    void read(PcPresence presence) {
+      final (idle, locked) = (presence.idle, presence.locked);
+      final now = clock.now();
+      _tells = idle != null;
+      if (locked || (idle != null && idle >= awayAfter)) {
+        wasLocked = locked;
+        _unsure = null;
+        _tell(inFront(frame, presence));
+        _left.value ??= _there;
+        return;
+      }
+      if (wasLocked) {
+        wasLocked = false;
+        _wasThere(now);
+      }
+      makeSure(now);
+      if (idle != null) {
+        if (idle < presenceRead && frame.focused.value) _move();
+        final input = now.subtract(idle);
+        if (isYours(input)) _unsure = input;
+        makeSure(now);
+      }
+      // What brought you back, as the app heard it, which only a reading tells.
+      if (!_front) _wasThere(_there);
+      _tell(inFront(frame, presence));
+      _left.value = null;
+    }
+
     Future<void> readAgain() async {
       await presence!.refresh();
       if (reading == null) return;
-      // An input since the last reading, while the window has the focus.
-      if (presence.idle case final idle? when idle < presenceRead) _touch();
-      tell();
+      read(presence);
+      // Behind another window, it reads on until it knows whether you left
+      // the PC with it: by a key or a click of yours, or its lock or its 5
+      // minutes.
+      if (frame.focused.value) return;
+      if (_left.value == null &&
+          presence.idle != null &&
+          (clock.now().difference(unfocused) < _locksWithin ||
+              _there.isBefore(unfocused.subtract(_locksWithin)))) {
+        return;
+      }
+      reading?.cancel();
+      reading = null;
     }
 
     void follow() {
       reading?.cancel();
       reading = null;
-      if (presence == null || !frame.focused.value) return;
+      if (presence == null) return;
       reading = Timer.periodic(presenceRead, (_) => readAgain());
       unawaited(readAgain());
     }
 
     void focus() {
-      if (frame.focused.value) _touch();
-      tell();
+      if (frame.focused.value) {
+        _touch();
+      } else {
+        unfocused = clock.now();
+      }
+      _tell(inFront(frame, presence));
       follow();
     }
 
-    follow();
+    if (frame.focused.value) follow();
     frame.focused.addListener(focus);
     ref.onDispose(() {
       frame.focused.removeListener(focus);
       reading?.cancel();
       reading = null;
     });
-    return inFront(frame, presence);
+    return _front;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _touch();
-    this.state = state == AppLifecycleState.resumed;
+    // One in front already, as it starts, comes in no more.
+    if (state == AppLifecycleState.resumed && !_front) _touch(comesInFor);
+    _tell(state == AppLifecycleState.resumed);
+    _left.value = switch (state) {
+      AppLifecycleState.resumed => null,
+      // What the phone put over it, as its own sheet, isn't you gone.
+      AppLifecycleState.inactive => _left.value,
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused ||
+      AppLifecycleState.detached => _left.value ?? _there,
+    };
   }
 }
 

@@ -337,7 +337,7 @@ void main() {
 
     testWidgets(
       "and its agent's reply come while the PC was idle for 6 minutes, "
-      'when you come back with the pointer, '
+      'when you come back with a click, '
       "then by the PC's next read the server hears the reply read, so your phone takes its call down.",
       (tester) async {
         await showSearchDecision(
@@ -352,8 +352,8 @@ void main() {
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         addTearDown(mouse.removePointer);
 
-        await mouse.addPointer(location: const Offset(400, 300));
-        await mouse.moveTo(const Offset(420, 320));
+        await mouse.down(const Offset(420, 320));
+        await mouse.up();
         presence.idle = Duration.zero;
         await readPresence(tester);
 

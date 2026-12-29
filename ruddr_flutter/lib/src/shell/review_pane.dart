@@ -56,6 +56,7 @@ import 'new_note_sent.dart';
 import 'note_on.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
+import 'calls.dart' show appInSightProvider;
 import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -973,9 +974,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ({({DateTime? since})? asked, Review? review, bool previewed, bool lost})?
   _told;
 
-  /// Tells the server what showing it to you does, as it builds and as it
-  /// comes on show ([OnShow]) or to be seen ([OnShow.seenNow]), which builds
-  /// nothing else of it (A280), while it's seen, with you in front (A450).
+  /// Tells the server what showing it to you does, as it builds, as it comes
+  /// on show ([OnShow]) or to be seen ([OnShow.seenNow]), and as you come in
+  /// front of it or leave ([appInSightProvider]), which builds nothing else of
+  /// it (A280), while it's seen (A450). It's shown to you for as long as
+  /// you're in front of it, your hand on it or not (S838).
   /// You opened it once it shows to you, its review read, outside a chat's
   /// preview, its agent's ask waiting on you or none, as the server looks at
   /// its folders then (S736); and again as another ask comes, as it shows
@@ -988,16 +991,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final told = _told;
     if (told == null || !mounted) return;
     final (:asked, :review, :previewed, :lost) = told;
-    // Seen, with you in front as well (A450): what came while you were away
-    // is told as you come back.
+    // Seen, with you there as well (A450; S838): what came while you were
+    // away is told as you come back.
     final seen = OnShow.seenNow(context);
+    final shows = OnShow.now(context) && ref.read(appInSightProvider);
     final open = (asked: asked);
-    if (review == null || !seen || previewed || lost) {
+    if (review == null || !shows || previewed || lost) {
       _toldOpened = null;
     } else if (asked == null && _toldOpened != null) {
       // The ask it told of is taken: the next one tells it again.
       _toldOpened = open;
-    } else if (open != _toldOpened) {
+    } else if (seen && open != _toldOpened) {
       _toldOpened = open;
       unawaited(
         _quietly(
@@ -1057,6 +1061,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
     if (widget.expanded) _takeKeys();
+    ref.listenManual(appInSightProvider, (_, _) => _tellShown());
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told == 0) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {

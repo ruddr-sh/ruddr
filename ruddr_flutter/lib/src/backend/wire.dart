@@ -4670,14 +4670,15 @@ CallType? callTypeOf(wire.CallType type) => switch (type) {
   _ => null,
 };
 
-/// [place] as the server takes it, with the calls it shows you where the
-/// server [hearsShown] (S834).
+/// [place] as the server takes it, with the calls it showed you, or nobody
+/// (S838), where the server [hearsShown] (S834).
 wire.AppPlace appPlaceOf(AppPlace place, {bool hearsShown = false}) =>
     wire.AppPlace(
       platform: devicePlatformOf(place.platform),
       front: place.front,
       chatId: place.chat?.value,
       shown: hearsShown ? place.shown : null,
+      unseen: hearsShown ? place.unseen : null,
     );
 
 /// [platform], what the app runs on, as the server names it (S272).

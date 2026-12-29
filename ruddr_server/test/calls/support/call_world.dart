@@ -141,6 +141,10 @@ final class CallWorld {
   /// none until a test names them.
   var reaches = const <int>[];
 
+  /// The devices each paired app registered to be pushed to, by their ids
+  /// (S838): none until a test names them.
+  final phones = <int, List<int>>{};
+
   /// The gones the calls told (S112), in order: each the row it named its
   /// call by, its push's data, and the ids of the devices it went to.
   final gones = <({int call, PushData data, List<int> to})>[];
@@ -205,6 +209,7 @@ final class CallWorld {
       },
       gone: (call, data, to) async =>
           gones.add((call: call, data: data, to: to)),
+      phonesOf: (app) async => phones[app] ?? const [],
       now: () => DateTime.now().add(_ahead),
       comesBack: _comesBack,
       timer: _wait,
@@ -515,19 +520,30 @@ final class Watching {
   void saysItShowed() =>
       at(_at.copyWith(shown: [for (final call in calls) call.id]));
 
+  /// Says you've left it, with no key, click or touch after the calls it got
+  /// (S838): its PC's 5 minutes or its lock came, or the app left the
+  /// phone's screen.
+  void saysYouLeft() => at(
+    _at.copyWith(
+      front: false,
+      shown: const [],
+      unseen: [for (final call in calls) call.id],
+    ),
+  );
+
   /// Ends its places' stream, its watch going on.
   Future<void> endPlaces() => _places.close();
 }
 
 /// Watches [world]'s calls as an app at [place], from now until the test or
 /// group ends: one that says nothing of those it got, its line gone, until
-/// told to ([Watching.saysItShowed]).
-Watching watchAs(CallWorld world, AppPlace place) {
+/// told to ([Watching.saysItShowed]). It's the paired app [app], when given.
+Watching watchAs(CallWorld world, AppPlace place, {int? app}) {
   // Sync: the place stands as soon as it's sent.
   final places = StreamController<AppPlace>(sync: true);
   final calls = <CallView>[];
   final subscription = world.calls
-      .watch(places.stream)
+      .watch(places.stream, app: app)
       .where((event) => event.kind == CallEventKind.call)
       .listen((event) => calls.add(event.call!));
   addTearDown(subscription.cancel);
@@ -537,13 +553,19 @@ Watching watchAs(CallWorld world, AppPlace place) {
 
 /// The desktop app at [chatId], or at none, [front] or behind: one from
 /// before S834, which doesn't say what it showed, unless told [shown].
-AppPlace desktopAt({required bool front, int? chatId, List<int>? shown}) =>
-    AppPlace(
-      platform: DevicePlatform.windows,
-      front: front,
-      chatId: chatId,
-      shown: shown,
-    );
+/// Or one you left, that showed those [unseen] to nobody (S838).
+AppPlace desktopAt({
+  required bool front,
+  int? chatId,
+  List<int>? shown,
+  List<int>? unseen,
+}) => AppPlace(
+  platform: DevicePlatform.windows,
+  front: front,
+  chatId: chatId,
+  shown: shown,
+  unseen: unseen,
+);
 
 /// The phone at [chatId], or at none, [front] or behind: one from before
 /// S834, unless told [shown], as [desktopAt].
