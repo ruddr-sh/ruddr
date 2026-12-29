@@ -132,7 +132,7 @@ void main() {
   group(
     'Given a page that holds a minute of sound, sent as the app sends a page\'s files, open in this machine\'s Chromium,',
     () {
-      late HeadlessChromium browser;
+      late ChromiumTab tab;
 
       setUpAll(() async {
         final folder = await Directory.systemTemp.createTemp('page_sound');
@@ -160,13 +160,14 @@ void main() {
           }
           await request.response.close();
         });
-        browser = await HeadlessChromium.launch(
+        final browser = await HeadlessChromium.launch(
           toolHere(Tool.chromium) ??
               (throw StateError('a page\'s sound needs Chromium')),
           home: Platform.environment['HOME']!,
         );
         addTearDown(browser.stop);
-        await browser.open(
+        tab = await browser.tab();
+        await tab.open(
           Uri.parse('http://127.0.0.1:${server.port}/index.html'),
           dark: false,
         );
@@ -176,7 +177,7 @@ void main() {
         'when it is moved to its 40th second, '
         'then it stands there, on a bar a minute long.',
         () async {
-          final at = await browser.evaluate('''(async () => {
+          final at = await tab.evaluate('''(async () => {
             const sound = document.querySelector('audio');
             if (sound.readyState < 1) {
               await new Promise((had) => sound.onloadedmetadata = had);

@@ -70,6 +70,25 @@ final class CliContext {
     bool tokenless = false,
     bool silent = false,
     TextWay textWay = TextWay.piped,
+  }) => invokeEach(
+    [request],
+    timeout: timeout,
+    sending: sending,
+    tokenless: tokenless,
+    silent: silent,
+    textWay: textWay,
+  );
+
+  /// [invoke] for several [requests] made at once, as `page shot`'s states
+  /// (S810): a line for each, in their order, whatever comes of the others;
+  /// 1 once one was refused or failed.
+  Future<int> invokeEach(
+    List<Future<String> Function(Client client, String token)> requests, {
+    Duration? timeout,
+    bool sending = false,
+    bool tokenless = false,
+    bool silent = false,
+    TextWay textWay = TextWay.piped,
   }) async {
     final token = environment['RUDDR_TOKEN'] ?? '';
     if (token.isEmpty && !tokenless) {
@@ -83,9 +102,30 @@ final class CliContext {
       connectionTimeout: timeout,
     )..authKeyProvider = token.isEmpty ? null : PairedKey(token);
     try {
-      final answer = await request(client, token);
-      if (!silent || answer.isNotEmpty) stdout.writeln(answer);
-      return 0;
+      final went = [
+        for (final request in requests)
+          _lineOf(() => request(client, token), sending, textWay),
+      ];
+      var status = 0;
+      for (final each in went) {
+        final (:line, :refused) = await each;
+        if (refused) status = 1;
+        if (!silent || line.isNotEmpty) stdout.writeln(line);
+      }
+      return status;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The line [request] prints: its answer, or why it was refused or failed.
+  static Future<({String line, bool refused})> _lineOf(
+    Future<String> Function() request,
+    bool sending,
+    TextWay textWay,
+  ) async {
+    try {
+      return (line: await request(), refused: false);
     } on AgentException catch (error) {
       final what =
           sending &&
@@ -93,20 +133,17 @@ final class CliContext {
                   error.kind == AgentErrorKind.stopped)
           ? 'not sent'
           : 'refused';
-      stdout.writeln('$what: ${textWay.read(error.message)}');
-      return 1;
+      return (line: '$what: ${textWay.read(error.message)}', refused: true);
     } on FileSystemException catch (error) {
       // A call's --file (textIn), before anything is sent.
-      stdout.writeln(
-        'refused: can\'t read ${error.path}: '
-        '${error.osError?.message ?? error.message}',
+      return (
+        line:
+            'refused: can\'t read ${error.path}: '
+            '${error.osError?.message ?? error.message}',
+        refused: true,
       );
-      return 1;
     } on Exception catch (error) {
-      stdout.writeln('failed: $error');
-      return 1;
-    } finally {
-      client.close();
+      return (line: 'failed: $error', refused: true);
     }
   }
 }

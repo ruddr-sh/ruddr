@@ -6,33 +6,36 @@ import 'dart:typed_data';
 import '../machine/system_reader.dart';
 import '../process_end.dart';
 
+/// A browser that ended, or never listened, with what was asked of it.
+final class ChromiumEnded implements Exception {
+  const ChromiumEnded(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// A headless Chromium the server starts for a page's pictures (S93), and
 /// to shoot a state of a page's drawing (L305), the engine of the app's
-/// WebView2: one tab, driven over DevTools, its window [width] by [height]
-/// unless a page is opened at another size ([open]). Its profile is a
-/// folder of its own under the home folder, since snap Chromium reads no hidden folder, and it's stopped by
-/// its own pid, which is Chromium's browser process, its other processes
-/// ending with it, and its profile removed ([stop]); one a server stopped
-/// mid-picture left goes at the next server's first picture ([sweep]).
+/// WebView2, driven over DevTools: each page in a tab of its own ([tab]).
+/// Its profile is a folder of its own under the home folder, since snap
+/// Chromium reads no hidden folder, and it's stopped by its own pid, which
+/// is Chromium's browser process, its other processes ending with it, and
+/// its profile removed ([stop]); one a server stopped mid-picture left goes
+/// at the next server's first picture ([sweep]).
 final class HeadlessChromium {
   HeadlessChromium._(this._process, this._profile);
 
   final Process _process;
   final Directory _profile;
   WebSocket? _socket;
+  Future<void>? _connecting;
   final _pending = <int, Completer<Map<String, Object?>>>{};
-  final _loads = <Completer<void>>[];
+  final _tabs = <String, ChromiumTab>{};
   var _next = 0;
-  String? _session;
   final _address = Completer<String>();
-
-  /// The window its tab shows pages in, once set ([open]): its width and
-  /// height in logical pixels, and its pixels a logical pixel.
-  (int, int, double)? _window;
-
-  /// The window a page is shown in.
-  static const width = 1280;
-  static const height = 800;
+  var _over = false;
 
   /// A profile's folder's name: `ruddr-chromium-<pid>-…`, the pid the
   /// server's that started it, so [sweep] tells whose it is.
@@ -63,8 +66,8 @@ final class HeadlessChromium {
     }
   }
 
-  /// Starts [program], its profile under [home]; [open] waits for it to
-  /// listen. Throws [ProcessException] for a program that can't start.
+  /// Starts [program], its profile under [home]; its first [tab] waits for
+  /// it to listen. Throws [ProcessException] for a program that can't start.
   static Future<HeadlessChromium> launch(
     String program, {
     required String home,
@@ -81,6 +84,9 @@ final class HeadlessChromium {
         '--disable-dev-shm-usage',
         '--disable-extensions',
         '--hide-scrollbars',
+        // A page that scrolls itself smoothly is there at once: under way, its
+        // scroll could go on past the shot's own to the top (S810).
+        '--disable-smooth-scrolling',
         // Colours as the app paints them, whatever the display's profile.
         '--force-color-profile=srgb',
         '--mute-audio',
@@ -92,7 +98,7 @@ final class HeadlessChromium {
       rethrow;
     }
     final chromium = HeadlessChromium._(process, profile);
-    // Its end before it listens fails an open, never the server.
+    // Its end before it listens fails a tab, never the server.
     chromium._address.future.ignore();
     unawaited(process.stdout.drain<void>());
     // Chromium says where its DevTools listen as it starts.
@@ -112,7 +118,7 @@ final class HeadlessChromium {
           onDone: () {
             if (!chromium._address.isCompleted) {
               chromium._address.completeError(
-                ProcessException(program, const [], 'ended before listening'),
+                const ChromiumEnded('Chromium ended before listening'),
               );
             }
           },
@@ -120,17 +126,154 @@ final class HeadlessChromium {
     return chromium;
   }
 
+  /// Done once it ended, stopped or by itself.
+  Future<void> get ended =>
+      _process.exitCode.then<void>((_) {}, onError: (Object _) {});
+
+  /// A tab of its own, in a context of its own, so that it sees no other's
+  /// page, storage or theme, however many are open (S810). Throws
+  /// [ChromiumEnded] once it ended.
+  Future<ChromiumTab> tab() async {
+    await (_connecting ??= _connect());
+    final made = await _call('Target.createBrowserContext');
+    final context = made['browserContextId'] as String;
+    final target = await _call('Target.createTarget', {
+      'url': 'about:blank',
+      'browserContextId': context,
+    });
+    final attached = await _call('Target.attachToTarget', {
+      'targetId': target['targetId'],
+      'flatten': true,
+    });
+    final session = attached['sessionId'] as String;
+    final tab = _tabs[session] = ChromiumTab._(this, context, session);
+    await tab._call('Page.enable');
+    // Each its window's only tab, but the browser gives one alone the focus:
+    // each draws as the one in front.
+    await tab._call('Emulation.setFocusEmulationEnabled', {'enabled': true});
+    return tab;
+  }
+
+  /// Closes the browser as its window would, stops it by its pid, gently
+  /// then not, if it doesn't end within 5 s each ([endProcess]), and
+  /// removes its profile.
+  Future<void> stop() async {
+    final socket = _socket;
+    await endProcess(
+      _process,
+      ask: socket == null
+          ? null
+          : () async => socket.add(
+              jsonEncode({'id': ++_next, 'method': 'Browser.close'}),
+            ),
+    );
+    await socket?.close();
+    // Its other processes may still write there for a moment as they end,
+    // even make it again: removed until it stays gone, for up to 3 s.
+    final waited = Stopwatch()..start();
+    while (true) {
+      try {
+        if (await _profile.exists()) await _profile.delete(recursive: true);
+      } on FileSystemException {
+        // Written as it went: once more.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!await _profile.exists() ||
+          waited.elapsed > const Duration(seconds: 3)) {
+        return;
+      }
+    }
+  }
+
+  /// Connects to its DevTools.
+  Future<void> _connect() async {
+    final address = await _address.future;
+    final WebSocket socket;
+    try {
+      socket = _socket = await WebSocket.connect(address);
+    } on IOException {
+      // It listened, and is gone.
+      throw const ChromiumEnded('Chromium ended');
+    }
+    socket.listen(
+      (data) {
+        final message = jsonDecode(data as String) as Map<String, Object?>;
+        final id = message['id'];
+        if (id is int) {
+          _pending.remove(id)?.complete(message);
+        } else if (message['method'] == 'Page.loadEventFired') {
+          _tabs[message['sessionId']]?._loaded();
+        }
+      },
+      onDone: () {
+        _over = true;
+        const ended = ChromiumEnded('Chromium ended');
+        for (final call in _pending.values) {
+          call.completeError(ended);
+        }
+        _pending.clear();
+        for (final tab in _tabs.values) {
+          tab._failed(ended);
+        }
+        _tabs.clear();
+      },
+    );
+  }
+
+  /// Calls [method], in the tab [session] names when given, and returns its
+  /// result.
+  Future<Map<String, Object?>> _call(
+    String method, [
+    Map<String, Object?> params = const {},
+    String? session,
+  ]) async {
+    if (_over) throw const ChromiumEnded('Chromium ended');
+    final id = ++_next;
+    final answer = _pending[id] = Completer<Map<String, Object?>>();
+    _socket!.add(
+      jsonEncode({
+        'id': id,
+        'method': method,
+        'params': params,
+        'sessionId': ?session,
+      }),
+    );
+    final message = await answer.future;
+    if (message['error'] case final Map<String, Object?> error) {
+      throw StateError('$method: ${error['message']}');
+    }
+    return (message['result'] as Map<String, Object?>?) ?? const {};
+  }
+}
+
+/// A tab of a [HeadlessChromium]'s, its window [width] by [height] unless a
+/// page is opened at another size ([open]).
+final class ChromiumTab {
+  ChromiumTab._(this._browser, this._context, this._session);
+
+  final HeadlessChromium _browser;
+  final String _context;
+  final String _session;
+  final _loads = <Completer<void>>[];
+
+  /// The window it shows pages in, once set ([open]): its width and height
+  /// in logical pixels, and its pixels a logical pixel.
+  (int, int, double)? _window;
+
+  /// The window a page is shown in.
+  static const width = 1280;
+  static const height = 800;
+
   /// The page at [url], loaded in its [dark] or light theme, as
   /// `prefers-color-scheme`, its fonts and two frames awaited, in a window
   /// [width] by [height] logical pixels at [scale] pixels each.
   Future<void> open(
     Uri url, {
     required bool dark,
-    int width = HeadlessChromium.width,
-    int height = HeadlessChromium.height,
+    int width = ChromiumTab.width,
+    int height = ChromiumTab.height,
     double scale = 1,
   }) async {
-    await _connected();
     final window = (width, height, scale);
     if (window != _window) {
       await _call('Emulation.setDeviceMetricsOverride', {
@@ -146,7 +289,8 @@ final class HeadlessChromium {
         {'name': 'prefers-color-scheme', 'value': dark ? 'dark' : 'light'},
       ],
     });
-    final loaded = Completer<void>();
+    // Its browser's end fails the navigation first, with nobody waiting here.
+    final loaded = Completer<void>()..future.ignore();
     _loads.add(loaded);
     final navigated = await _call('Page.navigate', {'url': '$url'});
     if (navigated['errorText'] case final String error when error.isNotEmpty) {
@@ -195,90 +339,30 @@ final class HeadlessChromium {
     return base64Decode(shot['data'] as String);
   }
 
-  /// Closes the browser as its window would, stops it by its pid, gently
-  /// then not, if it doesn't end within 5 s each ([endProcess]), and
-  /// removes its profile.
-  Future<void> stop() async {
-    final socket = _socket;
-    await endProcess(
-      _process,
-      ask: socket == null
-          ? null
-          : () async => socket.add(
-              jsonEncode({'id': ++_next, 'method': 'Browser.close'}),
-            ),
-    );
-    await socket?.close();
-    // Its other processes may still write there for a moment as they end,
-    // even make it again: removed until it stays gone, for up to 3 s.
-    final waited = Stopwatch()..start();
-    while (true) {
-      try {
-        if (await _profile.exists()) await _profile.delete(recursive: true);
-      } on FileSystemException {
-        // Written as it went: once more.
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      if (!await _profile.exists() ||
-          waited.elapsed > const Duration(seconds: 3)) {
-        return;
-      }
-    }
-  }
-
-  /// Connects to its DevTools once, and opens its tab, its window set as
-  /// [open] asks.
-  Future<void> _connected() async {
-    if (_socket != null) return;
-    final socket = _socket = await WebSocket.connect(await _address.future);
-    socket.listen(
-      (data) {
-        final message = jsonDecode(data as String) as Map<String, Object?>;
-        final id = message['id'];
-        if (id is int) {
-          _pending.remove(id)?.complete(message);
-        } else if (message['method'] == 'Page.loadEventFired') {
-          for (final loaded in _loads) {
-            loaded.complete();
-          }
-          _loads.clear();
-        }
-      },
-      onDone: () {
-        for (final call in _pending.values) {
-          call.completeError(const SocketException('DevTools closed'));
-        }
-        _pending.clear();
-      },
-    );
-    final target = await _call('Target.createTarget', {'url': 'about:blank'});
-    final attached = await _call('Target.attachToTarget', {
-      'targetId': target['targetId'],
-      'flatten': true,
+  /// Closes it, with all its context kept.
+  Future<void> close() async {
+    _browser._tabs.remove(_session);
+    await _browser._call('Target.disposeBrowserContext', {
+      'browserContextId': _context,
     });
-    _session = attached['sessionId'] as String;
-    await _call('Page.enable');
   }
 
-  /// Calls [method], in the tab once it's open, and returns its result.
   Future<Map<String, Object?>> _call(
     String method, [
     Map<String, Object?> params = const {},
-  ]) async {
-    final id = ++_next;
-    final answer = _pending[id] = Completer<Map<String, Object?>>();
-    _socket!.add(
-      jsonEncode({
-        'id': id,
-        'method': method,
-        'params': params,
-        'sessionId': ?_session,
-      }),
-    );
-    final message = await answer.future;
-    if (message['error'] case final Map<String, Object?> error) {
-      throw StateError('$method: ${error['message']}');
+  ]) => _browser._call(method, params, _session);
+
+  void _loaded() {
+    for (final loaded in _loads) {
+      loaded.complete();
     }
-    return (message['result'] as Map<String, Object?>?) ?? const {};
+    _loads.clear();
+  }
+
+  void _failed(ChromiumEnded ended) {
+    for (final loaded in _loads) {
+      loaded.completeError(ended);
+    }
+    _loads.clear();
   }
 }

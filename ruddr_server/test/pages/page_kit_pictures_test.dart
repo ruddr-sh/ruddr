@@ -221,10 +221,11 @@ void main() {
               home: Platform.environment['HOME']!,
             );
             addTearDown(browser.stop);
-            await browser.open(copy, dark: false);
-            light = await browser.picture(quality: 85);
-            await browser.open(copy, dark: true);
-            dark = await browser.picture(quality: 85);
+            final tab = await browser.tab();
+            await tab.open(copy, dark: false);
+            light = await tab.picture(quality: 85);
+            await tab.open(copy, dark: true);
+            dark = await tab.picture(quality: 85);
           });
 
           test(
@@ -247,9 +248,10 @@ void main() {
                 home: Platform.environment['HOME']!,
               );
               addTearDown(browser.stop);
-              await browser.open(copy, dark: false);
+              final tab = await browser.tab();
+              await tab.open(copy, dark: false);
               drawn =
-                  await browser.evaluate('''(() => {
+                  await tab.evaluate('''(() => {
                     document.querySelector('#drawing [data-go="two"]').click();
                     const all = (s) => Array.from(document.querySelectorAll(s));
                     return {
@@ -295,13 +297,14 @@ void main() {
               home: Platform.environment['HOME']!,
             );
             addTearDown(browser.stop);
+            final tab = await browser.tab();
 
-            await browser.open(
+            await tab.open(
               copy.replace(fragment: 'drawing-two'),
               dark: false,
             );
             final drawn =
-                await browser.evaluate('''(() => {
+                await tab.evaluate('''(() => {
                   const all = (s) => Array.from(document.querySelectorAll(s));
                   return [
                     all('#drawing [data-on]').filter((e) => !e.hidden).map((e) => e.dataset.on),

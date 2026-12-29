@@ -373,8 +373,9 @@ final class LaunchRecipe {
   /// a running one has none of it until its relaunch; 49 a screen that
   /// exists drawn from its capture, in the CLI's skill (L663; pages.md, *A
   /// drawing stays true to the app*), which changes neither kind's latest,
-  /// as 40's.
-  static const version = 49;
+  /// as 40's; 50 a round's states shot in one call, in that skill (S810),
+  /// which changes neither kind's latest, as 40's.
+  static const version = 50;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

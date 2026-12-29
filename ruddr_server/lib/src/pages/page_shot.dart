@@ -18,7 +18,7 @@ final class ShotFault implements Exception {
   String toString() => message;
 }
 
-/// Shoots the state at [address] of the page [browser] opens at [url], as
+/// Shoots the state at [address] of the page [tab] opens at [url], as
 /// `ruddr page shot` does (L305; pages.md, *A drawing stays true to the
 /// app*), and returns it as PNG.
 ///
@@ -35,7 +35,7 @@ final class ShotFault implements Exception {
 /// state its section doesn't have or its script didn't show, or a state
 /// that shows no drawing.
 Future<Uint8List> shootState(
-  HeadlessChromium browser,
+  ChromiumTab tab,
   Uri url, {
   required String address,
   required ShotSize size,
@@ -43,11 +43,11 @@ Future<Uint8List> shootState(
 }) async {
   // A window as big as the drawing, and as a desktop page's at least, so
   // the page around it lays out as it does for a reader.
-  await browser.open(
+  await tab.open(
     url.replace(fragment: address),
     dark: size.dark,
-    width: [size.width.ceil(), HeadlessChromium.width].reduce(_larger),
-    height: [size.height.ceil(), HeadlessChromium.height].reduce(_larger),
+    width: [size.width.ceil(), ChromiumTab.width].reduce(_larger),
+    height: [size.height.ceil(), ChromiumTab.height].reduce(_larger),
     scale: size.ratio,
   );
   final spec = jsonEncode({
@@ -56,9 +56,9 @@ Future<Uint8List> shootState(
     'width': size.width,
     'height': size.height,
   });
-  final fault = await browser.evaluate('($_aloneScript)($spec)');
+  final fault = await tab.evaluate('($_aloneScript)($spec)');
   if (fault is String) throw ShotFault(fault);
-  return browser.shot(width: size.width, height: size.height);
+  return tab.shot(width: size.width, height: size.height);
 }
 
 int _larger(int a, int b) => a > b ? a : b;
@@ -140,7 +140,8 @@ async (spec) => {
     await Promise.all(running.map((a) => a.finished.catch(() => null)));
   }
   // The page at its top, where the shot is taken: its script may have
-  // scrolled it to the section, smoothly.
+  // scrolled it to the section, which here it does at once
+  // (HeadlessChromium's launch).
   document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
   window.scrollTo(0, 0);
   await frame();

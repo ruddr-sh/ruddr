@@ -4,10 +4,13 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
+import 'package:ruddr_server/src/pages/headless_chromium.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/tools_here.dart';
 import '../team/support/team_support.dart';
 import 'support/picture_colours.dart';
 
@@ -242,6 +245,43 @@ void main() {
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
+
+  group(
+    'Given a page 5000 px down to its section, open in this machine\'s Chromium,',
+    () {
+      late ChromiumTab tab;
+
+      setUp(() async {
+        final browser = await HeadlessChromium.launch(
+          toolHere(Tool.chromium)!,
+          home: Platform.environment['HOME']!,
+        );
+        addTearDown(browser.stop);
+        tab = await browser.tab();
+        await tab.open(
+          Uri.dataFromString(
+            '<body style="margin: 0"><div style="height: 5000px"></div>'
+            '<section style="height: 3000px"></section>',
+            mimeType: 'text/html',
+          ),
+          dark: false,
+        );
+      });
+
+      test(
+        'when its script scrolls smoothly to the section, '
+        'then it stands there at once, no scroll left under way to move a shot.',
+        () async {
+          final top = await tab.evaluate(
+            'document.querySelector("section")'
+            '.scrollIntoView({behavior: "smooth"}), scrollY',
+          );
+
+          expect(top, 5000);
+        },
+      );
+    },
+  );
 }
 
 /// A capture of the app [width] by [height] logical pixels at [ratio]
