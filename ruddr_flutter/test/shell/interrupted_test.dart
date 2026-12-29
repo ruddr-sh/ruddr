@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/found_words.dart' show lookOf;
 import '../support/pause_all.dart';
 import '../support/buttons.dart';
 
@@ -57,29 +58,9 @@ AvatarMark? designPagesMark(WidgetTester tester) => tester
     .mark;
 
 /// Whether Design pages' name stands bold on its row.
-bool designPagesBold(WidgetTester tester) {
-  FontWeight? weight;
-  tester
-      .widget<RichText>(
-        find.descendant(
-          of: designPagesRow,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is RichText &&
-                widget.text.toPlainText() == 'Design pages · kestrel',
-          ),
-        ),
-      )
-      .text
-      .visitChildren((span) {
-        if (span is TextSpan && span.text == 'Design pages ') {
-          weight = span.style?.fontWeight;
-          return false;
-        }
-        return true;
-      });
-  return (weight?.value ?? 400) >= FontWeight.w600.value;
-}
+bool designPagesBold(WidgetTester tester) =>
+    lookOf(tester, designPagesRow, 'Design pages').weight!.value >=
+    FontWeight.w600.value;
 
 /// A time on the page's day, 6 November 2026.
 DateTime at(int hour, int minute) => DateTime(2026, 11, 6, hour, minute);

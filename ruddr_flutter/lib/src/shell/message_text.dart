@@ -32,6 +32,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'box_lists.dart';
 import 'copy_button.dart';
+import 'found_words.dart' show foundMarked;
 import 'image_marks.dart';
 import 'issue_view.dart' show openIssueLinked;
 import 'live_pages.dart';
@@ -84,6 +85,7 @@ class MessageLine extends StatelessWidget {
     this.chats = ChatNames.none,
     this.chips = false,
     this.written = false,
+    this.find = '',
   });
 
   final String text;
@@ -105,6 +107,10 @@ class MessageLine extends StatelessWidget {
 
   /// Whether its words are as written, Markdown left unread.
   final bool written;
+
+  /// What a Find looks for, marked where it stands in its words
+  /// ([foundMarked]); none in a line with [chips].
+  final String find;
 
   @override
   Widget build(BuildContext context) {
@@ -134,26 +140,39 @@ class MessageLine extends StatelessWidget {
       TextSpan(
         children: [
           if (lead.isNotEmpty) TextSpan(text: lead, style: leadStyle),
-          for (final run in runs)
-            switch (run.chip) {
-              // As tall as the line, so that nothing around the line
-              // cuts it (L248).
-              final mention? => AmongWords(
-                alignment: PlaceholderAlignment.middle,
-                child: Consumer(
-                  builder: (context, ref, _) => MentionChip(
-                    mention: mention,
-                    fontSize: fontSize,
-                    line: fontSize * (words.height ?? Fonts.height),
-                    onTap: () => openMentioned(ref, mention),
+          if (find.isNotEmpty && !chips)
+            ...foundMarked(
+              [
+                for (final run in runs)
+                  TextSpan(
+                    text: run.words,
+                    style: run.marks.style(palette, fontSize),
+                  ),
+              ],
+              find,
+              palette,
+            )
+          else
+            for (final run in runs)
+              switch (run.chip) {
+                // As tall as the line, so that nothing around the line
+                // cuts it (L248).
+                final mention? => AmongWords(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Consumer(
+                    builder: (context, ref, _) => MentionChip(
+                      mention: mention,
+                      fontSize: fontSize,
+                      line: fontSize * (words.height ?? Fonts.height),
+                      onTap: () => openMentioned(ref, mention),
+                    ),
                   ),
                 ),
-              ),
-              null => TextSpan(
-                text: run.words,
-                style: run.marks.style(palette, fontSize),
-              ),
-            },
+                null => TextSpan(
+                  text: run.words,
+                  style: run.marks.style(palette, fontSize),
+                ),
+              },
         ],
       ),
       style: style,

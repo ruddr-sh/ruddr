@@ -45,6 +45,7 @@ import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'chat_acts.dart' show chatActLateProvider;
 import 'chat_menu.dart';
+import 'found_words.dart';
 import 'info_run.dart'
     show subscriptionDetail, subscriptionDetailChanges, subscriptionLabel;
 import 'interrupted.dart';
@@ -953,7 +954,9 @@ class ProjectGroupName extends HookConsumerWidget {
 /// (chat-list/p2 A), else its latest message, as its bubble reads it
 /// (A69), each chat [chats] lists written by its number `@name` (L181),
 /// and before its first, where it came in from, once in (page 17's
-/// Bringing in).
+/// Bringing in). What a Find looks for, [find], is marked in its latest
+/// message and in Ruddr's own line in its place, which that Find reads
+/// (L651), and in none of the others.
 Widget latestOf(
   Chat chat,
   TextStyle style, {
@@ -964,6 +967,7 @@ Widget latestOf(
   bool dotted = false,
   DateTime? now,
   String? answeredName,
+  String find = '',
 }) => switch (chat) {
   // Where it came from, by its agent's name where that names it (A147).
   Chat(:final comingIn?) => Text(
@@ -1061,7 +1065,7 @@ Widget latestOf(
   // Quiet chats*), when it is one of Ruddr's, in its thread's own words:
   // a usage limit's, its wait's or a switch's line, with what follows it
   // there, or a lost connection's run line. Its words are [Chat.latest].
-  Chat(line: final SubscriptionChange change) => Text(
+  Chat(line: final SubscriptionChange change) => MessageLine(
     [
       subscriptionLabel(change, agent.name),
       ?subscriptionDetail(
@@ -1074,14 +1078,18 @@ Widget latestOf(
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
+    written: true,
+    find: find,
   ),
-  Chat(line: final LostConnection run) => Text(
+  Chat(line: final LostConnection run) => MessageLine(
     switch (lostConnectionWords(run, agent)) {
       (:final what, :final detail) => [what, ?detail].join(' '),
     },
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
+    written: true,
+    find: find,
   ),
   _ => MessageLine(
     chat.latest ?? '',
@@ -1089,6 +1097,7 @@ Widget latestOf(
     overflow: TextOverflow.ellipsis,
     style: style,
     chats: chats,
+    find: find,
   ),
 };
 
@@ -1500,6 +1509,8 @@ class ChatRow extends HookConsumerWidget {
     // the row keeps its ground while the menu, or the sheet it opens, shows.
     final menuShows = useState(false);
     final muted = TextStyle(color: palette.ink3);
+    // What a Find over it looks for, marked where it stands in the row.
+    final find = FoundWords.of(context);
     // Coming in, where it was found, and the chat it waits for (S100).
     final from = ref.watch(broughtFromProvider.select((from) => from[chat.id]));
     final left = this.left;
@@ -1746,7 +1757,6 @@ class ChatRow extends HookConsumerWidget {
                               from: name.length,
                               child: Text.rich(
                                 TextSpan(
-                                  text: name,
                                   style: TextStyle(
                                     fontSize: sizes.rowName,
                                     fontWeight: marked
@@ -1756,12 +1766,24 @@ class ChatRow extends HookConsumerWidget {
                                     color: chat.titled ? null : palette.ink3,
                                   ),
                                   children: [
+                                    ...foundMarked(
+                                      [TextSpan(text: name)],
+                                      find,
+                                      palette,
+                                    ),
                                     if (project)
                                       TextSpan(
-                                        text: '· ${chat.project}',
                                         style: muted.copyWith(
                                           fontWeight: FontWeight.w400,
                                         ),
+                                        children: [
+                                          const TextSpan(text: '· '),
+                                          ...foundMarked(
+                                            [TextSpan(text: chat.project)],
+                                            find,
+                                            palette,
+                                          ),
+                                        ],
                                       ),
                                   ],
                                 ),
@@ -1878,12 +1900,22 @@ class ChatRow extends HookConsumerWidget {
                                       style: lineStyle,
                                       chats: named,
                                     ),
-                                    final need? => Text(
-                                      askWords(
-                                        need,
-                                        chat,
-                                        ref.watch(
-                                          agentProvider(need.chat.kind),
+                                    final need? => Text.rich(
+                                      TextSpan(
+                                        children: foundMarked(
+                                          [
+                                            TextSpan(
+                                              text: askWords(
+                                                need,
+                                                chat,
+                                                ref.watch(
+                                                  agentProvider(need.chat.kind),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          find,
+                                          palette,
                                         ),
                                       ),
                                       maxLines: 1,
@@ -1901,6 +1933,7 @@ class ChatRow extends HookConsumerWidget {
                                       chats: named,
                                       dotted: mark != null,
                                       now: now,
+                                      find: find,
                                       answeredName: switch (chat
                                           .answeredThreads
                                           .firstOrNull) {

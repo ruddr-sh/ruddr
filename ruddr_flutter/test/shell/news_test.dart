@@ -12,6 +12,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/found_words.dart' show lookOf;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import 'chat_avatar_test.dart' show avatarOf;
@@ -50,20 +51,8 @@ Finder chatRowNamed(String name) => find.byWidgetPredicate(
 );
 
 /// The weight the name on the row of the chat named [name] is drawn at.
-FontWeight nameWeightOf(WidgetTester tester, String name) => tester
-    .widget<Text>(
-      find.descendant(
-        of: chatRowNamed(name),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Text &&
-              (widget.textSpan as TextSpan?)?.text?.trim() == name,
-        ),
-      ),
-    )
-    .textSpan!
-    .style!
-    .fontWeight!;
+FontWeight nameWeightOf(WidgetTester tester, String name) =>
+    lookOf(tester, chatRowNamed(name), name).weight!;
 
 /// Brief as its agent has it once it answered a message of yours at 14:10,
 /// you having seen it at 14:00.

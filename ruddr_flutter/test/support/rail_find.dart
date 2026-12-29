@@ -67,6 +67,14 @@ String? railReady(WidgetTester tester) => tester
     .map((row) => row.chat.name)
     .firstOrNull;
 
+/// The row of the chat named [name] among those it found.
+Finder foundRowOf(String name) => find.descendant(
+  of: find.byType(FoundChats),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is ChatRow && widget.chat.name == name,
+  ),
+);
+
 Finder get _foundRows => find.descendant(
   of: find.byType(FoundChats),
   matching: find.byType(ChatRow),
