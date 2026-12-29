@@ -54,7 +54,10 @@ typedef MadeCall = ({String path, String? key});
 /// gives as it comes, and each stream's opening for what [opens] gives, when
 /// given; each WebSocket's end is told to [ended]; and it answers a stream
 /// [tells] holds, by its endpoint and method, as
-/// `machine.signInSubscription`, with the event it holds. Its stop, which
+/// `machine.signInSubscription`, with the event it holds. With [readsEvery],
+/// its `machine.watch` tells a reading again each so long, as the owner's PC
+/// does every 5 s; and it takes each stream of [mute], and brings nothing on
+/// it. Its stop, which
 /// closes its WebSockets and itself, as a server that goes away does: from
 /// its first step it answers nothing more on them, so a message that comes
 /// in as they close, or one whose answer waited for what [opens] gives,
@@ -79,6 +82,8 @@ Future<FakeServer> fakeRuddr(
   Future<void> Function(OpenedStream stream)? opens,
   Sink<void>? ended,
   Map<String, wire.SerializableModel> tells = const {},
+  Duration? readsEvery,
+  Set<String> mute = const {},
 }) async {
   final at = address ?? InternetAddress.loopbackIPv4;
   final server = secure == null
@@ -123,6 +128,8 @@ Future<FakeServer> fakeRuddr(
             opened: opened,
             opens: opens,
             tells: tells,
+            readsEvery: readsEvery,
+            mute: mute,
           ),
         );
       }, onDone: () => ended?.add(null));
@@ -160,8 +167,10 @@ Future<FakeServer> fakeRuddr(
 /// `pairing.watch`'s [pairing] when given, its refusal of those of
 /// [refusing], or that it has none such, each opening told to [opened];
 /// those of [revoking] closed with an error after their first event; and
-/// what [tells] holds for the others, each once what [opens] gives comes,
-/// unless the stand-in has [stopped] meanwhile.
+/// what [tells] holds for the others, or in their place, each once what
+/// [opens] gives comes, but for those of [mute], which are told nothing,
+/// unless the stand-in has [stopped] meanwhile; with [readsEvery],
+/// `machine.watch`'s reading again each so long.
 Future<void> _answerStreams(
   WebSocket socket,
   String data, {
@@ -172,6 +181,8 @@ Future<void> _answerStreams(
   Sink<OpenedStream>? opened,
   Future<void> Function(OpenedStream stream)? opens,
   Map<String, wire.SerializableModel> tells = const {},
+  Duration? readsEvery,
+  Set<String> mute = const {},
 }) async {
   final message = wire.WebSocketMessage.fromJsonString(data, wire.Protocol());
   switch (message) {
@@ -198,14 +209,16 @@ Future<void> _answerStreams(
         );
         return;
       }
+      final Object? told = tells['$endpoint.$method'];
       final Object? first = switch ((endpoint, method)) {
+        _ when told != null => told,
         ('machine', 'watch') => wire.MachineEvent(
           kind: wire.MachineEventKind.reading,
         ),
         ('pairing', 'watch') when pairing != null => wire.PairingState(
           stand: pairing,
         ),
-        _ => tells['$endpoint.$method'],
+        _ => null,
       };
       socket.add(
         wire.OpenMethodStreamResponse.buildMessage(
@@ -217,8 +230,8 @@ Future<void> _answerStreams(
           method: method,
         ),
       );
-      if (first == null) return;
-      socket.add(
+      if (first == null || mute.contains('$endpoint.$method')) return;
+      void tell() => socket.add(
         wire.MethodStreamMessage.buildMessage(
           connectionId: message.connectionId,
           endpoint: endpoint,
@@ -227,6 +240,13 @@ Future<void> _answerStreams(
           serializationManager: wire.Protocol(),
         ),
       );
+      tell();
+      if (readsEvery != null && (endpoint, method) == ('machine', 'watch')) {
+        Timer.periodic(readsEvery, (reading) {
+          final over = stopped() || socket.readyState != WebSocket.open;
+          over ? reading.cancel() : tell();
+        });
+      }
       if (!revoking.contains('$endpoint.$method')) return;
       socket.add(
         wire.CloseMethodStreamCommand.buildMessage(

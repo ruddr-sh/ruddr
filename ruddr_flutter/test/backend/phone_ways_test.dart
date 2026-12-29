@@ -377,7 +377,7 @@ void main() {
     reach.waits(
       'the stream',
       after: const Duration(seconds: 4),
-      again: true,
+      gone: true,
       now: () => tried++,
     );
 

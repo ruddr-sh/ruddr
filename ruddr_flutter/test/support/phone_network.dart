@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:ruddr_client/socket_pass.dart';
@@ -51,6 +52,54 @@ final class PhoneNetwork {
     _signal = null;
   }
 
+  /// It's slow from now on, as far from a mast, which holds all that comes
+  /// each way in one line: it takes [bytesPerSecond] of it in all, whatever
+  /// connection they're of, in the order they came, and brings each [later].
+  void goesSlow({required int bytesPerSecond, required Duration later}) =>
+      _slow = (bytesPerSecond: bytesPerSecond, later: later);
+
+  ({int bytesPerSecond, Duration later})? _slow;
+
+  /// When the last byte that came each way is through, by [_time].
+  final _through = <_Way, Duration>{};
+  final _time = Stopwatch()..start();
+
+  /// [sends], each packet of it once it's through the line of its [way].
+  Stream<List<int>> _inLine(Stream<List<int>> sends, _Way way) {
+    late final StreamSubscription<List<int>> coming;
+    final line = StreamController<Future<List<int>>>(
+      onCancel: () => coming.cancel(),
+    );
+    coming = sends.listen(
+      (bytes) {
+        final size = _slow == null ? bytes.length : _packet;
+        for (var at = 0; at < bytes.length; at += size) {
+          final packet = bytes.sublist(at, min(at + size, bytes.length));
+          line.add(_carried(way, packet.length).then((_) => packet));
+        }
+      },
+      onError: line.addError,
+      onDone: line.close,
+    );
+    return line.stream.asyncMap((packet) => packet);
+  }
+
+  /// How many bytes a packet carries on a slow network.
+  static const _packet = 1400;
+
+  /// Until [bytes] that come [way] now are there.
+  Future<void> _carried(_Way way, int bytes) async {
+    final slow = _slow;
+    if (slow == null) return;
+    final now = _time.elapsed;
+    final before = _through[way] ?? now;
+    final through =
+        (before > now ? before : now) +
+        Duration(microseconds: bytes * 1000000 ~/ slow.bytesPerSecond);
+    _through[way] = through;
+    await Future<void>.delayed(through - now + slow.later);
+  }
+
   /// The phone changes to another: nothing passes on what it opened before,
   /// and nothing says so.
   void changes() => _which++;
@@ -83,7 +132,10 @@ final class PhoneNetwork {
       try {
         await _passes(which);
         final there = await Socket.connect(InternetAddress.loopbackIPv4, port);
-        await passBetween(_over(phones, which), _over(there, which));
+        await passBetween(
+          _over(phones, which, _Way.up),
+          _over(there, which, _Way.down),
+        );
       } on SocketException {
         // Nothing answers there now.
         phones.destroy();
@@ -95,11 +147,11 @@ final class PhoneNetwork {
   }
 
   /// [socket]'s side of what passes over network [which], each packet once it
-  /// passes.
-  PassSide _over(Socket socket, int which) {
+  /// passes, going [way].
+  PassSide _over(Socket socket, int which, _Way way) {
     final side = socketSide(socket);
     return (
-      sends: side.sends.asyncMap((bytes) async {
+      sends: _inLine(side.sends, way).asyncMap((bytes) async {
         await _passes(which);
         return bytes;
       }),
@@ -109,3 +161,6 @@ final class PhoneNetwork {
     );
   }
 }
+
+/// The two ways a phone's network goes: from the phone, and to it.
+enum _Way { up, down }

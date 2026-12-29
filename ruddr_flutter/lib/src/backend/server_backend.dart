@@ -103,7 +103,14 @@ final class ServerBackend implements Backend {
   final _seenChanged = StreamController<int>.broadcast(sync: true);
 
   @override
-  final reach = Reach();
+  late final reach = reachOf(_api);
+
+  /// The reach of [api]'s server, as its streams will tell it.
+  static Reach reachOf(ServerApi api) {
+    final reach = Reach(asks: api.answers, cuts: api.cutStreams);
+    api.opening.addListener(reach.opens);
+    return reach;
+  }
 
   /// The rows as the server last listed them, by chat: what each chat's
   /// agent is, for what you do in it.

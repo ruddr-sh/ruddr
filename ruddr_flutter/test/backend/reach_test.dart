@@ -14,11 +14,11 @@ import 'reconnecting_test.dart' show Server;
 
 // The app's one reach of its server (A132; loading.md, *Out of reach*), as
 // the streams [reconnecting] opens tell it: lost once a stream that dropped
-// failed to open again too, since the drop, unless another heard the server
-// since; reached as soon as one hears it, the others opening again at once;
-// and Try now opens every stream waiting, at once, as the phone's return
-// does, which begins their waits anew (A566). A stop the server said
-// it makes, as it restarts, is no loss for 60 s (S301).
+// is refused as it opens again, since the drop, unless another heard the
+// server since (A597); reached as soon as one hears it, the others opening
+// again at once; and Try now opens every stream waiting, at once, as the
+// phone's return does, which begins their waits anew (A566). A stop the
+// server said it makes, as it restarts, is no loss for 60 s (S301).
 
 /// The app's streams through [reconnecting] with [reach], one on each of
 /// [servers], the waits as the app's; [close] ends them, as the window does
@@ -166,6 +166,33 @@ void main() {
       await streams.close(tester);
 
       expect((lost: lost, tried: tries), (lost: false, tried: 1));
+    },
+  );
+
+  testWidgets(
+    "Given two of the app's streams, each on a server of its own, the first dropped 400 ms before the second, never lost, "
+    'when the first opens again and hears its server, '
+    'then the second opens again at once.',
+    (tester) async {
+      final first = Server(tester.binding.clock);
+      final second = Server(tester.binding.clock);
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams([first, second], reach);
+      await tester.pump();
+      first.goAway();
+      first.listening = true;
+      await tester.pump(const Duration(milliseconds: 400));
+      second.goAway();
+      second.listening = true;
+      await tester.pump(const Duration(milliseconds: 100));
+      final tried = second.tries.length;
+
+      first.say(1);
+      await tester.pump();
+      final tries = second.tries.length - tried;
+      await streams.close(tester);
+
+      expect(tries, 1);
     },
   );
 

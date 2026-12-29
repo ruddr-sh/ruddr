@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
@@ -4295,6 +4296,38 @@ class FakeApi implements ServerApi {
     ...projectWatches,
     for (final watch in callWatches) watch.stream,
   ];
+
+  /// Whether the server answers what asks whether it's there ([answers]).
+  var isThere = true;
+
+  /// How many times it was asked whether it's there.
+  var asked = 0;
+
+  @override
+  Future<bool> answers(Duration within) async {
+    asked++;
+    if (isThere) return true;
+    await Future<void>.delayed(within);
+    return false;
+  }
+
+  @override
+  final opening = ValueNotifier(0);
+
+  /// How many times the app ended its streams' connection.
+  var cuts = 0;
+
+  @override
+  void cutStreams() {
+    cuts++;
+    for (final stream in [
+      ..._opened,
+      for (final watch in pairingWatches) watch.states,
+    ]) {
+      if (stream.isClosed || !stream.hasListener) continue;
+      unawaited(stream.close());
+    }
+  }
 
   /// Ends every stream open now, at once, as the phone's PC is found nearer
   /// (A435): the backend opens each again there.

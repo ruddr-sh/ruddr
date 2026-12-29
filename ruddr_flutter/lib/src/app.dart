@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import 'backend/backend.dart' show rootReadsProvider;
+import 'backend/backend.dart' show backendProvider, rootReadsProvider;
 import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/account.dart' show accountAtFrontProvider;
@@ -127,7 +127,8 @@ class _Frame extends HookConsumerWidget {
 /// ([PageWeb.warm]), and has the phone's web views reach localhost through
 /// the server's proxy ([PageWeb.localhost]). What it holds reads the
 /// keyboard's inset as zero at the least ([KeyboardFromZero]), and is seen
-/// only while you're in front ([OnShow.inSight]; A450).
+/// only while you're in front ([OnShow.inSight]; A450), when a server that
+/// falls silent is lost ([Reach.inFront]; A597).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
@@ -150,6 +151,17 @@ class AppRoot extends HookConsumerWidget {
     final touched = useValueListenable(
       ref.watch(appInSightProvider.notifier).touched,
     );
+    // Its server falling silent is told only while you're in front (A597).
+    final reach = ref.watch(backendProvider).reach;
+    useEffect(() {
+      void tell() => reach.inFront = inSight.value;
+      tell();
+      inSight.addListener(tell);
+      return () {
+        inSight.removeListener(tell);
+        reach.inFront = false;
+      };
+    }, [reach, inSight]);
     // Once the first frame is drawn, the app's entry in Startup apps is
     // written again, for the distro kept, so an update's new path holds
     // (platform.md, *The app sets up its own server*); what a first page

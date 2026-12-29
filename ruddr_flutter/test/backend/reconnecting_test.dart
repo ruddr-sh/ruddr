@@ -4,7 +4,8 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
-import 'package:ruddr_flutter/src/backend/server_api.dart' show ServerMoved;
+import 'package:ruddr_flutter/src/backend/server_api.dart'
+    show ServerGone, ServerMoved;
 import 'package:flutter_test/flutter_test.dart';
 
 /// A server stream the test drives, opened anew each time it is asked for.
@@ -53,7 +54,7 @@ class Server {
 
   Stream<int> open() {
     tries.add(clock.now());
-    if (!listening) return Stream.error(const wire.WebSocketClosedException());
+    if (!listening) return Stream.error(const ServerGone());
     opened++;
     final stream = _open = StreamController<int>();
     return stream.stream;

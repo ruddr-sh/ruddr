@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:io' show Socket;
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
-import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
@@ -133,11 +134,22 @@ final class StandingPhone {
   /// Whether the server took a message it sends chat 1 now.
   Future<bool> sends() => _ask(_sends);
 
+  /// Whether the server took a message with a picture of [bytes] it sends
+  /// chat 1 now, and how long that took.
+  Future<({bool taken, Duration took})> sendsPicture({required int bytes}) =>
+      _ask(_sendsPicture(bytes));
+
   /// Until its watch heard its [count]th opening.
   Future<void> untilHeard(int count) => _ask(_untilHeard(count));
 
+  /// Until its watch hears its PC once more.
+  Future<void> hearsAgain() => _ask(_hearsAgain);
+
   /// Watches its chats too, as the backend does: once it heard them.
   Future<void> watchesChats() => _ask(_watchesChats);
+
+  /// Opens chat 1, as its screen does: once it heard its first event.
+  Future<void> opensChat() => _ask(_opensChat);
 
   /// Signs in to Claude's subscription in its Providers panel, as the
   /// backend opens the sign-in: once it told its first.
@@ -192,17 +204,38 @@ Future<String> _answeredBy(_Standing phone) async =>
 
 Future<bool> _sends(_Standing phone) => phone.api.sendToChat(1, 'On my way.');
 
+Future<({bool taken, Duration took})> Function(_Standing phone) _sendsPicture(
+  int bytes,
+) => (phone) async {
+  final sending = Stopwatch()..start();
+  final taken = await phone.api.sendToChat(
+    1,
+    'The quay this morning.',
+    images: [wire.ChatImage(name: 'quay.jpg', bytes: ByteData(bytes))],
+  );
+  return (taken: taken, took: sending.elapsed);
+};
+
 Future<void> Function(_Standing phone) _untilHeard(int count) => (phone) async {
   if (phone.hears >= count) return;
   await phone.heard.stream.firstWhere((hears) => hears >= count);
 };
 
-Future<void> _watchesChats(_Standing phone) {
+Future<void> _hearsAgain(_Standing phone) => phone.heard.stream.first;
+
+Future<void> _watchesChats(_Standing phone) =>
+    _watches(phone, phone.api.watchList);
+
+Future<void> _opensChat(_Standing phone) =>
+    _watches(phone, () => phone.api.watchChat(1));
+
+/// Watches what [open] opens until the phone ends: once it heard its first.
+Future<void> _watches<T>(_Standing phone, Stream<T> Function() open) {
   final heard = Completer<void>();
-  final chats = reconnecting(phone.api.watchList).listen((_) {
+  final watch = reconnecting(open).listen((_) {
     if (!heard.isCompleted) heard.complete();
   });
-  phone.others.add(chats);
+  phone.others.add(watch);
   return heard.future;
 }
 
@@ -236,13 +269,12 @@ Future<void> _standing(_Stand stand) async {
     anywhere: way == null ? null : _Left(way),
   );
   final moves = StreamController<void>.broadcast(sync: true);
-  final reach = Reach();
+  final api = ClientApi.local(ways.server)
+    ..pairedTokenLoading = stand.keep.read();
+  // As the backend's, with Ruddr in front.
+  final reach = ServerBackend.reachOf(api)..inFront = true;
   ways.hear(moves.stream, reach);
-  final phone = _Standing(
-    ways,
-    ClientApi.local(ways.server)..pairedTokenLoading = stand.keep.read(),
-    moves,
-  );
+  final phone = _Standing(ways, api, moves);
   reach.addListener(() => phone.everLost |= reach.value.lost);
   ways.server.finds.addListener(
     () => phone.everLost |= !ways.server.finds.value,

@@ -61,7 +61,7 @@ void main() {
       backend.reach.waits(
         chatList,
         after: Duration.zero,
-        again: true,
+        gone: true,
         now: () {},
       );
       await deliver(tester);

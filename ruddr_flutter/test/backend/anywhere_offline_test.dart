@@ -8,6 +8,7 @@ import 'package:iroh_flutter/iroh_flutter.dart' show SecretKey;
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
@@ -96,6 +97,53 @@ void main() {
   );
 
   group(
+    'Given a phone away from home that watches Studio-PC through a relay, in front of you,',
+    () {
+      late _Away away;
+
+      setUpAll(() async {
+        reachLoopback();
+        away = await _Away.watches();
+      });
+
+      group(
+        'when its signal goes, nothing it sends passing, and is back, the phone told, as soon as it says that the PC is out of reach,',
+        () {
+          late Duration said;
+          late Duration took;
+
+          setUpAll(() async {
+            final silence = Stopwatch()..start();
+            away.network.goesSilent();
+            await away.untilLost();
+            said = silence.elapsed;
+
+            final waiting = Stopwatch()..start();
+            away.network.returns();
+            await away.phone.networkChanges();
+            await away.untilHeardAgain();
+            took = waiting.elapsed;
+          });
+
+          test('then it waited its ten seconds to say so (A597).', () {
+            expect(
+              said,
+              allOf(
+                greaterThan(Reach.askAfter),
+                lessThan(Reach.lostAfter * 1.5),
+              ),
+            );
+          });
+
+          test('then it hears the PC again within 5 s (A566).', () {
+            expect(took, lessThan(_backWithin));
+          });
+        },
+      );
+    },
+  );
+
+  group(
     'Given a phone away from home that watches Studio-PC through a relay, no direct path between them,',
     () {
       late _Away away;
@@ -103,6 +151,16 @@ void main() {
       setUp(() async {
         reachLoopback();
         away = await _Away.watches();
+      });
+
+      test('when its signal goes, nothing it sends passing, '
+          'then its PC is out of reach within seconds.', () async {
+        final silence = Stopwatch()..start();
+        away.network.goesSilent();
+        await away.untilLost();
+        final said = silence.elapsed;
+
+        expect(said, lessThan(Reach.lostAfter * 1.5));
       });
 
       test(

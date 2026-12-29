@@ -38,13 +38,94 @@ void main() {
       final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
       addTearDown(api.close);
 
-      final failure = await api
-          .watchMachine()
-          .drain<void>()
-          .then<Object?>((_) => null, onError: (Object error) => error)
-          .timeout(_waitOut);
+      final failure = await _failureOf(api);
 
       expect(failure, isA<wire.ConnectionAttemptTimedOutException>());
+    },
+  );
+
+  test(
+    "Given the app's client of a port of its PC that nothing listens at, "
+    'when the app opens its machine stream, '
+    "then the stream fails as its PC's word that the server isn't there.",
+    () async {
+      final [port] = await freePorts(1);
+      final api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
+      addTearDown(api.close);
+
+      final failure = await _failureOf(api);
+
+      expect(failure, isA<ServerGone>());
+    },
+  );
+
+  test(
+    "Given the app's client of a port of its PC that closes each connection it takes, as a relay there whose server stopped, "
+    'when the app opens its machine stream, '
+    "then the stream fails as its PC's word that the server isn't there.",
+    () async {
+      final relay = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(relay.close);
+      relay.listen((taken) => taken.destroy());
+      final api = ClientApi.at(Uri.parse('http://127.0.0.1:${relay.port}/'));
+      addTearDown(api.close);
+
+      final failure = await _failureOf(api);
+
+      expect(failure, isA<ServerGone>());
+    },
+  );
+
+  group(
+    "Given the app's client of its PC's server, last reached at a port that refuses since,",
+    () {
+      late Uri refuses;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        refuses = Uri.parse('http://127.0.0.1:$port/');
+      });
+
+      test(
+        'when the app opens its machine stream, and the look for the server finds it at another port, '
+        "then the stream fails, and never as its PC's word that the server isn't there.",
+        () async {
+          final elsewhere = Uri.parse(
+            'http://127.0.0.1:${(await fakeRuddr(0)).port}/',
+          );
+          final local = LocalServer(
+            find: () async => elsewhere,
+            fallback: refuses,
+          )..heard();
+          final api = ClientApi.local(local);
+          addTearDown(api.close);
+
+          final failures = await _failuresOf(api);
+
+          expect(
+            (
+              failed: failures.isNotEmpty,
+              gone: failures.whereType<ServerGone>().length,
+            ),
+            (failed: true, gone: 0),
+          );
+        },
+      );
+
+      test(
+        'when the app opens its machine stream, and the look for the server finds it nowhere, '
+        "then the stream fails as its PC's word that the server isn't there.",
+        () async {
+          final local = LocalServer(find: () async => null, fallback: refuses)
+            ..heard();
+          final api = ClientApi.local(local);
+          addTearDown(api.close);
+
+          final failures = await _failuresOf(api);
+
+          expect(failures.last, isA<ServerGone>());
+        },
+      );
     },
   );
 
@@ -183,6 +264,56 @@ void main() {
   );
 
   group(
+    'Given the phone reaching the PC Studio-PC through Anywhere alone, '
+    "and its connection there ending at each stream's upgrade, as its relay restarts,",
+    () {
+      late PairedPc kept;
+      late int behind;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        late final FakeServer server;
+        server = await fakeRuddr(
+          0,
+          secure: testPcSecurity(),
+          // Never answered: its connection ends first.
+          upgrades: () {
+            unawaited(server.stop());
+            return Completer<void>().future;
+          },
+        );
+        behind = server.port;
+        kept = PairedPc(
+          addresses: const ['127.0.0.2', '127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+          endpointId: testServerId,
+        );
+      });
+
+      test(
+        'when the phone watches the machine, '
+        "then the stream fails, and not as its PC's word that the server isn't there.",
+        () async {
+          final through = behind;
+
+          final (failed, gone) = await withPhoneWays(
+            MemoryTokens('phone-token', kept),
+            (_, api) async {
+              final failure = await _failureOf(api);
+              return (failure != null, failure is ServerGone);
+            },
+            anywhere: (_) => StandInAnywhere(behind: through),
+          );
+
+          expect((failed: failed, gone: gone), (failed: true, gone: false));
+        },
+      );
+    },
+  );
+
+  group(
     "Given the phone keeping the PC Studio-PC at its Wi-Fi's way in, 127.0.0.2, "
     "and the PC answering its calls there and never a stream's upgrade,",
     () {
@@ -259,6 +390,26 @@ void main() {
       );
     },
   );
+}
+
+/// What [api]'s machine stream failed with; null where it ended.
+Future<Object?> _failureOf(ClientApi api) => api
+    .watchMachine()
+    .drain<void>()
+    .then<Object?>((_) => null, onError: (Object error) => error)
+    .timeout(_waitOut);
+
+/// All that [api]'s machine stream fails with until it ends, in turn.
+Future<List<Object>> _failuresOf(ClientApi api) async {
+  final failures = <Object>[];
+  final ended = Completer<void>();
+  api.watchMachine().listen(
+    null,
+    onError: failures.add,
+    onDone: ended.complete,
+  );
+  await ended.future.timeout(_waitOut);
+  return failures;
 }
 
 /// Whether [api]'s machine stream gave up as its connect timed out, and

@@ -210,7 +210,7 @@ void main() {
             reach.waits(
               stream,
               after: const Duration(seconds: 3),
-              again: true,
+              gone: true,
               now: () {},
             );
             throw TimeoutException('lost');
@@ -265,7 +265,7 @@ void main() {
       reach.waits(
         stream,
         after: const Duration(milliseconds: 500),
-        again: false,
+        gone: false,
         now: () {},
       );
       await pumpEventQueue();
@@ -306,7 +306,7 @@ void main() {
               ..waits(
                 stream,
                 after: const Duration(seconds: 3),
-                again: true,
+                gone: true,
                 now: () {},
               )
               ..answered(stream);
@@ -348,7 +348,7 @@ void main() {
       reach.waits(
         stream,
         after: const Duration(seconds: 3),
-        again: true,
+        gone: true,
         now: () {},
       );
       return made;
