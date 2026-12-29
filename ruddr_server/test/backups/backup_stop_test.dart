@@ -165,7 +165,7 @@ void main() {
   );
 
   group(
-    'Given the backup of 10:00 in the backups folder, and the server copying a page\'s file for that of 11:00, a read of it that never ends,',
+    'Given the backup of 10:00 in the backups folder, and the server copying a page\'s file of 512 MB for that of 11:00, which takes it seconds,',
     () {
       late String data;
       late String folder;
@@ -177,11 +177,13 @@ void main() {
         makeDatabase('$data/ruddr.db', const ['a note']);
         await writeFiles(data, {'units/5/S1.md': 'A brief\n'});
         await backUpAt(data, folder, DateTime.utc(2026, 11, 23, 10));
-        // A pipe nothing writes: its open waits for good, as a disk that
-        // doesn't answer.
+        // It takes no room: a file with nothing written in it.
         await Directory('$data/pages/2').create(recursive: true);
-        final made = await Process.run('mkfifo', ['$data/pages/2/page.html']);
-        if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
+        final page = await File(
+          '$data/pages/2/page.html',
+        ).open(mode: FileMode.write);
+        await page.truncate(512 << 20);
+        await page.close();
         taking = await _Taking.start(data, folder, at: '2026-11-23T11:00:00Z');
         await until(
           () => Directory('${_stageOf(data).path}/pages/2').existsSync(),

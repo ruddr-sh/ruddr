@@ -28,6 +28,9 @@ void main() {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             pauses = world.pausesNow();
             coordinator = await world.coordinator();
+            // It names its session, as an agent told anything does: a line of its
+            // members' may come before the pause, which then waits for it.
+            await world.firstTurnEnds(coordinator);
             implementer = await world.member(
               coordinator,
               'implementer',
