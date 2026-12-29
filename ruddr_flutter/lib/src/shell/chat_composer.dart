@@ -11,6 +11,7 @@ import '../model/goals.dart' show GoalLine;
 import '../model/shortcuts.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'box_lists.dart';
+import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_models.dart';
 import '../model/thread.dart';
@@ -25,13 +26,39 @@ import 'staged.dart';
 import 'staged_tab.dart';
 import 'thread_state.dart';
 
+/// What a chat's composer draws of it: its name, in its hint; the agent its
+/// next message goes to, its own or another that waits to take it over
+/// (A458); whether its stop key goes to an open turn; and whether the line
+/// of Pause all and its context's donut stand.
+typedef _BoxDraws = ({
+  String name,
+  AgentKind kind,
+  bool stops,
+  bool paused,
+  bool context,
+});
+
+_BoxDraws _boxDrawsOf(Chat chat) => (
+  name: chat.name,
+  kind: chat.nextAgent?.kind ?? chat.kind,
+  // Only to an agent whose turn is open, as its Stop does ([Chat.turnOpen];
+  // A162), and never cutting the turn end a pause waits on.
+  stops: chat.turnOpen && !chat.pausing && !chat.paused,
+  paused: chat.inPauseAll && chat.paused,
+  context: chat.context != null,
+);
+
 /// A chat's composer, wherever the chat is written to (AGENTS.md: one way a
 /// message is written): under its thread, and on its agent's screen, whose
 /// box stands for the terminal's own prompt (terminal.md, *The message box
 /// and the keys*). What you send goes through the chat's one send path, as
 /// its draft, its images, its queue and what it stages are the chat's in
 /// each place.
-class ChatComposer extends ConsumerWidget {
+///
+/// It is handed its [chat]'s id, and builds as what it draws of it changed
+/// ([_BoxDraws]; A524): its context's donut and the line of Pause all read
+/// their own.
+class ChatComposer extends HookConsumerWidget {
   const ChatComposer({
     super.key,
     required this.known,
@@ -46,7 +73,7 @@ class ChatComposer extends ConsumerWidget {
   /// what its composer holds.
   final Object? known;
 
-  final Chat chat;
+  final ChatId chat;
 
   /// The new chat it is, until its agent starts.
   final NewChat? draft;
@@ -64,6 +91,7 @@ class ChatComposer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = this.draft;
+    final row = useDrawn(ref, drawnOf(chat, _boxDrawsOf));
     // What you send shows in the thread at once, on its way (chat.md,
     // *Your message shows as you send it*); a new chat's first message
     // starts its agent, and shows once the server has it. Its images go
@@ -78,7 +106,7 @@ class ChatComposer extends ConsumerWidget {
       int lead = 0,
     }) => draft == null
         ? ref
-              .read(threadProvider(chat.id).notifier)
+              .read(threadProvider(chat).notifier)
               .send(text, images: images, chips: chips, goal: goal, lead: lead)
         : ref
               .read(newChatProvider.notifier)
@@ -88,44 +116,34 @@ class ChatComposer extends ConsumerWidget {
     // its agent's card; a new chat's stands open already in its chat area,
     // so they empty its box and do nothing more (A262).
     final cards = ref.read(agentCardAsksProvider.notifier);
-    // Its agent, the one its next message goes to: its chat's, or another
-    // that waits to take it over (A458), as its lists are; or the one its
-    // new chat starts, as its Agent row stands, none until the registry is
-    // read where you chose none. Its ◎ offers what that agent has, and what
-    // it sends goes as that agent keeps it.
+    // Its agent, the one its next message goes to, as its lists are, or the
+    // one its new chat starts, as its Agent row stands, none until the
+    // registry is read where you chose none. Its ◎ offers what that agent
+    // has, and what it sends goes as that agent keeps it.
     final kind = draft == null
-        ? ref.watch(
-                chatsProvider.select(
-                  (all) => all.value
-                      ?.where((each) => each.id == chat.id)
-                      .firstOrNull
-                      ?.nextAgent
-                      ?.kind,
-                ),
-              ) ??
-              chat.kind
+        ? row?.kind
         : agentOn(draft.kind, ref.watch(agentsProvider).value);
     // Its goal and its loop, as each stands, on its box's head (goals.md,
     // *It stands on the box's head*): a new chat has neither.
     final (goal, loop) = draft == null
         ? ref.watch(
             chatModelProvider(
-              chat.id,
+              chat,
             ).select((model) => (model?.goal, model?.loop)),
           )
         : (null, null);
     final strips = goal == null && loop == null
         ? null
-        : GoalStrips(chat: chat.id, goal: goal, loop: loop);
-    final paused = draft == null && chat.inPauseAll && chat.paused
+        : GoalStrips(chat: chat, goal: goal, loop: loop);
+    final paused = draft == null && (row?.paused ?? false)
         ? PausedWithAll(chat: chat)
         : null;
     final lists = switch (draft) {
       null => listsForChat(
         ref,
-        chat.id,
+        chat,
         commands: true,
-        openCard: () => cards.ask(chat.id),
+        openCard: () => cards.ask(chat),
       ),
       NewChat(:final folder) => BoxLists(
         agent: switch (kind) {
@@ -148,7 +166,7 @@ class ChatComposer extends ConsumerWidget {
     return Composer(
       draft: known,
       hint: draft == null
-          ? 'Message ${chat.name}…'
+          ? 'Message ${row?.name ?? ''}…'
           : 'What should this chat work on?',
       autofocus: draft != null,
       typeIn: typeIn,
@@ -179,40 +197,30 @@ class ChatComposer extends ConsumerWidget {
       onEdited: draft == null
           ? null
           : () => ref.read(newChatProvider.notifier).edited(draft.key),
-      // Ctrl+Enter's stop key goes only to an agent whose turn is open, as
-      // its Stop does ([Chat.turnOpen]; A162), and never cuts the turn end
-      // a pause waits on.
-      interrupt: switch (chat) {
-        Chat(turnOpen: true, pausing: false, paused: false)
-            when draft == null =>
-          () async => ref.read(chatActionsProvider).stopTurn(chat.id),
-        _ => null,
-      },
+      interrupt: draft == null && (row?.stops ?? false)
+          ? () async => ref.read(chatActionsProvider).stopTurn(chat)
+          : null,
       queued: () => ref
-          .read(threadProvider(chat.id))
+          .read(threadProvider(chat))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
       // Up takes back what you queued (shell.md, *Up takes the queue back*),
       // with its images.
-      pullsFrom: draft == null ? chat.id : null,
+      pullsFrom: draft == null ? chat : null,
       // What you wrote stages on the chat's list, and comes back from it
       // (chat.md, *Stage a message, send another, bring it back*): a new
       // chat's, kept on this device alone until its agent starts, stages
       // nothing.
       stage: draft == null
-          ? () => ref.read(stagedProvider.notifier).stage(chat.id)
+          ? () => ref.read(stagedProvider.notifier).stage(chat)
           : null,
       bringBack: draft == null
-          ? () => ref.read(stagedProvider.notifier).bringBack(chat.id)
+          ? () => ref.read(stagedProvider.notifier).bringBack(chat)
           : null,
       // Its agent's context, once the server knows it (SPEC §22).
-      beside: switch (chat.context) {
-        final context? when draft == null => ContextDonut(
-          chat: chat.id,
-          agentContext: context,
-        ),
-        _ => null,
-      },
+      beside: draft == null && (row?.context ?? false)
+          ? _Donut(chat: chat)
+          : null,
       // Its goal's and its loop's strips stand on its head (design page 96,
       // rules 3 and 8); paused by Pause all, it says so under them, and
       // brings this chat back alone (the shell page, paused).
@@ -236,6 +244,23 @@ class ChatComposer extends ConsumerWidget {
       },
     );
   }
+}
+
+/// [chat]'s context beside its composer's Send, as it fills ([ContextDonut]),
+/// which builds alone (A524).
+class _Donut extends HookConsumerWidget {
+  const _Donut({required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (useDrawn(
+    ref,
+    drawnOf(chat, (chat) => chat.context),
+  )) {
+    final agentContext? => ContextDonut(chat: chat, agentContext: agentContext),
+    null => const SizedBox.shrink(),
+  };
 }
 
 /// The parts [ComposerUnder] lays out: what the composer writes to, above

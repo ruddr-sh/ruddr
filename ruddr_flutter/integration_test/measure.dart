@@ -249,7 +249,7 @@ List<String> _drawn(ChatId chat) {
   final drawn = <String>[];
   void visit(Element element, RenderBox? view) {
     final widget = element.widget;
-    if (view == null && widget is ThreadView && widget.chat.id == chat) {
+    if (view == null && widget is ThreadView && widget.chat == chat) {
       final box = element.findRenderObject();
       if (box is RenderBox && box.hasSize) view = box;
     }

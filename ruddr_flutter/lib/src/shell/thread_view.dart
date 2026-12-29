@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -42,6 +43,7 @@ import '../widgets/selection_lines.dart';
 import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import 'attention.dart';
+import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_models.dart';
 import 'chat_map_state.dart';
@@ -107,15 +109,82 @@ const threadFade = 28.0;
 /// are read as you scroll up to them, and what arrives opens in at the end
 /// as the thread glides up (motion.md). What arrives while you read further
 /// up waits for you to come back to the end, so nothing moves under you.
+///
+/// It is handed its [chat]'s id, and builds as what it draws of it changed
+/// ([_ThreadDraws]; A524): what its agent does now is the live line's to
+/// read ([LiveLine]), and what a card draws, the card's.
 class ThreadView extends HookConsumerWidget {
   const ThreadView({super.key, required this.chat});
 
-  final Chat chat;
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (useDrawn(ref, drawnOf(chat, _threadDrawsOf))) {
+        final draws? => _Thread(chat: chat, row: draws),
+        null => const SizedBox.shrink(),
+      };
+}
+
+/// What a chat's thread draws of the chat itself: its agent, which wrote its
+/// pieces, and whether that one is on its terminal yet, as one the chat moves
+/// to isn't at first (A525); when the chat was made, before which each turn is
+/// yours; and
+/// whether the line of what its agent does now stands at its foot, for its
+/// turn, a command it left running, a pause or a compaction, its turn that
+/// ended short, or its start.
+typedef _ThreadDraws = ({
+  AgentKind kind,
+  bool onTerminal,
+  DateTime? createdAt,
+  bool working,
+  bool background,
+  bool underway,
+  bool interrupted,
+  bool starting,
+});
+
+_ThreadDraws _threadDrawsOf(Chat chat) => (
+  kind: chat.kind,
+  onTerminal: chat.agentId != null,
+  createdAt: chat.createdAt,
+  // What the agent does now ends the thread while it works on a turn, as
+  // its machine tells it (chat-list/p2 A; A162).
+  working: chat.atWork,
+  // So does a command its agent left running in the background, once its
+  // turn ended, until it reports back (S58).
+  background: chat.runsInBackground,
+  // A pause or a compaction says what it's at there over all else, and
+  // stays while its agent rests, as it stops or before hc tells it at work
+  // on the compaction (S50); never while it waits at its own dialog, whose
+  // card says it waits on you.
+  underway: chat.underway != null && chat.state != AgentState.stopped,
+  // So does its turn that ended short, while Ruddr resumes it, saying why
+  // and when it tries again (S146; agents.md, *Auto resume*); past its 6
+  // hours its stop's card says it instead. And its switch at a limit,
+  // through its restart (S204).
+  interrupted:
+      chat.switchingTo != null ||
+      (chat.interrupted?.waitsForYou == false && chat.state == AgentState.idle),
+  // And its agent's start, once it shows (A487), but for your Start fresh on
+  // its way, whose own words stand at the thread's foot.
+  starting: chat.starting && !chat.startsFresh,
+);
+
+/// [ThreadView]'s thread, from [row] and what the window holds of it. It
+/// says what stands where, and tells each part of its view what that part
+/// draws ([_ThreadTells]), so that a part builds as that changed and none
+/// beside it: a message builds its own bubble, and a call none.
+class _Thread extends HookConsumerWidget {
+  const _Thread({required this.chat, required this.row});
+
+  final ChatId chat;
+  final _ThreadDraws row;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sizes = Sizes.of(context);
-    final thread = ref.watch(threadProvider(chat.id));
+    final thread = ref.watch(threadProvider(chat));
     // What the newest page brings as a kept chat opens at its foot, what
     // came while it was closed, takes its place in the frame it lands in:
     // nothing in the thread moves for it (L191).
@@ -148,7 +217,7 @@ class ThreadView extends HookConsumerWidget {
     // what came in below waits to be drawn (A106; below).
     final wasAway = useRef(false);
     bool atEnd() =>
-        !ref.read(threadProvider(chat.id)).away &&
+        !ref.read(threadProvider(chat)).away &&
         !wasAway.value &&
         (!laidOut() || atFoot(scroll.position));
 
@@ -208,7 +277,7 @@ class ThreadView extends HookConsumerWidget {
     bool shows(ThreadItem item) =>
         !(item is DecisionCard &&
             (ref
-                    .watch(chatDecisionProvider((chat.id, item.decision)))
+                    .watch(chatDecisionProvider((chat, item.decision)))
                     ?.decision
                     .onPage ??
                 ref.watch(pageQuestionProvider(item.decision))));
@@ -223,54 +292,34 @@ class ThreadView extends HookConsumerWidget {
     // Whether what waits holds something you'd stop to read, which the
     // button to the latest marks with its dot.
     final news = arrivedCalls(thread, shows: shows).any(waiting.contains);
-    // What the agent does now ends the thread while it works on a turn, as
-    // its machine tells it (chat-list/p2 A; A162), above what you queued for
+    // The line of what the agent does now stands above what you queued for
     // it (chat.md, *Thinking*). While you read further up, it comes and goes
     // as what arrives does, once you're back at the end.
-    final working = useRef(chat.atWork);
-    if (atEnd()) working.value = chat.atWork;
-    // So does a command its agent left running in the background, once its
-    // turn ended, until it reports back (S58).
-    final background = useRef(chat.runsInBackground);
-    if (atEnd()) background.value = chat.runsInBackground;
-    // A pause or a compaction says what it's at there over all else, and
-    // stays while its agent rests, as it stops or before hc tells it at work
-    // on the compaction (S50); never while it waits at its own dialog, whose
-    // card says it waits on you.
-    bool underwayOf(Chat chat) =>
-        chat.underway != null && chat.state != AgentState.stopped;
-    final underway = useRef(underwayOf(chat));
-    if (atEnd()) underway.value = underwayOf(chat);
-    // So does its turn that ended short, while Ruddr resumes it, saying why
-    // and when it tries again (S146; agents.md, *Auto resume*); past its 6
-    // hours its stop's card says it instead. And its switch at a limit,
-    // through its restart (S204).
-    bool interruptedOf(Chat chat) =>
-        chat.switchingTo != null ||
-        (chat.interrupted?.waitsForYou == false &&
-            chat.state == AgentState.idle);
-    final interrupted = useRef(interruptedOf(chat));
-    if (atEnd()) interrupted.value = interruptedOf(chat);
-    // And its agent's start, once it shows (A487), but for your Start fresh
-    // on its way, whose own words stand at the thread's foot.
-    bool startingOf(Chat chat) => chat.starting && !chat.startsFresh;
-    final starting = useRef(startingOf(chat));
-    if (atEnd()) starting.value = startingOf(chat);
+    final working = useRef(row.working);
+    final background = useRef(row.background);
+    final underway = useRef(row.underway);
+    final interrupted = useRef(row.interrupted);
+    final starting = useRef(row.starting);
+    if (atEnd()) {
+      working.value = row.working;
+      background.value = row.background;
+      underway.value = row.underway;
+      interrupted.value = row.interrupted;
+      starting.value = row.starting;
+    }
     // What the oldest page holds is drawn at once as the page says its turns
     // stand (A64); from a server that doesn't say, a turn whose start is on
     // a page not read yet waits for it, undrawn, while the thread reads on
-    // (K2). The call the agent runs, or ran last, shows on that line until
-    // its next step, as the thread tells of it (chat.md, *Its next step*,
-    // 3; S321). A session
-    // brought in reads as yours up to when it came in (quiet.md).
+    // (K2). A session brought in reads as yours up to when it came in
+    // (quiet.md).
     // Which agent wrote each piece (A458): above a move's line, the one it
     // moved from, as the line says. The row names the next agent as its
     // launch begins, its line comes once it's on its terminal: until then
     // the thread is still the first one's (A525).
-    final writes = useRef(chat.kind);
-    if (chat.agentId != null ||
-        thread.items.whereType<AgentSwitch>().lastOrNull?.to == chat.kind) {
-      writes.value = chat.kind;
+    final writes = useRef(row.kind);
+    if (row.onTerminal ||
+        thread.items.whereType<AgentSwitch>().lastOrNull?.to == row.kind) {
+      writes.value = row.kind;
     }
     final writerOf = useMemoized(() => writersOf(thread.items, writes.value), [
       thread.items,
@@ -286,28 +335,7 @@ class ThreadView extends HookConsumerWidget {
       fromStart: thread.atStart,
       lead: thread.lead,
       untold: thread.untold,
-      // Those place the line; what it says is the agent's now, whatever
-      // they kept while you read further up (A185): its step from the whole
-      // thread, what waits below too, while it works on a turn now, and the
-      // command it left running, since its own start, only while it runs
-      // it in the background now (A162), never once it reported back, nor
-      // the call of a turn that came meanwhile, which its card names within
-      // that turn.
-      latest: thread.items,
-      atWork: chat.atWork && !underwayOf(chat),
-      // Its step counts the calls since it went to work, and a poll names
-      // the command it waits on as its card does (S321), its words the
-      // row's; with the step the server decides, the chat's own steps
-      // alone name it (S336; chat.md, *One machine decides it*).
-      atWorkSince: chat.since,
-      command: chat.command,
-      commandCode: chat.commandCode,
-      status: chat.status,
-      step: chat.step,
-      left: chat.runsInBackground ? chat.command : null,
-      leftCode: chat.runsInBackground ? chat.commandCode : null,
-      leftSince: chat.runsInBackground ? chat.commandSince : null,
-      createdAt: chat.createdAt,
+      createdAt: row.createdAt,
     );
 
     // What arrived and has opened in, so it doesn't open again when it is
@@ -411,7 +439,10 @@ class ThreadView extends HookConsumerWidget {
     // deletes the chat's history change only at midnight, when it reads the
     // time again.
     final expiresAt = thread.expiry?.at;
-    final now = useTime(ref.watch(clockProvider), nextMidnight);
+    final time = useTime(ref.watch(clockProvider), nextMidnight);
+    final today = useRef(time);
+    if (!_sameDay(today.value, time)) today.value = time;
+    final now = today.value;
 
     // The line of the day its agent, as Claude, starts deleting the chat's
     // history comes, goes and changes as what arrives does: while you read
@@ -423,13 +454,13 @@ class ThreadView extends HookConsumerWidget {
     final agentName = agents
         .of(
           [
-            chat.kind,
+            row.kind,
             for (final item in thread.items.reversed)
               if (item is AgentSwitch) item.from,
             ...agents.kinds,
           ].firstWhere(
             (kind) => agents.of(kind).can.contains(AgentCan.historyExpiry),
-            orElse: () => chat.kind,
+            orElse: () => row.kind,
           ),
         )
         .name;
@@ -472,11 +503,14 @@ class ThreadView extends HookConsumerWidget {
     // will come, and what comes rises in under it as it leaves (design page
     // 57). The line of what its agent does now isn't history, and stands at
     // its foot under the face (design page 57, 3).
+    final agent = wait == null
+        ? null
+        : ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final face = useHistoryFace(
-      chat: chat,
+      chat: agent,
       wait: wait,
       failed: thread.failed,
-      again: () => ref.read(threadProvider(chat.id).notifier).readAgain(),
+      again: () => ref.read(threadProvider(chat).notifier).readAgain(),
       history: [
         for (final (key, entry) in keyed)
           if (entry is! NowLine) key,
@@ -519,7 +553,7 @@ class ThreadView extends HookConsumerWidget {
       if (!context.mounted || !laidOut() || thumbHeld.value) return;
       // Only from what the last frame laid out: what the thread holds since
       // reads on once a frame has laid it out.
-      final now = ref.read(threadProvider(chat.id));
+      final now = ref.read(threadProvider(chat));
       final drawn = drew.value;
       if (drawn == null ||
           drawn.$1 != now.pages ||
@@ -547,7 +581,7 @@ class ThreadView extends HookConsumerWidget {
       // pages your scroll reads one after another (L145), in the line's own
       // words (L104).
       void tell() {
-        final reading = ref.read(threadProvider(chat.id));
+        final reading = ref.read(threadProvider(chat));
         sayReadsOlder(
           (short || up) && !reading.atStart && reading.loadingOlder && top,
         );
@@ -562,7 +596,7 @@ class ThreadView extends HookConsumerWidget {
       if (up && ahead) {
         // A page that fails is read again once its wait ends, as the thread
         // builds again, while the view still stands here.
-        ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
+        ref.read(threadProvider(chat).notifier).loadOlder().ignore();
       }
       tell();
     }
@@ -578,12 +612,12 @@ class ThreadView extends HookConsumerWidget {
           thumbHeld.value) {
         return;
       }
-      final now = ref.read(threadProvider(chat.id));
+      final now = ref.read(threadProvider(chat));
       if (!now.away || now.loadingNewer || now.opening) return;
       if (drew.value?.$1 != now.pages) return;
       final position = scroll.position;
       if (position.pixels - position.minScrollExtent < _reach) {
-        ref.read(threadProvider(chat.id).notifier).loadNewer().ignore();
+        ref.read(threadProvider(chat).notifier).loadNewer().ignore();
       }
     }
 
@@ -648,12 +682,12 @@ class ThreadView extends HookConsumerWidget {
       if (!laidOut()) return;
       // Away from the foot, the foot opens first, near its end, and the way
       // goes on from there as from far up (A106).
-      final reading = ref.read(threadProvider(chat.id));
+      final reading = ref.read(threadProvider(chat));
       if (reading.away || reading.opening) {
         goingTo.value = null;
         heading.value = true;
         toFoot.value = true;
-        ref.read(threadProvider(chat.id).notifier).toTheFoot();
+        ref.read(threadProvider(chat).notifier).toTheFoot();
         await WidgetsBinding.instance.endOfFrame;
         if (!context.mounted) return;
         heading.value = false;
@@ -797,7 +831,7 @@ class ThreadView extends HookConsumerWidget {
       if (lowest == null || highest == null) return;
       final foot = atEnd();
       ref
-          .read(threadProvider(chat.id).notifier)
+          .read(threadProvider(chat).notifier)
           .placeIs(
             ThreadPlace(
               top: pieces[pieces.length - 1 - highest.index].$2.items.first.id,
@@ -826,8 +860,8 @@ class ThreadView extends HookConsumerWidget {
           lowest = (each.index, piece);
         }
       }
-      ref.read(lastAnswerProvider.notifier).inView(chat.id, switch (lowest) {
-        (_, final answer)? => AnswerShown(chat.id, [
+      ref.read(lastAnswerProvider.notifier).inView(chat, switch (lowest) {
+        (_, final answer)? => AnswerShown(chat, [
           for (final block in answer.blocks) block.id,
         ]),
         null => null,
@@ -847,7 +881,7 @@ class ThreadView extends HookConsumerWidget {
     // Opened where you left it, the piece that stood at the view's foot
     // stands there again in its first frame (L191).
     final opensAt = useMemoized(() {
-      final place = ref.read(threadProvider(chat.id).notifier).standsAt;
+      final place = ref.read(threadProvider(chat).notifier).standsAt;
       final at = place?.at;
       if (place == null || at == null) return null;
       final index = keyed.lastIndexWhere(
@@ -920,7 +954,7 @@ class ThreadView extends HookConsumerWidget {
     // The chat's map, which its scrollbar measures the whole chat by (S119;
     // scroll.md), and the label beside the thumb tells the time by: away
     // from the foot, with what lies below what's drawn (A106).
-    final map = ref.watch(chatMapProvider(chat.id));
+    final map = ref.watch(chatMapProvider(chat));
     final whole = map == null
         ? null
         : WholeChat(
@@ -1004,13 +1038,13 @@ class ThreadView extends HookConsumerWidget {
     // frame that draws them (below).
     void goTo(DateTime at) {
       if (!laidOut() || !list.isAttached) return;
-      final now = ref.read(threadProvider(chat.id));
+      final now = ref.read(threadProvider(chat));
       final to = (at: at, pages: now.pages);
       if (draws(now, at)) {
         // A part of the chat on its way, which you went to before, no
         // longer opens.
         goingTo.value = null;
-        ref.read(threadProvider(chat.id).notifier).stopOpening();
+        ref.read(threadProvider(chat).notifier).stopOpening();
         if (placeOf(laid.value, to) case final place?) {
           unawaited(
             landOn(place, () => context.mounted && goingTo.value == null),
@@ -1019,13 +1053,13 @@ class ThreadView extends HookConsumerWidget {
         return;
       }
       goingTo.value = to;
-      final notifier = ref.read(threadProvider(chat.id).notifier);
+      final notifier = ref.read(threadProvider(chat).notifier);
       unawaited(
         notifier.openAt(at).then((opened) {
           if (!opened && identical(goingTo.value, to)) goingTo.value = null;
         }),
       );
-      if (!ref.read(threadProvider(chat.id)).opening) return;
+      if (!ref.read(threadProvider(chat)).opening) return;
       final position = scroll.position;
       if (position.pixels < position.maxScrollExtent - .5) {
         scroll.jumpTo(position.maxScrollExtent);
@@ -1044,7 +1078,7 @@ class ThreadView extends HookConsumerWidget {
       if (at >= above && at <= above + read.whole - read.view + .5) {
         if (goingTo.value == null) return;
         goingTo.value = null;
-        ref.read(threadProvider(chat.id).notifier).stopOpening();
+        ref.read(threadProvider(chat).notifier).stopOpening();
         return;
       }
       if (timeAt(whole, at) case final time?) goTo(time);
@@ -1112,7 +1146,7 @@ class ThreadView extends HookConsumerWidget {
     // card the thread doesn't hold back to its start leaves it where it is.
     final landing = ref.watch(
       threadLandingProvider.select(
-        (landing) => landing?.chat == chat.id ? landing : null,
+        (landing) => landing?.chat == chat ? landing : null,
       ),
     );
     final ringed = landing == null
@@ -1128,7 +1162,7 @@ class ThreadView extends HookConsumerWidget {
       final landing = ref.read(threadLandingProvider);
       if (!context.mounted ||
           landing == null ||
-          landing.chat != chat.id ||
+          landing.chat != chat ||
           landed.value == landing.serial ||
           !laidOut() ||
           !list.isAttached) {
@@ -1139,12 +1173,12 @@ class ThreadView extends HookConsumerWidget {
         (each) => each.$2.items.any(landing.lands),
       );
       if (at < 0) {
-        final now = ref.read(threadProvider(chat.id));
+        final now = ref.read(threadProvider(chat));
         if (!now.loaded) return;
         // Away from the foot, what it goes back to is back from the foot,
         // which opens first (A106).
         if (now.away) {
-          ref.read(threadProvider(chat.id).notifier).toTheFoot();
+          ref.read(threadProvider(chat).notifier).toTheFoot();
           return;
         }
         if (now.atStart) {
@@ -1153,7 +1187,7 @@ class ThreadView extends HookConsumerWidget {
         }
         // The thread builds again as the page comes, or once a failed one's
         // wait ends, and looks again.
-        ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
+        ref.read(threadProvider(chat).notifier).loadOlder().ignore();
         return;
       }
       landed.value = landing.serial;
@@ -1178,7 +1212,7 @@ class ThreadView extends HookConsumerWidget {
     // folded into the line of what the agent does now, which alone says it,
     // and each click on that line opens the run or folds it back (shell.md,
     // *Information lines pass by*).
-    final live = working.value && !farHere
+    final ending = working.value && !farHere
         ? keyed.lastIndexWhere(
             (each) =>
                 !_waits(each.$2) &&
@@ -1186,22 +1220,418 @@ class ThreadView extends HookConsumerWidget {
                 !leaving.contains(each.$1),
           )
         : -1;
-    final liveRun = live >= 0 && keyed[live].$2 is Run;
+    final live = ending >= 0 && keyed[ending].$2 is Run ? ending : -1;
     final liveClicks = useValueNotifier(0);
-    // Scrolled up, a button waits just above the composer at its right edge
-    // and brings you back to the latest (chat.md, *Scrolled up*). Above it,
-    // in a place of its own, which it keeps while the latest's fades, a
-    // second one takes you back to your previous message once one of yours
-    // is above the view. At the end, neither shows. Their shadows fall on
-    // the composer, as the chat draws the thread over it. While a tab of
-    // staged messages stands on the composer, they stand above it, gliding
-    // up as it rises and down as it sinks (design page 22, 5).
+    final hold = useMemoized(_ThreadHold.new)
+      ..scroll = scroll
+      ..list = list
+      ..moved = moved
+      ..content = content
+      ..waitLine = waitLine
+      ..tops = tops
+      ..heading = heading
+      ..thumbHeld = thumbHeld
+      ..liveClicks = liveClicks
+      ..opensAt = opensAt
+      ..opened = opened
+      ..settled = settled
+      ..pushes = pushes
+      ..built = built
+      ..now = now
+      ..atEnd = atEnd
+      ..yoursAbove = yoursAbove
+      ..toYourPrevious = toYourPrevious
+      ..toTheLatest = toTheLatest
+      ..timeAt = timeAt
+      ..letGo = letGo
+      ..readPages = () {
+        readOlder();
+        readNewer();
+      }
+      ..scrollEnds = () {
+        if (holdsBelow.value || holdsUp.value) rests.value++;
+        WidgetsBinding.instance.addPostFrameCallback((_) => rested());
+      }
+      ..left = (key) {
+        folded.add(key);
+        refold.value++;
+      };
+    return _ThreadTells(
+      chat: chat,
+      hold: hold,
+      whole: whole,
+      atOnce: atOnce,
+      middle: (wait: face.middle, agent: agent),
+      leavingFace: face.leaving,
+      loaded: thread.loaded,
+      roomAbove: thread.loaded && !thread.atStart,
+      ended: farHere ? null : ended.value,
+      notice: (words: farHere ? null : notice.value, started: thread.started),
+      top: face.top,
+      jumps: (away: farHere, news: news),
+      yours: [for (final place in yours) keyed[last - place].$1],
+      keyed: keyed,
+      places: places,
+      leaving: leaving,
+      live: live,
+      ringed: ringed,
+      arrived: thread.arrived,
+      fromQueue: thread.fromQueue,
+      writerOf: writerOf,
+      writer: writes.value,
+      risesBy: face.risesBy,
+      child: const _ThreadFrame(),
+    );
+  }
+}
+
+/// What the parts of a chat's thread share, made once with it ([_Thread]):
+/// its scroll, its list and its keys; and what they do, each as the thread's
+/// latest build has it, so that a part that wasn't built again does what the
+/// thread does now.
+class _ThreadHold {
+  late ScrollController scroll;
+  late ListController list;
+
+  /// Told as the view moves: a scroll, or a jump of the list's.
+  late Listenable moved;
+
+  /// The scroll view's content, and the line where its history will stand.
+  late GlobalKey content, waitLine;
+
+  /// Where each piece in view starts, up from the view's foot, by its key.
+  late ValueNotifier<Map<String, double>> tops;
+
+  /// Whether it's on its way to the latest.
+  late ValueNotifier<bool> heading;
+
+  /// Whether you hold its thumb.
+  late ValueNotifier<bool> thumbHeld;
+
+  /// The clicks on the line of what the agent does now, each opening the
+  /// live run over it or folding it back.
+  late ValueNotifier<int> liveClicks;
+
+  /// Where it opens, as you left it (L191): a piece's place, and how far up
+  /// the view its foot stands.
+  late (int, double)? opensAt;
+
+  /// The pieces that have opened in, by key, and the items that came before
+  /// the view was built.
+  late Set<String> opened, settled;
+
+  /// The pieces, by key, that leave what's over them where it is as they open
+  /// in, and push what's under them down, in place of the thread keeping its
+  /// foot (A544).
+  late Set<String> pushes;
+
+  /// The pieces built now, by key, which each joins while it is.
+  late Map<String, State<_Entry>> built;
+
+  /// The day it tells the time by.
+  late DateTime now;
+
+  late bool Function() atEnd;
+  late int? Function() yoursAbove;
+  late Future<void> Function() toYourPrevious, toTheLatest;
+  late DateTime? Function(WholeChat? whole, double at) timeAt;
+  late void Function(WholeChat? whole, double at) letGo;
+
+  /// Reads the pages before and after what it holds, where the view stands
+  /// near them.
+  late VoidCallback readPages;
+
+  /// Called as a scroll of it ends.
+  late VoidCallback scrollEnds;
+
+  /// Called as the piece known by a key has folded away.
+  late void Function(String key) left;
+}
+
+/// The parts of a chat's thread that each read what they draw of it: how
+/// much of the chat its scrollbar measures, the face in its middle, what
+/// scrolls, what its foot says, its pieces' order, the face at its top and
+/// the buttons that jump through it. A piece is a part by its key.
+enum _Part { bar, middle, scroll, ended, notice, pieces, top, jumps }
+
+/// What a chat's thread tells each part of its view, by [_Part] or by a
+/// piece's key, as its build has it: a part builds again as what it reads
+/// changed, and alone (A524).
+class _ThreadTells extends InheritedModel<Object> {
+  _ThreadTells({
+    required this.chat,
+    required this.hold,
+    required this.whole,
+    required this.atOnce,
+    required this.middle,
+    required this.leavingFace,
+    required this.loaded,
+    required this.roomAbove,
+    required this.ended,
+    required this.notice,
+    required this.top,
+    required this.jumps,
+    required this.yours,
+    required this.keyed,
+    required this.places,
+    required this.leaving,
+    required this.live,
+    required this.ringed,
+    required this.arrived,
+    required this.fromQueue,
+    required this.writerOf,
+    required this.writer,
+    required this.risesBy,
+    required super.child,
+  });
+
+  final ChatId chat;
+  final _ThreadHold hold;
+
+  /// The whole chat, which its scrollbar measures; null for none known.
+  final WholeChat? whole;
+
+  /// Whether nothing of it moves in this frame ([_AtOnce]).
+  final bool atOnce;
+
+  /// What the face in its middle says while it draws none of its history,
+  /// and whose it is.
+  final ({ViewWait? wait, Chat? agent}) middle;
+
+  /// The face that stood at its top, as it leaves.
+  final Widget leavingFace;
+
+  /// Whether it holds its newest page, and whether the chat has history
+  /// older than what's drawn.
+  final bool loaded, roomAbove;
+
+  /// What the server said as it ended the chat's stream, once shown.
+  final String? ended;
+
+  /// The history's notice, once shown, and whether the stream started.
+  final ({String? words, bool started}) notice;
+
+  /// The face where older history will come, while it's on its way.
+  final Widget? top;
+
+  /// Whether it draws a part of the chat away from its foot, and whether
+  /// what waits holds something you'd stop to read.
+  final ({bool away, bool news}) jumps;
+
+  /// Your messages' pieces, by key, the nearest the end first.
+  final List<String> yours;
+
+  /// Its pieces, the oldest first, each by its key; the place of each up from
+  /// the foot; those that left it, and fold away; the run that ends it while
+  /// its agent works, whose lines arrive, by its place from the oldest, or
+  /// -1 for none; and the card it landed on.
+  final List<(String, ThreadEntry)> keyed;
+  final Map<String, int> places;
+  final Set<String> leaving;
+  final int live;
+  final int ringed;
+
+  /// The items that arrived while the chat was open, and what each message of
+  /// yours was drawn by before ([Thread.arrived], [Thread.fromQueue]).
+  final Set<String> arrived;
+  final Map<String, String> fromQueue;
+
+  /// Which agent wrote each item ([writersOf]; A458), the chat's by default.
+  final AgentKind Function(String id) writerOf;
+  final AgentKind writer;
+
+  /// How a piece rises in under the history's face ([HistoryFace.risesBy]).
+  final Animation<double>? Function(String key) risesBy;
+
+  /// What each piece read of it, as it stood as it was read.
+  final _read = <String, _PieceDraws?>{};
+
+  /// What [part] of the thread reads of it, told again only as that changes.
+  static _ThreadTells of(BuildContext context, _Part part) =>
+      InheritedModel.inheritFrom<_ThreadTells>(context, aspect: part)!;
+
+  /// What the piece known by [key] draws, told again only as that changes;
+  /// null once it's gone from the thread.
+  static _PieceDraws? pieceOf(BuildContext context, String key) =>
+      InheritedModel.inheritFrom<_ThreadTells>(
+        context,
+        aspect: key,
+      )!._pieceOf(key);
+
+  /// It as it stands, with nothing told again.
+  static _ThreadTells at(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_ThreadTells>()!;
+
+  _PieceDraws? _pieceOf(String key) => _read.putIfAbsent(key, () {
+    final place = places[key];
+    if (place == null) return null;
+    final index = keyed.length - 1 - place;
+    final entry = keyed[index].$2;
+    // A message the agent took from your queue opens in if its queued one
+    // arrived and never did.
+    final came = fromQueue[entry.id] ?? entry.id;
+    final blocks = entry is Bubble ? entry.blocks : const <ThreadItem>[];
+    return _PieceDraws(
+      entry: entry,
+      writer: switch (entry.items.firstOrNull) {
+        final item? => writerOf(item.id),
+        null => writer,
+      },
+      rise: risesBy(key),
+      comes:
+          entry is NowLine ||
+          (arrived.contains(came) && !hold.settled.contains(came)),
+      leaving: leaving.contains(key),
+      first: index == 0,
+      live: index == live,
+      opensRun: entry is NowLine && live >= 0,
+      ringed: index == ringed,
+      now: hold.now,
+      arrivals: {
+        for (final block in blocks)
+          if (arrived.contains(block.id)) block.id,
+      },
+      drawnAs: {for (final block in blocks) block.id: ?fromQueue[block.id]},
+    );
+  });
+
+  // Each part says for itself whether what it reads changed.
+  @override
+  bool updateShouldNotify(_ThreadTells oldWidget) => true;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _ThreadTells oldWidget,
+    Set<Object> dependencies,
+  ) => dependencies.any(
+    (part) => switch (part) {
+      _Part.bar => whole != oldWidget.whole,
+      _Part.middle => atOnce != oldWidget.atOnce || middle != oldWidget.middle,
+      _Part.scroll =>
+        loaded != oldWidget.loaded || roomAbove != oldWidget.roomAbove,
+      _Part.ended => ended != oldWidget.ended,
+      _Part.notice => notice != oldWidget.notice,
+      _Part.pieces => !_sameKeys(keyed, oldWidget.keyed),
+      _Part.top => top != oldWidget.top,
+      _Part.jumps =>
+        jumps != oldWidget.jumps || !listEquals(yours, oldWidget.yours),
+      final String key => _pieceOf(key) != oldWidget._pieceOf(key),
+      _ => true,
+    },
+  );
+
+  /// Whether the pieces of [a] and of [b] are the same ones, in one order.
+  static bool _sameKeys(
+    List<(String, ThreadEntry)> a,
+    List<(String, ThreadEntry)> b,
+  ) => a.length == b.length && a.indexed.every((at) => at.$2.$1 == b[at.$1].$1);
+}
+
+/// What one piece of a chat's thread draws: the same as another of the same
+/// entry, standing as it stood.
+@immutable
+class _PieceDraws {
+  const _PieceDraws({
+    required this.entry,
+    required this.writer,
+    required this.rise,
+    required this.comes,
+    required this.leaving,
+    required this.first,
+    required this.live,
+    required this.opensRun,
+    required this.ringed,
+    required this.now,
+    required this.arrivals,
+    required this.drawnAs,
+  });
+
+  final ThreadEntry entry;
+
+  /// The agent that wrote it ([writersOf]; A458): the chat's, or, above a
+  /// move's line, the one it moved from, which its words and its lines
+  /// name, and whose marks and lists read your words in it ([WrittenBy]).
+  final AgentKind writer;
+
+  /// How it rises in under the history's face, as what came while it stood
+  /// ([RisesIn]); null for a piece that was there.
+  final Animation<double>? rise;
+
+  /// Whether it arrived while the chat was open, and opens in once.
+  final bool comes;
+
+  /// Whether it left the thread, so that it folds away where it is.
+  final bool leaving;
+
+  /// Whether it is the oldest read, with nothing above it.
+  final bool first;
+
+  /// Whether it is the run that ends the thread while the agent works, whose
+  /// lines arrive.
+  final bool live;
+
+  /// Whether a run is live over the line of what the agent does now, for its
+  /// click to open.
+  final bool opensRun;
+
+  /// Whether it is the card the thread landed on, ringed ([CardRing]).
+  final bool ringed;
+
+  final DateTime now;
+
+  /// The blocks of its message that arrived while the chat was open.
+  final Set<String> arrivals;
+
+  /// The id each message of yours was drawn by before it took the place of
+  /// one on its way or queued, by its own ([BubbleView.drawnAs]).
+  final Map<String, String> drawnAs;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PieceDraws &&
+      other.entry == entry &&
+      other.writer == writer &&
+      other.rise == rise &&
+      other.comes == comes &&
+      other.leaving == leaving &&
+      other.first == first &&
+      other.live == live &&
+      other.opensRun == opensRun &&
+      other.ringed == ringed &&
+      other.now == now &&
+      setEquals(other.arrivals, arrivals) &&
+      mapEquals(other.drawnAs, drawnAs);
+
+  @override
+  int get hashCode => Object.hash(entry, leaving, first, live, ringed);
+}
+
+/// The buttons that jump through the thread. Scrolled up, one waits just
+/// above the composer at its right edge and brings you back to the latest
+/// (chat.md, *Scrolled up*). Above it, in a place of its own, which it keeps
+/// while the latest's fades, a second one takes you back to your previous
+/// message once one of yours is above the view. At the end, neither shows.
+/// Their shadows fall on the composer, as the chat draws the thread over it.
+/// While a tab of staged messages stands on the composer, they stand above
+/// it, gliding up as it rises and down as it sinks (design page 22, 5).
+class _Jumps extends ConsumerWidget {
+  const _Jumps();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final _ThreadTells(:chat, :hold, jumps: (:away, :news)) = _ThreadTells.of(
+      context,
+      _Part.jumps,
+    );
+    final archived = ref.watch(
+      drawnOf(chat, (chat) => (archived: chat.archived)),
+    );
     final tabStands =
-        !chat.archived &&
+        !(archived?.archived ?? true) &&
         ref.watch(
-          stagedProvider.select((all) => all[chat.id]?.isNotEmpty ?? false),
+          stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false),
         );
-    final jumps = AnimatedPositioned(
+    return AnimatedPositioned(
       duration: Motion.of(context).medium,
       curve: Motion.curve,
       left: 0,
@@ -1221,33 +1651,36 @@ class ThreadView extends HookConsumerWidget {
                   // end it never covers your bubbles (the owner,
                   // 2026-11-09).
                   final read = useMemoized(
-                    () => Listenable.merge([moved, tops]),
-                    [moved, tops],
+                    () => Listenable.merge([hold.moved, hold.tops]),
+                    [hold],
                   );
                   final back = useListenableSelector(
                     read,
-                    () => !atEnd() && yoursAbove() != null,
+                    () => !hold.atEnd() && hold.yoursAbove() != null,
                   );
-                  final going = useValueListenable(heading);
+                  final going = useValueListenable(hold.heading);
                   return JumpButton(
                     glyph: Glyphs.chevronsUp,
                     label: 'Your previous message',
                     shown: back && !going,
-                    onPressed: () => unawaited(toYourPrevious()),
+                    onPressed: () => unawaited(hold.toYourPrevious()),
                   );
                 },
               ),
               const SizedBox(height: _betweenJumps),
               HookBuilder(
                 builder: (context) {
-                  final away = useListenableSelector(moved, () => !atEnd());
-                  final going = useValueListenable(heading);
+                  final up = useListenableSelector(
+                    hold.moved,
+                    () => !hold.atEnd(),
+                  );
+                  final going = useValueListenable(hold.heading);
                   return JumpButton(
                     glyph: Glyphs.chevronsDown,
                     label: 'To the latest',
-                    shown: (away || farHere) && !going,
+                    shown: (up || away) && !going,
                     dot: news,
-                    onPressed: () => unawaited(toTheLatest()),
+                    onPressed: () => unawaited(hold.toTheLatest()),
                   );
                 },
               ),
@@ -1256,10 +1689,108 @@ class ThreadView extends HookConsumerWidget {
         ),
       ),
     );
-    // The thread rests on its newest line, so what opens or folds in it
-    // keeps its foot, and stays where it is as what's above glides
-    // (motion.md).
-    final view = RestsOnFoot(
+  }
+}
+
+/// A chat's thread's view: what scrolls, under its scrollbar and the buttons
+/// that jump through it. Its text is selectable throughout, as a page's is
+/// (chat.md, *Hover and copy*), Search beside Copy finding the words as a
+/// live page of its chat.
+///
+/// Its one scrollbar, its thumb alone (scroll/p4 A), measures the whole
+/// chat, its map's estimate of what isn't read above what is (scroll.md, *It
+/// measures the whole chat*). As you drag it, the day and time you'd land on
+/// ride beside it, the day alone on the phone, and letting go where nothing
+/// is read yet opens the chat there.
+class _ThreadFrame extends StatelessWidget {
+  const _ThreadFrame();
+
+  @override
+  Widget build(BuildContext context) {
+    final _ThreadTells(:chat, :hold, :whole, :leavingFace) = _ThreadTells.of(
+      context,
+      _Part.bar,
+    );
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        QuietScrollbar(
+          controller: hold.scroll,
+          measure: whole?.measure,
+          toPixels: whole?.toPixels,
+          label: (context, at) => switch (hold.timeAt(whole, at)) {
+            final time? when FormFactor.of(context) == FormFactor.phone =>
+              ThumbLabel(day: dayNameLabel(time, hold.now)),
+            final time? => ThumbLabel(time: buildLabel(time, hold.now)),
+            null => null,
+          },
+          onHold: (held) => hold.thumbHeld.value = held,
+          onLetGo: (at) => hold.letGo(whole, at),
+          // The jumps over the thread and its thumb, so that a tap on them
+          // is theirs where the phone's thumb would take a touch, and under
+          // the label, which you look at as you drag the thumb.
+          over: const _Jumps(),
+          // What came in below what's drawn, away from the foot, comes in
+          // as the view rests (A106).
+          child: NotificationListener<ScrollEndNotification>(
+            onNotification: (_) {
+              hold.scrollEnds();
+              return false;
+            },
+            child: ThumbHeld(
+              held: hold.thumbHeld,
+              child: ReadSelection(chat: chat, child: const _FaceOver()),
+            ),
+          ),
+        ),
+        // The face that stood at its top, as it rises from where it stood
+        // and fades, ahead of the older history coming in under it (design
+        // page 57, 3).
+        Positioned.fill(child: leavingFace),
+      ],
+    );
+  }
+}
+
+/// What scrolls, under its agent's face while none of its history is drawn
+/// yet ([WaitsFor]).
+class _FaceOver extends StatelessWidget {
+  const _FaceOver();
+
+  @override
+  Widget build(BuildContext context) {
+    final _ThreadTells(:atOnce, middle: (:wait, :agent)) = _ThreadTells.of(
+      context,
+      _Part.middle,
+    );
+    return _AtOnce(
+      atOnce: atOnce,
+      child: WaitsFor(
+        wait: wait,
+        chat: agent,
+        rises: true,
+        builder: (_) => const _Scroll(),
+      ),
+    );
+  }
+}
+
+/// What scrolls: the thread's pieces, what its foot says under them, and
+/// where older history will come over them. It rests on its newest line, so
+/// what opens or folds in it keeps its foot, and stays where it is as what's
+/// above glides (motion.md).
+class _Scroll extends StatelessWidget {
+  const _Scroll();
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = Sizes.of(context);
+    final _ThreadTells(:hold, :loaded, :roomAbove) = _ThreadTells.of(
+      context,
+      _Part.scroll,
+    );
+    return RestsOnFoot(
       child: ShaderMask(
         // Older messages fade out above (app.css's `.thread`).
         blendMode: BlendMode.dstIn,
@@ -1273,8 +1804,7 @@ class ThreadView extends HookConsumerWidget {
         // read as it would have then.
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: (_) {
-            readOlder();
-            readNewer();
+            hold.readPages();
             return false;
           },
           // Its selection's edges where the window draws them, and its
@@ -1285,7 +1815,7 @@ class ThreadView extends HookConsumerWidget {
           // leaves it less height (A178).
           child: ScrolledSelection(
             child: CustomScrollView(
-              controller: scroll,
+              controller: hold.scroll,
               reverse: true,
               // Its bar is the thread's own, around it, which measures
               // the whole chat (scroll.md).
@@ -1297,125 +1827,17 @@ class ThreadView extends HookConsumerWidget {
                   // One column, as wide as the window lets it be (app.css's
                   // `.thread`), centred on whole pixels.
                   child: SliverCentredColumn(
-                    key: content,
+                    key: hold.content,
                     padding: sizes.threadPadding,
                     column: sizes.threadColumn,
                     sliver: SliverMainAxisGroup(
                       slivers: [
-                        // Under everything, what you queued and the cards too,
-                        // what the server said as it ended the chat's stream.
-                        SliverToBoxAdapter(
-                          child: Fold(
-                            child: switch (farHere ? null : ended.value) {
-                              final said? => Padding(
-                                padding: EdgeInsets.only(top: sizes.threadGap),
-                                child: InfoLineRow(
-                                  glyph: Glyphs.alert,
-                                  what: said,
-                                ),
-                              ),
-                              null => null,
-                            },
-                          ),
-                        ),
-                        // Above it, the day Claude starts deleting the chat's
-                        // history, from 15 days before (SPEC §9.1): there with
-                        // the newest page, or with the stream's start once it
-                        // comes after that page (A63), it opens in or folds
-                        // away as the day comes near or moves off.
-                        if (thread.loaded)
-                          SliverToBoxAdapter(
-                            child: Fold(
-                              key: ValueKey(thread.started),
-                              child: switch (farHere ? null : notice.value) {
-                                final words? => Padding(
-                                  padding: EdgeInsets.only(
-                                    top: sizes.threadGap,
-                                  ),
-                                  child: InfoLineRow(
-                                    glyph: Glyphs.alert,
-                                    what: words,
-                                  ),
-                                ),
-                                null => null,
-                              },
-                            ),
-                          ),
-                        // positioned_sliver_list's list, which keeps the
-                        // scroll bar steady as older pages come in, and can
-                        // jump to a piece, built or not (chat.md, *Fixes you
-                        // asked for*, 2).
-                        SuperSliverList(
-                          listController: list,
-                          initialIndex: opensAt?.$1,
-                          initialAlignment: opensAt?.$2 ?? 0,
-                          delegate: SliverChildBuilderDelegate(
-                            (context, place) {
-                              final (key, entry) = keyed[last - place];
-                              // A message the agent took from your queue opens
-                              // in if its queued one arrived and never did.
-                              final came = arrivedAs(entry.id);
-                              final comes =
-                                  entry is NowLine ||
-                                  thread.arrived.contains(came) &&
-                                      !settled.contains(came);
-                              final arrived = comes && opened.add(key);
-                              return _Entry(
-                                key: ValueKey(key),
-                                entry: entry,
-                                rise: face.risesBy(key),
-                                arrived: arrived,
-                                pushes: pushes.contains(key),
-                                leaving: leaving.contains(key),
-                                built: built,
-                                first: place == last,
-                                live: last - place == live,
-                                ringed: last - place == ringed,
-                                liveClicks: liveClicks,
-                                opensRun: liveRun,
-                                now: now,
-                                arrivals: thread.arrived,
-                                drawnAs: thread.fromQueue,
-                                chat: chat,
-                                writer: switch (entry.items.firstOrNull) {
-                                  final item? => writerOf(item.id),
-                                  null => writes.value,
-                                },
-                                onInterrupt: () => ref
-                                    .read(chatActionsProvider)
-                                    .stopTurn(chat.id),
-                                onEditQueued: () =>
-                                    unawaited(editQueued(ref, chat.id)),
-                                onLeft: () {
-                                  folded.add(key);
-                                  refold.value++;
-                                },
-                              );
-                            },
-                            childCount: keyed.length,
-                            findChildIndexCallback: (key) =>
-                                places[(key as ValueKey<String>).value],
-                          ),
-                        ),
-                        // Above it all, where the history will stand,
-                        // while it's on its way: why, with its agent's
-                        // avatar moving; it opens in and folds away as
-                        // its cause comes and goes (L100). The fill
-                        // measures what's drawn without it.
-                        SliverToBoxAdapter(
-                          child: KeyedSubtree(
-                            key: waitLine,
-                            child: switch (face.top) {
-                              final top? => Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: sizes.threadGap,
-                                ),
-                                child: top,
-                              ),
-                              null => const SizedBox.shrink(),
-                            },
-                          ),
-                        ),
+                        const _SaidEnded(),
+                        // There with the newest page, or with the stream's
+                        // start once it comes after that page (A63).
+                        if (loaded) const _ExpiryNotice(),
+                        const _Pieces(),
+                        const _HistoryTop(),
                       ],
                     ),
                   ),
@@ -1424,74 +1846,134 @@ class ThreadView extends HookConsumerWidget {
                 // what's drawn, room to scroll up into, however little
                 // is drawn: it reads the page before, and the scrollbar
                 // shows there's more. None at the chat's start (L104).
-                if (thread.loaded && !thread.atStart)
-                  const RoomAbove(extent: _roomAbove),
+                if (roomAbove) const RoomAbove(extent: _roomAbove),
               ],
             ),
           ),
         ),
       ),
     );
-    return Stack(
-      fit: StackFit.passthrough,
-      clipBehavior: Clip.none,
-      children: [
-        // Its text selectable throughout, as a page's is (chat.md, *Hover and
-        // copy*), Search beside Copy finding the words as a live page of
-        // this chat.
-        // Its one scrollbar, its thumb alone (scroll/p4 A), measures the
-        // whole chat, its map's estimate of what isn't read above what is
-        // (scroll.md, *It measures the whole chat*). As you drag it, the day
-        // and time you'd land on ride beside it, the day alone on the phone,
-        // and letting go where nothing is read yet opens the chat there.
-        QuietScrollbar(
-          controller: scroll,
-          measure: whole?.measure,
-          toPixels: whole?.toPixels,
-          label: (context, at) => switch (timeAt(whole, at)) {
-            final time? when FormFactor.of(context) == FormFactor.phone =>
-              ThumbLabel(day: dayNameLabel(time, now)),
-            final time? => ThumbLabel(time: buildLabel(time, now)),
-            null => null,
-          },
-          onHold: (held) => thumbHeld.value = held,
-          onLetGo: (at) => letGo(whole, at),
-          // The jumps over the thread and its thumb, so that a tap on them
-          // is theirs where the phone's thumb would take a touch, and under
-          // the label, which you look at as you drag the thumb.
-          over: jumps,
-          // What came in below what's drawn, away from the foot, comes in
-          // as the view rests (A106).
-          child: NotificationListener<ScrollEndNotification>(
-            onNotification: (_) {
-              if (holdsBelow.value || holdsUp.value) rests.value++;
-              WidgetsBinding.instance.addPostFrameCallback((_) => rested());
-              return false;
-            },
-            child: ThumbHeld(
-              held: thumbHeld,
-              child: ReadSelection(
-                chat: chat.id,
-                child: _AtOnce(
-                  atOnce: atOnce,
-                  child: WaitsFor(
-                    wait: face.middle,
-                    chat: chat,
-                    rises: true,
-                    builder: (_) => view,
-                  ),
-                ),
-              ),
-            ),
-          ),
+  }
+}
+
+/// Under everything, what you queued and the cards too, what the server said
+/// as it ended the chat's stream.
+class _SaidEnded extends StatelessWidget {
+  const _SaidEnded();
+
+  @override
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: Fold(
+      child: switch (_ThreadTells.of(context, _Part.ended).ended) {
+        final said? => Padding(
+          padding: EdgeInsets.only(top: Sizes.of(context).threadGap),
+          child: InfoLineRow(glyph: Glyphs.alert, what: said),
         ),
-        // The face that stood at its top, as it rises from where it stood
-        // and fades, ahead of the older history coming in under it (design
-        // page 57, 3).
-        Positioned.fill(child: face.leaving),
-      ],
+        null => null,
+      },
+    ),
+  );
+}
+
+/// Above that, the day Claude starts deleting the chat's history, from 15
+/// days before (SPEC §9.1): it opens in or folds away as the day comes near
+/// or moves off.
+class _ExpiryNotice extends StatelessWidget {
+  const _ExpiryNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final _ThreadTells(notice: (:words, :started)) = _ThreadTells.of(
+      context,
+      _Part.notice,
+    );
+    return SliverToBoxAdapter(
+      child: Fold(
+        key: ValueKey(started),
+        child: switch (words) {
+          final words? => Padding(
+            padding: EdgeInsets.only(top: Sizes.of(context).threadGap),
+            child: InfoLineRow(glyph: Glyphs.alert, what: words),
+          ),
+          null => null,
+        },
+      ),
     );
   }
+}
+
+/// The thread's pieces, in positioned_sliver_list's list, which keeps the
+/// scroll bar steady as older pages come in, and can jump to a piece, built
+/// or not (chat.md, *Fixes you asked for*, 2). It builds as a piece comes,
+/// goes or moves, and each piece reads what it draws by its key
+/// ([_PieceOf]).
+class _Pieces extends StatelessWidget {
+  const _Pieces();
+
+  @override
+  Widget build(BuildContext context) {
+    final _ThreadTells(:hold, :keyed, :places) = _ThreadTells.of(
+      context,
+      _Part.pieces,
+    );
+    return SuperSliverList(
+      listController: hold.list,
+      initialIndex: hold.opensAt?.$1,
+      initialAlignment: hold.opensAt?.$2 ?? 0,
+      delegate: SliverChildBuilderDelegate(
+        (context, place) {
+          final key = keyed[keyed.length - 1 - place].$1;
+          return _PieceOf(
+            key: ValueKey(key),
+            known: key,
+            child: const _Entry(),
+          );
+        },
+        childCount: keyed.length,
+        findChildIndexCallback: (key) =>
+            places[(key as ValueKey<String>).value],
+      ),
+    );
+  }
+}
+
+/// Above it all, where the history will stand, while it's on its way: why,
+/// with its agent's avatar moving; it opens in and folds away as its cause
+/// comes and goes (L100). The fill measures what's drawn without it.
+class _HistoryTop extends StatelessWidget {
+  const _HistoryTop();
+
+  @override
+  Widget build(BuildContext context) {
+    final _ThreadTells(:hold, :top) = _ThreadTells.of(context, _Part.top);
+    return SliverToBoxAdapter(
+      child: KeyedSubtree(
+        key: hold.waitLine,
+        child: switch (top) {
+          final top? => Padding(
+            padding: EdgeInsets.only(bottom: Sizes.of(context).threadGap),
+            child: top,
+          ),
+          null => const SizedBox.shrink(),
+        },
+      ),
+    );
+  }
+}
+
+/// Names the piece under it to itself, [known]: the piece is made the same
+/// for each, so that the list, as it builds, builds none of them.
+class _PieceOf extends InheritedWidget {
+  const _PieceOf({super.key, required this.known, required super.child});
+
+  final String known;
+
+  static String at(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PieceOf>()!.known;
+
+  // The list keys each piece by it, so none becomes another.
+  @override
+  bool updateShouldNotify(_PieceOf oldWidget) => known != oldWidget.known;
 }
 
 /// [child], which moves nothing while [atOnce]: each of its transitions
@@ -1598,101 +2080,19 @@ bool _waits(ThreadEntry entry) => entry is Bubble && entry.waits;
   );
 }
 
-/// One piece of the thread, which opens in when it [arrived] while the chat
-/// was open, and folds away once it is [leaving].
-class _Entry extends StatefulWidget {
-  const _Entry({
-    super.key,
-    required this.entry,
-    this.rise,
-    required this.arrived,
-    this.pushes = false,
-    required this.leaving,
-    required this.built,
-    required this.first,
-    required this.live,
-    this.ringed = false,
-    required this.liveClicks,
-    required this.opensRun,
-    required this.now,
-    required this.arrivals,
-    required this.drawnAs,
-    required this.chat,
-    required this.writer,
-    this.onInterrupt,
-    this.onEditQueued,
-    this.onLeft,
-  });
-
-  final ThreadEntry entry;
-
-  /// The agent that wrote it ([writersOf]; A458): the chat's, or, above a
-  /// move's line, the one it moved from, which its words and its lines
-  /// name, and whose marks and lists read your words in it ([WrittenBy]).
-  final AgentKind writer;
-
-  /// How it rises in under the history's face, as what came while it stood
-  /// ([RisesIn]); null for a piece that was there.
-  final Animation<double>? rise;
-
-  /// The id each message of yours was drawn by before it took the place of
-  /// one on its way or queued, by its own ([BubbleView.drawnAs]).
-  final Map<String, String> drawnAs;
-
-  /// The chat it is in, whose Allow?s and stops its cards answer.
-  final Chat chat;
-  final bool arrived;
-
-  /// Whether what's over it stays where it is as it opens in, and what's
-  /// under it glides down, in place of the thread keeping its foot.
-  final bool pushes;
-
-  /// Whether it left the thread, so that it folds away where it is.
-  final bool leaving;
-
-  /// Called once it has folded away, after the frame it did.
-  final VoidCallback? onLeft;
-
-  /// The pieces built now, by key, which it joins while it is.
-  final Map<String, State<_Entry>> built;
-
-  /// The items that arrived while the chat was open.
-  final Set<String> arrivals;
-
-  /// Whether it is the oldest read, with nothing above it.
-  final bool first;
-
-  /// Whether it ends the thread while the agent works.
-  final bool live;
-
-  /// Whether it is the card the thread landed on, ringed ([CardRing]).
-  final bool ringed;
-
-  /// The clicks on the line of what the agent does now, each opening the
-  /// live run over it or folding it back.
-  final ValueNotifier<int> liveClicks;
-
-  /// Whether a run is live over that line, for its click to open.
-  final bool opensRun;
-
-  final DateTime now;
-
-  /// Ends the agent's turn, so that what you queued goes in.
-  final VoidCallback? onInterrupt;
-
-  /// Takes what you queued back into the composer to edit.
-  final VoidCallback? onEditQueued;
+/// One piece of the thread, which opens in when it arrived while the chat was
+/// open, and folds away once it leaves. It reads what it draws by its key
+/// ([_PieceDraws]), and builds as that changed.
+class _Entry extends ConsumerStatefulWidget {
+  const _Entry();
 
   @override
-  State<_Entry> createState() => _EntryState();
+  ConsumerState<_Entry> createState() => _EntryState();
 }
 
-class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
-  late final _open =
-      AnimationController(vsync: this, value: widget.arrived ? 0 : 1)
-        ..addStatusListener((status) {
-          if (status.isDismissed) _folded();
-        });
+class _EntryState extends ConsumerState<_Entry>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _open;
   late final _opening = Motion.curved(_open);
 
   /// It whole, whatever of it shows yet, and how far open it was as it last
@@ -1700,19 +2100,33 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   final _whole = GlobalKey();
   var _pushed = 0.0;
 
-  /// Its chat as it was while the piece was in the thread, whose words the
-  /// line of what the agent does now keeps as it folds away.
-  late Chat _chat;
-
   /// What the thread knows it by.
-  String get _known => (widget.key! as ValueKey<String>).value;
+  late final String _known;
+
+  /// What it shares with the thread's other parts, and whose thread it is.
+  late final _ThreadHold _hold;
+  late final ChatId _chat;
+
+  /// What it draws, as it was last once it's gone from the thread.
+  late _PieceDraws _draws;
 
   @override
   void initState() {
     super.initState();
-    _chat = widget.chat;
-    widget.built[_known] = this;
-    if (widget.pushes && widget.arrived) _opening.addListener(_push);
+    _known = _PieceOf.at(context);
+    final tells = _ThreadTells.at(context);
+    _hold = tells.hold;
+    _chat = tells.chat;
+    _draws = tells._pieceOf(_known)!;
+    final arrived = _draws.comes && _hold.opened.add(_known);
+    _open = AnimationController(vsync: this, value: arrived ? 0 : 1)
+      ..addStatusListener((status) {
+        if (status.isDismissed) _folded();
+      });
+    _hold.built[_known] = this;
+    if (arrived && _hold.pushes.contains(_known)) {
+      _opening.addListener(_push);
+    }
   }
 
   /// Scrolls the thread by what it opened since, before the frame lays that
@@ -1733,23 +2147,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final left = _draws.leaving;
+    _draws = _ThreadTells.pieceOf(context, _known) ?? _draws;
+    if (_draws.comes) _hold.opened.add(_known);
     _open.duration = Motion.of(context).medium;
-    if (widget.leaving) {
+    if (_draws.leaving) {
       _fold();
-    } else if (_open.isDismissed) {
-      _open.forward();
-    }
-  }
-
-  @override
-  void didUpdateWidget(_Entry oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.leaving) _chat = widget.chat;
-    if (widget.leaving == oldWidget.leaving) return;
-    _open.duration = Motion.of(context).medium;
-    if (widget.leaving) {
-      _fold();
-    } else {
+    } else if (left || _open.isDismissed) {
       _open.forward();
     }
   }
@@ -1766,15 +2170,15 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
   /// Tells the thread, once it has folded away, after the frame, so that the
   /// thread builds without it.
   void _folded() {
-    if (!widget.leaving) return;
+    if (!_draws.leaving) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.leaving) widget.onLeft?.call();
+      if (mounted && _draws.leaving) _hold.left(_known);
     });
   }
 
   @override
   void dispose() {
-    if (identical(widget.built[_known], this)) widget.built.remove(_known);
+    if (identical(_hold.built[_known], this)) _hold.built.remove(_known);
     _opening.dispose();
     _open.dispose();
     super.dispose();
@@ -1782,7 +2186,10 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final gap = widget.first ? 0.0 : Sizes.of(context).threadGap;
+    final chat = _chat;
+    final _PieceDraws(:entry, :writer, :now, :leaving, :live) = _draws;
+    final gap = _draws.first ? 0.0 : Sizes.of(context).threadGap;
+    void interrupt() => ref.read(chatActionsProvider).stopTurn(chat);
     final piece = FoldTransition(
       sizeFactor: _opening,
       // In the thread it keeps its foot as it opens or folds, so what it
@@ -1797,107 +2204,78 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         width: double.infinity,
         // A thread's line keeps its own, close under its message.
         padding: EdgeInsets.only(
-          top: widget.entry is Run || widget.entry is ThreadLinePiece ? 0 : gap,
+          top: entry is Run || entry is ThreadLinePiece ? 0 : gap,
         ),
         child: WrittenBy(
-          agent: widget.writer,
-          child: switch (widget.entry) {
+          agent: writer,
+          child: switch (entry) {
             final Bubble bubble => BubbleView(
-              chat: widget.chat.id,
+              chat: chat,
               bubble: bubble,
-              now: widget.now,
-              arrivals: widget.arrivals,
-              drawnAs: widget.drawnAs,
-              onInterrupt: widget.onInterrupt,
-              onEditQueued: widget.onEditQueued,
+              now: now,
+              arrivals: _draws.arrivals,
+              drawnAs: _draws.drawnAs,
+              onInterrupt: interrupt,
+              onEditQueued: () => unawaited(editQueued(ref, chat)),
               line: switch (bubble) {
                 Bubble(held: final message?) => HeldLine(
-                  chat: widget.chat.id,
+                  chat: chat,
                   message: message,
                 ),
-                _ => sendingLineOf(widget.chat.id, bubble),
+                _ => sendingLineOf(chat, bubble),
               },
             ),
             final Run run => InfoRun(
               run: run,
-              chat: widget.chat,
-              live: widget.live,
-              toggle: widget.live ? widget.liveClicks : null,
+              chat: chat,
+              live: live,
+              toggle: live ? _hold.liveClicks : null,
               gap: gap,
             ),
             Attention(:final item) => AttentionPiece(
               item: item,
-              chat: widget.chat,
-              now: widget.now,
+              chat: chat,
+              now: now,
             ),
             CompactionLine(:final item) => CompactionMarker(
               compaction: item,
-              now: widget.now,
+              now: now,
             ),
-            // As it folds away, it keeps what it said, but a call it named,
-            // which has joined its run or which the line opening in under a
-            // message you queued names now, and its avatar rests once the
-            // agent does; and it opens and stops nothing.
-            NowLine(
-              :final thinking,
-              :final call,
-              :final waitsOn,
-              :final waitsOnCode,
-              :final words,
-              :final left,
-              :final leftCode,
-              :final leftSince,
-            ) =>
-              LiveLine(
-                chat: widget.leaving
-                    ? _chat.copyWith(
-                        state: widget.chat.state,
-                        running: widget.chat.running,
-                      )
-                    : widget.chat,
-                thinking: thinking,
-                call: widget.leaving ? null : call,
-                waitsOn: widget.leaving ? null : waitsOn,
-                waitsOnCode: waitsOnCode,
-                words: words,
-                left: widget.leaving ? null : left,
-                leftCode: leftCode,
-                leftSince: leftSince,
-                // As it folds away, it says what it said: the step of the
-                // agent as it was, or nothing, as at rest.
-                stepping: widget.leaving ? _chat.atWork : null,
-                starting: widget.leaving ? _chat.starting : null,
-                onTap: widget.opensRun && !widget.leaving
-                    ? () => widget.liveClicks.value++
-                    : null,
-                onStop: widget.leaving ? null : widget.onInterrupt,
-              ),
+            // As it folds away, it opens and stops nothing.
+            NowLine() => LiveLine(
+              chat: chat,
+              leaving: leaving,
+              onTap: _draws.opensRun && !leaving
+                  ? () => _hold.liveClicks.value++
+                  : null,
+              onStop: leaving ? null : interrupt,
+            ),
             // The decision its agent opened here, kept current.
             DecisionCardPiece(:final item) => DecisionCardView(
               card: item,
-              chat: widget.chat.id,
-              now: widget.now,
-              ringed: widget.ringed,
+              chat: chat,
+              now: now,
+              ringed: _draws.ringed,
             ),
             // A thread's line, under what it started from (threads.md).
             ThreadLinePiece(:final item) => ChatThreadLine(
               line: item,
-              chat: widget.chat,
-              now: widget.now,
+              chat: chat,
+              now: now,
               gap: gap,
             ),
             // The page its agent put here, kept current.
             PageCardPiece(:final item) => PageCardView(
               card: item,
-              chat: widget.chat.id,
-              now: widget.now,
-              ringed: widget.ringed,
+              chat: chat,
+              now: now,
+              ringed: _draws.ringed,
             ),
             // What its agent runs on from here, with when (picker.md).
             RunsOnLine(:final item) => InfoLineRow(
               glyph: Glyphs.tune,
               what: runsOnLabel(item.runsOn),
-              detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
+              detail: InfoDetail.plain(stampLabel(item.at, now)),
             ),
             // Where it moved to another agent (A458; design page 112's
             // `#chat-sent`): who wrote what's above it, who what's below, and
@@ -1927,22 +2305,34 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             // descriptor's name (A147).
             SwitchLine(:final item) => HookConsumer(
               builder: (context, ref, _) {
-                final agent = ref.watch(agentProvider(widget.writer));
+                final agent = ref.watch(agentProvider(writer));
                 // The wait that holds its chat, whose line follows the
                 // minute it resumes at (L619).
-                final wait = widget.chat.atWork ? null : widget.chat.limitWait;
+                final wait = ref
+                    .watch(
+                      drawnOf(
+                        chat,
+                        (chat) => (wait: chat.atWork ? null : chat.limitWait),
+                      ),
+                    )
+                    ?.wait;
                 final now = useTime(
                   ref.watch(clockProvider),
                   (now) => subscriptionDetailChanges(item, now, wait: wait),
                 );
                 // A member's coordinator by its chat's name (L539).
                 final coordinator = ref.watch(
-                  chatsProvider.select(
-                    (chats) => chats.value
-                        ?.where((each) => each.id == widget.chat.coordinator)
+                  chatsProvider.select((chats) {
+                    final all = chats.value ?? const <Chat>[];
+                    final of = all
+                        .where((each) => each.id == chat)
                         .firstOrNull
-                        ?.agentName,
-                  ),
+                        ?.coordinator;
+                    return all
+                        .where((each) => each.id == of)
+                        .firstOrNull
+                        ?.agentName;
+                  }),
                 );
                 return InfoLineRow(
                   glyph: subscriptionGlyph(item, agent),
@@ -1965,15 +2355,15 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             // turn (A477).
             RoutinePiece(:final item) => RoutineLineView(
               item: item,
-              chat: widget.chat.id,
-              now: widget.now,
+              chat: chat,
+              now: now,
             ),
             // Where it moved onto a newer Claude Code or Codex, Ruddr's line,
             // or why it couldn't (S147).
             NewVersionLine(:final item) => InfoLineRow(
               glyph: item.failure == null ? Glyphs.reload : Glyphs.alert,
               what: newVersionLabel(item),
-              detail: InfoDetail.plain(newVersionDetail(item, widget.now)),
+              detail: InfoDetail.plain(newVersionDetail(item, now)),
               warn: item.failure != null,
             ),
             // A lost connection's or capacity's run of Ruddr's tries, its one
@@ -1982,7 +2372,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             // phone on a long press, as a tip does there.
             LostConnectionPiece(:final item) => Consumer(
               builder: (context, ref, _) {
-                final agent = ref.watch(agentProvider(widget.writer));
+                final agent = ref.watch(agentProvider(writer));
                 final (:what, :detail) = lostConnectionWords(item, agent);
                 final line = InfoLineRow(
                   glyph: Glyphs.lostConnection,
@@ -2002,14 +2392,14 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             // Where it started fresh, across the chat: what's above it the
             // new session doesn't have (design page 17, Started fresh).
             PauseLine(:final item) when item.fresh => AcrossMarker(
-              words: freshLabel(item, widget.now),
+              words: freshLabel(item, now),
               solid: true,
             ),
             // When it paused or resumed (the shell page, pauseone), and what
             // stopped it, a restart, after it.
             PauseLine(:final item) => InfoLineRow(
               glyph: item.resumed ? Glyphs.resume : Glyphs.pause,
-              what: pauseLabel(item, widget.now),
+              what: pauseLabel(item, now),
               detail: switch (pauseDetail(item)) {
                 final why? => InfoDetail.plain(why),
                 null => null,
@@ -2022,7 +2412,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
     // What it holds of a selection is copied apart from the next piece's,
     // and a message's Copy and mark are drawn past the piece's edges.
     final lines = SelectionLines(
-      child: switch (widget.entry) {
+      child: switch (entry) {
         final Bubble bubble => Consumer(
           builder: (context, ref, piece) => MessageFrame(
             text: [
@@ -2036,7 +2426,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                 bubble.sending == null && bubble.held == null && !bubble.queued
                 ? () => ref
                       .read(sidePanelProvider.notifier)
-                      .replyInThread(widget.chat.id, bubble.blocks.last.id)
+                      .replyInThread(chat, bubble.blocks.last.id)
                 : null,
             child: piece!,
           ),
@@ -2045,7 +2435,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         _ => piece,
       },
     );
-    return switch (widget.rise) {
+    return switch (_draws.rise) {
       final rise? => RisesIn(rise: rise, child: lines),
       null => lines,
     };

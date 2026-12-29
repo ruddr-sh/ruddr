@@ -13,6 +13,7 @@ import '../backend/wire.dart' show colourOfHex;
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/chat.dart';
 import '../model/goals.dart';
+import '../model/project.dart' show ProjectPalette;
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -29,6 +30,7 @@ import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
+import 'chat_draws.dart';
 import 'chat_models.dart';
 import 'context_donut.dart' show tokensLabel;
 import 'decision_card.dart';
@@ -84,9 +86,9 @@ class InfoRun extends StatefulWidget {
 
   final Run run;
 
-  /// The chat it is in, whose project's colours draw the face of an agent
-  /// the app didn't start.
-  final Chat chat;
+  /// The chat it is in, of which each line reads what it draws
+  /// ([_LineDraws]).
+  final ChatId chat;
 
   /// Whether its lines are arriving: it ends the thread while the agent
   /// works, over the live line.
@@ -580,7 +582,7 @@ class _RestLines extends HookConsumerWidget {
   /// The run's line after it, where its lines end; null for none.
   final String? end;
 
-  final Chat chat;
+  final ChatId chat;
 
   /// How many of its lines it shows, its last: all of them while null.
   /// Its read stands in their place while it's on its way, and says why
@@ -595,7 +597,7 @@ class _RestLines extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cursor = rest.wholeAt;
     final RestRead of = (
-      chat: chat.id,
+      chat: chat,
       run: rest.runId,
       from: rest.runAt,
       count: rest.count,
@@ -675,15 +677,19 @@ class _RestLines extends HookConsumerWidget {
       lookAfterFrame();
       return null;
     }, [read.lines.length, read.reading, whole]);
+    final failed = read.failed;
+    // Its agent's face, while one stands for what's on its way.
+    final agent = read.reading || failed != null || read.lines.isEmpty
+        ? ref.watch(drawnChatOf(chat)).chats.firstOrNull
+        : null;
     final face = useHistoryFace(
-      chat: chat,
+      chat: agent,
       wait: whole && read.reading && near.value ? HistoryWait.reading : null,
       failed: null,
       again: readOn,
       history: [for (final line in read.lines) line.id],
       middle: false,
     );
-    final failed = read.failed;
     final unread = rest.count - read.lines.length;
     final shown = switch (last) {
       null => read.lines,
@@ -705,11 +711,11 @@ class _RestLines extends HookConsumerWidget {
                     failed,
                     again: readOn,
                   ),
-                  chat: chat,
+                  chat: agent,
                 ),
               ),
             if (!whole && !read.whole && read.lines.isEmpty && failed == null)
-              OnItsWayLine(what: 'Reading the history', chat: chat),
+              OnItsWayLine(what: 'Reading the history', chat: agent),
             if (face.top case final top?)
               Padding(padding: const EdgeInsets.only(bottom: 5), child: top),
             GlideColumn(
@@ -852,9 +858,9 @@ class InfoLine extends ConsumerStatefulWidget {
 
   final ThreadItem item;
 
-  /// The chat it is in, whose project's colours draw the face of an agent
-  /// the app didn't start.
-  final Chat chat;
+  /// The chat it is in, of which each line reads what it draws
+  /// ([_LineDraws]).
+  final ChatId chat;
 
   /// Whether it stands for its whole run, which it opens: a chevron takes
   /// its icon's place, and what it opened folds away.
@@ -871,7 +877,28 @@ class InfoLine extends ConsumerStatefulWidget {
   ConsumerState<InfoLine> createState() => _InfoLineState();
 }
 
+/// What a run's line draws of its chat: its agent, which it names; the folder
+/// a file's place is told from; and its face, which its words lead with, its
+/// project's colours an agent's the app didn't start too.
+typedef _LineDraws = ({
+  AgentKind kind,
+  String? folder,
+  String seed,
+  ProjectPalette palette,
+});
+
+_LineDraws _lineDrawsOf(Chat chat) => (
+  kind: chat.kind,
+  folder: chat.folder,
+  seed: chat.avatarSeed,
+  palette: chat.palette,
+);
+
 class _InfoLineState extends ConsumerState<InfoLine> {
+  /// What it draws of its chat, as it was last once that's gone.
+  _LineDraws? _read;
+  _LineDraws get _chat => _read!;
+
   /// Whether what it opens shows.
   var _unfolded = false;
 
@@ -888,12 +915,14 @@ class _InfoLineState extends ConsumerState<InfoLine> {
 
   @override
   Widget build(BuildContext context) {
+    _read = ref.watch(drawnOf(widget.chat, _lineDrawsOf)) ?? _read;
+    if (_read == null) return const SizedBox.shrink();
     final item = widget.item;
     // Open, one its chat's model holds cut reads whole as it comes, its cut
     // words standing meanwhile (S154).
     final whole = switch (item.wholeAt) {
       final at? when _unfolded =>
-        ref.watch(wholeItemProvider((widget.chat.id, at))).value,
+        ref.watch(wholeItemProvider((widget.chat, at))).value,
       _ => null,
     };
     // What opens under it: a thinking's words, another agent's message, the
@@ -917,12 +946,12 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       HouseChange() => _houseLine(item),
       DecisionLine() => DecisionLineView(
         line: item,
-        chat: widget.chat.id,
+        chat: widget.chat,
         resting: widget.resting,
       ),
       PageLine() => PageLineView(
         line: item,
-        chat: widget.chat.id,
+        chat: widget.chat,
         resting: widget.resting,
       ),
       ToolCall() => _callLine(item),
@@ -941,15 +970,13 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         // Its agent the one that wrote it, above a move's line too (A458).
         what: _whatOf(
           item,
-          ref
-              .watch(agentProvider(WrittenBy.of(context) ?? widget.chat.kind))
-              .name,
+          ref.watch(agentProvider(WrittenBy.of(context) ?? _chat.kind)).name,
         ),
         // Open, its words read whole under it, and its line no longer
         // quotes them (A344).
         detail: item is Thinking && _unfolded
             ? null
-            : _detailOf(item, widget.chat.folder),
+            : _detailOf(item, _chat.folder),
       ),
     };
     // A member's start, or its fresh start (S178), opens its chat in place,
@@ -963,11 +990,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       )
           when words == null =>
         () => ref.read(openChatIdProvider.notifier).open(toChat),
-      Artifact(:final url?) => () => openWebPage(
-        ref,
-        url,
-        from: widget.chat.id,
-      ),
+      Artifact(:final url?) => () => openWebPage(ref, url, from: widget.chat),
       _ => null,
     };
     if (open != null) {
@@ -1120,10 +1143,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   static const _wholeHeight = 1.5;
 
   /// This chat's face, which the agent's words lead with.
-  Widget _ownFace() => _Face(
-    seed: widget.chat.avatarSeed,
-    colors: AvatarPalettes.of(widget.chat.palette),
-  );
+  Widget _ownFace() =>
+      _Face(seed: _chat.seed, colors: AvatarPalettes.of(_chat.palette));
 
   /// The chat [chat], as the rail's rows have it, or null.
   Chat? _chatOf(ChatId? chat) => switch (chat) {
@@ -1152,7 +1173,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       glyph: widget.resting ? Glyphs.chevronRight : null,
       face: _Face(
         seed: sender?.avatarSeed ?? item.name ?? item.terminal,
-        colors: AvatarPalettes.of(sender?.palette ?? widget.chat.palette),
+        colors: AvatarPalettes.of(sender?.palette ?? _chat.palette),
         way: Glyphs.messageIn,
       ),
       what: 'From $name',
@@ -1207,7 +1228,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         ? null
         : _Face(
             seed: member?.avatarSeed ?? name,
-            colors: AvatarPalettes.of(member?.palette ?? widget.chat.palette),
+            colors: AvatarPalettes.of(member?.palette ?? _chat.palette),
             way: item.kind == TeamCallKind.sent ? Glyphs.messageOut : null,
           );
     // On the live line, its words alone (L94).
@@ -1257,7 +1278,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// place, and the live line its words alone (L94).
   Widget _houseLine(HouseChange item) {
     final HouseChange(:text, :toName, :toChat) = item;
-    final own = toChat == null ? toName == null : toChat == widget.chat.id;
+    final own = toChat == null ? toName == null : toChat == widget.chat;
     final chat = own ? 'this chat' : '“${chatNameOf(title: toName)}”';
     final project = toName ?? '';
     final colour = item.kind == HouseKind.recolouredProject
@@ -1306,7 +1327,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// place and its words follow alone, as the live line's do, which draws
   /// no icon (live-line/p1 A).
   Widget _callLine(ToolCall call) {
-    final detail = _detailOf(call, widget.chat.folder);
+    final detail = _detailOf(call, _chat.folder);
     final kind = call.kind ?? ToolKind.other;
     final leads = !widget.resting && !widget.live;
     return InfoLineRow(

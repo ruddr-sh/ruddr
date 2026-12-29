@@ -121,7 +121,7 @@ class SlowPages extends FakeBackend {
 
 /// [chat]'s thread in sight.
 Finder keptThreadOf(ChatId chat) => find.byWidgetPredicate(
-  (widget) => widget is ThreadView && widget.chat.id == chat,
+  (widget) => widget is ThreadView && widget.chat == chat,
 );
 
 /// [text] in [chat]'s thread in sight.

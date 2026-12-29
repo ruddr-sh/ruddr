@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart' show ChatThreadId;
+import '../model/project.dart' show ProjectId;
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/avatar.dart' show AvatarMark;
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart';
 import 'context_donut.dart';
 import 'file_place.dart';
 import 'info_run.dart';
@@ -19,6 +24,7 @@ import 'interrupted.dart';
 import 'message_text.dart';
 import 'on_its_way.dart' show underWay;
 import 'pause.dart' show pauseStopsAtStep, startingLabel;
+import 'thread_state.dart';
 import 'time.dart';
 
 /// What the line says while an agent's pause or compaction is at [step], in
@@ -46,6 +52,104 @@ String underwayLabel(
 /// What the line says from your Stop until the turn it's at ends (A519).
 const stoppingLabel = 'Stopping';
 
+/// What the live line draws of its chat, whatever its face ([ChatFace]) and
+/// what its thread says of its step ([LiveSays]; A524).
+typedef _LiveDraws = ({
+  AgentKind kind,
+  String? folder,
+  // Whether it works on a turn now ([Chat.atWork]), and whether that turn is
+  // open ([Chat.turnOpen]).
+  bool atWork,
+  bool turnOpen,
+  // Whether your Stop is on its way to that turn (A519).
+  bool stopping,
+  LiveStep? step,
+  // From a server that sends no step (S336), what names it: its row's words
+  // and command, and since when the calls count.
+  ({String? status, String? command, bool? commandCode, DateTime? since})? row,
+  // The command it left running once its turn ended (A162), and since when.
+  ({String? command, bool? code, DateTime? since})? left,
+  // What a pause or a compaction is at: a compaction's size and since when it
+  // counts, and what tells a pause that stops at its step from one that waits
+  // for its turn's end ([pauseStopsAtStep]).
+  ({
+    Underway step,
+    bool compacts,
+    AgentContext? context,
+    DateTime? since,
+    ProjectId? project,
+    bool archived,
+    bool inPauseAll,
+  })?
+  underway,
+  // Since when its agent starts, once its start shows (A487).
+  ({DateTime? since})? starting,
+  bool held,
+  Interruption? interruption,
+  String? switching,
+  // From when it went to work on its turn.
+  DateTime? since,
+});
+
+_LiveDraws _drawsOf(Chat chat) {
+  final underway = chat.underway;
+  final compacts =
+      underway == Underway.pauseCompacting || underway == Underway.compacting;
+  final resting = underway == null && chat.state == AgentState.idle;
+  // A usage limit's wait (S219, A165): its avatar at rest with the gray
+  // dot, and no words: the list, the team and Interrupted say what it
+  // waits for, and its thread's line says it once the server keeps one.
+  final held = resting && chat.limitWait != null;
+  return (
+    kind: chat.kind,
+    folder: chat.folder,
+    atWork: chat.atWork,
+    turnOpen: chat.turnOpen,
+    stopping: chat.stopping,
+    step: chat.step,
+    row: chat.step != null
+        ? null
+        : (
+            status: chat.status,
+            command: chat.command,
+            commandCode: chat.commandCode,
+            since: chat.since,
+          ),
+    left: underway == null && !chat.atWork && chat.runsInBackground
+        ? (
+            command: chat.command,
+            code: chat.commandCode,
+            since: chat.commandSince,
+          )
+        : null,
+    underway: switch (underway) {
+      final step? => (
+        step: step,
+        compacts: compacts,
+        context: compacts ? chat.context : null,
+        since: chat.compactingSince,
+        project: chat.projectId,
+        archived: chat.archived,
+        inPauseAll: chat.inPauseAll,
+      ),
+      null => null,
+    },
+    starting: chat.starting ? (since: chat.startingSince) : null,
+    held: held,
+    // Its turn that ended short, while Ruddr resumes it and its agent
+    // rests (S146): why, and when it tries again, untimed.
+    interruption: resting && !held ? chat.interrupted : null,
+    // Its switch at a limit, through its restart (S204): where it goes on,
+    // untimed, in place of the end and the resume its restart takes.
+    switching: chat.switchingTo,
+    // One count for its turn, from when its agent went to work on it, as
+    // its machine tells it (S404; chat.md, *Its next step*, 4): hc's word
+    // never starts it over while the turn is open, as an idle report
+    // before a paused turn's end. hc's own from a server before it.
+    since: chat.turnSince ?? chat.since,
+  );
+}
+
 /// What the agent does now, the thread's last line while it works, above
 /// what you queued (chat.md, *Thinking*; the chat page's `.live`): its
 /// avatar moving, what it does, and how long it has been at it, at the
@@ -57,7 +161,7 @@ const stoppingLabel = 'Stopping';
 /// the server's one machine decides, its words, its call, a poll's command,
 /// Thinking or Working, as its view's thread has it ([LiveStep]; S336);
 /// from a server that sends none, the agent's own words for it, as hc has
-/// them from the agent ([words]); with none, the call it
+/// them from the agent ([LiveSays]); with none, the call it
 /// runs, or ran last, until its next step, its command or its file alone,
 /// from the call the thread has, never from its card, so that a call has
 /// one form; while its latest call polls a command it left running, which
@@ -77,64 +181,36 @@ const stoppingLabel = 'Stopping';
 /// over it, or folds it back (shell.md, *Information lines pass by*), and
 /// while the agent works on a turn, a Stop just before its time presses
 /// the agent's stop key (chat.md, *Thinking*, 5).
+///
+/// It is handed its [chat]'s id alone, and reads what it draws of it and of
+/// its thread, so that a step builds this line and nothing else of the
+/// thread, which only places it ([NowLine]; A524).
 class LiveLine extends HookConsumerWidget {
   const LiveLine({
     super.key,
     required this.chat,
-    this.thinking = false,
-    this.call,
-    this.waitsOn,
-    this.waitsOnCode,
-    this.words,
-    this.left,
-    this.leftCode,
-    this.leftSince,
+    this.thread,
     this.stepping,
-    this.starting,
+    this.leaving = false,
     this.onTap,
     this.onStop,
   });
 
-  final Chat chat;
+  final ChatId chat;
 
-  /// Whether it says the agent's step: as it did, while it folds away,
-  /// though its agent rests now, so that it keeps what it said, words or
-  /// none (A185); null for whether its [chat]'s agent works on a turn now
-  /// ([Chat.atWork]).
+  /// The side thread whose view it is in, which says its own step alone
+  /// (chat.md, *One machine decides it*, 6); null in its chat's.
+  final ChatThreadId? thread;
+
+  /// Whether it says the agent's step; null for whether its [chat]'s agent
+  /// works on a turn now ([Chat.turnOpen]).
   final bool? stepping;
 
-  /// Whether it says that its agent starts: as it did, while it folds away,
-  /// though its start is over now; null for whether it shows now
-  /// ([Chat.starting]; A487).
-  final bool? starting;
-
-  /// Whether what the agent does now is to think: the thread's latest step is
-  /// a thinking.
-  final bool thinking;
-
-  /// The agent's latest step, a call, once the thread has it: running, or
-  /// ended until its next step; or the line drawn in place of its call of
-  /// the agents' CLI, a [StateChange] or a [TeamCall] (quiet.md).
-  final ThreadItem? call;
-
-  /// The command the agent's poll waits on, as its card names it, while its
-  /// latest call is a poll (S58, S321).
-  final String? waitsOn;
-
-  /// Whether [waitsOn] is code, as its call's adapter marks its words
-  /// (S426), else words; null from a server before S426.
-  final bool? waitsOnCode;
-
-  /// The agent's own words for what it does now ([NowLine.words]).
-  final String? words;
-
-  /// The command the agent left running once its turn ended, as its card
-  /// names it, whether its adapter marks it code (S426), else words, null
-  /// from a server before S426, and since when, which counts from its own
-  /// start; null within a turn.
-  final String? left;
-  final bool? leftCode;
-  final DateTime? leftSince;
+  /// Whether it folds away: it keeps what it said, words or none (A185), but
+  /// a call it named, which has joined its run or which the line opening in
+  /// under a message you queued names now, while its avatar rests once the
+  /// agent does.
+  final bool leaving;
 
   /// Opens the run over it, or folds it back; null while none is there.
   final VoidCallback? onTap;
@@ -145,44 +221,68 @@ class LiveLine extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final underway = chat.underway;
-    final resting = underway == null && chat.state == AgentState.idle;
-    // A usage limit's wait (S219, A165): its avatar at rest with the gray
-    // dot, and no words: the list, the team and Interrupted say what it
-    // waits for, and its thread's line says it once the server keeps one.
-    final held = resting && chat.limitWait != null;
-    // Its turn that ended short, while Ruddr resumes it and its agent
-    // rests (S146): why, and when it tries again, untimed.
-    final interruption = resting && !held ? chat.interrupted : null;
-    // Its switch at a limit, through its restart (S204): where it goes on,
-    // untimed, in place of the end and the resume its restart takes.
-    final switching = chat.switchingTo;
-    // A command it left running once its turn ended (A162).
-    final left = underway == null ? this.left : null;
+    final told = useDrawn(ref, drawnOf(chat, _drawsOf));
+    final stood = useRef(told);
+    if (!leaving) stood.value = told;
+    final draws = stood.value;
+    final face = useDrawn(ref, drawnOf(chat, chatFaceOf));
+    final said = useRef(LiveSays.nothing);
+    if (draws == null || face == null) return const SizedBox.shrink();
+    final underway = draws.underway;
+    final held = draws.held;
+    final interruption = draws.interruption;
+    final switching = draws.switching;
+    // A command it left running once its turn ended (A162), but as it folds
+    // away, which its run shows.
+    final left = leaving || thread != null || draws.left?.command == null
+        ? null
+        : draws.left;
+    // Its step, while it works on a turn: the server's, or, from one that
+    // sends none, as its thread tells of it, the row's words within it.
+    if (!leaving) {
+      said.value = switch (draws.row) {
+        // A side thread's line says a step the server decides alone.
+        _? when thread != null => LiveSays.nothing,
+        final row when !draws.atWork || underway != null => LiveSays(
+          words: row?.status,
+        ),
+        null => liveSaysOf(const [], step: draws.step, sideThread: thread),
+        final row => ref.watch(
+          threadProvider(chat).select(
+            (thread) => liveSaysOf(
+              thread.items,
+              since: row.since,
+              command: row.command,
+              commandCode: row.commandCode,
+              status: row.status,
+            ),
+          ),
+        ),
+      };
+    }
+    final says = leaving ? said.value.leaving : said.value;
     // Within its turn, its words name the step, as the agent says it does:
     // only while its turn is open now ([Chat.turnOpen]; A185, S379), never
     // at rest, nor while it waits on an Allow?, whose card says what it
     // asks.
-    final stepping = this.stepping ?? chat.turnOpen;
-    final starting = this.starting ?? chat.starting;
-    final says = underway == null && left == null && stepping
-        ? this.words
+    final stepping = this.stepping ?? (leaving ? draws.atWork : draws.turnOpen);
+    // Its agent's start, which its chat's own line says, and never a side
+    // thread's (A487).
+    final starting = thread == null ? draws.starting : null;
+    final own = underway == null && left == null && stepping
+        ? says.words
         : null;
     // The call it runs, while nothing else is under way.
-    final call = underway == null ? this.call : null;
+    final call = underway == null ? says.call : null;
     // The command its poll waits on, within its turn, as its card names it.
-    final waitsOn = underway == null && stepping ? this.waitsOn : null;
+    final waitsOn = underway == null && stepping ? says.waitsOn : null;
     final since = switch (underway) {
       _ when held || interruption != null || switching != null => null,
-      Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
-      _ when starting => chat.startingSince,
-      _ when left != null => leftSince,
+      final underway? when underway.compacts => underway.since,
+      _ when starting != null => starting.since,
+      _ when left != null => left.since,
       _ when !stepping => null,
-      // One count for its turn, from when its agent went to work on it, as
-      // its machine tells it (S404; chat.md, *Its next step*, 4): hc's word
-      // never starts it over while the turn is open, as an idle report
-      // before a paused turn's end. hc's own from a server before it.
-      _ => chat.turnSince ?? chat.since,
+      _ => draws.since,
     };
     final now = useTime(
       ref.watch(clockProvider),
@@ -191,28 +291,28 @@ class LiveLine extends HookConsumerWidget {
           : elapsedLabelChanges(since, now),
     );
     // Your Stop on its way to the turn it says (A519).
-    final stopping = chat.stopping && stepping;
+    final stopping = draws.stopping && stepping;
     // Its Stop, while the agent's turn is open ([Chat.turnOpen]; A162,
     // S379): not while a pause or a compaction is underway, nor for a
     // command left in the background once the turn ended, whatever hc says.
     final stop = onStop;
-    final stops = stop != null && underway == null && chat.turnOpen;
+    final stops = stop != null && underway == null && draws.turnOpen;
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
     // Its words end in one … while its face moves, as what's under way
     // does; a call's line, drawn as its run draws it, takes none
     // (polish.md, *3*).
     Widget words(String text) =>
-        LiveWords.said(chat.works ? underWay(text) : text, style: style);
+        LiveWords.said(face.works ? underWay(text) : text, style: style);
 
     final line = LineBox(
       fontSize: FontSizes.s,
       child: Row(
         children: [
-          ChatAvatar(
-            chat: chat,
+          ChatFace(
+            face,
             size: 16,
-            dot: false,
-            held: held,
+            quiet: ref.watch(chatQuietProvider(chat)),
+            mark: held ? AvatarMark.interrupted : null,
             ring: palette.page,
           ),
           const SizedBox(width: 8),
@@ -221,7 +321,7 @@ class LiveLine extends HookConsumerWidget {
           Expanded(
             child: switch ((underway, left)) {
               _ when switching != null => LiveWords.written(
-                chat.works
+                face.works
                     ? underWay(switchingLabel(switching))
                     : switchingLabel(switching),
                 style: style,
@@ -230,30 +330,27 @@ class LiveLine extends HookConsumerWidget {
               _ when interruption != null => words(
                 interruptionWords(
                   interruption,
-                  ref.watch(agentProvider(chat.kind)),
+                  ref.watch(agentProvider(draws.kind)),
                   now,
                 ),
               ),
-              (final step?, _) => words(
+              (final underway?, _) => words(
                 underwayLabel(
-                  step,
-                  chat.context,
+                  underway.step,
+                  underway.context,
                   atStep: pauseStopsAtStep(
                     ref,
-                    project: chat.projectId,
-                    archived: chat.archived,
-                    inPauseAll: chat.inPauseAll,
+                    project: underway.project,
+                    archived: underway.archived,
+                    inPauseAll: underway.inPauseAll,
                   ),
                 ),
               ),
               // Your Stop, from the press until the turn ends (A519).
               _ when stopping => words(stoppingLabel),
-              _ when starting => words(startingLabel),
-              (_, final left?) => LiveWords.called(
-                left,
-                code: leftCode,
-                chat: chat,
-              ),
+              _ when starting != null => words(startingLabel),
+              (_, (:final command?, :final code, since: _)?) =>
+                LiveWords.called(command, code: code, folder: draws.folder),
               // At rest, with nothing left running, underway, interrupted
               // or switching, as while you read further up its place is
               // kept until you're back at the foot (A185): no words and no
@@ -262,12 +359,13 @@ class LiveLine extends HookConsumerWidget {
                 const SizedBox.shrink(),
               _ => LiveWords(
                 chat: chat,
-                words: says,
+                folder: draws.folder,
+                words: own,
                 waitsOn: waitsOn,
-                waitsOnCode: waitsOnCode,
+                waitsOnCode: says.waitsOnCode,
                 call: call,
-                thinking: thinking,
-                trails: chat.works,
+                thinking: says.thinking,
+                trails: face.works,
                 style: style,
               ),
             },
@@ -324,6 +422,7 @@ class LiveWords extends StatelessWidget {
   const LiveWords({
     super.key,
     required this.chat,
+    required this.folder,
     this.words,
     this.waitsOn,
     this.waitsOnCode,
@@ -339,6 +438,7 @@ class LiveWords extends StatelessWidget {
     LiveStep? step, {
     super.key,
     required this.chat,
+    required this.folder,
     required this.style,
   }) : words = switch (step) {
          StepWords(:final text) => text,
@@ -359,7 +459,10 @@ class LiveWords extends StatelessWidget {
        thinking = step is StepThinking,
        trails = false;
 
-  final Chat chat;
+  final ChatId chat;
+
+  /// The folder its agent works in, which a file's place is told from.
+  final String? folder;
   final String? words;
   final String? waitsOn;
   final bool? waitsOnCode;
@@ -405,9 +508,9 @@ class LiveWords extends StatelessWidget {
   /// Words that name a file's path show it as the run draws a file: the
   /// verb, then the file's name and its folder, the whole path its tip on
   /// the desktop (chat.md, *Its next step*, 6); null for any others.
-  static Widget? _file(BuildContext context, String text, Chat chat) {
+  static Widget? _file(BuildContext context, String text, String? within) {
     if (pathWordsOf(text) case (:final verb, :final path)) {
-      final (:name, :folder) = filePlaceOf(path, chatFolder: chat.folder);
+      final (:name, :folder) = filePlaceOf(path, chatFolder: within);
       final line = InfoLineRow(
         what: verb,
         detail: InfoDetail.file(name, folder: folder),
@@ -429,7 +532,7 @@ class LiveWords extends StatelessWidget {
   static Widget called(
     String command, {
     required bool? code,
-    required Chat chat,
+    required String? folder,
   }) => switch (code) {
     final code? => InfoLineRow(
       what: '',
@@ -437,7 +540,7 @@ class LiveWords extends StatelessWidget {
     ),
     null => Builder(
       builder: (context) =>
-          _file(context, command, chat) ??
+          _file(context, command, folder) ??
           InfoLineRow(what: '', detail: InfoDetail.code(command)),
     ),
   };
@@ -447,8 +550,12 @@ class LiveWords extends StatelessWidget {
     String ended(String text) => trails ? underWay(text) : text;
     return switch ((words, waitsOn, call)) {
       (final words?, _, _) =>
-        _file(context, words, chat) ?? written(ended(words), style: style),
-      (_, final waitsOn?, _) => called(waitsOn, code: waitsOnCode, chat: chat),
+        _file(context, words, folder) ?? written(ended(words), style: style),
+      (_, final waitsOn?, _) => called(
+        waitsOn,
+        code: waitsOnCode,
+        folder: folder,
+      ),
       (_, _, final call?) when names(call) => InfoLine(
         item: call,
         chat: chat,

@@ -36,17 +36,16 @@ void main() {
         "when the thread lays out its entries with the server's step, that command,",
         () {
           late List<ThreadEntry> entries;
+          late LiveSays says;
 
           setUp(() {
-            entries = entriesOf(
-              [command, archive],
-              working: true,
-              step: StepCall(command),
-            );
+            entries = entriesOf([command, archive], working: true);
+            says = liveSaysOf([command, archive], step: StepCall(command));
           });
 
           test('then the live line names the command.', () {
-            expect(entries.whereType<NowLine>().single.call, command);
+            expect(entries.whereType<NowLine>(), hasLength(1));
+            expect(says.call, command);
           });
 
           test('then the run holds the archive alone.', () {
@@ -65,9 +64,9 @@ void main() {
         'when the thread lays out its entries from a server that says no step, '
         'then the live line names the command.',
         () {
-          final entries = entriesOf([command, archive], working: true);
+          final says = liveSaysOf([command, archive]);
 
-          expect(entries.whereType<NowLine>().single.call, command);
+          expect(says.call, command);
         },
       );
     },

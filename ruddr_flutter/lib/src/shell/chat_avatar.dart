@@ -94,7 +94,6 @@ class ChatAvatar extends HookConsumerWidget {
     required this.chat,
     this.size = 32,
     this.dot = true,
-    this.held = false,
     this.waits = false,
     this.agentMark,
     this.ring,
@@ -111,10 +110,6 @@ class ChatAvatar extends HookConsumerWidget {
 
   /// Whether it carries the dot, as the rail's rows do.
   final bool dot;
-
-  /// Whether, without [dot], it carries the gray dot of a usage
-  /// limit that holds it (A165), as a held chat's foot draws it.
-  final bool held;
 
   /// Whether, without [dot], it carries the ring of a pick that
   /// waits ([Chat.pickWaits]): what it runs on, or its role; it fades in
@@ -135,11 +130,7 @@ class ChatAvatar extends HookConsumerWidget {
     return ChatFace(
       chatFaceOf(chat),
       size: size,
-      mark: dot
-          ? rowMarkOf(ref, chat)
-          : held
-          ? AvatarMark.interrupted
-          : null,
+      mark: dot ? rowMarkOf(ref, chat) : null,
       moving: moving,
       quiet: chat.quietAt(now),
       waits: waits,

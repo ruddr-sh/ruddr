@@ -633,7 +633,12 @@ class AtWorkRow extends HookConsumerWidget {
       style: muted,
     );
     final step = chat.compactingSince == null
-        ? LiveWords.of(chat.step, chat: chat, style: muted)
+        ? LiveWords.of(
+            chat.step,
+            chat: chat.id,
+            folder: chat.folder,
+            style: muted,
+          )
         : LiveWords.said('Compacting', style: muted);
     return Padding(
       padding: PauseSteps.inset,

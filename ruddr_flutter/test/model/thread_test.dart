@@ -11,8 +11,8 @@ import '../support/fixtures.dart';
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
 /// agent's, a run of information lines, a compaction, pause or pick's line,
 /// a move to another agent's line, a routine's, an Allow? or a stop, a
-/// decision's card, a page's, or what the agent does now, and whether it
-/// thinks.
+/// decision's card, a page's, or where the line of what the agent does now
+/// stands.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
@@ -29,7 +29,6 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   DecisionCardPiece(:final item) => 'card: ${item.id}',
   PageCardPiece(:final item) => 'page card: ${item.id}',
   ThreadLinePiece(:final item) => 'thread line: ${item.id}',
-  NowLine(thinking: true) => 'now: thinking',
   NowLine() => 'now',
 };
 
@@ -147,7 +146,8 @@ void main() {
 
     final entries = entriesOf(items, working: true);
 
-    expect(entries.map(shapeOf), ['yours: ask', 'run: ls', 'now: thinking']);
+    expect(entries.map(shapeOf), ['yours: ask', 'run: ls', 'now']);
+    expect(liveSaysOf(items).thinking, isTrue);
   });
 
   test('Given an agent at work whose thinking a call follows, '
@@ -163,6 +163,7 @@ void main() {
     final entries = entriesOf(items, working: true);
 
     expect(entries.map(shapeOf), ['run: ls send', 'now']);
+    expect(liveSaysOf(items).thinking, isFalse);
   });
 
   test('Given an agent at work whose thinking its reply follows, '
@@ -202,10 +203,11 @@ void main() {
 
     expect(entries.map(shapeOf), [
       'run: ls',
-      'now: thinking',
+      'now',
       'yours: later',
       'yours: held',
     ]);
+    expect(liveSaysOf(items).thinking, isTrue);
   });
 
   test('Given an idle agent whose thinking ends the thread, '

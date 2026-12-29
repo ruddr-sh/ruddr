@@ -46,6 +46,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_or_none.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
+import 'chat_draws.dart';
 import 'composer.dart';
 import 'decision_thread.dart' show YouDisc;
 import 'draft_sync.dart' show newSendId;
@@ -364,7 +365,7 @@ String firstWordsOf(String text) {
 /// resolved, folding to it in place. Its ground rises under the pointer
 /// and while the panel shows its thread; a click shows it whole in its
 /// card. [gap] is the room the chat keeps over a piece.
-class ChatThreadLine extends ConsumerWidget {
+class ChatThreadLine extends HookConsumerWidget {
   const ChatThreadLine({
     super.key,
     required this.line,
@@ -374,20 +375,32 @@ class ChatThreadLine extends ConsumerWidget {
   });
 
   final ThreadLine line;
-  final Chat chat;
+  final ChatId chat;
   final DateTime now;
   final double gap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final thread = ref.watch(chatThreadProvider((chat.id, line.thread)));
+    // Its agent's name and face, over one its agent started by itself.
+    final agent = useDrawn(
+      ref,
+      drawnOf(
+        chat,
+        (chat) => (
+          name: chat.agentName,
+          seed: chat.avatarSeed,
+          palette: chat.palette,
+        ),
+      ),
+    );
+    final thread = ref.watch(chatThreadProvider((chat, line.thread)));
     if (thread == null) return const SizedBox(width: double.infinity);
     final from = thread.fromItem;
     final yours = from == null
         ? !thread.byAgent
         : ref.watch(
-            threadProvider(chat.id).select(
+            threadProvider(chat).select(
               (shown) =>
                   shown.items.where((item) => item.id == from).firstOrNull
                       is YourMessage,
@@ -396,7 +409,7 @@ class ChatThreadLine extends ConsumerWidget {
     final selected = ref.watch(
       sidePanelProvider.select(
         (panel) =>
-            panel.threadsShown == chat.id &&
+            panel.threadsShown == chat &&
             switch (panel.threadShows) {
               ThreadFocus(:final thread) => thread == line.thread,
               _ => false,
@@ -413,9 +426,8 @@ class ChatThreadLine extends ConsumerWidget {
           thread: thread,
           selected: selected,
           now: now,
-          onTap: () => ref
-              .read(sidePanelProvider.notifier)
-              .openThread(chat.id, thread.id),
+          onTap: () =>
+              ref.read(sidePanelProvider.notifier).openThread(chat, thread.id),
         ),
       ),
     );
@@ -439,10 +451,10 @@ class ChatThreadLine extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
-              if (!yours)
+              if (!yours && agent != null)
                 Avatar(
-                  seed: chat.avatarSeed,
-                  colors: AvatarPalettes.of(chat.palette),
+                  seed: agent.seed,
+                  colors: AvatarPalettes.of(agent.palette),
                   size: 16,
                   ring: palette.page,
                 ),
@@ -450,7 +462,7 @@ class ChatThreadLine extends ConsumerWidget {
                 child: Text(
                   yours
                       ? 'You started a thread'
-                      : '${chat.agentName} started a thread',
+                      : '${agent?.name ?? ''} started a thread',
                   style: small,
                 ),
               ),
@@ -2327,10 +2339,6 @@ useThreadNotes(
     drawn,
     fromStart: items.atStart,
     working: working.value,
-    atWork: turn,
-    latest: items.items,
-    step: step,
-    sideThread: thread,
   );
   final shown = !quoted && items.atStart && _isTitle(entries.firstOrNull, title)
       ? entries.skip(1).toList()
@@ -2358,7 +2366,7 @@ useThreadNotes(
           key: ValueKey(first.id),
           child: InfoRun(
             run: run,
-            chat: row,
+            chat: chat,
             live: live,
             toggle: live ? liveClicks : null,
             gap: gap,
@@ -2378,26 +2386,14 @@ useThreadNotes(
   ];
   final live = [
     if (liveRun >= 0) ?note(shown[liveRun], live: true),
-    if (nowAt >= 0 ? shown[nowAt] : null case NowLine(
-      :final thinking,
-      :final call,
-      :final waitsOn,
-      :final waitsOnCode,
-      :final words,
-    ) when row != null)
+    if (nowAt >= 0 && row != null)
       LiveLine(
         key: const ValueKey(LiveLine),
-        chat: row,
-        thinking: thinking,
-        call: call,
-        waitsOn: waitsOn,
-        waitsOnCode: waitsOnCode,
-        words: words,
+        chat: chat,
+        thread: thread,
         // Its turn over or another thread's, as it stands while you read
-        // above the foot, it says nothing and stops nothing; its chat's
-        // own line says that its agent starts.
+        // above the foot, it says nothing and stops nothing.
         stepping: turn,
-        starting: false,
         onTap: liveRun >= 0 ? () => liveClicks.value++ : null,
         onStop: turn
             ? () => ref.read(chatActionsProvider).stopTurn(chat)
