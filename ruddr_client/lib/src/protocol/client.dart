@@ -854,9 +854,13 @@ class EndpointAgents extends _isc.EndpointRef {
   /// agent ending its turn first. What [next] leaves out is the server's
   /// choice, which the chat's row names (ChatListRow.nextAgent): what that
   /// agent kept, for one the chat had, else what a new chat of it starts
-  /// on. The chat's own agent takes the one waiting back. Your voice: an
+  /// on. The chat's own agent takes the one waiting back. Picked while the
+  /// chat is on its way to another agent, whose first message isn't in,
+  /// [next] is where it goes instead, what waits going with it, or, for the
+  /// agent it was leaving, that one has it back (S746). Your voice: an
   /// agent's process is refused (§20); a model, effort, role or
-  /// subscription it can't take is refused as invalid.
+  /// subscription it can't take is refused as invalid, and so is an agent
+  /// that can't take a chat on its way now.
   _ida.Future<void> pickAgent(
     int chatId,
     _irq6nqr5.NextAgent next,

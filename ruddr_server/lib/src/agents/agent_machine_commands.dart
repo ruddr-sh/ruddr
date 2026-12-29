@@ -964,7 +964,8 @@ abstract final class _Commands {
     launch(s);
   }
 
-  /// Opens a move at [step], from [from].
+  /// Opens a move at [step], from [from]: a handover [after] one it calls
+  /// off (S746) leaves the agent that one left.
   static void _open(
     _Step s,
     MoveKind kind, {
@@ -976,6 +977,7 @@ abstract final class _Commands {
     InterruptionRec? heldBy,
     bool anew = false,
     int mutes = 0,
+    MoveRec? after,
   }) => s.moveRec(
     MoveRec(
       s.id(),
@@ -987,8 +989,16 @@ abstract final class _Commands {
       stops: stops,
       pick: pick,
       next: next,
-      left: next == null ? null : s.record.kind,
-      leftOn: next == null ? null : s.record.latestTerminal?.id,
+      left: after != null
+          ? after.left
+          : next == null
+          ? null
+          : s.record.kind,
+      leftOn: after != null
+          ? after.leftOn
+          : next == null
+          ? null
+          : s.record.latestTerminal?.id,
       heldBy: heldBy,
       awaitsFirst: next != null,
       anew: anew,
@@ -1004,7 +1014,11 @@ abstract final class _Commands {
     final move = s.record.openMove!;
     final kind = move.launchKind;
     if (move.next case final next? when kind == LaunchKind.handover) {
-      _launchNext(s, move, next);
+      // The agent it goes to was picked in place of another, or is the one
+      // it was leaving, picked again (S746): the chat is that one's first.
+      final back = next.kind == move.left;
+      if (back || s.record.endsNext) _Rules.calledOff(s, move, next);
+      if (!back) _launchNext(s, move, next);
       return;
     }
     final choices = s.record.choices;
@@ -1751,21 +1765,41 @@ abstract final class _Commands {
   /// Another agent picked, or the one waiting taken back (S650): it waits
   /// with its choices, starting nothing, until a message moves the chat
   /// ([_handOverFor]); taken back, what's held goes into its own agent as
-  /// ever. Refused while a handover is under way: pick again once its
-  /// agent is in.
+  /// ever. Picked while the chat is on its way to another agent, whose first
+  /// message isn't in, it calls that move off ([_Rules._pickedMeanwhile];
+  /// S746); and that other one picked again takes back a pick made since.
   static Refused? _pickAgent(_Step s, PickAgent move) {
     final record = s.record;
-    if (record.openMove?.kind == MoveKind.handover) {
-      return const Refused(
-        'on its way to another agent: pick again once it is in',
+    final waiting = record.choices.next;
+    final coming = record.stillMoving;
+    final picked = switch (move.next) {
+      // The agent it was leaving as this was asked.
+      null when coming != null => NextChoice(
+        coming.left ?? record.kind,
+        by: move.by,
+      ),
+      // The move to it came in as this was asked: it's the chat's own.
+      final next? when coming == null && next.kind == record.kind => null,
+      final next => next,
+    };
+    final next = picked != waiting && picked == coming?.next ? null : picked;
+    // hc's answer to the launch of the one on its way was lost: asked again
+    // what became of it, as a second resume asks (S156).
+    final lost =
+        coming != null &&
+        coming.open &&
+        record.launchOf(coming.attempt)?.phase == LaunchPhase.lost;
+    if (lost) s.effect(Replay(coming.attempt));
+    if (next == waiting) {
+      if (lost) return null;
+      return Refused(
+        next != null
+            ? 'it waits already'
+            : coming != null
+            ? 'it\'s on its way already'
+            : 'no other agent waits',
+        kind: Refusal.shares,
       );
-    }
-    final next = move.next;
-    if (next == null && record.choices.next == null) {
-      return const Refused('no other agent waits', kind: Refusal.shares);
-    }
-    if (next != null && next == record.choices.next) {
-      return const Refused('it waits already', kind: Refusal.shares);
     }
     s.record = record.copyWith(
       choices: record.choices.copyWith(

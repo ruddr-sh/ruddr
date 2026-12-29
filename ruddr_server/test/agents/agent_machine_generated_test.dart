@@ -680,7 +680,11 @@ final class _Generator {
           owed.add(move);
         // A move's failure to another agent owes none: the service puts
         // its row back, and its Wake, if any, comes beside it (S650).
-        case Hold() || Forget() || SendTyped() || HandoverFailed():
+        case Hold() ||
+            Forget() ||
+            SendTyped() ||
+            HandoverFailed() ||
+            HandoverCalledOff():
           break;
       }
     }
@@ -967,7 +971,13 @@ abstract final class _Rules {
     }
     if (before.heldByAll && before.openMove == null) {
       if (launches) return 'launched by ${move.name} under Pause all\'s hold';
-      if (!after.heldByAll) return 'let go by ${move.name}';
+      // Picked back as its move was held (S746), the agent it left stands
+      // as it did: one that had ended has nothing Pause all holds.
+      final backEnded =
+          before.stillMoving != null &&
+          after.stillMoving == null &&
+          after.stand is Ended;
+      if (!after.heldByAll && !backEnded) return 'let go by ${move.name}';
     }
     final pull = before.openPause;
     if (pull == null ||

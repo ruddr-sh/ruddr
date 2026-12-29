@@ -1217,6 +1217,33 @@ final class AgentRecord {
   /// before then, the chat is the one's it left again.
   MoveRec? get stillMoving => moves.where((it) => it.awaitsFirst).lastOrNull;
 
+  /// The agent picked while its move to another isn't in yet (S746;
+  /// other-agents.md, *It moves with your next message*), which calls that
+  /// move off: null for none, and once its open move goes to that agent.
+  NextChoice? get pickedMeanwhile {
+    final next = choices.next;
+    final coming = stillMoving;
+    if (next == null || coming == null) return null;
+    // One that Pause all met as it called another off goes on calling it
+    // off: that other's record is still the chat's.
+    final over = !coming.open && kind != coming.left;
+    return next != coming.next || over ? next : null;
+  }
+
+  /// Whether its open move ends an agent another was picked in place of,
+  /// before that one's first message (S746): not one it ends to start it
+  /// again, found mute (S763; [MoveRec.mutes]).
+  bool get endsNext => switch (openMove) {
+    MoveRec(
+      kind: MoveKind.handover,
+      step: MoveStep.stopping,
+      mutes: 0,
+      :final left,
+    ) =>
+      kind != left,
+    _ => false,
+  };
+
   /// Its open move whose agent asks something as it starts, or whose start
   /// hc told nothing of for as long as one is given, until it reports or
   /// another operation takes over (S604, S677): it's on its way no more, and
