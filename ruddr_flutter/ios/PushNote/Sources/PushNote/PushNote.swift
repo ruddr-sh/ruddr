@@ -34,13 +34,14 @@ public enum PushNote {
   }
 
   /// What a push whose message carried [userInfo] shows, its note opened
-  /// with [key], posted at [posted]: its call's heading over its title, as
-  /// Android's notification of it, when the note carries them, else its
+  /// with [key], posted at [posted]: its call's heading over its title, a
+  /// day it names being the one in [zone] ([inYourDay]), as Android's
+  /// notification of it, when the note carries them, else its
   /// kind alone, as Android's (push.dart, pushedWords); or, for a
   /// note that doesn't open, a gone's, one of a kind the app doesn't know,
   /// one of no chat but the disk's (S749), or no key, [Shown.placeholder].
   public static func shown(
-    userInfo: [AnyHashable: Any], key: String?, posted: Date
+    userInfo: [AnyHashable: Any], key: String?, posted: Date, zone: TimeZone = .current
   ) -> Shown {
     guard let note = userInfo["note"] as? String, let key,
       let fields = open(note, key: key),
@@ -68,10 +69,26 @@ public enum PushNote {
     if let call { kept["callId"] = "\(call)" }
     return Shown(
       title: heading ?? kind,
-      body: heading == nil ? "" : fields["title"] ?? "",
+      body: heading == nil ? "" : inYourDay(fields, zone: zone),
       id: call ?? Int(millis / 1000 % 0x7fff_ffff),
       payload: kept
     )
+  }
+
+  /// The title [fields] hold, with the day it names by the clock of the
+  /// server's machine, `said`, as that day is in [zone] (S846): `saidAt` is
+  /// its instant, in milliseconds, as Android's reads it (push.dart,
+  /// pushedWords). As it is where it names none.
+  static func inYourDay(_ fields: [String: String], zone: TimeZone) -> String {
+    let title = fields["title"] ?? ""
+    guard let said = fields["said"], let millis = fields["saidAt"].flatMap({ Int64($0) })
+    else { return title }
+    let date = DateFormatter()
+    date.locale = Locale(identifier: "en_US_POSIX")
+    date.timeZone = zone
+    date.dateFormat = "MMM d"
+    let day = date.string(from: Date(timeIntervalSince1970: Double(millis) / 1000))
+    return title.replacingOccurrences(of: said, with: day)
   }
 
   /// Each kind of call by its push's `type`, in the words the app's

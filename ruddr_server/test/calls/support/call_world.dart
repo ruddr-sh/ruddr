@@ -127,8 +127,12 @@ final class CallWorld {
   void forgetPushes() {
     pushes.clear();
     pushedWords.clear();
+    pushedDays.clear();
     pushedCalls.clear();
   }
+
+  /// The day each push in [pushes] said its title names (S846), in its order.
+  final pushedDays = <SaidDay?>[];
 
   /// The row each of [pushes] named its call by (S564), in order.
   final pushedCalls = <int>[];
@@ -188,11 +192,12 @@ final class CallWorld {
       projects: decisions.projects,
       asks: chats.asks,
       threads: _threads,
-      push: (call, data, words, {but = const {}}) async {
+      push: (call, data, words, {day, but = const {}}) async {
         if (away) {
           heldUp.add(data);
           return (reached: const <int>[], owed: true);
         }
+        pushedDays.add(day);
         pushedCalls.add(call);
         pushes.add(data);
         pushedWords.add(words);

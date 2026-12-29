@@ -54,6 +54,26 @@ final class PushNoteTests: XCTestCase {
     XCTAssertEqual(shown.body, "Which empty state ships first?")
   }
 
+  func testGivenANoteWhoseTitleNamesJan5For2230UTCWhenShownTwoHoursEastOfUTCThenItsBodyNamesJan6() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(
+      userInfo: fixture.message("day"), key: fixture.key, posted: posted,
+      zone: TimeZone(secondsFromGMT: 2 * 3600)!)
+
+    XCTAssertEqual(shown.body, "Log Claude in before Jan 6")
+  }
+
+  func testGivenANoteWhoseTitleNamesJan5For2230UTCWhenShownInUTCThenItsBodyNamesJan5AsSealed() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(
+      userInfo: fixture.message("day"), key: fixture.key, posted: posted,
+      zone: TimeZone(secondsFromGMT: 0)!)
+
+    XCTAssertEqual(shown.body, "Log Claude in before Jan 5")
+  }
+
   func testGivenANoteNamingItsCallsRow41WhenShownThenItGoesUnder41AndKeepsItsItemItsRowAndWhenItWasPosted() {
     let fixture = Fixture.here
 

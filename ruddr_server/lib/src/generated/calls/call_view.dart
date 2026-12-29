@@ -15,6 +15,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../calls/call_show.dart' as _ikcosy4h;
 import '../calls/call_type.dart' as _i4n6rnb7;
 import '../decisions/decision_kind.dart' as _ie8t60ou;
+import '../decisions/said_day.dart' as _ij6t9r5y;
 
 /// A call as an app shows it (S51; SPEC §24): its item, and how this app
 /// shows it. Its words are read when it's sent, never stored.
@@ -34,6 +35,7 @@ abstract class CallView
     this.projectName,
     this.decisionKind,
     this.title,
+    this.titleDay,
     this.titleChats,
   });
 
@@ -51,6 +53,7 @@ abstract class CallView
     String? projectName,
     _ie8t60ou.DecisionKind? decisionKind,
     String? title,
+    _ij6t9r5y.SaidDay? titleDay,
     Map<int, String?>? titleChats,
   }) = _CallViewImpl;
 
@@ -77,6 +80,11 @@ abstract class CallView
               (jsonSerialization['decisionKind'] as String),
             ),
       title: jsonSerialization['title'] as String?,
+      titleDay: jsonSerialization['titleDay'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ij6t9r5y.SaidDay>(
+              jsonSerialization['titleDay'],
+            ),
       titleChats: jsonSerialization['titleChats'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<Map<int, String?>>(
@@ -121,6 +129,9 @@ abstract class CallView
   /// its agent stopped (S834), or the reply's or the turn's first line.
   String? title;
 
+  /// The day its title names (Decision.day; S846); null for none.
+  _ij6t9r5y.SaidDay? titleDay;
+
   /// The names of the chats its title numbers, as `chat 26` (S376), as the
   /// list names them, read as it's sent: each number in [title] that's a
   /// listed chat's, by that number, its row's name, a member by its name
@@ -147,6 +158,7 @@ abstract class CallView
     String? projectName,
     _ie8t60ou.DecisionKind? decisionKind,
     String? title,
+    _ij6t9r5y.SaidDay? titleDay = const _UndefinedCallView$titleDay(),
     Map<int, String?>? titleChats = const _is.$UndefinedMap<int, String?>(),
   });
   @override
@@ -166,6 +178,7 @@ abstract class CallView
       if (projectName != null) 'projectName': projectName,
       if (decisionKind != null) 'decisionKind': decisionKind?.toJson(),
       if (title != null) 'title': title,
+      if (titleDay != null) 'titleDay': titleDay?.toJson(),
       if (titleChats != null) 'titleChats': titleChats?.toJson(),
     };
   }
@@ -187,6 +200,7 @@ abstract class CallView
       if (projectName != null) 'projectName': projectName,
       if (decisionKind != null) 'decisionKind': decisionKind?.toJson(),
       if (title != null) 'title': title,
+      if (titleDay != null) 'titleDay': titleDay?.toJsonForProtocol(),
       if (titleChats != null) 'titleChats': titleChats?.toJson(),
     };
   }
@@ -198,6 +212,11 @@ abstract class CallView
 }
 
 class _Undefined {}
+
+class _UndefinedCallView$titleDay extends _is.UndefinedSentinel
+    implements _ij6t9r5y.SaidDay {
+  const _UndefinedCallView$titleDay();
+}
 
 class _CallViewImpl extends CallView {
   _CallViewImpl({
@@ -214,6 +233,7 @@ class _CallViewImpl extends CallView {
     String? projectName,
     _ie8t60ou.DecisionKind? decisionKind,
     String? title,
+    _ij6t9r5y.SaidDay? titleDay,
     Map<int, String?>? titleChats,
   }) : super._(
          id: id,
@@ -229,6 +249,7 @@ class _CallViewImpl extends CallView {
          projectName: projectName,
          decisionKind: decisionKind,
          title: title,
+         titleDay: titleDay,
          titleChats: titleChats,
        );
 
@@ -250,6 +271,7 @@ class _CallViewImpl extends CallView {
     Object? projectName = _Undefined,
     Object? decisionKind = _Undefined,
     Object? title = _Undefined,
+    _ij6t9r5y.SaidDay? titleDay = const _UndefinedCallView$titleDay(),
     Map<int, String?>? titleChats = const _is.$UndefinedMap<int, String?>(),
   }) {
     return CallView(
@@ -268,6 +290,9 @@ class _CallViewImpl extends CallView {
           ? decisionKind
           : this.decisionKind,
       title: title is String? ? title : this.title,
+      titleDay: titleDay is _is.UndefinedSentinel
+          ? this.titleDay?.copyWith()
+          : titleDay,
       titleChats: titleChats is _is.UndefinedSentinel
           ? this.titleChats?.map(
               (

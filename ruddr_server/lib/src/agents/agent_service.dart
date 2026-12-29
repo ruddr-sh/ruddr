@@ -9624,10 +9624,10 @@ final class AgentService {
     }
     _tell(chatId, 'bring', switch (error) {
       // The server's own words name the session; hc's tell of its start alone.
-      AgentException(:final says?) => says,
+      AgentException(:final says?, :final at) => saysWhole(says, at),
       _ =>
         'The session couldn\'t be brought in. ${switch (refused) {
-          AgentException(:final says?) => says,
+          AgentException(:final says?, :final at) => saysWhole(says, at),
           AgentException(:final message) => sentenceOf(message),
           null => 'Try again.',
         }}',
@@ -12506,14 +12506,16 @@ final class AgentService {
     final name = any
         ? programOf(kind)?.name ?? kind.name
         : _subscriptionName(kind, id);
-    final until = switch (first.weekBack) {
-      final back? =>
-        ' until ${clockWords(back.toLocal(), now: _now().toLocal())}',
-      null => '',
-    };
-    throw AgentException(
-      kind: AgentErrorKind.invalid,
-      message: '$name has no ${first.weekOutWindow!.name} left$until',
+    final without = '$name has no ${first.weekOutWindow!.name} left';
+    final back = first.weekBack;
+    throw refusal(
+      AgentErrorKind.invalid,
+      back == null
+          ? without
+          : '$without until '
+                '${clockWords(back.toLocal(), now: _now().toLocal())}',
+      says: back == null ? '$without.' : '$without until {at}.',
+      at: back,
     );
   }
 

@@ -79,6 +79,9 @@ fields:
   # server that didn't send them.
   ### Its question: its latest version's `#` line.
   question: String?, !persist
+  ### The day [question] names, where the server's own check names one, as a
+  ### login's that runs out (S846); null for any other.
+  day: SaidDay?, !persist
   ### The options its latest version recommends, `{rec}`, in its order:
   ### with several choices, more than one can be.
   recommended: List<TitledOption>?, !persist

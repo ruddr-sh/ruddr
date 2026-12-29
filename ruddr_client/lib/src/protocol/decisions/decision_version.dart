@@ -15,6 +15,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../decisions/decision_block.dart' as _ifc3xkzw;
 import '../decisions/decision_code.dart' as _inzt7pq9;
 import '../decisions/decision_commit.dart' as _ilhdgqcx;
+import '../decisions/said_day.dart' as _ij6t9r5y;
 
 /// One version of a decision, as the app shows it (decisions.get's
 /// snapshot).
@@ -24,6 +25,7 @@ abstract class DecisionVersion
     required this.decisionId,
     required this.version,
     required this.blocks,
+    this.day,
     required this.captures,
     this.code,
     this.commits,
@@ -33,6 +35,7 @@ abstract class DecisionVersion
     required int decisionId,
     required int version,
     required List<_ifc3xkzw.DecisionBlock> blocks,
+    _ij6t9r5y.SaidDay? day,
     required List<String> captures,
     List<_inzt7pq9.DecisionCode>? code,
     List<_ilhdgqcx.DecisionCommit>? commits,
@@ -45,6 +48,11 @@ abstract class DecisionVersion
       blocks: _iiuo4gst.Protocol().deserialize<List<_ifc3xkzw.DecisionBlock>>(
         jsonSerialization['blocks'],
       ),
+      day: jsonSerialization['day'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ij6t9r5y.SaidDay>(
+              jsonSerialization['day'],
+            ),
       captures: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['captures'],
       ),
@@ -70,6 +78,9 @@ abstract class DecisionVersion
   /// Its blocks in order: `q`, `ctx`, then the options.
   List<_ifc3xkzw.DecisionBlock> blocks;
 
+  /// The day its blocks name, as its row has it (Decision.day; S846).
+  _ij6t9r5y.SaidDay? day;
+
   /// The decision's captures' file names, as
   /// `<option>.<state>.<width>.<theme>.png`, in name order.
   List<String> captures;
@@ -92,6 +103,7 @@ abstract class DecisionVersion
     int? decisionId,
     int? version,
     List<_ifc3xkzw.DecisionBlock>? blocks,
+    _ij6t9r5y.SaidDay? day = const _UndefinedDecisionVersion$day(),
     List<String>? captures,
     List<_inzt7pq9.DecisionCode>? code =
         const _isc.$UndefinedList<_inzt7pq9.DecisionCode>(),
@@ -105,6 +117,7 @@ abstract class DecisionVersion
       'decisionId': decisionId,
       'version': version,
       'blocks': blocks.toJson(valueToJson: (v) => v.toJson()),
+      if (day != null) 'day': day?.toJson(),
       'captures': captures.toJson(),
       if (code != null) 'code': code?.toJson(valueToJson: (v) => v.toJson()),
       if (commits != null)
@@ -119,6 +132,7 @@ abstract class DecisionVersion
       'decisionId': decisionId,
       'version': version,
       'blocks': blocks.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (day != null) 'day': day?.toJsonForProtocol(),
       'captures': captures.toJson(),
       if (code != null)
         'code': code?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -133,11 +147,17 @@ abstract class DecisionVersion
   }
 }
 
+class _UndefinedDecisionVersion$day extends _isc.UndefinedSentinel
+    implements _ij6t9r5y.SaidDay {
+  const _UndefinedDecisionVersion$day();
+}
+
 class _DecisionVersionImpl extends DecisionVersion {
   _DecisionVersionImpl({
     required int decisionId,
     required int version,
     required List<_ifc3xkzw.DecisionBlock> blocks,
+    _ij6t9r5y.SaidDay? day,
     required List<String> captures,
     List<_inzt7pq9.DecisionCode>? code,
     List<_ilhdgqcx.DecisionCommit>? commits,
@@ -145,6 +165,7 @@ class _DecisionVersionImpl extends DecisionVersion {
          decisionId: decisionId,
          version: version,
          blocks: blocks,
+         day: day,
          captures: captures,
          code: code,
          commits: commits,
@@ -158,6 +179,7 @@ class _DecisionVersionImpl extends DecisionVersion {
     int? decisionId,
     int? version,
     List<_ifc3xkzw.DecisionBlock>? blocks,
+    _ij6t9r5y.SaidDay? day = const _UndefinedDecisionVersion$day(),
     List<String>? captures,
     List<_inzt7pq9.DecisionCode>? code =
         const _isc.$UndefinedList<_inzt7pq9.DecisionCode>(),
@@ -168,6 +190,7 @@ class _DecisionVersionImpl extends DecisionVersion {
       decisionId: decisionId ?? this.decisionId,
       version: version ?? this.version,
       blocks: blocks ?? this.blocks.map((e0) => e0.copyWith()).toList(),
+      day: day is _isc.UndefinedSentinel ? this.day?.copyWith() : day,
       captures: captures ?? this.captures.map((e0) => e0).toList(),
       code: code is _isc.UndefinedSentinel
           ? this.code?.map((e0) => e0.copyWith()).toList()

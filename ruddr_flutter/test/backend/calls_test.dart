@@ -98,6 +98,26 @@ void main() {
     });
 
     test(
+      'when the server calls a check whose title names Jan 5 by the PC\'s clock, for a login that ends at 00:30 on Jan 6 by this device\'s, '
+      'then the app has it with Jan 6 in its title (S846).',
+      () async {
+        await api.tellCall(
+          called(
+            screenCheck.copyWith(
+              title: 'Log Claude in before Jan 5',
+              titleDay: wire.SaidDay(
+                said: 'Jan 5',
+                at: DateTime(2027, 1, 6, 0, 30),
+              ),
+            ),
+          ),
+        );
+
+        expect(calls.said.single.title, 'Log Claude in before Jan 6');
+      },
+    );
+
+    test(
       "when the server calls an item of a kind the app doesn't know, before Observações's check, "
       "then the app has Observações's check alone.",
       () async {

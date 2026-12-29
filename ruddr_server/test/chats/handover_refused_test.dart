@@ -67,6 +67,65 @@ void main() {
         world.agents.rooms = machine.machine;
       }
 
+      /// A new world where Grok has Second besides Main, its week [used] per
+      /// cent used until [back], and what reads it as used by another share
+      /// (mechanics only).
+      Future<(PauseWorld, Future<void> Function(double used))> grokOnSecond({
+        required double used,
+        required DateTime back,
+      }) async {
+        final resetsAt = back.toUtc();
+        final subscriptions = await keptSubscriptions(builder);
+        await subscriptions.addLogin(AgentKind.grok, 'Second', secondLogin);
+        final world = await PauseWorld.start(
+          builder,
+          roles: await teamRoles(),
+          models: await listing(handoverModels),
+          subscriptions: subscriptions,
+          credentials: '${(await scratchFolder()).path}/credentials',
+        );
+        final accounts = GivenAccounts(
+          grok: [weekWindow(used: 10, resetsAt: resetsAt)],
+        );
+        final machine = await MachineWorld.start(
+          subscriptions: subscriptions,
+          accounts: accounts,
+        );
+        Future<void> reads(double used) async {
+          accounts.logins[secondLogin] = [
+            weekWindow(used: used, resetsAt: resetsAt),
+          ];
+          await machine.machine.readProviders();
+        }
+
+        await reads(used);
+        world.agents.rooms = machine.machine;
+        return (world, reads);
+      }
+
+      /// Your message [text] waits for [agent]'s answer, a question of its
+      /// own, and is Not sent, as its process ends (mechanics only).
+      Future<void> leftNotSent(
+        PauseWorld world,
+        AgentView agent,
+        String text,
+      ) async {
+        world.terminals.status(agent.id, 'blocked', kind: 'question');
+        await world.agents.until(
+          agent.chatId,
+          (record) => record.liveTerminal?.blockedOnYou ?? false,
+          timeout: hangAfter,
+        );
+        await world.agents.sendToChat(agent.chatId, text);
+        world.terminals.exit(agent.id, exitCode: 1);
+        await until(
+          () => world.agents
+              .heldOf(agent.chatId)
+              .any((item) => item.notSent != null),
+          what: 'your message Not sent',
+        );
+      }
+
       /// Whose chat [first]'s is, whom its card says takes it next, how
       /// often anything ran in it, and what was done to its agent beside
       /// typing (mechanics only).
@@ -860,25 +919,11 @@ void main() {
           late AgentView first;
 
           setUpAll(() async {
-            final back = DateTime(2099, 12, 27, 14).toUtc();
-            final subscriptions = await keptSubscriptions(builder);
-            await subscriptions.addLogin(AgentKind.grok, 'Second', secondLogin);
-            world = await PauseWorld.start(
-              builder,
-              roles: await teamRoles(),
-              models: await listing(handoverModels),
-              subscriptions: subscriptions,
-              credentials: '${(await scratchFolder()).path}/credentials',
+            final Future<void> Function(double used) secondReads;
+            (world, secondReads) = await grokOnSecond(
+              used: 40,
+              back: DateTime(2099, 12, 27, 14),
             );
-            final accounts = GivenAccounts(
-              grok: [weekWindow(used: 10, resetsAt: back)],
-            )..logins[secondLogin] = [weekWindow(used: 40, resetsAt: back)];
-            final machine = await MachineWorld.start(
-              subscriptions: subscriptions,
-              accounts: accounts,
-            );
-            await machine.machine.readProviders();
-            world.agents.rooms = machine.machine;
             first = await idleIn(
               world,
               AgentKind.claude,
@@ -888,10 +933,7 @@ void main() {
               first.chatId,
               NextAgent(agentKind: AgentKind.grok, subscription: 'Second'),
             );
-            accounts.logins[secondLogin] = [
-              weekWindow(used: 100, resetsAt: back),
-            ];
-            await machine.machine.readProviders();
+            await secondReads(100);
           });
 
           group('when your message "Look again." goes,', () {
@@ -922,6 +964,93 @@ void main() {
                   1,
                   false,
                   isEmpty,
+                ]);
+              },
+            );
+          });
+
+          group(
+            'when your message "Look again." goes, and the app that lost its answer asks what became of it,',
+            () {
+              late SendFate fate;
+
+              setUpAll(() async {
+                await failureOf(
+                  () => world.agents.sendToChat(
+                    first.chatId,
+                    'Look again.',
+                    sendId: 's846-lost',
+                  ),
+                );
+                fate = await world.agents.sendOnce.fateOf('s846-lost');
+              });
+
+              test(
+                'then it was refused, as Second has no week left until 14:00 on 27 December.',
+                () {
+                  expect(
+                    [fate.kind, fate.reason],
+                    [
+                      SendFateKind.refused,
+                      'Second has no week left until 14:00 on 27 December.',
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Claude ended on session "s846-again", your message "Look again." Not sent in its chat, and Grok picked to take the chat over on Second, whose week is spent since, until 14:00 on 27 December 2099, while Main\'s has room,',
+        () {
+          late PauseWorld world;
+          late AgentView first;
+
+          setUpAll(() async {
+            final Future<void> Function(double used) secondReads;
+            (world, secondReads) = await grokOnSecond(
+              used: 40,
+              back: DateTime(2099, 12, 27, 14),
+            );
+            first = await idleIn(
+              world,
+              AgentKind.claude,
+              session: 's846-again',
+            );
+            await leftNotSent(world, first, 'Look again.');
+            await world.agents.pickAgent(
+              first.chatId,
+              NextAgent(agentKind: AgentKind.grok, subscription: 'Second'),
+            );
+            await secondReads(100);
+          });
+
+          group('when you send your message again,', () {
+            late List<(String?, String?)> shown;
+
+            setUpAll(() async {
+              await failureOf(
+                () => world.agents.sendAgain(
+                  first.chatId,
+                  world.agents.heldOf(first.chatId).single.id,
+                ),
+              );
+              shown = [
+                for (final item in world.agents.heldOf(first.chatId))
+                  (item.text, item.notSent),
+              ];
+            });
+
+            test(
+              'then it is Not sent still, as Second has no week left until 14:00 on 27 December.',
+              () {
+                expect(shown, [
+                  (
+                    'Look again.',
+                    'Second has no week left until 14:00 on 27 December.',
+                  ),
                 ]);
               },
             );

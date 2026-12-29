@@ -96,17 +96,27 @@ final class FcmSender {
   var _closed = false;
   final _closing = Completer<void>();
 
-  /// Pushes [data], the call's of the row [call], with the call's [words],
-  /// to every device but those of the ids in [but], which it reached before,
-  /// after the pushes before it. What came of it: the devices the relay sent
-  /// it to are its gone's ([gone]).
+  /// Pushes [data], the call's of the row [call], with the call's [words]
+  /// and the [day] its title names, which the phone writes by its own clock
+  /// (S846), to every device but those of the ids in [but], which it reached
+  /// before, after the pushes before it. What came of it: the devices the
+  /// relay sent it to are its gone's ([gone]).
   Future<Pushed> push(
     int call,
     PushData data,
     PushWords? words, {
+    SaidDay? day,
     Set<int> but = const {},
-  }) =>
-      _inTurn(() => _sendAll(call, data, words: words, gone: false, but: but));
+  }) => _inTurn(
+    () => _sendAll(
+      call,
+      data,
+      words: words,
+      day: day,
+      gone: false,
+      but: but,
+    ),
+  );
 
   /// Tells the devices of the ids in [reached], those still registered,
   /// that [data]'s call, of the row [call], is gone (S112), after the
@@ -122,14 +132,15 @@ final class FcmSender {
     return sent;
   }
 
-  /// Sends [call]'s [data], with its [words], or its [gone], to every
-  /// device, or to those whose ids are [to], none of those in [but], one
-  /// after another; what came of it.
+  /// Sends [call]'s [data], with its [words] and [day], or its [gone], to
+  /// every device, or to those whose ids are [to], none of those in [but],
+  /// one after another; what came of it.
   Future<Pushed> _sendAll(
     int call,
     PushData data, {
     required bool gone,
     PushWords? words,
+    SaidDay? day,
     Set<int>? to,
     Set<int> but = const {},
   }) async {
@@ -157,6 +168,10 @@ final class FcmSender {
       if (words != null && !gone) ...{
         'heading': words.heading,
         'title': ?words.title,
+        if (day != null) ...{
+          'said': day.said,
+          'saidAt': '${day.at.millisecondsSinceEpoch}',
+        },
       },
     });
     final what = gone

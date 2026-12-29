@@ -27,6 +27,19 @@
         "payload": "{\"callId\":\"41\",\"chatId\":\"12\",\"decisionId\":\"7\",\"posted\":\"1766286000000\",\"type\":\"decision\"}"
       }
     },
+    "day": {
+      "note": "qzabnQU3TMVzKEehhHPpSgyd_7R11kmB40ynQJwbGGJV-UKMOkeLd_Muksfp8zJGFqKfA7wUfob7_AUxomTB0cv_kA1OKQjEfyFS2TBuQrUKwhmj-JvZhcGoJUfqXsMz-60hMbhsSQHKfySWvhjBf0H1EuvJT2HvFuDjaGfZUVgwlH2pMnUVBkSlmr15b3KRsnv3cbr83Hr__hvUrRKI2CF23z52PgxPaEc71zJiQvXDX8-fJaczpG0F3cMI4a2j7C1iwPngzdqo1Aau6nn39SKX_oG0kvFoKal_AU2isNrl6A",
+      "fields": {
+        "type": "decision",
+        "callId": "44",
+        "chatId": "12",
+        "decisionId": "9",
+        "heading": "Search · Ready to check",
+        "title": "Log Claude in before Jan 5",
+        "said": "Jan 5",
+        "saidAt": "1799188200000"
+      }
+    },
     "finished": {
       "note": "VJ8EFjBSOVWSQ_Kyfh2QlcSHZqBUh3QeCZh4r59870FfgVjtPYWzge-TfHMewPAk0g7attnFqZv8x4cSM-CMrR5DuHPBwjK_YLVtMNvFS5FrXp78iKqu85tZTwk2yhfbdRfGtmIFw8Mzi9UN1o8o2JMDo5sMc5iaKvZoXfghhW2eOpysLfnlkKQtp3d-W1JtDXeYOJGdFfmklDHbDCGY",
       "fields": {

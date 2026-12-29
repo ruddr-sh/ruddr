@@ -1,0 +1,10 @@
+### A day that words of the server's name, beside the instant it's the day
+### of (S846): the words say it by the clock of the machine the server runs
+### on, and an app writes its reader's own day in its place, which near
+### midnight is another one in another time zone. Words with one read whole
+### without it too, as an app from before shows them.
+class: SaidDay
+fields:
+  ### The day as the words say it, each time they do: `Jan 5`.
+  said: String
+  at: DateTime

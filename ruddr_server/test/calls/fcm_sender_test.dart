@@ -184,6 +184,45 @@ void main() {
           },
         );
 
+        test(
+          'when call 44, the check "Log Claude in before Jan 5" on chat 12, decision 9, is pushed with its words and that day, for a login that ends at 22:30 UTC, '
+          "then each note opens to the fields of the day note the iPhone's extension shows in its own tests, its fixture's (S846).",
+          () async {
+            await sender.push(
+              44,
+              (
+                type: CallType.decision,
+                chatId: 12,
+                decisionId: 9,
+                approvalId: null,
+                threadId: null,
+              ),
+              (
+                heading: 'Search · Ready to check',
+                title: 'Log Claude in before Jan 5',
+              ),
+              day: SaidDay(said: 'Jan 5', at: DateTime.utc(2027, 1, 5, 22, 30)),
+            );
+
+            final fixture =
+                jsonDecode(
+                      File(
+                        '../ruddr_flutter/ios/PushNote/Tests/PushNoteTests/notes.json',
+                      ).readAsStringSync(),
+                    )
+                    as Map<String, Object?>;
+            final shown = ((fixture['notes']! as Map)['day'] as Map)['fields'];
+            final keys = {'phone-1': key1, 'phone-2': key2};
+            expect(
+              [
+                for (final push in world.cloud.pushes)
+                  PushNote.open(push.note, keys[push.token]!),
+              ],
+              [shown, shown],
+            );
+          },
+        );
+
         group(
           'when call 41, an approval on chat 3, Allow? "a1", is pushed with its words, "Search · Allow?" over "git push", '
           'and its gone goes to "phone-1"\'s device alone,',

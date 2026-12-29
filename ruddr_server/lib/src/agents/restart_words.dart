@@ -163,11 +163,12 @@ String movedEndingLine({
 }
 
 /// [at]'s time, as `22:17`, with its day when that isn't [now]'s, as
-/// `01:10 on 23 December`.
-String clockWords(DateTime at, {required DateTime now}) {
+/// `01:10 on 23 December`; always with it where [now] is null, for words
+/// read on a day nobody knows yet.
+String clockWords(DateTime at, {required DateTime? now}) {
   String two(int n) => n.toString().padLeft(2, '0');
   final today =
-      at.year == now.year && at.month == now.month && at.day == now.day;
+      at.year == now?.year && at.month == now?.month && at.day == now?.day;
   return '${two(at.hour)}:${two(at.minute)}'
       '${today ? '' : ' on ${at.day} ${_months[at.month - 1]}'}';
 }

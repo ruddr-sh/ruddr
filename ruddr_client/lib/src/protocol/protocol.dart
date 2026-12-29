@@ -203,6 +203,7 @@ import 'decisions/decision_view_event.dart' as _i3fmutsc;
 import 'decisions/decision_view_event_kind.dart' as _iouhbuty;
 import 'decisions/decision_waits_on.dart' as _irdy6fkq;
 import 'decisions/matched_in.dart' as _iraho4mw;
+import 'decisions/said_day.dart' as _iajc5uk8;
 import 'decisions/titled_option.dart' as _iwvx0u37;
 import 'feedback/answer_report_outcome.dart' as _iigzgt1p;
 import 'feedback/answered_wrong.dart' as _i8k3z77e;
@@ -606,6 +607,7 @@ export 'decisions/decision_view_event.dart';
 export 'decisions/decision_view_event_kind.dart';
 export 'decisions/decision_waits_on.dart';
 export 'decisions/matched_in.dart';
+export 'decisions/said_day.dart';
 export 'decisions/titled_option.dart';
 export 'feedback/answer_report_outcome.dart';
 export 'feedback/answered_wrong.dart';
@@ -1024,6 +1026,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iouhbuty.DecisionViewEventKind>,
           _isc.getType<_irdy6fkq.DecisionWaitsOn>,
           _isc.getType<_iraho4mw.MatchedIn>,
+          _isc.getType<_iajc5uk8.SaidDay>,
           _isc.getType<_iwvx0u37.TitledOption>,
           _isc.getType<_iigzgt1p.AnswerReportOutcome>,
           _isc.getType<_i8k3z77e.AnsweredWrong>,
@@ -1427,6 +1430,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iouhbuty.DecisionViewEventKind?>,
           _isc.getType<_irdy6fkq.DecisionWaitsOn?>,
           _isc.getType<_iraho4mw.MatchedIn?>,
+          _isc.getType<_iajc5uk8.SaidDay?>,
           _isc.getType<_iwvx0u37.TitledOption?>,
           _isc.getType<_iigzgt1p.AnswerReportOutcome?>,
           _isc.getType<_i8k3z77e.AnsweredWrong?>,
@@ -2057,6 +2061,7 @@ class Protocol extends _isc.SerializationManager
           'DecisionViewEventKind',
           'DecisionWaitsOn',
           'MatchedIn',
+          'SaidDay',
           'TitledOption',
           'AnswerReportOutcome',
           'AnsweredWrong',
@@ -2766,6 +2771,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iraho4mw.MatchedIn) {
       return _iraho4mw.MatchedIn.fromJson(data) as T;
+    }
+    if (t == _iajc5uk8.SaidDay) {
+      return _iajc5uk8.SaidDay.fromJson(data) as T;
     }
     if (t == _iwvx0u37.TitledOption) {
       return _iwvx0u37.TitledOption.fromJson(data) as T;
@@ -4035,6 +4043,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iraho4mw.MatchedIn?>()) {
       return (data != null ? _iraho4mw.MatchedIn.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iajc5uk8.SaidDay?>()) {
+      return (data != null ? _iajc5uk8.SaidDay.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iwvx0u37.TitledOption?>()) {
       return (data != null ? _iwvx0u37.TitledOption.fromJson(data) : null) as T;
@@ -6550,6 +6561,7 @@ class Protocol extends _isc.SerializationManager
       _iouhbuty.DecisionViewEventKind => 'DecisionViewEventKind',
       _irdy6fkq.DecisionWaitsOn => 'DecisionWaitsOn',
       _iraho4mw.MatchedIn => 'MatchedIn',
+      _iajc5uk8.SaidDay => 'SaidDay',
       _iwvx0u37.TitledOption => 'TitledOption',
       _iigzgt1p.AnswerReportOutcome => 'AnswerReportOutcome',
       _i8k3z77e.AnsweredWrong => 'AnsweredWrong',
@@ -7115,6 +7127,8 @@ class Protocol extends _isc.SerializationManager
         return 'DecisionWaitsOn';
       case _iraho4mw.MatchedIn():
         return 'MatchedIn';
+      case _iajc5uk8.SaidDay():
+        return 'SaidDay';
       case _iwvx0u37.TitledOption():
         return 'TitledOption';
       case _iigzgt1p.AnswerReportOutcome():
@@ -8082,6 +8096,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'MatchedIn') {
       return deserialize<_iraho4mw.MatchedIn>(data['data']);
+    }
+    if (dataClassName == 'SaidDay') {
+      return deserialize<_iajc5uk8.SaidDay>(data['data']);
     }
     if (dataClassName == 'TitledOption') {
       return deserialize<_iwvx0u37.TitledOption>(data['data']);

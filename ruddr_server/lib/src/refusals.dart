@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'agents/restart_words.dart' show clockWords;
 import 'generated/protocol.dart';
 
 /// What the words for a person call the machine the server runs on, as the
@@ -27,6 +28,14 @@ AgentException refusal(
   required String says,
   DateTime? at,
 }) => AgentException(kind: kind, message: message, says: says, at: at);
+
+/// What a refusal [says] to a person, whole, for what keeps it as text, with
+/// no place for its time beside it: a send's record, a message Not sent. Its
+/// time, [at], is by this machine's clock, always with its day, as it's read
+/// later, and maybe elsewhere (S846).
+String saysWhole(String says, DateTime? at) => at == null
+    ? says
+    : says.replaceAll('{at}', clockWords(at.toLocal(), now: null));
 
 /// What a person reads of a refusal for what isn't there, whose [AgentException]
 /// has no words of its own for them.

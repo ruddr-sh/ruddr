@@ -2241,9 +2241,10 @@ final class AutoResume {
     final named = 'Log ${words.name}';
     final dated = '$named before ';
     final now = _now().toUtc();
-    final day = !out && endsAt != null && endsAt.isBefore(now.add(aheadOf))
-        ? _dayOf(endsAt)
+    final ends = !out && endsAt != null && endsAt.isBefore(now.add(aheadOf))
+        ? SaidDay(said: _dayOf(endsAt), at: endsAt)
         : null;
+    final day = ends?.said;
     final held = _checkHeld(login);
     final ownOut = held
         ? null
@@ -2266,6 +2267,7 @@ final class AutoResume {
       if (out && !held && ownOut == null)
         (
           waits: true,
+          day: null,
           markdown:
               '# $named\n'
               '${words.whose} is out, and Ruddr can\'t log in for you. '
@@ -2276,6 +2278,7 @@ final class AutoResume {
           !open.any((check) => _named(check.question, '$dated$day')))
         (
           waits: false,
+          day: ends,
           markdown:
               '# $dated$day\n'
               '${words.whose} runs out on $day, and Ruddr can\'t log in for '
@@ -2284,13 +2287,14 @@ final class AutoResume {
         ),
     ];
     final last = _lastRan(chats);
-    for (final (:waits, :markdown) in opens) {
+    for (final (:waits, :day, :markdown) in opens) {
       try {
         await decisions.openServerCheck(
           last.coordinatorChatId ?? last.id!,
           topic: 'login',
           markdown: markdown,
           waits: waits,
+          day: day,
         );
       } on Object catch (error) {
         _log('could not open the check for ${words.whose}: $error');

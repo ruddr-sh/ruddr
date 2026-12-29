@@ -23,6 +23,7 @@ import '../backend/wire.dart' show devicePlatformOf;
 import '../model/call.dart';
 import '../model/notifying_device.dart';
 import '../model/phone_platform.dart';
+import '../shell/time.dart' show inYourDay;
 import 'phone_model.dart' show phoneModelChannel;
 
 /// The phone's push (calls.md, *A42's answers*), behind one interface so
@@ -88,18 +89,32 @@ typedef CallPushed = ({CallItem item, NotifiedWords words});
 
 /// What the phone's notification of [item] says, all of it from its push's
 /// [data] (A576): the words its server wrote there (S557), its heading over
-/// its title, as Windows' notification and an iPhone's say them; its kind
-/// alone for a push that carries none, as from a server before S557.
+/// its title, as Windows' notification and an iPhone's say them, a day the
+/// title names by the phone's own clock (S846); its kind alone for a push
+/// that carries none, as from a server before S557.
 NotifiedWords pushedWords(CallItem item, Map<String, Object?> data) =>
     switch (data['heading']) {
       final String heading when heading.isNotEmpty => (
         title: heading,
-        body: switch (data['title']) {
-          final String title => title,
+        body: switch ((data['title'], data['said'], _saidAt(data))) {
+          (final String title, final String said, final at?) => inYourDay(
+            title,
+            said: said,
+            at: at,
+          ),
+          (final String title, _, _) => title,
           _ => null,
         },
       ),
       _ => (title: item.kind, body: null),
+    };
+
+/// The instant of the day that [data]'s title names, which its server
+/// counts in milliseconds; null for a title that names none.
+DateTime? _saidAt(Map<String, Object?> data) =>
+    switch (int.tryParse('${data['saidAt']}')) {
+      final at? => DateTime.fromMillisecondsSinceEpoch(at),
+      null => null,
     };
 
 /// What a notification keeps of its call: its item and when it was posted.

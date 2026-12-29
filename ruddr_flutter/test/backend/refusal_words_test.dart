@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/wire.dart';
@@ -25,17 +26,20 @@ void main() {
 
   test(
     'Given the server\'s refusal for GitHub\'s limit, which ends at 02:00 by your own clock, '
-    'when the app reads why, '
+    'when the app reads why at 01:40 that day, '
     'then your words have that time.',
     () {
-      final refused = refusedOf(
-        wire.AgentException(
-          kind: wire.AgentErrorKind.failed,
-          message:
-              "GitHub can't be read now: GitHub's rate limit holds calls until "
-              '2026-12-28T05:00:00.000Z',
-          says: "GitHub's limit is reached. Ruddr reads it again at {at}.",
-          at: DateTime(2026, 12, 28, 2).toUtc(),
+      final refused = withClock(
+        Clock.fixed(DateTime(2026, 12, 28, 1, 40)),
+        () => refusedOf(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.failed,
+            message:
+                "GitHub can't be read now: GitHub's rate limit holds calls until "
+                '2026-12-28T05:00:00.000Z',
+            says: "GitHub's limit is reached. Ruddr reads it again at {at}.",
+            at: DateTime(2026, 12, 28, 2).toUtc(),
+          ),
         ),
       );
 
@@ -43,6 +47,27 @@ void main() {
         refused.reason,
         "GitHub's limit is reached. Ruddr reads it again at 02:00.",
       );
+    },
+  );
+
+  test(
+    'Given the server\'s refusal of a subscription whose week comes back at 00:17 on Wednesday, December 30, by your own clock, '
+    'when the app reads why on Monday, December 28, '
+    'then your words have that time with its day.',
+    () {
+      final refused = withClock(
+        Clock.fixed(DateTime(2026, 12, 28, 12)),
+        () => refusedOf(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message: 'Second has no week left until 22:17 on 29 December',
+            says: 'Second has no week left until {at}.',
+            at: DateTime(2026, 12, 30, 0, 17).toUtc(),
+          ),
+        ),
+      );
+
+      expect(refused.reason, 'Second has no week left until Wed 00:17.');
     },
   );
 

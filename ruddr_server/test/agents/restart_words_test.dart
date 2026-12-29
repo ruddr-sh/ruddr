@@ -478,6 +478,19 @@ void main() {
     );
   });
 
+  test(
+    'Given 22:17 on 23 December, '
+    'when it is written for words read on a day nobody knows yet, '
+    'then it has its day (S846).',
+    () {
+      final at = DateTime(2026, 12, 23, 22, 17);
+
+      final written = clockWords(at, now: null);
+
+      expect(written, '22:17 on 23 December');
+    },
+  );
+
   group('Given what an agent asked you to allow,', () {
     test(
       'when it was the command `git push`, '

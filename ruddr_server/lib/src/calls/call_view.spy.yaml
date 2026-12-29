@@ -25,6 +25,8 @@ fields:
   ### Its item's title: the decision's question, the Allow?'s summary, why
   ### its agent stopped (S834), or the reply's or the turn's first line.
   title: String?
+  ### The day its title names (Decision.day; S846); null for none.
+  titleDay: SaidDay?
   ### The names of the chats its title numbers, as `chat 26` (S376), as the
   ### list names them, read as it's sent: each number in [title] that's a
   ### listed chat's, by that number, its row's name, a member by its name

@@ -63,6 +63,7 @@ void main() {
 
       expect(opened, {
         'words': (notes['words']! as Map)['fields'],
+        'day': (notes['day']! as Map)['fields'],
         'finished': (notes['finished']! as Map)['fields'],
         'finishedAgain': (notes['finishedAgain']! as Map)['fields'],
         'thread': (notes['thread']! as Map)['fields'],
