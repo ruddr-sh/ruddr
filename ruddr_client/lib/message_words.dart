@@ -340,6 +340,7 @@ List<md.Node> _parse(
       encodeHtml: false,
       inlineSyntaxes: [
         _ImageWords(),
+        NearAddressSyntax(),
         if (line) _MentionAsName(),
         if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
         if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
@@ -356,6 +357,79 @@ List<md.Node> _parse(
   return targets.chats.isEmpty && chats.isEmpty
       ? nodes
       : _chatsInLinksAsWritten(nodes);
+}
+
+/// A web address written bare whose name has no dot, as
+/// `http://localhost:3000/tide?berth=4`, a machine's, `http://harbor:8080`,
+/// or `http://[::1]:3000`: a link, as GitHub's flavour makes one of an
+/// address with a dot, and where it does, at a line's start, after a space,
+/// or after `*`, `_`, `~`, `(` or `>`. It ends before what ends the sentence
+/// around it ([addressIn]). One in code, or in a link's own words, stays as
+/// written.
+class NearAddressSyntax extends md.InlineSyntax {
+  NearAddressSyntax() : super(_address, caseSensitive: false);
+
+  /// Its scheme, its name or its IPv6 address, then its port and its path. A
+  /// name that goes on, by a dot, or as the user an address names before its
+  /// `@`, is none.
+  static const _address =
+      r'https?://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?|\[[0-9a-f:.]+\])'
+      r'(?::[0-9]{1,5})?(?![a-z0-9@%-]|_+\w|\.\w|:[\w@])(?:[/?#][^\s<]*)?';
+
+  static const _before = '\n *_~(>';
+
+  @override
+  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
+    final at = startMatchPos ?? parser.pos;
+    if (at > 0 && !_before.contains(parser.source[at - 1])) return false;
+    final match = pattern.matchAsPrefix(parser.source, at);
+    if (match == null) return false;
+    final written = addressIn(match[0]!);
+    final address = Uri.tryParse(written);
+    if (address == null || address.host.isEmpty) return false;
+    String kept(String words) => parser.encodeHtml
+        ? const HtmlEscape(HtmlEscapeMode.attribute).convert(words)
+        : words;
+    parser
+      ..writeText()
+      ..addNode(
+        md.Element.text('a', kept(written))
+          ..attributes['href'] = kept('$address'),
+      )
+      ..consume(written.length);
+    return true;
+  }
+
+  /// Never asked: [tryMatch] reads the whole of it.
+  @override
+  bool onMatch(md.InlineParser parser, Match match) => false;
+}
+
+/// What ends a sentence or a Markdown mark after an address.
+const _closing = '''.,;:!?*_~'"''';
+
+/// [written], an address and what stands against it, without what ends the
+/// sentence after it: its marks, and a bracket it doesn't open itself.
+String addressIn(String written) {
+  // How many more of each bracket close in it than open, counted once, then
+  // kept as its end moves back.
+  final unopened = {
+    for (final (opening, closing) in const [('(', ')'), ('[', ']'), ('{', '}')])
+      closing:
+          closing.allMatches(written).length -
+          opening.allMatches(written).length,
+  };
+  var end = written.length;
+  while (end > 0) {
+    final last = written[end - 1];
+    if (unopened[last] case final more? when more > 0) {
+      unopened[last] = more - 1;
+    } else if (!_closing.contains(last)) {
+      break;
+    }
+    end--;
+  }
+  return written.substring(0, end);
 }
 
 /// An image, whose words are kept as they were written, which the bubble
@@ -847,6 +921,7 @@ List<LineRun> _readCell(
         encodeHtml: false,
         inlineSyntaxes: [
           _ImageWords(),
+          NearAddressSyntax(),
           _MentionAsName(),
           if (!chats.isEmpty) _ChatByNumber(chats, line: !chips),
         ],

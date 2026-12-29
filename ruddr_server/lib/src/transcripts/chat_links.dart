@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:markdown/markdown.dart' as md;
+import 'package:ruddr_client/message_words.dart' show addressIn, parseMessage;
 
 import '../generated/protocol.dart';
 import 'adapter.dart';
@@ -68,23 +68,17 @@ bool tellsArtifact(ChatItem item) =>
 typedef _Found = ({String url, String? words});
 
 /// The links [text], a message, holds where its bubble draws them as links
-/// (S103): read with GitHub's flavour of Markdown as the app's bubble reads
-/// it, none in code; and, in its words outside them, a local address,
-/// which that flavour doesn't link when its host has no dot, as
-/// `http://localhost:3000/`, or with no scheme, as `localhost:5173`, read
-/// as http. Words that can hold no link aren't parsed.
+/// (S103): read as the app's bubble reads it ([parseMessage]), none in code;
+/// and, in its words outside them, a local address the bubble leaves as its
+/// words, as one with no scheme, `localhost:5173`, read as http. Words that
+/// can hold no link aren't parsed.
 List<_Found> _linksInMessage(String text) {
   if (!text.contains('://') &&
       !text.contains('www.') &&
       !_localIn.hasMatch(text)) {
     return const [];
   }
-  return _linksIn(
-    md.Document(
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-      encodeHtml: false,
-    ).parseLines(const LineSplitter().convert(text)),
-  );
+  return _linksIn(parseMessage(text));
 }
 
 /// The links plain [text] holds, as a call's line sums it up (S103): its
@@ -117,37 +111,10 @@ final _plain = RegExp('$_web|$_local', caseSensitive: false);
 
 final _localIn = RegExp(_local, caseSensitive: false);
 
-/// What ends a sentence or a Markdown mark after an address.
-const _closing = '''.,;:!?*_~'"''';
-
-/// [written] without what ends the sentence after it: its marks, and a
-/// bracket it doesn't open itself.
-String _trimmed(String written) {
-  // How many more of each bracket close in it than open, counted once, then
-  // kept as its end moves back.
-  final unopened = {
-    for (final (opening, closing) in const [('(', ')'), ('[', ']'), ('{', '}')])
-      closing:
-          closing.allMatches(written).length -
-          opening.allMatches(written).length,
-  };
-  var end = written.length;
-  while (end > 0) {
-    final last = written[end - 1];
-    if (unopened[last] case final more? when more > 0) {
-      unopened[last] = more - 1;
-    } else if (!_closing.contains(last)) {
-      break;
-    }
-    end--;
-  }
-  return written.substring(0, end);
-}
-
 /// The address [written] links, as [linkKey] has it, trimmed: a web
 /// address, or a bare one read as http when it's local; null for none.
 String? _addressOf(String written) {
-  final address = _trimmed(written);
+  final address = addressIn(written);
   if (address.toLowerCase().startsWith(RegExp('https?://'))) {
     return linkKey(address);
   }
