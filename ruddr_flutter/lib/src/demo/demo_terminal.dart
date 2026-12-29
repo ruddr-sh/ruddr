@@ -250,6 +250,7 @@ final class DemoShell {
   DemoShell({required this.folder, DemoRun? ran}) {
     if (ran != null) _screen.write('$prompt${_linesOf(ran)}');
     _screen.write(prompt);
+    _lineAt = _screen.length;
   }
 
   final String folder;
@@ -274,6 +275,9 @@ final class DemoShell {
   /// The line typed since the last prompt.
   final _line = StringBuffer();
 
+  /// Where that line starts on its screen: after the last prompt.
+  var _lineAt = 0;
+
   /// Where an escape sequence typed is in its bytes: none, after its Esc,
   /// or inside its `[` or `O`.
   var _escape = _Escape.none;
@@ -291,6 +295,8 @@ final class DemoShell {
   /// and the key after it is typed as it is.
   String take(List<int> bytes) {
     final printed = StringBuffer();
+    // Where the line typed after the last prompt printed starts in it.
+    int? lineAt;
     for (final key in utf8.decode(bytes, allowMalformed: true).runes) {
       final returned = _returned;
       _returned = false;
@@ -312,8 +318,11 @@ final class DemoShell {
         case 0x0d:
           _returned = true;
           printed.write(_enter());
+          lineAt = printed.length;
         case 0x0a:
-          if (!returned) printed.write(_enter());
+          if (returned) break;
+          printed.write(_enter());
+          lineAt = printed.length;
         case 0x7f || 0x08:
           if (_line.isEmpty) break;
           final runes = _line.toString().runes.toList()..removeLast();
@@ -324,9 +333,11 @@ final class DemoShell {
         case 0x03:
           _line.clear();
           printed.write('^C\n$prompt');
+          lineAt = printed.length;
         case 0x0c:
           _line.clear();
           printed.write(_clear());
+          lineAt = printed.length;
         case < 0x20:
           // Tab and the other controls do nothing here.
           break;
@@ -339,21 +350,30 @@ final class DemoShell {
     // What a key's bytes start, they end: the next key starts afresh.
     _escape = _Escape.none;
     _screen.write(_onScreen(printed.toString()));
+    if (lineAt != null) _lineAt = _screen.length - (printed.length - lineAt);
     return printed.toString();
   }
 
-  /// Gives back what it prints as its agent runs [run]: on a line of its
-  /// own, the command after the prompt, what it printed, then the prompt
-  /// again. A line you were typing stays as you left it, over it.
+  /// Gives back what it prints as its agent runs [run]: the command after
+  /// the prompt, what it printed, then the prompt again. A line you were
+  /// typing goes under it, after that prompt, as a terminal keeps it, its
+  /// cursor where it was, and Enter takes the whole of it (L705). The run
+  /// takes that line's place, so its screen is drawn again from the top: a
+  /// line may wrap, and only the terminal knows where.
   String ran(DemoRun run) {
-    final printed = [
-      if (_line.isNotEmpty) '\n$prompt',
-      _linesOf(run),
-      prompt,
-    ].join();
-    _line.clear();
-    _screen.write(printed);
-    return printed;
+    final printed = '${_linesOf(run)}$prompt';
+    if (_line.isEmpty) {
+      _screen.write(printed);
+      _lineAt = _screen.length;
+      return printed;
+    }
+    final above = screen.substring(0, _lineAt);
+    _screen
+      ..clear()
+      ..write('$above$printed');
+    _lineAt = _screen.length;
+    _screen.write(_line);
+    return '$_wipe$screen';
   }
 
   /// What Enter prints: a line feed, what the line's command prints, then
