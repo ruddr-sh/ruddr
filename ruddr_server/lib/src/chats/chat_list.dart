@@ -12,6 +12,7 @@ import '../routines/routines.dart';
 import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
+import '../tells_in_order.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/answered.dart' show isRowWords;
 import '../transcripts/chat_links.dart' show tellsArtifact;
@@ -442,15 +443,12 @@ final class ChatList {
     log: _log,
   );
 
-  final _changes = StreamController<ChatListEvent>.broadcast(sync: true);
+  final _changes = TellsInOrder<ChatListEvent>();
 
   /// What each chat's live tail tells, as it tells it ([tailEvents]).
   final _tailEvents =
       StreamController<({int chatId, TailEvent event})>.broadcast(sync: true);
 
-  /// The changes still to tell while one is being told (_emit).
-  final _untold = <ChatListEvent>[];
-  var _telling = false;
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<ChatChange>? _chatChanges;
   StreamSubscription<int>? _headlines;
@@ -3141,19 +3139,9 @@ final class ChatList {
   void _emit(ChatListEventKind kind, ChatListRow row) =>
       _tell(ChatListEvent(kind: kind, row: row));
 
-  /// Tells [event] after those told before it.
+  /// Tells [event] after those told before it ([TellsInOrder]).
   void _tell(ChatListEvent event) {
-    if (_closed) return;
-    _untold.add(event);
-    if (_telling) return;
-    _telling = true;
-    try {
-      while (_untold.isNotEmpty && !_closed) {
-        _changes.add(_untold.removeAt(0));
-      }
-    } finally {
-      _telling = false;
-    }
+    if (!_closed) _changes.add(event);
   }
 
   /// Adds [chat]'s row, read from its transcripts, and puts a member on
