@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/disk_writes.dart';
 import 'package:ruddr_server/src/serial.dart';
 import 'package:ruddr_server/src/timing/call_time.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
@@ -24,7 +25,8 @@ import '../transcripts/support/large_transcripts.dart' show holdReadsApart;
 /// went kept beside it (S629): the lock it waited for, a long read's turn
 /// (L589), the database's writer, and the event loop, each by its name; of
 /// a chat's call, which chat's; and who held the writer in a long wait for
-/// it (L598).
+/// it (L598). And one that ends with a file's error is answered in your PC's
+/// disk's words only where that disk is what refuses (S749).
 void main() {
   /// How long a call is held in these tests: far over what one takes here
   /// with nothing in its way.
@@ -719,6 +721,55 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given files.save, which writes to a drive that can only be read, and your PC\'s disk taking what the server writes,',
+    () {
+      late DiskWrites disk;
+      late MethodConnector save;
+
+      setUp(() async {
+        disk = DiskWrites(folder: (await scratchFolder()).path);
+        addTearDown(disk.close);
+        final endpoints = _Endpoints({
+          'files': {
+            'save': (session, params) async => throw _onlyRead,
+          },
+        });
+        refuseOnDisk(endpoints, disk, chatOf: (_) async => null);
+        save =
+            endpoints.connectors['files']!.methodConnectors['save']!
+                as MethodConnector;
+      });
+
+      test(
+        'when it\'s called, '
+        'then it ends with that drive\'s own error, and your PC\'s disk isn\'t said to refuse.',
+        () async {
+          final ended = await _failureOf(() => save.call(_Session(), {}));
+
+          expect([ended, disk.stop], [_onlyRead, null]);
+        },
+      );
+    },
+  );
+}
+
+/// A file's error on a drive that can only be read, as Linux gives it.
+const _onlyRead = FileSystemException(
+  'Cannot open file',
+  '/mnt/stick/dock.txt',
+  OSError('Read-only file system', 30),
+);
+
+/// What [call] ended with; null when it went (mechanics only).
+Future<Object?> _failureOf(Future<Object?> Function() call) async {
+  try {
+    await call();
+    return null;
+  } on Object catch (error) {
+    return error;
+  }
 }
 
 /// A write that has the database's writer until it's let go.

@@ -1010,6 +1010,25 @@ class EndpointHooks extends _isc.EndpointRef {
       'input': input,
     },
   );
+
+  /// `ruddr hook stop`: the turn the calling agent ends, its Stop hook's
+  /// input [input] as JSON (S749; loading.md, *A disk that takes no
+  /// writes*), whose `last_assistant_message`, its last words, the server
+  /// shows from memory where the agent's own record can't take them
+  /// (LastWords). It returns at once: that record has a moment to.
+  ///
+  /// Throws [AgentException] `unauthorized` for a token of no chat's agent.
+  _ida.Future<void> stop(
+    String token,
+    String input,
+  ) => caller.callServerEndpoint<void>(
+    'hooks',
+    'stop',
+    {
+      'token': token,
+      'input': input,
+    },
+  );
 }
 
 /// The chats' Allow? cards (SPEC §10, §12.3). Errors are [AgentException]s.

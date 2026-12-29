@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'agents/credential_files.dart' show onlyYours;
+import 'machine/disk_writes.dart';
 
 /// Writes [text] to [path] whole, through a part file beside it, its
 /// folder made first: a read finds the text that was there or the new
@@ -8,7 +9,8 @@ import 'agents/credential_files.dart' show onlyYours;
 /// (S418), its folder is readable by you alone, and so is the part file
 /// before the text goes in, as credential_files.dart's are.
 ///
-/// Throws [FileSystemException] for what failed.
+/// Throws [FileSystemException] for what failed, once the server's disk is
+/// told of it ([DiskWrites.heard]).
 Future<void> writeFileWhole(
   String path,
   String text, {
@@ -38,14 +40,19 @@ Future<void> _writeWhole(
   Future<void> Function(File part) write, {
   required bool yoursAlone,
 }) async {
-  final file = File(path);
-  await file.parent.create(recursive: true);
-  final part = File('$path.part');
-  if (yoursAlone) {
-    await onlyYours('700', file.parent.path);
-    await part.writeAsString('');
-    await onlyYours('600', part.path);
+  try {
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    final part = File('$path.part');
+    if (yoursAlone) {
+      await onlyYours('700', file.parent.path);
+      await part.writeAsString('');
+      await onlyYours('600', part.path);
+    }
+    await write(part);
+    await part.rename(path);
+  } on FileSystemException catch (error) {
+    DiskWrites.heard(error);
+    rethrow;
   }
-  await write(part);
-  await part.rename(path);
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../serial.dart';
 import 'file_tail.dart';
 import 'launch_reads.dart' show inlineBytes, readApart;
@@ -196,6 +197,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
       );
       await written.rename(file.path);
     } on Object catch (error) {
+      DiskWrites.heard(error);
       _log('could not keep chat $chatId\'s $what: $error');
     }
   }

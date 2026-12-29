@@ -6,6 +6,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import 'session_starts.dart';
@@ -111,6 +112,43 @@ final class TranscriptMirrors {
 
   /// The states hc reports an agent at rest in.
   static const _rests = {'done', 'idle', 'blocked'};
+
+  /// The sessions whose transcripts couldn't take what their follow gave
+  /// ([_failsToWrite]), each with its program and its terminal's address.
+  final _unwritten = <String, ({AgentProgram program, String address})>{};
+
+  /// Whether no transcript can be written now, as your PC's disk takes no
+  /// writes (S749): set by the server, never without it.
+  bool Function() keepsNothing = () => false;
+
+  /// Follows again each session whose transcript couldn't be written, now
+  /// that it may be, as your PC's disk takes writes again (S749): a new
+  /// follow gives the whole conversation, of which its transcript takes what
+  /// it doesn't hold.
+  void writeAgain() {
+    final again = {..._unwritten};
+    _unwritten.clear();
+    for (final MapEntry(key: session, value: (:program, :address))
+        in again.entries) {
+      if (gateway.terminals[address]?.live ?? false) {
+        _follow(program, session, address, ran: true);
+      }
+    }
+  }
+
+  /// [session]'s transcript didn't take what its follow gave, which gives
+  /// each line once: it's followed no more until [writeAgain], or its
+  /// terminal's next change, whichever's first.
+  void _failsToWrite(String session, FileSystemException error) {
+    DiskWrites.heard(error);
+    _log('session $session: ${error.message}, ${error.path}');
+    final follow = _follows[session];
+    final terminal = gateway.terminals[follow?.address];
+    final program = terminal == null ? null : programLabelled(terminal.labels);
+    if (follow == null || program == null) return;
+    _unwritten[session] = (program: program, address: follow.address);
+    _unfollow(session);
+  }
 
   /// The file [session]'s mirror writes, its transcript.
   String fileOf(String session) => '$folder/$session.jsonl';
@@ -245,6 +283,7 @@ final class TranscriptMirrors {
       } on MirrorException catch (error) {
         _log('${program.name}\'s session $session: $error');
       } on FileSystemException catch (error) {
+        DiskWrites.heard(error);
         _log('session $session: ${error.message}, ${error.path}');
       } finally {
         if (!_follows.containsKey(session)) _given.remove(session);
@@ -359,7 +398,9 @@ final class TranscriptMirrors {
     _label(terminal, session);
     final address = terminal.address;
     if (terminal.live) {
-      _follow(program, session.id, address, ran: ran);
+      if (!_unwritten.containsKey(session.id) || !keepsNothing()) {
+        _follow(program, session.id, address, ran: ran);
+      }
     } else if (_follows[session.id]?.address == address) {
       _unfollow(session.id);
     }
@@ -459,6 +500,7 @@ final class TranscriptMirrors {
     required bool ran,
   }) {
     if (_follows.containsKey(session)) return;
+    _unwritten.remove(session);
     final home = homes[program.kind];
     if (home == null) {
       _log('${program.name}\'s session $session: no home to follow it in');
@@ -525,6 +567,7 @@ final class TranscriptMirrors {
           final marker = File(versionOf(session));
           if (await marker.exists()) await marker.delete();
         } on FileSystemException catch (error) {
+          DiskWrites.heard(error);
           _log('session $session: ${error.message}, ${error.path}');
         }
       }),
@@ -585,7 +628,7 @@ final class TranscriptMirrors {
     try {
       await _write(session, behind.lines, program.mirror!);
     } on FileSystemException catch (error) {
-      _log('session $session: ${error.message}, ${error.path}');
+      _failsToWrite(session, error);
     }
     // Its process reached the rests read before these lines were written.
     if (behind.read > 0) await _writeRested(session);
@@ -666,7 +709,7 @@ final class TranscriptMirrors {
     try {
       await _write(session, _pending.remove(session) ?? const [], mirror);
     } on FileSystemException catch (error) {
-      _log('session $session: ${error.message}, ${error.path}');
+      _failsToWrite(session, error);
     }
   }
 
@@ -758,7 +801,22 @@ final class TranscriptMirrors {
     if (out.isEmpty) return;
     final file = File(fileOf(session));
     await file.create(recursive: true);
-    await file.writeAsString('$out', mode: FileMode.append, flush: true);
+    // A write a full disk cut short left part of a line: the next starts
+    // its own, and no reader takes that part for one.
+    final cut = await _endsInALine(file) ? '' : '\n';
+    await file.writeAsString('$cut$out', mode: FileMode.append, flush: true);
+  }
+
+  static Future<bool> _endsInALine(File file) async {
+    final open = await file.open();
+    try {
+      final length = await open.length();
+      if (length == 0) return true;
+      await open.setPosition(length - 1);
+      return await open.readByte() == 0x0a;
+    } finally {
+      await open.close();
+    }
   }
 
   /// Writes [steps] into [session]'s transcript, within its writes, each
@@ -775,6 +833,7 @@ final class TranscriptMirrors {
       }
       await _append(session, out);
     } on FileSystemException catch (error) {
+      DiskWrites.heard(error);
       _log('session $session: ${error.message}, ${error.path}');
     } finally {
       if (!_follows.containsKey(session)) _given.remove(session);
@@ -869,6 +928,7 @@ final class TranscriptMirrors {
         flush: true,
       );
     } on FileSystemException catch (error) {
+      DiskWrites.heard(error);
       _log(
         '${program.name}\'s session $session: ${error.message}, '
         '${error.path}',

@@ -1,0 +1,17 @@
+### A time your PC's disk took no writes, or had little left (S749;
+### loading.md, A disk that takes no writes). One that took no writes is
+### written once it's over, as nothing could be before; one with little left
+### as it begins, so a restart calls your phone no second time.
+class: DiskOutage
+serverOnly: true
+table: disk_outage
+fields:
+  kind: DiskTroubleKind
+  since: DateTime
+  ### When it was over; null while it lasts.
+  until: DateTime?
+  ### The chats something was lost in, each of which says from when to when.
+  chatIds: List<int>
+  ### The devices your phone's call reached, by their `device` rows' ids,
+  ### until its gone went to them; null for none.
+  pushedTo: List<int>?

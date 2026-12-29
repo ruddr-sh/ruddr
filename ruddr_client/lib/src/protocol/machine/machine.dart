@@ -14,6 +14,7 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../machine/agent_sign_in_way.dart' as _i5758cut;
+import '../machine/disk_trouble.dart' as _ildqwbkd;
 import '../machine/machine_adding.dart' as _ifa2uqkt;
 import '../machine/machine_gap.dart' as _itqw3mvr;
 import '../machine/machine_holder.dart' as _ifhearcp;
@@ -57,6 +58,7 @@ abstract class Machine
     this.wslDistro,
     this.windowsStopped,
     this.proxyPort,
+    this.diskTrouble,
   });
 
   factory Machine({
@@ -89,6 +91,7 @@ abstract class Machine
     String? wslDistro,
     String? windowsStopped,
     int? proxyPort,
+    _ildqwbkd.DiskTrouble? diskTrouble,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -158,6 +161,11 @@ abstract class Machine
       wslDistro: jsonSerialization['wslDistro'] as String?,
       windowsStopped: jsonSerialization['windowsStopped'] as String?,
       proxyPort: jsonSerialization['proxyPort'] as int?,
+      diskTrouble: jsonSerialization['diskTrouble'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ildqwbkd.DiskTrouble>(
+              jsonSerialization['diskTrouble'],
+            ),
     );
   }
 
@@ -305,6 +313,13 @@ abstract class Machine
   /// server before S375.
   int? proxyPort;
 
+  /// What's wrong with your PC's disk (S749; loading.md, A disk that takes
+  /// no writes): it takes no writes, full or not, or the drive your agents'
+  /// work stands on has 10 GB left at most. Told as it begins and as it's
+  /// over, from the server's memory. Null while nothing is, and from a
+  /// server before S749.
+  _ildqwbkd.DiskTrouble? diskTrouble;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -344,6 +359,7 @@ abstract class Machine
     String? wslDistro,
     String? windowsStopped,
     int? proxyPort,
+    _ildqwbkd.DiskTrouble? diskTrouble = const _UndefinedMachine$diskTrouble(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -384,6 +400,7 @@ abstract class Machine
       if (wslDistro != null) 'wslDistro': wslDistro,
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
       if (proxyPort != null) 'proxyPort': proxyPort,
+      if (diskTrouble != null) 'diskTrouble': diskTrouble?.toJson(),
     };
   }
 
@@ -432,6 +449,7 @@ abstract class Machine
       if (wslDistro != null) 'wslDistro': wslDistro,
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
       if (proxyPort != null) 'proxyPort': proxyPort,
+      if (diskTrouble != null) 'diskTrouble': diskTrouble?.toJsonForProtocol(),
     };
   }
 
@@ -446,6 +464,11 @@ class _Undefined {}
 class _UndefinedMachine$adding extends _isc.UndefinedSentinel
     implements _ifa2uqkt.MachineAdding {
   const _UndefinedMachine$adding();
+}
+
+class _UndefinedMachine$diskTrouble extends _isc.UndefinedSentinel
+    implements _ildqwbkd.DiskTrouble {
+  const _UndefinedMachine$diskTrouble();
 }
 
 class _MachineImpl extends Machine {
@@ -479,6 +502,7 @@ class _MachineImpl extends Machine {
     String? wslDistro,
     String? windowsStopped,
     int? proxyPort,
+    _ildqwbkd.DiskTrouble? diskTrouble,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -509,6 +533,7 @@ class _MachineImpl extends Machine {
          wslDistro: wslDistro,
          windowsStopped: windowsStopped,
          proxyPort: proxyPort,
+         diskTrouble: diskTrouble,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -551,6 +576,7 @@ class _MachineImpl extends Machine {
     Object? wslDistro = _Undefined,
     Object? windowsStopped = _Undefined,
     Object? proxyPort = _Undefined,
+    _ildqwbkd.DiskTrouble? diskTrouble = const _UndefinedMachine$diskTrouble(),
   }) {
     return Machine(
       at: at is _isc.UndefinedSentinel ? this.at : at,
@@ -600,6 +626,9 @@ class _MachineImpl extends Machine {
           ? windowsStopped
           : this.windowsStopped,
       proxyPort: proxyPort is int? ? proxyPort : this.proxyPort,
+      diskTrouble: diskTrouble is _isc.UndefinedSentinel
+          ? this.diskTrouble?.copyWith()
+          : diskTrouble,
     );
   }
 }

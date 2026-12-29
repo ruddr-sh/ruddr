@@ -14,6 +14,7 @@ import '../approvals/pending_approvals.dart';
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../machine/provider_accounts.dart' show LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
@@ -3679,6 +3680,7 @@ final class AgentService {
     await Future.wait(_namedWrites.values.toList());
     await Future.wait(_lostConnectionWrites.values.toList());
     await _fleet.close();
+    await _diskMoves?.cancel();
     await _liveLines.close();
     await _limitMenus.close();
     await _subscriptionPicks.close();
@@ -9421,7 +9423,11 @@ final class AgentService {
   /// never into a session that its stop would end again. What resumes it
   /// goes ahead of the compaction its coordinator asked for (S165) and
   /// what it holds, which wait for that turn's end.
+  ///
+  /// None does while your PC's disk takes no writes (S749): that it went in
+  /// couldn't be kept, and it would go in again.
   bool takesTyping(int chatId, {bool resumes = false, bool yours = false}) =>
+      _disk?.stop == null &&
       _liveAgentOf(chatId) != null &&
       _takesTypingIn(
         _moves.recordOf(chatId),
@@ -9508,6 +9514,18 @@ final class AgentService {
       );
     }
     return true;
+  }
+
+  DiskWrites? _disk;
+  StreamSubscription<void>? _diskMoves;
+
+  /// Whether your PC's disk takes writes, set by the server ([takesTyping]):
+  /// each chat's agent is told ready again once it does.
+  set disk(DiskWrites disk) {
+    _disk = disk;
+    _diskMoves = disk.moves.listen((_) {
+      if (disk.stop == null) _chats.keys.toList().forEach(_tellReady);
+    });
   }
 
   /// Each chat, by its id, as its agent may take what the server types for

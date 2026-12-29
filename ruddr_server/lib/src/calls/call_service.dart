@@ -916,7 +916,10 @@ final class CallService {
         ChatListRow(:final seenAt?) => seenAt.isBefore(call.at),
         _ => true,
       },
-      CallType.review || CallType.github || CallType.unknown => null,
+      CallType.review ||
+      CallType.github ||
+      CallType.disk ||
+      CallType.unknown => null,
     };
   }
 
@@ -973,7 +976,8 @@ final class CallService {
       CallType.reply => words.CallType.reply,
       CallType.review => words.CallType.review,
       CallType.github => words.CallType.github,
-      CallType.unknown => null,
+      // The disk's, of no chat, isn't one of these (DiskTroubles).
+      CallType.disk || CallType.unknown => null,
     };
     if (type == null) return null;
     final decision = switch (view.decisionKind) {
@@ -1112,7 +1116,10 @@ final class CallService {
     CallType.stopped => ForYouKind.stop,
     CallType.decision => ForYouKind.decision,
     CallType.reply => ForYouKind.reply,
-    CallType.review || CallType.github || CallType.unknown => null,
+    CallType.review ||
+    CallType.github ||
+    CallType.disk ||
+    CallType.unknown => null,
   };
 }
 

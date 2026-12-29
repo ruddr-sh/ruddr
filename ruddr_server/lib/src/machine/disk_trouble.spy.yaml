@@ -1,0 +1,20 @@
+### What's wrong with your PC's disk (S749; loading.md, A disk that takes no
+### writes): on the machine's stream while it lasts, and once it's over in
+### each chat something was lost in. The words are the client library's
+### (disk_words.dart).
+class: DiskTrouble
+fields:
+  kind: DiskTroubleKind
+  ### When it began, as Ruddr knows: the first of its own writes that failed,
+  ### or its first reading of 10 GB left at most.
+  since: DateTime?
+  ### When it was over, in a chat's line; null on the machine's stream.
+  until: DateTime?
+  ### The drive your agents' work stands on, as its system names it, "C:":
+  ### where WSL runs inside Windows, the one WSL's disk grows on. Null while
+  ### it isn't read, and in a chat's line.
+  drive: String?
+  ### What that drive has left, in bytes; null as [drive] is.
+  left: int?
+  ### Whether WSL's disk grows on [drive]; null as [drive] is.
+  growsHere: bool?

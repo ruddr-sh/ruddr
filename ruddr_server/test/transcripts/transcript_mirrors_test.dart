@@ -23,6 +23,7 @@ import '../grok/support/grok_mirrors.dart';
 import '../grok/support/sdk_registry.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
+import '../machine/support/disk_heard.dart';
 import '../support/scratch_files.dart' show newScratch, writeFiles;
 import 'support/fixtures.dart' show fixtureLines, writeLines;
 
@@ -809,6 +810,118 @@ void main() {
       );
     },
   );
+  group(
+    'Given a Grok whose transcript holds its recorded first turn\'s eight lines, on a disk that\'s full since (S749),',
+    () {
+      late String address;
+
+      setUp(() async {
+        final disk = _FullDisk();
+        final grok = await IOOverrides.runWithIOOverrides(
+          () => GrokMirrors.follow(gateway),
+          disk,
+        );
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+        await until(
+          () => grok.linesOf(session).length == 8,
+          what: 'the store\'s eight lines',
+        );
+        disk.full = grok.mirrors.fileOf(session);
+      });
+
+      test(
+        'when its turn ends, '
+        'then the server\'s disk is tried.',
+        () async {
+          final tried = await diskTried();
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+
+          await expectLater(tried.future, completes);
+        },
+      );
+    },
+  );
+  group(
+    'Given a Grok whose transcript holds its recorded first turn\'s eight lines, on a disk that takes no more writes (S749),',
+    () {
+      late GrokMirrors grok;
+      late String address;
+      late List<String> logged;
+
+      setUp(() async {
+        logged = [];
+        grok = await GrokMirrors.follow(gateway, onLog: logged.add);
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+        await until(
+          () => grok.linesOf(session).length == 8,
+          what: 'the store\'s eight lines',
+        );
+        await _mode(grok.mirrors.fileOf(session), '444');
+      });
+
+      test(
+        'when its turn ends, then the disk takes writes again, '
+        'then its transcript takes its turn\'s end and what it runs on, and nothing twice.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(
+            () => logged.any((line) => line.startsWith('session $session: ')),
+            what: 'the write that failed',
+          );
+          await _mode(grok.mirrors.fileOf(session), '644');
+          grok.mirrors.writeAgain();
+          await until(
+            () => grok.wholeLinesOf(session).length >= 10,
+            what: 'its rest\'s two lines',
+          );
+          await grok.mirrors.caughtUp(address);
+
+          expect(kinds(grok.linesOf(session)), [
+            'title',
+            'runsOn',
+            'userText',
+            'thinking',
+            'assistantText',
+            'toolCall',
+            'thinking',
+            'assistantText',
+            'grok:turn',
+            'grok:runs_on',
+          ]);
+        },
+      );
+
+      test(
+        'when its turn ends once the disk is back, its last write cut short in the middle of a line, '
+        'then each line that comes stands whole on its own.',
+        () async {
+          final file = File(grok.mirrors.fileOf(session));
+          await _mode(file.path, '644');
+          await file.writeAsString('{"id":"cut', mode: FileMode.append);
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(
+            () => grok.wholeLinesOf(session).length >= 11,
+            what: 'its rest\'s two lines',
+          );
+
+          expect(kinds(grok.linesOf(session).skip(9).toList()), [
+            'grok:turn',
+            'grok:runs_on',
+          ]);
+        },
+      );
+    },
+  );
+
   group(
     'Given the server following hc for the transcripts it writes, and a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, its turns taken on grok-4.7 at 500k as Grok 2.0.21\'s store names them, and whose files name grok-4.7 at high (S499),',
     () {
@@ -1888,4 +2001,63 @@ void main() {
       );
     },
   );
+}
+
+/// Gives the file at [path] the mode [mode], as chmod does: with no write in
+/// it, an append to it fails, as one does on a disk that takes none.
+Future<void> _mode(String path, String mode) async {
+  final set = await Process.run('chmod', [mode, path]);
+  if (set.exitCode != 0) throw StateError('chmod: ${set.stderr}');
+}
+
+/// A disk whose file at [full] takes no more, as a full one says it, and is
+/// read all the same (mechanics only): no device stands in for it, as
+/// `/dev/full` never ends a read.
+final class _FullDisk extends IOOverrides {
+  String? full;
+
+  @override
+  File createFile(String path) =>
+      path == full ? _FullFile(super.createFile(path)) : super.createFile(path);
+}
+
+/// [_file] as a full disk has it: every write ends with ENOSPC.
+final class _FullFile implements File {
+  _FullFile(this._file);
+
+  final File _file;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  bool existsSync() => _file.existsSync();
+
+  @override
+  Future<List<String>> readAsLines({Encoding encoding = utf8}) =>
+      _file.readAsLines(encoding: encoding);
+
+  @override
+  Future<File> create({bool recursive = false, bool exclusive = false}) async =>
+      this;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      _file.open(mode: mode);
+
+  @override
+  Future<File> writeAsString(
+    String contents, {
+    FileMode mode = FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) => throw FileSystemException(
+    'writeFrom failed',
+    path,
+    const OSError('No space left on device', 28),
+  );
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
 }

@@ -75,6 +75,12 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   server that refuses, as it refuses a member, lets the dialog through
   as before: the hook prints nothing, the CLI's words go to its stderr,
   and the server logs its refusal.
+- `on-stop.sh`, Claude's `Stop` hook (S749; loading.md, *A disk that takes
+  no writes*): it pipes its input, whole, to `ruddr hook stop`, with the
+  chat's token, as each turn ends. The server takes the agent's last words
+  from it, `last_assistant_message`, and shows them from memory where the
+  agent's own record can't take them (LastWords). Claude runs it beside
+  itself (`async`), so no turn waits for it, and it prints nothing.
 - `on-artifact.sh`, Claude's `PreToolUse` hook on Artifact and the
   claude.ai Docs connector's tools (L227, L376; pages.md, *Ruddr pages
   first*): a session's first publish to claude.ai, an Artifact call whose

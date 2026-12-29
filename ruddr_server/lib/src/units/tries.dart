@@ -7,6 +7,7 @@ import 'package:serverpod/serverpod.dart'
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../projects/repositories.dart' show Repositories;
 import '../projects/ruddr_folder.dart';
 import '../serial.dart';
@@ -170,13 +171,15 @@ final class Tries {
   /// calls answered.
   Future<void> start() async {
     final rows = await withSession((session) async {
-      await UnitTry.db.deleteWhere(
-        session,
-        where: (t) => t.commit.equals(null),
+      await DiskWrites.atStart(
+        () => UnitTry.db.deleteWhere(
+          session,
+          where: (t) => t.commit.equals(null),
+        ),
       );
       return UnitTry.db.find(
         session,
-        where: (t) => t.branchGoneAt.equals(null),
+        where: (t) => t.branchGoneAt.equals(null) & t.commit.notEquals(null),
         orderBy: (t) => t.id,
       );
     });

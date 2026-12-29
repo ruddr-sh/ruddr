@@ -9,15 +9,14 @@ import 'support/relaunch_fixtures.dart';
 
 /// Claude's suggestion of your next message, off in every Claude launch
 /// since launch 43 (S680): it reaches the Claude chats already running at
-/// their next launch, a resume as any, and none is relaunched for it
-/// (SPEC §8.6).
+/// their next launch, a resume as any (SPEC §8.6).
 void main() {
   withServerpod(
     'Claude\'s prompt suggestions off reach running chats at their next launch',
     (builder, _) {
       group(
-        'Given a Claude launched under launch 42, the one before S680, reporting session "s680-running", '
-        'and one launched under a launch older than Claude\'s latest, reporting session "s680-behind", both their turns ended,',
+        'Given a Claude launched under Claude\'s latest launch, reporting session "s680-running", '
+        'and one launched under the launch before it, reporting session "s680-behind", both their turns ended,',
         () {
           late PauseWorld before;
           late AgentView running;
@@ -35,7 +34,11 @@ void main() {
               session: 's680-behind',
               state: 'done',
             );
-            asLaunchedUnder(before, running, 42);
+            asLaunchedUnder(
+              before,
+              running,
+              LaunchRecipe.latestFor(AgentKind.claude),
+            );
             asLaunchedUnder(
               before,
               behind,
@@ -45,7 +48,7 @@ void main() {
           });
 
           group(
-            'when the server starts with launch 43 and resumes the one behind,',
+            'when the server starts again and resumes the one behind,',
             () {
               late PauseWorld after;
 
@@ -61,7 +64,7 @@ void main() {
                       after.resumedAgentOf(behind) != null &&
                       after.stateOf(behind.chatId).hcAddress ==
                           after.resumedAgentOf(behind)!.id,
-                  what: 'the Claude behind resumed under launch 43',
+                  what: 'the Claude behind resumed',
                 );
               });
 
@@ -77,7 +80,7 @@ void main() {
                 },
               );
 
-              test('then the Claude under launch 42 runs on, untouched.', () {
+              test('then the one under the latest runs on, untouched.', () {
                 expect(
                   (
                     after.callsTo(running.id).contains('terminal.kill'),

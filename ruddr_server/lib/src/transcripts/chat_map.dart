@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart' show ChatItem, MapStretch;
+import '../machine/disk_writes.dart';
 import 'page_lead.dart';
 
 /// Where the turns stand at a stretch's top, and the run open there
@@ -702,6 +703,7 @@ final class MapKeeper {
       }
       await written.rename(file.path);
     } on Object catch (error) {
+      DiskWrites.heard(error);
       _log('could not keep chat $chatId\'s map: $error');
     }
   }

@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart' show Session;
 
 import '../generated/protocol.dart';
+import 'disk_writes.dart';
 
 /// Runs [action] in a database session.
 typedef WithLimitSession =
@@ -20,11 +21,17 @@ final class SubscriptionLimits {
   /// removed.
   Future<List<SubscriptionLimit>> load(DateTime now) =>
       withSession((session) async {
-        await SubscriptionLimit.db.deleteWhere(
-          session,
-          where: (t) => t.until <= now.toUtc(),
+        await DiskWrites.atStart(
+          () => SubscriptionLimit.db.deleteWhere(
+            session,
+            where: (t) => t.until <= now.toUtc(),
+          ),
         );
-        return SubscriptionLimit.db.find(session, orderBy: (t) => t.id);
+        return SubscriptionLimit.db.find(
+          session,
+          where: (t) => t.until > now.toUtc(),
+          orderBy: (t) => t.id,
+        );
       });
 
   /// Keeps [limit] as its report, and gives it back as kept (L239;

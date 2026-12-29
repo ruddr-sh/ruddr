@@ -116,6 +116,16 @@ fields:
   ### S682): the routine, and what its line tells of it. Null for any other
   ### item.
   routine: RoutineLine?
+  ### A line of when your PC's disk took no writes
+  ### ([ChatItemKind.diskOutage]; S749): from when to when. Null for any
+  ### other item.
+  disk: DiskTrouble?
+  ### Whether your agent's words are shown from the server's memory (S749;
+  ### loading.md, A disk that takes no writes): your PC's disk took no
+  ### writes as its turn ended, so its own record doesn't have them. The
+  ### same item comes again without it once the server keeps them, and goes
+  ### once its agent's record has them. Null for any other item.
+  fromMemory: bool?
   ### A pause's line a restart made ([ChatItemKind.paused], in its own
   ### chat; S233): what stopped its terminal, as hc told it, "WSL
   ### restarted", "WSL shut down" or "hc's holder stopped". Null for every

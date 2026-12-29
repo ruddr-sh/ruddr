@@ -183,7 +183,8 @@ void main() {
 /// started, a line of `beats` for each beat it hears on its stdin, and that
 /// it ended once its stdin ended or it heard none for the loop's
 /// [MachineService.loopBeatsMissed] turns ([MachineService.loopBeat]
-/// each), as the loop does.
+/// each), as the loop does. Asked for anything but the loop, as for where
+/// Windows keeps your apps' data (S749), it says nothing and ends.
 final class _Loop {
   _Loop._(this._folder);
 
@@ -198,6 +199,7 @@ final class _Loop {
         MachineService.loopBeat.inSeconds * MachineService.loopBeatsMissed;
     await powershellStandIn(
       loop._drive,
+      'case "\$*" in *${MachineService.scriptName}*) ;; *) exit 1 ;; esac\n'
       'echo \$\$ > \'${loop._folder}/pid\'\n'
       'echo started >> \'${loop._folder}/loop\'\n'
       'bash -c \'while read -r -t $quiet _; do echo beat >> '

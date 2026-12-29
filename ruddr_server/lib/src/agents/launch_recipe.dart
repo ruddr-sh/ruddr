@@ -369,8 +369,11 @@ final class LaunchRecipe {
   /// changes neither kind's latest, as 40's; 47 how many times Claude tries
   /// a request that fails before its turn stops, 10 unless you named how
   /// many (S716; AgentProgram.launchWaysIn), which changes neither kind's
-  /// latest, as 43's: a running Claude takes it at its next launch.
-  static const version = 47;
+  /// latest, as 43's: a running Claude takes it at its next launch; 48 the
+  /// Stop hook that brings an agent's last words where its own record can't
+  /// take them (S749), in the settings, which changes Claude's launch alone:
+  /// a running one has none of it until its relaunch.
+  static const version = 48;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way
@@ -381,8 +384,9 @@ final class LaunchRecipe {
   /// 17, 21, 23 and 24 changed only Claude's plugins and settings, and
   /// Codex's taught copy of the skills follows their hash (S45) with no
   /// relaunch, as 27 to 34, 36 and 37 do. Antigravity's is 35, its
-  /// rules' folder (S337), its first since 1. Claude's is 39, the hook
-  /// on the claude.ai Docs connector's births (L376), 37 the
+  /// rules' folder (S337), its first since 1. Claude's is 48, its Stop
+  /// hook (S749), 39 the hook on the claude.ai Docs connector's births
+  /// (L376), 37 the
   /// coordinator role's round 3 lines (S367), 29 the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's

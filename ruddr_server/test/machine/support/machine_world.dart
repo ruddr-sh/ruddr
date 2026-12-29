@@ -503,6 +503,7 @@ Map<String, Object?> windowsLine({
   required double diskTotal,
   required double diskFree,
   String? image,
+  double? imageDriveFree,
   int? cpus,
   String? caption,
   int? ms,
@@ -515,6 +516,10 @@ Map<String, Object?> windowsLine({
   'diskTotal': (diskTotal * gib).round(),
   'diskFree': (diskFree * gib).round(),
   'image': image,
+  'imageDriveFree': ?switch (imageDriveFree) {
+    final free? => (free * gib).round(),
+    null => null,
+  },
   'cpus': ?cpus,
   'os': ?caption,
   'ms': ?ms,
@@ -692,9 +697,10 @@ Future<String> powershellWrites(String source) async {
 
 /// PowerShell's stand-ins for what the loop reads before its line: its
 /// counters reading [cpu] and [available], RAM's [total], the VM's [held],
-/// C:'s [diskTotal] with [diskFree], Windows' [cpus] and its caption
-/// [captionJson], as JSON, and the processes read at [ms] as [procsJson],
-/// under the loop's own settings of errors and progress.
+/// C:'s [diskTotal] with [diskFree], what the drive WSL's image is on has
+/// free, [imageDriveFree], Windows' [cpus] and its caption [captionJson], as
+/// JSON, and the processes read at [ms] as [procsJson], under the loop's own
+/// settings of errors and progress.
 String readingsOf({
   required int cpu,
   required int total,
@@ -702,6 +708,7 @@ String readingsOf({
   required int held,
   required int diskTotal,
   required int diskFree,
+  int? imageDriveFree,
   int cpus = 8,
   String captionJson = '"Microsoft Windows 11 Pro"',
   int ms = 1000,
@@ -716,6 +723,7 @@ String readingsOf({
     '\$total = $total\n'
     '\$held = $held\n'
     '\$c = [pscustomobject]@{ TotalSize = $diskTotal; AvailableFreeSpace = $diskFree }\n'
+    '\$imageDrive = \'${imageDriveFree ?? 'null'}\'\n'
     '\$cpus = $cpus\n'
     '\$caption = ${_quoted(captionJson)}\n'
     '\$ms = $ms\n'

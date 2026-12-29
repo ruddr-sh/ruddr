@@ -1,0 +1,15 @@
+### An agent's last words of a turn, which its own record never took, as
+### your PC's disk took no writes (S749; loading.md, A disk that takes no
+### writes). SPEC §6's exception: it keeps the words, since nothing else
+### does; its row goes once the agent's record has them.
+class: HeldWords
+serverOnly: true
+table: held_words
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  text: String
+  ### When its agent's turn ended with them: their place in the chat.
+  at: DateTime
+indexes:
+  held_words_chat_idx:
+    fields: chatId

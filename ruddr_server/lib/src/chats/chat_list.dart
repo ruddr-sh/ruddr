@@ -17,6 +17,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/answered.dart' show isRowWords;
 import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
+import '../transcripts/last_words.dart';
 import '../transcripts/launch_reads.dart' show BackgroundCommand;
 import '../transcripts/pager.dart';
 import '../transcripts/session_titles.dart';
@@ -42,13 +43,17 @@ typedef ChatThreads = ({ChatThread? news, bool any, int waiting});
 
 /// The lines of Ruddr's a chat's row names as its line (S380; shell.md,
 /// *Changed by Quiet chats*): a usage limit's, its wait's and its switch's
-/// to another subscription (S204, S221), and a lost connection's run
-/// (S244), which its thread draws in the place of its agent's failure.
+/// to another subscription (S204, S221), a lost connection's run (S244),
+/// which its thread draws in the place of its agent's failure, and its
+/// agent's last words where your PC's disk took none, or that it stopped as
+/// it did (S749; [ChatList.lastWords]).
 const _ruddrRowLines = {
   ChatItemKind.limitReached,
   ChatItemKind.limitWait,
   ChatItemKind.switchedSubscription,
   ChatItemKind.lostConnection,
+  ChatItemKind.assistantText,
+  ChatItemKind.diskOutage,
 };
 
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
@@ -132,6 +137,10 @@ final class ChatList {
   /// The routines agents set, which each row's door stands on (S682;
   /// [Routines.any]); none without it. Set before the rows are.
   Routines? routines;
+
+  /// The agents' last words where your PC's disk took none (S749), which a
+  /// row's line names; none without it. Set before the rows are.
+  LastWords? lastWords;
 
   /// The numbers of the issues started in a chat, oldest first, which its
   /// row names (S579; [ChatListRow.issues]): the decisions', once they
@@ -460,6 +469,7 @@ final class ChatList {
   StreamSubscription<int>? _routines;
   StreamSubscription<LiveLine>? _ruddrLines;
   StreamSubscription<({int chatId, String id})>? _heldGone;
+  StreamSubscription<({int chatId, String id})>? _linesGone;
   StreamSubscription<int>? _asked;
   StreamSubscription<int>? _answers;
   StreamSubscription<TeamUnit>? _unitSteps;
@@ -739,6 +749,7 @@ final class ChatList {
     _routines = routines?.moved.listen(_onRoutines);
     _ruddrLines = agents.liveLines.listen(_onRuddrLine);
     _heldGone = agents.heldGone.listen((gone) => _onHeld(gone.chatId));
+    _linesGone = agents.linesGone.listen((gone) => _onHeld(gone.chatId));
     _asked = asks?.changes.listen(_onAsk);
     _models = agents.models?.reads?.changes.listen(_onModels);
     for (final kind in AgentKind.values) {
@@ -825,6 +836,7 @@ final class ChatList {
     await _routines?.cancel();
     await _ruddrLines?.cancel();
     await _heldGone?.cancel();
+    await _linesGone?.cancel();
     await _asked?.cancel();
     await _answers?.cancel();
     await _unitSteps?.cancel();
@@ -1287,6 +1299,7 @@ final class ChatList {
     for (final line in [
       ...agents.switchLinesOf(chatId),
       ...agents.lostConnectionLinesOf(chatId),
+      ...?lastWords?.linesOf(chatId),
     ]) {
       if (!_ruddrRowLines.contains(line.kind)) continue;
       if (ruddrs == null || !line.at.isBefore(ruddrs.at)) ruddrs = line;

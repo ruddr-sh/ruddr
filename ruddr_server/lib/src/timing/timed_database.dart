@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:serverpod/serverpod.dart';
 
+import '../machine/disk_writes.dart';
 import 'call_timing.dart';
 import 'loop_watch.dart';
 
@@ -136,11 +137,16 @@ final class _Turn {
 ///
 /// A statement of a transaction, or one Serverpod makes for another, is
 /// that one's, never counted twice.
+///
+/// Each write goes through [disk], when given (S749; [DiskWrites.writes]):
+/// the one place that sees the database's fail for your PC's disk, and
+/// refuses them while it takes none.
 final class TimedDatabase implements Database {
-  TimedDatabase(this._inner, this._turns, {this.by = serverpod});
+  TimedDatabase(this._inner, this._turns, {this.by = serverpod, this.disk});
 
   final Database _inner;
   final WriterTurns _turns;
+  final DiskWrites? disk;
 
   /// Whose its writes are when neither a call nor [WriterTurns.as] names
   /// them.
@@ -186,8 +192,14 @@ final class TimedDatabase implements Database {
 
   Future<T> _write<T>(Transaction? transaction, Future<T> Function() write) {
     if (transaction != null || _within) return write();
-    return _turns.run(CallTiming.current, (_) => _as(write), by: by);
+    return _toDisk(
+      () => _turns.run(CallTiming.current, (_) => _as(write), by: by),
+    );
   }
+
+  /// [write], a whole one, as the disk takes it ([disk]).
+  Future<T> _toDisk<T>(Future<T> Function() write) =>
+      disk?.writes(write) ?? write();
 
   /// [query], a raw one: a read when it only selects.
   Future<T> _raw<T>(
@@ -208,15 +220,17 @@ final class TimedDatabase implements Database {
     if (_within) {
       return _inner.transaction(transactionFunction, settings: settings);
     }
-    return _turns.run(
-      CallTiming.current,
-      (has) => _as(
-        () => _inner.transaction((transaction) {
-          has();
-          return transactionFunction(transaction);
-        }, settings: settings),
+    return _toDisk(
+      () => _turns.run(
+        CallTiming.current,
+        (has) => _as(
+          () => _inner.transaction((transaction) {
+            has();
+            return transactionFunction(transaction);
+          }, settings: settings),
+        ),
+        by: by,
       ),
-      by: by,
     );
   }
 

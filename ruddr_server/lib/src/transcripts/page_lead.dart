@@ -298,8 +298,9 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.recolouredProject ||
   ChatItemKind.wroteNote ||
   // A routine set, changed, turned off or on, or deleted is the server's
-  // record too (S682).
+  // record too (S682), and so is when your PC's disk took no writes (S749).
   ChatItemKind.routine ||
+  ChatItemKind.diskOutage ||
   // A run's rest never comes on a page, which a lead is read from.
   ChatItemKind.runRest ||
   ChatItemKind.unknown => _Step.none,
@@ -674,6 +675,7 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.approval => item.approval == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.stopped => item.stop == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.threadLine => item.threadId == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.diskOutage => item.disk == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.runRest => _Drawn.line,
   ChatItemKind.thinking ||
   ChatItemKind.toolResult ||

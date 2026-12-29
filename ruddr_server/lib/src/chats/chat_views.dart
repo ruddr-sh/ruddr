@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../transcripts/turn_fill.dart';
 
 /// The devices' largest views of a chat (A170): each kind of device's, as
@@ -131,6 +132,7 @@ final class ChatViews {
       _written = text;
     } on Object catch (error) {
       _written = null;
+      DiskWrites.heard(error);
       _log('could not keep the views: $error');
     }
   }

@@ -101,6 +101,13 @@ final class _IssuePages {
       )
       .firstOrNull;
 
+  /// The chat that holds project [projectId]'s issue [number]'s page; null
+  /// for none.
+  int? chatOf(int projectId, int number) => _pages._rows.values
+      .where((page) => page.projectId == projectId && page.issue == number)
+      .firstOrNull
+      ?.holder;
+
   /// The issue [page], an issue's, is of.
   static _IssueKey _keyOf(Page page) => (
     projectId: page.projectId,

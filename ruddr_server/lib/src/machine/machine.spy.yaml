@@ -120,3 +120,9 @@ fields:
   ### run's without the setting, one whose port was taken, and from a
   ### server before S375.
   proxyPort: int?
+  ### What's wrong with your PC's disk (S749; loading.md, A disk that takes
+  ### no writes): it takes no writes, full or not, or the drive your agents'
+  ### work stands on has 10 GB left at most. Told as it begins and as it's
+  ### over, from the server's memory. Null while nothing is, and from a
+  ### server before S749.
+  diskTrouble: DiskTrouble?

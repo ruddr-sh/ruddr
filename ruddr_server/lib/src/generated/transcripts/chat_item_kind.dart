@@ -246,6 +246,12 @@ enum ChatItemKind implements _is.SerializableModel {
   /// row's card, never a line, and gives way to its line by the id both
   /// have: `stop:<ms>`, by its row's stoppedAt.
   stopped,
+
+  /// When your PC's disk took no writes (S749; loading.md, A disk that takes
+  /// no writes), in each chat something was lost in: from the server's
+  /// records, at `at`, when it was back, with id `disk:<id>`; from when to
+  /// when in disk. "Your PC's disk took no writes from 21:39 to 22:10".
+  diskOutage,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -340,6 +346,8 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.routineRun;
       case 'stopped':
         return ChatItemKind.stopped;
+      case 'diskOutage':
+        return ChatItemKind.diskOutage;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

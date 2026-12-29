@@ -43,6 +43,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-stop.sh",
+            "async": true,
+            "timeout": 60
+          }
+        ]
+      }
     ]
   },
   "statusLine": {

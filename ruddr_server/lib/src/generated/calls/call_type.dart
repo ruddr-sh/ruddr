@@ -35,6 +35,10 @@ enum CallType implements _is.SerializableModel {
 
   /// The inbox's badge growing.
   github,
+
+  /// Your PC's disk takes no writes, is full, or has 10 GB left at most
+  /// (S749): your phone's alone, of no chat, its words its push's.
+  disk,
   unknown;
 
   static CallType fromJson(String name) {
@@ -53,6 +57,8 @@ enum CallType implements _is.SerializableModel {
         return CallType.review;
       case 'github':
         return CallType.github;
+      case 'disk':
+        return CallType.disk;
       case 'unknown':
         return CallType.unknown;
       default:

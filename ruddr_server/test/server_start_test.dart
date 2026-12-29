@@ -504,6 +504,10 @@ class StartedServer {
     );
   }
 
+  /// What its process ended with, once it ends by itself.
+  Future<int> get ended =>
+      untilDone(_process.exitCode, 'the server to end by itself');
+
   /// This server's process stopped, by its pid, its folder kept, for a
   /// test to read or clear what it left before it starts again
   /// ([restarted]).

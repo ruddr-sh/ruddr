@@ -15,6 +15,7 @@ import '../server_clock.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
+import 'disk_troubles.dart';
 import 'machine_adds.dart';
 import 'machine_holders.dart';
 import 'machine_reading.dart';
@@ -357,6 +358,40 @@ final class MachineService implements SubscriptionRooms {
   /// Sends a reading now, as what [adds] or [signIns] tell changed.
   Future<void> tellNow() => _tick();
 
+  /// What's wrong with your PC's disk (S749), in every [Machine] sent, which
+  /// takes what each reading finds left on the drive your agents' work
+  /// stands on. Set by the server; with none, none is told.
+  DiskTroubles? troubles;
+
+  /// Tells what [troubles] says now, from memory, at once: a reading may wait
+  /// on that very disk.
+  void tellDisk() {
+    if (!_firstRead.isCompleted || _closed) return;
+    _send(_machine.copyWith(diskTrouble: troubles?.now));
+  }
+
+  /// Gives [troubles] what the drive your agents' work stands on has left:
+  /// inside Windows the one WSL's disk image is on, by the loop's line
+  /// [windows], C: where the loop found no image; else the machine's own
+  /// main disk.
+  void _readLeft(_Windows? windows) {
+    if (windows != null) {
+      final drive = switch (windows.image) {
+        final image? when _drive.hasMatch(image) => image.substring(0, 2),
+        _ => null,
+      };
+      troubles?.left(
+        (drive == null ? null : windows.imageDriveFree) ?? windows.diskFree,
+        drive: (windows.imageDriveFree == null ? null : drive) ?? 'C:',
+        growsHere: true,
+      );
+    } else if (_mainDisk case final disk?) {
+      troubles?.left(disk.free, drive: diskName);
+    }
+  }
+
+  static final _drive = RegExp('^[A-Za-z]:');
+
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
 
@@ -548,6 +583,14 @@ if ($heard) { $missed = 0 } else {
       r''') { exit 0 }
 }
 $c = [System.IO.DriveInfo]::new('C')
+$imageDrive = 'null'
+if ($image) {
+  try {
+    $root = [System.IO.Path]::GetPathRoot($image)
+    $room = [System.IO.DriveInfo]::new($root).AvailableFreeSpace
+    if ($null -ne $room) { $imageDrive = [string]$room }
+  } catch { $imageDrive = 'null' }
+}
 $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
 $held = if ($vm) { $vm.WorkingSet64 } else { 0 }
 ''';
@@ -576,8 +619,10 @@ if ($image) { $imageName = ConvertTo-Json -Compress -InputObject ([string]$image
   /// The loop's one line, to `$out`, from its counters `$cpu` and
   /// `$available`, `$total`, the VM's `$held`, C:'s `$c`, and the image
   /// [imageLookup] found, named as Windows names it as `image`, `null` for
-  /// none. Then Windows' `$cpus` and `$caption`, and [processReader]'s
-  /// `$ms` and `$procs`. What the image holds of C: is the server's to
+  /// none, with what the drive it's on has free, `$imageDrive`: where
+  /// WSL's disk grows, which needn't be C: (S749). Then Windows' `$cpus`
+  /// and `$caption`, and [processReader]'s `$ms` and `$procs`. What the
+  /// image holds of C: is the server's to
   /// read, by its blocks (S332): a trimmed image is a sparse file that
   /// keeps its length, and Windows' PowerShell reads a file's length alone
   /// with nothing compiled for it.
@@ -589,6 +634,7 @@ $out.WriteLine('{"cpu":' + [math]::Round([math]::Min(100, $cpu.NextValue()), 1) 
   ',"diskTotal":' + $c.TotalSize +
   ',"diskFree":' + $c.AvailableFreeSpace +
   ',"image":' + $imageName +
+  ',"imageDriveFree":' + $imageDrive +
   ',"cpus":' + $cpus +
   ',"os":' + $caption +
   ',"ms":' + $ms +
@@ -1609,6 +1655,7 @@ $out.Flush()
     await _readImage(windows);
     await _readFigures(windows, turn: turn);
     if (_closed) return;
+    _readLeft(windows);
     final figures = _figures;
     final now = _now().toUtc();
     // Each agent's subscriptions, for one that has them (S383), Claude's
@@ -1676,19 +1723,23 @@ $out.Flush()
       wslDistro: wslDistro,
       windowsStopped: _stopped,
       proxyPort: _proxyPort,
+      diskTrouble: troubles?.now,
     );
     _tellRoom();
-    final encoded = jsonEncode(machine.toJson());
-    if (encoded != _sent) {
-      _sent = encoded;
-      _machine = machine;
-      if (!_changes.isClosed) {
-        _changes.add(
-          MachineEvent(kind: MachineEventKind.reading, machine: machine),
-        );
-      }
-    }
+    _send(machine);
     if (!_firstRead.isCompleted && _whole(windows)) _firstRead.complete();
+  }
+
+  /// Sends [machine] to each watch, unless it's as the last sent.
+  void _send(Machine machine) {
+    final encoded = jsonEncode(machine.toJson());
+    if (encoded == _sent) return;
+    _sent = encoded;
+    _machine = machine;
+    if (_changes.isClosed) return;
+    _changes.add(
+      MachineEvent(kind: MachineEventKind.reading, machine: machine),
+    );
   }
 
   /// What the server can't find on this machine now: [adds]' [missing],
@@ -2541,6 +2592,7 @@ final class _Windows {
     required this.diskTotal,
     required this.diskFree,
     required this.image,
+    required this.imageDriveFree,
     required this.cpus,
     required this.os,
     required this.holders,
@@ -2560,6 +2612,10 @@ final class _Windows {
   /// WSL's disk image, its path as Windows names it, such as
   /// `C:\WSL\Ubuntu\ext4.vhdx`; null for none found.
   final String? image;
+
+  /// What the drive [image] is on has free, in bytes; null for no image, or
+  /// a drive that couldn't be read.
+  final int? imageDriveFree;
 
   /// Windows' logical CPUs.
   final int? cpus;
@@ -2604,6 +2660,7 @@ final class _Windows {
         final String path when path.isNotEmpty => path,
         _ => null,
       },
+      imageDriveFree: whole('imageDriveFree'),
       cpus: whole('cpus'),
       os: windowsName(json['os']),
       holders: _holdersOf(json['procs'], whole('ms')),

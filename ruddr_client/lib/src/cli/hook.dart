@@ -19,6 +19,9 @@ import 'command.dart';
 ///   decision for each question it holds, and prints the hook's denial of
 ///   the call with the server's words, which name them; a refusal prints
 ///   why and ends with 1, as any call's.
+/// - `hook stop`, Claude's Stop hook's (`hooks/on-stop.sh`; S749), sends the
+///   turn's end to the server with the chat's token, which keeps the agent's
+///   last words where its own record can't, and prints nothing.
 /// - `hook statusline`, Claude's status line (`hooks/statusline.sh`), sends
 ///   the line to the server, which labels its terminal with what changed,
 ///   in an agent the server launched, or its look at a subscription with
@@ -46,6 +49,18 @@ final class HookCommand extends RuddrFamily {
           ),
         },
       }),
+      hidden: true,
+    );
+    action(
+      'stop',
+      const ArgumentShape(),
+      (client, token, args) async {
+        await client.hooks.stop(
+          token,
+          utf8.decode(await _whole(context.input), allowMalformed: true),
+        );
+        return '';
+      },
       hidden: true,
     );
     ownAction(

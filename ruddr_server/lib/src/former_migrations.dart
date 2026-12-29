@@ -34,6 +34,13 @@ bool adoptFormerMigrations({
       "WHERE type = 'table' AND name = 'serverpod_migrations'",
     );
     if (tables.isEmpty) return false;
+    // Asked first: on a disk that takes no writes, a server with nothing to
+    // rename starts all the same (S749).
+    final former = db.select(
+      'SELECT 1 FROM serverpod_migrations WHERE module = ?',
+      [formerModule],
+    );
+    if (former.isEmpty) return false;
     db.execute(
       'UPDATE serverpod_migrations SET module = ? '
       'WHERE module = ? AND NOT EXISTS '

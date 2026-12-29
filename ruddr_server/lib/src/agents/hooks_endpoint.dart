@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:hc_client/hc_client.dart' show HcTerminal;
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../transcripts/adapter.dart' show jsonObject;
 import 'agent_views.dart';
 
 /// What Ruddr's hooks send the server as it came, for it to read and stamp
@@ -41,6 +44,30 @@ class HooksEndpoint extends Endpoint {
       input,
       started: hc.createdMs,
     );
+  }
+
+  /// `ruddr hook stop`: the turn the calling agent ends, its Stop hook's
+  /// input [input] as JSON (S749; loading.md, *A disk that takes no
+  /// writes*), whose `last_assistant_message`, its last words, the server
+  /// shows from memory where the agent's own record can't take them
+  /// (LastWords). It returns at once: that record has a moment to.
+  ///
+  /// Throws [AgentException] `unauthorized` for a token of no chat's agent.
+  Future<void> stop(Session session, String token, String input) async {
+    final agents = RuddrServices.agents;
+    await agents.untilRead();
+    final chat = agents.chatOfToken(token);
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.unauthorized,
+        message:
+            'this turn carries no token of a chat: only an agent the app '
+            'started tells its own',
+      );
+    }
+    if (jsonObject(input)?['last_assistant_message'] case final String words) {
+      unawaited(RuddrServices.lastWords.take(chat.id!, words));
+    }
   }
 
   /// Whether [token] is that of the chat, or of the read of a subscription,

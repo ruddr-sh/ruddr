@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
 import '../transcripts/goal_book.dart' show goalNotice;
 import 'agent_service.dart' show WithSession;
@@ -142,18 +143,20 @@ final class SendOnce {
   Future<void> start() async {
     final before = now().toUtc().subtract(keep);
     final kept = await withSession((session) async {
-      await TakenCall.db.deleteWhere(session, where: (t) => t.at < before);
-      await SentMessage.db.deleteWhere(
-        session,
-        where: (t) =>
-            (t.at < before) &
-            t.stopsLoop.equals(false) &
-            t.setsLoopAgain.equals(false) &
-            t.sendId.notLike('$goalAgain%') &
-            (t.typedItem.notEquals(null) |
-                t.refused.notEquals(null) |
-                t.canceled.equals(true)),
-      );
+      await DiskWrites.atStart(() async {
+        await TakenCall.db.deleteWhere(session, where: (t) => t.at < before);
+        await SentMessage.db.deleteWhere(
+          session,
+          where: (t) =>
+              (t.at < before) &
+              t.stopsLoop.equals(false) &
+              t.setsLoopAgain.equals(false) &
+              t.sendId.notLike('$goalAgain%') &
+              (t.typedItem.notEquals(null) |
+                  t.refused.notEquals(null) |
+                  t.canceled.equals(true)),
+        );
+      });
       return SentMessage.db.find(
         session,
         orderByList: (t) => [t.at, t.id],
