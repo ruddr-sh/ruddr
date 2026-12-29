@@ -2214,13 +2214,13 @@ void main() {
 
       test(
         'when Codex\'s terminal ends, '
-        'then the chat is Claude\'s again, ended for a message to wake, with no try of Codex\'s failure left (S685).',
+        'then the chat is Claude\'s again, paused by you as it was (S738), with no try of Codex\'s failure left (S685).',
         () {
           run.ask(const ProcessEnded('t2'));
 
           expect(
             [run.record.kind, run.record.stand, run.record.openInterruption],
-            [AgentKind.claude, isA<Ended>(), null],
+            [AgentKind.claude, const Paused(PauseCause.you), null],
           );
         },
       );
