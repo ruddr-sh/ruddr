@@ -938,6 +938,12 @@ final class ChatList {
   /// tail after hc's first snapshot, in the background.
   bool follows(int chatId) => _tails[chatId]?.path != null;
 
+  /// Whether chat [chatId]'s live tail is open (S768): [runsCall] and
+  /// [tookStep] tell its agent's turn from then on, one its transcript held
+  /// open before the server started too. A tail whose terminal names no
+  /// transcript yet is open, with nothing to read ([follows]).
+  bool hasTail(int chatId) => _tails.containsKey(chatId);
+
   /// Reads chat [chatId]'s transcript to its end now, through its live
   /// tail, and completes once each whole line it holds was told, its row
   /// and every follower of [tailEvents] given it (S219): what a reader

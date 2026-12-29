@@ -23,7 +23,8 @@ import 'support/pull_world.dart';
 /// of yours: one line tells it that it was paused, when, and which of its
 /// commands ended with it, and one at rest is told nothing. The machine's
 /// own cases are agent_machine_step_test's, and what each agent's screen
-/// says agent_steps_test's; the other agents' are pause_steps_agents_test's.
+/// says agent_steps_test's; the other agents' are pause_steps_agents_test's,
+/// and a server that restarts midway is pause_server_restart_test's.
 void main() {
   final startedAt = DateTime.utc(2026, 12, 24, 18, 40);
   final pulledAt = DateTime.utc(2026, 12, 24, 18, 42);
@@ -843,52 +844,6 @@ void main() {
                 'And the lexer.',
               ]);
             },
-          );
-        },
-      );
-
-      test(
-        'Given a Claude chat running `sleep 600` in its turn, pausing for Pause all since 18:42, '
-        'when the server restarts and its minute is over, '
-        'then it\'s paused, cut there.',
-        () async {
-          final agent = await world.inTurn(
-            's699-restart',
-            lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
-            screen: thinking,
-          );
-          await world.pullAt(pulledAt);
-          await world.restart();
-          world.moveTo(minuteAt);
-          await world.untilPaused(agent);
-
-          expect(
-            world.standOf(agent),
-            const m.Paused(m.PauseCause.pauseAll),
-          );
-        },
-      );
-
-      test(
-        'Given a Claude chat running `sleep 600` in its turn, pausing for Pause all since 18:42, '
-        'when the server restarts and that command\'s result comes, '
-        'then it\'s paused there, before its minute.',
-        () async {
-          final agent = await world.inTurn(
-            's699-restart-step',
-            lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
-            screen: thinking,
-          );
-          await world.pullAt(pulledAt);
-          await world.restart();
-          await world.writes(agent, [
-            claudeCommandEnded('c1', '', pulledAt),
-          ]);
-          await world.untilPaused(agent);
-
-          expect(
-            world.pausedAtOf(agent),
-            pulledAt,
           );
         },
       );
