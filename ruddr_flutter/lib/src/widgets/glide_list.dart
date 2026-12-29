@@ -160,6 +160,15 @@ class GlideRows {
     }
   }
 
+  /// How far down its scroll the list's rows start, after what stands over
+  /// it there; null before it's laid out.
+  double? get startsAt => _list?._sliver?.startsAt;
+
+  /// How far down its scroll the top of row [key] stands, built or not, one
+  /// that isn't by how tall the list takes those over it to be; null for one
+  /// not in it, or before it's laid out.
+  double? offsetOf(Key key) => _list?._sliver?.offsetOf(key);
+
   /// Takes the list to its row [key], built or not, its top [under] down the
   /// view, as a landing goes (motion.md, *The review*): from far, a jump to
   /// near it on the side it comes from, then a glide the rest of the way.
@@ -851,6 +860,22 @@ class _RenderGlideList extends RenderProxySliver implements GlideSelection {
       getTransformTo(view),
       Offset(0, at - laidOutIn.scrollOffset),
     ).dy;
+  }
+
+  /// How far down its scroll its rows start ([GlideRows.startsAt]).
+  double? get startsAt => switch (_laidOutIn) {
+    final laidOutIn? => laidOutIn.precedingScrollExtent - _over,
+    null => null,
+  };
+
+  /// How far down its scroll the top of the child [key] names stands
+  /// ([GlideRows.offsetOf]).
+  double? offsetOf(Key key) {
+    final row = _rows.where((row) => row.id == key).firstOrNull;
+    return switch ((startsAt, row?.laidOutAt ?? standsAt(key))) {
+      (final startsAt?, final at?) => startsAt + at,
+      _ => null,
+    };
   }
 
   /// The first of its rows in sight before this layout, under the heads over

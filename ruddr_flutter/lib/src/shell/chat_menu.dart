@@ -32,6 +32,7 @@ import '../widgets/room_to_come.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart' show KeptInSight;
 import '../widgets/zoom.dart';
 import 'agent_card.dart' show pickRefusalProvider;
 import 'call_toast.dart';
@@ -1619,13 +1620,16 @@ class ArchivedBar extends HookConsumerWidget {
 /// reopened or deleted folds away, and none archived, it folds away whole.
 /// In Projects, it holds the open [project]'s, their rows without its name
 /// as the list's are, and folds back up as another project opens, or Chats
-/// does (the owner, 2026-11-15, L143).
+/// does (the owner, 2026-11-15, L143). As it opens, its rows come into sight
+/// under its foot, which stays in sight over them, as in a project's Overview
+/// (L362, L641).
 class ArchivedChats extends HookConsumerWidget {
   const ArchivedChats({
     super.key,
     required this.chats,
     this.project,
     this.finding = false,
+    this.under = 0,
   });
 
   /// The chats the list shows, members among them: every one in Chats, the
@@ -1634,6 +1638,9 @@ class ArchivedChats extends HookConsumerWidget {
 
   /// The project open in Projects, whose chats [chats] are; null in Chats.
   final ProjectId? project;
+
+  /// How much room its list fades out under its last row.
+  final double under;
 
   /// Whether a Find narrows [chats]: those archived it found show then,
   /// open, with nothing to fold, and fold back as it's cleared, unless you
@@ -1658,40 +1665,45 @@ class ArchivedChats extends HookConsumerWidget {
           ? null
           // Its foot and its rows are the list's too (L532).
           : OverList(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ArchivedFoot(
-                    count: archived.length,
-                    open: open,
-                    onTap: finding
-                        ? null
-                        : () =>
-                              openIn.value = opened ? null : (project: project),
-                  ),
-                  Fold(
-                    child: open
-                        ? ProjectNames(
-                            shown: project == null,
-                            child: GlideColumn(
-                              gap: Sizes.of(context).rowsGap,
-                              selected: selected == null
-                                  ? null
-                                  : ValueKey(selected.id),
-                              selection: const RowSelection(),
-                              children: [
-                                for (final chat in archived)
-                                  ListedRow(
-                                    key: ValueKey(chat.id),
-                                    chat: chat.id,
-                                    selected: chat.id == selected?.id,
-                                  ),
-                              ],
-                            ),
-                          )
-                        : null,
-                  ),
-                ],
+              child: KeptInSight(
+                kept: opened,
+                under: under,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ArchivedFoot(
+                      count: archived.length,
+                      open: open,
+                      onTap: finding
+                          ? null
+                          : () => openIn.value = opened
+                                ? null
+                                : (project: project),
+                    ),
+                    Fold(
+                      child: open
+                          ? ProjectNames(
+                              shown: project == null,
+                              child: GlideColumn(
+                                gap: Sizes.of(context).rowsGap,
+                                selected: selected == null
+                                    ? null
+                                    : ValueKey(selected.id),
+                                selection: const RowSelection(),
+                                children: [
+                                  for (final chat in archived)
+                                    ListedRow(
+                                      key: ValueKey(chat.id),
+                                      chat: chat.id,
+                                      selected: chat.id == selected?.id,
+                                    ),
+                                ],
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
               ),
             ),
     );

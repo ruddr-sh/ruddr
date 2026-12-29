@@ -16,6 +16,7 @@ import '../shell/chat_list.dart';
 import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
 import '../shell/find_field.dart';
+import '../shell/list_spots.dart' show chatsSpotProvider;
 import '../shell/on_its_way.dart';
 import '../shell/pairing_state.dart' show readsNothingProvider;
 import '../shell/out_of_reach.dart';
@@ -409,7 +410,9 @@ class _HomeList extends HookConsumerWidget {
       find,
     );
     final scroll = useViewsScroll(
-      projects ? RailView.projects : RailView.chats,
+      ref,
+      view: projects ? RailView.projects : RailView.chats,
+      lens: choices.lens,
     );
     final focus = !projects && choices.lens == ChatsLens.focus;
     return Stack(
@@ -464,6 +467,7 @@ class _HomeList extends HookConsumerWidget {
                 project: project?.id,
                 grouped: !projects && choices.grouped,
                 focus: focus,
+                spot: ref.watch(chatsSpotProvider),
               ),
               // The list ends in the archived, as the rail's does (A89a's
               // answers); in Projects, the open project's (the owner,
@@ -478,6 +482,7 @@ class _HomeList extends HookConsumerWidget {
                           chats: listed,
                           project: projects ? project?.id : null,
                           finding: find.trim().isNotEmpty,
+                          under: _fade,
                         ),
                 ),
               ),

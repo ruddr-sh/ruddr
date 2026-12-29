@@ -48,6 +48,7 @@ import 'chat_menu.dart';
 import 'info_run.dart'
     show subscriptionDetail, subscriptionDetailChanges, subscriptionLabel;
 import 'interrupted.dart';
+import 'list_spots.dart' show ChatsSpot;
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'needs_you.dart';
@@ -114,6 +115,7 @@ class ChatList extends HookConsumerWidget {
     this.grouped = false,
     this.keeping,
     this.focus = false,
+    this.spot,
   });
 
   /// The chats it lists, as they're placed ([PlacedChats]): each row reads
@@ -138,6 +140,9 @@ class ChatList extends HookConsumerWidget {
 
   /// Whether it shows through Chats' Focus lens.
   final bool focus;
+
+  /// Where the scroll it's in is kept, by its rows; none for null.
+  final ChatsSpot? spot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -266,7 +271,9 @@ class ChatList extends HookConsumerWidget {
     // the window heard what orders the rows: it takes its own then (A490).
     final heard = ref.watch(waitsHeardProvider);
     // A new chat's row, which its chat's carries on in, known by the same
-    // key, keeps the place it had (L602).
+    // key, keeps the place it had (L602). A new chat's row on top of the
+    // list, which goes as you leave it for another chat, counts as one over
+    // that chat's, so the next row takes its place (L641).
     final last = switch (placed.value[project]) {
       final drawn? when !drawn.heard && shows == ref.read(startChatProvider) =>
         null,
@@ -281,13 +288,24 @@ class ChatList extends HookConsumerWidget {
     if (focus) {
       rows = keeping == null
           ? runs
-          : keptInParts(runs, keeping, last?.focus == true ? last!.runs : null);
+          : keptInParts(
+              runs,
+              keeping,
+              last?.focus == true ? last!.runs : null,
+              onTop: last?.onTop ?? false,
+            );
     } else {
+      final stood = last?.grouped == grouped && last?.focus == false
+          ? last
+          : null;
       final at = keeping == null
           ? null
-          : (last?.grouped == grouped && last?.focus == false
-                    ? placeOf(last!.runs, keeping.id, headed: headed)
-                    : null) ??
+          : switch (stood == null
+                    ? null
+                    : placeOf(stood.runs, keeping.id, headed: headed)) {
+                  final at? when stood!.onTop => placedOver(runs, keeping, at),
+                  final at => at,
+                } ??
                 placeOf(runs, keeping.id, headed: headed);
       rows = switch ((keeping, at)) {
         (final keeping?, final at?) => keptIn(
@@ -303,6 +321,7 @@ class ChatList extends HookConsumerWidget {
       grouped: grouped,
       focus: focus,
       heard: heard,
+      onTop: drafted != null,
       runs: rows,
     );
     drawn.value = project;
@@ -315,7 +334,17 @@ class ChatList extends HookConsumerWidget {
       null => null,
     };
     final sizes = Sizes.of(context);
+    // Where it stands goes by the rows of its chats, a new chat's on none.
+    final laidOut = useMemoized(GlideRows.new);
+    final spot = this.spot;
+    spot?.lists(laidOut, {
+      for (final run in rows)
+        for (final chat in run)
+          if (!drafts.containsKey(chat.id)) keyOf(chat): chat.id,
+    }, ordered: heard && ref.watch(projectsProvider.select(_known)));
     final list = GlideList(
+      rows: spot == null ? null : laidOut,
+      held: spot?.holding,
       gap: sizes.rowsGap,
       gapOverFirst: false,
       keeps: kept,
@@ -365,6 +394,9 @@ class ChatList extends HookConsumerWidget {
     );
   }
 }
+
+/// Whether the server answered with [list], or that it can't be read.
+bool _known(AsyncValue<Object?> list) => list.hasValue || list.hasError;
 
 /// The parts of Chats' Focus lens, in their order (needs-you/p2 E): each
 /// under its label, its rows reading as [reads] says.
@@ -652,16 +684,18 @@ List<Chat> _sortedBy(
 /// Focus's [parts] with [open]'s row where it stood in [last], the parts as
 /// the list last placed them, which stays there until you leave it, though
 /// it leaves its part or Focus (chat-list/p1 A; needs-you/p2 E): at its
-/// place in its part, last where it holds fewer. Where [last] didn't hold
-/// it, the parts as they are.
+/// place in its part, last where it holds fewer; and where a new chat's row
+/// stood [onTop] of [last], which goes, as far down as that had it (L641).
+/// Where [last] didn't hold it, the parts as they are.
 List<List<Chat>> keptInParts(
   List<List<Chat>> parts,
   Chat open,
-  List<List<Chat>>? last,
-) {
+  List<List<Chat>>? last, {
+  bool onTop = false,
+}) {
   for (final (index, part) in (last ?? const <List<Chat>>[]).indexed) {
-    final at = part.indexWhere((chat) => chat.id == open.id);
-    if (at < 0) continue;
+    final stood = part.indexWhere((chat) => chat.id == open.id);
+    if (stood < 0) continue;
     final kept = [
       for (final part in parts)
         [
@@ -669,18 +703,27 @@ List<List<Chat>> keptInParts(
             if (chat.id != open.id) chat,
         ],
     ];
+    final at = onTop
+        ? _rowsIn(last!.take(index)) + 1 + stood - _rowsIn(kept.take(index))
+        : stood;
     kept[index].insert(at.clamp(0, kept[index].length), open);
     return kept;
   }
   return parts;
 }
 
+/// How many rows [runs] hold.
+int _rowsIn(Iterable<List<Chat>> runs) =>
+    runs.fold(0, (rows, run) => rows + run.length);
+
 /// The runs of rows a list last placed: [grouped], or in [focus]'s parts,
-/// and whether the window had [heard] what orders them.
+/// whether the window had [heard] what orders them, and whether a new chat's
+/// row stood [onTop] of them.
 typedef PlacedRows = ({
   bool grouped,
   bool focus,
   bool heard,
+  bool onTop,
   List<List<Chat>> runs,
 });
 
@@ -694,6 +737,8 @@ PlacedRows placedAs(PlacedRows last, ChatId was, Chat chat) {
     grouped: last.grouped,
     focus: last.focus,
     heard: last.heard,
+    // Its row on top is the chat's now.
+    onTop: false,
     runs: [
       for (final (index, run) in last.runs.indexed)
         [
@@ -723,12 +768,30 @@ RowPlace? placeOf(
       return (
         above: {for (final run in over) chatGroupOf(run.first)},
         names: over.where(headed).length,
-        rows: over.fold(0, (rows, run) => rows + run.length),
+        rows: _rowsIn(over),
         at: at,
       );
     }
   }
   return null;
+}
+
+/// Where [open]'s row stands in [runs] to be as far down the list as [at],
+/// with a new chat's row over all of them, which goes (L641): the next row
+/// of its run over it, or a run over its own that takes that row's place,
+/// where it has none.
+RowPlace placedOver(List<List<Chat>> runs, Chat open, RowPlace at) {
+  final own = runs.where((run) => run.any((chat) => chat.id == open.id));
+  final over = _rowsIn(
+    runs.where(
+      (run) =>
+          run != own.firstOrNull && at.above.contains(chatGroupOf(run.first)),
+    ),
+  );
+  final under = at.rows + 1 + at.at - over;
+  return under >= 0 && under < (own.firstOrNull?.length ?? 0)
+      ? (above: at.above, names: at.names, rows: over, at: under)
+      : (above: at.above, names: at.names, rows: at.rows + 1, at: at.at);
 }
 
 /// [runs] with [open]'s row where [at] says it stood, which stays there

@@ -18,6 +18,7 @@ import 'changes_state.dart';
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesHanded, FilesPlace, FilesSpot, FilesSpots;
 import 'project_work.dart' show CodeShows;
+import 'list_spots.dart' show ChatsStand;
 import 'live_pages.dart';
 import 'new_chat.dart' show NewChatPlace;
 import 'pages_state.dart';
@@ -196,8 +197,9 @@ class InstalledApp implements Install {
 /// Code door's in a panel, as [doors] has it by its chat, and where the file
 /// open there stands, [fileSpot] and as [doorSpots] has it (L630); and for a
 /// chat's terminals a panel holds, the tab that shows, as
-/// [terminals] has it by its chat (A257). Each is a flag of its own, so
-/// that a build that reads some of them opens to those.
+/// [terminals] has it by its chat (A257); and where the chats' list stands,
+/// [list], by the row at its view's top (L641). Each is a flag of its own,
+/// so that a build that reads some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   bool archived = false,
@@ -215,6 +217,7 @@ List<String> reopenArgs({
   Map<PageId, ReviewSpot> spots = const {},
   Map<ChatId, String> terminals = const {},
   Map<OpenDecision, Opened> trail = const {},
+  ChatsStand? list,
 }) => [
   if (chat != null) ...[
     '--chat=${chat.value}',
@@ -236,6 +239,10 @@ List<String> reopenArgs({
     terminals: terminals,
     trail: trail,
   ),
+  if (list != null) ...[
+    '--list-row=${list.chat.value}',
+    '--list-under=${list.under}',
+  ],
   if (project != null) ...[
     '--project=${project.value}',
     if (page != null) '--project-page=${page.name}',
@@ -530,8 +537,9 @@ ReviewShows? _shownIn(String? named) {
 /// and the project's view's; and where you stand in each review they hold,
 /// by its page (A251), and where its code stands (L630); the tab each chat's terminals they hold show, by its
 /// chat (A257); where each Files that shows stands, Code's by its project
-/// and a Code door's by its chat (A278), and the file open there (L630); and
-/// where each decision they hold was opened from (A520). What [args] don't
+/// and a Code door's by its chat (A278), and the file open there (L630);
+/// where each decision they hold was opened from (A520); and where the
+/// chats' list stands (L641). What [args] don't
 /// name, or name as this build can't read, it opens without.
 ({
   ChatId? chat,
@@ -546,6 +554,7 @@ ReviewShows? _shownIn(String? named) {
   FilesSpots fileSpots,
   Map<ChatId, String> terminals,
   Map<OpenDecision, Opened> trail,
+  ChatsStand? list,
 })
 startViewOf(List<String> args) {
   final named = <String, String>{};
@@ -599,6 +608,16 @@ startViewOf(List<String> args) {
   return (
     chat: chat,
     archived: named.containsKey('chat-archived'),
+    list: switch ((
+      int.tryParse(named['list-row'] ?? ''),
+      double.tryParse(named['list-under'] ?? '0'),
+    )) {
+      (final row?, final under?) when under.isFinite => (
+        chat: ChatId(row),
+        under: under,
+      ),
+      _ => null,
+    },
     newChat: chat == null && named.containsKey('new-chat')
         ? (
             project: switch (int.tryParse(named['new-chat-project'] ?? '')) {

@@ -26,6 +26,7 @@ import 'chat_draws.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
 import 'empty_states.dart';
+import 'list_spots.dart' show chatsSpotProvider;
 import 'on_its_way.dart';
 import 'new_chat.dart';
 import 'new_project.dart';
@@ -321,16 +322,23 @@ class LensTabs extends ConsumerWidget {
   }
 }
 
-/// A scroll controller for a list around the rail's views, which, going to
-/// a view, starts the list at its top, scrolling there as its rows move
-/// (motion.md, *Rail views*).
-ScrollController useViewsScroll(RailView view) {
-  final scroll = useWheelGlideController();
+/// A scroll controller for the chats' list around the rail's views, which
+/// opens where the list last stood ([chatsSpotProvider]), and, going to a
+/// view, [view], or to a lens of it, [lens], starts the list at its top,
+/// scrolling there as its rows move (motion.md, *Rail views*).
+ScrollController useViewsScroll(
+  WidgetRef ref, {
+  required RailView view,
+  required ChatsLens lens,
+}) {
+  final scroll = useWheelGlideController(spot: ref.watch(chatsSpotProvider));
   final motion = Motion.of(useContext());
-  useValueChanged<RailView, void>(view, (_, _) {
+  useValueChanged<(RailView, ChatsLens), void>((view, lens), (_, _) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!scroll.hasClients || scroll.offset == 0) return;
-      if (motion.medium == Duration.zero) return scroll.jumpTo(0);
+      if (!scroll.hasClients) return;
+      if (motion.medium == Duration.zero || scroll.offset == 0) {
+        return scroll.jumpTo(0);
+      }
       scroll.animateTo(0, duration: motion.medium, curve: Motion.curve);
     });
   });
@@ -420,7 +428,7 @@ class RailViewLink extends HookWidget {
 /// lists glide to their parts and the rest fold away. What stands around it
 /// opens in, fading in, as the view comes, and folds away, fading out, as
 /// it goes, so the list's top moves with it: the lenses from above, the
-/// project's views and the projects at the foot in their places. Either way
+/// project's views and the projects at the foot in their places. Any way
 /// the list scrolls back to its top. Until the chats are in, Ruddr's face,
 /// once they've been on their way a while, and they fade in as it goes
 /// (loading.md). Before a first start's server answers there's nothing to
@@ -459,7 +467,6 @@ class _ViewsOf extends HookConsumerWidget {
     final motion = Motion.of(context);
     final rail = ref.watch(railProvider);
     final projects = rail.view == RailView.projects;
-    final scroll = useViewsScroll(rail.view);
     // The first list shows at once; only what changes after it moves. The
     // new chats you left with words in their boxes keep their rows among
     // the chats, which the list filters alike (A206). It reads them as
@@ -471,6 +478,7 @@ class _ViewsOf extends HookConsumerWidget {
     final project = ref.watch(openProjectProvider);
     ref.listen(openNumbersProvider, (_, _) {});
     final choices = ref.watch(railChoicesProvider);
+    final scroll = useViewsScroll(ref, view: rail.view, lens: choices.lens);
     final listed = listedIn(
       chats,
       projects: projects,
@@ -501,6 +509,7 @@ class _ViewsOf extends HookConsumerWidget {
               selecting: !projects || rail.page == null,
               grouped: !projects && choices.grouped,
               focus: focus,
+              spot: ref.watch(chatsSpotProvider),
             ),
             // The list ends in the archived, its last row, which opens
             // them under it in the list's one scroll, as Home's does on
