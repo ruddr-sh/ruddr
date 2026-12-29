@@ -109,7 +109,7 @@ import 'issue_glance.dart' show IssueBox, issueReadProvider;
 import 'kept_boxes.dart';
 import 'margin.dart';
 import 'mentions.dart';
-import 'message_images.dart' show PageImages, imageShowsWhole;
+import 'message_images.dart' show PageImages;
 import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';
