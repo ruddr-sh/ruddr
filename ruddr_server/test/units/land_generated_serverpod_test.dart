@@ -44,41 +44,18 @@ void main() {
             final pool = await LandPool.start(
               sessionBuilder,
               remakes: remakes,
-              projects: (_) =>
-                  'projects:\n'
-                  '  app:\n'
-                  '    branch: main\n'
-                  '    generators:\n'
-                  '      serverpod:\n'
-                  '        paths: [${Harbor.generated.map((each) => '$each/').join(', ')}]\n'
-                  '        run: ${Harbor.generates}\n',
+              projects: (_) => _settings,
               committed: harbor.committed,
               passed: {'S80': s80},
             );
             final patch = await pool.world.patchWriting(pool.coordinator, s81);
             await landed(pool, 'S80');
             await starts(pool, 'S81');
-            await pool.world.units.done(
-              pool.implementer.token,
-              'S81',
+            final (:line, :reviewed, registry: _) = await _reviewedOf(
+              pool,
               patch,
-              '',
             );
-            await pool.world.endTurn(pool.implementer);
-            final line = await pool.world.lineIn(
-              pool.reviewer,
-              'unit S81 to review, round 1',
-            );
-            return (
-              pool: pool,
-              line: line.single,
-              reviewed: await generatedIn(
-                await pool.world.units.worktrees.pathOf(
-                  pool.repository,
-                  'S81',
-                ),
-              ),
-            );
+            return (pool: pool, line: line, reviewed: reviewed);
           }
 
           /// What harbor's generator writes with [sources] in it.
@@ -253,10 +230,136 @@ void main() {
               });
             },
           );
+
+          group(
+            'when S80, adding a table buoy, lands, S81, adding a table cleat and a call that names, is made over it, its migration, older than S80\'s, put before that one by hand, S82, adding a call that counts, lands, and S81 is handed in,',
+            () {
+              const buoy = {
+                'harbor_server/lib/src/buoy.spy.yaml':
+                    'class: Buoy\ntable: buoy\nfields:\n  depth: int\n',
+              };
+              const cleat = {
+                'harbor_server/lib/src/cleat.spy.yaml':
+                    'class: Cleat\ntable: cleat\nfields:\n  load: int\n',
+                'harbor_server/lib/src/names_endpoint.dart': _names,
+              };
+              const counts = {
+                'harbor_server/lib/src/counts_endpoint.dart': _counts,
+              };
+              late String first;
+              late String s80;
+              late String line;
+              late List<String> registry;
+              late Map<String, String> reviewed;
+              late Map<String, String> written;
+
+              setUpAll(() async {
+                final cleats = await harbor.generating(cleat);
+                final buoys = await harbor.generating(buoy);
+                first = migrationsIn(harbor.committed).single;
+                s80 = migrationsIn(buoys).single;
+                final pool = await LandPool.start(
+                  sessionBuilder,
+                  remakes: remakes,
+                  projects: (_) => _settings,
+                  committed: harbor.committed,
+                  passed: {
+                    'S80': buoys,
+                    'S82': await harbor.generating(counts),
+                  },
+                );
+                await landed(pool, 'S80');
+                final patch = await pool.world.patchWriting(pool.coordinator, {
+                  ...cleats,
+                  ...await writtenOf({...buoy, ...cleat}),
+                  ...harbor.registryByHand([
+                    first,
+                    migrationsIn(cleats).single,
+                    s80,
+                  ]),
+                });
+                await landed(pool, 'S82');
+                await starts(pool, 'S81');
+                (:line, :reviewed, :registry) = await _reviewedOf(pool, patch);
+                written = await writtenOf({...buoy, ...cleat, ...counts});
+              });
+
+              test(
+                'then its reviewer is told its generated code and its migration were made again, that after S80\'s (S769).',
+                () {
+                  expect(
+                    line,
+                    contains(
+                      ' · its generated code made again '
+                      '· its migration made again as ${registry.last}, after '
+                      '$s80 · ',
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then its review worktree has harbor\'s first migration, S80\'s and one after it.',
+                () {
+                  expect(
+                    [registry.take(2).toList(), registry.length],
+                    [
+                      [first, s80],
+                      3,
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then its review worktree holds what Serverpod writes of the three.',
+                () {
+                  expect(reviewed, written);
+                },
+              );
+            },
+          );
         },
       );
     },
     rollbackDatabase: RollbackDatabase.disabled,
+  );
+}
+
+/// The settings of project app, which lands on main, and whose generator is
+/// Serverpod's (mechanics only).
+final _settings =
+    'projects:\n'
+    '  app:\n'
+    '    branch: main\n'
+    '    generators:\n'
+    '      serverpod:\n'
+    '        paths: [${Harbor.generated.map((each) => '$each/').join(', ')}]\n'
+    '        run: ${Harbor.generates}\n';
+
+/// S81 handed in with [patch]: its reviewer's line, and what's generated in
+/// its review's worktree and the migrations its registry lists (mechanics
+/// only).
+Future<({String line, Map<String, String> reviewed, List<String> registry})>
+_reviewedOf(LandPool pool, String patch) async {
+  await pool.world.units.done(pool.implementer.token, 'S81', patch, '');
+  await pool.world.endTurn(pool.implementer);
+  final line = await pool.world.lineIn(
+    pool.reviewer,
+    'unit S81 to review, round 1',
+  );
+  final review = await pool.world.units.worktrees.pathOf(
+    pool.repository,
+    'S81',
+  );
+  return (
+    line: line.single,
+    reviewed: await generatedIn(review),
+    registry: registryIn(
+      await File(
+        '$review/harbor_server/migrations/migration_registry.txt',
+      ).readAsString(),
+    ),
   );
 }
 

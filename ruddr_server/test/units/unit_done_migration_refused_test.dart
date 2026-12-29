@@ -9,8 +9,9 @@ import 'support/harbor.dart';
 import 'support/land_pool.dart';
 import 'support/unit_world.dart' show briefOf;
 
-/// A hand-in whose patch doesn't apply, and whose migration can't be made
-/// again (S496), refused with the words that say why.
+/// A hand-in whose patch doesn't apply, or whose migration isn't the last
+/// (S769), and whose migration can't be made again (S496), refused with the
+/// words that say why.
 void main() {
   withServerpod(
     'A migration made again',
@@ -104,6 +105,79 @@ void main() {
                       'and its migration can\'t be made again here: the '
                       'migration it follows, $s80, isn\'t in this tree, in a '
                       'patch before it or in a land that made it again',
+                    ),
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'and a team whose project app lands on main, main holding harbor and the migration of buoy\'s depth, '
+            'and S81\'s patch, adding dock\'s berth, its migration, made before that one and holding a person\'s UPDATE, put before it by hand,',
+            () {
+              late LandPool pool;
+              late String patch;
+              late String s81;
+              late String last;
+
+              setUpAll(() async {
+                final berth = await harbor.changing(
+                  'dock',
+                  _dockWithBerth,
+                  sql: 'UPDATE "dock" SET "berth" = \'A\';',
+                );
+                final depth = await harbor.changing(
+                  'buoy',
+                  'class: Buoy\ntable: buoy\nfields:\n'
+                      '  name: String\n  depth: int?\n',
+                );
+                s81 = migrationsIn(berth).single;
+                last = migrationsIn(depth).single;
+                pool = await LandPool.start(
+                  sessionBuilder,
+                  remakes: remakes,
+                  projects: (_) => 'projects:\n  app:\n    branch: main\n',
+                  committed: {...harbor.committed, ...depth},
+                  passed: const {},
+                );
+                patch = await pool.world.patchWriting(pool.coordinator, {
+                  ...berth,
+                  ...harbor.registryByHand([
+                    migrationsIn(harbor.committed).single,
+                    s81,
+                    last,
+                  ]),
+                });
+                await pool.world.units.add(
+                  pool.coordinator.token,
+                  member: 'server-implementer',
+                  brief: briefOf('S81', 'Reviewed'),
+                );
+                await pool.world.watchWith(
+                  pool.implementer,
+                  'unit S81 is yours',
+                );
+              });
+
+              test(
+                'when S81 is handed in with that patch, '
+                'then it\'s refused, saying its migration holds SQL the generator doesn\'t make, so it isn\'t made again over main\'s last (S769).',
+                () async {
+                  final refused = await _refusal(
+                    pool.world.units.done(
+                      pool.implementer.token,
+                      'S81',
+                      patch,
+                      '',
+                    ),
+                  );
+
+                  expect(
+                    refused,
+                    endsWith(
+                      ': its migration $s81 holds SQL the generator doesn\'t '
+                      'make, so it isn\'t made again over $last',
                     ),
                   );
                 },

@@ -9,8 +9,9 @@ import 'support/harbor.dart';
 /// The judge of a patch's migration (S496; S496's ruling of round 4,
 /// [MigrationRemakes.comparison]): a migration is the generator's only
 /// when its SQL is, byte for byte, what Serverpod's own generator makes
-/// from its two definitions, the one before it and its own. Anything
-/// else is a person's: a statement added, left out or changed.
+/// from its two definitions, the one it was made over and its own, that
+/// one looked for among those before it (S769). Anything else is a
+/// person's: a statement added, left out or changed.
 void main() {
   group(
     'Given harbor checked out where its migrations are made again,',
@@ -48,8 +49,9 @@ void main() {
 
               final verdict = await remakes.judge(
                 'harbor_server',
-                versions: [made.version],
-                before: made.before,
+                befores: {
+                  made.version: [made.before],
+                },
                 failed: (why) => failure = why,
               );
 
@@ -88,14 +90,111 @@ void main() {
             () async {
               final verdict = await remakes.judge(
                 'harbor_server',
-                versions: [made.version],
-                before: made.before,
+                befores: {
+                  made.version: [made.before],
+                },
                 failed: fail,
               );
 
               expect(
                 verdict,
                 'its migration ${made.version} holds SQL the generator doesn\'t '
+                'make',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'the migration its serverpod_cli makes of dock\'s berth, over its last, '
+        'and a sibling\'s definition, which has dock\'s pier,',
+        () {
+          late ({String before, String version}) made;
+          late String siblings;
+
+          setUpAll(() async {
+            final sibling = await _made(harbor, remakes, dock: _dockWithPier);
+            siblings = '${remakes.path}/before/pier.json';
+            await File(
+              '${remakes.own}/harbor_server/migrations/${sibling.version}/'
+              'definition.json',
+            ).copy(siblings);
+            made = await _made(harbor, remakes, dock: _dockWithBerth);
+          });
+
+          test(
+            'when the judge reads it over the sibling\'s and then harbor\'s last, '
+            'then it is the generator\'s (S769).',
+            () async {
+              String? failure;
+
+              final verdict = await remakes.judge(
+                'harbor_server',
+                befores: {
+                  made.version: [siblings, made.before],
+                },
+                failed: (why) => failure = why,
+              );
+
+              expect(verdict, MigrationRemakes.generated, reason: failure);
+            },
+          );
+
+          test(
+            'when the judge reads it over the sibling\'s alone, '
+            'then it holds SQL the generator doesn\'t make (S496; S496\'s ruling of round 4).',
+            () async {
+              final verdict = await remakes.judge(
+                'harbor_server',
+                befores: {
+                  made.version: [siblings],
+                },
+                failed: fail,
+              );
+
+              expect(
+                verdict,
+                'its migration ${made.version} holds SQL the generator doesn\'t '
+                'make',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'and the migrations its serverpod_cli makes of dock\'s berth and of its pier, each over harbor\'s last, a person\'s removal of legacy_features added to the pier\'s,',
+        () {
+          late ({String before, String version}) berth;
+          late ({String before, String version}) pier;
+
+          setUpAll(() async {
+            berth = await _made(harbor, remakes, dock: _dockWithBerth);
+            pier = await _made(
+              harbor,
+              remakes,
+              dock: _dockWithPier,
+              written: (sql) => _removing(sql, 'legacy_features'),
+            );
+          });
+
+          test(
+            'when the judge reads both, each over harbor\'s last, '
+            'then it is the pier\'s that holds SQL the generator doesn\'t make (S769).',
+            () async {
+              final verdict = await remakes.judge(
+                'harbor_server',
+                befores: {
+                  berth.version: [berth.before],
+                  pier.version: [pier.before],
+                },
+                failed: fail,
+              );
+
+              expect(
+                verdict,
+                'its migration ${pier.version} holds SQL the generator doesn\'t '
                 'make',
               );
             },
@@ -124,8 +223,9 @@ void main() {
             () async {
               final verdict = await remakes.judge(
                 'harbor_server',
-                versions: [made.version],
-                before: made.before,
+                befores: {
+                  made.version: [made.before],
+                },
                 failed: fail,
               );
 
@@ -160,8 +260,9 @@ void main() {
             () async {
               final verdict = await remakes.judge(
                 'harbor_server',
-                versions: [made.version],
-                before: made.before,
+                befores: {
+                  made.version: [made.before],
+                },
                 failed: fail,
               );
 
@@ -180,6 +281,9 @@ void main() {
 
 const _dockWithBerth =
     'class: Dock\ntable: dock\nfields:\n  name: String\n  berth: String?\n';
+
+const _dockWithPier =
+    'class: Dock\ntable: dock\nfields:\n  name: String\n  pier: String?\n';
 
 /// [sql] with the removal of [module]'s migration rows added before its
 /// `COMMIT;`, where and as the generator writes one.

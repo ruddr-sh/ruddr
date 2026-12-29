@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
+import '../reviews/review_diff.dart' show patchedFilesOf;
 import 'migration_remake.dart';
 import 'part_paths.dart';
 import 'team_settings.dart' show LandGenerator;
@@ -85,7 +86,8 @@ final class PatchConflict implements Exception {
 /// or its generated code and its migration made again over the tree its
 /// sources give ([MigrationRemake]); one whose migration a person wrote SQL
 /// in conflicts, saying so. Its [AppliedPatch.remade] says what was made of
-/// it.
+/// it. One whose migration isn't the last there conflicts in that registry,
+/// though git merges it (S769; [_misplacedOf]).
 ///
 /// [under] is the patches applied there before it, in their order: the
 /// migration its own follows may be one of theirs, which was made again
@@ -119,6 +121,7 @@ Future<AppliedPatch> applyPatch(
   try {
     final before = '${scratch.path}/index';
     await File(index).copy(before);
+    final misplaced = await _misplacedOf(git, patch);
     final String merged;
     try {
       final applied = await git([...exact, 'apply', into, '--3way', patch]);
@@ -145,6 +148,7 @@ Future<AppliedPatch> applyPatch(
               : conflicts,
         );
       }
+      if (misplaced != null) throw misplaced;
       merged = await _treeOf(git);
     } on PatchConflict catch (conflict) {
       await _back(git, index, before, cached: cached);
@@ -155,6 +159,7 @@ Future<AppliedPatch> applyPatch(
           exact,
           patch,
           conflict,
+          misplaced: misplaced,
           index: index,
           before: before,
           cached: cached,
@@ -253,10 +258,11 @@ typedef AppliedPatch = ({bool threeWay, RemadePatch? remade});
 
 /// What [applyPatch] makes of [patch], as [migrations] says, when its
 /// [conflict] is in nothing but its Serverpod server package's registry
-/// (S496) and files that [generators] write (S759): [git]'s index, the file
-/// [index], put back as it was before it, [before] its copy. Null for one
-/// that conflicts anywhere else, or that does more under its `migrations/`
-/// than add its own migrations, which conflicts as before.
+/// (S496), which merged where its migration is only [misplaced] (S769), and
+/// files that [generators] write (S759): [git]'s index, the file [index],
+/// put back as it was before it, [before] its copy. Null for one that
+/// conflicts anywhere else, or that does more under its `migrations/` than
+/// add its own migrations, which conflicts as before.
 ///
 /// Throws [PatchConflict] for a migration a person wrote SQL in, as its
 /// verdict says, or a patch that can't be made again here, saying why, its
@@ -266,6 +272,7 @@ Future<RemadePatch?> _remadeOf(
   List<String> exact,
   String patch,
   PatchConflict conflict, {
+  required PatchConflict? misplaced,
   required String index,
   required String before,
   required bool cached,
@@ -284,7 +291,10 @@ Future<RemadePatch?> _remadeOf(
       running.any((each) => partHas(each.paths, file));
   final generated = conflict.files.where(isGenerated).toList();
   final _OwnMigration? migration;
-  switch (conflict.files.where((file) => !isGenerated(file)).toList()) {
+  switch ({
+    ...conflict.files.where((file) => !isGenerated(file)),
+    ...?misplaced?.files,
+  }.toList()) {
     case [] when generated.isNotEmpty:
       migration = null;
     case [final registry]
@@ -366,6 +376,43 @@ Future<RemadePatch?> _remadeOf(
   });
 }
 
+/// The conflict of [patch] whose own migrations don't come last where it
+/// applies, on [git]'s index from before it (S769): one is older by its
+/// name, the order Serverpod reads them in, whatever a registry's lines
+/// say, than the last there, as when a person merged it in there by hand.
+/// A new database is made from the last one's definition, with nothing of
+/// it. Its files are the registries of the server packages they're in; null
+/// for a patch whose own all come last, or that adds none as [_ownOf] reads
+/// them.
+Future<PatchConflict?> _misplacedOf(PatchGit git, String patch) async {
+  final text = utf8.decode(
+    await File(patch).readAsBytes(),
+    allowMalformed: true,
+  );
+  if (!text.contains(PatchMigration.registryName)) return null;
+  final words = <String>[];
+  final files = <String>[];
+  for (final file in patchedFilesOf(text)) {
+    final registry = file.to;
+    if (registry == null ||
+        !registry.endsWith('migrations/${PatchMigration.registryName}')) {
+      continue;
+    }
+    final read = await _ownOf(git, patch, text, registry);
+    if (read == null) continue;
+    final (:own, :follows) = read;
+    final misplaced = own.versions
+        .where((version) => version.compareTo(follows) < 0)
+        .firstOrNull;
+    if (misplaced == null) continue;
+    words.add(
+      'its migration $misplaced comes before $follows, the last there',
+    );
+    files.add(registry);
+  }
+  return files.isEmpty ? null : PatchConflict(words.join(', '), files: files);
+}
+
 /// A patch's own migrations as they're made again (S496): what its files
 /// say of them, the last migration of the tree they're made over, which
 /// they follow, and the verdict kept for the patch, whose sha256 is [sha],
@@ -377,10 +424,9 @@ typedef _OwnMigration = ({
   String? verdict,
 });
 
-/// [patch]'s own migrations (S496), its Serverpod server package's
-/// registry, at [registry], what it conflicts in, read on [git]'s index as
-/// it was before it; null for a patch that does more under its
-/// `migrations/` than add them, or a package that's no Serverpod server's.
+/// [patch]'s own migrations (S496) in the Serverpod server package whose
+/// registry is at [registry] ([_ownOf]), with the verdict kept for it in
+/// [remakes].
 Future<_OwnMigration?> _migrationOf(
   PatchGit git,
   String patch,
@@ -388,10 +434,34 @@ Future<_OwnMigration?> _migrationOf(
   MigrationRemakeFolder remakes,
 ) async {
   final bytes = await File(patch).readAsBytes();
-  final own = PatchMigration.of(
+  final read = await _ownOf(
+    git,
+    patch,
     utf8.decode(bytes, allowMalformed: true),
     registry,
   );
+  if (read == null) return null;
+  final sha = sha256.convert(bytes).toString();
+  return (
+    own: read.own,
+    follows: read.follows,
+    sha: sha,
+    verdict: await remakes.verdictOf(sha),
+  );
+}
+
+/// [patch]'s own migrations, as its [text] says them, in the Serverpod
+/// server package whose registry is at [registry], and the last migration
+/// there, read on [git]'s index as it was before it; null for a patch that
+/// does more under its `migrations/` than add them, or a package that's no
+/// Serverpod server's.
+Future<({PatchMigration own, String follows})?> _ownOf(
+  PatchGit git,
+  String patch,
+  String text,
+  String registry,
+) async {
+  final own = PatchMigration.of(text, registry);
   if (own == null) return null;
   // Each file git reads of it under its migrations' folder is one its
   // text says it adds there, or its registry.
@@ -417,14 +487,7 @@ Future<_OwnMigration?> _migrationOf(
     return null;
   }
   final follows = await _lastIn(git, registry);
-  if (follows == null) return null;
-  final sha = sha256.convert(bytes).toString();
-  return (
-    own: own,
-    follows: follows,
-    sha: sha,
-    verdict: await remakes.verdictOf(sha),
-  );
+  return follows == null ? null : (own: own, follows: follows);
 }
 
 /// What's made from [patch]'s sources made again in [remakes] over [tree],
@@ -439,9 +502,9 @@ Future<_OwnMigration?> _migrationOf(
 ///   sources those generators read.
 ///
 /// [before] is the index from before [patch], which its own migrations'
-/// files are read on in [scratch]. The migration its first follows is
+/// files are read on in [scratch]. The migration each of them follows is
 /// looked for in the patches [under] it too
-/// ([MigrationRemakeFolder.predecessorOf]).
+/// ([MigrationRemakeFolder.predecessorsOf]).
 ///
 /// Throws [PatchConflict] for a migration that isn't the generator's
 /// output, or a patch that can't be made again here, saying why;
@@ -586,20 +649,24 @@ Future<void> _judged(
           ...own.files,
         ], index: read);
   if (written.exitCode != 0) throw cannot(_words(written));
-  final predecessor =
-      await remakes.predecessorOf(own, under: under) ??
-      (throw cannot(
-        own.predecessor == null
-            ? 'its registry\'s lines name no migration it follows'
-            : 'the migration it follows, ${own.predecessor}, isn\'t in '
-                  'this tree, in a patch before it or in a land that made '
-                  'it again',
-      ));
+  final befores = {
+    for (final (at, version) in own.versions.indexed)
+      version: await remakes.predecessorsOf(own, at, under: under),
+  };
+  if (befores[own.versions.first]!.isEmpty) {
+    final follows = own.predecessors.first;
+    throw cannot(
+      follows == null
+          ? 'its registry\'s lines name no migration it follows'
+          : 'the migration it follows, $follows, isn\'t in '
+                'this tree, in a patch before it or in a land that made '
+                'it again',
+    );
+  }
   String? failure;
   final verdict = await remakes.judge(
     own.package,
-    versions: own.versions,
-    before: predecessor,
+    befores: befores,
     failed: (why) => failure = why,
   );
   if (verdict == null) throw cannot(failure ?? 'it couldn\'t be judged');
@@ -802,14 +869,15 @@ bool _namesServerpodCli(String pubspec) {
 }
 
 /// The last migration [registry], from the top, names in [git]'s index
-/// (S496): its last line that's no comment; null for none.
+/// (S496): the last by its name, as Serverpod orders them, whatever the
+/// order of its lines (S769); null for none.
 Future<String?> _lastIn(PatchGit git, String registry) async {
   final read = await git(['cat-file', 'blob', ':$registry']);
   if (read.exitCode != 0) return null;
   final lines = [
     for (final line in '${read.stdout}'.split('\n'))
       if (line.trim().isNotEmpty && !line.trim().startsWith('#')) line.trim(),
-  ];
+  ]..sort();
   return lines.lastOrNull;
 }
 

@@ -348,6 +348,11 @@ dart run serverpod_cli --no-analytics create-migration
 Never edit `lib/src/generated/`, `test/integration/test_tools/` or
 `../ruddr_client/lib/src/protocol/`: `generate` rewrites them.
 
+A new database is made from the newest migration, the last by its name. When
+`main` took one since you made yours, never merge the two by hand: delete
+yours and make it again. `dart run tool/generated_check.dart`, from the
+repository's root, says when the newest isn't what the models give.
+
 ## Test
 
 ```sh

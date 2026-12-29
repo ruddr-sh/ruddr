@@ -43,16 +43,22 @@ void main() {
       checked = await check();
     });
 
-    test('when the check runs, '
-        'then it passes, telling how many files it compared.', () {
-      expect(checked.exitCode, 0);
-      expect(
-        checked.stdout,
-        matches(
-          RegExp(r'^generated: \d+ files as the generator makes them \('),
-        ),
-      );
-    });
+    test(
+      'when the check runs, '
+      'then it passes, telling how many files it compared, and the newest migration.',
+      () {
+        expect(checked.exitCode, 0);
+        expect(
+          checked.stdout,
+          matches(
+            RegExp(
+              r'^generated: \d+ files as the generator makes them, and the '
+              r'newest migration, \d+, what the models give \(',
+            ),
+          ),
+        );
+      },
+    );
   });
 
   group(
@@ -127,6 +133,100 @@ void main() {
       });
     },
   );
+
+  group(
+    "Given a column, asked, added to table pause_all_choice, generated again, and its migration put by hand before the newest (S750),",
+    () {
+      const migration = '20261101000000000';
+      late String newest;
+      late String before;
+      late ProcessResult checked;
+      late String after;
+
+      setUpAll(() async {
+        final server = '${tree.path}/ruddr_server';
+        final registry = File('$server/migrations/migration_registry.txt');
+        final listed = registry.readAsLinesSync();
+        newest = listed.last;
+        await run('git', ['add', '-A'], tree.path);
+        final held = (await run('git', ['write-tree'], tree.path)).trim();
+        addTearDown(() async {
+          await run('git', ['add', '-A'], tree.path);
+          await run('git', ['read-tree', '-u', '--reset', held], tree.path);
+        });
+        final model = File('$server/lib/src/chats/pause_all_choice.spy.yaml');
+        model.writeAsStringSync('${model.readAsStringSync()}  asked: bool?\n');
+        await run('dart', ['pub', 'get', '--offline'], server);
+        for (final command in ['generate', 'create-migration']) {
+          await run('dart', [
+            'run',
+            'serverpod_cli',
+            '--no-analytics',
+            command,
+          ], server);
+        }
+        final made = registry.readAsLinesSync().last;
+        await Directory(
+          '$server/migrations/$made',
+        ).rename('$server/migrations/$migration');
+        registry.writeAsStringSync(
+          '${[...listed.take(listed.length - 1), migration, newest].join('\n')}\n',
+        );
+        before = await files();
+      });
+
+      group('when the check runs,', () {
+        setUpAll(() async {
+          checked = await check();
+          after = await files();
+        });
+
+        test(
+          'then it fails, naming the newest migration and the table it lacks a column of (S769).',
+          () {
+            expect(checked.exitCode, 1);
+            final lines = (checked.stderr as String).split('\n');
+            expect(
+              lines.first,
+              startsWith(
+                'generated: the newest migration, $newest, is not what the '
+                'models give (',
+              ),
+            );
+            expect(lines.skip(1).toList(), [
+              "  pause_all_choice: differs from the models'",
+              '',
+            ]);
+          },
+        );
+
+        test(
+          'then the migrations are as the tree had them, none made more.',
+          () {
+            expect(after, before);
+          },
+        );
+      });
+    },
+  );
+}
+
+/// The name git gives [tree]'s files as they are, committed or not: the same
+/// for the same files alone (mechanics only).
+Future<String> files() async {
+  final folder = await Directory.systemTemp.createTemp('files-');
+  try {
+    return await run('bash', [
+      '-c',
+      'cp "\$(git rev-parse --git-path index)" "\$1/index" && '
+          'GIT_INDEX_FILE="\$1/index" git add -A && '
+          'GIT_INDEX_FILE="\$1/index" git write-tree',
+      'files',
+      folder.path,
+    ], tree.path);
+  } finally {
+    await folder.delete(recursive: true);
+  }
 }
 
 /// Runs the check from [tree]'s root (mechanics only).
