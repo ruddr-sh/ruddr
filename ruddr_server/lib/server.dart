@@ -900,6 +900,8 @@ Future<Serverpod> _start(
     freshes: FreshLines(agents),
     // A member's move to another agent, told to its coordinator (S650).
     handovers: HandoverLines(agents),
+    // A message of an agent's that never went in, told to it (S766).
+    notSent: NotSentLines(agents),
     // An agent's asks to be woken, once fired (S157).
     wakes: wakes,
     // A skill changed since a session loaded it (S289).

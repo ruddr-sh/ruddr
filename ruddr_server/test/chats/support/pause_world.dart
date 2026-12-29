@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/agents/version_moves.dart';
 import 'package:ruddr_server/src/agents/window_follow.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/picks.dart';
@@ -196,6 +197,7 @@ final class PauseWorld {
     Routines Function(TeamService team, WithSession withSession)? routines,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     bool said = false,
+    ChatImages? images,
     Future<void> Function(PauseWorld world)? beforePauses,
   }) async {
     now ??= pullClock?.now;
@@ -233,6 +235,7 @@ final class PauseWorld {
       gateway: gateway,
       hooksDirectory: hooksDirectory,
       withSession: agentSessions ?? withSession,
+      images: images,
       settleAfter: settleAfter,
       muteAfter: muteAfter,
       lookWithin: lookWithin,

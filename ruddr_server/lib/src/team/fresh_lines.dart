@@ -45,3 +45,25 @@ final class HandoverLines implements OwedLines {
   @override
   Future<void> given(Iterable<int> ids) => agents.handoverGiven(ids);
 }
+
+/// A message an agent sent that never went in, as the agent it waited for
+/// ended first, told to its sender (S766): one line each, `your message to
+/// reviewer didn't go in, its agent ended: "Look at the parser."`, owed as a
+/// Start fresh's is ([AgentService.notSentOwedTo]).
+final class NotSentLines implements OwedLines {
+  NotSentLines(this.agents);
+
+  final AgentService agents;
+
+  @override
+  Stream<int> get owed => agents.notSentOwed;
+
+  @override
+  bool owes(int chatId) => agents.notSentOwedTo(chatId).isNotEmpty;
+
+  @override
+  List<OwedLine> owedTo(int chatId) => agents.notSentOwedTo(chatId);
+
+  @override
+  Future<void> given(Iterable<int> ids) => agents.notSentGiven(ids);
+}

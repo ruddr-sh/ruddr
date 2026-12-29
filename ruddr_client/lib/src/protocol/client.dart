@@ -964,13 +964,34 @@ class EndpointAgents extends _isc.EndpointRef {
       );
 
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item
-  /// has, before it is marked going in (§21).
+  /// has, before it is marked going in (§21); or takes out one Not sent
+  /// ([ChatItem.notSent]; S766), as Edit does to put it back in its box:
+  /// once, `notFound` for one taken out already.
   _ida.Future<void> cancel(
     int chatId,
     String messageId,
   ) => caller.callServerEndpoint<void>(
     'agents',
     'cancel',
+    {
+      'chatId': chatId,
+      'messageId': messageId,
+    },
+  );
+
+  /// Sends chat [chatId]'s message [messageId], the id its item has, again:
+  /// one that never went in, as its agent ended first ([ChatItem.notSent];
+  /// S766), as the server kept it, its images and your picks with it, so any
+  /// device can. It goes as your message does, starting an agent that ended,
+  /// and answers whether it waits; refused, it throws as [sendToChat], and
+  /// its item stays, with the new reason. Yours alone: an agent's process is
+  /// refused.
+  _ida.Future<bool> sendAgain(
+    int chatId,
+    String messageId,
+  ) => caller.callServerEndpoint<bool>(
+    'agents',
+    'sendAgain',
     {
       'chatId': chatId,
       'messageId': messageId,

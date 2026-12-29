@@ -19,7 +19,7 @@ import '../agents/held_state.dart' as _il0p7wqe;
 /// or a question, which goes in once you answered (S755); each alike.
 /// Typed in once, in order, when the agent is ready, and deleted once the
 /// transcript holds it: the one row with a message's text the database
-/// keeps.
+/// keeps. One whose agent ended first stays, [notSent] (S766).
 abstract class HeldMessage
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   HeldMessage._({

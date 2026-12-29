@@ -4,7 +4,7 @@
 ### or a question, which goes in once you answered (S755); each alike.
 ### Typed in once, in order, when the agent is ready, and deleted once the
 ### transcript holds it: the one row with a message's text the database
-### keeps.
+### keeps. One whose agent ended first stays, [notSent] (S766).
 class: HeldMessage
 table: held_message
 fields:
@@ -68,6 +68,10 @@ fields:
   ### The id the app sent it with (S307): its line, once the transcript
   ### holds it, proves that send typed.
   sendId: String?, scope=serverOnly
+  ### Why it never went in (S766): its agent ended first. Yours stands in
+  ### its chat as Not sent, and goes only by your hand; another agent's
+  ### waits for its sender to be told. Null while it waits or goes in.
+  notSent: String?, scope=serverOnly
 indexes:
   held_message_chat_idx:
     fields: chatId
