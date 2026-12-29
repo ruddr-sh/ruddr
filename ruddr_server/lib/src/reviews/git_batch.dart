@@ -17,6 +17,12 @@ final class GitBatchClosed implements Exception {
   const GitBatchClosed();
 }
 
+/// What [GitBatch.read] throws for a blob longer than its reader takes: its
+/// bytes are left unread, for a git of its own to read.
+final class GitBlobLong implements Exception {
+  const GitBlobLong();
+}
+
 /// The batches of one repository a review follows (S205; the coordinator,
 /// S205 round 1, option c): one started at once, and another for a read
 /// that finds each one reading, up to [most], so no read waits behind
@@ -48,11 +54,11 @@ final class GitBatches {
   /// first one that frees.
   ///
   /// Throws as [GitBatch.read] does.
-  Future<GitObject?> read(String name) async {
+  Future<GitObject?> read(String name, {int? most}) async {
     if (_closed) throw const GitBatchClosed();
     final batch = _free() ?? await _freed();
     try {
-      return await batch.read(name);
+      return await batch.read(name, most: most);
     } finally {
       _give(batch);
     }
@@ -145,12 +151,12 @@ final class GitBatch {
   /// as `<commit>^{tree}`; null for none the repository holds, or one that
   /// names it ambiguously. A name holds no newline.
   ///
-  /// Throws [GitBatchClosed] once [close] was called, and
-  /// [GitBatchException] when its git can't start, or ends twice as this
-  /// read waits.
-  Future<GitObject?> read(String name) {
+  /// Throws [GitBatchClosed] once [close] was called, [GitBlobLong] for a
+  /// blob of more than [most] bytes, and [GitBatchException] when its git
+  /// can't start, or ends twice as this read waits.
+  Future<GitObject?> read(String name, {int? most}) {
     if (_closed) return Future.error(const GitBatchClosed());
-    final done = _last.then((_) => _readNow(name));
+    final done = _last.then((_) => _readNow(name, most));
     _last = done.then<void>((_) {}, onError: (Object _) {});
     return done;
   }
@@ -166,11 +172,11 @@ final class GitBatch {
     await _drop(gently: true);
   }
 
-  Future<GitObject?> _readNow(String name) async {
+  Future<GitObject?> _readNow(String name, int? most) async {
     for (var tries = 1; ; tries++) {
       if (_closed) throw const GitBatchClosed();
       try {
-        return await _ask(name);
+        return await _ask(name, most);
       } on _Ended {
         if (_closed) throw const GitBatchClosed();
         await _drop(gently: false);
@@ -181,7 +187,7 @@ final class GitBatch {
     }
   }
 
-  Future<GitObject?> _ask(String name) async {
+  Future<GitObject?> _ask(String name, int? most) async {
     final process = _process ?? await _open();
     final replies = _replies!;
     try {
@@ -194,7 +200,15 @@ final class GitBatch {
     final header = _text.decode(await replies.line());
     final found = _found.firstMatch(header);
     if (found == null) return null;
-    final bytes = await replies.take(int.parse(found[3]!));
+    final size = int.parse(found[3]!);
+    if (most != null && size > most && found[2] == 'blob') {
+      // Its git writes them already: it goes, and another starts for the
+      // next read.
+      await _drop(gently: false);
+      open();
+      throw const GitBlobLong();
+    }
+    final bytes = await replies.take(size);
     // The newline after its bytes.
     await replies.take(1);
     return (id: found[1]!, type: found[2]!, bytes: bytes);

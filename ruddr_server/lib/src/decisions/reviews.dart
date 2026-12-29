@@ -2494,7 +2494,7 @@ final class ReviewService {
             ask,
             cancel: cancel,
             then: (source, folders, answer) async {
-              final files = <String, Future<_PlaceFile>>{};
+              final files = <String, Future<BlobText?>>{};
               return [
                 for (final place in answer)
                   ?await _placeOf(
@@ -2658,7 +2658,7 @@ final class ReviewService {
           ]);
         }
         // The closest first, and only as many lines read as it gives.
-        final files = <String, Future<_PlaceFile>>{};
+        final files = <String, Future<BlobText?>>{};
         final placed = <ReviewFoundSymbol>[];
         for (final (:symbol, :source) in closestSymbols(
           found,
@@ -6543,23 +6543,20 @@ final class ReviewService {
     final (:source, :local) = found;
     final atBase = side == ReviewSide.base;
     final commit = atBase ? source.base : source.at;
-    final text = (await _textAt(source, commit, local))?.text;
+    final held = await _textAt(source, commit, local);
     // Begun open, it's dropped once the review closed (S291).
     _refuseClosed(pageId);
-    if (text == null) {
+    if (held == null) {
       throw DecisionService._invalid(
         '$path isn\'t a file at the review\'s ${side.name}, ${_short(commit)}',
       );
     }
-    // An empty file has no line, not one empty line.
-    final all = text.isEmpty ? const <String>[] : _linesIn(text);
-    final last = to < all.length ? to : all.length;
-    final shown = from <= last ? all.sublist(from - 1, last) : <String>[];
+    final shown = await held.lines(from, to);
     var tokens = const <ReviewToken>[];
     // A generated file's are never asked of its server (S160).
     if (shown.isNotEmpty &&
         _decisions.languages.of(path) != null &&
-        !_generatedAt(pageId, source, path, local, text)) {
+        !await _generatedAt(pageId, source, path, local, held)) {
       // Kept by its blob (S161, S172); a base not written yet has none. Its
       // text goes in its server only while its folder is at the ends it
       // was taken at; its answer names them.
@@ -6578,9 +6575,9 @@ final class ReviewService {
           current: () => at.lands,
         );
         if (read != null) {
-          tokens = _tokensIn(read.tokens, {
-            for (var line = from; line <= last; line++) line,
-          });
+          tokens = reviewTokensOf(
+            tokensOnLines(read.tokens, from, from + shown.length - 1),
+          );
         }
       } on LspException catch (error) {
         _decisions._log('review $pageId: no tokens in $path: ${error.message}');
@@ -6667,16 +6664,16 @@ final class ReviewService {
       unawaited(read.whenDropped.then((_) => cancel.cancel()));
     }
     try {
-      final String? text;
+      final BlobText? held;
       try {
-        text = at == null ? null : (await _textAt(source, at, local))?.text;
+        held = at == null ? null : await _textAt(source, at, local);
       } on ReviewGitException {
         return null;
       }
-      if (text == null) return null;
+      if (held == null) return null;
       // A generated file's server is never asked about it (S160): a
       // commit's file as that commit's diff lists it.
-      if (generated ?? _generatedAt(pageId, source, named, local, text)) {
+      if (generated ?? await _generatedAt(pageId, source, named, local, held)) {
         return null;
       }
       final asked = await _readingAt(
@@ -6685,7 +6682,7 @@ final class ReviewService {
         local,
         // A commit's ends are both read in its head's folder.
         commit == null ? side : ReviewSide.head,
-        text,
+        await held.text(),
         ask,
         read: read,
         cancel: cancel,
@@ -6702,14 +6699,14 @@ final class ReviewService {
   /// folder, [local] in [source], holding [text], is generated code
   /// (S160): as the review's file of that path at either end says, else by
   /// its folder's rules and its header, the rules every repository takes
-  /// before the review's first read.
-  bool _generatedAt(
+  /// before the review's first read. Null for a file with no [text] to read.
+  Future<bool> _generatedAt(
     int pageId,
     _Source source,
     String path,
     String local,
-    String text,
-  ) {
+    BlobText? text,
+  ) async {
     final read = _read[pageId];
     for (final file in read?.view.files ?? const <ReviewFile>[]) {
       if (file.path == path || file.from == path) return file.generated;
@@ -6717,7 +6714,7 @@ final class ReviewService {
     return (read?.generated[source.key] ?? GeneratedCode.always).holds(
           local,
         ) ||
-        GeneratedCode.headed(text);
+        (text != null && GeneratedCode.headed(await text.top()));
   }
 
   /// What [ask] asks of [text], the file at [path] in [source] at its
@@ -6818,7 +6815,7 @@ final class ReviewService {
     return _treeTextNow(pageId, key, path);
   }
 
-  /// The blob and the text of the file at [path] in [source], from its
+  /// The text of the file at [path] in [source], from its
   /// folder's top, at [commit], its base or its head (S172): every text of
   /// a review's end comes from here, its asks', its places', its folds'
   /// and its code reads', so each commit's blobs are listed once and each
@@ -6826,7 +6823,7 @@ final class ReviewService {
   /// holds no such file.
   ///
   /// Throws [ReviewGitException] when git can't read it.
-  Future<({String blob, String text})?> _textAt(
+  Future<BlobText?> _textAt(
     _Source source,
     String commit,
     String path,
@@ -7395,7 +7392,7 @@ final class ReviewService {
   /// the base, one in their head as its file at the head, each by its path
   /// carrying [source]'s key; one outside both, as an SDK's, by its full
   /// path. Its line's text is its file's at that end, else on disk, each
-  /// file read and split into lines once into [files]. It's changed on a
+  /// file read once into [files]. It's changed on a
   /// line review [pageId] adds, at the head, or removes, at the base, as
   /// its file's read gives them ([_changedAt]), and generated in a file
   /// the review sets apart (S160, S162). Null for no file's.
@@ -7404,7 +7401,7 @@ final class ReviewService {
     _Source source,
     _Folders folders,
     CodePlace place, {
-    required Map<String, Future<_PlaceFile>> files,
+    required Map<String, Future<BlobText?>> files,
   }) async {
     final uri = Uri.tryParse(place.uri);
     if (uri == null || !uri.isScheme('file')) return null;
@@ -7416,55 +7413,50 @@ final class ReviewService {
         : atHead
         ? full.substring(folders.head.length + 1)
         : full;
-    final (:text, :lines) = await (files[full] ??=
-        _placeTextOf(
-          source,
-          full,
-          local,
-          atHead: atHead,
-        ).then(
-          (text) => (
-            text: text,
-            lines: text == null ? const <String>[] : _linesIn(text),
-          ),
-        ));
+    final held = await (files[full] ??= _placeTextOf(
+      source,
+      full,
+      local,
+      atHead: atHead,
+    ));
     final side = atBase ? ReviewSide.base : ReviewSide.head;
     final (:start, :end) = place.range;
     final path = atBase || atHead ? source.pathOf(local) : full;
+    final line = await held?.lines(start.line + 1, start.line + 1);
     return ReviewPlace(
       path: path,
       side: side,
       line: start.line + 1,
       start: start.character,
       length: end.line == start.line ? end.character - start.character : 0,
-      text: start.line < lines.length ? lines[start.line] : '',
+      text: line?.firstOrNull ?? '',
       changed:
           (atBase || atHead) &&
           await _changedAt(pageId, path, side, start.line),
-      generated: _generatedAt(pageId, source, path, local, text ?? ''),
+      generated: await _generatedAt(pageId, source, path, local, held),
     );
   }
 
   /// The text of the file at [full], [local] in [source]: at its head as
   /// git holds it, for one [atHead] ([_textAt]), else, or when git lacks
   /// it, on disk. Null for none.
-  Future<String?> _placeTextOf(
+  Future<BlobText?> _placeTextOf(
     _Source source,
     String full,
     String local, {
     required bool atHead,
   }) async {
-    String? text;
     if (atHead) {
       try {
-        text = (await _textAt(source, source.at, local))?.text;
+        if (await _textAt(source, source.at, local) case final held?) {
+          return held;
+        }
       } on ReviewGitException {
-        text = null;
+        // Read on disk, below.
       }
     }
-    if (text != null) return text;
     try {
-      return await File(full).readAsString();
+      return await BlobText.on(File(full));
     } on FileSystemException {
       return null;
     }
@@ -7675,11 +7667,6 @@ final class ReviewService {
   /// Runs [work] after review [pageId]'s base's work before it.
   Future<T> _inBase<T>(int pageId, Future<T> Function() work) =>
       _bases.run(pageId, work);
-
-  /// [tokens] of the [shown] lines, numbered from 1, as the app's kinds
-  /// ([reviewTokensOf], which Files reads them through too, S132).
-  static List<ReviewToken> _tokensIn(List<CodeToken> tokens, Set<int> shown) =>
-      reviewTokensOf(tokens, shown: shown);
 
   /// The lines, from 1, whose tokens are all comments.
   static Set<int> _commentLines(List<CodeToken> tokens) {
@@ -11086,8 +11073,3 @@ typedef _RoundRead = ({
   String head,
   List<String> patches,
 });
-
-/// A file a place of a review's language is in, as its text is read once
-/// for every place in it (S162): its text, none for a file git and the
-/// disk lack, and its lines.
-typedef _PlaceFile = ({String? text, List<String> lines});
