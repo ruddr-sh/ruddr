@@ -218,12 +218,14 @@ void main() {
 
       test(
         'when it leaves with the app, '
-        'then its agents end first, then its command goes, then it stops, and launchd lets go of it last.',
+        'then its agents end first, then Ruddr\'s lines leave the agents\' files (L709), then its command goes, then it stops, and launchd lets go of it last.',
         () async {
           await leaveWithApp(
             stopAgents: () async =>
                 done.add('agents, command ${cli.existsSync()}'),
             isBack: () async => false,
+            leaveAgents: () async =>
+                done.add('lines, command ${cli.existsSync()}'),
             cli: cli.path,
             stop: () async => done.add('stop, command ${cli.existsSync()}'),
             forgetBoot: () async {},
@@ -233,6 +235,7 @@ void main() {
 
           expect(done, [
             'agents, command true',
+            'lines, command true',
             'stop, command false',
             'launchd',
           ]);
@@ -244,6 +247,7 @@ void main() {
         await leaveWithApp(
           stopAgents: () async {},
           isBack: () async => false,
+          leaveAgents: () async {},
           cli: cli.path,
           stop: () async {},
           forgetBoot: () async {},
@@ -261,6 +265,7 @@ void main() {
           await leaveWithApp(
             stopAgents: () async {},
             isBack: () async => false,
+            leaveAgents: () async {},
             cli: cli.path,
             stop: () async => done.add('stop'),
             forgetBoot: () async => done.add('boot'),
@@ -279,6 +284,7 @@ void main() {
           final left = await leaveWithApp(
             stopAgents: () async => done.add('agents'),
             isBack: () async => true,
+            leaveAgents: () async {},
             cli: cli.path,
             stop: () async => done.add('stop'),
             forgetBoot: () async => done.add('boot'),
@@ -298,6 +304,7 @@ void main() {
         await leaveWithApp(
           stopAgents: () async => throw StateError("hc's core is gone"),
           isBack: () async => false,
+          leaveAgents: () async {},
           cli: cli.path,
           stop: () async => done.add('stop'),
           forgetBoot: () async {},

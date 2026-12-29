@@ -580,10 +580,7 @@ final class ThisMachine {
       cli: cli,
       tools: tools,
       missing: missing,
-      homes: {
-        for (final program in agentPrograms)
-          program.kind: ?program.homeIn(environment, home),
-      },
+      homes: agentHomesIn(environment, home),
       languages: languages,
       loginPath: shellPath.isEmpty ? null : shellPath.join(':'),
       cloud: cloud,

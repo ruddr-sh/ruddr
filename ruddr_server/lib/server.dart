@@ -1940,6 +1940,7 @@ Future<Serverpod> _start(
       final left = await leaveWithApp(
         stopAgents: pauses.stopAll,
         isBack: gone.isBack,
+        leaveAgents: () => leaveAgentHomes(thisMachine.homes, say),
         cli: CarriedServer.cliIn(environment['HOME'] ?? ''),
         stop: () => pod.shutdown(exitProcess: false),
         forgetBoot: lateStart.forget,

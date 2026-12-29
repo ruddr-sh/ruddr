@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/backups/backups.dart';
 import 'package:ruddr_server/src/changes/baked_changes.dart';
+import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:test/test.dart';
@@ -2747,7 +2748,7 @@ exec /usr/bin/mv "$@"
   );
 
   group(
-    'Given a service installed from a bundle that is gone since, and a database its server made,',
+    'Given a service installed from a bundle that is gone since, a database its server made, and Ruddr\'s hooks in your Codex,',
     () {
       late _Scripts scripts;
 
@@ -2758,6 +2759,10 @@ exec /usr/bin/mv "$@"
         await scripts.install(bundle);
         await Directory(bundle).delete(recursive: true);
         File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
+        await installCodexHooks(
+          codexHome: '${scripts.root}/home/.codex',
+          entries: const [codexSessionStartEntry, codexPermissionEntry],
+        );
         scripts.clearCalls();
       });
 
@@ -2785,6 +2790,13 @@ exec /usr/bin/mv "$@"
 
         test('then the agents\' CLI is gone from ~/.local/bin.', () {
           expect(scripts.binFiles(), isEmpty);
+        });
+
+        test("then Codex has no hooks of Ruddr's (L709).", () {
+          expect(
+            File('${scripts.root}/home/.codex/hooks.json').existsSync(),
+            isFalse,
+          );
         });
       });
     },
@@ -5237,13 +5249,14 @@ done
 mkdir -p "$out/bundle/bin" "$out/bundle/lib"
 # The bundle's server: the install's fill of the roles and team.yaml is
 # the real server's, from this checkout (S282), as are its keeping of
-# Cursor's SDK (S575) and what it puts back for a restore (S841); anything
+# Cursor's SDK (S575), what it puts back for a restore (S841), and its
+# taking of Ruddr's lines out of the agents' files (L709); anything
 # else is the stand-in's, build-version's when
 # there's one.
 {
   printf '#!/bin/sh\n'
   printf 'case "$1" in\n'
-  printf -- '--fill-roles | --keep-grok-sdk | --put-kept) exec "$REAL_SERVER" "$@" ;;\n'
+  printf -- '--fill-roles | --keep-grok-sdk | --put-kept | --leave-agents) exec "$REAL_SERVER" "$@" ;;\n'
   printf 'esac\n'
   if [ -e "$LOGS/build-version" ]; then
     tail -n +2 "$LOGS/build-version"
