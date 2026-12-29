@@ -242,6 +242,50 @@ void main() {
     },
   );
 
+  group(
+    "Given Windows' first start, its look for a server on its ports going on still, and WSL off, Ubuntu its default,",
+    () {
+      late FakeWsl wsl;
+
+      setUp(() => wsl = FakeWsl(defaultName: 'Ubuntu'));
+
+      testWidgets('when the window opens, '
+          'then WSL is neither asked nor started.', (tester) async {
+        await startFirst(
+          tester,
+          notAnsweringYet(),
+          overrides: [
+            wslProvider.overrideWithValue(wsl),
+            lookingUntil(Completer()),
+          ],
+        );
+        await letItMove(tester);
+
+        expect(wsl.asks, 0);
+        expect(wsl.starts, isEmpty);
+      }, variant: windows);
+
+      testWidgets(
+        'when the window opens, and the look ends with none found, '
+        'then WSL is started with no click, as no server has answered here yet.',
+        (tester) async {
+          final look = Completer<Uri?>();
+          await startFirst(
+            tester,
+            notAnsweringYet(),
+            overrides: [wslProvider.overrideWithValue(wsl), lookingUntil(look)],
+          );
+
+          look.complete(null);
+          await letItMove(tester);
+
+          expect(wsl.starts, [null]);
+        },
+        variant: windows,
+      );
+    },
+  );
+
   testWidgets(
     "Given Windows' first start, no server found on its ports as it started, its WSL running Ubuntu, its default, "
     'when its server answers with hc and every agent here, the first minutes over, then WSL is shut down and the server lost, '

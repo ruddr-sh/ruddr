@@ -187,7 +187,7 @@ void main() {
       setUp(() async {
         final ports = await freePorts(2);
         final found = await fakeRuddr(ports[1]);
-        final local = await localServerFor(
+        final local = await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: const {},

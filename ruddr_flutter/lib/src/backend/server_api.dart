@@ -1677,6 +1677,10 @@ final class _CountingClient extends wire.Client {
   /// Told as one of the app's streams opens on it with no other there, which
   /// opens its connection.
   void Function()? opens;
+
+  /// While its calls wait for this app to be paired, the client they go
+  /// through once it is ([ClientApi._oncePaired]); null once they needn't.
+  Future<wire.Client>? Function()? waits;
   var _streaming = 0;
 
   /// How many calls and streams go through it now.
@@ -1750,6 +1754,16 @@ final class _CountingClient extends wire.Client {
     Map<String, dynamic> args, {
     bool authenticated = true,
   }) {
+    if (waits?.call() case final paired?) {
+      return paired.then(
+        (client) => client.callServerEndpoint<T>(
+          endpoint,
+          method,
+          args,
+          authenticated: authenticated,
+        ),
+      );
+    }
     _going++;
     return super
         .callServerEndpoint<T>(
@@ -1828,6 +1842,8 @@ final class _HeldKey implements wire.ClientAuthKeyProvider {
   final PairedKey _key;
   Completer<void>? _holding;
 
+  bool get held => _holding != null;
+
   set held(bool held) {
     if (held) {
       _holding ??= Completer<void>();
@@ -1874,6 +1890,7 @@ class ClientApi implements ServerApi {
     : _client = client,
       _streams = streams ?? client {
     if (_streams case final _CountingClient streams) streams.opens = _opens;
+    if (client is _CountingClient) client.waits = _oncePaired;
     client.authKeyProvider = _held;
     if (!identical(_streams, client)) _streams.authKeyProvider = _key;
     // Heard before any of its streams hears it, each opened after this.
@@ -1933,6 +1950,13 @@ class ClientApi implements ServerApi {
 
   @override
   set paired(bool paired) => _held.held = !paired;
+
+  /// While this app isn't [paired], the client a call asked now goes through
+  /// once it is: where its server is by then, not where it was thought to be
+  /// as it was asked, which the look for it may have moved since (A614).
+  /// Null while it's paired.
+  Future<wire.Client>? _oncePaired() =>
+      _held.held ? _held.let.then((_) => client) : null;
 
   /// The client its calls go through: for this machine's server, the one
   /// where it was last found, the one before closed once it moved.
@@ -1997,7 +2021,9 @@ class ClientApi implements ServerApi {
     final before = [_client, _streams];
     final opened = _opening;
     _opening = null;
-    _client = _made('$address')..authKeyProvider = _held;
+    _client = _made('$address')
+      ..waits = _oncePaired
+      ..authKeyProvider = _held;
     if (opened != null && opened.host == '$address') {
       _streams = opened;
     } else {
@@ -3482,8 +3508,8 @@ class ClientApi implements ServerApi {
     String path, {
     String? commit,
   }) async {
+    final key = await _held.authHeaderValue;
     final host = client.host;
-    final key = await _key.authHeaderValue;
     return _codeOffThread(host, key, pageId, path, commit);
   }
 

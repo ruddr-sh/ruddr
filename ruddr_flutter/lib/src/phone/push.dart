@@ -216,6 +216,18 @@ final class CallNotifications {
         : null;
   }
 
+  /// What the notification that started the app keeps, if one did, read
+  /// before [start] and on the phone alone (A614): Android's plug-in reads
+  /// it from what opened the app, and an iPhone's runner has it as the
+  /// window's scene connects, whether the app posted it or its extension
+  /// showed it from a push, which only Firebase would tell otherwise.
+  Future<String?> startedBy() async => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS => await _shownOnIPhone.invokeMethod<String>(
+      'startedBy',
+    ),
+    _ => (await launchTap())?.payload,
+  };
+
   /// Posts [item]'s notification, [posted] now, saying [words]. It goes
   /// under its call's own row on the server, which its push names and no
   /// other call has (S564), as Ruddr's extension shows it on an iPhone
@@ -281,8 +293,8 @@ final class CallNotifications {
     _ => _plugin.cancel(id: call.id, tag: call.tag),
   };
 
-  /// The runner's take-down of a call's notification on an iPhone
-  /// (ios/Runner/ShownNotifications.swift).
+  /// The runner's take-down of a call's notification on an iPhone, and the
+  /// one that started the app (ios/Runner/ShownNotifications.swift).
   static const _shownOnIPhone = MethodChannel('ruddr/notifications');
 
   /// Takes down the notification of [item]'s call showing, and no other
@@ -588,6 +600,13 @@ Future<Push?> startPush(
 /// its token, so that a phone that isn't paired registers nothing; and, as
 /// its pairing ends, Google's forgetting of the phone (L497).
 abstract interface class PushStarts {
+  /// The call whose notification you tapped to start the app, as the phone
+  /// itself keeps it: read before the window opens, it waits for neither
+  /// Firebase nor a network (A614). None for any other start, for one a
+  /// [start] of this run took already, and where the phone can't say, which
+  /// [start]'s push then tells ([Push.tapped]).
+  Future<CallItem?> startedBy();
+
   /// The phone's push, started: FCM's auto-init on, then its handlers;
   /// none for a build with no Firebase settings.
   Future<Push?> start();
@@ -619,6 +638,9 @@ final class FirebasePushStarts implements PushStarts {
 
   /// Whether it [end]ed.
   var _ended = false;
+
+  @override
+  Future<CallItem?> startedBy() => FirebasePush._startedBy();
 
   @override
   Future<Push?> start() async {
@@ -834,6 +856,26 @@ final class FirebasePush implements Push {
   /// paired runtime started again, after a reset, takes it no more (A387).
   static var _launchTaken = false;
 
+  /// What the notification that started the app keeps, once the first root
+  /// took it to open ([_startedBy]): no push opens it again.
+  static String? _launchOpened;
+
+  /// [PushStarts.startedBy].
+  static Future<CallItem?> _startedBy() async {
+    if (_launchTaken) return null;
+    try {
+      final kept = await CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      ).startedBy();
+      final item = pushedOf(kept)?.item;
+      if (item != null) _launchOpened = kept;
+      return item;
+    } catch (_) {
+      // The push says it, once it started.
+      return null;
+    }
+  }
+
   /// The phone's push identity its steps at Firebase wait their turn in;
   /// one of its own for a push made with no start, as a test makes one.
   final PushIdentity _identity;
@@ -909,6 +951,7 @@ final class FirebasePush implements Push {
         turnedOn: turnedOn,
         owed: owed,
       );
+      if (_launchOpened case final opened?) push._opened.add(opened);
       await push._notifications.start(onTap: push._open);
       if (!_launchTaken) {
         _launchTaken = true;

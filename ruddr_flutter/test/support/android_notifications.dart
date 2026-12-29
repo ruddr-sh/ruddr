@@ -53,6 +53,7 @@ class FakeAndroidNotifications {
   FakeAndroidNotifications(
     TestDefaultBinaryMessenger messenger, {
     this.permission,
+    this.startedBy,
   }) {
     messenger.setMockMethodCallHandler(_channel, _handle);
     addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
@@ -64,6 +65,10 @@ class FakeAndroidNotifications {
 
   /// Its permission to notify; none where no test reads it.
   final AndroidPermission? permission;
+
+  /// What the notification you tapped to start the app keeps; none for any
+  /// other start.
+  final String? startedBy;
 
   /// How many times Ruddr's own page of them opened in Android's settings.
   var settingsOpened = 0;
@@ -81,6 +86,16 @@ class FakeAndroidNotifications {
           throw PlatformException(code: 'error', message: 'Not set up');
         }
         return true;
+      case 'getNotificationAppLaunchDetails':
+        return {
+          'notificationLaunchedApp': startedBy != null,
+          if (startedBy case final payload?)
+            'notificationResponse': {
+              'notificationId': 1,
+              'notificationResponseType': 0,
+              'payload': payload,
+            },
+        };
       case 'requestNotificationsPermission':
         return permission?._ask();
       case 'areNotificationsEnabled':

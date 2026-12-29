@@ -63,7 +63,17 @@ Future<PhoneRuntimes> launch(
     unpaired: unpaired,
   );
   addTearDown(() async => runtimes.root.runtime?.end());
-  // What it started goes on through FCM's channel and the watch.
+  // What it started goes on behind its window (A614), through FCM's channel
+  // and the watch, and its look at the PC's ways in, until none answered and
+  // Anywhere is dialled.
+  if (runtimes.root.runtime case final runtime?) {
+    await until(
+      () =>
+          runtime.ways.server.foundAtStart.value != null ||
+          outside.anywhere.reached.isNotEmpty,
+      what: 'the look at its ways in',
+    );
+  }
   await pumpEventQueue();
   return runtimes;
 }
@@ -2006,6 +2016,9 @@ final class HeldPushStarts implements PushStarts {
   final FakePush push;
 
   @override
+  Future<CallItem?> startedBy() async => null;
+
+  @override
   Future<Push?> start() async => push;
 
   @override
@@ -2022,6 +2035,9 @@ final class SlowPushStarts implements PushStarts {
 
   final Completer<void> starting;
   final Future<Push?> ends;
+
+  @override
+  Future<CallItem?> startedBy() async => null;
 
   @override
   Future<Push?> start() {

@@ -355,7 +355,8 @@ bool _usePairedToast(WidgetRef ref) {
 /// app starts, or, as the phone pairs in it, once Home stands there alone and
 /// has said so ([pairedTold]), never while you type its PC's address (A415),
 /// then read again (A599); each
-/// notification you tap opening its item, and, in front, each notification
+/// notification you tap opening its item, but the one that started the app,
+/// which its root opens (A614), and, in front, each notification
 /// of a call FCM says stopped waiting on you taken down (S112; L139), and its
 /// toast. Coming to the front takes none down: only a call's gone, your own
 /// swipe or your tap does (the owner, 2026-11-15). A call its push brings in

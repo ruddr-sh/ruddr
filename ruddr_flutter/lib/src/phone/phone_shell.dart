@@ -29,6 +29,7 @@ import '../shell/input_while_shown.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
 import '../shell/new_chat.dart';
+import '../shell/on_its_way.dart' show WaitsFor, readingOf, waitOf;
 import '../shell/open_item.dart' show openHome;
 import '../shell/news.dart';
 import '../shell/pairing_state.dart';
@@ -665,6 +666,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
         if (place case (PlaceKind.chat, final ChatId id) when listed(id))
           place: id,
     };
+    // Whether the list of them hasn't been read yet, as while Ruddr starts.
+    final unread =
+        stand != AppPairing.unpaired &&
+        !ref.watch(chatsProvider.select((chats) => chats.hasValue));
     // Those further down than right under the top stay as they were drawn.
     bool nearTop(int at) => at >= line.length - 2;
     // A new chat keeps its key once it starts, so its chat carries on in
@@ -709,7 +714,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
                     (place != top && top != (PlaceKind.threads, chat)),
                 duration: duration,
               ),
-              // It isn't listed yet.
+              // It isn't listed yet. One you just opened is on its way there
+              // until the list is read, with ← to what it opened over: an
+              // iPhone's swipe and ← have a screen to take off, as Android's
+              // Back does. One that Back came to shows Home meanwhile (A586).
+              null
+                  when unread &&
+                      place == top &&
+                      (!_line.contains(place) || _pages.containsKey(place)) =>
+                PhonePage(
+                  key: _pageKey(knownAt(place)),
+                  duration: duration,
+                  comes: _comes[place] ?? 0,
+                  onBack: _closed,
+                  child: const BetweenBars(child: _ChatOnItsWay()),
+                ),
               null => null,
             },
             _ => _pageAt(place, duration: duration),
@@ -1229,6 +1248,29 @@ class _KeyboardBack extends HookWidget {
       child: child,
     );
   }
+}
+
+/// The chat you opened, until the list is read and has it, as one a
+/// notification opened as it started Ruddr (A614): ←, and Ruddr's face where
+/// the chat will stand, once that has taken a while (loading.md). The chat
+/// takes its place as the list has it.
+class _ChatOnItsWay extends ConsumerWidget {
+  const _ChatOnItsWay();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ListScreen(
+    title: '',
+    detail: null,
+    child: WaitsFor(
+      wait: waitOf(
+        ref.watch(chatsProvider.select(readingOf)),
+        reading: 'Reading your chats',
+        failed: "Couldn't read your chats",
+        again: () => ref.invalidate(chatsProvider),
+      ),
+      builder: (_) => const SizedBox.expand(),
+    ),
+  );
 }
 
 /// Home, or Pair with your PC in its place while the phone keeps nothing

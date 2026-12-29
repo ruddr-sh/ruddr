@@ -47,6 +47,9 @@ class FakeWsl implements Wsl {
   /// Each start asked, in order.
   final starts = <String?>[];
 
+  /// How many times it was asked what runs.
+  var asks = 0;
+
   Completer<void>? held;
   WslFailed? failure;
 
@@ -60,7 +63,10 @@ class FakeWsl implements Wsl {
       (code: 0, out: '', err: '');
 
   @override
-  Future<Set<String>> running() async => {...runningNow};
+  Future<Set<String>> running() async {
+    asks++;
+    return {...runningNow};
+  }
 
   @override
   Future<bool> installed() async => true;

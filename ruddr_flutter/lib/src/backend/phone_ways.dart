@@ -261,17 +261,13 @@ final class PhoneWays {
   /// ([PinnedHttps]), and ends once its first look, which every way in is
   /// asked in at once within [within], has: away from the Wi-Fi, the
   /// tailnet's way in [wifiAhead] after it answered ([_find]), then
-  /// [anywhere]'s, when given, within [anywhereWithin]. With
-  /// [beforeAnywhere], as the app's window opens (A332's review), it ends
-  /// once none of the ways in answered, while Anywhere's try goes on: the
-  /// calls and streams go there once it answers ([LocalServer.start]).
+  /// [anywhere]'s, when given, within [anywhereWithin].
   static Future<PhoneWays> start({
     required TokenKeep keep,
     required Uri? built,
     Duration within = findWithin,
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
-    bool beforeAnywhere = false,
   }) async {
     final ways = await ready(
       keep: keep,
@@ -280,7 +276,7 @@ final class PhoneWays {
       anywhere: anywhere,
       anywhereWithin: anywhereWithin,
     );
-    await ways.begin(beforeAnywhere: beforeAnywhere);
+    await ways.begin();
     return ways;
   }
 
@@ -324,18 +320,15 @@ final class PhoneWays {
   }
 
   /// Makes the first look, which ends once every way in was asked within
-  /// its time, as [start] says, or with [beforeAnywhere], once Anywhere's
-  /// try goes on: the looks asked for before it go on with it. Once.
-  Future<void> begin({bool beforeAnywhere = false}) {
+  /// its time, as [start] says: the looks asked for before it go on with
+  /// it. Once.
+  Future<void> begin() {
     if (!_begun.isCompleted) _begun.complete();
-    return _beginning ??= server.firstLook(
-      opens: beforeAnywhere ? _anywhereDials.future : null,
-    );
+    return server.firstLook();
   }
 
   /// Done as [begin] lets the looks go.
   final _begun = Completer<void>();
-  Future<void>? _beginning;
 
   /// Whether it [end]ed.
   var _ended = false;
@@ -451,10 +444,6 @@ final class PhoneWays {
   /// of ruddr.sh and its answer as Ruddr's included (A332's review).
   final Duration _anywhereWithin;
 
-  /// Told as the first look goes on to Anywhere, none of the PC's ways in
-  /// having answered: where the app's window opens ([start]).
-  final _anywhereDials = Completer<void>();
-
   /// Where the phone's calls and streams go.
   late final LocalServer server;
 
@@ -511,7 +500,6 @@ final class PhoneWays {
         final wayIn = await _firstOf(pc.ways);
         if (wayIn != null || _anywhere == null) return wayIn;
         if (_ended || found.isCompleted) return null;
-        if (!_anywhereDials.isCompleted) _anywhereDials.complete();
         return _overAnywhere(pc);
       }),
     );

@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_address.dart';
 
 export '../../../ruddr_client/test/support/free_ports.dart';
 
@@ -18,6 +20,25 @@ void reachLoopback() {
   final before = HttpOverrides.current;
   HttpOverrides.global = null;
   addTearDown(() => HttpOverrides.global = before);
+}
+
+/// This machine's server for a desktop build that names [defined], as the
+/// app looks for it ([localServerFor]), once its look as the app starts has
+/// ended; none where the app looks for none.
+Future<LocalServer?> foundAsItStarts({
+  required String defined,
+  required TargetPlatform platform,
+  required Map<String, String> environment,
+  required List<int> ports,
+}) async {
+  final local = localServerFor(
+    defined: defined,
+    platform: platform,
+    environment: environment,
+    ports: ports,
+  );
+  await local?.firstLook();
+  return local;
 }
 
 /// A stand-in server: the port it listens on, and its stop.

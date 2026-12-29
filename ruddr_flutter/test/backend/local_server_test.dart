@@ -36,7 +36,7 @@ void main() {
 
       test('when a Linux build that names no server looks for this machine\'s, '
           'then it finds localhost at 8741.', () async {
-        final local = await localServerFor(
+        final local = await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: environment,
@@ -50,7 +50,7 @@ void main() {
         'when a Linux build that names http://127.0.0.1:9100/ looks for this machine\'s, '
         'then it finds none, as it goes to the server it names.',
         () async {
-          final local = await localServerFor(
+          final local = await foundAsItStarts(
             defined: 'http://127.0.0.1:9100/',
             platform: TargetPlatform.linux,
             environment: environment,
@@ -65,7 +65,7 @@ void main() {
         'when an Android debug build that names no server looks for this machine\'s, '
         'then it finds none, as Android keeps its own rules.',
         () async {
-          final local = await localServerFor(
+          final local = await foundAsItStarts(
             defined: '',
             platform: TargetPlatform.android,
             environment: environment,
@@ -99,7 +99,7 @@ void main() {
         'when a Windows build that names no server looks for this machine\'s, '
         'then it finds localhost at the second, as Windows reads no data folder.',
         () async {
-          final local = await localServerFor(
+          final local = await foundAsItStarts(
             defined: '',
             platform: TargetPlatform.windows,
             environment: environment,
@@ -125,7 +125,7 @@ void main() {
         'when a Linux build that names no server looks for this machine\'s, '
         'then it waits for it at localhost on the first, as before.',
         () async {
-          final local = await localServerFor(
+          final local = await foundAsItStarts(
             defined: '',
             platform: TargetPlatform.linux,
             environment: const {},
@@ -146,7 +146,7 @@ void main() {
 
       setUp(() async {
         ports = await freePorts(3);
-        final local = await localServerFor(
+        final local = await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: const {},
@@ -183,7 +183,7 @@ void main() {
       setUp(() async {
         ports = await freePorts(3);
         stopFirst = (await fakeRuddr(ports[0], build: 'the first')).stop;
-        final local = await localServerFor(
+        final local = await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: const {},
@@ -227,7 +227,7 @@ void main() {
       setUp(() async {
         ports = await freePorts(3);
         final first = await fakeRuddr(ports[0]);
-        final local = await localServerFor(
+        final local = await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.windows,
           environment: const {},
@@ -299,7 +299,7 @@ void main() {
         portFile = File('${dataHome.path}/ruddr/port');
         await portFile.writeAsString('${ports[0]}\n');
         final first = await fakeRuddr(ports[0]);
-        final local = await localServerFor(
+        final local = await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: {'HOME': '/home/me', 'XDG_DATA_HOME': dataHome.path},
@@ -357,6 +357,53 @@ void main() {
   );
 
   group(
+    'Given the app started with its look for its server going on still, another PC answering at the first port, and a call asked meanwhile, before it is paired (A614),',
+    () {
+      late List<MadeCall> elsewhere;
+      late List<MadeCall> there;
+      late Completer<Uri?> look;
+      late FakeServer found;
+      late LocalServer local;
+      late ClientApi api;
+      late Future<wire.ServerChanges> changes;
+
+      setUp(() async {
+        final elsewhereHears = StreamController<MadeCall>(sync: true);
+        final thereHears = StreamController<MadeCall>(sync: true);
+        elsewhereHears.stream.listen((elsewhere = []).add);
+        thereHears.stream.listen((there = []).add);
+        final first = await fakeRuddr(0, made: elsewhereHears);
+        found = await fakeRuddr(0, build: 'found', made: thereHears);
+        look = Completer<Uri?>();
+        local = LocalServer(
+          find: () => look.future,
+          fallback: Uri.parse('http://127.0.0.1:${first.port}/'),
+        );
+        unawaited(local.firstLook());
+        api = ClientApi.local(local)..paired = false;
+        addTearDown(api.close);
+        changes = api.changes();
+      });
+
+      test(
+        'when the look finds it on another port, and it pairs, '
+        'then the call goes there, once, and nothing goes to the first.',
+        () async {
+          look.complete(Uri.parse('http://127.0.0.1:${found.port}/'));
+          await local.firstLook();
+          api.paired = true;
+          final build = (await changes).build;
+
+          expect(
+            (build, there.map((call) => call.path).join(' '), elsewhere.length),
+            ('found', '/changes/list', 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given the app\'s client of this machine\'s server, found on the first of three scratch ports, which refuses the machine\'s stream for its token, as before the app pairs (S446),',
     () {
       late LocalServer local;
@@ -365,7 +412,7 @@ void main() {
       setUp(() async {
         final first = await fakeRuddr(0, refusing: {'machine.watch'});
         final ports = [first.port, ...await freePorts(2)];
-        local = (await localServerFor(
+        local = (await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: const {},
@@ -412,7 +459,7 @@ void main() {
       setUp(() async {
         final first = await fakeRuddr(0, revoking: {'machine.watch'});
         final ports = [first.port, ...await freePorts(2)];
-        local = (await localServerFor(
+        local = (await foundAsItStarts(
           defined: '',
           platform: TargetPlatform.linux,
           environment: const {},

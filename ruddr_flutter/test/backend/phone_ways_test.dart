@@ -18,6 +18,7 @@ import '../support/on_phone.dart';
 import '../support/pc_tls.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import '../support/fake_api.dart';
+import '../support/iroh.dart' show until;
 import '../support/keychains.dart';
 import 'review_code_off_thread_test.dart' show pickerCode;
 import 'server_backend_test.dart' show backendOver;
@@ -1847,33 +1848,20 @@ void main() {
           });
 
           test(
-            'when the phone starts as the app does, its window opening before Anywhere, '
-            'then it starts while Anywhere dials, having found none yet.',
-            () async {
-              final ways = await PhoneWays.start(
-                keep: MemoryTokens('phone-token', kept),
-                built: null,
-                anywhere: anywhere,
-                anywhereWithin: const Duration(minutes: 1),
-                beforeAnywhere: true,
-              );
-
-              expect((anywhere.reached.length, ways.server.found), (1, false));
-            },
-          );
-
-          test(
-            'when the phone starts as the app does, its window opening before Anywhere, and Anywhere answers after, '
+            'when the phone looks for its PC as the app starts, and Anywhere answers after, '
             'then the look it started with ends there, and the PC behind Anywhere answers its changes.',
             () async {
-              final ways = await PhoneWays.start(
+              final ways = await PhoneWays.ready(
                 keep: MemoryTokens('phone-token', kept),
                 built: null,
                 anywhere: anywhere,
                 anywhereWithin: const Duration(minutes: 1),
-                beforeAnywhere: true,
               );
-              final firstLook = ways.server.lookAgain();
+              final firstLook = ways.begin();
+              await until(
+                () => anywhere.reached.isNotEmpty,
+                what: 'the dial through Anywhere',
+              );
               lets.complete();
               await firstLook;
               final api = ClientApi.local(ways.server);

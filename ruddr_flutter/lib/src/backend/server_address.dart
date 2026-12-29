@@ -63,24 +63,24 @@ Uri? serverAddress({
 }
 
 /// Ruddr's server on this machine for a desktop build that names none
-/// (A121), found as the app starts, before its window opens
-/// ([findLocalServer]): at the port the server wrote in its data folder on
+/// (A121), looked for as the app starts, behind its window (A614;
+/// [findLocalServer]): at the port the server wrote in its data folder on
 /// Linux and macOS, else at the first of [ports] that answers as Ruddr's,
 /// all of them asked at once within [within]. Windows reads no data folder,
 /// as its server is WSL's. Null for a build that names its server, which
 /// the app goes to as [serverAddress] says, and for the phone's.
-Future<LocalServer?> localServerFor({
+LocalServer? localServerFor({
   required String defined,
   required TargetPlatform platform,
   required Map<String, String> environment,
   List<int> ports = serverPorts,
   Duration within = findWithin,
-}) async {
+}) {
   if (defined.isNotEmpty) return null;
   final macOS = platform == TargetPlatform.macOS;
   final windows = platform == TargetPlatform.windows;
   if (!macOS && !windows && platform != TargetPlatform.linux) return null;
-  return LocalServer.start(
+  return LocalServer(
     find: () => findLocalServer(
       environment,
       readsFolder: !windows,
@@ -89,7 +89,7 @@ Future<LocalServer?> localServerFor({
       within: within,
     ),
     fallback: Uri.parse('http://localhost:${ports.first}/'),
-  );
+  )..firstLook().ignore();
 }
 
 /// Ruddr's server on this machine, for a desktop build that names none
@@ -107,31 +107,19 @@ final class LocalServer {
     this.onFound,
   }) : _address = fallback;
 
-  /// Finds it once, as the app starts, before its window opens: once its
-  /// first look has ended; or, given [opens], once [opens] has, the look
-  /// going on, as a phone's window opens on the look at its ways in while
-  /// its Anywhere still dials (A332's review). Until the look ends, it
-  /// isn't [trusted], so each stream waits for it.
-  static Future<LocalServer> start({
-    required Future<Uri?> Function() find,
-    required Uri fallback,
-    Future<void>? opens,
-  }) async {
-    final server = LocalServer(find: find, fallback: fallback);
-    await server.firstLook(opens: opens);
-    return server;
-  }
+  /// Its first look, once, as the app starts, behind its window (A614), and
+  /// for a phone's paired runtime as it starts (A387): done once the look has
+  /// ended, what it found trusted then. Until it does, it isn't [trusted],
+  /// so each stream waits for it.
+  Future<void> firstLook() => _first ??= lookAgain().then((_) {
+    _trusted = _found.value;
+    _foundAtStart.value = _found.value;
+  });
+  Future<void>? _first;
 
-  /// Its first look, as [start] makes it: done once the look has ended,
-  /// or, given [opens], once [opens] has, the look going on; what it found
-  /// trusted once it ends. A phone's paired runtime makes it as it starts,
-  /// after it was made, its streams waiting for it until then (A387).
-  Future<void> firstLook({Future<void>? opens}) {
-    final first = lookAgain().then((_) {
-      _trusted = _found.value;
-    });
-    return opens == null ? first : Future.any([first, opens]);
-  }
+  /// Whether its [firstLook] found it; null until that has ended.
+  ValueListenable<bool?> get foundAtStart => _foundAtStart;
+  final _foundAtStart = ValueNotifier<bool?>(null);
 
   /// Where it is now, or null when nothing answers as Ruddr's.
   final Future<Uri?> Function() find;
