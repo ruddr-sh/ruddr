@@ -22,7 +22,10 @@ import 'support/pause_world.dart';
 /// longer than the others. Each chat it lets go of says on its row that it
 /// resumes from that moment, a member's that waits for its coordinator too.
 /// Pulled with Compact large contexts first, it says so, and names no time
-/// until Pause now (S708; handbrake/p2 C).
+/// until Pause now (S708; handbrake/p2 C). And whom it would take, and whom
+/// it holds (S771): one set from the question to the last one back, which
+/// loses a chat only as it ends, or as you archive, delete or resume it by
+/// itself.
 void main() {
   final pulledAt = DateTime.utc(2026, 12, 24, 18, 42);
   final minuteAt = DateTime.utc(2026, 12, 24, 18, 43);
@@ -62,6 +65,354 @@ void main() {
           );
         }
       }
+
+      /// Whom a sheet that reads [told] counts: those that come back, those
+      /// held, or with neither those Pause all would take (mechanics only).
+      List<int> countedIn(PauseAllTold told) => told.returning.isNotEmpty
+          ? told.returning
+          : told.holds!.isNotEmpty
+          ? told.holds!
+          : told.takes!;
+
+      /// Whom a sheet open from now on counts, each time it's told (mechanics
+      /// only).
+      List<List<int>> countedFromNow() {
+        final counted = <List<int>>[];
+        final watch = world.pauses.watchAll().listen(
+          (told) => counted.add(countedIn(told)),
+        );
+        addTearDown(watch.cancel);
+        return counted;
+      }
+
+      /// What a watch open from now on is first told that reads as [reads]
+      /// wants, and how many rows Pause all holds just then (mechanics only).
+      Future<({PauseAllTold told, int heldRows})> watchOnce(
+        bool Function(PauseAllTold told) reads,
+      ) => untilDone(
+        world.pauses.watchAll().where(reads).map((told) {
+          final rows = world.list.rows;
+          return (
+            told: told,
+            heldRows: rows.where((row) => row.inPauseAll ?? false).length,
+          );
+        }).first,
+        'what the watch is told',
+      );
+
+      /// [chat]'s program exits, hc keeping its finished terminal, and its
+      /// chat ends (mechanics only).
+      Future<void> exits(AgentView chat) async {
+        await world.transcripts.transcriptsOf(chat.chatId);
+        world.terminals.exit(chat.id);
+        await until(
+          () => world.agents.recordOf(chat.chatId)?.stand is m.Ended,
+          what: 'its end',
+        );
+      }
+
+      group('Given three chats at rest,', () {
+        late AgentView one;
+        late AgentView two;
+        late AgentView three;
+
+        setUp(() async {
+          (one, _) = await idleChat(world, 'pt-one');
+          (two, _) = await idleChat(world, 'pt-two');
+          (three, _) = await idleChat(world, 'pt-three');
+        });
+
+        test(
+          'when the third\'s program exits, its terminal listed still, '
+          'then the watch says that Pause all would take the first two, and holds none.',
+          () async {
+            await exits(three);
+            final told = await toldNow();
+
+            expect(told.takes, [one.chatId, two.chatId]);
+            expect(told.holds, isEmpty);
+          },
+        );
+
+        test(
+          'when the third\'s program exits as a sheet asks about all three, '
+          'then the sheet is told of the first two.',
+          () async {
+            final counted = countedFromNow();
+            await toldNow();
+            await exits(three);
+            await pumpEventQueue();
+
+            expect(counted, [
+              [one.chatId, two.chatId, three.chatId],
+              [one.chatId, two.chatId],
+            ]);
+          },
+        );
+
+        test(
+          'when you delete the third as a sheet asks about all three, '
+          'then the sheet is told of the first two.',
+          () async {
+            final counted = countedFromNow();
+            await toldNow();
+            await world.agents.forget([three.chatId]);
+            await pumpEventQueue();
+
+            expect(counted, [
+              [one.chatId, two.chatId, three.chatId],
+              [one.chatId, two.chatId],
+            ]);
+          },
+        );
+
+        test(
+          'when the third\'s program exits while hc starts a new chat\'s, and hc then refuses that one, '
+          'then a sheet that asks is told of the first two.',
+          () async {
+            final counted = countedFromNow();
+            await toldNow();
+            final answer = world.core.onCall;
+            world.core.onCall = (method, params) async {
+              if (method == 'terminal.run') {
+                await exits(three);
+                world.terminals.refuseRun = 'spawn_failed';
+              }
+              return answer(method, params);
+            };
+            await expectLater(world.launch(), throwsA(isA<AgentException>()));
+            await pumpEventQueue();
+
+            expect(counted.last, [one.chatId, two.chatId]);
+          },
+        );
+
+        test(
+          'when the third\'s program exits as a sheet asks, and Pause all is pulled, '
+          'then the watch says that it holds the first two, and would take no other.',
+          () async {
+            await toldNow();
+            await exits(three);
+            await world.pauses.pauseAll();
+            await untilPaused([one, two]);
+            final told = await toldNow();
+
+            expect(told.holds, [one.chatId, two.chatId]);
+            expect(told.takes, isEmpty);
+          },
+        );
+
+        test(
+          'when Pause all is pulled and all three have stopped, '
+          'then an open sheet is told of all three at every step.',
+          () async {
+            final counted = countedFromNow();
+            await toldNow();
+            await world.pauses.pauseAll();
+            await untilPaused([one, two, three]);
+            await pumpEventQueue();
+
+            expect(
+              counted,
+              everyElement([one.chatId, two.chatId, three.chatId]),
+            );
+          },
+        );
+
+        test(
+          'when Pause all is pulled, '
+          'then the watch names all three as held, and by when they stop, before the first row says so.',
+          () async {
+            final holding = watchOnce((told) => told.holds!.isNotEmpty);
+            await world.pauses.pauseAll();
+            final (:told, :heldRows) = await holding;
+
+            expect(told.holds, [one.chatId, two.chatId, three.chatId]);
+            expect(told.stopsBy, minuteAt);
+            expect(heldRows, 0);
+          },
+        );
+
+        test(
+          'when Pause all is pulled compacting large contexts first, '
+          'then the watch says so, and names no time, as it first names them held.',
+          () async {
+            final holding = watchOnce((told) => told.holds!.isNotEmpty);
+            await world.pauses.pauseAll(compactFirst: true);
+            final (:told, heldRows: _) = await holding;
+
+            expect([told.compactFirst, told.stopsBy], [true, null]);
+          },
+        );
+
+        test(
+          'when Cancel comes while Pause all is still being pulled, '
+          'then all three are let go.',
+          () async {
+            final pulled = world.pauses.pauseAll();
+            await world.pauses.resumeAll();
+            await pulled;
+            await toldOnce((told) => told.returning.isEmpty, what: 'all back');
+            final told = await toldNow();
+
+            expect(told.holds, isEmpty);
+          },
+        );
+      });
+
+      group('Given three chats at rest that Pause all paused,', () {
+        late AgentView one;
+        late AgentView two;
+        late AgentView three;
+
+        setUp(() async {
+          (one, _) = await idleChat(world, 'pt-first');
+          (two, _) = await idleChat(world, 'pt-second');
+          (three, _) = await idleChat(world, 'pt-third');
+          await world.pauses.pauseAll();
+          await untilPaused([one, two, three]);
+        });
+
+        test(
+          'when Resume all is pulled on another device, and all are back, '
+          'then an open sheet is told of all three at every step.',
+          () async {
+            final counted = countedFromNow();
+            await toldNow();
+            await world.pauses.resumeAll();
+            await world.readyResumed(one);
+            await world.readyResumed(two);
+            await world.readyResumed(three);
+            await toldOnce((told) => told.returning.isEmpty, what: 'all back');
+            await pumpEventQueue();
+
+            expect(
+              counted,
+              everyElement([one.chatId, two.chatId, three.chatId]),
+            );
+          },
+        );
+
+        test(
+          'when Resume all is pulled on another device, '
+          'then the watch names all three as coming back before the first row is let go.',
+          () async {
+            final coming = watchOnce((told) => told.returning.isNotEmpty);
+            await world.pauses.resumeAll();
+            final (:told, :heldRows) = await coming;
+
+            expect(told.returning, [one.chatId, two.chatId, three.chatId]);
+            expect(heldRows, 3);
+          },
+        );
+
+        test(
+          'when Resume all is pulled, and each is in its new terminal, none having reported yet, '
+          'then the watch names all three as coming back, and as those Pause all would take.',
+          () async {
+            await world.pauses.resumeAll();
+            await until(
+              () => [one, two, three].every((chat) {
+                final record = world.agents.recordOf(chat.chatId);
+                return record?.stand is m.Moving &&
+                    record?.liveTerminal != null;
+              }),
+              what: 'each in its new terminal',
+            );
+            final told = await toldNow();
+
+            expect(told.returning, [one.chatId, two.chatId, three.chatId]);
+            expect(told.takes, [one.chatId, two.chatId, three.chatId]);
+          },
+        );
+
+        test(
+          'when you archive the third, '
+          'then the watch says that Pause all holds the first two.',
+          () async {
+            await world.pauses.archive(three.chatId);
+            final told = await toldNow();
+
+            expect(told.holds, [one.chatId, two.chatId]);
+          },
+        );
+
+        test(
+          'when you delete the third, '
+          'then an open sheet is told that Pause all holds the first two.',
+          () async {
+            final counted = countedFromNow();
+            await toldNow();
+            await world.agents.forget([three.chatId]);
+            await pumpEventQueue();
+
+            expect(counted, [
+              [one.chatId, two.chatId, three.chatId],
+              [one.chatId, two.chatId],
+            ]);
+          },
+        );
+
+        test(
+          'when you delete all three, '
+          'then the watch says that Pause all holds none.',
+          () async {
+            await world.agents.forget([one.chatId, two.chatId, three.chatId]);
+            final told = await toldNow();
+
+            expect(told.holds, isEmpty);
+          },
+        );
+
+        test(
+          'when Resume all is pulled, and you delete the third once it\'s back, the other two on their way, '
+          'then the watch says that the first two come back.',
+          () async {
+            await world.pauses.resumeAll();
+            await world.readyResumed(three);
+            await until(
+              () => world.agents.recordOf(three.chatId)?.stand is m.Running,
+              what: 'the third back',
+            );
+            await world.agents.forget([three.chatId]);
+            final told = await toldNow();
+
+            expect(told.returning, [one.chatId, two.chatId]);
+          },
+        );
+
+        test(
+          'when you resume the third by itself, '
+          'then the watch says that Pause all holds the first two.',
+          () async {
+            await world.agents.resume(three.chatId);
+            await world.readyResumed(three);
+            final told = await toldNow();
+
+            expect(told.holds, [one.chatId, two.chatId]);
+          },
+        );
+
+        test(
+          'when Resume all is pulled, and Pause all again before any is back, '
+          'then the watch says that Pause all holds all three, never that they come back too.',
+          () async {
+            final both = <PauseAllTold>[];
+            final watch = world.pauses.watchAll().listen((told) {
+              if (told.holds!.isEmpty || told.returning.isEmpty) return;
+              both.add(told);
+            });
+            addTearDown(watch.cancel);
+            await world.pauses.resumeAll();
+            await world.pauses.pauseAll();
+            await pumpEventQueue();
+            final told = await toldNow();
+
+            expect(told.holds, [one.chatId, two.chatId, three.chatId]);
+            expect(both, isEmpty);
+          },
+        );
+      });
 
       test(
         'Given no Pause all, '
@@ -135,6 +486,17 @@ void main() {
             final told = await toldNow();
 
             expect(told.stopsBy, minuteAt.add(const Duration(seconds: 30)));
+          },
+        );
+
+        test(
+          'when you archive it, '
+          'then the watch says that Pause all would take none.',
+          () async {
+            await world.pauses.archive(chat.chatId);
+            final told = await toldNow();
+
+            expect(told.takes, isEmpty);
           },
         );
 

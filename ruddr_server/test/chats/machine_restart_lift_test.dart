@@ -306,6 +306,155 @@ void main() {
         },
       );
 
+      group(
+        'Given seven chats at rest that Pause all holds since 18:42, its sheet open,',
+        () {
+          late List<AgentView> seven;
+
+          /// Whom the sheet counts, each time it's told: those coming back,
+          /// those held, as the rows say them until the server knows its
+          /// agents, or with neither those Pause all would take.
+          late List<List<int>> counted;
+
+          /// How many rows Pause all still holds, each time one moves before
+          /// the sheet is told who comes back.
+          late List<int> heldUntold;
+
+          setUpAll(() async {
+            await newPc();
+            seven = [
+              for (var chat = 1; chat <= 7; chat++)
+                (await idleChat(world, 's771-$chat')).$1,
+            ];
+            await pullAt(pulledAt, seven);
+          });
+
+          group(
+            'when this PC restarts at 18:50 and all seven are back,',
+            () {
+              setUpAll(() async {
+                counted = [];
+                heldUntold = [];
+                List<int> heldRows() => [
+                  for (final row in world.list.rows)
+                    if (row.inPauseAll ?? false) row.chatId,
+                ]..sort();
+                await restartPc(
+                  at: restartedAt,
+                  beforePauses: () async {
+                    await world.list.ready;
+                    PauseAllTold? told;
+                    final watch = world.pauses.watchAll().listen((it) {
+                      told = it;
+                      counted.add(switch (it) {
+                        PauseAllTold(returning: [_, ...]) => it.returning,
+                        PauseAllTold(holds: null) => heldRows(),
+                        PauseAllTold(holds: [_, ...]) => it.holds!,
+                        _ => it.takes!,
+                      });
+                    });
+                    final rows = world.list.changes.listen((_) {
+                      if (told?.returning.isNotEmpty ?? false) return;
+                      heldUntold.add(heldRows().length);
+                    });
+                    addTearDown(watch.cancel);
+                    addTearDown(rows.cancel);
+                    await pumpEventQueue();
+                  },
+                );
+                for (final chat in seven) {
+                  await world.readyResumed(chat);
+                }
+                await toldAllBack();
+              });
+
+              test(
+                'then the sheet is told of all seven at every step.',
+                () {
+                  expect(
+                    counted,
+                    everyElement(
+                      unorderedEquals([for (final chat in seven) chat.chatId]),
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then no row is let go before the sheet is told who comes back.',
+                () {
+                  expect(heldUntold, everyElement(7));
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given three chats that Resume all let go of, each in its new terminal, none having reported yet,',
+        () {
+          late List<AgentView> three;
+
+          setUp(() async {
+            await newPc();
+            three = [
+              for (var chat = 1; chat <= 3; chat++)
+                (await idleChat(world, 's771-way-$chat')).$1,
+            ];
+            await pullAt(pulledAt, three);
+            await world.pauses.resumeAll();
+            await untilJoining(three);
+          });
+
+          /// The first a watch is told, opened before the server knows its
+          /// agents, that says whom Pause all holds (mechanics only).
+          Future<PauseAllTold> firstWhole() => untilDone(
+            world.pauses.watchAll().firstWhere((told) => told.holds != null),
+            'the first word of whom it holds',
+          );
+
+          test(
+            'when the server alone starts again, '
+            'then the first word of whom Pause all holds names all three as coming back.',
+            () async {
+              late Future<PauseAllTold> first;
+              await world.close();
+              await startServer(
+                core: world.core,
+                terminals: world.terminals,
+                beforePauses: () async {
+                  first = firstWhole();
+                },
+              );
+              final told = await first;
+
+              expect(told.returning, [for (final chat in three) chat.chatId]);
+              expect(told.holds, isEmpty);
+            },
+          );
+
+          test(
+            'when this PC restarts at 18:50, '
+            'then the first word of whom Pause all holds names all three as coming back, and the restart.',
+            () async {
+              late Future<PauseAllTold> first;
+              await restartPc(
+                at: restartedAt,
+                beforePauses: () async {
+                  first = firstWhole();
+                },
+              );
+              final told = await first;
+
+              expect(told.returning, [for (final chat in three) chat.chatId]);
+              expect(told.holds, isEmpty);
+              expect(told.restartedAt, restartedAt);
+            },
+          );
+        },
+      );
+
       group('Given two chats at rest that Pause all holds since 18:42,', () {
         late AgentView one;
         late AgentView two;
@@ -325,6 +474,29 @@ void main() {
 
           expect(held([one, two]), [true, true]);
         });
+
+        test(
+          'when the server alone starts again, and a sheet opens before it knows its agents, '
+          'then the sheet isn\'t told whom Pause all holds yet.',
+          () async {
+            late PauseAllTold told;
+            await world.close();
+            world = await PauseWorld.start(
+              builder,
+              core: world.core,
+              terminals: world.terminals,
+              pullClock: clock,
+              roles: roles,
+              lateStart: boots.start(),
+              beforePauses: (starting) async => told = await untilDone(
+                starting.pauses.watchAll().first,
+                'what it\'s told at once',
+              ),
+            );
+
+            expect(told.holds, isNull);
+          },
+        );
 
         test('when you turn the switch off and this PC restarts, '
             'then Pause all holds both still.', () async {

@@ -14,11 +14,13 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// What Pause all's sheet reads beside the chats' rows (S699; SPEC §21;
-/// agents.watchPauseAll): who is held and who has stopped are the rows'
-/// own (inPauseAll, pausedAt), and so is who is back.
+/// agents.watchPauseAll): who has stopped, and who is back, are the rows'
+/// own (pausedAt).
 abstract class PauseAllTold
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   PauseAllTold._({
+    this.holds,
+    this.takes,
     this.stopsBy,
     required this.returning,
     this.restartedAt,
@@ -27,6 +29,8 @@ abstract class PauseAllTold
   });
 
   factory PauseAllTold({
+    List<int>? holds,
+    List<int>? takes,
     DateTime? stopsBy,
     required List<int> returning,
     DateTime? restartedAt,
@@ -36,6 +40,16 @@ abstract class PauseAllTold
 
   factory PauseAllTold.fromJson(Map<String, dynamic> jsonSerialization) {
     return PauseAllTold(
+      holds: jsonSerialization['holds'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<int>>(
+              jsonSerialization['holds'],
+            ),
+      takes: jsonSerialization['takes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<int>>(
+              jsonSerialization['takes'],
+            ),
       stopsBy: jsonSerialization['stopsBy'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['stopsBy']),
@@ -57,6 +71,20 @@ abstract class PauseAllTold
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['compactFirst']),
     );
   }
+
+  /// The chats Pause all holds (S771), one set from its pull, before the
+  /// first row says so (inPauseAll), until they're let go: it loses one that
+  /// ends, or that you resume, archive or delete by itself. Resume all, or a
+  /// restart, empties it as it names them in [returning]. Null from a server
+  /// before it, whose rows say it alone, and while the server starts, until
+  /// it knows its agents.
+  List<int>? holds;
+
+  /// The chats Pause all would take, pulled now (S771): whose agents run,
+  /// are on their way or would come back by themselves, never one whose
+  /// agent has ended. Empty while it holds any; as it brings them back, those
+  /// on their way among them. Null as [holds] is.
+  List<int>? takes;
 
   /// While it pauses, when its last agent stops at the latest, in UTC: a
   /// minute after its pull, new at each. Null once all have stopped, and
@@ -89,6 +117,8 @@ abstract class PauseAllTold
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   PauseAllTold copyWith({
+    List<int>? holds = const _isc.$UndefinedList<int>(),
+    List<int>? takes = const _isc.$UndefinedList<int>(),
     DateTime? stopsBy = const _isc.$UndefinedDateTime(),
     List<int>? returning,
     DateTime? restartedAt = const _isc.$UndefinedDateTime(),
@@ -99,6 +129,8 @@ abstract class PauseAllTold
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'PauseAllTold',
+      if (holds != null) 'holds': holds?.toJson(),
+      if (takes != null) 'takes': takes?.toJson(),
       if (stopsBy != null) 'stopsBy': stopsBy?.toJson(),
       'returning': returning.toJson(),
       if (restartedAt != null) 'restartedAt': restartedAt?.toJson(),
@@ -112,6 +144,8 @@ abstract class PauseAllTold
   Map<String, dynamic> toJsonForProtocol() {
     return {
       '__className__': 'PauseAllTold',
+      if (holds != null) 'holds': holds?.toJson(),
+      if (takes != null) 'takes': takes?.toJson(),
       if (stopsBy != null) 'stopsBy': stopsBy?.toJson(),
       'returning': returning.toJson(),
       if (restartedAt != null) 'restartedAt': restartedAt?.toJson(),
@@ -131,12 +165,16 @@ class _Undefined {}
 
 class _PauseAllToldImpl extends PauseAllTold {
   _PauseAllToldImpl({
+    List<int>? holds,
+    List<int>? takes,
     DateTime? stopsBy,
     required List<int> returning,
     DateTime? restartedAt,
     bool? resumesAfterRestart,
     bool? compactFirst,
   }) : super._(
+         holds: holds,
+         takes: takes,
          stopsBy: stopsBy,
          returning: returning,
          restartedAt: restartedAt,
@@ -149,6 +187,8 @@ class _PauseAllToldImpl extends PauseAllTold {
   @_isc.useResult
   @override
   PauseAllTold copyWith({
+    List<int>? holds = const _isc.$UndefinedList<int>(),
+    List<int>? takes = const _isc.$UndefinedList<int>(),
     DateTime? stopsBy = const _isc.$UndefinedDateTime(),
     List<int>? returning,
     DateTime? restartedAt = const _isc.$UndefinedDateTime(),
@@ -156,6 +196,12 @@ class _PauseAllToldImpl extends PauseAllTold {
     Object? compactFirst = _Undefined,
   }) {
     return PauseAllTold(
+      holds: holds is _isc.UndefinedSentinel
+          ? this.holds?.map((e0) => e0).toList()
+          : holds,
+      takes: takes is _isc.UndefinedSentinel
+          ? this.takes?.map((e0) => e0).toList()
+          : takes,
       stopsBy: stopsBy is _isc.UndefinedSentinel ? this.stopsBy : stopsBy,
       returning: returning ?? this.returning.map((e0) => e0).toList(),
       restartedAt: restartedAt is _isc.UndefinedSentinel
