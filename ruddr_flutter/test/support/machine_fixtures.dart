@@ -646,8 +646,11 @@ abstract final class MachineDrawn {
   /// disk image holding 496 GB of it. Six agents in WSL, Retry fix the
   /// largest, then Ruddr's app and pages on Windows, its server in WSL,
   /// Windows' apps, the rest of WSL, and WSL's cache.
-  static final pc = Machine(
-    cpu: 23,
+  static final pc = pcWith(cpu: 23);
+
+  /// The PC as [pc] is, its CPU at [cpu].
+  static Machine pcWith({required double cpu}) => Machine(
+    cpu: cpu,
     ramTotal: 80 * gb,
     ramUsed: 42 * gb,
     wslHolds: 41 * gb,

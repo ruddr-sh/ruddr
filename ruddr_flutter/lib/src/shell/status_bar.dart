@@ -37,6 +37,7 @@ import 'out_of_reach.dart';
 import 'pair_phone.dart';
 import 'pause_all.dart';
 import 'pc_network.dart';
+import 'pc_press.dart';
 import 'providers_panel.dart';
 import 'quick_note.dart';
 import 'star_ask.dart' show starCardProvider;
@@ -477,8 +478,10 @@ class StatusBar extends HookConsumerWidget {
                           child: IconButtonGhost(
                             glyph: Glyphs.reload,
                             label: 'Start again',
-                            onPressed: () =>
-                                ref.read(backendProvider).startLoop().ignore(),
+                            onPressed: () {
+                              if (!ref.read(pcPressProvider).reaches()) return;
+                              ref.read(backendProvider).startLoop().ignore();
+                            },
                           ),
                         ),
                       ),

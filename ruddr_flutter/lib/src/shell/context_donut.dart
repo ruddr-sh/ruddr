@@ -12,6 +12,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
@@ -461,7 +462,7 @@ class DonutPainter extends CustomPainter {
 /// rule stays off. Without a window, its context is the count alone, and
 /// [noWindowWords]
 /// stand in the meter's place (SPEC §22). It reads the chat's row itself,
-/// as a sheet's panel does.
+/// as a sheet's panel does, and shows what it last held once that holds none.
 class ContextPanel extends HookConsumerWidget {
   const ContextPanel({super.key, required this.chat, required this.onCompact});
 
@@ -490,7 +491,7 @@ class ContextPanel extends HookConsumerWidget {
     );
     // The row as shown: with the idle rule as you last turned it, from the
     // frame you turn it (A426).
-    final shown = row;
+    final shown = useAsItStood(row, leaving: row?.context == null);
     final now = useTime(ref.watch(clockProvider), (now) {
       if (shown == null) return null;
       final changes = [

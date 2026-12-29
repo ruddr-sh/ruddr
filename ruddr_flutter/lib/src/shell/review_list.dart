@@ -1314,9 +1314,13 @@ class _FilesStand extends InheritedModel<Object> {
         aspect: ReviewGroup.generated,
       )!;
 
-  /// What a click does now, which no row depends on.
-  static _FilesStand now(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_FilesStand>()!;
+  /// What a click does now, which no row depends on: once [context]'s row has
+  /// gone, its menu still open on the phone, what it did as it was last
+  /// built, [last].
+  static _FilesStand now(BuildContext context, {_FilesStand? last}) =>
+      last != null && !context.mounted
+      ? last
+      : context.getInheritedWidgetOfExactType<_FilesStand>()!;
 
   ReviewRow? _rowOf(ReviewFile file) => review.state.files.rowOf(file.path);
 
@@ -1463,7 +1467,8 @@ class _FileInReview extends _FilesTreeRow {
           )
         : FileName(name: file.name, folder: file.folder, ink: ink, size: size);
     final (:added, :removed) = file.lines;
-    void mark(bool marked) => _FilesStand.now(context).onMarkFile(path, marked);
+    void mark(bool marked) =>
+        _FilesStand.now(context, last: stand).onMarkFile(path, marked);
     final row = ReviewFileRow(
       path: path,
       label: notCommittedHere ? '$path, $notCommitted' : path,
@@ -1579,8 +1584,8 @@ class _FolderInReview extends _FilesTreeRow {
   /// Marks every change of it reviewed, and folds it; or, [marked] false,
   /// takes back the mark of each of its changes, those marked one by one
   /// too, as a file's check does (A363's answer).
-  void _mark(BuildContext context, bool marked) {
-    final now = _FilesStand.now(context);
+  void _mark(BuildContext context, bool marked, {_FilesStand? last}) {
+    final now = _FilesStand.now(context, last: last);
     now.onMark(now.changesOf(files, marked: !marked), marked);
     if (marked && open) onTurn();
   }
@@ -1588,12 +1593,13 @@ class _FolderInReview extends _FilesTreeRow {
   @override
   Widget build(BuildContext context) {
     final row = rowIn(context);
+    final stand = _FilesStand.ofFolder(context, at);
     return _MarkMenu(
       what: 'folder',
       title: label,
       holds: files.any((file) => file.changes.isNotEmpty),
       reviewed: row.reviewed,
-      onMark: (marked) => _mark(context, marked),
+      onMark: (marked) => _mark(context, marked, last: stand),
       child: row,
     );
   }
@@ -1628,7 +1634,7 @@ class _MarkMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RightClickMenu(
     enabled: holds,
-    menu: (context, asked) => Popover(
+    menu: (context, _, asked) => Popover(
       openOn: asked,
       anchor: (context, toggle) => const SizedBox.shrink(),
       panel: (context, close) => MenuPanel(

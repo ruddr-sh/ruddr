@@ -155,7 +155,7 @@ class GoalTools extends HookConsumerWidget {
     // How far over the ◎ its menu stands: over the box, 6 above its top
     // edge (design page 96's `.glmenu`), as measured as it opens.
     final gap = useState(6.0);
-    // Whether the menu shows a loop's intervals rather than its two items.
+    // Whether the menu opens at a loop's intervals rather than its two items.
     final intervals = useState(false);
     if (!goals && !loops) return const SizedBox.shrink();
     final aims = ref.read(boxAimsProvider.notifier);
@@ -212,10 +212,11 @@ class GoalTools extends HookConsumerWidget {
       // On the phone a sheet, a route of its own, whose panel reads what it
       // shows itself.
       panel: (context, close) => _AimMenu(
+        key: ValueKey(intervals.value),
         box: box,
         goals: goals,
         loops: loops,
-        intervals: intervals,
+        atIntervals: intervals.value,
         close: close,
       ),
     );
@@ -226,63 +227,63 @@ class GoalTools extends HookConsumerWidget {
 /// The ◎'s menu (design page 96's `.glmenu`): Set a goal and Run on a
 /// loop, each where [goals] and [loops] say its agent has it, each with what
 /// it does under its words; or, once Run on a loop is picked, or a loop's
-/// chip asks, the loop's intervals ([intervals]), the one [box] sets
-/// checked. A pick sets it, and closes the menu.
-class _AimMenu extends ConsumerWidget {
+/// chip asks ([atIntervals]), the loop's intervals, the one [box] sets
+/// checked. A pick sets it, and closes the menu. Which of the two it shows is
+/// its own, as it stands though its box goes ([Popover]).
+class _AimMenu extends HookConsumerWidget {
   const _AimMenu({
+    super.key,
     required this.box,
     required this.goals,
     required this.loops,
-    required this.intervals,
+    required this.atIntervals,
     required this.close,
   });
 
   final Object? box;
   final bool goals;
   final bool loops;
-  final ValueNotifier<bool> intervals;
+  final bool atIntervals;
   final VoidCallback close;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final aim = ref.watch(boxAimsProvider.select((aims) => aims[box]));
     final aims = ref.read(boxAimsProvider.notifier);
-    return ValueListenableBuilder(
-      valueListenable: intervals,
-      builder: (context, showsIntervals, _) => MenuPanel(
-        width: 250,
-        children: showsIntervals
-            ? [
-                for (final every in loopIntervals)
-                  MenuItem(
-                    label: everyLabel(every),
-                    chosen: aim == LoopAim(every),
-                    onTap: () {
-                      aims.set(box, LoopAim(every));
-                      close();
-                    },
-                  ),
-              ]
-            : [
-                if (goals)
-                  MenuItem(
-                    glyph: Glyphs.goal,
-                    label: 'Set a goal',
-                    detail: 'It works until what you say is true',
-                    onTap: () {
-                      aims.set(box, const GoalAim());
-                      close();
-                    },
-                  ),
-                if (loops)
-                  MenuItem(
-                    glyph: Glyphs.loop,
-                    label: 'Run on a loop',
-                    detail: 'Your words again, at an interval',
-                    onTap: () => intervals.value = true,
-                  ),
-              ],
-      ),
+    final intervals = useState(atIntervals);
+    return MenuPanel(
+      width: 250,
+      children: intervals.value
+          ? [
+              for (final every in loopIntervals)
+                MenuItem(
+                  label: everyLabel(every),
+                  chosen: aim == LoopAim(every),
+                  onTap: () {
+                    aims.set(box, LoopAim(every));
+                    close();
+                  },
+                ),
+            ]
+          : [
+              if (goals)
+                MenuItem(
+                  glyph: Glyphs.goal,
+                  label: 'Set a goal',
+                  detail: 'It works until what you say is true',
+                  onTap: () {
+                    aims.set(box, const GoalAim());
+                    close();
+                  },
+                ),
+              if (loops)
+                MenuItem(
+                  glyph: Glyphs.loop,
+                  label: 'Run on a loop',
+                  detail: 'Your words again, at an interval',
+                  onTap: () => intervals.value = true,
+                ),
+            ],
     );
   }
 }

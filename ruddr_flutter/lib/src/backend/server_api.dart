@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import 'backend.dart' show OutOfReach;
 import 'phone_ways.dart' show PhoneWays, PinnedHttps;
 import 'server_address.dart';
 
@@ -1477,6 +1479,16 @@ abstract interface class ServerApi {
 bool isTokenRefusal(Object error) =>
     error is wire.ServerpodClientUnauthorized ||
     error is wire.ServerpodClientForbidden;
+
+/// Whether [error], what a call failed with, says that the server wasn't
+/// reached, or went before it answered: Serverpod's own for a connection
+/// refused, dropped or timed out, the phone's for no way in, or its answer
+/// that the PC is out of reach (A570). The streams say so later, once one
+/// that dropped failed to open again ([Reach]).
+bool isUnreached(Object error) =>
+    error is OutOfReach ||
+    error is SocketException ||
+    error is wire.ServerpodClientNetworkException;
 
 /// How a stream ends once the phone's PC answers nearer than where the
 /// stream was opened (A435; [LocalServer.moved]): no drop, as the server is

@@ -1,3 +1,5 @@
+import 'dart:io' show SocketException;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/semantics.dart';
+import '../support/standing_sheets.dart' show toastWords;
 import '../shell/agent_card_test.dart' as card;
 import '../shell/chat_acts_test.dart' show rowOfChat;
 import '../shell/subscription_pick_test.dart' as subscriptions;
@@ -237,6 +240,31 @@ void main() {
           await settle(tester);
 
           expect(rowOfChat(AgentsPage.triage.id), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when Delete… is chosen in its ⋮, Delete in its question, and the connection drops as the server answers, '
+        "then the question goes for good, and Home's list has no Triage while its delete is on its way, with no toast (A426).",
+        (tester) async {
+          const dropped = SocketException('Connection reset by peer');
+          backend.chatMenuRefusal = dropped;
+          await open(tester);
+          await chooseInMenu(tester, 'Delete…');
+          await settle(tester);
+
+          await tester.tap(inQuestion(find.text('Delete')));
+          await settle(tester);
+
+          expect(tester.takeException(), same(dropped));
+          expect(
+            {
+              'asks': question.evaluate().length,
+              'rows': rowOfChat(AgentsPage.triage.id).evaluate().length,
+              'toast': toastWords(tester),
+            },
+            {'asks': 0, 'rows': 0, 'toast': <String>[]},
+          );
         },
       );
     },

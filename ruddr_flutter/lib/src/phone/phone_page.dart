@@ -10,6 +10,7 @@ import '../theme/motion.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/zoom.dart';
+import '../widgets/popover.dart' show RowMenus;
 
 /// A screen in the phone's stack. One pushed from Home slides in from the
 /// right over [duration], and back out as it goes (motion.md's Phone row);
@@ -327,7 +328,10 @@ class PhoneRoute extends PageRoute<void> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => _InScreen(route: this, child: _page.child);
+  ) => _InScreen(
+    route: this,
+    child: RowMenus(child: _page.child),
+  );
 
   @override
   Widget buildTransitions(

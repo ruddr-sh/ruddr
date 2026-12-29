@@ -12,6 +12,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/among_words.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
@@ -321,7 +322,7 @@ void pauseOrAsk(WidgetRef ref, ChatId chat, VoidCallback ask) {
 /// on the phone at the screen's centre. [anchor] is given what pauses
 /// ([pauseOrAsk]) and whether it asks, as the head's Pause stands on
 /// meanwhile; [openOn] asks it as it changes, as the menu's Pause… does.
-/// It goes once the chat is gone.
+/// It goes once the chat is gone, as it stood.
 class PauseAsk extends HookConsumerWidget {
   const PauseAsk({
     super.key,
@@ -345,7 +346,7 @@ class PauseAsk extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final atStep = ref.watch(stopsAtStepProvider);
-    final asks = ref.watch(
+    final now = ref.watch(
       chatsProvider.select((chats) {
         final all = chats.value ?? const <Chat>[];
         return switch (all.where((each) => each.id == chat).firstOrNull) {
@@ -354,9 +355,10 @@ class PauseAsk extends HookConsumerWidget {
         };
       }),
     );
+    final asks = useAsItStood(now, leaving: now == null);
     final asking = useState(false);
     if (asks == null) return const SizedBox.shrink();
-    final anchor = this.anchor;
+    final anchor = now == null ? null : this.anchor;
     return AskOnce(
       title: asks.title,
       words: asks.words,
@@ -366,6 +368,7 @@ class PauseAsk extends HookConsumerWidget {
       toEnd: toEnd,
       widthInPlace: width,
       openOn: openOn,
+      closeOn: now == null,
       onOpen: (open) {
         asking.value = open;
         onOpen?.call(open);

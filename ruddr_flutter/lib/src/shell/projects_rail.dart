@@ -581,7 +581,7 @@ class ProjectRow extends HookConsumerWidget {
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
       child: RightClickMenu(
-        menu: (context, asked) =>
+        menu: (context, _, asked) =>
             ProjectMenu(project: project.id, openOn: asked, onOpen: showsMenu),
         child: Stack(
           children: [

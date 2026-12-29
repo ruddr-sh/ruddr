@@ -538,4 +538,41 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Given a new chat on the phone with text entered and its project menu open as a sheet, '
+    'when hardware Ctrl+Enter submits that text and starts the agent, '
+    'then the sheet leaves, and the chat carries on with the message.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        seeds: () => 'as56',
+      );
+      await chooseNewChat(tester);
+      await settle(tester);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(Composer),
+          matching: find.byType(EditableText),
+        ),
+        'Review the empty state.',
+      );
+      await tester.tap(chip('pebble_sync'));
+      await settle(tester);
+
+      await ctrlEnter(tester);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (
+          menus: floatingMenus.evaluate().length,
+          said: find.text('Review the empty state.').evaluate().length,
+        ),
+        (menus: 0, said: 1),
+      );
+    },
+  );
 }

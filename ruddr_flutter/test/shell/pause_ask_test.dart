@@ -1,6 +1,9 @@
+import 'dart:io' show SocketException;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show PopPanel;
 
 import '../support/app.dart';
@@ -10,6 +13,7 @@ import '../support/chat_menu.dart';
 import '../support/motion.dart';
 import '../support/semantics.dart';
 import '../support/short_menu_fixtures.dart';
+import '../support/standing_sheets.dart' show toastWords;
 import '../support/templates.dart' show buttonSaying;
 import 'pause_test.dart' show pauseButton;
 
@@ -77,6 +81,38 @@ void main() {
       late FakeBackend backend;
 
       setUp(() => backend = ShortMenuPage.backend());
+
+      testWidgets(
+        "when its head's Pause is clicked, then Pause, and the connection drops as the server answers, "
+        'then the question goes for good, and the pause stays on its way on its row, with no toast (A426).',
+        (tester) async {
+          const dropped = SocketException('Connection reset by peer');
+          backend.chatMenuRefusal = dropped;
+          await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
+          await clickHeadsPause(tester);
+
+          await answer(tester, 'Pause');
+
+          expect(tester.takeException(), same(dropped));
+          expect(
+            {
+              'asks': question.evaluate().length,
+              'pausing': tester
+                  .widget<ChatRow>(
+                    find.byWidgetPredicate(
+                      (widget) =>
+                          widget is ChatRow &&
+                          widget.chat.id == ShortMenuPage.coordinator.id,
+                    ),
+                  )
+                  .chat
+                  .pausing,
+              'toast': toastWords(tester),
+            },
+            {'asks': 0, 'pausing': true, 'toast': <String>[]},
+          );
+        },
+      );
 
       testWidgets(
         "when its head's Pause is clicked, "

@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
@@ -27,8 +28,8 @@ import 'window_keys.dart' show Keys;
 /// first, as a chat's Rename opens the chat, and closes it. On the
 /// phone's sheet, the project's name and its folder title it. It reads the
 /// project itself, as the phone's sheet comes a frame after the control
-/// that opened it.
-class ProjectMenuPanel extends ConsumerWidget {
+/// that opened it, and shows it as it last was once it's gone.
+class ProjectMenuPanel extends HookConsumerWidget {
   const ProjectMenuPanel({
     super.key,
     required this.project,
@@ -40,13 +41,14 @@ class ProjectMenuPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final project = ref.watch(
+    final listed = ref.watch(
       projectsProvider.select(
         (projects) => projects.value
             ?.where((each) => each.id == this.project)
             .firstOrNull,
       ),
     );
+    final project = useAsItStood(listed, leaving: listed == null);
     if (project == null) return const MenuPanel(children: []);
     final id = project.id;
     final rail = ref.read(railProvider.notifier);

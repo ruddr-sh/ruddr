@@ -22,6 +22,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
@@ -954,8 +955,8 @@ Chat? _chatIn(List<Chat>? chats, ChatId chat) =>
 /// Overview's `.arm`). Each item closes it. On the phone's sheet the
 /// chat's name and its project title it (design page 21, A menu; L128).
 /// It reads the chat itself, as the phone's sheet comes a frame after the
-/// control that opened it.
-class ChatMenuPanel extends ConsumerWidget {
+/// control that opened it, and shows it as it last was once it's gone.
+class ChatMenuPanel extends HookConsumerWidget {
   const ChatMenuPanel({
     super.key,
     required this.chat,
@@ -980,9 +981,10 @@ class ChatMenuPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chat = ref.watch(
+    final listed = ref.watch(
       chatsProvider.select((chats) => _chatIn(chats.value, this.chat)),
     );
+    final chat = useAsItStood(listed, leaving: listed == null);
     if (chat == null) return const MenuPanel(children: []);
     // The routines Delete's question names, asked for as the menu opens, so
     // that they're in it as it asks ([DeleteSheet.asksOf]).
@@ -1274,12 +1276,20 @@ class ChatMenuButton extends StatelessWidget {
   );
 }
 
+/// What Delete asks of a chat ([DeleteSheet.asksOf]).
+typedef ChatDeletion = ({
+  String title,
+  String forgets,
+  String stays,
+  String? room,
+});
+
 /// Delete's sheet, opening as [asked] changes from where it stands, which
 /// takes no room. On the phone it asks at the screen's centre, over the
 /// whole screen dimmed, as everything that can't be undone does there
 /// ([AskOnce]; phone.md, *Unpair*; L538), with its words and its Delete,
-/// and goes once the chat is gone.
-class DeleteSheetPopover extends ConsumerWidget {
+/// and goes once the chat is gone, as it stood.
+class DeleteSheetPopover extends HookConsumerWidget {
   const DeleteSheetPopover({
     super.key,
     required this.chat,
@@ -1293,6 +1303,7 @@ class DeleteSheetPopover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final last = useRef<ChatDeletion?>(null);
     if (FormFactor.of(context) != FormFactor.phone) {
       return Popover(
         sheetWidth: DeleteSheet.width,
@@ -1302,8 +1313,10 @@ class DeleteSheetPopover extends ConsumerWidget {
         panel: (context, close) => DeleteSheet(chat: chat, close: close),
       );
     }
-    final asks = DeleteSheet.asksOf(ref, chat);
+    final now = DeleteSheet.asksOf(ref, chat);
+    final asks = last.value = now ?? last.value;
     if (asks == null) return const SizedBox.shrink();
+    final actions = ref.watch(chatActionsProvider);
     return AskOnce(
       title: asks.title,
       words: asks.forgets,
@@ -1311,9 +1324,10 @@ class DeleteSheetPopover extends ConsumerWidget {
       more: asks.stays,
       yes: 'Delete',
       openOn: asked,
+      closeOn: now == null,
       onOpen: onOpen,
       onYes: () {
-        ref.read(chatActionsProvider).delete(chat);
+        actions.delete(chat);
         return null;
       },
       anchor: (context, ask) => const SizedBox.shrink(),
@@ -1346,10 +1360,7 @@ class DeleteSheet extends ConsumerWidget {
   /// routines (S745): while the server hasn't said which go, it asks without
   /// them, in the [room] they'd take at their longest, but for a chat with
   /// none to come: open, as its members are, with none on its row.
-  static ({String title, String forgets, String stays, String? room})? asksOf(
-    WidgetRef ref,
-    ChatId id,
-  ) {
+  static ChatDeletion? asksOf(WidgetRef ref, ChatId id) {
     final chats = ref.watch(chatsProvider).value;
     final chat = _chatIn(chats, id);
     if (chat == null) return null;

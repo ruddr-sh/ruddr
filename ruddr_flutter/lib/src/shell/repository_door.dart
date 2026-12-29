@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
@@ -188,7 +189,7 @@ class RepositoryDoor extends HookWidget {
 /// on the other reads it, for every device: its lanes wait as the view's
 /// do while they're read. It reads the project as it changes, so that a
 /// pick made on another device moves its check while it's open.
-class RepositoryMenu extends ConsumerWidget {
+class RepositoryMenu extends HookConsumerWidget {
   const RepositoryMenu({super.key, required this.project, required this.close});
 
   final ProjectId project;
@@ -205,12 +206,13 @@ class RepositoryMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final its = ref.watch(
+    final listed = ref.watch(
       projectsProvider.select(
         (projects) =>
             projects.value?.where((each) => each.id == project).firstOrNull,
       ),
     );
+    final its = useAsItStood(listed, leaving: listed?.gitHubFork == null);
     final counts = {
       for (final each
           in ref.watch(openPullsProvider(project)).value ?? const [])

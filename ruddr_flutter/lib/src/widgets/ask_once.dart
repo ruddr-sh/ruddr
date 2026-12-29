@@ -29,7 +29,10 @@ import 'whole_pixels.dart';
 /// your own Wi-Fi*; design page 102, 7), as the phone's Reset now and a
 /// chat's Delete do (L538): Cancel, Back, Escape or a tap outside closes
 /// it. It fades in there, growing the last of its size, as the screen dims,
-/// and goes back the same way (motion.md).
+/// and goes back the same way (motion.md). It stands there whatever becomes
+/// of what asked it, as a sheet does ([Popover]; A570): it goes with the
+/// screen it's over, and the sheet it was asked from, alone. So its [onYes]
+/// never reads through what asked it.
 class AskOnce extends StatefulWidget {
   const AskOnce({
     super.key,
@@ -43,6 +46,7 @@ class AskOnce extends StatefulWidget {
     required this.onYes,
     required this.anchor,
     this.openOn,
+    this.closeOn,
     this.onOpen,
     this.toEnd = true,
     this.widthInPlace = AskOnce.width,
@@ -82,6 +86,10 @@ class AskOnce extends StatefulWidget {
   /// What asks it as it changes, as a long press on a row does.
   final Object? openOn;
 
+  /// What closes it as it changes, as what it asks about going, its words
+  /// still the last it had.
+  final Object? closeOn;
+
   /// Told as it opens, and as it closes.
   final ValueChanged<bool>? onOpen;
 
@@ -114,12 +122,16 @@ class _AskOnceState extends State<AskOnce> {
   /// Whether the question in place has started to go, and not come again.
   var _goes = false;
 
+  /// Where it's asked from, which it goes with once what asked it has gone.
+  late OpenedFrom _from;
+
   /// Whether it asks at the centre, as on the phone, rather than in place.
   bool get _centred => FormFactor.of(context) == FormFactor.phone;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _from = OpenedFrom.of(context);
     // Built by the ask it opens on, as Delete's on its first Delete…
     // ([AskedFor]), it opens after the frame it's built in. In place, its
     // popover takes that ask.
@@ -143,11 +155,14 @@ class _AskOnceState extends State<AskOnce> {
         if (mounted) _ask();
       });
     }
+    if (widget.closeOn != oldWidget.closeOn && _centred) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _route?._close());
+    }
   }
 
   @override
   void dispose() {
-    _route?.leave();
+    _route?.outlive(_from);
     super.dispose();
   }
 
@@ -182,6 +197,7 @@ class _AskOnceState extends State<AskOnce> {
     if (_centred) return widget.anchor(context, _ask);
     return Popover(
       openOn: widget.openOn,
+      closeOn: widget.closeOn,
       toEnd: widget.toEnd,
       orAbove: true,
       onOpen: _opens,
@@ -202,7 +218,7 @@ class _CentreRoute extends PopupRoute<void> {
   _CentreRoute(this._owner, {required this.motion, required this.themes})
     : super(requestFocus: false);
 
-  /// What asks it, until it's gone.
+  /// What asks it, until it goes, or that has.
   _AskOnceState? _owner;
 
   final Motion motion;
@@ -286,13 +302,12 @@ class _CentreRoute extends PopupRoute<void> {
     if (isCurrent) navigator!.pop();
   }
 
-  /// What asked it is gone, as its sheet with Home: it leaves at once, after
-  /// this frame, as a route can't leave while the tree is built.
-  void leave() {
+  /// What asked it has gone: it stands, as last asked, until you close it, or
+  /// where it was asked from goes, [from]; the navigator takes it with the
+  /// screen.
+  void outlive(OpenedFrom from) {
     _owner = null;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!_gone && isActive) navigator!.removeRoute(this);
-    });
+    from.takesAlong(this);
   }
 
   /// What it asks comes again, after this frame: a route can't be built
@@ -456,18 +471,7 @@ class _AskedOnceState extends State<AskedOnce> {
         const SizedBox(height: PopPanel.gap),
         Text(more, style: words),
       ],
-      Fold(
-        child: switch (_why) {
-          final why? => Padding(
-            padding: const EdgeInsets.only(top: PopPanel.gap),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(why, style: words.copyWith(color: palette.negative)),
-            ),
-          ),
-          null => null,
-        },
-      ),
+      AskedWhy(_why, style: words),
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -506,4 +510,32 @@ class _AskedOnceState extends State<AskedOnce> {
       ],
     );
   }
+}
+
+/// Why what a question asked for didn't go, [why], in red under its words,
+/// folding open as it's said; nothing for none.
+class AskedWhy extends StatelessWidget {
+  const AskedWhy(this.why, {super.key, required this.style});
+
+  final String? why;
+
+  /// The type of the question's words.
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Fold(
+    child: switch (why) {
+      final why? => Padding(
+        padding: const EdgeInsets.only(top: PopPanel.gap),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            why,
+            style: style.copyWith(color: Palette.of(context).negative),
+          ),
+        ),
+      ),
+      null => null,
+    },
+  );
 }

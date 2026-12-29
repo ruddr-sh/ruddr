@@ -1972,7 +1972,7 @@ class ChatRow extends HookConsumerWidget {
     final menu = RightClickMenu(
       // A new chat's draft's, while it has words to discard.
       enabled: opens && (left == null || draftWords.isNotEmpty),
-      menu: (context, asked) => left != null
+      menu: (context, _, asked) => left != null
           ? DraftMenu(draft: left, openOn: asked, onOpen: menuOpen)
           : ChatMenu(chat: chat.id, openOn: asked, onOpen: menuOpen),
       child: row,

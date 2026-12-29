@@ -16,6 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/row_ground.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
+import 'pc_press.dart';
 import 'time.dart';
 
 /// The phones paired with this PC, as Pair a phone's panel lists them while
@@ -147,11 +148,20 @@ class _Phone extends HookConsumerWidget {
                       words: "It can't reach Ruddr until it scans a new code.",
                       yes: 'Unpair',
                       onYes: () {
+                        final press = ref.read(pcPressProvider);
+                        if (press.why case final why?) return why;
                         unawaited(
                           ref
                               .read(backendProvider)
                               .unpairPhone(phone.id)
-                              .catchError(_unpairFailed),
+                              .catchError(
+                                (Object error, StackTrace stack) =>
+                                    press.failed(
+                                      error,
+                                      stack,
+                                      'while unpairing a phone',
+                                    ),
+                              ),
                         );
                         return null;
                       },
@@ -175,16 +185,6 @@ class _Phone extends HookConsumerWidget {
       ),
     );
   }
-
-  static void _unpairFailed(Object error, StackTrace stack) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while unpairing a phone'),
-        ),
-      );
 }
 
 /// Whether [phone] is here now, or when it was last here, at [now]: its

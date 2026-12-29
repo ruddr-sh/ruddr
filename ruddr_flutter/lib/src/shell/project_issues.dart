@@ -845,9 +845,10 @@ class IssueTile extends HookConsumerWidget {
     };
     final phone = FormFactor.of(context) == FormFactor.phone;
     final repository = project.gitHub;
+    // By the row's ref, or its menu's, which can outlast it.
     final onGitHub = repository == null
         ? null
-        : () => unawaited(
+        : (WidgetRef ref) => unawaited(
             ref.read(launchLinkProvider)(
               issueOnGitHub(repository, row.number),
               mode: LaunchMode.externalApplication,
@@ -897,7 +898,7 @@ class IssueTile extends HookConsumerWidget {
           // What the desktop's row shows on a hover, Start, or the chat that
           // works on it in its place, then GitHub's door (github.md, *Issues
           // on the phone*; design page 120).
-          menu: (context, asked) => AskRowMenu(
+          menu: (context, ref, asked) => AskRowMenu(
             openOn: asked,
             title: '#${row.number} · ${row.byYou ? 'you' : row.author}',
             under: TextSpan(
@@ -925,7 +926,7 @@ class IssueTile extends HookConsumerWidget {
                     openOn: asked,
                     button: (_) => const SizedBox.shrink(),
                   ),
-            onGitHub: onGitHub,
+            onGitHub: onGitHub == null ? null : () => onGitHub(ref),
           ),
           child: ListRowGround(
             padding: const EdgeInsets.symmetric(
@@ -1036,7 +1037,7 @@ class IssueTile extends HookConsumerWidget {
                       child: IconButtonGhost(
                         glyph: Glyphs.external,
                         label: gitHubLabel,
-                        onPressed: onGitHub,
+                        onPressed: () => onGitHub(ref),
                       ),
                     ),
                   ),

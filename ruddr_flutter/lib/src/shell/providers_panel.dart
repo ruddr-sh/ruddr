@@ -40,6 +40,7 @@ import 'chat_terminals.dart' show PhoneYourTerminal, YourTerminalView;
 import 'live_terminal.dart' show liveTerminalProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
+import 'pc_press.dart';
 import 'time.dart';
 
 /// The Providers panel (design page 24, `#d-prov` and `#d-pace`, and the
@@ -1209,24 +1210,21 @@ class _Remove extends ConsumerWidget {
       1 => 'Its chat starts on Main from its next launch.',
       _ => 'Its $chats chats start on Main from their next launch.',
     };
+    // Its question stands though the subscription goes from under it.
+    final backend = ref.watch(backendProvider);
+    final press = ref.watch(pcPressProvider);
     return AskOnce(
       title: '$label?',
       words: [goes, ?next].join(' '),
       yes: 'Remove',
       onYes: () {
+        if (press.why case final why?) return why;
         unawaited(
-          ref
-              .read(backendProvider)
+          backend
               .removeSubscription(id)
               .catchError(
-                (Object error, StackTrace stack) => FlutterError.reportError(
-                  FlutterErrorDetails(
-                    exception: error,
-                    stack: stack,
-                    library: 'ruddr',
-                    context: ErrorDescription('while removing a subscription'),
-                  ),
-                ),
+                (Object error, StackTrace stack) =>
+                    press.failed(error, stack, 'while removing a subscription'),
               ),
         );
         return null;
@@ -1334,6 +1332,9 @@ class _PlanChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = plan;
+    // Its menu stands though the subscription goes from under it.
+    final picks = ref.watch(planPicksProvider);
+    final press = ref.watch(pcPressProvider);
     return Popover(
       anchor: (context, toggle) => HeaderChip(
         label: shown?.label ?? 'No plan yet',
@@ -1351,9 +1352,9 @@ class _PlanChip extends ConsumerWidget {
               label: each.label,
               chosen: each == shown,
               onTap: () {
+                if (each != shown && !press.reaches()) return;
                 close();
-                if (each == shown) return;
-                ref.read(planPicksProvider).pick(id, each);
+                if (each != shown) picks.pick(id, each);
               },
             ),
         ],
@@ -1977,8 +1978,10 @@ class _Resets extends ConsumerWidget {
         null => (_Words('$left available'), null),
       },
     };
-    void reset() =>
-        unawaited(ref.read(resetNowProvider(vendor.kind).notifier).reset());
+    // What it asks stands though its row goes from under it.
+    final resets = ref.watch(resetNowProvider(vendor.kind).notifier);
+    final press = ref.watch(pcPressProvider);
+    void reset() => unawaited(resets.reset());
     Widget resetNow(VoidCallback ask) {
       final button = Button(
         label: 'Reset now',
@@ -2002,6 +2005,7 @@ class _Resets extends ConsumerWidget {
             look: ButtonLook.ink,
             off: nothingUsed ? _nothingToReset : null,
             onYes: () {
+              if (press.why case final why?) return why;
               reset();
               return null;
             },
@@ -2096,10 +2100,11 @@ class _Expiring extends StatelessWidget {
 /// Reset now's confirm (machine/p4 A), the app's own, as Delete's is: that
 /// it uses one of the [left] resets the agent's account holds, or the last
 /// of them, and that its windows start over now, by its name, as Codex's;
-/// Cancel, and Reset now, which closes it and resets ([onReset]). Reset now
+/// Cancel, and Reset now, which closes it and resets ([onReset]), or with the
+/// PC out of reach stays and says so ([PcPress]). Reset now
 /// fades as the row's does, its tip saying there's nothing to reset, once a
 /// reading shows every one of its windows 100% left while it's open (n6).
-class ResetSheet extends ConsumerWidget {
+class ResetSheet extends HookConsumerWidget {
   const ResetSheet({
     super.key,
     required this.vendor,
@@ -2145,6 +2150,12 @@ class ResetSheet extends ConsumerWidget {
         },
       ),
     );
+    final unreached = useState<String?>(null);
+    final words = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.5,
+      color: palette.ink3,
+    );
     final reset = Button(
       label: 'Reset now',
       look: ButtonLook.ink,
@@ -2153,6 +2164,8 @@ class ResetSheet extends ConsumerWidget {
       onPressed: nothing
           ? null
           : () {
+              unreached.value = ref.read(pcPressProvider).why;
+              if (unreached.value != null) return;
               close();
               onReset();
             },
@@ -2166,13 +2179,12 @@ class ResetSheet extends ConsumerWidget {
         spacing: 12,
         children: [
           SheetHead(glyph: Glyphs.reload, title: titleOf(vendor)),
-          Text(
-            wordsOf(vendor, left),
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              height: 1.5,
-              color: palette.ink3,
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(wordsOf(vendor, left), style: words),
+              AskedWhy(unreached.value, style: words),
+            ],
           ),
           Padding(
             padding: const EdgeInsets.only(top: 4),

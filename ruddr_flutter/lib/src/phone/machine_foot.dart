@@ -21,6 +21,7 @@ import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/pairing_state.dart';
 import '../shell/pause_all.dart';
+import '../shell/pc_press.dart';
 import '../shell/providers_panel.dart';
 import '../shell/status_bar.dart' show StatusBar;
 import '../shell/time.dart';
@@ -120,73 +121,78 @@ class MachineFoot extends HookConsumerWidget {
       final pc? when !ref.watch(pcAnswersProvider) => pc,
       _ => null,
     };
+    final feedback = ref.watch(feedbackAsksProvider);
     final instead = lost || unpaired || coreMissing;
     final paint = instead || keepsNothing
         ? unreachedPaint(palette, palette.page)
         : null;
-    return _AskUnpair(
-      foot: (unpair) => Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-        decoration: BoxDecoration(
-          color: paint?.ground,
-          border: PixelBorder.of(
-            context,
-            top: BorderSide(color: paint?.line ?? palette.line),
+    // What opens from here stands over the foot, whatever the foot says
+    // meanwhile (A570): what Pause all opens from the sheet's foot too, which
+    // it holds from over what changes.
+    return PauseAllPopovers(
+      builder: (context, pulls) => _AskUnpair(
+        foot: (unpair) => Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          decoration: BoxDecoration(
+            color: paint?.ground,
+            border: PixelBorder.of(
+              context,
+              top: BorderSide(color: paint?.line ?? palette.line),
+            ),
           ),
-        ),
-        child: instead
-            ? Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: lost
-                    ? switch (moved) {
-                        final pc? => PcMovedFoot(
-                          name: ref.watch(machineCalledProvider),
-                          address: pc.addresses.first,
-                        ),
-                        null => UnreachedFoot(reach: reach),
-                      }
-                    : unpaired
-                    ? const PhoneFootWords(
-                        words: unpairedWords,
-                        detail: unpairedDetail,
-                      )
-                    : const PhoneFootWords(words: "hc's core isn't running"),
-              )
-            : pairingWith != null
-            ? Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: OnItsWayLine(what: 'Pairing with $pairingWith'),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Fold(
-                    child: trouble == null
-                        ? null
-                        : Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              4,
-                              0,
-                              4,
-                              figures ? 8 : 0,
-                            ),
-                            child: _DiskSays(trouble),
+          child: instead
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: lost
+                      ? switch (moved) {
+                          final pc? => PcMovedFoot(
+                            name: ref.watch(machineCalledProvider),
+                            address: pc.addresses.first,
                           ),
-                  ),
-                  if (figures)
-                    PauseAllPopovers(
-                      builder: (context, pulls) => _PauseAllFoot(
+                          null => UnreachedFoot(reach: reach),
+                        }
+                      : unpaired
+                      ? const PhoneFootWords(
+                          words: unpairedWords,
+                          detail: unpairedDetail,
+                        )
+                      : const PhoneFootWords(words: "hc's core isn't running"),
+                )
+              : pairingWith != null
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: OnItsWayLine(what: 'Pairing with $pairingWith'),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Fold(
+                      child: trouble == null
+                          ? null
+                          : Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                4,
+                                0,
+                                4,
+                                figures ? 8 : 0,
+                              ),
+                              child: _DiskSays(trouble),
+                            ),
+                    ),
+                    if (figures)
+                      _PauseAllFoot(
                         pulls: pulls,
                         figures: _Figures(
                           pulls: pulls,
                           onWhatsNew: onWhatsNew,
+                          onFeedback: feedback.ask,
                           onUnpair: unpair,
                         ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -222,16 +228,20 @@ class _DiskSays extends HookConsumerWidget {
 /// next, the line too, as app.css's `.ph-stat` spreads them ([_EvenLine];
 /// L287). With no agent on the machine, as a PC with none set up yet, the
 /// machine's half stands alone over the whole line, with no line before
-/// it (L499).
+/// it (L499). The line gives way as the PC goes out of reach, and the sheets
+/// stand: so what they do is given to them, none of it this line's to read
+/// (A570).
 class _Figures extends ConsumerWidget {
   const _Figures({
     required this.pulls,
     required this.onWhatsNew,
+    required this.onFeedback,
     required this.onUnpair,
   });
 
   final PauseAllPulls pulls;
   final VoidCallback? onWhatsNew;
+  final VoidCallback onFeedback;
 
   /// Asks whether to unpair ([_AskUnpair]).
   final VoidCallback onUnpair;
@@ -338,7 +348,7 @@ class _Figures extends ConsumerWidget {
               },
               onFeedback: () {
                 close();
-                ref.read(feedbackAsksProvider).ask();
+                onFeedback();
               },
             ),
           ],
@@ -503,8 +513,9 @@ class _RenderEvenLine extends RenderBox
 /// ([PauseAllPulls.ask]), it says the agents it pauses, members and resting
 /// ones too, and those of them working, as `· 8 agents (3 working)`
 /// (L137); once paused Resume all takes its place, saying the agents it
-/// holds; nothing while it pauses or resumes. Once pulled, the sheet goes, and what Pause all opens rises
-/// from Home's foot in its place.
+/// holds; nothing while it pauses or resumes. Once pulled, the sheet goes,
+/// and what Pause all opens rises from Home's foot in its place; with the PC
+/// out of reach it stays, and the toast says so ([PcPress]).
 class _MachineHold extends ConsumerWidget {
   const _MachineHold({required this.pulls, required this.close});
 
@@ -514,6 +525,7 @@ class _MachineHold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(pauseAllProvider);
+    final press = ref.watch(pcPressProvider);
     String agents(int count) => '· $count ${count == 1 ? 'agent' : 'agents'}';
     final takes = ref.watch(pauseTakesProvider);
     // One pausing counts out of work from its first pausing row, its turn
@@ -531,11 +543,13 @@ class _MachineHold extends ConsumerWidget {
         ].join(' '),
         large: true,
         onHeld: () {
+          if (!press.reaches()) return;
           close();
           pulls.pause();
         },
         onTap: switch (pulls.ask) {
           final ask? => () {
+            if (!press.reaches()) return;
             close();
             ask();
           },
@@ -550,6 +564,7 @@ class _MachineHold extends ConsumerWidget {
         detail: agents(all.held.length),
         large: true,
         onHeld: () {
+          if (!press.reaches()) return;
           close();
           pulls.resume();
         },
@@ -589,9 +604,9 @@ class _Unpair extends StatelessWidget {
 /// alone, and the phone goes back to Pair with your PC. While the PC can't be
 /// reached, the question stays and says so, and the phone stays paired.
 ///
-/// It's asked from Machine's foot, over the sheet: the question stays when
-/// the PC goes out of reach as it asks, though the sheet goes with the
-/// figures that opened it (S574).
+/// It's asked from Machine's head, over the sheet: both stay when the PC goes
+/// out of reach as it asks, though the figures that opened the sheet go (S574;
+/// A570).
 class _AskUnpair extends ConsumerWidget {
   const _AskUnpair({required this.foot});
 
@@ -600,6 +615,7 @@ class _AskUnpair extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pc = ref.watch(machineCalledProvider);
+    final press = ref.watch(pcPressProvider);
     return AskOnce(
       title: 'Unpair from $pc?',
       words: "This phone can't reach it until you scan a new code there.",
@@ -610,8 +626,8 @@ class _AskUnpair extends ConsumerWidget {
           return null;
         } on Refused catch (refused) {
           return refused.reason;
-        } on OutOfReach {
-          return "$pc can't be reached";
+        } on OutOfReach catch (lost) {
+          return press.whyFailed(lost);
         }
       },
       anchor: (context, ask) => foot(ask),
