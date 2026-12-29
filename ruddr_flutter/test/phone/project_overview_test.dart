@@ -50,8 +50,8 @@ String namesCut(WidgetTester tester) => [
 
 /// The four that stopped, and what each says: why, and when it goes on.
 const _stopped = {
-  'navigator': ("Waits for Main's week", ' · goes on Sat 20:55'),
-  'server-reviewer': ("Waits for Main's week", ' · goes on Sat 20:55'),
+  'navigator': ("Waits for Main's week", ' · resumes Sat 20:56'),
+  'server-reviewer': ("Waits for Main's week", ' · resumes Sat 20:56'),
   'app-reviewer': ("Codex's usage limit ran out", ' · resumes Sat 20:55'),
   'server-reviewer-2': ("Codex's usage limit ran out", ' · resumes Sat 20:55'),
 };
@@ -151,7 +151,7 @@ void main() {
             '1 min',
             'S596  Reviews: The window you set for Claude holds in running chats',
           ],
-          ['navigator', '16 h', "Waits for Main's week · goes on Sat 20:55"],
+          ['navigator', '16 h', "Waits for Main's week · resumes Sat 20:56"],
           [
             'app-reviewer',
             '16 h',
@@ -178,8 +178,8 @@ void main() {
             'rows': 28,
             'names cut': '',
             'no time': '',
-            'navigator': "Waits for Main's week · goes on Sat 20:55",
-            'server-reviewer': "Waits for Main's week · goes on Sat 20:55",
+            'navigator': "Waits for Main's week · resumes Sat 20:56",
+            'server-reviewer': "Waits for Main's week · resumes Sat 20:56",
             'app-reviewer': "Codex's usage limit ran out · resumes Sat 20:55",
             'server-reviewer-2':
                 "Codex's usage limit ran out · resumes Sat 20:55",
@@ -227,8 +227,8 @@ void main() {
           {
             'names cut': '',
             'no time': '',
-            'navigator': "Waits for Main's week · goes on Sat 20:55",
-            'server-reviewer': "Waits for Main's week · goes on Sat 20:55",
+            'navigator': "Waits for Main's week · resumes Sat 20:56",
+            'server-reviewer': "Waits for Main's week · resumes Sat 20:56",
             'app-reviewer': '… · resumes Sat 20:55',
             'server-reviewer-2': '… · resumes Sat 20:55',
           },
@@ -244,7 +244,7 @@ void main() {
 
       expect(
         rowPieces(tester, 'navigator').last,
-        "Waits for Main's week · goes on Sat 20:55",
+        "Waits for Main's week · resumes Sat 20:56",
       );
     });
 
@@ -265,8 +265,8 @@ void main() {
             'names cut': '',
             'no time': '',
             'rows run into the next': '',
-            'navigator': '… · goes on Sat 20:55',
-            'server-reviewer': '… · goes on Sat 20:55',
+            'navigator': '… · resumes Sat 20:56',
+            'server-reviewer': '… · resumes Sat 20:56',
             'app-reviewer': '… · resumes Sat 20:55',
             'server-reviewer-2': '… · resumes Sat 20:55',
           },
@@ -291,8 +291,8 @@ void main() {
             'names cut': '',
             'no time': 'server-reviewer-claude-2',
             'rows run into the next': '',
-            'navigator': '… · goes on Sat 20:55',
-            'server-reviewer': '… · goes on Sat 20:55',
+            'navigator': '… · resumes Sat 20:56',
+            'server-reviewer': '… · resumes Sat 20:56',
             'app-reviewer': '… · resumes Sat 20:55',
             'server-reviewer-2': '… · resumes Sat 20:55',
           },

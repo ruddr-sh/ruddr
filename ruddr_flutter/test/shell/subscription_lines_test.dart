@@ -103,9 +103,9 @@ void main() {
   );
 
   test(
-    "Given a wait's line for Second's 5 hours, which go on at 11:00, "
+    "Given a wait's line for Second's 5 hours, which reset at 11:00, its agent resuming at 11:01, "
     'when it is drawn, '
-    "then it reads Waits for Second's 5 hours, going on at 11:00, after the clock.",
+    "then it reads Waits for Second's 5 hours, resuming at 11:01, after the clock.",
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -115,7 +115,7 @@ void main() {
           subscription: 'Second',
           window: UsageWindowKind.fiveHours,
           waitsFor: LimitWait.itsReset,
-          goesOnAt: DateTime(2026, 11, 27, 11),
+          goesOnAt: DateTime(2026, 11, 27, 11, 1),
         ),
       );
 
@@ -123,8 +123,37 @@ void main() {
         Glyphs.clock,
         "Waits for Second's 5 hours",
         'Second',
-        '· goes on at 11:00',
+        '· resumes at 11:01',
       ));
+    },
+  );
+
+  test(
+    "Given a wait's line a server before L619 kept, naming Second's reset at 11:30, while it holds its chat, Ruddr's try at 11:31, "
+    'when it is drawn, '
+    "then it says the try's minute, 11:31, as the chat's row does.",
+    () {
+      final detail = subscriptionDetail(
+        SubscriptionChange(
+          id: 'switch:9',
+          at: DateTime(2026, 11, 27, 6, 26),
+          ranOut: false,
+          subscription: 'Second',
+          window: UsageWindowKind.fiveHours,
+          waitsFor: LimitWait.itsReset,
+          goesOnAt: DateTime(2026, 11, 27, 11, 30),
+        ),
+        _now,
+        wait: Interruption(
+          cause: InterruptionCause.usageLimit,
+          nextTryAt: DateTime(2026, 11, 27, 11, 31),
+          waitsFor: LimitWait.itsReset,
+          waitsOn: 'Second',
+          waitsUntil: DateTime(2026, 11, 27, 11, 30),
+        ),
+      );
+
+      expect(detail, '· resumes at 11:31');
     },
   );
 
@@ -180,9 +209,9 @@ void main() {
   );
 
   test(
-    "Given a wait's line for Second's Fable week, which goes on Sunday at 12:00, "
+    "Given a wait's line for Second's Fable week, its agent resuming Sunday at 12:01, "
     'when it is drawn, '
-    "then it reads Waits for Second's Fable week, going on at Sun 12:00, after the clock (S502).",
+    "then it reads Waits for Second's Fable week, resuming at Sun 12:01, after the clock (S502).",
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -193,7 +222,7 @@ void main() {
           window: UsageWindowKind.model,
           model: 'Fable',
           waitsFor: LimitWait.itsReset,
-          goesOnAt: DateTime(2026, 11, 29, 12),
+          goesOnAt: DateTime(2026, 11, 29, 12, 1),
         ),
       );
 
@@ -201,7 +230,7 @@ void main() {
         Glyphs.clock,
         "Waits for Second's Fable week",
         'Second',
-        '· goes on at Sun 12:00',
+        '· resumes at Sun 12:01',
       ));
     },
   );

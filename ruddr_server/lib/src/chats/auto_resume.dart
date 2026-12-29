@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:ruddr_client/resume_minute.dart';
+
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart';
@@ -1968,7 +1970,7 @@ final class AutoResume {
             '# Log ${words.name}\n'
             '${words.whose} stopped its agents, and Ruddr can\'t log in for '
             'you. ${words.run}. Once it works again, each agent it stopped '
-            'goes on where it stopped, and this check settles itself.\n',
+            'resumes where it stopped, and this check settles itself.\n',
       );
     } on Object catch (error) {
       _log('could not open the check for ${words.whose}: $error');
@@ -2194,8 +2196,8 @@ final class AutoResume {
           markdown:
               '# $named\n'
               '${words.whose} is out, and Ruddr can\'t log in for you. '
-              '${words.run}. Once it works again, each agent it stopped goes '
-              'on where it stopped, and this check settles itself.\n',
+              '${words.run}. Once it works again, each agent it stopped '
+              'resumes where it stopped, and this check settles itself.\n',
         ),
       if (day != null &&
           !open.any((check) => _named(check.question, '$dated$day')))
@@ -3061,31 +3063,50 @@ final class AutoResume {
   /// Records the line of what chat [chatId]'s usage limit's hold waits
   /// for, once its rules decided a wait other than [before]'s (S221; the
   /// limits page's `#desk`): what it waits for, the subscription it names
-  /// and when it goes on. A move at once, or going on where it runs,
-  /// waits for nothing.
+  /// and the minute its agent resumes at ([_resumesAt]). The same wait whose
+  /// minute moved, as its question was answered, says it on its own line
+  /// (L619). A move at once, or going on where it runs, waits for nothing.
   Future<void> _waitLine(
     int chatId,
     Interruption? before,
     Interruption next,
   ) async {
     final waitsFor = next.waitsFor;
-    if (next.cause != InterruptionCause.usageLimit ||
-        waitsFor == null ||
-        (before?.waitsFor == waitsFor &&
-            before?.waitsOn == next.waitsOn &&
-            before?.goesOnAt == next.goesOnAt &&
-            before?.waitsWindow == next.waitsWindow)) {
+    if (next.cause != InterruptionCause.usageLimit || waitsFor == null) return;
+    final resumes = _resumesAt(next);
+    if (before != null &&
+        before.waitsFor == waitsFor &&
+        before.waitsOn == next.waitsOn &&
+        before.goesOnAt == next.goesOnAt &&
+        before.waitsWindow == next.waitsWindow) {
+      // Its try going in takes its time away, and its line keeps it.
+      if (next.nextTryAt != null &&
+          resumes != null &&
+          resumes != _resumesAt(before)) {
+        await agents.limitWaitMoved(chatId, resumesAt: resumes);
+      }
       return;
     }
     await agents.limitWaits(
       chatId,
       waitsFor: waitsFor,
       waitsOn: next.waitsOn,
-      goesOnAt: next.goesOnAt,
+      resumesAt: resumes,
       window: next.waitsWindow,
       model: next.model,
     );
   }
+
+  /// The minute [held]'s agent resumes at, as its wait's line says it
+  /// ([resumeMinute]); null while it knows no reset to wait for.
+  static DateTime? _resumesAt(Interruption held) => held.goesOnAt == null
+      ? null
+      : resumeMinute(
+          until: held.goesOnAt,
+          nextTryAt: held.nextTryAt,
+          answeredAt: held.answeredAt,
+          moves: held.waitsFor == LimitWait.moveAt,
+        );
 
   /// Clears chat [chatId]'s interruption, its run of tries that stopped at
   /// [run] ending [why] (S244), none for none, at [at], its turn's own

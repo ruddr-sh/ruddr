@@ -1138,8 +1138,8 @@ class StripRow extends HookConsumerWidget {
     );
     // A paused member's step says since when, which changes at midnight, one
     // running a command how long it has run, there or in its word's tip, and
-    // a usage limit's wait when it goes on, in its word, which changes at
-    // midnight (A165).
+    // a usage limit's wait when it resumes, in its word, until that minute
+    // is over (A165, L619).
     final now = useTime(
       ref.watch(clockProvider),
       (now) => switch ((draws?.step, draws?.runs?.since)) {

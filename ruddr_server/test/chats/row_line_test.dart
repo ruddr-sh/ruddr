@@ -367,7 +367,7 @@ void main() {
 
           test(
             'when its turn stops at 09:00 on Second\'s five hours, resetting at 14:00, '
-            'then its row\'s line is its wait for Second\'s 5 hours, going on at 14:00.',
+            'then its row\'s line is its wait for Second\'s 5 hours, resuming at 14:01.',
             () async {
               await world.limitOf(
                 agent,
@@ -397,7 +397,7 @@ void main() {
                   'Second',
                   LimitWait.itsReset,
                   UsageWindowKind.fiveHours,
-                  fiveHoursBack,
+                  fiveHoursBack.add(const Duration(minutes: 1)),
                 ],
               );
             },
@@ -697,6 +697,7 @@ void main() {
         'Given a Codex chat on Main alone, your "Fix the parser." at 16:50, and the machine reading Codex\'s account, its week full, resetting at 20:00,',
         () {
           final resets = DateTime.utc(2026, 11, 25, 20);
+          final tries = DateTime.utc(2026, 11, 25, 20, 1);
           final goOn = DateTime.utc(2026, 11, 25, 17, 5);
           late ResumeWorld world;
           late _Agent agent;
@@ -775,7 +776,7 @@ void main() {
                         ChatItemKind.limitWait,
                         Subscriptions.main,
                         null,
-                        resets,
+                        tries,
                       ),
                     ],
                   );
@@ -783,7 +784,7 @@ void main() {
               );
 
               test(
-                'then at 17:00 its row\'s line is its wait for room, going on at 20:00, as a Claude chat\'s row is (S380; S640).',
+                'then at 17:00 its row\'s line is its wait for room, resuming at 20:01, as a Claude chat\'s row is (S380; S640).',
                 () {
                   expect(
                     [
@@ -791,7 +792,7 @@ void main() {
                       atLimit?.subscriptionLine?.waitsFor,
                       atLimit?.subscriptionLine?.goesOnAt,
                     ],
-                    [ChatItemKind.limitWait, LimitWait.room, resets],
+                    [ChatItemKind.limitWait, LimitWait.room, tries],
                   );
                 },
               );

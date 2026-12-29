@@ -90,40 +90,67 @@ String limitWaitSays(
   };
 }
 
-/// When a chat a usage limit holds goes on (A165), as its row in Chats says
-/// it in its time's place: "goes on 11:00", "goes on Mon 11:00"; a wait for
-/// room its time alone, "Sun 01:00", as the page draws it. Null for none
-/// known.
+/// What a chat that isn't back says in the place of the minute it resumes
+/// at, once that minute is over (L619): never a time that's gone.
+const resumingLabel = 'Resuming\u2026';
+
+/// Whether the minute [at] falls in is over at [now]: "resumes 19:43"
+/// stands while a clock reads 19:43.
+bool minuteOver(DateTime at, DateTime now) => !now.isBefore(_minuteEnd(at));
+
+DateTime _minuteEnd(DateTime at) => DateTime.fromMillisecondsSinceEpoch(
+  (at.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute + 1) *
+      Duration.millisecondsPerMinute,
+  isUtc: at.isUtc,
+);
+
+/// When words that say [at], a minute an agent resumes at, next change
+/// after [now]: at midnight, as its day names it, or once it's over
+/// ([minuteOver]), whichever comes first; null with it over, or none.
+DateTime? _resumeChange(DateTime? at, DateTime now) {
+  if (at == null || minuteOver(at, now)) return null;
+  final (over, midnight) = (_minuteEnd(at), nextMidnight(now));
+  return over.isBefore(midnight) ? over : midnight;
+}
+
+/// When a chat a usage limit holds resumes (A165), as its row in Chats says
+/// it in its time's place: "resumes 11:01", "resumes Mon 11:01"; a wait for
+/// room its time alone, "Sun 01:01", as the page draws it; "Resuming…" once
+/// that minute is over. Null for none known.
 String? limitWaitTime(Interruption wait, DateTime now) =>
-    switch ((wait.waitsFor, wait.waitsUntil)) {
+    switch ((wait.waitsFor, wait.resumesAt)) {
       (_, null) => null,
+      (_, final at?) when minuteOver(at, now) => resumingLabel,
       (LimitWait.room, final at?) => tryLabel(at, now),
-      (_, final at?) => 'goes on ${tryLabel(at, now)}',
+      (_, final at?) => 'resumes ${tryLabel(at, now)}',
     };
 
-/// When a chat a usage limit holds goes on (A165), as its row in
-/// Interrupted says it: "goes on 11:00", or for room "waits until Sun
-/// 01:00". Null for none known.
+/// When a chat a usage limit holds resumes (A165), as its row in
+/// Interrupted says it: "resumes 11:01", or for room "waits until Sun
+/// 01:01"; "Resuming…" once that minute is over. Null for none known.
 String? limitWaitWhen(Interruption wait, DateTime now) =>
-    switch ((wait.waitsFor, wait.waitsUntil)) {
+    switch ((wait.waitsFor, wait.resumesAt)) {
       (_, null) => null,
+      (_, final at?) when minuteOver(at, now) => resumingLabel,
       (LimitWait.room, final at?) => 'waits until ${tryLabel(at, now)}',
-      (_, final at?) => 'goes on ${tryLabel(at, now)}',
+      (_, final at?) => 'resumes ${tryLabel(at, now)}',
     };
 
 /// The word a chat a usage limit holds reads in its team's strip (A165; the
-/// limits page's `#wait`, pin 1): "waits · 11:00", or "waits" with no time
-/// known; never hc's "error".
-String limitWaitWord(Interruption wait, DateTime now) => [
-  'waits',
-  if (wait.waitsUntil case final at?) tryLabel(at, now),
-].join(' · ');
+/// limits page's `#wait`, pin 1): "waits · 11:01", or "waits" with no time
+/// known, and "resuming…" once that minute is over; never hc's "error".
+String limitWaitWord(Interruption wait, DateTime now) =>
+    switch (wait.resumesAt) {
+      null => 'waits',
+      final at when minuteOver(at, now) => resumingLabel.toLowerCase(),
+      final at => 'waits · ${tryLabel(at, now)}',
+    };
 
 /// When the words of a chat a usage limit holds next change after [now]
-/// ([limitWaitTime], [limitWaitWhen], [limitWaitWord]): at midnight, as its
-/// time's day names it; null with no time, or no [wait].
+/// ([limitWaitTime], [limitWaitWhen], [limitWaitWord]; [_resumeChange]);
+/// null with no time, or no [wait].
 DateTime? limitWaitChange(Interruption? wait, DateTime now) =>
-    wait?.waitsUntil == null ? null : nextMidnight(now);
+    _resumeChange(wait?.resumesAt, now);
 
 /// The head of Interrupted's group of chats that one usage limit holds
 /// alike, [agent]'s, by its descriptor's name (A165, A166, A147; the
@@ -162,10 +189,11 @@ String? limitWindowWords(UsageWindowKind? window, {String? model}) =>
 /// When Ruddr tries [interruption] again, as its line says it after its
 /// cause: "trying again at 17:42", from its second try on with which it is,
 /// "trying again at 17:42 (3rd)"; a usage limit's "resumes Fri 00:10", at
-/// its reset once Ruddr answered its question, as its agent goes on then
+/// its reset once Ruddr answered its question, as its agent resumes then
 /// by itself (S182); a login's "resumes once you log in"; a restart's
-/// "goes on at 14:36", from the pause the restart made (A180; startup/p2
-/// A); past its 6 hours, "tried for 6 hours"; for a model its plan leaves
+/// "resumes at 14:36", from the pause the restart made (A180; startup/p2
+/// A); "Resuming…" for each once that minute is over (L619); past its 6
+/// hours, "tried for 6 hours"; for a model its plan leaves
 /// out, which no try gets past, "pick another model" while it waits for
 /// you, and once you picked another, its try on it, "trying again at
 /// 16:11" (S506, A348). Null with no next try known.
@@ -176,14 +204,15 @@ String? nextTryWords(Interruption interruption, DateTime now) {
       _ => 'tried for ${_hoursOf(interruption, gaveUp)}',
     };
   }
-  final next = interruption.goesOnAt(now);
+  final next = interruption.resumesAt;
   return switch ((interruption.cause, next)) {
     (InterruptionCause.login, null) => 'resumes once you log in',
     (_, null) => null,
+    (_, final next?) when minuteOver(next, now) => resumingLabel,
     (InterruptionCause.usageLimit || InterruptionCause.login, final next?) =>
       'resumes ${tryLabel(next, now)}',
     (InterruptionCause.restart, final next?) =>
-      'goes on at ${tryLabel(next, now)}',
+      'resumes at ${tryLabel(next, now)}',
     (_, final next?) => [
       'trying again at ${tryLabel(next, now)}',
       if (interruption.attempt >= 1) '(${ordinal(interruption.attempt + 1)})',
@@ -193,8 +222,8 @@ String? nextTryWords(Interruption interruption, DateTime now) {
 
 /// What an interrupted chat's working line and its row say (agents.md,
 /// *Auto resume*): its cause, then when Ruddr tries again, as "Claude is at
-/// capacity · trying again at 17:42"; a restart's when it goes on alone,
-/// "Goes on at 14:36", under its pause's line saying what restarted
+/// capacity · trying again at 17:42"; a restart's when it resumes alone,
+/// "Resumes at 14:36", under its pause's line saying what restarted
 /// (A180; design page 41, section 4).
 String interruptionWords(
   Interruption interruption,
@@ -276,21 +305,13 @@ class InterruptionText extends HookConsumerWidget {
   }
 }
 
-/// When [interruptionWords] of [interruption] next changes after [now]: at
-/// midnight, as its next try's day names it, or at an answered limit's
-/// reset, once its words name Ruddr's own try (S182).
-DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) {
-  if (interruption?.nextTryAt == null) return null;
-  final midnight = nextMidnight(now);
-  return switch (interruption!.resetsAt) {
-    final reset?
-        when interruption.answered &&
-            reset.isAfter(now) &&
-            reset.isBefore(midnight) =>
-      reset,
-    _ => midnight,
-  };
-}
+/// When [interruptionWords] of [interruption] next changes after [now], as
+/// the minute it resumes at does ([_resumeChange]); null for one that waits
+/// for you, or none.
+DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
+    interruption == null || interruption.waitsForYou
+    ? null
+    : _resumeChange(interruption.resumesAt, now);
 
 /// How long Ruddr tried [interruption] until [until], in whole hours, at
 /// least one: "6 hours".
@@ -411,20 +432,20 @@ final interruptedProvider = Provider<List<Chat>>(
       .chats,
 );
 
-/// The earliest next try of [chats]' interruptions at [now], an answered
-/// limit's at its reset (S182); null for none.
+/// The first minute one of [chats]' interruptions resumes at that isn't
+/// over at [now] (L619); null for none.
 DateTime? nextTryOf(List<Chat> chats, DateTime now) => chats
-    .map((chat) => chat.interrupted?.goesOnAt(now))
+    .map((chat) => chat.interrupted?.resumesAt)
     .nonNulls
+    .where((at) => !minuteOver(at, now))
     .fold(
       null,
       (DateTime? first, at) => first == null || at.isBefore(first) ? at : first,
     );
 
 /// When [interruptedWords] of [chats] next changes after [now]: the
-/// earliest of their own words' changes ([interruptionWordsChange]), an
-/// answered limit's reset among them, as its agent's next try becomes
-/// Ruddr's own then (S182); null for none.
+/// earliest of their own words' changes ([interruptionWordsChange]); null
+/// for none.
 DateTime? interruptedWordsChange(List<Chat> chats, DateTime now) => chats
     .map((chat) => interruptionWordsChange(chat.interrupted, now))
     .nonNulls
@@ -435,9 +456,10 @@ DateTime? interruptedWordsChange(List<Chat> chats, DateTime now) => chats
 
 /// What the status bar's end and the phone's foot say of [chats], the
 /// interrupted ones, at [now]: "5 interrupted · next try 17:42", or with no
-/// next try, "5 interrupted"; when each is a restart's, which goes on by
-/// itself, when the first goes on, "1 goes on at 14:36", "2 go on at 14:36"
-/// (A180; design page 41, section 4). Null for none.
+/// next try, "5 interrupted"; when each is a restart's, which resumes by
+/// itself, when the first does, "1 resumes at 14:36", "2 resume at 14:36"
+/// (A180; design page 41, section 4). Once the last of their minutes is
+/// over, "1 interrupted · Resuming…" (L619). Null for none.
 String? interruptedWords(List<Chat> chats, DateTime now) {
   if (chats.isEmpty) return null;
   final next = nextTryOf(chats, now);
@@ -445,11 +467,14 @@ String? interruptedWords(List<Chat> chats, DateTime now) {
       chats.every(
         (chat) => chat.interrupted?.cause == InterruptionCause.restart,
       )) {
-    final goes = chats.length == 1 ? 'goes' : 'go';
-    return '${chats.length} $goes on at ${tryLabel(next, now)}';
+    final resume = chats.length == 1 ? 'resumes' : 'resume';
+    return '${chats.length} $resume at ${tryLabel(next, now)}';
   }
   return [
     '${chats.length} interrupted',
-    if (next != null) 'next try ${tryLabel(next, now)}',
+    if (next != null)
+      'next try ${tryLabel(next, now)}'
+    else if (chats.any((chat) => chat.interrupted?.resumesAt != null))
+      resumingLabel,
   ].join(' · ');
 }

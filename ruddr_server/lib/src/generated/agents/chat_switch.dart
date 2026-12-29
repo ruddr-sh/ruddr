@@ -170,11 +170,13 @@ abstract class ChatSwitch
   /// A wait's (S221; the limits page's `#desk`): what a usage limit's
   /// hold waits for, as its rules decided it then, the subscription it
   /// names in [subscription], the one it runs on for room: "Waits for
-  /// `Second`'s 5 hours · goes on at 11:00", "No subscription has room ·
-  /// waits until Sun 01:00". Null for every other line.
+  /// `Second`'s 5 hours · resumes at 11:01", "No subscription has room ·
+  /// waits until Sun 01:01". Null for every other line.
   _izyc8b3z.LimitWait? waitsFor;
 
-  /// A wait's: when it goes on, or moves; null for none known.
+  /// A wait's: the minute its agent resumes at, Ruddr's try past the reset
+  /// it waits for, or that reset where its question was answered (L619);
+  /// null for none known.
   DateTime? goesOnAt;
 
   /// The chat's thread whose turn it came in (S549; threads.md), by its
@@ -574,11 +576,13 @@ class ChatSwitchTable extends _is.Table<int?> {
   /// A wait's (S221; the limits page's `#desk`): what a usage limit's
   /// hold waits for, as its rules decided it then, the subscription it
   /// names in [subscription], the one it runs on for room: "Waits for
-  /// `Second`'s 5 hours · goes on at 11:00", "No subscription has room ·
-  /// waits until Sun 01:00". Null for every other line.
+  /// `Second`'s 5 hours · resumes at 11:01", "No subscription has room ·
+  /// waits until Sun 01:01". Null for every other line.
   late final _is.ColumnEnum<_izyc8b3z.LimitWait> waitsFor;
 
-  /// A wait's: when it goes on, or moves; null for none known.
+  /// A wait's: the minute its agent resumes at, Ruddr's try past the reset
+  /// it waits for, or that reset where its question was answered (L619);
+  /// null for none known.
   late final _is.ColumnDateTime goesOnAt;
 
   /// The chat's thread whose turn it came in (S549; threads.md), by its

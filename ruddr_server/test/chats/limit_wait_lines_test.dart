@@ -7,12 +7,13 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
 import 'support/fake_clock.dart';
+import 'support/limit_screens.dart';
 import 'support/limit_world.dart';
 import 'support/pick_fixtures.dart' show listing;
 
 /// A usage limit's wait is a line of its chat's thread (S221; the limits
 /// page's `#desk`, from A165's question 5): what its hold waits for, as its
-/// rules decided it, the subscription it names, and when it goes on, kept
+/// rules decided it, the subscription it names, and when its agent resumes, kept
 /// beside the limit's and the switch's lines, so it stays once the chat
 /// goes on or moves.
 /// A subscription line as these tests read it: its kind, the subscription
@@ -30,6 +31,9 @@ void main() {
   final fiveHoursBack = DateTime.utc(2026, 11, 27, 14);
   final mainWeekBack = DateTime.utc(2026, 11, 30, 14);
   final secondWeekBack = DateTime.utc(2026, 11, 29, 4);
+
+  /// Ruddr's try, a minute past the reset [back].
+  DateTime tryPast(DateTime back) => back.add(const Duration(minutes: 1));
 
   /// An account's both windows with room.
   final bothWithRoom = [
@@ -95,7 +99,7 @@ void main() {
 
           test(
             'when its turn stops on Second\'s five hours, resetting at 14:00, '
-            'then as soon as its row reads its wait, its wait\'s line is kept after its limit\'s.',
+            'then as soon as its row reads its wait, its wait\'s line is kept after its limit\'s, resuming at 14:01, a minute past the reset (L619).',
             () async {
               await world.limitOf(
                 agent,
@@ -118,7 +122,7 @@ void main() {
                   'Second',
                   LimitWait.itsReset,
                   UsageWindowKind.fiveHours,
-                  fiveHoursBack,
+                  tryPast(fiveHoursBack),
                 ),
               ]);
             },
@@ -169,7 +173,7 @@ void main() {
             });
 
             test(
-              'then its lines keep its wait for Second\'s five hours, going on at 14:00, after its limit\'s.',
+              'then its lines keep its wait for Second\'s five hours, resuming at 14:01, after its limit\'s.',
               () {
                 expect(lines, [
                   (
@@ -184,7 +188,7 @@ void main() {
                     'Second',
                     LimitWait.itsReset,
                     UsageWindowKind.fiveHours,
-                    fiveHoursBack,
+                    tryPast(fiveHoursBack),
                   ),
                 ]);
               },
@@ -199,12 +203,79 @@ void main() {
                     'Second',
                     LimitWait.itsReset,
                     UsageWindowKind.fiveHours,
-                    fiveHoursBack,
+                    tryPast(fiveHoursBack),
                   ),
                 ]);
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given Main with room and a five-hour window of its own, and a Claude chat on Second whose screen asks what to do at its limit,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: bothWithRoom,
+              others: {'Second': bothWithRoom},
+            );
+            agent = await world.chatOn('Second', 'l619-wait-answered');
+            final terminals = world.chats.chats.terminals;
+            terminals.screens[agent.agentId] = claudeLimitScreen([
+              stopAndWait,
+              waitHere,
+            ]);
+            terminals.onKeys = (terminal, keys) {
+              if (terminal != agent.agentId) return;
+              terminals.screens[terminal] = claudeHeldScreen();
+            };
+          });
+
+          test(
+            'when its turn stops on Second\'s five hours, resetting at 14:00, and Ruddr answers for you, '
+            'then its one wait\'s line says it resumes at 14:00, as Claude goes on by itself then (L619).',
+            () async {
+              await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: fiveHoursBack,
+                rateLimitType: 'five_hour',
+              );
+              await until(
+                () => world.chats.chats.agents
+                    .switchLinesOf(agent.chatId)
+                    .any((line) => line.id.startsWith('answer:')),
+                what: 'the answer\'s line',
+              );
+
+              final page = await world.chats.chats.transcripts.page(
+                agent.chatId,
+              );
+              expect(
+                tuplesOf(
+                  page.items.where(
+                    (item) => item.kind == ChatItemKind.limitWait,
+                  ),
+                ),
+                [
+                  (
+                    ChatItemKind.limitWait,
+                    'Second',
+                    LimitWait.itsReset,
+                    UsageWindowKind.fiveHours,
+                    fiveHoursBack,
+                  ),
+                ],
+              );
+            },
+          );
         },
       );
 
@@ -230,7 +301,7 @@ void main() {
 
           test(
             'when its turn stops on Second\'s week, resetting Nov 29 at 04:00, '
-            'then its page draws its wait for Second\'s week, going on Nov 29 at 04:00.',
+            'then its page draws its wait for Second\'s week, resuming Nov 29 at 04:01.',
             () async {
               await world.limitOf(
                 agent,
@@ -255,7 +326,7 @@ void main() {
                     'Second',
                     LimitWait.itsReset,
                     UsageWindowKind.week,
-                    secondWeekBack,
+                    tryPast(secondWeekBack),
                   ),
                 ],
               );
@@ -294,7 +365,7 @@ void main() {
 
           test(
             'when the pinned chat\'s turn stops on Second\'s five hours, resetting at 14:00, '
-            'then its page draws its wait for Second\'s week, going on Nov 29 at 04:00, which holds it out longest.',
+            'then its page draws its wait for Second\'s week, resuming Nov 29 at 04:01, which holds it out longest.',
             () async {
               await world.limitOf(
                 pinned,
@@ -319,7 +390,7 @@ void main() {
                     'Second',
                     LimitWait.itsReset,
                     UsageWindowKind.week,
-                    secondWeekBack,
+                    tryPast(secondWeekBack),
                   ),
                 ],
               );
@@ -383,7 +454,7 @@ void main() {
               });
 
               test(
-                'then its lines keep its wait to move to Second at 14:00 between its limit\'s and its switch\'s.',
+                'then its lines keep its wait to move to Second, resuming at 14:01, between its limit\'s and its switch\'s.',
                 () {
                   expect(lines, [
                     (
@@ -398,7 +469,7 @@ void main() {
                       'Second',
                       LimitWait.moveAt,
                       UsageWindowKind.fiveHours,
-                      fiveHoursBack,
+                      tryPast(fiveHoursBack),
                     ),
                     (
                       ChatItemKind.switchedSubscription,
@@ -471,7 +542,7 @@ void main() {
               });
 
               test(
-                "then its limit's line and its wait's line name Main's Fable week, the wait going on Nov 29 at 12:00 (S502).",
+                "then its limit's line and its wait's line name Main's Fable week, the wait resuming Nov 29 at 12:01 (S502).",
                 () {
                   expect(
                     [
@@ -510,7 +581,7 @@ void main() {
                         LimitWait.itsReset,
                         UsageWindowKind.model,
                         'Fable',
-                        fableBack,
+                        tryPast(fableBack),
                       ),
                     ],
                   );

@@ -681,7 +681,7 @@ void main() {
             (sdk.gap?.what, sdk.gap?.words),
             (
               'cursor-sdk',
-              'Grok\'s chats can\'t be read: Cursor\'s SDK, which reads them, didn\'t come from npm: ${registry.authority} answered 503 for zod. Ruddr tries again by itself, and as soon as a Grok chat is read.',
+              'Grok\'s chats can\'t be read: Cursor\'s SDK, which reads them, didn\'t come from npm: ${registry.authority} answered 503 for zod. Ruddr tries again automatically, and as soon as a Grok chat is read.',
             ),
           );
         },

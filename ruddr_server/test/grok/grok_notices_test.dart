@@ -399,11 +399,11 @@ void main() {
   test(
     'Given Grok\'s next step toward its goal, which its reader tells by its store\'s reason GOAL_CONTINUATION, '
     'when the Grok adapter reads its notice, '
-    'then it reads Grok goes on toward its goal.',
+    'then it reads Grok continues toward its goal.',
     () {
       expect(
         drawnOf(null, {'reason': 'GOAL_CONTINUATION'}),
-        'Grok goes on toward its goal',
+        'Grok continues toward its goal',
       );
     },
   );

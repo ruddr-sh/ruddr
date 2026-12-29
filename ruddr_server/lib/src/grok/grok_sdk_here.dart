@@ -29,7 +29,7 @@ extension GrokSdkHere on GrokSdk {
               'is on its way from npm.',
         final failure =>
           'Grok\'s chats can\'t be read: Cursor\'s SDK, which reads them, '
-              'didn\'t come from npm: $failure. Ruddr tries again by itself, '
+              'didn\'t come from npm: $failure. Ruddr tries again automatically, '
               'and as soon as a Grok chat is read.',
       },
     );

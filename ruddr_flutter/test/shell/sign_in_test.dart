@@ -353,13 +353,13 @@ void main() {
 
       testWidgets(
         'when nothing more happens, '
-        'then the menu waits: "Finish in your browser", "Ruddr goes on by itself once you\'re in", the link with Copy link, "The link works until 14:45", Keys, Send feedback and Cancel (small-r2/p4 B, stores/p1 A).',
+        'then the menu waits: "Finish in your browser", "Ruddr continues automatically once you\'re in", the link with Copy link, "The link works until 14:45", Keys, Send feedback and Cancel (small-r2/p4 B, stores/p1 A).',
         (tester) async {
           await signInClicked(tester);
 
           expect(accountMenuWords(tester), [
             'Finish in your browser',
-            "Ruddr goes on by itself once you're in",
+            "Ruddr continues automatically once you're in",
             link,
             'Copy link',
             'The link works until 14:45',

@@ -223,7 +223,7 @@ void main() {
   group(
     "Given Contagens's team of 26, and navigator out of Main's week until Saturday at 20:55, and app-reviewer, with one login alone, out of its limit until then, both on GPT-6.2 Sol at xhigh for 16 hours,",
     () {
-      const waits = "Waits for Main's week · goes on Sat 20:55";
+      const waits = "Waits for Main's week · resumes Sat 20:56";
       const ranOut = "Codex's usage limit ran out · resumes Sat 20:55";
       late FakeBackend backend;
 
@@ -447,6 +447,7 @@ void main() {
                 waitsOn: 'Main',
                 waitsWindow: UsageWindowKind.week,
                 waitsUntil: DateTime(2026, 11, 7, 20, 55),
+                nextTryAt: DateTime(2026, 11, 7, 20, 56),
               ),
             ),
           ],
@@ -460,7 +461,7 @@ void main() {
         'reviewer',
         'Opus 5.6 · high',
         'waits',
-        "Waits for Main's week · goes on Sat 20:55",
+        "Waits for Main's week · resumes Sat 20:56",
         '5 h',
       ]);
     },

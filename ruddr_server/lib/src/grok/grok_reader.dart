@@ -317,6 +317,6 @@ final class GrokReaderWaits extends GrokReaderException {
     null => 'it waits for Cursor\'s SDK, which reads it, on its way from npm',
     final failure =>
       'it waits for Cursor\'s SDK, which reads it and didn\'t come from npm: '
-          '$failure. Ruddr tries again by itself',
+          '$failure. Ruddr tries again automatically',
   };
 }

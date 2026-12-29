@@ -36,7 +36,13 @@ import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
 import 'history_wait.dart';
-import 'interrupted.dart' show limitWaitSays, limitWindowWords;
+import 'interrupted.dart'
+    show
+        limitWaitChange,
+        limitWaitSays,
+        limitWindowWords,
+        minuteOver,
+        resumingLabel;
 import 'kept_views.dart' show ChatVisit;
 import 'margin.dart' show CardClicks, OwnClick;
 import 'message_text.dart';
@@ -428,13 +434,16 @@ GlyphData subscriptionGlyph(SubscriptionChange change, AgentDescriptor agent) =>
 /// of a limit ran out and when it resets, "· its 5 hours · resets 11:00",
 /// either alone when the other isn't known; who pinned or picked, and when,
 /// "· by you, 11:12", a member's coordinator by [coordinator], its chat's
-/// name (L539); when a wait goes on, as of when it was decided, "·
-/// goes on at 11:00", or for room "· waits until Sun 01:00"; what a switch
-/// came back on, "· Opus, high"; null for none known.
+/// name (L539); when a wait resumes, as of when it was decided, "·
+/// resumes at 11:01", or for room "· waits until Sun 01:01", and "·
+/// Resuming…" once that minute is over while it still holds its chat, in
+/// [wait] (L619); what a switch came back on, "· Opus, high"; null for none
+/// known.
 String? subscriptionDetail(
   SubscriptionChange change,
   DateTime now, {
   String? coordinator,
+  Interruption? wait,
 }) {
   if (change.pinned != null || change.picked) {
     final who = switch (change.by) {
@@ -449,10 +458,12 @@ String? subscriptionDetail(
     return '· by $who, $stamp';
   }
   if (change.waitsFor case final waitsFor?) {
-    return switch (change.goesOnAt) {
+    final held = _holds(change, wait) ? wait?.resumesAt : null;
+    return switch (held ?? change.goesOnAt) {
+      final at? when held != null && minuteOver(at, now) => '· $resumingLabel',
       final at? when waitsFor == LimitWait.room =>
         '· waits until ${tryLabel(at, change.at)}',
-      final at? => '· goes on at ${tryLabel(at, change.at)}',
+      final at? => '· resumes at ${tryLabel(at, change.at)}',
       null => null,
     };
   }
@@ -475,20 +486,35 @@ String? subscriptionDetail(
   };
 }
 
+/// Whether [change], a wait's line, is the one that holds its chat now, in
+/// [wait]: it waits for the same, until no sooner. A line of a wait before
+/// it named a reset that's gone.
+bool _holds(SubscriptionChange change, Interruption? wait) =>
+    switch ((wait?.waitsUntil, change.goesOnAt)) {
+      (final until?, final at?) =>
+        wait!.waitsFor == change.waitsFor && !at.isBefore(until),
+      _ => false,
+    };
+
 /// When [subscriptionDetail] of [change] next reads otherwise after [now]:
 /// as its stamp does, for a pin or a pick; as its reset's time does, for a
-/// limit; never for a wait or a switch, whose words read no clock.
-DateTime? subscriptionDetailChanges(SubscriptionChange change, DateTime now) =>
-    switch (change) {
-      SubscriptionChange(pinned: _?) ||
-      SubscriptionChange(picked: true) => stampLabelChanges(change.at, now),
-      SubscriptionChange(waitsFor: _?) => null,
-      SubscriptionChange(ranOut: true, :final resetsAt?) => tryLabelChanges(
-        resetsAt,
-        now,
-      ),
-      _ => null,
-    };
+/// limit; as its chat's [wait] does, for the line that holds it; never for
+/// another wait's or a switch, whose words read no clock.
+DateTime? subscriptionDetailChanges(
+  SubscriptionChange change,
+  DateTime now, {
+  Interruption? wait,
+}) => switch (change) {
+  SubscriptionChange(pinned: _?) ||
+  SubscriptionChange(picked: true) => stampLabelChanges(change.at, now),
+  SubscriptionChange(waitsFor: _?) =>
+    _holds(change, wait) ? limitWaitChange(wait, now) : null,
+  SubscriptionChange(ranOut: true, :final resetsAt?) => tryLabelChanges(
+    resetsAt,
+    now,
+  ),
+  _ => null,
+};
 
 /// What the line where the agent moved onto a newer Claude Code or Codex
 /// says (S147; agents.md, Onto a new Claude Code or Codex): `Now on Claude

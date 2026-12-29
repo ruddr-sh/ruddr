@@ -47,14 +47,14 @@ const turning = [
 const needsWsl2 = [
   'Ruddr needs WSL 2',
   'Ubuntu-22.04 runs on WSL 1. This command converts it, in a few minutes, '
-      'and Ruddr goes on by itself: wsl --set-version Ubuntu-22.04 2',
+      'and Ruddr continues automatically: wsl --set-version Ubuntu-22.04 2',
   'Copy the command',
 ];
 
 const needsAnother = [
   'Ruddr needs a Linux with systemd',
-  'Alpine has none. Once another is there, such as Ubuntu, Ruddr goes on by '
-      'itself.',
+  'Alpine has none. Once another is there, such as Ubuntu, Ruddr '
+      'continues automatically.',
 ];
 
 /// What Turn it on asks of the PC, in order, for Ubuntu-22.04.

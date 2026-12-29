@@ -259,8 +259,8 @@ void main() {
       );
 
       testWidgets(
-        "when the server lists it with Ruddr's recorded wait for Second's 5 hours, going on at 19:00, "
-        "then its row reads Waits for Second's 5 hours · goes on at 19:00 (S380).",
+        "when the server lists it with Ruddr's recorded wait for Second's 5 hours, resuming at 19:01, "
+        "then its row reads Waits for Second's 5 hours · resumes at 19:01 (S380).",
         (tester) async {
           await showRow(tester, api, retryFixAtRest(lastWords: limitWords));
 
@@ -276,7 +276,7 @@ void main() {
                   subscription: 'Second',
                   window: wire.UsageWindowKind.fiveHours,
                   waitsFor: wire.LimitWait.itsReset,
-                  goesOnAt: DateTime(2026, 11, 6, 19),
+                  goesOnAt: DateTime(2026, 11, 6, 19, 1),
                 ),
               ),
             ),
@@ -284,7 +284,7 @@ void main() {
 
           expect(
             rowWords(tester, 'Retry fix'),
-            contains("Waits for Second's 5 hours · goes on at 19:00"),
+            contains("Waits for Second's 5 hours · resumes at 19:01"),
           );
         },
       );

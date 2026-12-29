@@ -6,9 +6,7 @@ import 'package:ruddr_flutter/src/model/machine.dart'
     show Subscription, UsageWindowKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
-import 'package:ruddr_flutter/src/shell/info_run.dart' show InfoLineRow;
 import 'package:ruddr_flutter/src/shell/live_line.dart' show LiveLine;
-import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
@@ -19,6 +17,7 @@ import '../support/limits_fixtures.dart';
 import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/picker_fixtures.dart';
+import '../support/resume_minute.dart' show threadLines;
 import '../phone/agent_sheet_test.dart' show openSheet;
 import '../phone/compaction_test.dart' show openOnPhone;
 import 'agent_card_test.dart' show openCard;
@@ -84,25 +83,6 @@ Future<void> clickInCard(WidgetTester tester, Finder finder) async {
   await tester.pump(motionLimit);
 }
 
-/// Each line of the open chat's thread, from its top down: its words, and
-/// what follows them.
-List<(String, String?)> threadLines(WidgetTester tester) {
-  final lines = find.descendant(
-    of: find.byType(ThreadView),
-    matching: find.byType(InfoLineRow),
-  );
-  final placed = [
-    for (final element in lines.evaluate())
-      (
-        tester
-            .getTopLeft(find.byElementPredicate((each) => each == element))
-            .dy,
-        element.widget as InfoLineRow,
-      ),
-  ]..sort((a, b) => a.$1.compareTo(b.$1));
-  return [for (final (_, line) in placed) (line.what, line.detail?.text)];
-}
-
 /// A usage limit holding a chat on Second, which ran out of [window], for
 /// Second's [waitsWindow], until [until].
 Interruption heldOnSecond({
@@ -112,7 +92,7 @@ Interruption heldOnSecond({
 }) => Interruption(
   cause: InterruptionCause.usageLimit,
   since: DateTime(2026, 11, 27, 10, 40),
-  nextTryAt: until.add(const Duration(minutes: 5)),
+  nextTryAt: until.add(const Duration(minutes: 1)),
   window: window,
   waitsFor: LimitWait.itsReset,
   waitsOn: 'Second',
@@ -654,7 +634,7 @@ void main() {
       });
 
       testWidgets('when its chat opens, '
-          "then its row says it waits for Second's week, going on Mon 11:00.", (
+          "then its row says it waits for Second's week, resuming Mon 11:01.", (
         tester,
       ) async {
         await openOn(tester, backend, PickerPage.designPages.id);
@@ -662,7 +642,7 @@ void main() {
         expect(
           [
             rowLine("Waits for Second's week"),
-            rowLine('goes on Mon 11:00'),
+            rowLine('resumes Mon 11:01'),
           ].map((finder) => finder.evaluate().length),
           [1, 1],
         );
@@ -689,7 +669,7 @@ void main() {
   testWidgets(
     "Given Design pages pinned to Second, a usage limit holding it there for Second's 5 hours until 16:00, "
     'when its chat opens, '
-    "then its row says it waits for Second's 5 hours, going on 16:00.",
+    "then its row says it waits for Second's 5 hours, resuming 16:01.",
     (tester) async {
       final backend = LimitsPin.backend(
         heldBy(
@@ -711,7 +691,7 @@ void main() {
       expect(
         [
           rowLine("Waits for Second's 5 hours"),
-          rowLine('goes on 16:00'),
+          rowLine('resumes 16:01'),
         ].map((finder) => finder.evaluate().length),
         [1, 1],
       );
@@ -720,8 +700,8 @@ void main() {
 
   testWidgets(
     "Given Design pages on Main, held to move to Second as its 5 hours reset at 11:00, its thread: Main's week ran out at 06:07, then its wait for Second's 5 hours to move there, "
-    'when it switches to Second at 11:00, its switch coming as it goes on, '
-    "then its wait's line stands between the limit's and the switch's, saying it waits for Second's 5 hours to move there, going on at 11:00.",
+    'when it switches to Second at 11:01, its switch coming as it goes on, '
+    "then its wait's line stands between the limit's and the switch's, saying it waits for Second's 5 hours to move there, resuming at 11:01.",
     (tester) async {
       final backend = LimitsPin.backend(
         heldBy(
@@ -729,7 +709,7 @@ void main() {
           Interruption(
             cause: InterruptionCause.usageLimit,
             since: DateTime(2026, 11, 27, 6, 7),
-            nextTryAt: DateTime(2026, 11, 27, 11, 5),
+            nextTryAt: DateTime(2026, 11, 27, 11, 1),
             window: UsageWindowKind.week,
             waitsFor: LimitWait.moveAt,
             waitsOn: 'Second',
@@ -756,7 +736,7 @@ void main() {
             subscription: 'Second',
             window: UsageWindowKind.fiveHours,
             waitsFor: LimitWait.moveAt,
-            goesOnAt: DateTime(2026, 11, 27, 11),
+            goesOnAt: DateTime(2026, 11, 27, 11, 1),
           ),
         ],
       );
@@ -765,7 +745,7 @@ void main() {
       backend.write(PickerPage.designPages.id, [
         SubscriptionChange(
           id: 'switch:3',
-          at: DateTime(2026, 11, 27, 11),
+          at: DateTime(2026, 11, 27, 11, 1),
           ranOut: false,
           subscription: 'Second',
           runsOn: const RunsOn('Opus', 'max'),
@@ -783,7 +763,7 @@ void main() {
           "Claude's usage limit ran out on Main",
           '· its week · resets Mon 11:00',
         ),
-        ("Waits for Second's 5 hours to move there", '· goes on at 11:00'),
+        ("Waits for Second's 5 hours to move there", '· resumes at 11:01'),
         ('Switched session to Second subscription', '· Opus, max'),
       ]);
     },
@@ -797,7 +777,7 @@ void main() {
       Interruption movesToSecond() => Interruption(
         cause: InterruptionCause.usageLimit,
         since: DateTime(2026, 11, 6, 14, 20),
-        nextTryAt: DateTime(2026, 11, 6, 16, 5),
+        nextTryAt: DateTime(2026, 11, 6, 16, 1),
         window: UsageWindowKind.week,
         waitsFor: LimitWait.moveAt,
         waitsOn: 'Second',
@@ -827,7 +807,7 @@ void main() {
       await deliver(tester);
 
       await tester.tap(
-        barSays('2 interrupted · next try 16:00'),
+        barSays('2 interrupted · next try 16:01'),
         kind: PointerDeviceKind.mouse,
       );
       await opens(tester);

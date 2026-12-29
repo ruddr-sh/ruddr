@@ -737,7 +737,7 @@ ChatItem goalNotice({
 /// an app from before S531 draws it.
 String _wordsOf(GoalLine line) => switch (line.step) {
   GoalStep.notMet => 'Goal not met yet',
-  GoalStep.goalTurn => 'Goes on toward its goal',
+  GoalStep.goalTurn => 'Continues toward its goal',
   GoalStep.fired => 'Loop fired',
   GoalStep.paused => 'Goal paused',
   GoalStep.resumed => 'Goal resumed',
