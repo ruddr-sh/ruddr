@@ -268,6 +268,86 @@ void main() {
               );
             },
           );
+
+          test(
+            'when the owner pins it to Main, and its coordinator moves it to Codex, '
+            'then the coordinator is refused, and it stays with Claude, on Main.',
+            () async {
+              await world.chats.chats.agents.pinSubscription(
+                member.chatId,
+                pinned: true,
+              );
+              final refused = await failureOf(
+                () => world.chats.chats.team.pickAgent(
+                  tokenIn(world, coordinator),
+                  'implementer',
+                  'codex',
+                ),
+              );
+
+              expect(
+                [
+                  refused,
+                  world.chats.chats.agents
+                      .nextAgentOf(member.chatId)
+                      ?.agentKind,
+                  ...standsOn(world, member.chatId),
+                ],
+                [
+                  agentError(
+                    AgentErrorKind.invalid,
+                    'the owner pinned implementer to Main: only they move or '
+                    'unpin it',
+                  ),
+                  null,
+                  'Main',
+                  null,
+                  'the owner',
+                ],
+              );
+            },
+          );
+
+          test(
+            'when its coordinator pins it to Main, and then moves it to Codex, '
+            'then Codex takes it with its next message.',
+            () async {
+              final token = tokenIn(world, coordinator);
+              await world.chats.chats.team.pinSubscription(
+                token,
+                'implementer',
+                'Main',
+              );
+              await world.chats.chats.team.pickAgent(
+                token,
+                'implementer',
+                'codex',
+              );
+
+              expect(
+                world.chats.chats.agents.nextAgentOf(member.chatId)?.agentKind,
+                AgentKind.codex,
+              );
+            },
+          );
+
+          test(
+            'when the owner pins it to Main, and then moves it to Codex, '
+            'then Codex takes it with its next message.',
+            () async {
+              final agents = world.chats.chats.agents;
+              await agents.pinSubscription(member.chatId, pinned: true);
+              await agents.pickAgent(
+                member.chatId,
+                NextAgent(agentKind: AgentKind.codex),
+              );
+
+              expect(
+                agents.nextAgentOf(member.chatId)?.agentKind,
+                AgentKind.codex,
+              );
+            },
+          );
         },
       );
 

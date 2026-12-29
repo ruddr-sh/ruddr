@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import '../file_watch.dart';
 import '../said_duration.dart';
 import '../serial.dart';
+import 'packed_transcript.dart';
 import 'pager.dart';
 
 /// Where a file's whole lines end, as [FileTail.linesOf] tells it
@@ -44,7 +45,7 @@ final class FileTail {
   }) : _log = log ?? ((_) {}),
        // As the tail is made, not as it first looks: a file that appears
        // in between was written after it, whole (S253).
-       _absentAtStart = from == null && !File(path).existsSync() {
+       _absentAtStart = from == null && !transcriptAt(path).existsSync() {
     _start();
   }
 
@@ -70,7 +71,16 @@ final class FileTail {
   final void Function(String message) _log;
   final _lines = StreamController<List<TailLine>>(sync: true);
   StreamSubscription<FileSystemEvent>? _watch;
+
+  /// Its looks, every [_period].
   Timer? _timer;
+  Duration? _period;
+
+  /// Whether it has begun to follow the file, once it was there.
+  var _follows = false;
+
+  /// Whether its file's watch failed: it's read every [safetyPoll] alone.
+  var _watchFailed = false;
   var _offset = 0;
   var _partial = BytesBuilder(copy: false);
   var _partialStart = 0;
@@ -117,7 +127,7 @@ final class FileTail {
   }
 
   Future<void> _follow() async {
-    final file = File(path);
+    final file = transcriptAt(path);
     var appeared = false;
     while (!_closed && !await file.exists()) {
       appeared = true;
@@ -144,21 +154,53 @@ final class FileTail {
       }
     }
     if (_closed) return;
+    _follows = true;
+    await _drain();
+  }
+
+  /// Follows the file its agent writes, while it's there, by its watch and a
+  /// look every [safetyPoll]. One its agent packed away is written again as
+  /// its session is resumed, another file by the same name (S780;
+  /// transcriptAt), so it's looked for every [existsPoll], as one that isn't
+  /// there yet is, and followed from the look that finds it.
+  void _watchWritten() {
+    if (_closed) return;
+    final file = File(path);
+    final written = _watch != null || file.existsSync();
+    _lookEvery(written ? safetyPoll : existsPoll);
+    if (!written || _watch != null || _watchFailed) return;
     _watch = watched(() => file.watch(events: FileSystemEvent.modify)).listen(
       (_) => _drain(),
-      onError: (Object error) => _log(
-        'could not watch $path, reading it every '
-        '${saidDuration(safetyPoll)}: $error',
-      ),
+      onError: (Object error) {
+        _watchFailed = true;
+        _log(
+          'could not watch $path, reading it every '
+          '${saidDuration(safetyPoll)}: $error',
+        );
+      },
+      // The file it watched is gone: packed away, or another by its name.
+      onDone: () {
+        _watch = null;
+        _lookEvery(existsPoll);
+      },
     );
-    _timer = Timer.periodic(safetyPoll, (_) => _drain());
-    await _drain();
+  }
+
+  /// Looks at the file every [period] from now on: for what it gained, or,
+  /// every [existsPoll], for the file alone, as a packed one gains nothing.
+  void _lookEvery(Duration period) {
+    if (_period == period) return;
+    _period = period;
+    _timer?.cancel();
+    _timer = Timer.periodic(period, (_) {
+      if (period == safetyPoll || File(path).existsSync()) _drain();
+    });
   }
 
   /// Reads what the file holds now, and completes once each whole line
   /// it held is told (S219): what a reader needs read before it decides,
   /// as hc's error on its agent. Nothing before it follows the file.
-  Future<void> caughtUp() => _watch == null ? Future.value() : _drain();
+  Future<void> caughtUp() => _follows ? _drain() : Future.value();
 
   /// The read under way, with the one an event during it runs after.
   Future<void> _reading = Future.value();
@@ -177,6 +219,8 @@ final class FileTail {
       try {
         do {
           _again = false;
+          // Watched first, so nothing written past what it reads is missed.
+          _watchWritten();
           await _readNew();
         } while (_again && !_closed);
       } on FileSystemException catch (error) {
@@ -257,7 +301,7 @@ final class FileTail {
     ReadBudget? budget,
     int floor,
   ) async {
-    final stat = await FileStat.stat(path);
+    final stat = await transcriptAt(path).stat();
     if (stat.type != FileSystemEntityType.file) {
       _read.remove(path);
       return null;
@@ -265,7 +309,7 @@ final class FileTail {
     // Past where a read before found its lines ended alone (S301): what's
     // kept of it is neither checked nor kept, which would read before it.
     if (floor > 0 && stat.size >= floor) {
-      final raf = await File(path).open();
+      final raf = await transcriptAt(path).open();
       try {
         final end = await _lastLineEnd(raf, stat.size, after: floor, budget);
         if (end == null) return null;
@@ -280,7 +324,7 @@ final class FileTail {
         stat.modified == was.written) {
       return was.lines;
     }
-    final raf = await File(path).open();
+    final raf = await transcriptAt(path).open();
     try {
       final wentOn =
           was != null &&
@@ -398,7 +442,7 @@ final class FileTail {
   }
 
   Future<void> _readNew() async {
-    final raf = await File(path).open();
+    final raf = await transcriptAt(path).open();
     final Uint8List bytes;
     try {
       final length = await raf.length();

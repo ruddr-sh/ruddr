@@ -472,20 +472,19 @@ void main() {
 
       test(
         'when it works and rests, '
-        'then its rest is told as one with nothing to read, and the log says it\'s packed.',
+        'then no rest of its is told as one with nothing to read: it\'s read packed.',
         () async {
-          terminals
-            ..status('t8', 'working')
-            ..status('t8', 'idle');
-          await until(() => unread.isNotEmpty, what: 'its rest');
-
-          expect(
-            [...unread, ...log],
-            [
-              't8',
-              'session $session isn\'t at $told: it\'s packed, in $told.zst',
-            ],
+          terminals.status('t8', 'working');
+          await hcHolds(
+            gateway,
+            address: 't8',
+            shows: (terminal) => terminal.status?.state == 'working',
           );
+          terminals.status('t8', 'idle');
+          // A session told after its rest is labelled past that rest's look.
+          await hookTells(terminals, gateway, path: told, source: 'clear');
+
+          expect([...unread, ...log], isEmpty);
         },
       );
     },

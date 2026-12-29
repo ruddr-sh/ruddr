@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../transcripts/support/counted_reads.dart';
+import '../transcripts/support/packed.dart';
 import 'support/machine_world.dart';
 
 /// The machine (S47; SPEC §23; machine.md, S47's answers): Windows' figures
@@ -544,6 +545,44 @@ void main() {
             ],
           ]);
         },
+      );
+    },
+  );
+
+  test(
+    'Given Codex\'s one rollout, whose token_count read its week 27% used at 08:49, packed away, '
+    'when the app watches the machine, '
+    'then Codex\'s week is 27% used, read at 08:49.',
+    () async {
+      final world = await MachineWorld.start(now: () => now);
+      final readAt = DateTime.utc(2026, 11, 10, 8, 49);
+      await world.rollout(
+        '2026/11/02',
+        'rollout-2026-11-02T08-00-00-packed.jsonl',
+        [
+          tokenCount(
+            readAt,
+            used: 27,
+            resetsAt: DateTime.utc(2026, 11, 15, 2),
+          ),
+        ],
+        modified: readAt,
+      );
+      await packsAway(
+        '${world.codexSessions}/2026/11/02/'
+        'rollout-2026-11-02T08-00-00-packed.jsonl',
+      );
+
+      final events = world.watching();
+      List<UsageWindow>? told() => events.lastOrNull?.machine?.remaining;
+      await until(
+        () => told()?.isNotEmpty ?? false,
+        what: 'Codex\'s windows',
+      );
+
+      expect(
+        [for (final window in told()!) (window.usedPercent, window.readAt)],
+        [(27.0, readAt)],
       );
     },
   );

@@ -138,6 +138,16 @@ final class _HeldFile implements File {
     return _file.exists();
   }
 
+  /// How a file stands is a look, never held.
+  @override
+  bool existsSync() => _file.existsSync();
+
+  @override
+  Future<FileStat> stat() => _file.stat();
+
+  @override
+  FileStat statSync() => _file.statSync();
+
   @override
   Future<String> readAsString({Encoding encoding = utf8}) async {
     await _held._wait();

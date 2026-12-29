@@ -9,6 +9,7 @@ import 'entry.dart';
 import 'file_tail.dart';
 import 'launch_reads.dart' show VersionNamed;
 import 'line_machine.dart';
+import 'packed_transcript.dart';
 import 'thread_routing.dart';
 import 'whole_at.dart';
 
@@ -404,7 +405,7 @@ final class TranscriptPager {
       for (var index = position.index; index >= 0; index--) {
         final adapter = files[index].readBy(this.adapter, adapterOf);
         read.add(adapter);
-        final source = File(files[index].path);
+        final source = transcriptAt(files[index].path);
         if (!await source.exists()) continue;
         final raf = await source.open();
         try {
@@ -510,7 +511,7 @@ final class TranscriptPager {
     LineDrawn? drawnAt,
     NoteRead? notedAt,
   }) async {
-    final source = File(file.path);
+    final source = transcriptAt(file.path);
     final held = pass?._heldFor(file, end);
     if (held != null) {
       return _backwards(
@@ -617,7 +618,9 @@ final class TranscriptPager {
         final stub = chatItem(
           id: '${file.key}@$lineStart',
           kind: ChatItemKind.tooLarge,
-          at: newestAt() ?? (await File(file.path).lastModified()).toUtc(),
+          at:
+              newestAt() ??
+              (await transcriptAt(file.path).lastModified()).toUtc(),
         );
         drawnAt?.call(file.key, lineStart, [stub]);
         onChunk([stub], stop - lineStart, null);
@@ -1235,7 +1238,7 @@ final class HeldLines {
   Future<void> readTo(String path, int end) async {
     if (end <= _to) return;
     const window = 1024 * 1024;
-    final raf = await File(path).open();
+    final raf = await transcriptAt(path).open();
     try {
       var size = window;
       while (_to < end) {

@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/file_tail.dart';
+import '../transcripts/packed_transcript.dart';
 import '../transcripts/pager.dart';
 
 /// Whether the turn that ended at [end] in [files], newest last, was yours
@@ -39,7 +38,7 @@ Future<bool> yourTurnEndingAt(
   final typed = <SentAs>[];
   for (final file in files.reversed) {
     if (budget.spent) break;
-    final source = File(file.path);
+    final source = transcriptAt(file.path);
     if (!await source.exists()) continue;
     final reader = file.readBy(adapter, adapterOf);
     final raf = await source.open();

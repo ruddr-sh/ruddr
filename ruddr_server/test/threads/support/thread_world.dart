@@ -124,6 +124,14 @@ final class ThreadWorld {
     await writeLines(path, const []);
     await chats.labelSession(agent.id, sessionId: session, path: path);
     await statusShown(chats.agents, chats.terminals, agent.id, 'idle');
+    // Its row's tail reads its transcript: one that opened after a test
+    // wrote there would start past it, and tell nothing of its threads.
+    await until(
+      () => told.any(
+        (told) => told.chatId == agent.chatId && told.event is TailCallsRunning,
+      ),
+      what: "its row's tail open",
+    );
     return (
       agent: agent,
       chatId: agent.chatId,

@@ -6,6 +6,7 @@ import '../machine/provider_accounts.dart';
 import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/file_tail.dart';
+import '../transcripts/packed_transcript.dart';
 import '../transcripts/pager.dart' show ReadBudget, linesBefore, linesIn;
 
 /// Codex's windows (SPEC §23; S145; other-agents.md, part 8), from a
@@ -228,7 +229,7 @@ final class CodexRollouts implements UsageFiles {
       final goesOn =
           was != null && was.path == path && was.writing == lines.writing;
       if (goesOn && was.to == lines.to) return null;
-      final file = File(path);
+      final file = transcriptAt(path);
       final reading = goesOn && lines.to - was.to <= budget.left
           ? await _newestReading(file, was.to, lines.to)
           : await _lastReading(file, lines.to, budget);
@@ -257,7 +258,7 @@ final class CodexRollouts implements UsageFiles {
     }
 
     for (final path in transcripts) {
-      take(path, await File(path).stat());
+      take(path, await transcriptAt(path).stat());
     }
     if (!await root.exists()) return newest;
     Future<List<Directory>> folders(Directory parent) async =>
@@ -276,8 +277,8 @@ final class CodexRollouts implements UsageFiles {
     }
     for (final day in days) {
       await for (final entry in day.list()) {
-        if (entry is! File || !entry.path.endsWith('.jsonl')) continue;
-        take(entry.path, await entry.stat());
+        final path = entry is File ? transcriptNamed(entry.path) : null;
+        if (path != null) take(path, await transcriptAt(path).stat());
       }
     }
     return newest;

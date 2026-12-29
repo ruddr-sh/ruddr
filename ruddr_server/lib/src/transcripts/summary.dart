@@ -6,6 +6,7 @@ import 'adapter.dart';
 import 'answered.dart';
 import 'entry.dart';
 import 'file_tail.dart';
+import 'packed_transcript.dart';
 import 'pager.dart';
 import 'transcript_order.dart';
 import 'transcript_place.dart';
@@ -234,7 +235,7 @@ Future<TranscriptSummary> summarize(
 
   for (final (index, file) in files.indexed.toList().reversed) {
     if (budget.spent) break;
-    final source = File(file.path);
+    final source = transcriptAt(file.path);
     if (!await source.exists()) continue;
     final reader = file.readBy(adapter, adapterOf);
     // As it stood before it's read, never as what comes meanwhile leaves it.
@@ -470,7 +471,7 @@ Future<DateTime?> sessionStart(
   int maxScan = 256 * 1024,
 }) async {
   if (files.isEmpty) return null;
-  final source = File(files.last.path);
+  final source = transcriptAt(files.last.path);
   if (!await source.exists()) return null;
   final raf = await source.open();
   try {

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 
 import '../agents/agent_programs.dart' show programLabelled;
 import '../server_clock.dart';
+import 'packed_transcript.dart';
 import 'session_files.dart';
 
 /// The label prefix of a session an agent's terminal ran (SPEC §9.1): one
@@ -262,7 +262,7 @@ final class SessionStarts {
         labels['ruddr.session'] != session ||
         labels['ruddr.transcript'] == path ||
         !(programLabelled(labels)?.statusLineNamesTranscript ?? false) ||
-        !await File(path).exists()) {
+        !await transcriptAt(path).exists()) {
       return;
     }
     await _stands(address, session, path);

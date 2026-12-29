@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../agents/outside_sessions.dart';
 import '../transcripts/adapter.dart' show jsonObject;
+import '../transcripts/packed_transcript.dart';
 
 /// Where Codex keeps its sessions (SPEC §8.5; S180), read from its home,
 /// never written: its rollouts under `<home>/sessions/`, and the writer
@@ -45,14 +46,9 @@ final class CodexSessions extends SessionStore {
   Future<File?> transcriptOf(String folder, String session) =>
       _rolloutOf(session);
 
-  /// Its rollout: packed beside where it was, `….jsonl.zst`, once Codex
-  /// hasn't written it in days, until it's resumed (docs/probes/s390-probe.md,
-  /// row 35).
   @override
-  Future<File?> fileOf(String session, {required String told}) async {
-    final packed = File('$told.zst');
-    return await packed.exists() ? packed : _rolloutOf(session);
-  }
+  Future<File?> fileOf(String session, {required String told}) =>
+      _rolloutOf(session);
 
   /// Its rollout's `session_meta`.
   @override
@@ -99,20 +95,22 @@ final class CodexSessions extends SessionStore {
   bool get namesItsFolder => true;
 
   /// Codex's rollouts under [home], its home:
-  /// `sessions/<y>/<m>/<d>/rollout-….jsonl`, its links left alone.
+  /// `sessions/<y>/<m>/<d>/rollout-….jsonl`, its links left alone, each
+  /// once, packed away or not ([transcriptAt]).
   static Stream<File> rolloutsIn(String home) async* {
     final directory = Directory('$home/sessions');
     if (!await directory.exists()) return;
+    final seen = <String>{};
     await for (final entry in directory.list(
       recursive: true,
       followLinks: false,
     )) {
-      final name = entry.uri.pathSegments.last;
-      if (entry is File &&
-          name.startsWith('rollout-') &&
-          name.endsWith('.jsonl')) {
-        yield entry;
+      if (entry is! File ||
+          !entry.uri.pathSegments.last.startsWith('rollout-')) {
+        continue;
       }
+      final path = transcriptNamed(entry.path);
+      if (path != null && seen.add(path)) yield transcriptAt(path);
     }
   }
 
