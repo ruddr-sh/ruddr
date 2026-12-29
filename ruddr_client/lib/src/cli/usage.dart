@@ -695,9 +695,10 @@ const commandHelps = [
       fails is closed.''',
   ),
   CommandHelp('unit', 'show', 'Prints a unit of your team.', '''
-  $cliName unit show <unit>
+  $cliName unit show <unit> [--notes]
       Prints a unit of your team, for anyone in it: its status, its member
-      and reviewer, its steps and its brief.'''),
+      and reviewer, its patch or its report, its steps and its brief. Each
+      step has its note's first line; with --notes, the whole of it.'''),
   CommandHelp(
     'unit',
     'next',
@@ -713,15 +714,19 @@ const commandHelps = [
   CommandHelp(
     'unit',
     'done',
-    'Hands your unit on with its patch and your note.',
+    'Hands your unit on with its patch, or its report, and your note.',
     '''
-  $cliName unit done <unit> --patch <file> <<'MD'
+  $cliName unit done <unit> --patch <file> [--report <file>] <<'MD'
+  $cliName unit done <unit> --report <file> <<'MD'
       Hands your unit on with its patch and the note you give, its flags
       too: to its reviewer, or to your coordinator for a light one. It
       takes any of your units once it's finished, whichever you have in
       hand: one still queued starts and goes on in one step, unless it's
       held or waits for a land. The patch must apply on the coordinator's
-      HEAD. Prints
+      HEAD. A unit whose result is a report, as a probe's or an audit's,
+      hands in that Markdown file alone: it's kept as it stands then, its
+      rounds go as a patch's do, and once it passes the unit is done,
+      reported, with nothing to land. Prints
       `S79 · to <reviewer>, round 1 · sha256 <sha>`, then what you do
       next: with a unit still in your hand,
       `go on with S80 · ruddr unit next`, and you go on with it; else end
@@ -795,13 +800,13 @@ const commandHelps = [
   CommandHelp(
     'unit',
     'pass',
-    'Passes a unit you review: it\'s ready to land.',
+    'Passes a unit you review: it\'s ready to land, or reported.',
     '''
   $cliName unit pass <unit> [--tests <file>] [<<'MD']
       Passes a unit you review, or a light one at your gate: it's ready to
-      land. The note you give, if any, carries its nits and flags to
-      your coordinator, under its line, and `unit show` lists it; one
-      holding a blocker is refused.
+      land, or done, for one whose result is a report. The note you give,
+      if any, carries its nits and flags to your coordinator, under its
+      line, and `unit show` lists it; one holding a blocker is refused.
       With --tests, a patch in your folder of every test file's changes
       from HEAD in the unit's review worktree, the ones you rewrote and
       the rest, it lands with each test file as that patch has it, and the

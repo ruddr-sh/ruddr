@@ -8,6 +8,7 @@ import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import 'tries.dart' show Tries;
+import 'unit_rows.dart';
 import 'units.dart';
 
 /// The agents' asks to be woken (S157; protocol/p1 A): no agent holds a
@@ -192,9 +193,11 @@ final class Wakes implements UnreadReviews {
   /// Asks the server to wake the caller once a land of its team's unit
   /// [name] ends, landed or failed, as `ruddr wake land` does. Returns the
   /// CLI's line, `w3 · wakes you once S154's land ends`. For a unit landed
-  /// already, `S154 landed already as f79b83e`, one whose last land failed
-  /// and was not called again, `S154's land ended already: not landed: …`,
-  /// or one dropped, which no land ends, it says so and keeps nothing.
+  /// already, `S154 landed already as f79b83e`, one whose result is a
+  /// report that passed, `S154 reported already` (S794), one whose last
+  /// land failed and was not called again, `S154's land ended already: not
+  /// landed: …`, or one dropped, which no land ends, it says so and keeps
+  /// nothing.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `notFound` for a unit the caller's team hasn't.
@@ -206,8 +209,10 @@ final class Wakes implements UnreadReviews {
       switch (unit.status) {
         case UnitStatus.landed:
           final commit = units.landedAs(unit);
-          return '${unit.name} landed already'
-              '${commit == null ? '' : ' as $commit'}';
+          return UnitRows.isReport(unit)
+              ? '${unit.name} reported already'
+              : '${unit.name} landed already'
+                    '${commit == null ? '' : ' as $commit'}';
         case UnitStatus.dropped:
           return '${unit.name} was dropped, so no land of it ends';
         default:
@@ -745,10 +750,10 @@ final class Wakes implements UnreadReviews {
   // The fires.
 
   /// Fires, in [transaction], the asks that wait for a land of the units
-  /// [unitIds], which ended as [words] say: `landed as f79b83e`, or the
-  /// words of the land that failed. Called by the units, under their lock,
-  /// in the transaction of the step that ends it; [fired] keeps them once
-  /// it's committed.
+  /// [unitIds], which ended as [words] say: `landed as f79b83e`, `reported`
+  /// (S794), or the words of the land that failed. Called by the units, under
+  /// their lock, in the transaction of the step that ends it; [fired] keeps
+  /// them once it's committed.
   Future<List<WakeAsk>> firingLand(
     Session session,
     Transaction transaction,

@@ -32,6 +32,7 @@ abstract class StateUnit
     required this.status,
     this.afterLand,
     this.heldUntil,
+    this.reports,
     required this.place,
     this.item,
     required this.steps,
@@ -46,6 +47,7 @@ abstract class StateUnit
     required _ix36hgqv.UnitStatus status,
     String? afterLand,
     String? heldUntil,
+    bool? reports,
     required int place,
     String? item,
     required List<_ij6871gh.UnitStep> steps,
@@ -65,6 +67,9 @@ abstract class StateUnit
       ),
       afterLand: jsonSerialization['afterLand'] as String?,
       heldUntil: jsonSerialization['heldUntil'] as String?,
+      reports: jsonSerialization['reports'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['reports']),
       place: jsonSerialization['place'] as int,
       item: jsonSerialization['item'] as String?,
       steps: _iiuo4gst.Protocol().deserialize<List<_ij6871gh.UnitStep>>(
@@ -101,6 +106,11 @@ abstract class StateUnit
   /// or from a server before S407.
   String? heldUntil;
 
+  /// Whether its result is a report and no patch (S794), as it last handed
+  /// it in: it has nothing to review as code, and landed, it was reported;
+  /// null from a server before S794.
+  bool? reports;
+
   /// Its place in its member's order: the lower first.
   int place;
 
@@ -123,6 +133,7 @@ abstract class StateUnit
     _ix36hgqv.UnitStatus? status,
     String? afterLand,
     String? heldUntil,
+    bool? reports,
     int? place,
     String? item,
     List<_ij6871gh.UnitStep>? steps,
@@ -139,6 +150,7 @@ abstract class StateUnit
       'status': status.toJson(),
       if (afterLand != null) 'afterLand': afterLand,
       if (heldUntil != null) 'heldUntil': heldUntil,
+      if (reports != null) 'reports': reports,
       'place': place,
       if (item != null) 'item': item,
       'steps': steps.toJson(valueToJson: (v) => v.toJson()),
@@ -157,6 +169,7 @@ abstract class StateUnit
       'status': status.toJson(),
       if (afterLand != null) 'afterLand': afterLand,
       if (heldUntil != null) 'heldUntil': heldUntil,
+      if (reports != null) 'reports': reports,
       'place': place,
       if (item != null) 'item': item,
       'steps': steps.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -181,6 +194,7 @@ class _StateUnitImpl extends StateUnit {
     required _ix36hgqv.UnitStatus status,
     String? afterLand,
     String? heldUntil,
+    bool? reports,
     required int place,
     String? item,
     required List<_ij6871gh.UnitStep> steps,
@@ -193,6 +207,7 @@ class _StateUnitImpl extends StateUnit {
          status: status,
          afterLand: afterLand,
          heldUntil: heldUntil,
+         reports: reports,
          place: place,
          item: item,
          steps: steps,
@@ -211,6 +226,7 @@ class _StateUnitImpl extends StateUnit {
     _ix36hgqv.UnitStatus? status,
     Object? afterLand = _Undefined,
     Object? heldUntil = _Undefined,
+    Object? reports = _Undefined,
     int? place,
     Object? item = _Undefined,
     List<_ij6871gh.UnitStep>? steps,
@@ -224,6 +240,7 @@ class _StateUnitImpl extends StateUnit {
       status: status ?? this.status,
       afterLand: afterLand is String? ? afterLand : this.afterLand,
       heldUntil: heldUntil is String? ? heldUntil : this.heldUntil,
+      reports: reports is bool? ? reports : this.reports,
       place: place ?? this.place,
       item: item is String? ? item : this.item,
       steps: steps ?? this.steps.map((e0) => e0.copyWith()).toList(),

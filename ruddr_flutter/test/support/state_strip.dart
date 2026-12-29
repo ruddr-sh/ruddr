@@ -91,12 +91,14 @@ Future<void> showStatePageOnPhone(
   FakeBackend backend,
   ChatId chat, {
   Size window = phoneDrawing,
+  List<Override> overrides = const [],
 }) async {
   setWindowSize(tester, window);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(StatePage.drawnAt),
+    overrides: overrides,
   );
   await readDecisions(tester);
   await showChat(tester, chat);

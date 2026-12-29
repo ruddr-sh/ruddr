@@ -57,7 +57,8 @@ import 'named_files.dart';
 /// while no one watches its tree. Every call names its worktree by its full path, one of its
 /// project's repository's worktrees, and a file by its path from there,
 /// never outside it, through `..` or a link out, nor one git ignores but
-/// what Ruddr keeps in its `.ruddr/`, read alone (S741).
+/// what Ruddr keeps in its `.ruddr/`, read alone (S741); and the folder of
+/// its teams' units' reports, read alone too (S794).
 /// Errors are [AgentException]s.
 ///
 /// Which files a message's words name, [named] says (S741), for every text
@@ -168,6 +169,10 @@ final class FilesService {
   /// until it's a repository's top.
   final _plain = <String>{};
 
+  /// The folders of teams' units' reports Files reads (S794), each by its
+  /// full path, as last asked of: each among [_plain], and never written.
+  final _reports = <String>{};
+
   /// Each project's repository's worktrees as last listed, by its id: by
   /// the newest listing begun ([_listing]), let go as a rename moves the
   /// project ([moved]).
@@ -219,6 +224,7 @@ final class FilesService {
   /// Project [projectId]'s repository's worktrees, its main one first,
   /// each with its branch and who works there; for a project in no
   /// repository, its folder alone (S212), as its main one, of no branch.
+  /// Its teams' units' reports come after them ([_reportsIn]; S794).
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// when git can't list them.
@@ -239,6 +245,7 @@ final class FilesService {
           chats: work?.chats ?? const [],
           answers: work?.answers,
         ),
+        ...await _reportsIn(projectId, project.folder),
       ];
     }
     final listed = await _listing(projectId, project);
@@ -270,7 +277,7 @@ final class FilesService {
         ),
       );
     }
-    return worktrees;
+    return [...worktrees, ...await _reportsIn(projectId, main)];
   }
 
   /// What folder [folder] of [worktree] holds, by its path from its top,
@@ -796,9 +803,53 @@ final class FilesService {
     home: agents.home,
   );
 
+  /// The folder of a team's units' reports that [folder] is (S794), its
+  /// links followed, read as one of its coordinator's project; null for any
+  /// other, or for a coordinator in none.
+  Future<NamedFolder?> _reportsAt(String folder) async {
+    for (final MapEntry(key: chatId, value: own)
+        in (teamUnits?.reports ?? const <int, String>{}).entries) {
+      if (_nameOf(folder) != _nameOf(own)) return null;
+      final projectId = agents.chat(chatId)?.projectId;
+      if (projectId != null &&
+          (folder == own ||
+              await Repositories.realPath(folder) ==
+                  await Repositories.realPath(own))) {
+        // Read as it stands, in no repository, and never written.
+        _plain.add(own);
+        _reports.add(own);
+        return (projectId: projectId, worktree: own);
+      }
+    }
+    return null;
+  }
+
+  /// The folders of the reports of project [projectId]'s teams' units
+  /// (S794), as Files' picker lists them, folded with Ruddr's own under
+  /// [main], each named by whose they are; none for one that's gone. A note on
+  /// one's lines goes to its coordinator.
+  Future<List<FilesWorktree>> _reportsIn(int projectId, String main) async => [
+    for (final MapEntry(key: chatId, value: folder)
+        in (teamUnits?.reports ?? const <int, String>{}).entries)
+      if (agents.chat(chatId) case final chat?
+          when chat.projectId == projectId && await Directory(folder).exists())
+        FilesWorktree(
+          path: folder,
+          name: _nameOf(folder),
+          branch: chat.name ?? 'chat $chatId',
+          main: false,
+          kind: FilesWorktreeKind.ruddr,
+          within: main,
+          chats: const [],
+          answers: chatId,
+        ),
+  ];
+
   /// The worktree the files in [folder], its top's or one in a project's
-  /// folder in no repository, are read in; null for one of no project's.
+  /// folder in no repository, are read in, or a team's units' reports
+  /// themselves ([_reportsAt]); null for one of no project's.
   Future<NamedFolder?> _folderAround(String folder) async {
+    if (await _reportsAt(folder) case final reports?) return reports;
     final projectId = await projects.projectHolding(folder);
     if (projectId == null) return null;
     try {
@@ -1558,7 +1609,7 @@ final class FilesService {
   /// Throws [AgentException] `invalid` for no file of [top]'s there, one
   /// whose link leads out of it, or one git ignores, unless Ruddr keeps it,
   /// in the `.ruddr/` of [top], which Files reads and, [toWrite], leaves as
-  /// it is (S741).
+  /// it is (S741), as it leaves a unit's report (S794).
   Future<String> _reached(
     String top,
     String path, {
@@ -1574,6 +1625,12 @@ final class FilesService {
     }
     if (!real.startsWith('$root/') || !await FileSystemEntity.isFile(real)) {
       throw _invalid('$path is no file of $top');
+    }
+    if (toWrite && _reports.contains(top)) {
+      throw _invalid(
+        '$path is a report as its unit handed it in: Files reads it, and '
+        'leaves it as it is',
+      );
     }
     final kept = _keepTree(top);
     if (await _isRuddrs(root, real)) {
@@ -1721,6 +1778,13 @@ final class FilesService {
   /// [_worktreeOf] says.
   Future<String> _listedOf(int projectId, String worktree) async {
     final project = await _projectOf(projectId);
+    if (await _reportsAt(worktree)
+        case (
+              projectId: final of,
+              worktree: final folder,
+            )? when of == projectId) {
+      return folder;
+    }
     if (project.gitDir == null) {
       // Its folder alone (S212), read as it stands.
       final folder = project.folder;

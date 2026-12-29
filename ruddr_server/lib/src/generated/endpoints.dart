@@ -11373,6 +11373,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'notes': _is.ParameterDescription(
+              name: 'notes',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -11382,6 +11387,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['unit'],
+                notes: params['notes'],
               ),
         ),
         'report': _is.MethodConnector(
@@ -11441,13 +11447,18 @@ class Endpoints extends _is.EndpointDispatch {
             ),
             'patch': _is.ParameterDescription(
               name: 'patch',
-              type: _is.getType<String>(),
-              nullable: false,
+              type: _is.getType<String?>(),
+              nullable: true,
             ),
             'note': _is.ParameterDescription(
               name: 'note',
               type: _is.getType<String>(),
               nullable: false,
+            ),
+            'report': _is.ParameterDescription(
+              name: 'report',
+              type: _is.getType<String?>(),
+              nullable: true,
             ),
           },
           call:
@@ -11460,6 +11471,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['unit'],
                 params['patch'],
                 params['note'],
+                report: params['report'],
               ),
         ),
         'tryTests': _is.MethodConnector(

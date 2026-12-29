@@ -250,6 +250,7 @@ class StateUnit {
     required this.status,
     this.afterLand,
     this.heldUntil,
+    this.reports = false,
     required this.place,
     this.item,
     this.steps = const [],
@@ -276,6 +277,11 @@ class StateUnit {
   /// The unit whose land ends its hold (S428), while it's held; null for a
   /// plain hold, a unit not held, or from a server before S407.
   final String? heldUntil;
+
+  /// Whether its result is a report and no patch (S794): it has nothing to
+  /// review as code, and [UnitStatus.landed], it was reported. False from a
+  /// server before it.
+  final bool reports;
 
   /// Its place in its member's order: the lower first.
   final int place;
@@ -315,6 +321,7 @@ class StateUnit {
       other.status == status &&
       other.afterLand == afterLand &&
       other.heldUntil == heldUntil &&
+      other.reports == reports &&
       other.place == place &&
       other.item == item &&
       listEquals(other.steps, steps);
@@ -329,6 +336,7 @@ class StateUnit {
     status,
     afterLand,
     heldUntil,
+    reports,
     place,
     item,
     Object.hashAll(steps),

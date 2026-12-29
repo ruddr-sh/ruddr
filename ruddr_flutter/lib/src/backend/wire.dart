@@ -2170,6 +2170,7 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   status: unitStatusOf(unit.status),
   afterLand: unit.afterLand,
   heldUntil: unit.heldUntil,
+  reports: unit.reports ?? false,
   place: unit.place,
   item: unit.item,
   steps: List.unmodifiable([

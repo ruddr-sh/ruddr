@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
     show RichText, Scrollable, ScrollableState, ScrollPosition;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
@@ -39,12 +40,14 @@ Future<void> openTodayOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
   Size window = phoneDrawing,
+  List<Override> overrides = const [],
 }) async {
   await showStatePageOnPhone(
     tester,
     backend,
     StatePage.syncV2.id,
     window: window,
+    overrides: overrides,
   );
   await openState(tester);
 }

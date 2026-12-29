@@ -632,7 +632,7 @@ void main() {
         "requests": [
           {
             "path": "/units/show",
-            "body": {"token": "test-token", "unit": "S79"},
+            "body": {"token": "test-token", "unit": "S79", "notes": false},
           },
         ],
       });
@@ -682,6 +682,7 @@ void main() {
               "unit": "S79",
               "patch": "${Directory.current.path}/work/s79.patch",
               "note": "Tests: 12 pass.",
+              "report": null,
             },
           },
         ],
@@ -690,7 +691,58 @@ void main() {
   );
 
   test(
-    "Given no patch, when unit done is called, then the help of unit done is printed with exit code 2 and nothing is sent.",
+    "Given a report named from the member's folder and a note piped in, when unit done is called with it alone, then its request carries the report's absolute path and no patch (S794).",
+    () async {
+      final result = await cli.run(
+        ["unit", "done", "S79", "--report", "work/s79.md"],
+        replies: ["S79 · to server-reviewer, round 1"],
+        input: "Measured ten times.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · to server-reviewer, round 1\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/done",
+            "body": {
+              "token": "test-token",
+              "unit": "S79",
+              "patch": null,
+              "note": "Measured ten times.",
+              "report": "${Directory.current.path}/work/s79.md",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit of the team, when unit show is called with --notes, then its request asks for each step's note whole (S794).",
+    () async {
+      final result = await cli.run(
+        ["unit", "show", "S79", "--notes"],
+        replies: ["unit S79 · The first · working"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "unit S79 · The first · working\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/show",
+            "body": {"token": "test-token", "unit": "S79", "notes": true},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given neither a patch nor a report, when unit done is called, then the help of unit done is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(["unit", "done", "S79"], replies: []);
 
@@ -841,6 +893,7 @@ void main() {
                       "# S79 round 1\n"
                       "\n"
                       "blocker: `\$HOME/notes` is read as \"~/notes\".",
+                  "report": null,
                 },
               },
             ],

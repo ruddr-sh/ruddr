@@ -14480,8 +14480,9 @@ class _UnitsEndpoint {
   _ida.Future<String> show(
     _ist.TestSessionBuilder sessionBuilder,
     String token,
-    String unit,
-  ) async {
+    String unit, {
+    bool? notes,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -14496,6 +14497,7 @@ class _UnitsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'unit': unit,
+            'notes': notes,
           }),
           serializationManager: _serializationManager,
         );
@@ -14582,9 +14584,10 @@ class _UnitsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String token,
     String unit,
-    String patch,
-    String note,
-  ) async {
+    String? patch,
+    String note, {
+    String? report,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -14601,6 +14604,7 @@ class _UnitsEndpoint {
             'unit': unit,
             'patch': patch,
             'note': note,
+            'report': report,
           }),
           serializationManager: _serializationManager,
         );

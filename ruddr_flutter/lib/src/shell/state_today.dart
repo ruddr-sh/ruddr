@@ -1758,7 +1758,7 @@ class TodayTeam {
                   ? Glyphs.featureDone
                   : Glyphs.fixDone,
               landed: true,
-              label: '${unit.title} landed',
+              label: '${unit.title} ${unit.reports ? 'reported' : 'landed'}',
             ),
             UnitStepKind.done when step.round >= 2 && unit.reviewer != null =>
               TodayMark(
@@ -2097,8 +2097,8 @@ class TodayTeam {
   }
 }
 
-/// A mark on the coordinator's lane: a unit landed, handed over or back to
-/// its review, or a release, the routine's.
+/// A mark on the coordinator's lane: a unit landed or reported, handed over
+/// or back to its review, or a release, the routine's.
 @immutable
 class TodayMark {
   const TodayMark({
@@ -2115,7 +2115,8 @@ class TodayMark {
   final StateUnit? unit;
   final GlyphData glyph;
 
-  /// Whether it marks a landing, in the positive's colour.
+  /// Whether it marks a landing, or a report (S794), in the positive's
+  /// colour.
   final bool landed;
   final String label;
 
@@ -2141,7 +2142,8 @@ Stand _standOf(StateUnit unit) => switch (unit) {
 
 /// Where [unit] stands, in a few words (A91b, its card): `Up next`, `Under
 /// way since 18:12`, `In review`, `Fixing round 2's findings`, `Passed, to
-/// land`, `Parked, waits on you`, `Held`, `Landed at 17:30`, `Dropped`.
+/// land`, `Parked, waits on you`, `Held`, `Landed at 17:30`, or `Reported at
+/// 17:30` for one whose result is a report (S794), `Dropped`.
 String unitStatusWords(StateUnit unit, DateTime now) {
   UnitStep? last(UnitStepKind kind) =>
       unit.steps.where((step) => step.kind == kind).lastOrNull;
@@ -2160,10 +2162,11 @@ String unitStatusWords(StateUnit unit, DateTime now) {
     UnitStatus.passed => 'Passed, to land',
     UnitStatus.parked => 'Parked, waits on you',
     UnitStatus.held => 'Held',
-    UnitStatus.landed => switch (last(UnitStepKind.landed)) {
-      final step? => 'Landed at ${lineTimeLabel(step.at, now)}',
-      null => 'Landed',
-    },
+    UnitStatus.landed => [
+      unit.reports ? 'Reported' : 'Landed',
+      if (last(UnitStepKind.landed) case final step?)
+        'at ${lineTimeLabel(step.at, now)}',
+    ].join(' '),
     UnitStatus.dropped => 'Dropped',
     UnitStatus.other => '',
   };
@@ -2393,8 +2396,10 @@ class _CardCloses extends InheritedWidget {
 }
 
 /// Whether [unit] has something to review in its team's review (S131): a
-/// patch handed in, its done, and not landed or dropped.
+/// patch handed in, its done, never a report alone (S794), and not landed or
+/// dropped.
 bool reviewsUnit(StateUnit unit) =>
+    !unit.reports &&
     unit.status != UnitStatus.landed &&
     unit.status != UnitStatus.dropped &&
     unit.steps.any((step) => step.kind == UnitStepKind.done);

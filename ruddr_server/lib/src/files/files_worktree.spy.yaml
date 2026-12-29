@@ -7,7 +7,8 @@ fields:
   ### `kestrel-optimizer`.
   path: String
   name: String
-  ### The branch it has checked out; null for a detached HEAD.
+  ### The branch it has checked out; null for a detached HEAD. Of the folder
+  ### of a team's units' reports (S794), its coordinator's name.
   branch: String?
   ### The commit it's at; null for none yet.
   head: String?

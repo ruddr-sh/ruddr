@@ -7501,16 +7501,19 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit show <unit>` ([Units.show]).
+  /// `ruddr unit show <unit>` ([Units.show]); with [notes], `--notes`, each
+  /// step's text whole (S794). A CLI from before it prints them as before.
   _ida.Future<String> show(
     String token,
-    String unit,
-  ) => caller.callServerEndpoint<String>(
+    String unit, {
+    bool? notes,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'show',
     {
       'token': token,
       'unit': unit,
+      'notes': notes,
     },
   );
 
@@ -7534,14 +7537,16 @@ class EndpointUnits extends _isc.EndpointRef {
     {'token': token},
   );
 
-  /// `ruddr unit done <unit> --patch <file>`, [patch] an absolute path and
-  /// its note [note] piped in ([Units.done]).
+  /// `ruddr unit done <unit>`, its note [note] piped in ([Units.done]): with
+  /// [patch], `--patch`, [report], `--report` (S794), or both, each an
+  /// absolute path. A CLI from before S794 gives a patch alone.
   _ida.Future<String> done(
     String token,
     String unit,
-    String patch,
-    String note,
-  ) => caller.callServerEndpoint<String>(
+    String? patch,
+    String note, {
+    String? report,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'done',
     {
@@ -7549,6 +7554,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'unit': unit,
       'patch': patch,
       'note': note,
+      'report': report,
     },
   );
 
