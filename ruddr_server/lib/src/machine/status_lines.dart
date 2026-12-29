@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
 
@@ -7,22 +8,25 @@ import '../agents/launch_recipe.dart';
 import '../agents/no_effort.dart';
 import '../server_clock.dart';
 import 'machine_service.dart';
+import 'usage_reading.dart';
 
 /// Claude's status line as its hook sends each line it draws (S268; SPEC
 /// §23; `hooks/statusline.sh`), its input as it came: the server reads it,
 /// stamps it with its own time, and labels the line's terminal only when
-/// what the line shows changed, so a line drawn again, as an idle chat's
-/// is on every refresh, costs a read and no write.
+/// what the line shows changed, or a newer answer brought the same, so a
+/// line drawn again, as an idle chat's is on every refresh, costs a read and
+/// no write.
 ///
 /// - **Its usage windows** (S222), `rate_limits`' five hours, week and each
 ///   model's week, go to `ruddr.limits` as `{at, five_hour, seven_day,
-///   model_scoped}`, `at` the second the line first drew them: at most
-///   once a minute, counted from when hc last took them, and only as they
-///   change, so a line drawn again with the same windows labels nothing,
-///   and its label keeps when they last changed; a change inside the minute
-///   goes once it has passed, with its own time; a change back to the
-///   windows labelled goes too; a line with none changes nothing; and one
-///   hc refused goes again at the next line.
+///   model_scoped}`, `at` the second of the newest answer as the line is
+///   drawn, which brought them or found them the same (S823; [_cameAt]): at
+///   most once a minute, counted from when hc last took them, and only as
+///   they or that answer changed, so a line drawn again with neither labels
+///   nothing; a change inside the minute goes once it has passed; a change
+///   back to the windows labelled goes too; a line with none changes
+///   nothing; and one hc refused goes again at the next line. With no answer
+///   known, they are as old as the line that first drew them.
 /// - **Its model and effort** (S48), `model.id` and `effort.level`, go to
 ///   `ruddr.model` and `ruddr.effort` at once when either changed, as
 ///   Claude draws its line at once on `/model` and `/effort`: a model that
@@ -40,6 +44,7 @@ final class StatusLines {
   StatusLines({
     required this.labelsOf,
     required this.label,
+    this.answeredAt,
     this.named,
     DateTime Function()? now,
   }) : _now = now ?? serverNow;
@@ -52,12 +57,22 @@ final class StatusLines {
   final Future<void> Function(String terminal, Map<String, String> labels)
   label;
 
+  /// When the agent on terminal `terminal`, whose session's transcript is
+  /// `transcript`, last had an answer of its model's (S823;
+  /// ChatList.lastAnswerOn): null for one on no chat, as a subscription's
+  /// read with no message, or when none is known. Without it, none is.
+  final Future<DateTime?> Function(String terminal, String? transcript)?
+  answeredAt;
+
   /// Hears the file [path] that the line of terminal `terminal` names as its
   /// `session`'s; none hears without it.
   final Future<void> Function(String terminal, String session, String path)?
   named;
 
   final DateTime Function() _now;
+
+  /// The second it is now.
+  int get _second => _now().millisecondsSinceEpoch ~/ 1000;
 
   /// How long after hc took a line's windows the next change may go.
   static const every = Duration(minutes: 1);
@@ -73,8 +88,10 @@ final class StatusLines {
   ///
   /// A terminal's lines are taken one at a time, in the order they came.
   Future<void> take(String terminal, String input, {int? started}) {
+    // As it came, whatever is waited for before it's read.
+    final came = _second;
     final taken = (_taking[terminal] ?? Future<void>.value()).then(
-      (_) => _take(terminal, input, started),
+      (_) => _take(terminal, input, started, came),
     );
     _taking[terminal] = taken;
     return taken.whenComplete(() {
@@ -103,7 +120,12 @@ final class StatusLines {
         },
       );
 
-  Future<void> _take(String terminal, String input, int? started) async {
+  Future<void> _take(
+    String terminal,
+    String input,
+    int? started,
+    int came,
+  ) async {
     final Object? json;
     try {
       json = jsonDecode(input);
@@ -124,21 +146,30 @@ final class StatusLines {
         started: started,
       );
     }
-    final now = _now().millisecondsSinceEpoch ~/ 1000;
     final labels = <String, String>{};
     String? limits;
+    int? dated;
     if (windowsOf(json) case final windows?) {
       if (windows != line.drawn) {
         line
-          ..seen = now
-          ..drawn = windows;
+          ..drawn = windows
+          ..drewFirst = came;
       }
-      if ((windows != line.labelled || line.seen != line.dated) &&
-          (line.labelled == null ||
-              now - (line.taken ?? 0) >= every.inSeconds)) {
-        labels[MachineService.limitsLabel] =
-            '{"at":${line.seen},${windows.substring(1)}';
-        limits = windows;
+      final taken = line.taken;
+      if (taken == null || _second - taken >= every.inSeconds) {
+        // At each draw anew: the answer that brought them may be written
+        // only after their first.
+        final answered = await _answeredAt(terminal, json);
+        // Its terminal went, or another took its address, meanwhile.
+        if (!identical(_lines[terminal], line)) return;
+        dated = answered == null
+            ? line.drewFirst
+            : _cameAt(answered, json, came);
+        if (windows != line.labelled || dated != line.dated) {
+          labels[MachineService.limitsLabel] =
+              '{"at":$dated,${windows.substring(1)}';
+          limits = windows;
+        }
       }
     }
     final model = switch (json['model']) {
@@ -155,7 +186,6 @@ final class StatusLines {
       labels[LaunchRecipe.effortLabel] = effort;
     }
     if (labels.isEmpty) return;
-    final seen = line.seen;
     try {
       await label(terminal, labels);
     } on Object {
@@ -165,10 +195,42 @@ final class StatusLines {
     if (limits != null) {
       line
         ..labelled = limits
-        ..dated = seen
-        ..taken = now;
+        ..dated = dated
+        ..taken = _second;
     }
     if (labels.containsKey(LaunchRecipe.modelLabel)) line.chosen = choice;
+  }
+
+  /// When the agent whose line [input] terminal [terminal] drew last had an
+  /// answer ([answeredAt]); null for none known.
+  Future<DateTime?> _answeredAt(
+    String terminal,
+    Map<String, Object?> input,
+  ) async => answeredAt?.call(terminal, switch (input['transcript_path']) {
+    final String path when path.isNotEmpty => path,
+    _ => null,
+  });
+
+  /// The second the usage windows of the line [input], drawn at second
+  /// [drawn], came to its agent, whose last answer was at [answered] (S823).
+  /// A line tells no time of theirs, and is drawn again long after them: as
+  /// a command ends, as a window does, which Claude then leaves out, or to
+  /// a server that started since. So they came with that answer, or as its
+  /// five hours began when that's later, as no figure is older than its
+  /// window (Claude at rest reads a new one with no answer), and never
+  /// after the line.
+  static int _cameAt(
+    DateTime answered,
+    Map<String, Object?> input,
+    int drawn,
+  ) {
+    final came = answered.millisecondsSinceEpoch ~/ 1000;
+    final began = switch (input['rate_limits']) {
+      {'five_hour': {'resets_at': final num resets}} when resets.isFinite =>
+        resets.toInt() - UsageReading.fiveHours * 60,
+      _ => came,
+    };
+    return min(drawn, max(came, began));
   }
 
   /// The usage windows of a status line's [input], as its label holds them
@@ -225,7 +287,7 @@ final class _Line {
             ..dated = at
             ..taken = at
             ..drawn = windows
-            ..seen = at;
+            ..drewFirst = at;
         }
       }
     } on FormatException {
@@ -248,7 +310,7 @@ final class _Line {
 
   /// The windows the line drew last, and the second it first drew them.
   String? drawn;
-  int? seen;
+  int? drewFirst;
 
   /// The model and effort hc last took, as `<model> <effort>`.
   String? chosen;

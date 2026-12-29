@@ -307,6 +307,12 @@ abstract base class AgentProgram {
   /// now (S778; SessionStarts.named), as Claude's does.
   bool get statusLineNamesTranscript => false;
 
+  /// When a subagent of the session whose transcript is [transcript] last
+  /// wrote (S823): each has a file of its own, as Claude's do, whose answers
+  /// the session's own transcript doesn't hold. Null for an agent whose
+  /// subagents keep none, or a session with none.
+  Future<DateTime?> subagentsWroteAt(String transcript) async => null;
+
   /// Whether its transcript tells when each call ended, as every agent's
   /// does but Grok's, whose store keeps its calls without their results
   /// (grok/p2 B): there, the newest call with nothing after it is the one

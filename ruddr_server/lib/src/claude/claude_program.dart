@@ -32,6 +32,7 @@ import 'claude_settings.dart';
 import 'claude_suggestions.dart';
 import 'claude_shortcuts.dart';
 import 'claude_step.dart';
+import 'claude_subagents.dart';
 import 'claude_usage.dart';
 import 'claude_models.dart';
 import '../agents/model_part.dart';
@@ -187,6 +188,10 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   bool get statusLineNamesTranscript => true;
+
+  @override
+  Future<DateTime?> subagentsWroteAt(String transcript) =>
+      claudeSubagentsWroteAt(transcript);
 
   /// Its `goal_status` lines, its turns, and its loops' calls, results
   /// and firings (S531; L182, L461).

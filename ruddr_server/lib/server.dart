@@ -1225,6 +1225,8 @@ Future<Serverpod> _start(
   final statusLines = RuddrServices.statusLines = StatusLines(
     labelsOf: (terminal) => gateway.terminals[terminal]?.labels,
     label: gateway.label,
+    answeredAt: (terminal, transcript) =>
+        RuddrServices.chatList.lastAnswerOn(terminal, transcript),
     named: serverGateway.sessionStarts.named,
   );
   // What it knows of a terminal goes with the terminal.
