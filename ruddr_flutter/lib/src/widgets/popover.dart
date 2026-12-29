@@ -23,6 +23,7 @@ import 'hover_rest.dart';
 import 'lent_keys.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
+import 'system_bars.dart';
 import 'tip.dart';
 import 'touch_target.dart';
 import 'wheel_glide.dart';
@@ -1619,22 +1620,21 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
       builder: (context) {
         final scrim = Palette.of(context).scrim;
         final animation = this.animation!;
+        final color = animation.drive(
+          ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
+        );
         // Going back down, it lets a tap through to what is under it, and
         // its gate, inside, hears none.
         return ListenableBuilder(
           listenable: animation,
-          builder: (context, barrier) => IgnorePointer(
-            ignoring: !animation.isForwardOrCompleted,
-            child: barrier,
-          ),
-          child: _gated(
-            AnimatedModalBarrier(
-              color: animation.drive(
-                ColorTween(begin: scrim.withValues(alpha: 0), end: scrim),
-              ),
-              onDismiss: _close,
+          builder: (context, barrier) => StatusBarGround(
+            color: color.value!,
+            child: IgnorePointer(
+              ignoring: !animation.isForwardOrCompleted,
+              child: barrier,
             ),
           ),
+          child: _gated(AnimatedModalBarrier(color: color, onDismiss: _close)),
         );
       },
     ),

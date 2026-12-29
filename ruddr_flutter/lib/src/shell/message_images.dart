@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
@@ -9,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart' show PageId;
+import '../model/phone_platform.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -16,6 +18,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/lent_keys.dart';
+import '../widgets/system_bars.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_images.dart' show pictureBytesOf;
 import 'image_marks.dart';
@@ -315,6 +318,7 @@ Future<void> openImageWhole(
     shot.getTransformTo(overlay),
     Offset.zero & shot.size,
   );
+  final phone = FormFactor.of(context) == FormFactor.phone;
   return navigator.push(
     _WholeImageRoute(
       bytes: bytes,
@@ -323,7 +327,7 @@ Future<void> openImageWhole(
       size: imageSizeOf(bytes) ?? MessageShot.size,
       scrim: Palette.of(context).scrim,
       motion: Motion.of(context),
-      phone: FormFactor.of(context) == FormFactor.phone,
+      phone: phone,
       fromBox: fromBox,
     ),
   );
@@ -444,7 +448,19 @@ class _WholeImageRoute extends PopupRoute<void> {
       fromBox ? TextFieldTapRegion(child: child) : child;
 
   @override
-  Widget buildModalBarrier() => _ofBox(super.buildModalBarrier());
+  Widget buildModalBarrier() {
+    final barrier = _ofBox(super.buildModalBarrier());
+    if (!isPhone(defaultTargetPlatform)) return barrier;
+    final fade = animation!.drive(CurveTween(curve: barrierCurve));
+    return ListenableBuilder(
+      listenable: fade,
+      builder: (context, barrier) => StatusBarGround(
+        color: scrim.withValues(alpha: scrim.a * fade.value),
+        child: barrier!,
+      ),
+      child: barrier,
+    );
+  }
 
   @override
   Color? get barrierColor => scrim;
@@ -538,27 +554,35 @@ class _WholeImageState extends State<WholeImage> {
         ),
       ),
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final to = wholeImageRect(
-          Offset.zero & constraints.biggest,
-          widget.size,
-          ratio: MediaQuery.devicePixelRatioOf(context),
-          phone: widget.phone,
-        );
-        return AnimatedBuilder(
-          animation: _moving,
-          builder: (context, image) => Stack(
-            children: [
-              Positioned.fromRect(
-                rect: Rect.lerp(widget.from, to, _moving.value)!,
-                child: image!,
+    final bars = MediaQuery.viewPaddingOf(context);
+    final from = widget.from.shift(-Offset(bars.left, bars.top));
+    return Padding(
+      padding: bars,
+      // The same scrim remains visible in the bars as the picture grows.
+      child: ClipRect(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final to = wholeImageRect(
+              Offset.zero & constraints.biggest,
+              widget.size,
+              ratio: MediaQuery.devicePixelRatioOf(context),
+              phone: widget.phone,
+            );
+            return AnimatedBuilder(
+              animation: _moving,
+              builder: (context, image) => Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: Rect.lerp(from, to, _moving.value)!,
+                    child: image!,
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: image,
-        );
-      },
+              child: image,
+            );
+          },
+        ),
+      ),
     );
   }
 }

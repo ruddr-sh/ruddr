@@ -72,8 +72,7 @@ class RuddrApp extends ConsumerWidget {
 /// phone's width or height, which a phone turned sideways gets too, and the
 /// desktop's from both, with the calls over either, but in a root whose
 /// readers of its backend don't run ([rootReadsProvider]), as an unpaired
-/// phone's. Android's bars over either take
-/// the theme's contrast. The window's keys work wherever the focus is in
+/// phone's. The window's keys work wherever the focus is in
 /// either frame on the desktop, its status bar's and a window narrowed to
 /// the phone's included ([WindowKeys]; navigation.md, *Doors, menus and
 /// keys*, rule 5), and in the desktop's on an Android screen as big.
@@ -106,10 +105,8 @@ class _Frame extends HookConsumerWidget {
     final keyed = windowKeysWork(context, ref)
         ? WindowKeys(child: frame)
         : frame;
-    return SystemBars(
-      // Closed, a desktop's Ruddr goes on calling you (A546).
-      child: reads ? Calls(child: GoesOnClosed(child: keyed)) : keyed,
-    );
+    // Closed, a desktop's Ruddr goes on calling you (A546).
+    return reads ? Calls(child: GoesOnClosed(child: keyed)) : keyed;
   }
 }
 
@@ -223,7 +220,9 @@ class AppRoot extends HookConsumerWidget {
                           child: KeyLayoutWatch(
                             child: TipLayer(
                               child: FrameKeepsKeys(
-                                child: EscapeKeys(child: child),
+                                child: SystemBars(
+                                  child: EscapeKeys(child: child),
+                                ),
                               ),
                             ),
                           ),
