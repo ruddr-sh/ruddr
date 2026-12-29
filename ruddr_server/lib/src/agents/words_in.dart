@@ -334,7 +334,7 @@ final class WordsIn {
         }
       } on HcException catch (error) {
         // Its box went with its terminal; any other is a look hc refused.
-        if (const {'finished', 'not_found'}.contains(error.kind)) rethrow;
+        if (terminalEnded(error)) rethrow;
       } finally {
         // A typist reads all its terminal prints: none stays for the wait.
         unawaited(by?.close());
@@ -373,10 +373,7 @@ final class WordsIn {
     for (var within = lookWithin; ; within += lookWithin) {
       final age = Stopwatch()..start();
       final screen = (await gateway.read(agentId)).text;
-      final terminal = await gateway.get(agentId);
-      if (!terminal.live) {
-        throw HcException('finished', '$agentId has finished');
-      }
+      final terminal = await gateway.running(agentId);
       final clear =
           !asksOn(agentId, screen) &&
           !EnterPressed.isBlocked(terminal) &&
@@ -388,7 +385,8 @@ final class WordsIn {
   }
 
   /// Until [agentId] may be clear: hc tells it out of its block, or its
-  /// screen is worth another read.
+  /// screen is worth another read. Its end is told by the look that follows,
+  /// with no wait for its block's (S798).
   Future<void> _untilClear(String agentId) async {
     if (_closed.isCompleted) throw _stopped;
     if (EnterPressed.isBlocked(gateway.terminals[agentId])) {

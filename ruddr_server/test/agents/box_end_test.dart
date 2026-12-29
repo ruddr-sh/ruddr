@@ -1,0 +1,652 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../chats/support/pause_chats.dart' show holdNoChat;
+import '../chats/support/pause_world.dart';
+import '../chats/support/relaunch_fixtures.dart';
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/agent_chat.dart';
+import 'support/pull_world.dart' show claudeScreen;
+import 'support/timer_gate.dart';
+
+/// What waits in an agent's box goes with its agent (S798): a message whose
+/// agent ends as it waits for a permission's answer is told at once as what
+/// couldn't go in, or goes to the agent that starts in its place. No wait of a
+/// minute ends in these tests, so what waits one out fails them.
+void main() {
+  late TimerGate minute;
+
+  /// An id no session of this file had yet: the tests share its database.
+  var sessions = 0;
+  String newSession() =>
+      's798-${DateTime.now().microsecondsSinceEpoch}-${++sessions}';
+
+  /// Has [agent] ask for a permission as the words [asWords] come into its
+  /// box, its screen holding them there (mechanics only).
+  void asksPermission(
+    PauseWorld world,
+    AgentView agent, {
+    required String asWords,
+  }) {
+    world.terminals.onPaste = (terminal, words) {
+      if (terminal != agent.id || words != asWords) return;
+      world.terminals
+        ..screens[terminal] = '> $words'
+        ..status(terminal, 'blocked', kind: 'permission', turn: 5);
+    };
+  }
+
+  /// Sends chat [chatId] each of [messages], in order, a minute's wait of
+  /// theirs held (mechanics only).
+  Future<void> sends(
+    PauseWorld world,
+    int chatId,
+    List<String> messages,
+  ) async {
+    for (final words in messages) {
+      await minute.run(() => world.agents.sendToChat(chatId, words));
+    }
+  }
+
+  /// What chat [chatId] shows waiting or Not sent, in order: each one's
+  /// words, and why it's Not sent, none while it waits.
+  List<(String, String?)> shownIn(PauseWorld world, int chatId) => [
+    for (final item in world.agents.heldOf(chatId)) (item.text!, item.notSent),
+  ];
+
+  /// What chat [chatId] shows once nothing of it waits.
+  Future<List<(String, String?)>> settledIn(
+    PauseWorld world,
+    int chatId,
+  ) async {
+    await until(
+      () => shownIn(world, chatId).every((shown) => shown.$2 != null),
+      what: 'nothing waiting for its agent',
+    );
+    return shownIn(world, chatId);
+  }
+
+  /// The messages hc typed and entered in [terminal], at rest, once both went
+  /// in, in order.
+  Future<List<String>> bothIn(PauseWorld world, String terminal) async {
+    await until(
+      () => world.typedInto(terminal).length >= 2,
+      what: 'both messages in $terminal',
+    );
+    return world.typedInto(terminal);
+  }
+
+  setUp(() => minute = TimerGate(const Duration(minutes: 1)));
+
+  withServerpod(
+    'What waits in an agent\'s box as it ends',
+    rollbackDatabase: RollbackDatabase.disabled,
+    (builder, _) {
+      // No chat an earlier scenario's Pause all held holds this one's.
+      setUp(() => holdNoChat(builder));
+
+      group(
+        'Given a Claude chat at work whose agent asks for a permission as your "Fix the parser." comes into its box, and your "And its tests." behind it,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await claudeIn(world, session: newSession(), state: 'idle');
+            await world.status(agent.id, 'working');
+            asksPermission(world, agent, asWords: 'Fix the parser.');
+            await sends(world, agent.chatId, [
+              'Fix the parser.',
+              'And its tests.',
+            ]);
+          });
+
+          test(
+            'when its agent ends by itself, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 0);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when its agent crashes, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 1);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when you stop its agent, '
+            'then both are Not sent, as you stopped its agent.',
+            () async {
+              await world.agents.stop(agent.id, byYou: true);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'you stopped its agent'),
+                ('And its tests.', 'you stopped its agent'),
+              ]);
+            },
+          );
+
+          test(
+            'when you start its agent afresh, '
+            'then both go into the fresh one, in order.',
+            () async {
+              final fresh = await world.agents.startFresh(agent.chatId);
+              await world.status(fresh.id, 'idle');
+              final typed = await bothIn(world, fresh.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+
+          test(
+            'when its terminal\'s holder dies, and its agent comes back by itself, '
+            'then both go into the one that came back, in order.',
+            () async {
+              world.terminals.finish(agent.id, reason: 'holder_lost');
+              final back = await world.readyResumed(agent);
+              final typed = await bothIn(world, back.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+
+          test(
+            'when the server stops, its terminal\'s holder dies, and the server starts, '
+            'then both go into the agent that comes back, in order.',
+            () async {
+              await world.close();
+              world.terminals.finishedAway(agent.id, reason: 'holder_lost');
+              final after = await PauseWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+                settleAfter: Duration.zero,
+              );
+              final back = await after.readyResumed(agent);
+              final typed = await bothIn(after, back.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work whose agent asks for a permission as your "Fix the parser." comes into its box, and your "And its tests." behind it,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            await world.status(agent.id, 'working');
+            asksPermission(world, agent, asWords: 'Fix the parser.');
+            await sends(world, agent.chatId, [
+              'Fix the parser.',
+              'And its tests.',
+            ]);
+          });
+
+          test(
+            'when its agent ends by itself, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 0);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when its agent crashes, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 1);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when you stop its agent, '
+            'then both are Not sent, as you stopped its agent.',
+            () async {
+              await world.agents.stop(agent.id, byYou: true);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'you stopped its agent'),
+                ('And its tests.', 'you stopped its agent'),
+              ]);
+            },
+          );
+
+          test(
+            'when you start its agent afresh, '
+            'then both go into the fresh one, in order.',
+            () async {
+              final fresh = await world.agents.startFresh(agent.chatId);
+              await world.status(fresh.id, 'idle');
+              final typed = await bothIn(world, fresh.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+
+          test(
+            'when its terminal\'s holder dies, and its agent comes back by itself, '
+            'then both go into the one that came back, in order.',
+            () async {
+              world.terminals.finish(agent.id, reason: 'holder_lost');
+              final back = await world.readyResumed(agent);
+              final typed = await bothIn(world, back.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+
+          test(
+            'when the server stops, its terminal\'s holder dies, and the server starts, '
+            'then both go into the agent that comes back, in order.',
+            () async {
+              await world.close();
+              world.terminals.finishedAway(agent.id, reason: 'holder_lost');
+              final after = await PauseWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+                settleAfter: Duration.zero,
+              );
+              final back = await after.readyResumed(agent);
+              final typed = await bothIn(after, back.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Grok chat at work whose agent asks for a permission as your "Fix the parser." comes into its box, and your "And its tests." behind it,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await grokIn(world, session: newSession(), state: 'idle');
+            await world.status(agent.id, 'working');
+            asksPermission(world, agent, asWords: 'Fix the parser.');
+            await sends(world, agent.chatId, [
+              'Fix the parser.',
+              'And its tests.',
+            ]);
+          });
+
+          test(
+            'when its agent ends by itself, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 0);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when its agent crashes, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 1);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when you stop its agent, '
+            'then both are Not sent, as you stopped its agent.',
+            () async {
+              await world.agents.stop(agent.id, byYou: true);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'you stopped its agent'),
+                ('And its tests.', 'you stopped its agent'),
+              ]);
+            },
+          );
+
+          test(
+            'when you start its agent afresh, '
+            'then both go into the fresh one, in order.',
+            () async {
+              final fresh = await world.agents.startFresh(agent.chatId);
+              await world.status(fresh.id, 'idle');
+              final typed = await bothIn(world, fresh.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+
+          test(
+            'when its terminal\'s holder dies, and its agent comes back by itself, '
+            'then both go into the one that came back, in order.',
+            () async {
+              world.terminals.finish(agent.id, reason: 'holder_lost');
+              final back = await world.readyResumed(agent);
+              final typed = await bothIn(world, back.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an Antigravity chat at work whose agent asks for a permission as your "Fix the parser." comes into its box, and your "And its tests." behind it,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await antigravityIn(
+              world,
+              session: newSession(),
+              model: 'gemini-4-hydrogen',
+              effort: 'low',
+              state: 'idle',
+            );
+            await world.status(agent.id, 'working');
+            asksPermission(world, agent, asWords: 'Fix the parser.');
+            await sends(world, agent.chatId, [
+              'Fix the parser.',
+              'And its tests.',
+            ]);
+          });
+
+          test(
+            'when its agent ends by itself, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 0);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when its agent crashes, '
+            'then both are Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 1);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when you stop its agent, '
+            'then both are Not sent, as you stopped its agent.',
+            () async {
+              await world.agents.stop(agent.id, byYou: true);
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [
+                ('Fix the parser.', 'you stopped its agent'),
+                ('And its tests.', 'you stopped its agent'),
+              ]);
+            },
+          );
+
+          test(
+            'when you start its agent afresh, '
+            'then both go into the fresh one, in order.',
+            () async {
+              final fresh = await world.agents.startFresh(agent.chatId);
+              await world.status(fresh.id, 'idle');
+              final typed = await bothIn(world, fresh.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+
+          test(
+            'when its terminal\'s holder dies, and its agent comes back by itself, '
+            'then both go into the one that came back, in order.',
+            () async {
+              world.terminals.finish(agent.id, reason: 'holder_lost');
+              final back = await world.readyResumed(agent);
+              final typed = await bothIn(world, back.id);
+
+              expect(typed, [
+                'Fix the parser.',
+                'And its tests.',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work whose agent asks for a permission as the server\'s note "Main moved." comes into its box, and your "Fix the parser." behind it,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late Future<Object?> note;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            await world.status(agent.id, 'working');
+            asksPermission(world, agent, asWords: 'Main moved.');
+            note = minute.run(
+              () => world.agents
+                  .typeFor(agent.chatId, 'Main moved.')
+                  .then<Object?>((took) => took, onError: (error) => error),
+            );
+            await until(
+              () => world.logLines.contains(
+                '${agent.id}\'s message waits in its box: no look was clear',
+              ),
+              what: 'the note to wait in its box',
+            );
+            await sends(world, agent.chatId, ['Fix the parser.']);
+          });
+
+          test(
+            'when its agent crashes, '
+            'then the note is refused, as its terminal has ended, and yours is Not sent.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 1);
+              final told = await untilDone(note, 'what became of the note');
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(
+                [told, shown],
+                [
+                  isA<AgentException>().having(
+                    (error) => error.kind,
+                    'kind',
+                    AgentErrorKind.stopped,
+                  ),
+                  [('Fix the parser.', 'its agent ended')],
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work whose agent ends as the words "Fix the parser." come into its box, before their Enter,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            await world.status(agent.id, 'working');
+            world.terminals.onPaste = (terminal, _) =>
+                world.terminals.exit(terminal);
+          });
+
+          test(
+            'when you send it that, '
+            'then the send fails, as its terminal has ended, with no Enter pressed and nothing left waiting.',
+            () async {
+              final told = await untilDone(
+                world.agents
+                    .sendToChat(agent.chatId, 'Fix the parser.')
+                    .then<Object?>((waits) => waits, onError: (error) => error),
+                'what became of it',
+              );
+
+              expect(
+                [
+                  told,
+                  world.terminals.typed,
+                  shownIn(world, agent.chatId),
+                ],
+                [
+                  isA<AgentException>().having(
+                    (error) => error.message,
+                    'message',
+                    'its terminal has ended',
+                  ),
+                  ['${agent.id} paste Fix the parser.'],
+                  isEmpty,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at work that watches each message go in for up to 10 minutes, and has read your "Fix the parser.", with the id s798-watched, in its box since its Enter went, its next read still to come,',
+        () {
+          late AgentChat chat;
+
+          setUp(() async {
+            chat = await agentChat(
+              builder,
+              AgentKind.claude,
+              state: 'working',
+              session: newSession(),
+              pasteHold: const Duration(minutes: 10),
+            );
+            final terminals = chat.chats.terminals;
+            terminals.onPaste = (terminal, words) =>
+                terminals.screens[terminal] = claudeScreen(words);
+            // The wait before each of its reads ends only as it's told to.
+            final beforeRead = TimerGate(chat.chats.agents.pasteEvery);
+            await beforeRead.run(
+              () => chat.chats.agents.sendToChat(
+                chat.agent.chatId,
+                'Fix the parser.',
+                sendId: 's798-watched',
+              ),
+            );
+            await until(
+              () => beforeRead.pending,
+              what: 'the wait before its box\'s first read',
+            );
+            beforeRead.fire();
+            await until(
+              () => beforeRead.pending,
+              what: 'the wait before its box\'s next read',
+            );
+          });
+
+          test(
+            'when its agent crashes, '
+            'then the message has no fate but Not sent, as its box held it.',
+            () async {
+              chat.chats.terminals.exit(chat.agent.id, exitCode: 1);
+              final fate = await untilDone(
+                chat.chats.agents.sendOnce.fateOf('s798-watched'),
+                'its fate',
+              );
+
+              expect(fate.kind, SendFateKind.none);
+            },
+          );
+        },
+      );
+    },
+  );
+}

@@ -374,7 +374,7 @@ final class ApprovalService {
     try {
       screen = (await gateway.read(address)).text;
     } on HcException catch (error) {
-      if (error.kind == 'not_found' || error.kind == 'finished') {
+      if (terminalEnded(error)) {
         return _expired;
       }
       throw _noKeys(program, allow, 'its screen can\'t be read: $error');
@@ -493,7 +493,7 @@ final class ApprovalService {
         );
       }
     } on HcException catch (error) {
-      if (error.kind == 'not_found' || error.kind == 'finished') {
+      if (terminalEnded(error)) {
         return _expired;
       }
       throw agentErrorOf(error)!;
@@ -511,8 +511,7 @@ final class ApprovalService {
   Future<ApprovalAnswer> _dialogWent(String address, String id) async {
     await gateway.mirroredWhen(
       address,
-      (terminal) =>
-          terminal == null || !_ours(terminal) || !_showing(terminal, id),
+      (terminal) => !_ours(terminal) || !_showing(terminal, id),
       within: ackWait,
     );
     return _expired;
@@ -521,7 +520,9 @@ final class ApprovalService {
   /// Whether [address]'s agent, [program]'s, is past the dialog its keys
   /// just answered, within [wordsWithin]: its screen shows that dialog no
   /// more, and hc, asked then, reports it out of `blocked`. Until both, an
-  /// Enter would choose the dialog's marked option, its Yes (S653).
+  /// Enter would choose the dialog's marked option, its Yes (S653). Throws
+  /// what hc throws, `finished` too for an agent that ended at its dialog
+  /// (S798).
   Future<bool> _pastDialog(String address, AgentProgram program) async {
     final waited = Stopwatch()..start();
     while (true) {
@@ -533,8 +534,9 @@ final class ApprovalService {
       final screen = (await gateway.read(address)).text;
       // hc's word comes last, asked after the screen: its mirror may hear
       // of a block after hc's answer to a read it came before.
+      final now = await gateway.running(address);
       if (program.dialogAnswer(allow: true, screen: screen) == null &&
-          !EnterPressed.isBlocked(await gateway.get(address))) {
+          !EnterPressed.isBlocked(now)) {
         return true;
       }
       if (waited.elapsed >= wordsWithin) return false;

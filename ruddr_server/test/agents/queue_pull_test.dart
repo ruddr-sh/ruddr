@@ -321,6 +321,39 @@ void main() {
     );
 
     group(
+      'Given a Claude chat with your "Only." queued, whose agent ends as Up goes in,',
+      () {
+        late PullWorld world;
+
+        setUpAll(() async {
+          // Up would wait ten minutes for its line.
+          world = await PullWorld.start(
+            sessionBuilder,
+            accountWait: const Duration(minutes: 10),
+            typedByRuddr: typedThroughHcIn,
+          );
+          await appendLines(world.path, [claudeEnqueue('Only.', second(1))]);
+          world.showBox('Press up to edit queued messages');
+          world.chats.terminals.onKeys = (terminal, _) =>
+              world.chats.terminals.exit(terminal);
+        });
+
+        test(
+          'when you pull its queue, '
+          'then "Only." is back in your box at once.',
+          () async {
+            final answer = await untilDone(
+              world.pulls.pull(world.agent.chatId),
+              'the pull',
+            );
+
+            expect(answer?.text, 'Only.');
+          },
+        );
+      },
+    );
+
+    group(
       'Given a working Claude chat with your "Fix the typo." queued, its box empty, and Up pulling it back,',
       () {
         late PullWorld world;

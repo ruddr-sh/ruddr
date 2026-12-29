@@ -5,6 +5,7 @@ import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
 import 'agent_programs.dart';
 import 'agent_service.dart';
+import 'server_hc.dart';
 
 /// Up in an empty composer takes a chat's queued messages back into it, as
 /// Up does in Claude's own box (S57, shell.md's "Up takes the queue back").
@@ -143,7 +144,11 @@ final class QueuePulls {
       final lines = queued.fold(0, (sum, message) => sum + message.boxLines);
       await agents.pressAll(agentId, queue.keysFor(lines + spareLines));
       moved();
-      await accounted.future.timeout(accountWait, onTimeout: () {});
+      // Its queue goes with its agent, which accounts for none of it then.
+      await Future.any([
+        accounted.future,
+        agents.gateway.whileRuns(agentId, within: accountWait),
+      ]);
       // Each queued at Up that Up pulled or that never left, then any
       // other it pulled, in the order they came.
       final pulled = [

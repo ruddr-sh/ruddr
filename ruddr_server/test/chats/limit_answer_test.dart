@@ -370,6 +370,50 @@ void main() {
 
       group(
         'Given a Claude agent whose turn stopped at 17:00 on its usage limit, which resets at 19:30, '
+        'and whose screen, its limit question on it with Wait here on key 2, isn\'t drawn again once Ruddr pressed that key,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            // Ruddr would look for ten minutes for the question's end.
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(limitAt),
+              questionWithin: const Duration(minutes: 10),
+            );
+            agent = await stoppedAtLimit(
+              world,
+              's798-undrawn',
+              options: [stopAndWait, waitHere, upgradePlan],
+              drawnAgain: false,
+            );
+            await until(
+              () => pressedOn(world, agent.agentId).isNotEmpty,
+              what: 'the answer\'s key',
+            );
+          });
+
+          test(
+            'when its agent ends, '
+            'then Ruddr looks for the question\'s end no more, and tells no answer.',
+            () async {
+              world.chats.terminals.exit(agent.agentId);
+              await until(
+                () => world.logLines.contains(
+                  'chat ${agent.chatId}\'s limit question still shows after its answer',
+                ),
+                what: 'the end of Ruddr\'s look',
+              );
+
+              expect(world.interruptionOf(agent.chatId)?.answeredAt, isNull);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude agent whose turn stopped at 17:00 on its usage limit, which resets at 19:30, '
         'and whose screen shows its limit question with Wait here on key 2, which hc refused as Ruddr pressed it,',
         () {
           late ResumeWorld world;

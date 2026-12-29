@@ -235,8 +235,7 @@ extension TurnStop on HcGateway {
     final pressed = await keys(address, [key]);
     final after = await mirroredWhen(
       address,
-      (terminal) =>
-          terminal == null || !terminal.live || terminal.turn > pressed.turn,
+      (terminal) => terminal.turn > pressed.turn,
       within: within,
     );
     return switch (after) {
@@ -245,18 +244,33 @@ extension TurnStop on HcGateway {
       _ => 'still_working',
     };
   }
+}
+
+/// How the server waits for what an agent's terminal comes to: by hc's mirror
+/// of it, and no longer than its program runs. Whatever waits for a terminal
+/// ends as that terminal does (S798), so what stood on it is told at once.
+extension TerminalWait on HcGateway {
+  /// Whether the program at [address] runs, as the mirror holds it now: not
+  /// one that ended, nor one whose terminal is gone.
+  bool runs(String address) => terminals[address]?.live ?? false;
 
   /// The terminal at [address] as the mirror holds it once [done] holds of
-  /// it, now or as a change comes, or once [within] passed: null for none.
+  /// it, now or as a change comes; once its program ended or its terminal
+  /// went, whatever [done] waits for; or once [within] passed. Null for one
+  /// that's gone.
   Future<HcTerminal?> mirroredWhen(
     String address,
-    bool Function(HcTerminal? terminal) done, {
+    bool Function(HcTerminal terminal) done, {
     required Duration within,
   }) async {
-    if (done(terminals[address])) return terminals[address];
+    bool over() => switch (terminals[address]) {
+      final terminal? when terminal.live => done(terminal),
+      _ => true,
+    };
+    if (over()) return terminals[address];
     final met = Completer<void>();
     final listening = changes.listen((_) {
-      if (!met.isCompleted && done(terminals[address])) met.complete();
+      if (!met.isCompleted && over()) met.complete();
     });
     try {
       await met.future.timeout(within, onTimeout: () {});
@@ -265,12 +279,32 @@ extension TurnStop on HcGateway {
     }
     return terminals[address];
   }
+
+  /// hc's own word on the terminal at [address], asked now, as its mirror may
+  /// hear of a change after hc's answers tell it. Throws what hc throws, and
+  /// for one whose program ended `finished`, as hc refuses to type there.
+  Future<HcTerminal> running(String address) async {
+    final terminal = await get(address);
+    if (terminal.live) return terminal;
+    throw HcException('finished', '$address has finished');
+  }
+
+  /// Waits [within], as between two reads of a screen, or until the program at
+  /// [address] ended, when that comes first.
+  Future<void> whileRuns(String address, {required Duration within}) =>
+      mirroredWhen(address, (_) => false, within: within);
 }
 
 /// Whether hc may have done what it was asked, [error] its answer (S750): one
 /// that never came, or its own that says so, as hc acts and then writes its
 /// registry, which a slow or a full disk fails.
 bool mayHaveDone(Object error) => error is HcUnavailableException && error.sent;
+
+/// Whether hc refused what it was asked of a terminal, [error] its answer, as
+/// its program ended or it's gone: nothing went in, nor will.
+bool terminalEnded(Object error) =>
+    error is HcException &&
+    (error.kind == 'finished' || error.kind == 'not_found');
 
 /// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in the
 /// server's words where hc's name a terminal of its own, `t7`, or its own

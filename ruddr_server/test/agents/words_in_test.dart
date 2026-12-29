@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart' show hcHolds, untilDone;
 import 'support/fake_terminals.dart';
+import 'support/timer_gate.dart';
 
 /// The one way words go into an agent's terminal (S661; WordsIn), against a
 /// core of the test's own: what its look sees before the Enter, and what it
@@ -429,7 +430,7 @@ void main() {
   );
 
   test(
-    'Given an agent at work whose terminal ends as "ls" is in its box, its permission unanswered, '
+    'Given an agent at work whose terminal ends as "ls" is in its box, its permission unanswered, hc keeping that terminal, '
     'when it\'s typed "ls", '
     'then its call fails as finished, with no Enter pressed.',
     () async {
@@ -437,11 +438,15 @@ void main() {
       terminals.onPaste = (terminal, _) =>
           terminals.status(terminal, 'blocked', kind: 'permission');
       final asked = Completer<void>();
+      // A wait for its permission's answer alone would never end.
+      final minute = TimerGate(const Duration(minutes: 1));
 
-      final sent = wordsIn().send(
-        agent,
-        'ls',
-        inBox: () async => asked.complete(),
+      final sent = minute.run(
+        () => wordsIn().send(
+          agent,
+          'ls',
+          inBox: () async => asked.complete(),
+        ),
       );
       final failed = expectLater(
         sent,

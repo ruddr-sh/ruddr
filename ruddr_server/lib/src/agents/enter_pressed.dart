@@ -86,9 +86,10 @@ final class EnterPressed {
       status?.state == 'working' || status?.state == 'blocked';
 
   /// Whether hc reports [terminal]'s agent blocked, on a dialog that would
-  /// take an Enter, one it starts with too.
+  /// take an Enter, one it starts with too. An agent that ended asks for
+  /// nothing more, though hc keeps the last state it gave (S798).
   static bool isBlocked(HcTerminal? terminal) =>
-      terminal?.word?.state == 'blocked';
+      terminal != null && terminal.live && terminal.word?.state == 'blocked';
 }
 
 /// What became of a key the server pressed by itself, as its answer to a

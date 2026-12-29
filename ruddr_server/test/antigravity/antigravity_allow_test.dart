@@ -376,5 +376,63 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5, '
+      'and which ends as 4 goes in, its screen still showing the dialog,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          // Its words would wait ten minutes for the agent to leave its dialog.
+          world = await ApprovalWorld.start(
+            sessionBuilder,
+            wordsWithin: const Duration(minutes: 10),
+          );
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
+          world.terminals
+            ..status(
+              agent.id,
+              'blocked',
+              kind: 'permission',
+              msg: 'Approve Bash: touch notes.txt',
+              turn: 5,
+            )
+            ..onKeys = (terminal, _) => world.terminals.exit(terminal);
+        });
+
+        test(
+          'when you deny its card, once it shows, with "Use notes.md instead.", '
+          'then you\'re told at once that it asks no more, and your words go nowhere.',
+          () async {
+            await until(
+              () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
+              what: 'its card',
+            );
+            final answer = await untilDone(
+              world.approvals.answer(
+                'dialog:${agent.id}:5',
+                allow: false,
+                reason: 'Use notes.md instead.',
+              ),
+              'the answer',
+            );
+
+            expect(
+              [answer.outcome, world.terminals.pressed, world.terminals.typed],
+              [
+                ApprovalOutcome.expired,
+                ['${agent.id} 4'],
+                isEmpty,
+              ],
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
