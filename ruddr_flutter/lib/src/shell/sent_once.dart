@@ -182,6 +182,35 @@ Future<T> sendUnderId<T>(
   ))!.made;
 }
 
+/// The sends of yours whose answer was lost, each to go again under its own
+/// id by your next press alone (A509), for as long as the window stands,
+/// whichever sheet or form it went from has gone since.
+final unansweredProvider = Provider<Unanswered>((_) => Unanswered._());
+
+class Unanswered {
+  Unanswered._();
+
+  /// The id each went under, by what it is.
+  final _ids = <Object, String>{};
+
+  /// Gives [call] the id [what] goes under: the one it went under before,
+  /// while no answer to it came, else a new one. [what] is where it goes and
+  /// all it says, so that one you changed since is another. An answer lets go
+  /// of its id, the server's refusal too, as [Refused].
+  Future<T> send<T>(Object what, Future<T> Function(String sendId) call) async {
+    final sendId = _ids[what] ??= newSendId();
+    final T made;
+    try {
+      made = await call(sendId);
+    } on Refused {
+      _ids.remove(what);
+      rethrow;
+    }
+    _ids.remove(what);
+    return made;
+  }
+}
+
 /// Gives [call], a message of yours to a chat, to the server until it
 /// answers ([sendUnderId]), in its [turn] among those you wrote there
 /// (A515; chat.md, *Your message shows as you send it*), telling [waits]

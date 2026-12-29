@@ -16,6 +16,7 @@ import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import 'github_words.dart' show NamesYourFolder, gitHubReadsOtherwise;
 import 'notes_state.dart';
+import 'sent_once.dart' show sendsAgainProvider;
 
 // Post as an issue (github.md, *A note as an issue*; design page 25's
 // post): any note as one new issue in its project's repository on GitHub,
@@ -24,6 +25,14 @@ import 'notes_state.dart';
 
 /// What Post as an issue's Text starts as for [note]: its text.
 String issueBodyOf(Note note) => note.text.trim();
+
+/// What the sheet says once a Post's answer was lost on the way: GitHub may
+/// have the issue, and Post again goes under the same id, which the server
+/// takes once ([NotesNotifier.post]). An older server takes none, so there
+/// it says no more than the first.
+const noAnswerFromServer = 'No answer from the server.';
+const noAnswerToPost =
+    '$noAnswerFromServer Posting again never makes a second issue.';
 
 /// Post as an issue's sheet over the window, the phone's sheet on the
 /// phone (design page 25's `.postsh`): Post, then where it goes, "One new
@@ -35,8 +44,10 @@ String issueBodyOf(Note note) => note.text.trim();
 /// sends it
 /// ([NotesNotifier.post]) and closes it once GitHub has it, the note gone
 /// and its toast naming the issue; one refused stays open, the line under
-/// the Text saying why, until you post again. An empty title posts
-/// nothing. It reads the project and the chat itself.
+/// the Text saying why, until you post again, and so does one whose answer
+/// is lost ([noAnswerToPost]): nothing that posts on GitHub goes again by
+/// itself (A509). An empty title posts nothing. It reads the project and
+/// the chat itself.
 class PostIssueSheet extends HookConsumerWidget {
   const PostIssueSheet({super.key, required this.note, required this.close});
 
@@ -133,6 +144,9 @@ class PostIssueSheet extends HookConsumerWidget {
         );
         if (!context.mounted) return;
         posting.value = false;
+        refusal.value = ref.read(sendsAgainProvider)
+            ? noAnswerToPost
+            : noAnswerFromServer;
         return;
       }
       if (!context.mounted) return;

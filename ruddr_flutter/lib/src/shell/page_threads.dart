@@ -783,19 +783,25 @@ Set<String> _useReplies(
 /// A425): in the frame you ask, its card folds into Resolved, and the
 /// margin or the sheet that showed it, by its [showing], goes back to the
 /// page's threads. One the server refuses stands open again, and is
-/// reported. Read through [container], as the card that asked folds away
-/// meanwhile.
+/// reported; one whose answer is lost goes again under its send's id (A509),
+/// saying On its way past its wait. Read through [container], as the card
+/// that asked folds away meanwhile.
 Future<void> _resolveIn(
   ProviderContainer container,
   PageId page,
   String note,
   PageShowing showing,
 ) {
+  final backend = container.read(backendProvider);
   final going = container
       .read(actsProvider.notifier)
       .act(
         [resolvingNote(page, note, at: container.read(clockProvider).now())],
-        () => container.read(backendProvider).resolvePageNote(page, note),
+        () => sendUnderId(
+          backend.reach,
+          (sendId) => backend.resolvePageNote(page, note, sendId: sendId),
+          again: () => container.read(sendsAgainProvider),
+        ),
         what: note,
       );
   if (showing.shows == PageNoteShows(note)) {

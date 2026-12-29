@@ -22,6 +22,7 @@ import 'composer.dart';
 import 'last_answer.dart';
 import 'menu_toast.dart';
 import 'on_its_way.dart';
+import 'sent_once.dart' show unansweredProvider;
 import 'time.dart';
 import 'whats_new.dart' show WindowSheetHead;
 
@@ -93,6 +94,17 @@ class AnswerFormNotifier extends Notifier<AnswerForm> {
 
   void words(String text) =>
       state = AnswerForm(answer: state.answer, quote: state.quote, words: text);
+
+  /// Gives [report] to your server, and says what came of it. Send it tries
+  /// again, and nothing else does (feedback.md): one whose answer was lost
+  /// goes again under the id it went with, while it says the same, so that
+  /// your server never sends it on twice (A509).
+  Future<AnswerReported> send(AnswerReport report) {
+    final backend = ref.read(backendProvider);
+    return ref
+        .read(unansweredProvider)
+        .send(report, (sendId) => backend.reportAnswer(report, sendId: sendId));
+  }
 }
 
 /// [text] cut at [AnswerReport.quoteMost], never between the halves of a
@@ -155,7 +167,8 @@ const answerSentLine = 'It went with no account, so no reply comes back.';
 /// Cancel and Send it.
 ///
 /// What it shows is all that goes, in one step: Send it hands the quote,
-/// your words, the agent and its model to your server ([Backend.reportAnswer])
+/// your words, the agent and its model to your server
+/// ([AnswerFormNotifier.send])
 /// and says it's on its way once that has held a while; sent, the form
 /// closes and the toast says nobody can write back. Past the day's 10, or
 /// out of reach, it stays as you left it, the line under your words saying
@@ -223,8 +236,8 @@ class AnswerSheet extends HookConsumerWidget {
       final AnswerReported outcome;
       try {
         outcome = await ref
-            .read(backendProvider)
-            .reportAnswer(
+            .read(answerFormProvider.notifier)
+            .send(
               AnswerReport(
                 quote: now.quote,
                 words: now.words,

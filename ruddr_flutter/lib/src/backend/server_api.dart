@@ -282,9 +282,9 @@ abstract interface class ServerApi {
   /// `chat.setDraft(chatId, text)`: the draft stored, with its number.
   Future<wire.ChatDraft> setDraft(int chatId, String text);
 
-  /// `chat.stage(chatId, text)` (S118): the draft stored, its staged
-  /// messages with it.
-  Future<wire.ChatDraft> stage(int chatId, String text);
+  /// `chat.stage(chatId, text, sendId:)` (S118; S714): the draft stored, its
+  /// staged messages with it.
+  Future<wire.ChatDraft> stage(int chatId, String text, {String? sendId});
 
   /// `chat.bringBack(chatId, stagedId)` (S118).
   Future<wire.ChatDraft> bringBack(int chatId, int stagedId);
@@ -376,8 +376,13 @@ abstract interface class ServerApi {
   /// `projects.homeFolders()` (L649).
   Future<List<String>> homeFolders();
 
-  /// `notes.postIssue(noteId, title, body)`.
-  Future<wire.PostedIssue> postIssue(String noteId, String title, String body);
+  /// `notes.postIssue(noteId, title, body, sendId:)` (S714).
+  Future<wire.PostedIssue> postIssue(
+    String noteId,
+    String title,
+    String body, {
+    String? sendId,
+  });
 
   /// `decisions.watch()`: every decision's row, then each change.
   Stream<wire.DecisionEvent> watchDecisions();
@@ -514,8 +519,12 @@ abstract interface class ServerApi {
     String? sendId,
   });
 
-  /// `pages.resolveNote(pageId, note)`: its entry.
-  Future<wire.PageEntry> resolvePageNote(int pageId, String note);
+  /// `pages.resolveNote(pageId, note, sendId:)` (S714): its entry.
+  Future<wire.PageEntry> resolvePageNote(
+    int pageId,
+    String note, {
+    String? sendId,
+  });
 
   /// `pages.setNotes(pageId, notes)`.
   Future<void> setPageNotes(int pageId, wire.PageNotes notes);
@@ -570,19 +579,23 @@ abstract interface class ServerApi {
   /// `reviews.setAsk(pageId, ask)` (S567).
   Future<void> setReviewAsk(int pageId, String ask);
 
-  /// `reviews.giveTo(pageId, chatId, ask, keepAsk: keepAsk)` (S567; S698).
+  /// `reviews.giveTo(pageId, chatId, ask, keepAsk: keepAsk, sendId:)` (S567;
+  /// S698; S714).
   Future<wire.Page> giveReview(
     int pageId,
     int chatId,
     String ask, {
     required bool keepAsk,
+    String? sendId,
   });
 
-  /// `reviews.startReviewer(pageId, request, keepAsk: keepAsk)` (S567; S698).
+  /// `reviews.startReviewer(pageId, request, keepAsk: keepAsk, sendId:)`
+  /// (S567; S698; S591).
   Future<wire.AgentView> startReviewer(
     int pageId,
     wire.LaunchRequest request, {
     required bool keepAsk,
+    String? sendId,
   });
 
   /// `reviews.takeBack(pageId)` (S567).
@@ -872,8 +885,12 @@ abstract interface class ServerApi {
     String? path,
   });
 
-  /// `reviews.askSummary(pageId, text)` (S258).
-  Future<wire.PageEntry> askReviewSummary(int pageId, String text);
+  /// `reviews.askSummary(pageId, text, sendId:)` (S258; S714).
+  Future<wire.PageEntry> askReviewSummary(
+    int pageId,
+    String text, {
+    String? sendId,
+  });
 
   /// `reviews.noteOnGitHub(pageId, thread, text, draft, images: images,
   /// chips: chips, sendId: sendId)` (S258; S491).
@@ -909,8 +926,8 @@ abstract interface class ServerApi {
   /// `reviews.makeDraft(pageId, answer)` (S304).
   Future<wire.PageEntry> makeDraft(int pageId, String answer);
 
-  /// `reviews.resolveHere(pageId, thread)` (S304).
-  Future<wire.PageEntry> resolveHere(int pageId, int thread);
+  /// `reviews.resolveHere(pageId, thread, sendId:)` (S304; S714).
+  Future<wire.PageEntry> resolveHere(int pageId, int thread, {String? sendId});
 
   /// `reviews.commentOnGitHub(pageId, thread, text, sendId: sendId)` (S492;
   /// S497).
@@ -1388,9 +1405,12 @@ abstract interface class ServerApi {
   /// ignores it.
   Future<wire.ServerChanges> changes({String? held});
 
-  /// `feedback.answer(answer)` (S581): an agent's answer you report, sent
-  /// on to ruddr.sh with no account.
-  Future<wire.AnswerReportOutcome> reportAnswer(wire.AnsweredWrong answer);
+  /// `feedback.answer(answer, sendId:)` (S581; S714): an agent's answer you
+  /// report, sent on to ruddr.sh with no account.
+  Future<wire.AnswerReportOutcome> reportAnswer(
+    wire.AnsweredWrong answer, {
+    String? sendId,
+  });
 }
 
 /// Whether [error] is the server's refusal of a call or stream for the
@@ -2261,8 +2281,8 @@ class ClientApi implements ServerApi {
       client.chat.setDraft(chatId, text);
 
   @override
-  Future<wire.ChatDraft> stage(int chatId, String text) =>
-      client.chat.stage(chatId, text);
+  Future<wire.ChatDraft> stage(int chatId, String text, {String? sendId}) =>
+      client.chat.stage(chatId, text, sendId: sendId);
 
   @override
   Future<wire.ChatDraft> bringBack(int chatId, int stagedId) =>
@@ -2373,8 +2393,9 @@ class ClientApi implements ServerApi {
   Future<wire.PostedIssue> postIssue(
     String noteId,
     String title,
-    String body,
-  ) => client.notes.postIssue(noteId, title, body);
+    String body, {
+    String? sendId,
+  }) => client.notes.postIssue(noteId, title, body, sendId: sendId);
 
   @override
   Stream<wire.DecisionEvent> watchDecisions() =>
@@ -2559,8 +2580,11 @@ class ClientApi implements ServerApi {
   );
 
   @override
-  Future<wire.PageEntry> resolvePageNote(int pageId, String note) =>
-      client.pages.resolveNote(pageId, note);
+  Future<wire.PageEntry> resolvePageNote(
+    int pageId,
+    String note, {
+    String? sendId,
+  }) => client.pages.resolveNote(pageId, note, sendId: sendId);
 
   @override
   Future<void> setPageNotes(int pageId, wire.PageNotes notes) =>
@@ -2637,14 +2661,27 @@ class ClientApi implements ServerApi {
     int chatId,
     String ask, {
     required bool keepAsk,
-  }) => client.reviews.giveTo(pageId, chatId, ask, keepAsk: keepAsk);
+    String? sendId,
+  }) => client.reviews.giveTo(
+    pageId,
+    chatId,
+    ask,
+    keepAsk: keepAsk,
+    sendId: sendId,
+  );
 
   @override
   Future<wire.AgentView> startReviewer(
     int pageId,
     wire.LaunchRequest request, {
     required bool keepAsk,
-  }) => client.reviews.startReviewer(pageId, request, keepAsk: keepAsk);
+    String? sendId,
+  }) => client.reviews.startReviewer(
+    pageId,
+    request,
+    keepAsk: keepAsk,
+    sendId: sendId,
+  );
 
   @override
   Future<wire.Page> takeReviewBack(int pageId) =>
@@ -2962,8 +2999,11 @@ class ClientApi implements ServerApi {
   }) => client.reviews.commitDiff(pageId, commit, path: path);
 
   @override
-  Future<wire.PageEntry> askReviewSummary(int pageId, String text) =>
-      client.reviews.askSummary(pageId, text);
+  Future<wire.PageEntry> askReviewSummary(
+    int pageId,
+    String text, {
+    String? sendId,
+  }) => client.reviews.askSummary(pageId, text, sendId: sendId);
 
   @override
   Future<wire.PageEntry> noteOnGitHub(
@@ -3009,8 +3049,11 @@ class ClientApi implements ServerApi {
       client.reviews.makeDraft(pageId, answer);
 
   @override
-  Future<wire.PageEntry> resolveHere(int pageId, int thread) =>
-      client.reviews.resolveHere(pageId, thread);
+  Future<wire.PageEntry> resolveHere(
+    int pageId,
+    int thread, {
+    String? sendId,
+  }) => client.reviews.resolveHere(pageId, thread, sendId: sendId);
 
   @override
   Future<wire.PageEntry> commentOnGitHub(
@@ -3574,8 +3617,10 @@ class ClientApi implements ServerApi {
       client.changes.list(held: held);
 
   @override
-  Future<wire.AnswerReportOutcome> reportAnswer(wire.AnsweredWrong answer) =>
-      client.feedback.answer(answer);
+  Future<wire.AnswerReportOutcome> reportAnswer(
+    wire.AnsweredWrong answer, {
+    String? sendId,
+  }) => client.feedback.answer(answer, sendId: sendId);
 }
 
 /// Review [pageId]'s file at [path]'s code, as [commit] changed it with

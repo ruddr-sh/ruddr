@@ -200,11 +200,17 @@ class DraftSync {
   /// same turn as the change, so that the server stages those words in its
   /// place, whether a write before it went or failed; when that write
   /// fails, the change doesn't go, and fails with it, and the box keeps
-  /// what you wrote.
+  /// what you wrote. One that [stages] took what the box held with it, so
+  /// the draft the server holds until it goes is its own words, which the
+  /// box doesn't take back; [again], as its answer was lost, it empties only
+  /// the server's draft: what the box holds by then came since, so it stays,
+  /// and is written again ([_keepsBox]).
   Future<ChatDraft> change(
     ChatId chat,
     Future<ChatDraft> Function() go, {
     bool writesFirst = false,
+    bool stages = false,
+    bool again = false,
   }) {
     final key = keyOf(chat);
     final writes = _writesOf(key);
@@ -233,19 +239,39 @@ class DraftSync {
           }
         }
         final ChatDraft stored;
+        final had = writes.known ?? -1;
         try {
           stored = await go();
         } catch (_) {
+          if (stages) writes.written = math.max(writes.written ?? -1, had);
           _settle(key, writes, turn, null);
           rethrow;
         }
         writes.written = math.max(writes.written ?? -1, stored.version);
-        _settle(key, writes, turn, stored);
+        if (stages && again) {
+          _settle(key, writes, turn, null);
+          _keepsBox(key, writes, stored);
+        } else {
+          _settle(key, writes, turn, stored);
+        }
         return stored;
       } finally {
         writes.writing--;
       }
     });
+  }
+
+  /// A stage that went again was answered with [stored]: what the box known
+  /// by [key] holds is written after it, unless its own pause does, or the
+  /// server holds a newer draft than [stored], as where the stage had gone
+  /// the first time.
+  void _keepsBox(Object? key, _Writes writes, ChatDraft stored) {
+    if (writes.pause != null) return;
+    final held = withoutImageMarks(
+      _ref.read(composerDraftsProvider)[key] ?? '',
+    );
+    final emptied = stored.version >= writes.known! && held != stored.text;
+    if (writes.typed || emptied) _write(key, writes);
   }
 
   /// Writes what you typed in the composer known by [key] that no write

@@ -29,7 +29,7 @@ import 'chat_avatar.dart' show ChatAvatar;
 import 'box_lists.dart';
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider;
-import 'draft_sync.dart' show draftSyncProvider, newSendId;
+import 'draft_sync.dart' show draftSyncProvider;
 import 'image_marks.dart' show MarkedImage, sentForm;
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'mentions.dart';
@@ -41,6 +41,7 @@ import 'pages_state.dart';
 import '../model/review.dart' show notesGoLine;
 import 'review_state.dart';
 import 'send_note.dart';
+import 'sent_once.dart' show Unanswered, unansweredProvider;
 import 'time.dart';
 
 // Ask an agent (github.md, *Pull requests, Collaborators*; design page 98
@@ -141,23 +142,28 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
     );
   }
 
-  /// Its Start: a new chat in its project, on the card's picks, [ask] its
-  /// first message as the server makes it. Pressed while the roles are
-  /// read, it starts once they are, on what its role names. Whether it
-  /// started one.
-  Future<bool> start(String ask, {String? sendId}) async {
+  /// Its Start, in the sheet whose box is known by [box]: a new chat in its
+  /// project, on the card's picks, [ask] its first message as the server
+  /// makes it. Pressed while the roles are read, it starts once they are,
+  /// on what its role names. Whether it started one. Its answer lost, the
+  /// same ask on the same picks starts none again ([Unanswered]; S591).
+  Future<bool> start(String ask, {required Object box}) async {
     if (state == null) return false;
+    final unanswered = ref.read(unansweredProvider);
     // On the role's agent, model and effort, once its roles are read.
     await _rolesRead;
     if (!ref.mounted) return false;
     final draft = state;
     if (draft == null) return false;
-    await launched(
-      await launchAgentOf(ref, draft.kind),
+    final kind = await launchAgentOf(ref, draft.kind);
+    await unanswered.send((
+      box,
       ask,
-      draft,
-      sendId: sendId,
-    );
+      kind,
+      draft.role,
+      draft.pickedModel,
+      draft.pickedEffort,
+    ), (sendId) => launched(kind, ask, draft, sendId: sendId));
     return true;
   }
 
@@ -203,8 +209,7 @@ class ReviewerDraft extends AskDraft {
       ref.watch(agentPageProvider(key.page).select((row) => row?.project));
 
   /// Start reviewer: a new chat named after the PR, the review going to it
-  /// (S567). One about a check leaves the review the ask it had (A488). Its
-  /// send id comes with A445.
+  /// (S567). One about a check leaves the review the ask it had (A488).
   @override
   Future<void> launched(
     AgentKind kind,
@@ -223,6 +228,7 @@ class ReviewerDraft extends AskDraft {
         model: draft.pickedModel,
         effort: draft.effortNamed(listsNow(ref, kind)),
         keepAsk: key.about == null,
+        sendId: sendId,
       );
 }
 
@@ -374,9 +380,9 @@ class AskSheet extends HookConsumerWidget {
   /// The name its New chat goes by once started, as its toast says it.
   final String started;
 
-  /// Gives the ask, [words], to [chat].
-  /// With its [sendId], made as the sheet first gives to that chat, and
-  /// kept for a try again of the same give (S591).
+  /// Gives the ask, [words], to [chat], under its [sendId], the same for a
+  /// try again of the same words to that chat once its answer was lost
+  /// ([Unanswered]; S591).
   final Future<void> Function(Chat chat, String words, {String? sendId}) give;
 
   /// Tells where the ask went, the chat named [to], with [words].
@@ -395,7 +401,6 @@ class AskSheet extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final newOpen = useState(false);
-    final sendIds = useRef(<Object, String>{});
     // An ask on its way: the sheet takes no other until the server answers
     // it, as the server would take a second.
     final asking = useState(false);
@@ -477,14 +482,15 @@ class AskSheet extends HookConsumerWidget {
       if (to != null) sent(to, said);
     }
 
-    // Each give's and the start's id, made as its call is first made and
-    // kept for a try again of the same one, so that a lost answer never
-    // gives or starts twice (S591).
-    String idOf(Object to) => sendIds.value.putIfAbsent(to, newSendId);
+    final unanswered = ref.read(unansweredProvider);
 
     void giveTo(Chat chat) => unawaited(
       ask((words) async {
-        await give(chat, words, sendId: idOf(('chat', chat.id.value)));
+        await unanswered.send((
+          draftKey,
+          chat.id,
+          words,
+        ), (sendId) => give(chat, words, sendId: sendId));
         return chat.name;
       }),
     );
@@ -492,9 +498,7 @@ class AskSheet extends HookConsumerWidget {
     void start() => unawaited(
       ask(
         (words) async =>
-            await ref
-                .read(draftOf.notifier)
-                .start(words, sendId: idOf(#newChat))
+            await ref.read(draftOf.notifier).start(words, box: draftKey)
             ? started
             : null,
       ),
@@ -776,9 +780,13 @@ class _AskSheetBody extends HookConsumerWidget {
         final title? => startedNameOf(title),
         null => reviewAskOf(number),
       },
-      // Its send id comes with A445.
-      give: (chat, words, {sendId}) =>
-          backend.giveReview(page, chat.id, words, keepAsk: keeps),
+      give: (chat, words, {sendId}) => backend.giveReview(
+        page,
+        chat.id,
+        words,
+        keepAsk: keeps,
+        sendId: sendId,
+      ),
       sent: (to, words) {
         box.went();
         if (row?.project case final project?) {

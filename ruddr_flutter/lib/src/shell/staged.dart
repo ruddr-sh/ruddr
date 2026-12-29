@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
@@ -10,6 +11,7 @@ import 'composer.dart';
 import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 import 'time.dart';
 
 // Staged messages (chat.md, *Stage a message, send another, bring it back*;
@@ -117,6 +119,10 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   /// image's token and its images, by its chat and what it is known by.
   final _held = <(ChatId, Object), ({String text, List<YourImage> images})>{};
 
+  /// Each stage the server hasn't answered yet, by its token, done once it
+  /// has, whichever way.
+  final _stages = <Object, Future<void>>{};
+
   /// The id each stage on its way got, by its token, once the server
   /// answered it, and each such token by its id.
   final _ids = <Object, int>{};
@@ -157,16 +163,45 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     ]);
     _moved(key, staged: true, words: words);
     final backend = ref.read(backendProvider);
+    // An answer lost goes again under its send's id, so that the server
+    // never stages it twice (A509), each time in a turn of its own, as a
+    // message does: while it waits for the server, nothing you send or write
+    // in the chat after it waits for it.
+    var went = false;
+    Future<ChatDraft> stages(String sendId) {
+      final again = went;
+      went = true;
+      return sync.change(
+        chat,
+        () async {
+          final draft = await backend.stage(chat, words, sendId: sendId);
+          _staged(chat, token, draft.version);
+          return draft;
+        },
+        stages: true,
+        again: again,
+      );
+    }
+
+    // An act of yours, by its token, so that its row says On its way past
+    // its wait.
+    final going = ref
+        .read(actsProvider.notifier)
+        .act(
+          const [],
+          () => sendUnderId(
+            backend.reach,
+            stages,
+            again: () => ref.mounted && ref.read(sendsAgainProvider),
+          ),
+          what: token,
+        );
+    _stages[token] = going.then<void>((_) {}, onError: (Object _) {})
+      ..whenComplete(() => _stages.remove(token));
     unawaited(
       _go(
         chat,
-        // Its id is known before anything after it in the chat's turn
-        // goes, as a bring back of it does.
-        () => sync.change(chat, () async {
-          final draft = await backend.stage(chat, words);
-          _staged(chat, token, draft.version);
-          return draft;
-        }),
+        () => going,
         // What didn't go comes back into the box, unless it was brought
         // back or discarded meanwhile.
         failed: (_) {
@@ -187,6 +222,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   void bringBack(ChatId chat, [Staged? which]) {
     final staged = which ?? of(chat).firstOrNull;
     if (staged == null) return;
+    if (_stages.containsKey(staged.token)) return _takeBack(chat, staged);
     final sync = ref.read(draftSyncProvider);
     final key = sync.keyOf(chat);
     final had = ref.read(composerDraftsProvider)[key] ?? '';
@@ -247,7 +283,32 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     );
   }
 
-  /// Discards [chat]'s staged message [staged] (page 22, 3).
+  /// Brings [staged] back into [chat]'s box as [bringBack] does, while the
+  /// server hasn't answered its stage, and may hold it or not (A509): what
+  /// the box holds is staged by itself, [staged]'s words are the box's as if
+  /// you had typed them, and the server lets go of it once it has answered.
+  void _takeBack(ChatId chat, Staged staged) {
+    final sync = ref.read(draftSyncProvider);
+    final key = sync.keyOf(chat);
+    stage(chat);
+    final kept = _held[(chat, staged.key)];
+    ref
+        .read(composerDraftsProvider.notifier)
+        .take(
+          key,
+          kept == null
+              ? staged.text
+              : ref
+                    .read(composerImagesProvider.notifier)
+                    .placeBack(key, kept.text, kept.images),
+        );
+    sync.typed(key);
+    discard(chat, staged);
+    _moved(key, staged: false);
+  }
+
+  /// Discards [chat]'s staged message [staged] (page 22, 3), once the
+  /// server has answered its stage.
   void discard(ChatId chat, Staged staged) {
     final sync = ref.read(draftSyncProvider);
     final backend = ref.read(backendProvider);
@@ -255,14 +316,18 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
       for (final each in of(chat))
         if (each.key != staged.key) each,
     ]);
+    Future<ChatDraft> discards() => sync.change(chat, () async {
+      final draft = await backend.discardStaged(chat, _idOf(staged));
+      _held.remove((chat, _keyOf(staged)));
+      return draft;
+    });
     unawaited(
       _go(
         chat,
-        () => sync.change(chat, () async {
-          final draft = await backend.discardStaged(chat, _idOf(staged));
-          _held.remove((chat, _keyOf(staged)));
-          return draft;
-        }),
+        () => switch (_stages[staged.token]) {
+          final going? => going.then((_) => discards()),
+          null => discards(),
+        },
         doing: 'while discarding a staged message',
       ),
     );
@@ -344,9 +409,9 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   /// answered its stage.
   Object _keyOf(Staged staged) => staged.id ?? _ids[staged.token] ?? staged.key;
 
-  /// [staged]'s id on the server, once its stage was answered: a bring back
-  /// or a discard waits in the chat's turn for its stage before it, and
-  /// has nothing to change once that didn't go.
+  /// [staged]'s id on the server, once its stage was answered, or the bring
+  /// back that staged it, before it in the chat's turn: a bring back or a
+  /// discard has nothing to change once that didn't go.
   int _idOf(Staged staged) =>
       staged.id ?? _ids[staged.token] ?? (throw const _Unstaged());
 }

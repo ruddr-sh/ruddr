@@ -21,6 +21,7 @@ import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'menu_toast.dart';
+import 'sent_once.dart' show unansweredProvider;
 import 'thread_state.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
@@ -588,7 +589,9 @@ class NotesNotifier extends Notifier<Notes> {
   /// and [body] in its project's repository on GitHub, as you. Once GitHub
   /// has it, the note goes, as the server let it go, and a toast names the
   /// issue, with Open; there's no Undo. One refused is [Refused], the note
-  /// as it was.
+  /// as it was. One whose answer is lost throws too, since what posts on
+  /// GitHub never goes again by itself (A509): your next Post of the note
+  /// goes under the same id, by which the server makes one issue.
   Future<void> post(
     String id, {
     required String title,
@@ -596,7 +599,11 @@ class NotesNotifier extends Notifier<Notes> {
   }) async {
     final note = _noteOf(id);
     if (note == null) return;
-    final issue = await _backend.postIssue(id, title: title, body: body);
+    final issue = await ref.read(unansweredProvider).send(
+      (#postedIssue, id),
+      (sendId) =>
+          _backend.postIssue(id, title: title, body: body, sendId: sendId),
+    );
     if (!ref.mounted) return;
     _known.remove(id);
     _saved.remove(id);

@@ -1389,19 +1389,26 @@ class CardFoot extends StatelessWidget {
 /// act of yours ([resolvingHere]; A425). In the frame you ask, it stands
 /// resolved, and the margin or the sheet that showed it goes back to the
 /// page's threads, as a note's Resolve does ([_resolveIn]). One the server
-/// refuses stands open again, and is reported. Read through [container],
-/// as the card that asked folds away meanwhile.
+/// refuses stands open again, and is reported; one whose answer is lost
+/// goes again under its send's id, as a note's does (A509), since nothing
+/// of it reaches GitHub. Read through [container], as the card that asked
+/// folds away meanwhile.
 Future<void> _resolveHereIn(
   ProviderContainer container,
   PageId page,
   ReviewThread thread,
 ) {
   final github = thread.github!;
+  final backend = container.read(backendProvider);
   final going = container
       .read(actsProvider.notifier)
       .act(
         [resolvingHere(page, github, at: container.read(clockProvider).now())],
-        () => container.read(backendProvider).resolveHere(page, github.id),
+        () => sendUnderId(
+          backend.reach,
+          (sendId) => backend.resolveHere(page, github.id, sendId: sendId),
+          again: () => container.read(sendsAgainProvider),
+        ),
         what: github.id,
       );
   final shown = container.read(sidePanelProvider).shownBesidePage;

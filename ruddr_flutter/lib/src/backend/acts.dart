@@ -656,6 +656,18 @@ T actedOn<T extends Object>(Ref ref, ActsOn<T> on, Object? key, T held) {
       held;
 }
 
+/// Whether the act for [what] ([Act.what]), one that touches nothing the
+/// server tells, has been on its way past [Acts.wait], its answer not come:
+/// a message you stage, by its stage's token, and Draft comment on your
+/// review (A509), which say "On its way" where you made them.
+final actLateProvider = Provider.autoDispose.family<bool, Object>(
+  (ref, what) => ref.watch(
+    actsProvider.select(
+      (acts) => acts.any((act) => act.late && act.what == what),
+    ),
+  ),
+);
+
 /// [listed], what the server tells of [on], each thing known by [keyOf], as
 /// the acts on their way make it ([Acts.over]): told to the acts as it
 /// comes, as their word on what they brought, and again as they change.

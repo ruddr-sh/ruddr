@@ -140,6 +140,43 @@ class CutOff extends FakeBackend {
   );
 }
 
+/// [CutOff], whose connection takes the chats' boxes with it: while it's
+/// gone, no draft, stage, bring back or discard reaches it either.
+class CutOffBoxes extends CutOff {
+  CutOffBoxes({super.chats, super.threads, super.clock});
+
+  /// How many of the next stages the app's wait ends on, none of which
+  /// reaches it, as over a connection too slow to drop.
+  var stagesTooSlow = 0;
+
+  Future<ChatDraft> _box(Future<ChatDraft> Function() change) async {
+    if (_gone) throw StateError('The connection is gone.');
+    return change();
+  }
+
+  @override
+  Future<ChatDraft> setDraft(ChatId chat, String text) =>
+      _box(() => super.setDraft(chat, text));
+
+  @override
+  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) =>
+      _box(() {
+        if (stagesTooSlow > 0) {
+          stagesTooSlow--;
+          throw TimeoutException("the app's wait ended");
+        }
+        return super.stage(chat, text, sendId: sendId);
+      });
+
+  @override
+  Future<ChatDraft> bringBack(ChatId chat, int staged) =>
+      _box(() => super.bringBack(chat, staged));
+
+  @override
+  Future<ChatDraft> discardStaged(ChatId chat, int staged) =>
+      _box(() => super.discardStaged(chat, staged));
+}
+
 /// The device's file of what waits for the server, in memory, as it reads
 /// on the disk.
 class SendsOnDevice extends KeptSendsFile {
