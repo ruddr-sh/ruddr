@@ -83,7 +83,6 @@ final class CodexProgram extends AgentProgram {
       :leftOut,
       settings: _,
       rulesFolder: _,
-      :acrossLogins,
       :loginFlags,
     ) = asked;
     final developer = [?instructions, ?skillsText].join('\n\n');
@@ -92,10 +91,6 @@ final class CodexProgram extends AgentProgram {
       '--no-daemon',
       '-c',
       'check_for_update_on_startup=false',
-      // A session made on another login resumes on this one (S572; L491,
-      // 3): Codex refuses that behind this feature, off in 0.180, which
-      // every Codex takes, as 0.180's frozen `-c` fields name it.
-      if (acrossLogins) ...['-c', 'features.cli_resume_account_check=false'],
       ...loginFlags,
       if (model != null) ...['-m', model],
       if (effort != null) ...['-c', 'model_reasoning_effort=$effort'],

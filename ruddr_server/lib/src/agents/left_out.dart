@@ -55,6 +55,9 @@ String unknownFeaturesLine(String program, List<String> names) {
 /// `--disallowed-tools`, and its grok.com connectors, its managed MCPs
 /// off. On Antigravity: its [tools], its own deny rules for the session.
 /// A role without them leaves out nothing, and so does a chat in no role.
+///
+/// Beside its role's, the features Ruddr itself has the launch turn off
+/// ([byRuddr]), which are no part of what its role says.
 final class LeftOut {
   const LeftOut({
     this.skills = const [],
@@ -62,6 +65,7 @@ final class LeftOut {
     this.connectors = false,
     this.features = const [],
     this.unknown = const [],
+    this.byRuddr = const [],
   });
 
   /// What [role]'s agents leave out on [kind], as its program reads the
@@ -88,16 +92,44 @@ final class LeftOut {
   /// know ([FeatureReads.known]).
   final List<String> unknown;
 
-  /// It, its agent's installed program not knowing [unknown] either.
-  LeftOut without(List<String> unknown) => LeftOut(
+  /// The features Ruddr itself has the launch turn off (L661;
+  /// FeaturePart.byRuddr), those its agent's installed program doesn't know
+  /// gone from it ([FeatureReads.known]) with nothing said: its role never
+  /// named them. They count neither in [hash] nor in [isEmpty].
+  final List<String> byRuddr;
+
+  /// It, with [byRuddr] turned off by Ruddr itself.
+  LeftOut withRuddrs(List<String> byRuddr) =>
+      _with(unknown: unknown, byRuddr: byRuddr);
+
+  /// It, its agent's installed program not knowing [unknown] either:
+  /// [named] are the features its role has the launch turn off, as its flags
+  /// name them (FeaturePart.namesIn).
+  LeftOut without(List<String> unknown, {required List<String> named}) => _with(
+    unknown: [
+      ...this.unknown,
+      for (final name in unknown)
+        if (named.contains(name)) name,
+    ],
+    byRuddr: [
+      for (final name in byRuddr)
+        if (!unknown.contains(name)) name,
+    ],
+  );
+
+  LeftOut _with({
+    required List<String> unknown,
+    required List<String> byRuddr,
+  }) => LeftOut(
     skills: skills,
     tools: tools,
     connectors: connectors,
     features: features,
-    unknown: [...this.unknown, ...unknown],
+    unknown: unknown,
+    byRuddr: byRuddr,
   );
 
-  /// Whether it leaves out nothing.
+  /// Whether its role leaves out nothing.
   bool get isEmpty =>
       skills.isEmpty && tools.isEmpty && !connectors && features.isEmpty;
 

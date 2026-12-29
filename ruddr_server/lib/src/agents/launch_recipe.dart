@@ -49,9 +49,10 @@ final class LaunchRecipe {
   /// features, each a `-c features.<name>=false`, but for those the
   /// installed Codex doesn't have ([LeftOut.unknown]; S631), as it refuses
   /// to start on one, so a name mistyped or dropped in a role never stops
-  /// its agents. A Codex resume passes its [cwd], the folder hc
-  /// runs it in, as `-C` (S129): Codex resumes a session in the folder
-  /// it recorded while that path is there, as a renamed project's old
+  /// its agents; and so each feature Ruddr turns off itself
+  /// ([LeftOut.byRuddr]; L661). A Codex resume passes its [cwd], the
+  /// folder hc runs it in, as `-C` (S129): Codex resumes a session in the
+  /// folder it recorded while that path is there, as a renamed project's old
   /// path is, a link to its new one.
   /// An [effort] of a model that takes none ([noEffort]) names none, as no
   /// [effort] does (S324).
@@ -84,8 +85,7 @@ final class LaunchRecipe {
   /// once your profile ran (LoginShell.keeping), and it takes the
   /// [loginFlags] its login gave as it was readied
   /// (AgentProgram.readyLogin). With none, it runs on Main, the stored
-  /// login, as before. [acrossLogins] says its session may have been made
-  /// on another of its agent's subscriptions (LaunchAsked.acrossLogins).
+  /// login, as before.
   ///
   /// What the agent would draw in its terminal that Ruddr never shows is
   /// off, and how many times it tries a request that fails is named, as
@@ -119,7 +119,6 @@ final class LaunchRecipe {
     ({int subscription, String file})? credential,
     String? mainHome,
     List<String> loginFlags = const [],
-    bool acrossLogins = false,
     String? cliVersion,
     LaunchPaths paths = const LaunchPaths(),
   }) {
@@ -145,7 +144,6 @@ final class LaunchRecipe {
       leftOut: leftOut,
       settings: settings,
       rulesFolder: rulesFolder,
-      acrossLogins: acrossLogins,
       loginFlags: credential == null ? const [] : loginFlags,
     ));
     // A login file is named where the program reads it, set again after

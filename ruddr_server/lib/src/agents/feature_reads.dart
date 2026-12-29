@@ -8,10 +8,11 @@ import 'agent_programs.dart';
 import 'feature_part.dart';
 import 'left_out.dart';
 
-/// Which of the features a role turns off each agent has, as its installed
-/// program itself says (S631; [AgentProgram.features]): asked before a
-/// launch and a box's lists pass them, since Codex refuses to start on
-/// one it doesn't know, a name mistyped or a feature it dropped.
+/// Which of the features a launch turns off each agent has, a role's and
+/// Ruddr's own (L661), as its installed program itself says (S631;
+/// [AgentProgram.features]): asked before a launch and a box's lists pass
+/// them, since Codex refuses to start on one it doesn't know, a name
+/// mistyped or a feature it dropped.
 ///
 /// An answer holds for the program it came from, known by its file: once
 /// an update puts another in its place, the next ask reads that one, in
@@ -48,12 +49,14 @@ final class FeatureReads {
       <AgentKind, ({String file, Map<String, Future<List<String>?>> of})>{};
 
   /// [leftOut] without the features [kind]'s installed program doesn't
-  /// have ([LeftOut.unknown]). As it is for an agent that starts on any
+  /// have ([LeftOut.unknown], for its role's, and out of
+  /// [LeftOut.byRuddr]). As it is for an agent that starts on any
   /// name, and where its program can't say, which is logged.
   Future<LeftOut> known(AgentKind kind, LeftOut leftOut) async {
     final part = programOf(kind)?.features;
     final path = programs[kind];
-    final names = part?.namesIn(leftOut) ?? const <String>[];
+    final named = part?.namesIn(leftOut) ?? const <String>[];
+    final names = {...named, ...leftOut.byRuddr}.toList();
     if (part == null || path == null || names.isEmpty) return leftOut;
     final file = await _fileAt(path);
     var said = _said[kind];
@@ -67,7 +70,7 @@ final class FeatureReads {
       unawaited(said.of.remove(asked));
       return leftOut;
     }
-    return leftOut.without(unknown);
+    return leftOut.without(unknown, named: named);
   }
 
   /// The program's file at [path], through its links, as an update leaves
