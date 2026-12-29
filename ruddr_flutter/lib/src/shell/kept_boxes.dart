@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
@@ -111,6 +112,18 @@ final class OwnWordsBox extends KeptBox {
 /// ([BoxBeside]), while its card is open: with none, its card was put away,
 /// and its words wait for the next note there.
 const noteOn = 'on';
+
+/// What the new note you'd begun in [box] is on ([noteOn]), for its card to
+/// open on again (A533); null for none begun, and while its place shows
+/// something else, [taken]: it waits then, its words and what it's on kept
+/// (L692).
+Object? begunOn(
+  T Function<T>(ProviderListenable<T> provider) read,
+  KeptBox box, {
+  required bool taken,
+}) => taken || !read(draftSyncProvider).holds(box).holds
+    ? null
+    : read(boxBesideProvider.notifier).of(box, noteOn);
 
 /// Which time your boxes were told what they hold: none yet, what this
 /// device kept, then what the server has. What stood open over what you'd

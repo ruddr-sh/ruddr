@@ -264,16 +264,17 @@ class IssueThreads extends HookConsumerWidget {
     }
 
     // The note you'd begun opens again on its words, as the issue next opens
-    // (A533); you stay where you type.
+    // on its list, or goes back to it (A533, L692); you stay where you type.
+    final elsewhere = useRef(false);
+    if (shows is! PageList) elsewhere.value = true;
+    final listed = shows is PageList && (open || !elsewhere.value);
     useBegun(
       ref,
-      page == null || issue == null ? null : newNoteDraft(page.id),
+      page == null || issue == null || !listed ? null : newNoteDraft(page.id),
       () {
-        if (composing.value || page == null) return;
+        if (page == null) return;
         final on = PageNoteClick.ofKept(
-          ref
-              .read(boxBesideProvider.notifier)
-              .of(newNoteDraft(page.id), noteOn),
+          begunOn(ref.read, newNoteDraft(page.id), taken: composing.value),
         );
         if (on == null) return;
         click.value = on;
@@ -281,6 +282,27 @@ class IssueThreads extends HookConsumerWidget {
         relaySoon();
         if (!open && !phone) onShows(const PageList());
       },
+    );
+
+    // Its card goes as another of your devices sends it.
+    final sentElsewhere = useRef(closeComposer)..value = closeComposer;
+    useEffect(
+      () => page == null
+          ? null
+          : hearNewNoteSent(
+              ref,
+              page.id,
+              on: () => switch (click.value) {
+                final on? when composing.value => (
+                  path: on.path,
+                  address: '',
+                  words: on.words,
+                ),
+                _ => null,
+              },
+              sent: () => sentElsewhere.value(),
+            ),
+      [page?.id],
     );
 
     // The first note's card, which stays while Start's sheet asks who
