@@ -4839,6 +4839,7 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
+    FilesNoted? noted,
   }) => _thread(
     () => _pictures.sent(
       images,
@@ -4855,6 +4856,9 @@ final class ServerBackend implements Backend {
         chips: wireChipsOf(chips),
         sendId: sendId,
         box: _boxOf(box),
+        noted: noted == null
+            ? null
+            : wire.FilesNoted(lines: noted.lines, marks: noted.marks),
       ),
     ),
   );

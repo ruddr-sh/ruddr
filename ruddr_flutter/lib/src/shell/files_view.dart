@@ -1264,17 +1264,6 @@ CodeLanguage filesLanguageOf(String path, FilesShown? read) => read == null
         grammar: {path: ReviewFileCode(head: read.colours)},
       );
 
-/// [thread]'s lines as the code rings them.
-CodeLines? fileLinesOf(ChatThread thread) => switch (thread.lines) {
-  final lines? => (
-    file: lines.path,
-    first: lines.first,
-    last: lines.last,
-    side: CodeSide.head,
-  ),
-  null => null,
-};
-
 /// What the code's head says of [file] (`.cd-h`): why it shows no lines,
 /// Binary or Over 4 MB; nothing for a file whose lines show, the bar naming
 /// its folders, the file and its symbols alone (A298; code-ground/p1 A).
@@ -1432,7 +1421,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   late final _blameRead = KeyedReads<Object>((_) => _readFor?.file.hash);
 
   /// The lines a new note takes, and whether it's being written.
-  CodeLines? _new;
+  FileNoteOn? _new;
   bool _composing = false;
 
   /// Whether you put the margin away.
@@ -1470,12 +1459,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // as you come back, or as Save writes it: the line you read stands where
     // it stood (L630).
     final was = _readFor?.file.hash;
-    if (was != null &&
-        read != null &&
-        read.file.hash != was &&
-        _inCode &&
-        _stands.textComes()) {
-      _back ??= _spotHere();
+    if (was != null && read != null && read.file.hash != was && _inCode) {
+      final stood = _stands.textComes(widget.path, under: _under);
+      if (stood != null) _back ??= _spotAt(stood);
     }
     if (!identical(read, _readFor) || _laidFor == null) {
       final text = read?.file.text;
@@ -1582,26 +1568,31 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           ? null
           : FilesSpot(path: widget.path, opens: _opens, y: page.life.y);
     }
-    final file = _readFor?.file;
-    if (_back != null || file == null || !_scroll.hasClients) return null;
+    if (_back != null || _readFor == null || !_scroll.hasClients) return null;
     final position = _scroll.position;
     if (!position.hasPixels || !position.hasViewportDimension) return null;
     final read = codeLineRead(
       _layout,
       position.pixels,
       tall: position.viewportDimension,
-      under: _layout.metrics.top + _cursor.keptOver,
+      under: _under,
     );
-    if (read == null) return null;
-    return FilesSpot(
-      path: widget.path,
-      opens: _opens,
-      line: read.line.first,
-      y: read.at,
-      hash: file.hash,
-      text: file.lines,
-    );
+    return read == null ? null : _spotAt(read);
   }
+
+  /// What covers the code's top, its first line in view under it.
+  double get _under => _layout.metrics.top + _cursor.keptOver;
+
+  /// The line [read] of the file as its rows are, and how far down the view it
+  /// stands.
+  FilesSpot _spotAt(({CodeLines line, double at}) read) => FilesSpot(
+    path: widget.path,
+    opens: _opens,
+    line: read.line.first,
+    y: read.at,
+    hash: _readFor?.file.hash,
+    text: _readFor?.file.lines,
+  );
 
   @override
   void deactivate() {
@@ -1726,17 +1717,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         if (windowKeysWork(context, ref)) windowKey(ref, key);
       // A Ctrl+click on a block, or the Note chip on words, notes the lines
       // of the blocks it's on, its card opening level with them (A301).
-      // Its lines are the file's as Save last wrote it, your changes waiting
-      // moving the page's.
+      // Its lines are those of the text the page shows, your changes waiting
+      // moving the page's (A617).
       case PageNoteClick(:final lines?, :final rect):
-        final (:first, :last) = _ofFile(lines);
+        final page = _page!;
+        final (:first, :last) = page.linesInFile(lines);
         _clickedAt = rect;
         _startNote((
           file: widget.path,
           first: first,
           last: last,
           side: CodeSide.head,
-        ));
+        ), of: page.fileShown);
       case PagePlaces(:final notes):
         // A new note's card follows its block as the page scrolls, and stays
         // where the block last showed as it scrolls out of sight, as a
@@ -1765,7 +1757,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// The file's threads on its lines, as Files reads them now.
-  List<ChatThread> get _notesNow => notesOnFile(
+  List<FileNote> get _notesNow => notesOnFile(
     ref
             .read(
               filesThreadsProvider((
@@ -1776,21 +1768,31 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             .value ??
         const [],
     widget.path,
+    ref.read(filesShownProvider(_at)).value,
   );
+
+  /// The file as Files reads it now.
+  FilesFile? get _fileNow => ref.read(filesShownProvider(_at)).value?.file;
+
+  /// The lines the note being written is on, as the file shows them (A617).
+  CodeLines? get _newLines => _new?.standsIn(_fileNow).lines;
 
   /// The layer its page wants (A301): each of the file's threads on its
   /// lines, and a new note's while its card stands, the page telling where
   /// the block of each is; the ring on the block of the note being
   /// written, else of the card rested on, else of the one focused, as the
-  /// code rings their lines.
-  PageLayer _layerWanted() {
+  /// code rings their lines. Each on the text the page shows, which a later
+  /// one may wait beside ([FilesPage.linesOnPage]; A617).
+  PageLayer _layerWanted(FilesPage page) {
     final notes = _notesNow;
+    final file = _fileNow;
+    BlockLines onPage(CodeLines lines) =>
+        page.linesOnPage((first: lines.first, last: lines.last), file);
     BlockLines? linesOf(String? key) => switch (notes
-        .where((each) => 'thread:${each.id.value}' == key)
-        .firstOrNull
-        ?.lines) {
-      final lines? => (first: lines.first, last: lines.last),
-      null => null,
+        .where((each) => 'thread:${each.thread.id.value}' == key)
+        .firstOrNull) {
+      (were: null, :final lines, thread: _) => onPage(lines),
+      _ => null,
     };
     final focused = switch (ref
         .read(filesPlaceProvider(widget.files))
@@ -1798,40 +1800,28 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       final id? => 'thread:${id.value}',
       null => null,
     };
-    final writing = _new;
+    // Found in what the page shows, where it may read as you noted it still.
+    final shown = page.fileShown;
+    final writing = switch (_new?.standsIn(shown).lines) {
+      (:final first, :final last, file: _, side: _) => page.linesOnPage((
+        first: first,
+        last: last,
+      ), shown),
+      null => null,
+    };
     final ringed = _composing && writing != null
-        ? (first: writing.first, last: writing.last)
+        ? writing
         : linesOf(_rested.value) ?? linesOf(focused);
     return PageLayer(
       notes: [
-        for (final thread in notes)
-          if (thread.lines case final lines?)
-            LayerNote.onLines(
-              'thread:${thread.id.value}',
-              _onPage((first: lines.first, last: lines.last)),
-            ),
-        if (writing != null)
-          LayerNote.onLines(
-            _newNoteKey,
-            _onPage((first: writing.first, last: writing.last)),
-          ),
+        for (final (:thread, :lines, were: _) in notes)
+          LayerNote.onLines('thread:${thread.id.value}', onPage(lines)),
+        if (writing != null) LayerNote.onLines(_newNoteKey, writing),
       ],
       ring: ringed == null ? null : (path: '', text: ''),
-      ringLines: ringed == null ? null : _onPage(ringed),
+      ringLines: ringed,
     );
   }
-
-  /// Where the file's [lines], as Save last wrote it, which its notes are
-  /// on, stand on the page you edit, your changes waiting for Save moving
-  /// them (A301).
-  BlockLines _onPage(BlockLines lines) => switch (_page?.life.editing.edits) {
-    final edits? => edits.editedOf(lines.first, lines.last),
-    null => lines,
-  };
-
-  /// The file's lines, as Save last wrote it, that the page's [lines]
-  /// stand for, as [_onPage] reads them back.
-  BlockLines _ofFile(BlockLines lines) => _page?.linesInFile(lines) ?? lines;
 
   /// Puts the layer its page wants on it once it shows, its own scrollbar
   /// hidden while its margin stands, and what came meanwhile after it;
@@ -1842,10 +1832,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final going = _goingTo;
     _goingTo = null;
     page.put(
-      _layerWanted(),
+      _layerWanted(page),
       // One scrollbar beside the margin, the app's at its end (L95).
       ownBar: !_marginBeside,
-      goTo: going == null ? null : _onPage(going),
+      goTo: going,
+      of: _fileNow,
     );
   }
 
@@ -2177,9 +2168,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Whether the margin stands beside the code, or a Markdown file's page
   /// in Read and Edit (A301).
-  bool _marginShowsWith(List<ChatThread> notes, {ChatThreadId? focused}) {
+  bool _marginShowsWith(List<FileNote> notes, {ChatThreadId? focused}) {
     _stood =
-        _stood || notes.any((thread) => thread.open || thread.id == focused);
+        _stood ||
+        notes.any((each) => each.thread.open || each.thread.id == focused);
     return _composing || (!_putAway && _stood && notes.isNotEmpty);
   }
 
@@ -2448,15 +2440,20 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         );
   }
 
-  /// Starts a note on [lines], its card opening level with them, the box
-  /// focused, the margin coming in for it.
-  void _startNote(CodeLines lines) {
-    keepFileNoteOn(ref, widget.worktree, widget.path, lines);
+  /// Starts a note on [lines] of the file as it shows, its card opening level
+  /// with them, the box focused, the margin coming in for it: of the text its
+  /// code shows, or [of] the one its page does, a Markdown file's.
+  void _startNote(CodeLines lines, {FilesFile? of}) {
+    final now = _fileNow;
+    final on = FileNoteOn.of(lines, of ?? now);
+    keepFileNoteOn(ref, widget.worktree, widget.path, on);
     setState(() {
-      _new = lines;
+      _new = on;
       _composing = true;
     });
-    ref.read(filesPlaceProvider(widget.files).notifier).at(lines.first);
+    ref
+        .read(filesPlaceProvider(widget.files).notifier)
+        .at(on.standsIn(now).lines.first);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _noteFocus.requestFocus();
     });
@@ -2466,10 +2463,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// next shows (A533); you stay where you type.
   void _composeAgain() {
     if (!mounted || _composing) return;
-    final lines = fileNoteBegun(ref, widget.worktree, widget.path);
-    if (lines == null) return;
+    final on = fileNoteBegun(ref, widget.worktree, widget.path);
+    if (on == null) return;
     setState(() {
-      _new = lines;
+      _new = on;
       _composing = true;
     });
   }
@@ -2524,16 +2521,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     return viewport > 0 ? width / viewport : 1.0;
   }
 
-  /// Takes the code to [line] ([FileStands.goTo]), the cursor on it once
-  /// it's there, where Files' place says on it, as a click there puts it: the
-  /// code has the keys, with which the cursor shows, unless you're writing.
-  /// A thread's lines have its card beside them, focused, and no cursor.
-  void _goToLine(int line) {
+  /// Takes the code to [line], [ofText] one its text is known to have there
+  /// ([FileStands.goTo]), the cursor on it once it's there, where Files' place
+  /// says on it, as a click there puts it: the code has the keys, with which
+  /// the cursor shows, unless you're writing. A thread's lines have its card
+  /// beside them, focused, and no cursor.
+  void _goToLine(int line, {bool ofText = false}) {
     final place = ref.read(filesPlaceProvider(widget.files));
-    if (place.focused != null) return _stands.goTo(line);
+    if (place.focused != null) return _stands.goTo(line, ofText: ofText);
     if (!boxHasCursor()) _codeFocus.requestFocus();
     _stands.goTo(
       line,
+      ofText: ofText,
       there: (row) {
         if (mounted) _cursor.put((row: row, offset: place.offset));
       },
@@ -2611,9 +2610,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         worktree: widget.worktree.path,
       )),
     );
-    final notes = notesOnFile(notesRead.value ?? const [], widget.path);
+    final notes = notesOnFile(
+      notesRead.value ?? const [],
+      widget.path,
+      file.value,
+    );
     // Threads counts those that wait open, as a page's does.
-    final open = notes.where((thread) => thread.open).length;
+    final open = notes.where((each) => each.thread.open).length;
     // What of Files' place the code takes: the card focused and the goes
     // to a line, not a folder of the tree or the line in front of you.
     final (focused: placeFocused, goes: goes) = ref.watch(
@@ -2623,19 +2626,22 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
     final places = ref.read(filesPlaceProvider(widget.files).notifier);
     final read = file.value;
-    // Files' go: a thread's, its card focused, takes a Markdown file's page
-    // to the block that holds its lines, in Read, its margin standing, once
-    // its threads are read (A301's answer); a found line's takes the code
-    // there, once its lines are here, a Markdown file's first into its
-    // lines, the code view (A269's answer 4). Before the margin is placed,
-    // which a thread's go brings back.
+    // Files' go: a thread's, its card focused, once its threads are read,
+    // takes a Markdown file's page to the block that holds its lines, in
+    // Read, its margin standing (A301's answer), and the code to where they
+    // stand now (A617); a found line's takes the code there, once its lines
+    // are here, a Markdown file's first into its lines, the code view (A269's
+    // answer 4). Before the margin is placed, which a thread's go brings back.
     if (read != null &&
         goes != _wentFor &&
-        (_page == null || placeFocused == null || notesRead.hasValue)) {
+        (placeFocused == null || notesRead.hasValue || notesRead.hasError)) {
       _wentFor = goes;
-      final thread = notes.where((each) => each.id == placeFocused).firstOrNull;
-      if (thread?.lines case final lines? when _page != null) {
-        _goingTo = (first: lines.first, last: lines.last);
+      final note = notes
+          .where((each) => each.thread.id == placeFocused)
+          .firstOrNull;
+      if (note != null && _page != null) {
+        final (:first, :last, file: _, side: _) = note.lines;
+        _goingTo = (first: first, last: last);
         // Its card stands, the margin put away or not, and it reads, from
         // Edit too, your changes waiting as they were (A301's answer 2;
         // round 3).
@@ -2647,9 +2653,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         }
         WidgetsBinding.instance.addPostFrameCallback((_) => _putLayerSoon());
       } else if (ref.read(filesPlaceProvider(widget.files)).line
-          case final line?) {
+          case final asked?) {
+        final line = note?.lines.first ?? asked;
+        // One that came since the text shown was read is on a later one's.
+        final ofText = read.notes?.containsKey(note?.thread.id) ?? false;
         void go() => WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _goToLine(line);
+          if (mounted) _goToLine(line, ofText: ofText);
         });
         if (_inCode) {
           go();
@@ -2689,10 +2698,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final language = _language;
     CodeLines? linesOf(String? key) => switch (key) {
       final key? when key.startsWith('thread:') => switch (notes
-          .where((each) => 'thread:${each.id.value}' == key)
+          .where((each) => 'thread:${each.thread.id.value}' == key)
           .firstOrNull) {
-        final thread? => fileLinesOf(thread),
-        null => null,
+        (were: null, :final lines, thread: _) => lines,
+        _ => null,
       },
       _ => null,
     };
@@ -2900,7 +2909,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               if (linesOf(rested) ?? linesOf(focusedKey) case final lines?)
                 (lines: lines, kind: null),
             ],
-            taken: _composing ? _new : null,
+            taken: _composing ? _newLines : null,
             composing: _composing,
             cursor: _cursor,
             cursorEndOf: _blameOf,
@@ -3070,6 +3079,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       worktree: widget.worktree,
                       path: widget.path,
                       notes: notes,
+                      shown: read?.file,
                       read: notesRead.hasValue,
                       focused: placeFocused,
                       rects: _cards,
@@ -3085,8 +3095,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                           ? _codePlaceOf
                           : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
                       composer: switch (_new) {
-                        final lines? => (
-                          lines: lines,
+                        final on? => (
+                          on: on,
                           open: _composing,
                           focus: _noteFocus,
                           onClose: _closeComposer,
@@ -3421,11 +3431,11 @@ class _ChangesDot extends StatelessWidget {
 /// block in a Markdown file's page's layer (A301).
 const _newNoteKey = 'new';
 
-/// A new note's card as Files' margin holds it: its lines, whether it's
+/// A new note's card as Files' margin holds it: what it's on, whether it's
 /// still being written, its box's focus, and what it does as it closes,
 /// folds away and is sent.
 typedef FilesComposer = ({
-  CodeLines lines,
+  FileNoteOn on,
   bool open,
   FocusNode focus,
   VoidCallback onClose,
@@ -3449,6 +3459,7 @@ class _FilesMargin extends ConsumerStatefulWidget {
     required this.worktree,
     required this.path,
     required this.notes,
+    required this.shown,
     required this.read,
     required this.focused,
     required this.rects,
@@ -3465,7 +3476,10 @@ class _FilesMargin extends ConsumerStatefulWidget {
   final FilesOf files;
   final FilesWorktree worktree;
   final String path;
-  final List<ChatThread> notes;
+  final List<FileNote> notes;
+
+  /// The file as it shows; none before it's read.
+  final FilesFile? shown;
 
   /// Whether they were ever read: until then it says neither how many there
   /// are nor that there are none, as with a new note written before.
@@ -3508,14 +3522,15 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
 
   /// Each thread that left its filter since its card showed, resolved under
   /// Open: its card as it stood, folding away where it was.
-  final _leaving = LeavingCards<({ChatThread thread, ThreadCardLook look})>();
+  final _leaving = LeavingCards<({FileNote note, ThreadCardLook look})>();
 
   /// Shows the cards [filter] shows: the thread open folds when it isn't
   /// one of them, as in a page's margin.
   void _choose(ThreadsFilter filter) {
     final focused = widget.notes
-        .where((each) => each.id == widget.focused)
-        .firstOrNull;
+        .where((each) => each.thread.id == widget.focused)
+        .firstOrNull
+        ?.thread;
     if (focused != null && !filter.shows(open: focused.open)) {
       ref.read(filesPlaceProvider(widget.files).notifier).focus(null);
     }
@@ -3529,6 +3544,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
       :worktree,
       :path,
       :notes,
+      shown: file,
       :read,
       :focused,
       :rects,
@@ -3549,10 +3565,10 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
     final lead = headed ? marginHead : 0.0;
     final foot = lead + ThreadsFilterTabs.heightOn(context);
     Rect? elementOf(String key) {
-      final thread = notes
-          .where((each) => 'thread:${each.id.value}' == key)
-          .firstOrNull;
-      final lines = thread?.lines;
+      final lines = notes
+          .where((each) => 'thread:${each.thread.id.value}' == key)
+          .firstOrNull
+          ?.lines;
       if (lines == null) return null;
       return placeOf(key, lines.first, lines.last)?.translate(0, lead);
     }
@@ -3561,8 +3577,9 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
     // Its filter's, and the one focused as it left them, resolved under
     // Open, until it folds.
     final shown = [
-      for (final thread in notes)
-        if (thread.id == focused || _filter.shows(open: thread.open)) thread,
+      for (final note in notes)
+        if (note.thread.id == focused || _filter.shows(open: note.thread.open))
+          note,
     ];
     // Open while the thread is, its words in sight beside their lines.
     ThreadCardLook lookOf(ChatThread thread) => thread.id == focused
@@ -3572,14 +3589,14 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
         : ThreadCardLook.line;
     final leaving = _leaving.now(
       {
-        for (final thread in shown)
-          keyOf(thread): (thread: thread, look: lookOf(thread)),
+        for (final note in shown)
+          keyOf(note.thread): (note: note, look: lookOf(note.thread)),
       },
       filter: _filter,
       at: rects.value,
     );
     final cards = [
-      for (final thread in shown)
+      for (final (note, thread) in shown.map((note) => (note, note.thread)))
         MarginCard(
           keyOf(thread),
           // Wrapped as it folds away once it leaves, so that it folds from
@@ -3594,7 +3611,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
               project: project,
               worktree: worktree,
               path: path,
-              thread: thread,
+              note: note,
               // Whole once focused or rested on.
               look: resting ? ThreadCardLook.whole : lookOf(thread),
               focused: thread.id == focused,
@@ -3621,7 +3638,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
                 project: project,
                 worktree: worktree,
                 path: path,
-                thread: left.card.thread,
+                note: left.card.note,
                 look: left.card.look,
                 focused: false,
                 onFocus: () {},
@@ -3632,10 +3649,11 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
           rests: false,
         ),
     ];
-    final composerTop = switch (composer == null
-        ? null
-        : placeOf(_newNoteKey, composer.lines.first, composer.lines.last)) {
-      final place? => lead + place.top,
+    final composerTop = switch (composer?.on.standsIn(file).lines) {
+      final lines? => switch (placeOf(_newNoteKey, lines.first, lines.last)) {
+        final place? => lead + place.top,
+        null => null,
+      },
       null => null,
     };
     return Semantics(
@@ -3696,7 +3714,8 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
                               project: project,
                               worktree: worktree,
                               path: path,
-                              lines: composer.lines,
+                              on: composer.on,
+                              shown: file,
                               focus: composer.focus,
                               onClose: composer.onClose,
                               onSent: composer.onSent,
@@ -3719,7 +3738,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
                     child: MarginHead(
                       count: !read
                           ? null
-                          : notes.where((thread) => thread.open).length,
+                          : notes.where((each) => each.thread.open).length,
                       closes: 'Back to the file',
                       onClose: onClose,
                     ),

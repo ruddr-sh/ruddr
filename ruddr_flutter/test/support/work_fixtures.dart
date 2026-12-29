@@ -56,13 +56,17 @@ Future<void> startOnKestrelPhone(
   WidgetTester tester,
   FakeBackend backend, {
   PageWeb? web,
+  List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(CodeWork.now),
-    overrides: [pageWebProvider.overrideWithValue(web ?? FakePageWeb())],
+    overrides: [
+      pageWebProvider.overrideWithValue(web ?? FakePageWeb()),
+      ...overrides,
+    ],
   );
   await showProject(tester, Projects.kestrel.id, page: null);
 }

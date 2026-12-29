@@ -1770,6 +1770,19 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
   hash: file.hash,
   language: file.language,
   wslDistro: file.wslDistro,
+  notes: switch (file.notes) {
+    final notes? => {
+      for (final each in notes)
+        ChatThreadId(each.thread): switch ((each.first, each.last)) {
+          (final first?, final last?) => FilesStanding.on((
+            first: first,
+            last: last,
+          )),
+          _ => FilesStanding.outdated(each.were ?? const []),
+        },
+    },
+    null => null,
+  },
 );
 
 /// [named], what words of a text name, as their link opens it (S741).

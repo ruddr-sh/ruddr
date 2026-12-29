@@ -98,6 +98,7 @@ import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
 import 'package:ruddr_client/src/protocol/files/files_matches.dart'
     as _iidd6hwu;
 import 'package:ruddr_client/src/protocol/files/files_names.dart' as _ij728cla;
+import 'package:ruddr_client/src/protocol/files/files_noted.dart' as _iffmoq93;
 import 'package:ruddr_client/src/protocol/files/files_tree_event.dart'
     as _isnb59py;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
@@ -2781,6 +2782,9 @@ class EndpointFiles extends _isc.EndpointRef {
   /// you). With the app's [sendId] for it, it starts its
   /// thread once, as `threads.start` does (S629).
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// With what you [noted], those lines as you read them, it goes on them
+  /// wherever they stand by now (A617); with none, as from an app before
+  /// it, on the lines of those numbers.
   _ida.Future<_imjp6pcz.ChatThread> note(
     int projectId,
     String worktree,
@@ -2794,6 +2798,7 @@ class EndpointFiles extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    _iffmoq93.FilesNoted? noted,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'files',
     'note',
@@ -2810,6 +2815,7 @@ class EndpointFiles extends _isc.EndpointRef {
       'chips': chips,
       'sendId': sendId,
       'box': box,
+      'noted': noted,
     },
   );
 

@@ -1,16 +1,19 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/line_marks.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/code_grammar.dart' show grammarOf;
 import '../model/files.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
@@ -32,6 +35,7 @@ import 'mentions.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
     show
+        LinesAsTheyWere,
         NewNoteCard,
         noPageThreadsOnPhone,
         onLineOf,
@@ -39,6 +43,7 @@ import 'page_pane.dart'
         ThreadEnd,
         ThreadOnSheet;
 import 'review_code.dart' show CodeLines;
+import 'review_state.dart' show linesMoved;
 import 'thread_row.dart';
 import 'thread_state.dart';
 
@@ -112,11 +117,59 @@ String noFileThreads({required bool drawn}) => drawn
 String noFileThreadsOnPhone({required bool drawn}) =>
     drawn ? noPageThreadsOnPhone : 'Long-press a line to pin a note to it.';
 
-/// What [thread] is on, on the file at [path], as its card says it:
-/// `socket_path.dart 7–13`; none for one on no lines.
-String? fileElementOf(String path, ChatThread thread) => switch (thread.lines) {
-  final lines? => filesLinesLabel(path, lines.first, lines.last),
-  null => null,
+/// A thread on a file's lines as Files shows it (A617): on [lines] of the
+/// text it shows, wherever they stand in it by now; or, outdated, one of them
+/// changed or gone since, at that text's last line, as a review's outdated
+/// threads stand at their file's foot, with what its lines [were], the first
+/// by its number then.
+typedef FileNote = ({
+  ChatThread thread,
+  CodeLines lines,
+  ({int first, String text})? were,
+});
+
+/// The [threads] on the file at [path], each where it stands in [shown], the
+/// file as Files shows it, in its lines' order; one the server says nothing of
+/// there, on the lines it was written on.
+List<FileNote> notesOnFile(
+  List<ChatThread> threads,
+  String path,
+  FilesShown? shown,
+) {
+  FileNote on(ChatThread thread, int first, int last, [List<String>? were]) => (
+    thread: thread,
+    lines: (file: path, first: first, last: last, side: CodeSide.head),
+    were: were == null
+        ? null
+        : (first: thread.lines!.first, text: were.join('\n')),
+  );
+  return [
+    for (final thread in threads)
+      if (thread.lines case final lines? when lines.path == path)
+        switch (shown?.notes?[thread.id]) {
+          null => on(thread, lines.first, lines.last),
+          FilesStanding(:final lines?) => on(thread, lines.first, lines.last),
+          FilesStanding(:final were) => on(
+            thread,
+            shown!.file.lines.length,
+            shown.file.lines.length,
+            were,
+          ),
+        },
+  ]..sort((a, b) => a.lines.first.compareTo(b.lines.first));
+}
+
+/// What [note] is on, on the file at [path], as its card says it:
+/// `socket_path.dart 7–13`, by the numbers of now; once it's outdated, by
+/// those it was written on, said so.
+String fileElementOf(String path, FileNote note) => switch (note) {
+  (:final were?, :final thread, lines: _) =>
+    '${filesLinesLabel(path, were.first, thread.lines!.last)} · outdated',
+  (were: null, :final lines, thread: _) => filesLinesLabel(
+    path,
+    lines.first,
+    lines.last,
+  ),
 };
 
 /// Where [thread] stands, as its row in a list says it after its title, by
@@ -132,17 +185,17 @@ String threadStandsOf(ChatThread thread, Thread items) =>
       _ => repliesLabel(thread),
     };
 
-/// [thread]'s card on the file at [path] of [worktree], in Files' margin,
+/// [note]'s card on the file at [path] of [worktree], in Files' margin,
 /// or, not [boxed], whole on the phone's sheet: a chat's thread's
-/// ([ThreadCard]), what it's on under its head and who answers it at its
-/// foot.
+/// ([ThreadCard]), what it's on under its head, whole with its lines as they
+/// were once it's outdated, and who answers it at its foot.
 class FileThreadCard extends ConsumerWidget {
   const FileThreadCard({
     super.key,
     required this.project,
     required this.worktree,
     required this.path,
-    required this.thread,
+    required this.note,
     required this.look,
     required this.focused,
     this.raised = false,
@@ -155,7 +208,7 @@ class FileThreadCard extends ConsumerWidget {
   final ProjectId project;
   final FilesWorktree worktree;
   final String path;
-  final ChatThread thread;
+  final FileNote note;
   final ThreadCardLook look;
   final bool focused;
   final bool raised;
@@ -163,6 +216,8 @@ class FileThreadCard extends ConsumerWidget {
   final VoidCallback onFocus;
   final VoidCallback onUnfocus;
   final VoidCallback? onResolve;
+
+  ChatThread get thread => note.thread;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MentionsFor(
@@ -179,9 +234,21 @@ class FileThreadCard extends ConsumerWidget {
       onFocus: onFocus,
       onUnfocus: onUnfocus,
       onResolve: onResolve,
-      under: switch (fileElementOf(path, thread)) {
-        final element? => CardOn(element: element),
-        null => null,
+      under: switch ((CardOn(element: fileElementOf(path, note)), note.were)) {
+        (final on, final were?) when look == ThreadCardLook.whole => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            on,
+            LinesAsTheyWere(
+              first: were.first,
+              text: were.text,
+              grammar: grammarOf(path),
+            ),
+          ],
+        ),
+        (final on, _) => on,
       },
       foot: AnswersLine(
         chat: thread.chat,
@@ -197,7 +264,7 @@ class FileThreadCard extends ConsumerWidget {
   );
 }
 
-/// The [threads] on the file at [path], in its lines' order, as the phone's
+/// The [notes] on the file at [path], in its lines' order, as the phone's
 /// sheet lists them, a page's list ([SheetThreadList]; A498): each its
 /// title, where it stands and what it's on, a pick showing it whole, or
 /// with none open, how to start one, [none]; until they're read, [wait].
@@ -205,14 +272,14 @@ class FileThreadList extends StatelessWidget {
   const FileThreadList({
     super.key,
     required this.path,
-    required this.threads,
+    required this.notes,
     this.wait,
     required this.none,
     required this.onPick,
   });
 
   final String path;
-  final List<ChatThread> threads;
+  final List<FileNote> notes;
   final ViewWait? wait;
   final String none;
   final ValueChanged<ChatThread> onPick;
@@ -224,14 +291,14 @@ class FileThreadList extends StatelessWidget {
       order: 'in line order',
       none: none,
       threads: [
-        for (final thread in threads)
+        for (final note in notes)
           (
-            key: '${thread.id.value}',
-            open: thread.open,
+            key: '${note.thread.id.value}',
+            open: note.thread.open,
             row: _FileThreadRow(
               path: path,
-              thread: thread,
-              onTap: () => onPick(thread),
+              note: note,
+              onTap: () => onPick(note.thread),
             ),
           ),
       ],
@@ -244,13 +311,15 @@ class FileThreadList extends StatelessWidget {
 class _FileThreadRow extends ConsumerWidget {
   const _FileThreadRow({
     required this.path,
-    required this.thread,
+    required this.note,
     required this.onTap,
   });
 
   final String path;
-  final ChatThread thread;
+  final FileNote note;
   final VoidCallback onTap;
+
+  ChatThread get thread => note.thread;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ThreadRow(
@@ -267,49 +336,51 @@ class _FileThreadRow extends ConsumerWidget {
       unread: thread.unread,
       late: ref.watch(threadLateProvider(thread.id)),
     )),
-    on: onLineOf(fileElementOf(path, thread), ''),
+    on: onLineOf(fileElementOf(path, note), ''),
     faded: !thread.open,
     onTap: onTap,
   );
 }
 
-/// [thread] whole on the phone's sheet ([ThreadOnSheet]), one of the file's
-/// [threads], in its lines' order. [onShow] shows another, or the list for
-/// none.
+/// [note]'s thread whole on the phone's sheet ([ThreadOnSheet]), one of the
+/// file's [notes], in its lines' order. [onShow] shows another, or the list
+/// for none.
 class FileThreadInSheet extends StatelessWidget {
   const FileThreadInSheet({
     super.key,
     required this.project,
     required this.worktree,
     required this.path,
-    required this.threads,
-    required this.thread,
+    required this.notes,
+    required this.note,
     required this.onShow,
   });
 
   final ProjectId project;
   final FilesWorktree worktree;
   final String path;
-  final List<ChatThread> threads;
-  final ChatThread thread;
+  final List<FileNote> notes;
+  final FileNote note;
   final ValueChanged<ChatThread?> onShow;
 
   @override
   Widget build(BuildContext context) {
+    final thread = note.thread;
     return ThreadOnSheet<ChatThreadId>(
       open: [
-        for (final each in threads)
-          if (each.open) each.id,
+        for (final each in notes)
+          if (each.thread.open) each.thread.id,
       ],
       thread: thread.id,
       resolved: thread.open ? null : 'Resolved',
-      onThread: (id) => onShow(threads.firstWhere((each) => each.id == id)),
+      onThread: (id) =>
+          onShow(notes.firstWhere((each) => each.thread.id == id).thread),
       onBack: () => onShow(null),
       card: FileThreadCard(
         project: project,
         worktree: worktree,
         path: path,
-        thread: thread,
+        note: note,
         look: ThreadCardLook.whole,
         focused: true,
         boxed: false,
@@ -335,33 +406,99 @@ KeptBox fileNoteDraft(FilesWorktree worktree, String path) {
   );
 }
 
-/// A new note on [path], a file in [worktree], is on [lines] while its card
-/// is open, for its box to keep beside its words; on none once it closed.
+/// What a new note on a file is on (A617): [lines], by their numbers in the
+/// text it was begun on, and what it [noted] of that text, by which they're
+/// found in what the file reads since; none in one that an app before it
+/// began, which is on the lines of its numbers. Each is its own, as its
+/// card's Send knows it by.
+class FileNoteOn {
+  FileNoteOn(this.lines, {this.noted});
+
+  /// One begun on [lines] of [file], the text you read them in.
+  factory FileNoteOn.of(CodeLines lines, FilesFile? file) => FileNoteOn(
+    lines,
+    noted: file == null || lines.last > file.lines.length
+        ? null
+        : FilesNoted(
+            lines: file.lines.sublist(lines.first - 1, lines.last),
+            marks: file.marks,
+          ),
+  );
+
+  final CodeLines lines;
+  final FilesNoted? noted;
+
+  /// Where they stand in [file], as Files shows it now: wherever they're found
+  /// in it; or, one of them changed or gone, [outdated], in the place of what
+  /// was there, as a review's new note stands then ([linesMoved]).
+  ({CodeLines lines, bool outdated}) standsIn(FilesFile? file) {
+    final noted = this.noted;
+    if (noted == null || file == null) return (lines: lines, outdated: false);
+    if (_stood[file] case final at?) return at;
+    CodeLines on(int first, int last) =>
+        (file: lines.file, first: first, last: last, side: lines.side);
+    final at = switch (linesStanding(
+      noted.lines,
+      first: lines.first,
+      marks: noted.marks,
+      now: file.lines,
+      nowMarks: file.marks,
+    )) {
+      (:final first, :final last) => (lines: on(first, last), outdated: false),
+      null => switch (linesMoved(
+        lines,
+        from: marksIn(noted.marks),
+        to: marksIn(file.marks),
+      )) {
+        final moved => (
+          lines: on(
+            math.min(moved.first, file.lines.length),
+            math.min(moved.last, file.lines.length),
+          ),
+          outdated: true,
+        ),
+      },
+    };
+    return _stood[file] = at;
+  }
+
+  /// Where they were found in each text they were looked for in: what Files
+  /// reads now, and what a Markdown file's page still shows of it.
+  final _stood = Expando<({CodeLines lines, bool outdated})>();
+}
+
+/// A new note on [path], a file in [worktree], is [on] those lines while its
+/// card is open, for its box to keep beside its words; on none once it closed.
 void keepFileNoteOn(
   WidgetRef ref,
   FilesWorktree worktree,
   String path,
-  CodeLines? lines,
+  FileNoteOn? on,
 ) => ref.read(boxBesideProvider.notifier).put(
   fileNoteDraft(worktree, path),
   noteOn,
-  switch (lines) {
-    final lines? => {'first': lines.first, 'last': lines.last},
+  switch (on) {
+    FileNoteOn(:final lines, :final noted) => {
+      'first': lines.first,
+      'last': lines.last,
+      'noted': ?noted?.toJson(),
+    },
     null => null,
   },
 );
 
 /// The lines of the note you'd begun on [path], a file in [worktree], whose
 /// card stood open; null for none.
-CodeLines? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) {
+FileNoteOn? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) {
   final begun = begunOn(ref.read, fileNoteDraft(worktree, path), taken: false);
   return switch (begun) {
-    {'first': final int first, 'last': final int last} => (
-      file: path,
-      first: first,
-      last: last,
-      side: CodeSide.head,
-    ),
+    {'first': final int first, 'last': final int last} && final Map kept =>
+      FileNoteOn((
+        file: path,
+        first: first,
+        last: last,
+        side: CodeSide.head,
+      ), noted: FilesNoted.ofJson(kept['noted'])),
     _ => null,
   };
 }
@@ -370,8 +507,8 @@ CodeLines? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) {
 /// ([BoxBeside]).
 const _answersBeside = 'answers';
 
-/// A new note on [lines] of the file at [path], a page's new note
-/// ([NewNoteCard]; A498), in Files' margin or, not [boxed], on the phone's
+/// A new note [on] lines of the file at [path], [shown] as it is, a page's new
+/// note ([NewNoteCard]; A498), in Files' margin or, not [boxed], on the phone's
 /// sheet itself, with what a file's takes besides (A118's answers 1 and 2):
 /// a title you can leave empty, and who answers it, the chat that last wrote
 /// the file ([filesWriterProvider]) until you pick another; with none, Send
@@ -386,7 +523,8 @@ class NewFileNote extends HookConsumerWidget {
     required this.project,
     required this.worktree,
     required this.path,
-    required this.lines,
+    required this.on,
+    required this.shown,
     required this.focus,
     required this.onClose,
     required this.onSent,
@@ -396,7 +534,8 @@ class NewFileNote extends HookConsumerWidget {
   final ProjectId project;
   final FilesWorktree worktree;
   final String path;
-  final CodeLines lines;
+  final FileNoteOn on;
+  final FilesFile? shown;
   final FocusNode focus;
   final VoidCallback onClose;
   final ValueChanged<ChatThread> onSent;
@@ -411,7 +550,7 @@ class NewFileNote extends HookConsumerWidget {
     final titleFocus = useFocusNode();
     // What its note on its way is known by: its own card's, on its lines,
     // so that one opened since on others draws none of it (A338).
-    final going = useMemoized(Object.new, [worktree.path, path, lines]);
+    final going = useMemoized(Object.new, [worktree.path, path, on]);
     final open = useRef(going);
     open.value = going;
     final picked = ref.watch(
@@ -457,7 +596,16 @@ class NewFileNote extends HookConsumerWidget {
         files: (project: project, chat: null, folder: worktree.path),
         going: going,
         agent: answers == null ? null : ref.watch(agentNameProvider(answers)),
-        element: filesLinesLabel(path, lines.first, lines.last),
+        element: switch (on.standsIn(shown)) {
+          (:final lines, outdated: false) => filesLinesLabel(
+            path,
+            lines.first,
+            lines.last,
+          ),
+          (lines: _, outdated: true) =>
+            '${filesLinesLabel(path, on.lines.first, on.lines.last)} '
+                '· outdated',
+        },
         name: null,
         focus: focus,
         boxed: boxed,
@@ -498,8 +646,9 @@ class NewFileNote extends HookConsumerWidget {
                 box: box,
                 beside: beside,
                 path: path,
-                first: lines.first,
-                last: lines.last,
+                first: on.lines.first,
+                last: on.lines.last,
+                noted: on.noted,
                 words: text,
                 topic: topic.isEmpty ? null : topic,
                 // The one its card names by itself is the server's to say:

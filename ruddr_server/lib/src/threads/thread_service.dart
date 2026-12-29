@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_client/line_marks.dart';
 import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 import 'package:serverpod/serverpod.dart' show Session, Transaction;
 
@@ -25,14 +26,18 @@ import 'words_quoted.dart';
 import '../serial.dart';
 
 /// The place Files' note on lines is on (S132): its worktree, by its full
-/// path, its file from there, its first and last line, from 1, and their
-/// text then.
+/// path, its file from there, its first and last line, from 1, their text
+/// then, and the marks of all of that text's lines ([lineMarksOf]), which
+/// find them in what the file reads later (A617). [outdated] for lines as you
+/// read them that the file doesn't have so by now.
 typedef ThreadPlace = ({
   String folder,
   String path,
   int first,
   int last,
   List<String> lines,
+  String marks,
+  bool outdated,
 });
 
 /// A chat's threads (S94; docs/features/threads.md): a topic, started from
@@ -49,7 +54,9 @@ typedef ThreadPlace = ({
 /// transcript holds as its words, are in the server's data directory,
 /// `threads/<chat>/t<number>.jsonl`: a JSON line for each, as a page's
 /// thread is kept, after the words of its message it started on, when you
-/// selected some (S409): a message's words, never the database's either.
+/// selected some (S409): a message's words, never the database's either; or
+/// after the lines of a file it's on, as they were, and their file's marks,
+/// by which each read of the file finds them again ([standingIn]; A617).
 ///
 /// The chat shows a thread's line alone ([chatLinesOf]); its pages leave
 /// its lines out, and [page] reads them. Its row says whether it waits on
@@ -496,7 +503,8 @@ final class ThreadService implements ThreadIndex {
   /// Files' note is (S132), its row keeps them, and its agent is told
   /// them after your words: `on <file>:<first>-<last> in <worktree>:`,
   /// then the lines numbered, as a review's note shows them
-  /// ([linesShown]). The chat's draft stays. Returns the thread.
+  /// ([linesShown]); once outdated, as you read them, which it's told
+  /// (A617). The chat's draft stays. Returns the thread.
   ///
   /// It shows at once (S600): its message's line is read first, then its
   /// rows are written and told, and only then your words go to its agent,
@@ -610,6 +618,7 @@ final class ThreadService implements ThreadIndex {
         final row = started = await _insert(starts, record: record);
         if (from != null) await _keepFrom(row, from);
         if (words != null) await _keepWords(row, words);
+        if (on != null) await _keepLines(row, on);
         _tellLine(row);
         _tell(row);
         _tellRow(chatId);
@@ -1428,12 +1437,16 @@ final class ThreadService implements ThreadIndex {
 
   /// What [place], a file's lines, tells its agent after your words
   /// (S132): an empty line, `on <file>:<first>-<last> in <worktree>:`,
-  /// then the lines, numbered; nothing for none.
+  /// then the lines, numbered; nothing for none. Outdated, it says that they
+  /// changed since they were noted, before them as they were (A617).
   static String _placed(ThreadPlace? place) {
     if (place == null) return '';
-    final (:folder, :path, :first, :last, :lines) = place;
+    final (:folder, :path, :first, :last, :lines, marks: _, :outdated) = place;
     final named = first == last ? '$path:$first' : '$path:$first-$last';
-    return '\n\non $named in $folder:${linesShown(first, lines)}';
+    final since = outdated
+        ? ', as read when this was noted, and changed since'
+        : '';
+    return '\n\non $named in $folder$since:${linesShown(first, lines)}';
   }
 
   /// A thread's topic from your words: their first line's start.
@@ -1584,8 +1597,8 @@ final class ThreadService implements ThreadIndex {
 
   /// Takes back [row], whose first message its agent never took for [why],
   /// on every device (S600): its row, where it started, and its file, which
-  /// holds its words alone ([_keepWords]), so a thread that takes its number
-  /// next starts with none. Its send is refused in the same transaction
+  /// holds what it's on alone ([_keepWords], [_keepLines]), so a thread that
+  /// takes its number next starts with none. Its send is refused in the same transaction
   /// (S629), so no start types it again in a thread that's gone.
   Future<void> _forget(ChatThread row, {required Object why}) async {
     final refused = SendOnce.writesOf(
@@ -1608,7 +1621,9 @@ final class ThreadService implements ThreadIndex {
     _threads.remove(row.id);
     _ids.remove((chatId: row.chatId, number: row.number));
     _spans[row.chatId]?.removeWhere((span) => span.threadId == row.id);
-    if (_words.remove(row.id) != null) await _fileOf(row).delete();
+    if (_words.remove(row.id) != null || row.folder != null) {
+      await _fileOf(row).delete();
+    }
     _tell(row, gone: true);
     _tellRow(row.chatId);
   }
@@ -1691,6 +1706,77 @@ final class ThreadService implements ThreadIndex {
       'words': wordsKept(words),
     }, _now());
     _words[row.id!] = words;
+  }
+
+  /// Keeps the lines [row] is on, as [on] has them, and the marks of their
+  /// file's text (A617), first in its file, as [_keepWords] keeps words.
+  Future<void> _keepLines(ChatThread row, ThreadPlace on) async {
+    final file = _fileOf(row);
+    await file.delete();
+    await file.add({
+      'kind': 'lines',
+      'thread': row.id,
+      'lines': on.lines,
+      'marks': on.marks,
+    }, _now());
+  }
+
+  /// Where each thread on the file at [path] of worktree [folder] stands in
+  /// [text], the file's lines as they were read (A617), in the order they
+  /// were started: found by the diff of the text it was written on and this
+  /// one, those written on the same text by the same one ([LinesSince]), what
+  /// else the server does going on between two. One from before its file kept
+  /// its lines, or whose file can't be read, logged, is on those of its row's
+  /// numbers.
+  Future<List<FilesNoteLines>> standingIn(
+    String folder,
+    String path,
+    List<String> text,
+  ) async {
+    await _read.future;
+    final rows = [
+      for (final row in _threads.values)
+        if (row.folder == folder && row.path == path) row,
+    ]..sort((a, b) => a.id!.compareTo(b.id!));
+    if (rows.isEmpty) return const [];
+    final marks = lineMarksOf(text);
+    final diffs = <String, LinesSince>{};
+    Future<LinesSince> since(String had) async {
+      if (diffs[had] case final made?) return made;
+      if (diffs.isNotEmpty) await Future<void>.delayed(Duration.zero);
+      return diffs[had] = LinesSince(had, now: text, nowMarks: marks);
+    }
+
+    return [
+      for (final row in rows) await _standingIn(row, since),
+    ];
+  }
+
+  Future<FilesNoteLines> _standingIn(
+    ChatThread row,
+    Future<LinesSince> Function(String marks) since,
+  ) async {
+    final first = row.firstLine!, last = row.lastLine!;
+    try {
+      if (await _fileOf(row).first() case {
+        'kind': 'lines',
+        'thread': final int id,
+        'lines': final List<Object?> lines,
+        'marks': final String had,
+      } when id == row.id) {
+        final its = [...lines.cast<String>()];
+        final now = (await since(had)).standing(its, first: first);
+        return FilesNoteLines(
+          thread: row.id!,
+          first: now?.first,
+          last: now?.last,
+          were: now == null ? its : null,
+        );
+      }
+    } on Exception catch (error) {
+      _log('could not read the lines of thread ${row.id}: $error');
+    }
+    return FilesNoteLines(thread: row.id!, first: first, last: last);
   }
 
   /// Reads the words each of [rows] started on (S409) from its file's

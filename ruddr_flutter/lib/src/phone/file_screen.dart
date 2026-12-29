@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun;
 
 import '../model/chat_thread.dart';
+import '../model/files.dart' show FilesFile;
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
@@ -35,7 +36,6 @@ import '../shell/page_web.dart' show BlockLines, PageLayer, PageNoteClick;
 import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
-import '../shell/review_left.dart' show codeLineRead;
 import '../shell/thread_state.dart' show threadDraft;
 
 /// A file of Code's Files on the phone (A118; round 3 of design page 4,
@@ -94,7 +94,7 @@ class FilesFileScreen extends HookConsumerWidget {
     // The lines a new note takes while it's written, and whether the sheet
     // holds the file's threads: from the start with your reply begun in one
     // as the window narrowed (A543).
-    final writing = useState<CodeLines?>(null);
+    final writing = useState<FileNoteOn?>(null);
     final listOpen = useState(
       useMemoized(
         () => switch (place.focused) {
@@ -165,13 +165,8 @@ class FilesFileScreen extends HookConsumerWidget {
     if (!identical(layout.settled, rows)) {
       final was = laid.value;
       laid.value = (path: path, lines: read?.lines);
-      final stood = was.path == path && stands.textComes()
-          ? codeLineRead(
-              layout,
-              scroll.position.pixels,
-              tall: scroll.position.viewportDimension,
-              under: layout.metrics.top,
-            )
+      final stood = path != null && was.path == path
+          ? stands.textComes(path, under: layout.metrics.top)
           : null;
       layout.lay(rows);
       if (stood case (:final line, :final at)) {
@@ -209,15 +204,31 @@ class FilesFileScreen extends HookConsumerWidget {
       });
     }
     if (worktree == null || path == null) return const SizedBox.shrink();
+    final notesAt = (project: project, worktree: worktree.path);
+    final notesRead = ref.watch(filesThreadsProvider(notesAt));
+    final notes = notesOnFile(
+      notesRead.value ?? const <ChatThread>[],
+      path,
+      shown,
+    );
+    final focused = notes
+        .where((each) => each.thread.id == place.focused)
+        .firstOrNull;
     // A found line's go takes the code there, a third down, once its lines
-    // are here, as the desktop's does.
-    if (read != null && place.goes != wentFor.value) {
+    // are here, and a thread's to where its lines stand now, once its threads
+    // are read (A617), as the desktop's does.
+    if (shown != null &&
+        place.goes != wentFor.value &&
+        (place.focused == null || notesRead.hasValue || notesRead.hasError)) {
       wentFor.value = place.goes;
-      if (place.line case final line?) {
+      if (place.line case final asked?) {
+        final line = focused?.lines.first ?? asked;
+        final ofText = shown.notes?.containsKey(place.focused) ?? false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           stands.goTo(
             line,
+            ofText: ofText,
             there: (row) {
               if (!context.mounted) return;
               place.focused == null
@@ -228,16 +239,10 @@ class FilesFileScreen extends HookConsumerWidget {
         });
       }
     }
-    final notesAt = (project: project, worktree: worktree.path);
-    final notes = notesOnFile(
-      ref.watch(filesThreadsProvider(notesAt)).value ?? const <ChatThread>[],
-      path,
-    );
     final notesWait = filesThreadsWaitOf(ref, notesAt);
     final folder = path.contains('/')
         ? path.substring(0, path.lastIndexOf('/'))
         : null;
-    final focused = notes.where((each) => each.id == place.focused).firstOrNull;
     void closeSheet() {
       if (writing.value != null) {
         keepFileNoteOn(ref, worktree, path, null);
@@ -255,12 +260,14 @@ class FilesFileScreen extends HookConsumerWidget {
     }
 
     // A long press on lines, or on a drawn block, opens a note on them in
-    // the sheet (A302's round 1 answer).
-    void startNote(CodeLines lines) {
-      keepFileNoteOn(ref, worktree, path, lines);
-      places.at(lines.first);
+    // the sheet (A302's round 1 answer): of the text the code shows, or [of]
+    // the one the page does (A617).
+    void startNote(CodeLines lines, {FilesFile? of}) {
+      final on = FileNoteOn.of(lines, of ?? read);
+      keepFileNoteOn(ref, worktree, path, on);
+      places.at(on.standsIn(read).lines.first);
       listOpen.value = false;
-      writing.value = lines;
+      writing.value = on;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (noteFocus.context != null) noteFocus.requestFocus();
       });
@@ -273,14 +280,16 @@ class FilesFileScreen extends HookConsumerWidget {
     }
 
     final name = path.split('/').last;
-    final lines = writing.value;
-    final Widget? sheet = switch ((lines, listOpen.value, focused)) {
-      (final lines?, _, _) => NewFileNote(
+    final on = writing.value;
+    final lines = on?.standsIn(read).lines;
+    final Widget? sheet = switch ((on, listOpen.value, focused)) {
+      (final on?, _, _) => NewFileNote(
         key: const ValueKey('note'),
         project: project,
         worktree: worktree,
         path: path,
-        lines: lines,
+        on: on,
+        shown: read,
         focus: noteFocus,
         boxed: false,
         onClose: closeNote,
@@ -291,19 +300,19 @@ class FilesFileScreen extends HookConsumerWidget {
         },
       ),
       (null, false, _) => null,
-      (null, true, final thread?) => FileThreadInSheet(
-        key: ValueKey(thread.id),
+      (null, true, final note?) => FileThreadInSheet(
+        key: ValueKey(note.thread.id),
         project: project,
         worktree: worktree,
         path: path,
-        threads: notes,
-        thread: thread,
+        notes: notes,
+        note: note,
         onShow: show,
       ),
       (null, true, null) => FileThreadList(
         key: const ValueKey('threads'),
         path: path,
-        threads: notes,
+        notes: notes,
         wait: notesWait,
         none: noFileThreadsOnPhone(drawn: asPage),
         onPick: show,
@@ -344,7 +353,7 @@ class FilesFileScreen extends HookConsumerWidget {
                     PagePhoneBar(
                       page: null,
                       shown: null,
-                      threads: notes.where((each) => each.open).length,
+                      threads: notes.where((each) => each.thread.open).length,
                       listOpen: listOpen.value,
                       onList: () {
                         writing.value = null;
@@ -408,7 +417,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                   ),
                                   null => null,
                                 },
-                                ringed: lines == null,
+                                ringed: lines == null && focused?.were == null,
                                 under: sheet == null
                                     ? 0
                                     : sheetShareIn(context, room.maxHeight),
@@ -425,15 +434,15 @@ class FilesFileScreen extends HookConsumerWidget {
                               language: language,
                               marked: const {},
                               notes: [
-                                for (final thread in notes)
-                                  if (fileLinesOf(thread) case final lines?)
+                                for (final (:thread, :lines, :were) in notes)
+                                  if (were == null)
                                     (note: '${thread.id.value}', lines: lines),
                               ],
                               taken: lines,
                               cursor: cursor,
                               sheetTop: sheetTop,
-                              replyOn: listOpen.value && focused != null
-                                  ? fileLinesOf(focused)
+                              replyOn: listOpen.value && focused?.were == null
+                                  ? focused?.lines
                                   : null,
                               onMark: (_, _) {},
                               onNote: startNote,
@@ -497,9 +506,10 @@ class _FileAsPage extends HookConsumerWidget {
   /// The file as Files read it last; null while it reads it.
   final FilesShown? shown;
 
-  /// What a long press on a block notes: its lines of the file, as a
-  /// Ctrl-click on the desktop's notes them (A301; A302's round 1 answer).
-  final ValueChanged<CodeLines> onNote;
+  /// What a long press on a block notes: its lines [of] the file as the page
+  /// shows it, as a Ctrl-click on the desktop's notes them (A301; A302's
+  /// round 1 answer).
+  final void Function(CodeLines lines, {FilesFile? of}) onNote;
 
   /// The goes that take the page to the focused thread's block: Files' to
   /// a line, as the chat's Threads goes, and the sheet's picks of a card
@@ -548,7 +558,7 @@ class _FileAsPage extends HookConsumerWidget {
             first: first,
             last: last,
             side: CodeSide.head,
-          ));
+          ), of: page.fileShown);
         }
       });
       return () => unawaited(heard.cancel());
@@ -562,20 +572,21 @@ class _FileAsPage extends HookConsumerWidget {
       return null;
     }, [page, palette]);
     // The ring on the block of the thread focused, as the desktop's Files
-    // puts it (A301), put once its page shows and as it moves.
+    // puts it (A301), put once its page shows and as it moves, on the text
+    // the page shows (A617).
     final ring = ringed ? lines : null;
-    final layer = useRef(const PageLayer());
-    layer.value = PageLayer(
+    PageLayer layerNow() => PageLayer(
       ring: ring == null ? null : (path: '', text: ''),
-      ringLines: ring,
+      ringLines: ring == null ? null : page.linesOnPage(ring, file),
       under: under,
     );
+    final layer = useRef(layerNow)..value = layerNow;
     useEffect(() {
-      void put() => page.put(layer.value);
+      void put() => page.put(layer.value());
       put();
       page.life.addListener(put);
       return () => page.life.removeListener(put);
-    }, [page, ring, under]);
+    }, [page, file, ring, under]);
     // Each go takes it to the block that holds the thread's lines, in the
     // middle of the room the sheet leaves above it while it stands, as a
     // phone's page goes to a note's place (A340), once laid out and its
@@ -588,7 +599,7 @@ class _FileAsPage extends HookConsumerWidget {
       if (lines == null) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        page.put(layer.value, goTo: lines, covered: layer.value.under);
+        page.put(layer.value(), goTo: lines, of: file, covered: under);
       });
       return null;
     }, [page, goes, lines]);

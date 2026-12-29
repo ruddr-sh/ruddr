@@ -1481,7 +1481,7 @@ Widget _drawnDraftOf(PageId page, PageNote note, PageEntry draft) =>
 /// read them ([reviewThreadQuoteOf]). None for one it doesn't quote. It
 /// reads only whether the page is a review of its row, so that what else
 /// changes in the row, as a reply on another thread, builds no card again.
-_LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
+LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
   final review = ref.watch(
     agentPageProvider(page).select((row) => row?.review ?? false),
   );
@@ -1492,7 +1492,7 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
     ).select((review) => reviewThreadQuoteOf(thread, review.value)),
   );
   return switch (quote) {
-    (:final first, :final text) => _LinesAsTheyWere(
+    (:final first, :final text) => LinesAsTheyWere(
       key: const ValueKey('as they were'),
       first: first,
       text: text,
@@ -2417,8 +2417,9 @@ Widget? _questionMore(
   );
 }
 
-/// A review's thread's lines as they were (S284; A196; A223), quoted at
-/// its top once it's outdated, its lines changed since or its file gone:
+/// A thread's lines as they were (S284; A196; A223), a review's, quoted at
+/// its top, or a file's in Files (A617), once it's outdated, its lines
+/// changed since or its file gone:
 /// your note's, or GitHub's thread's as the server read them at its commit
 /// (S323). Every one of [text]'s lines, each with its number as it was
 /// written, from [first], in the code's type and colours, its file's
@@ -2427,8 +2428,8 @@ Widget? _questionMore(
 /// the code's ground: read now when that can't stall the window, else
 /// plain until read on a thread of its own, once ([CodeGrammar.readSoon]),
 /// as a chat's code block reads its own.
-class _LinesAsTheyWere extends StatefulWidget {
-  const _LinesAsTheyWere({
+class LinesAsTheyWere extends StatefulWidget {
+  const LinesAsTheyWere({
     super.key,
     required this.first,
     required this.text,
@@ -2445,10 +2446,10 @@ class _LinesAsTheyWere extends StatefulWidget {
   final String? grammar;
 
   @override
-  State<_LinesAsTheyWere> createState() => _LinesAsTheyWereState();
+  State<LinesAsTheyWere> createState() => _LinesAsTheyWereState();
 }
 
-class _LinesAsTheyWereState extends State<_LinesAsTheyWere> {
+class _LinesAsTheyWereState extends State<LinesAsTheyWere> {
   /// Its text's tokens as read on the grammars' own thread, by the text and
   /// its grammar they were read for; none until they come.
   ({String text, String? grammar, CodeTokens tokens})? _readApart;

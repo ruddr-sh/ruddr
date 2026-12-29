@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:ruddr_client/line_marks.dart';
 import 'package:ruddr_client/page_files.dart' show ByteRange;
 import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 
@@ -376,7 +377,8 @@ final class FilesService {
   /// hash and its language, at once, its tokens and symbols read meanwhile
   /// from that language's server, started for it when none runs, for
   /// [tokens] and [code] to give (S148, S198); no text for a binary file or
-  /// one over [mostBytes].
+  /// one over [mostBytes]. With where each thread on its lines stands in that
+  /// text (A617).
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// for a worktree not its repository's, or a path that's no file of it
@@ -410,6 +412,9 @@ final class FilesService {
       hash: hash,
       language: language?.id,
       tokens: const [],
+      notes: text == null
+          ? const []
+          : await threads.standingIn(top, local, linesIn(text)),
     );
   }
 
@@ -1022,6 +1027,10 @@ final class FilesService {
   /// anchored at the worktree, the file and those lines
   /// ([ThreadService.begin]), with your [images] as any message of yours
   /// takes them. Lines past the file's end are cut there.
+  /// With what you [noted], those lines as you read them, it's on them
+  /// wherever they stand as it comes, and its agent is given their numbers
+  /// of now; where one changed since, or the file went, it's on them as you
+  /// read them, and its agent is told so, never on others (A617).
   /// Returns the thread. With your [sendId], the app's id for it, it starts
   /// once (S629; [ThreadService.begin]): one sent before returns the thread
   /// it started, whatever its file holds by now, and only words that never
@@ -1043,12 +1052,20 @@ final class FilesService {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    FilesNoted? noted,
   }) async {
     await threads.ready;
     final started = threads.startedAs(sendId);
     ThreadPlace Function() place;
     try {
-      final read = await _linesOf(projectId, worktree, path, first, last);
+      final read = await _linesOf(
+        projectId,
+        worktree,
+        path,
+        first,
+        last,
+        noted: noted,
+      );
       place = () => read;
     } on AgentException catch (error) {
       // One sent before may have gone in, whatever its file holds by now.
@@ -1169,16 +1186,58 @@ final class FilesService {
 
   /// Lines [first] to [last], from 1, of the file at [path] of [worktree],
   /// as they are now, those past its end cut there: what a [note] on them
-  /// tells its agent.
+  /// tells its agent. Those you [noted], as you read them, are found where
+  /// they stand now by the text you read them in ([linesStanding]); one of
+  /// them changed since, or the file gone, they're as you read them, and
+  /// [ThreadPlace.outdated].
   Future<ThreadPlace> _linesOf(
     int projectId,
     String worktree,
     String path,
     int first,
-    int last,
-  ) async {
+    int last, {
+    FilesNoted? noted,
+  }) async {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
+    if (noted != null) {
+      if (first < 1 ||
+          noted.lines.length != last - first + 1 ||
+          last > marksIn(noted.marks).length) {
+        throw _invalid('lines $first to $last aren\'t those you noted');
+      }
+      final now = await _textNow(top, local);
+      if (now != null) {
+        final lines = linesIn(now), marks = lineMarksOf(lines);
+        if (linesStanding(
+              noted.lines,
+              first: first,
+              marks: noted.marks,
+              now: lines,
+              nowMarks: marks,
+            )
+            case (:final first, :final last)) {
+          return (
+            folder: top,
+            path: local,
+            first: first,
+            last: last,
+            lines: lines.sublist(first - 1, last),
+            marks: marks,
+            outdated: false,
+          );
+        }
+      }
+      return (
+        folder: top,
+        path: local,
+        first: first,
+        last: last,
+        lines: noted.lines,
+        marks: noted.marks,
+        outdated: true,
+      );
+    }
     final read = (await _read(top, local)).text;
     if (read == null) throw _invalid('$local has no text to note');
     final lines = linesIn(read);
@@ -1195,7 +1254,19 @@ final class FilesService {
       first: first,
       last: end,
       lines: lines.sublist(first - 1, end),
+      marks: lineMarksOf(lines),
+      outdated: false,
     );
+  }
+
+  /// The text of the file at [path] of worktree [top]; null for one that
+  /// went, or has none now.
+  Future<String?> _textNow(String top, String path) async {
+    try {
+      return (await _read(top, path)).text;
+    } on AgentException {
+      return null;
+    }
   }
 
   /// Saves your [changes] to the Markdown file at [path] of [worktree],

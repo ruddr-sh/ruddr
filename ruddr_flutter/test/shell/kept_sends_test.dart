@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/files.dart' show FilesNoted;
 import 'package:ruddr_flutter/src/model/goals.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
@@ -92,7 +93,11 @@ final _everyKind = <SendTo>[
     '/work/kestrel',
     path: 'lib/socket_path.dart',
     first: 7,
-    last: 13,
+    last: 8,
+    noted: FilesNoted(
+      lines: ['  final session = name;', ''],
+      marks: 'AbC1-_x2',
+    ),
     topic: 'The session',
     chat: ChatId(4),
     named: ChatId(6),

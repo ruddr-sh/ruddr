@@ -106,7 +106,16 @@ final class MarkdownEdits {
   int get refused => changes.where((change) => change.refused).length;
 
   /// The text you edit, line by line.
-  List<String> get lines {
+  List<String> get lines => _with(changes);
+
+  /// The version's text with what a save wrote of your changes, line by line:
+  /// the one [writtenOf] counts its lines in; [original] while none did.
+  List<String> get written => changes.any((change) => change.saved)
+      ? _with(changes.where((change) => change.saved))
+      : original;
+
+  /// [original] with each of [changes], some of its own, in place.
+  List<String> _with(Iterable<MarkdownEdit> changes) {
     final lines = <String>[];
     var at = 0;
     for (final change in changes) {

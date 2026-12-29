@@ -1,0 +1,15 @@
+### Where a thread on a file's lines stands in the file's text as it was
+### read (A617): on the lines it was written on, their numbers moved by
+### what came and went above them since; else outdated, one of them changed
+### or gone, or a line come between them.
+class: FilesNoteLines
+fields:
+  ### Its row's id ([ChatThread]).
+  thread: int
+  ### Its first and last line in this text, from 1; null once it's outdated.
+  first: int?
+  last: int?
+  ### Its lines as they were written on, once it's outdated, the first
+  ### numbered as its row says ([ChatThread.firstLine]); null while they
+  ### stand.
+  were: List<String>?

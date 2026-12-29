@@ -212,6 +212,8 @@ import 'files/files_file.dart' as _i6xq80ku;
 import 'files/files_match.dart' as _ip6ybbfe;
 import 'files/files_matches.dart' as _i6qlacaj;
 import 'files/files_names.dart' as _ihh0h2cs;
+import 'files/files_note_lines.dart' as _iimcudou;
+import 'files/files_noted.dart' as _i0tfx8nw;
 import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
@@ -611,6 +613,8 @@ export 'files/files_file.dart';
 export 'files/files_match.dart';
 export 'files/files_matches.dart';
 export 'files/files_names.dart';
+export 'files/files_note_lines.dart';
+export 'files/files_noted.dart';
 export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
@@ -1025,6 +1029,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ip6ybbfe.FilesMatch>,
           _isc.getType<_i6qlacaj.FilesMatches>,
           _isc.getType<_ihh0h2cs.FilesNames>,
+          _isc.getType<_iimcudou.FilesNoteLines>,
+          _isc.getType<_i0tfx8nw.FilesNoted>,
           _isc.getType<_ifv2531e.FilesTreeEvent>,
           _isc.getType<_imzs5doi.FilesTreeEventKind>,
           _isc.getType<_iqjan5kk.FilesWorktree>,
@@ -1424,6 +1430,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ip6ybbfe.FilesMatch?>,
           _isc.getType<_i6qlacaj.FilesMatches?>,
           _isc.getType<_ihh0h2cs.FilesNames?>,
+          _isc.getType<_iimcudou.FilesNoteLines?>,
+          _isc.getType<_i0tfx8nw.FilesNoted?>,
           _isc.getType<_ifv2531e.FilesTreeEvent?>,
           _isc.getType<_imzs5doi.FilesTreeEventKind?>,
           _isc.getType<_iqjan5kk.FilesWorktree?>,
@@ -1743,6 +1751,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_igzuigd5.ReviewToken>>,
           _isc.getType<List<_iz4mag5x.ReviewSymbol>>,
           _isc.getType<List<_iv26w7fn.ReviewCodePart>>,
+          _isc.getType<List<_iimcudou.FilesNoteLines>>,
+          _isc.getType<List<_iimcudou.FilesNoteLines>?>,
           _isc.getType<List<_ip6ybbfe.FilesMatch>>,
           _isc.getType<List<_i281yib3.FilesEntry>>,
           _isc.getType<List<_i281yib3.FilesEntry>?>,
@@ -2046,6 +2056,8 @@ class Protocol extends _isc.SerializationManager
           'FilesMatch',
           'FilesMatches',
           'FilesNames',
+          'FilesNoteLines',
+          'FilesNoted',
           'FilesTreeEvent',
           'FilesTreeEventKind',
           'FilesWorktree',
@@ -2769,6 +2781,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ihh0h2cs.FilesNames) {
       return _ihh0h2cs.FilesNames.fromJson(data) as T;
+    }
+    if (t == _iimcudou.FilesNoteLines) {
+      return _iimcudou.FilesNoteLines.fromJson(data) as T;
+    }
+    if (t == _i0tfx8nw.FilesNoted) {
+      return _i0tfx8nw.FilesNoted.fromJson(data) as T;
     }
     if (t == _ifv2531e.FilesTreeEvent) {
       return _ifv2531e.FilesTreeEvent.fromJson(data) as T;
@@ -4030,6 +4048,13 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ihh0h2cs.FilesNames?>()) {
       return (data != null ? _ihh0h2cs.FilesNames.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iimcudou.FilesNoteLines?>()) {
+      return (data != null ? _iimcudou.FilesNoteLines.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i0tfx8nw.FilesNoted?>()) {
+      return (data != null ? _i0tfx8nw.FilesNoted.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ifv2531e.FilesTreeEvent?>()) {
       return (data != null ? _ifv2531e.FilesTreeEvent.fromJson(data) : null)
@@ -5382,6 +5407,20 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iimcudou.FilesNoteLines>) {
+      return (data as List)
+              .map((e) => deserialize<_iimcudou.FilesNoteLines>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_iimcudou.FilesNoteLines>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iimcudou.FilesNoteLines>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ip6ybbfe.FilesMatch>) {
       return (data as List)
               .map((e) => deserialize<_ip6ybbfe.FilesMatch>(e))
@@ -6479,6 +6518,8 @@ class Protocol extends _isc.SerializationManager
       _ip6ybbfe.FilesMatch => 'FilesMatch',
       _i6qlacaj.FilesMatches => 'FilesMatches',
       _ihh0h2cs.FilesNames => 'FilesNames',
+      _iimcudou.FilesNoteLines => 'FilesNoteLines',
+      _i0tfx8nw.FilesNoted => 'FilesNoted',
       _ifv2531e.FilesTreeEvent => 'FilesTreeEvent',
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
@@ -7049,6 +7090,10 @@ class Protocol extends _isc.SerializationManager
         return 'FilesMatches';
       case _ihh0h2cs.FilesNames():
         return 'FilesNames';
+      case _iimcudou.FilesNoteLines():
+        return 'FilesNoteLines';
+      case _i0tfx8nw.FilesNoted():
+        return 'FilesNoted';
       case _ifv2531e.FilesTreeEvent():
         return 'FilesTreeEvent';
       case _imzs5doi.FilesTreeEventKind():
@@ -8017,6 +8062,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'FilesNames') {
       return deserialize<_ihh0h2cs.FilesNames>(data['data']);
+    }
+    if (dataClassName == 'FilesNoteLines') {
+      return deserialize<_iimcudou.FilesNoteLines>(data['data']);
+    }
+    if (dataClassName == 'FilesNoted') {
+      return deserialize<_i0tfx8nw.FilesNoted>(data['data']);
     }
     if (dataClassName == 'FilesTreeEvent') {
       return deserialize<_ifv2531e.FilesTreeEvent>(data['data']);

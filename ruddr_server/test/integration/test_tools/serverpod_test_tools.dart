@@ -110,6 +110,7 @@ import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
 import 'package:ruddr_server/src/generated/files/files_matches.dart'
     as _iuu1zl65;
 import 'package:ruddr_server/src/generated/files/files_names.dart' as _iiyy9j30;
+import 'package:ruddr_server/src/generated/files/files_noted.dart' as _i0x9932r;
 import 'package:ruddr_server/src/generated/files/files_tree_event.dart'
     as _i8oll2mf;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
@@ -5430,6 +5431,7 @@ class _FilesEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    _i0x9932r.FilesNoted? noted,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5455,6 +5457,7 @@ class _FilesEndpoint {
             'chips': chips,
             'sendId': sendId,
             'box': box,
+            'noted': noted,
           }),
           serializationManager: _serializationManager,
         );
