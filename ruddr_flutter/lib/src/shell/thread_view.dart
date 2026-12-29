@@ -18,6 +18,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/chat_order.dart';
 import '../model/chat_thread.dart';
 import '../model/goals.dart' show GoalStep, everyLabel;
 import '../model/thread.dart';
@@ -162,7 +163,6 @@ class ThreadView extends HookConsumerWidget {
       shown.addAll(thread.arrived);
       ended.value = thread.ended;
     }
-    final waiting = thread.arrived.difference(shown);
     // A message the agent took from your queue arrived when its queued one
     // did: it waits, and opens in, as that one would have.
     String arrivedAs(String id) => thread.fromQueue[id] ?? id;
@@ -172,6 +172,18 @@ class ThreadView extends HookConsumerWidget {
     // to it, waits while you scroll, and comes in as the view rests,
     // leaving what you read where it is.
     final scrolling = laidOut() && scroll.position.isScrollingNotifier.value;
+    // What took its place up the thread, by a time you've been shown, as the
+    // line of a thread started on a message there does, shows wherever you
+    // read, and only what comes under it all waits (threads.md, *The chat
+    // shows its line alone*; A544). It too comes in as the view rests.
+    final up = {
+      for (final item in _upThread(thread, shown: shown, arrivedAs: arrivedAs))
+        arrivedAs(item.id),
+    };
+    final holdsUp = useRef(false);
+    holdsUp.value = up.isNotEmpty && scrolling;
+    if (!holdsUp.value) shown.addAll(up);
+    final waiting = thread.arrived.difference(shown);
     final lastDrawn = useRef<String?>(null);
     final holdsBelow = useRef(false);
     final openings = useRef(thread.openings);
@@ -686,11 +698,15 @@ class ThreadView extends HookConsumerWidget {
     // a piece comes in under them, until the list lays them out again.
     final tops = useValueNotifier(const <String, double>{});
     final laid = useRef(keyed);
-    // As what came in below what it drew away from the foot comes in, the
+    // As what came in below what it drew away from the foot comes in, or
+    // what takes its place up the thread, under what you read (A544), the
     // lowest piece in view, as the last frame laid it out, and how far up
     // the view its foot stood, where it stays (A106; below).
     (String, double)? keeps;
-    if (comesBelow && !holdsBelow.value && list.isAttached) {
+    // The pieces that leave what's over them where it is as they open in.
+    final pushes = useMemoized(() => <String>{});
+    final comesUp = !holdsUp.value && up.isNotEmpty && !atEnd();
+    if ((comesBelow && !holdsBelow.value || comesUp) && list.isAttached) {
       final pieces = laid.value;
       ItemPosition? lowest;
       for (final each in list.itemPositions.value) {
@@ -702,6 +718,47 @@ class ThreadView extends HookConsumerWidget {
           pieces[pieces.length - 1 - lowest.index].$1,
           lowest.itemLeadingEdge,
         );
+      }
+      // What comes up the thread under that piece, out of sight, is there at
+      // once, as only what opens in sight moves; above it, it moves nothing
+      // you read.
+      if (comesUp) {
+        final under = [
+          for (final (key, entry) in keyed.skip(
+            last - (places[keeps?.$1] ?? last) + 1,
+          ))
+            if (entry.items.any((item) => up.contains(arrivedAs(item.id)))) key,
+        ];
+        opened.addAll(under);
+        if (under.isEmpty && !comesBelow) keeps = null;
+        // The line of a thread you started from a message in sight leaves
+        // that message where you pressed, and what's under it glides down:
+        // at once under reduced motion, as the message is held there.
+        final yours = keyed.lastIndexWhere(
+          (each) =>
+              !under.contains(each.$1) &&
+              switch (each.$2) {
+                ThreadLinePiece(:final item) =>
+                  up.contains(arrivedAs(item.id)) &&
+                      ref
+                          .read(threadStartsProvider.notifier)
+                          .startedHere(item.thread),
+                _ => false,
+              },
+        );
+        if (yours > 0 && Motion.of(context).medium > Duration.zero) {
+          pushes.add(keyed[yours].$1);
+        } else if (yours > 0) {
+          final over = keyed[yours - 1].$1;
+          final at = list.itemPositions.value
+              .where(
+                (each) =>
+                    each.index < pieces.length &&
+                    pieces[pieces.length - 1 - each.index].$1 == over,
+              )
+              .firstOrNull;
+          if (at != null) keeps = (over, at.itemLeadingEdge);
+        }
       }
     }
     laid.value = keyed;
@@ -1308,6 +1365,7 @@ class ThreadView extends HookConsumerWidget {
                                 entry: entry,
                                 rise: face.risesBy(key),
                                 arrived: arrived,
+                                pushes: pushes.contains(key),
                                 leaving: leaving.contains(key),
                                 built: built,
                                 first: place == last,
@@ -1406,7 +1464,7 @@ class ThreadView extends HookConsumerWidget {
           // as the view rests (A106).
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (_) {
-              if (holdsBelow.value) rests.value++;
+              if (holdsBelow.value || holdsUp.value) rests.value++;
               WidgetsBinding.instance.addPostFrameCallback((_) => rested());
               return false;
             },
@@ -1463,6 +1521,32 @@ bool _sameDay(DateTime a, DateTime b) {
   return one.year == other.year &&
       one.month == other.month &&
       one.day == other.day;
+}
+
+/// What of [thread] that arrived and isn't [shown] took its place up it,
+/// above or right under something you've been shown, by the id it arrived by:
+/// all but what comes under everything shown, which waits for you there.
+Iterable<ThreadItem> _upThread(
+  Thread thread, {
+  required Set<String> shown,
+  required String Function(String id) arrivedAs,
+}) {
+  if (thread.arrived.every(shown.contains)) return const [];
+  bool waits(ThreadItem item) =>
+      thread.arrived.contains(arrivedAs(item.id)) &&
+      !shown.contains(arrivedAs(item.id));
+  final drawn = thread.items.sublist(0, thread.drawnEnd);
+  final last = drawn.lastIndexWhere(
+    (item) => standsInChat(item) && !waits(item),
+  );
+  if (last < 0) return const [];
+  return [
+    for (final (index, item) in drawn.indexed)
+      if (waits(item) &&
+          standsInChat(item) &&
+          (index < last || isRuddrs(item) && !item.at.isAfter(drawn[last].at)))
+        item,
+  ];
 }
 
 /// Whether [entry] is a message you queued, or one on its way behind them,
@@ -1522,6 +1606,7 @@ class _Entry extends StatefulWidget {
     required this.entry,
     this.rise,
     required this.arrived,
+    this.pushes = false,
     required this.leaving,
     required this.built,
     required this.first,
@@ -1557,6 +1642,10 @@ class _Entry extends StatefulWidget {
   /// The chat it is in, whose Allow?s and stops its cards answer.
   final Chat chat;
   final bool arrived;
+
+  /// Whether what's over it stays where it is as it opens in, and what's
+  /// under it glides down, in place of the thread keeping its foot.
+  final bool pushes;
 
   /// Whether it left the thread, so that it folds away where it is.
   final bool leaving;
@@ -1606,6 +1695,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         });
   late final _opening = Motion.curved(_open);
 
+  /// It whole, whatever of it shows yet, and how far open it was as it last
+  /// pushed what's under it down.
+  final _whole = GlobalKey();
+  var _pushed = 0.0;
+
   /// Its chat as it was while the piece was in the thread, whose words the
   /// line of what the agent does now keeps as it folds away.
   late Chat _chat;
@@ -1618,6 +1712,22 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
     super.initState();
     _chat = widget.chat;
     widget.built[_known] = this;
+    if (widget.pushes && widget.arrived) _opening.addListener(_push);
+  }
+
+  /// Scrolls the thread by what it opened since, before the frame lays that
+  /// out, so that what's over it stays where it is: never while you scroll.
+  void _push() {
+    final opened = _opening.value - _pushed;
+    _pushed = _opening.value;
+    final whole = _whole.currentContext?.size?.height;
+    final position = Scrollable.maybeOf(context)?.position;
+    if (whole == null ||
+        position == null ||
+        position.isScrollingNotifier.value) {
+      return;
+    }
+    position.correctBy(whole * opened);
   }
 
   @override
@@ -1683,6 +1793,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
       // keeps the room over it itself, which folds with it into the line
       // of what the agent does now.
       child: Container(
+        key: _whole,
         width: double.infinity,
         // A thread's line keeps its own, close under its message.
         padding: EdgeInsets.only(
