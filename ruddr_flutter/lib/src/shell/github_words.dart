@@ -74,9 +74,14 @@ final homeFoldersProvider = FutureProvider.autoDispose<List<String>>(
 
 /// The first path in [words] that names one of [homes], or something in it,
 /// as it's written there, up to the mark that ends its sentence: whatever
-/// its case, with either slash, as Windows takes both; null with none. One
-/// inside another path, as `/backup/home/you`, is no folder of yours, and a
-/// file picked with `#` never is: GitHub gets it by its name
+/// its case, with either slash, as Windows takes both; null with none.
+///
+/// It counts right after a flag, as in a compiler's `-I/home/you/include`,
+/// after the dash of a line that a diff removed, in a `file://` link, its
+/// computer named or not, and under Windows' names for WSL,
+/// `\\wsl.localhost\Ubuntu\home\you` and `\\wsl$\…`, read with them (L680).
+/// One inside another path, as `/backup/home/you`, is no folder of yours,
+/// and a file picked with `#` never is: GitHub gets it by its name
 /// ([Backend.gitHubWords]).
 String? homeFolderIn(String words, List<String> homes) {
   if (homes.isEmpty) return null;
@@ -85,13 +90,21 @@ String? homeFolderIn(String words, List<String> homes) {
     for (final home in homes)
       home.split(RegExp(r'[/\\]')).map(RegExp.escape).join(slash),
   ].join('|');
-  return RegExp(
-    '(?<![\\p{L}\\p{N}_.~-]|#|#")(?:$named)'
+  const starts = r'(?<![\p{L}\p{N}_.~-]|#|#")';
+  const afterFlag = r'(?<=(?<![\p{L}\p{N}_.~/\\-])--?[a-z]*)';
+  const inLink = r'(?<=file://[^\s/\\]+)';
+  const underWsl =
+      r'(?<=([/\\]{1,4}wsl(?:\.localhost|\$)[/\\]{1,2}[\p{L}\p{N}_.-]+))';
+  // What stands before a path is read only where one of [homes] does, so
+  // that long words with none are read through once.
+  final path = RegExp(
+    '(?=$named)(?:$underWsl|$starts|$afterFlag|$inLink)(?:$named)'
     r'(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])'
     r'''(?:[/\\][^\s"`*<>|]*(?<![.,;:!?)\]}']))?''',
     caseSensitive: false,
     unicode: true,
-  ).firstMatch(words)?[0];
+  ).firstMatch(words);
+  return path == null ? null : '${path[1] ?? ''}${path[0]}';
 }
 
 /// Says, over the buttons of a place that posts on GitHub, that [words], as
