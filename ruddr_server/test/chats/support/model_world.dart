@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_server/src/chats/chat_goals.dart';
+import 'package:ruddr_server/src/chats/chat_marks.dart';
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_views.dart';
@@ -62,9 +63,10 @@ final class ModelWorld {
   /// its decisions running [git], its chats in no project in [home] when
   /// given (S353), its chats' warming, once started, waiting for
   /// [warmingPace] before each chat when given; after [after], stopped, as
-  /// a server started again on the hc, the rows, the data and the home it
-  /// left. With [keepsViews], the devices' views a fill fills are kept in
-  /// its data across a restart, as `run` keeps them (A170). Its decisions
+  /// a server started again on the hc, the rows, the data, its marks' key
+  /// among it (S819), and the home it left. With [keepsViews], the devices'
+  /// views a fill fills are kept in its data across a restart, as `run`
+  /// keeps them (A170). Its decisions
   /// follow git once started, as `run` sets them off once its list is
   /// ready; with [follows] false, they wait for the test to (S545). Its
   /// decisions read [github] when given, a project's PRs read again every
@@ -190,6 +192,7 @@ final class ModelWorld {
       buildPace: buildPace,
       goals: goals,
       recordPace: recordPace,
+      marksKey: await MarkMaker.keyAt(world.directory, log: logLines.add),
       log: logLines.add,
     )..start();
     final started = ModelWorld._(

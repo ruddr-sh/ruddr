@@ -54,6 +54,7 @@ import 'src/chats/chat_finds.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_goals.dart';
+import 'src/chats/chat_marks.dart';
 import 'src/chats/chat_models.dart';
 import 'src/chats/chat_views.dart';
 import 'src/chats/chat_streams.dart';
@@ -1547,6 +1548,12 @@ Future<Serverpod> _start(
     // (S342).
     times: callTimes,
     goals: chatGoals,
+    // Kept with the server's data, so that a device that comes back after a
+    // restart reads only the chats that changed (S819).
+    marksKey: await MarkMaker.keyAt(
+      thisMachine.dataFolder,
+      log: (message) => stderr.writeln('chats: $message'),
+    ),
     log: (message) => stderr.writeln('chats: $message'),
   );
   RuddrServices.chats = ChatStreams(

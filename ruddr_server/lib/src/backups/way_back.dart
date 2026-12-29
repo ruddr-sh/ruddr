@@ -8,6 +8,7 @@ import 'package:serverpod_database/serverpod_database.dart'
 import 'package:sqlite3/sqlite3.dart' show OpenMode, SqliteException, sqlite3;
 
 import '../agents/credential_files.dart' show onlyYours;
+import '../chats/chat_marks.dart' show MarkMaker;
 import '../former_migrations.dart' show formerModule;
 import '../generated/protocol.dart' show Protocol;
 import '../machine/disk_service.dart';
@@ -171,14 +172,27 @@ final class WayBack {
       Isolate.run(() => copyDatabase(source, target));
 
   /// Puts the copy back over the database, once nothing has that open, as a
-  /// migration of it failed.
+  /// migration of it failed. The marks' key goes first ([MarkMaker.keyAt]),
+  /// so that no mark given since the copy says anything of the older data; one
+  /// that can't go is said in the log, and your data comes back all the same.
   ///
-  /// Throws [FileSystemException] when it couldn't.
+  /// Throws [FileSystemException] when the copy couldn't be put back.
   Future<void> putBack() async {
     if (!File(_underWay).existsSync()) return;
     for (final log in ['-wal', '-shm', '-journal']) {
       final file = File('$database$log');
       if (await file.exists()) await file.delete();
+    }
+    final key = File('$_folder/${MarkMaker.keyFile}');
+    try {
+      await key.delete();
+    } on PathNotFoundException {
+      // No server made one yet.
+    } on FileSystemException catch (error) {
+      stderr.writeln(
+        'update: ${key.path} isn\'t deleted: '
+        '${error.osError?.message ?? error.message}',
+      );
     }
     await File(_underWay).rename(database);
   }

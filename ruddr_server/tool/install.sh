@@ -373,6 +373,10 @@ drop_old() {
 put_back() {
   back=0
   if [ -e "$way_back" ]; then
+    # The marks' key first (MarkMaker.keyAt): the server makes another, so
+    # that no mark given since the copy says anything of its older data. One
+    # that can't go never keeps your data from coming back.
+    rm -f "$service_dir/marks.key" || :
     { rm -f "$db-wal" "$db-shm" "$db-journal" && mv -f "$way_back" "$db"; } ||
       back=1
   elif [ -e "$old/ruddr.db.none" ]; then

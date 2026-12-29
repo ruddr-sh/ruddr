@@ -19,9 +19,8 @@ import 'support/model_world.dart';
 /// An app that comes back names the chats it holds, each by the mark it
 /// came with, and gets what isn't as it holds it (S643; phone-open/p1): the
 /// server alone compares, each part with the chat as it's read then. What
-/// changed while the app followed it has no mark, an earlier start's mark
-/// is none, and nor is another device's. The chats and their words are made
-/// up.
+/// changed while the app followed it has no mark. The chats and their words
+/// are made up.
 void main() {
   /// How long a when waits for what comes while a record's read is held:
   /// less than a test's bound, so what waits for the read fails in it.
@@ -404,7 +403,7 @@ void main() {
 
           test(
             'when the server starts anew, and it comes back with its marks, '
-            'then every chat comes whole.',
+            'then each chat is as it holds it, every part of it, with no model sent (S819).',
             () async {
               await world.close();
               final again = await ModelWorld.start(
@@ -424,7 +423,14 @@ void main() {
                       app.asHeldOf(chat.chatId),
                     ],
                 ],
-                everyElement([ChatModelEventKind.model, <ChatModelPart>{}]),
+                everyElement([
+                  ChatModelEventKind.held,
+                  {
+                    ChatModelPart.map,
+                    ChatModelPart.state,
+                    ChatModelPart.threads,
+                  },
+                ]),
               );
               expect(app.everything, anew);
             },

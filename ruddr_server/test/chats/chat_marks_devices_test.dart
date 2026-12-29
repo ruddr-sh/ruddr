@@ -1,17 +1,14 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart';
-import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart' show until, untilDone;
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show Teammate;
-import '../transcripts/support/fixtures.dart' show appendLines;
-import 'support/compaction_world.dart' show claudePrompt, claudeReply;
 import 'support/holding_app.dart';
 import 'support/model_world.dart';
+import 'support/question_turns.dart';
 
 /// What an app holds as it comes back (S643) is its device's own: another
 /// device's marks are none of its, a view that needs more history filled
@@ -19,63 +16,6 @@ import 'support/model_world.dart';
 /// chats it brought, a map that only grew comes from where it grew, and an
 /// app from before takes no mark. The chats and their words are made up.
 void main() {
-  /// Your message "Question n." and its reply "Answer n.", for n from
-  /// [from] to [to], a minute apart from 09:00.
-  List<String> turnsOfYours(int from, int to) => [
-    for (var turn = from; turn <= to; turn++) ...[
-      claudePrompt(
-        'p$turn',
-        'Question $turn.',
-        DateTime.utc(2026, 12, 23, 9, turn),
-      ),
-      claudeReply(
-        'r$turn',
-        'Answer $turn.',
-        DateTime.utc(2026, 12, 23, 9, turn, 30),
-        tokens: 1000,
-      ),
-    ],
-  ];
-
-  /// A device of [form]'s largest view of a chat, [height] high, whose
-  /// bubble of one line is 20 high.
-  ChatView viewOf(String form, {required double height}) => ChatView(
-    form: form,
-    height: height,
-    textWidth: 400,
-    lineHeight: 10,
-    glyphWidth: 10,
-    bubbleExtra: 10,
-    rowHeight: 10,
-    cardHeight: 50,
-  );
-
-  /// Pages of two items, each read in windows of a line or so.
-  TranscriptPager twoItemPages(TranscriptAdapter adapter) => TranscriptPager(
-    adapter: adapter,
-    minItems: 2,
-    window: 400,
-    firstWindow: 400,
-  );
-
-  /// Appends turns [from] to [to] ([turnsOfYours]) to [chat]'s record, and
-  /// waits for its row to read the last.
-  Future<void> goesOn(
-    ModelWorld world,
-    Teammate chat, {
-    required int from,
-    required int to,
-  }) async {
-    final path = (await world.chats.transcripts.transcriptsOf(
-      chat.chatId,
-    )).last.path;
-    await appendLines(path, turnsOfYours(from, to));
-    await until(
-      () => world.chats.list.rowOf(chat.chatId)?.latestMessage == 'Answer $to.',
-      what: 'the row to read "Answer $to."',
-    );
-  }
-
   withServerpod(
     'What an app holds as it comes back',
     (sessionBuilder, _) {

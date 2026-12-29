@@ -5,9 +5,9 @@
 # beside uninstall.sh, whatever the shell that runs it holds. What it
 # replaces is set aside first, in before-restore-<UTC time>/ in the data
 # folder, and stays there for you to remove: the database with its -wal and
-# -shm, and each folder and file the backup holds. The service is stopped
-# for the swap and started again the way an install starts it. No agent
-# runs it, as no `ruddr` call does.
+# -shm, each folder and file the backup holds, and the marks' key, which no
+# backup holds (S819). The service is stopped for the swap and started again
+# the way an install starts it. No agent runs it, as no `ruddr` call does.
 #
 # The backup is copied to the data folder's disk, checked and unpacked
 # before anything changes: one that can't be read whole, or holds no
@@ -59,6 +59,10 @@ systemctl=${SYSTEMCTL:-systemctl}
 unpacked=$service_dir/restore.new
 aside=$service_dir/before-restore-$(date -u +%Y-%m-%dT%H%M%SZ)
 database="ruddr.db ruddr.db-wal ruddr.db-shm ruddr.db-journal"
+# What the server marks what your devices hold with (MarkMaker.keyAt): it
+# makes another, so that no mark it gave since the backup says anything of
+# the backup's older data.
+marks=marks.key
 
 # Gives up before anything changed: drops what it unpacked.
 fail() {
@@ -152,10 +156,10 @@ move() {
 
 # Sets aside what the backup replaces, then moves the backup's in: the
 # database first, its -wal and -shm with it, as the server must never read
-# another database's log.
+# another database's log, then the marks' key, which nothing replaces.
 swap() {
   : > "$moves" || return 1
-  for name in $database; do
+  for name in $database $marks; do
     if [ -e "$service_dir/$name" ]; then
       move aside "$name" "$service_dir/$name" "$aside/$name" || return 1
     fi
