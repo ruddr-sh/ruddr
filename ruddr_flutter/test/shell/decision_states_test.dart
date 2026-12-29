@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart' show MessageChip;
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
@@ -65,6 +66,7 @@ class HeldAnswersBackend extends FakeBackend {
     required List<String> options,
     String? note,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     bool withNotes = false,
     String? sendId,
     DraftPlace? box,
@@ -82,6 +84,7 @@ class HeldAnswersBackend extends FakeBackend {
       options: options,
       note: note,
       images: images,
+      chips: chips,
       withNotes: withNotes,
       sendId: sendId,
       box: box,

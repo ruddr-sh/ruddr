@@ -686,6 +686,7 @@ Note noteOfView(wire.NoteView view) => Note(
   images: [
     for (final id in view.images ?? const <String>[]) NoteImage.kept(id),
   ],
+  chips: messageChipsOf(view.chips),
   updatedAt: view.updatedAt,
   // The chat that flagged it, and the unit it came from (S150).
   by: switch (view.by) {
@@ -696,7 +697,9 @@ Note noteOfView(wire.NoteView view) => Note(
 
 /// [note] as the server saves it: its time is the server's. Each image it
 /// keeps by its id, and an empty one for each new one, whose bytes go with
-/// it ([addedImagesOf]).
+/// it ([addedImagesOf]). Its picks go even when it has none: the server
+/// takes a save that names none for one from an app that knows of no picks,
+/// and keeps those the note had (S757).
 wire.NoteView viewOfNote(Note note) => wire.NoteView(
   id: note.id,
   projectId: note.project.value,
@@ -705,6 +708,7 @@ wire.NoteView viewOfNote(Note note) => wire.NoteView(
   images: note.images.isEmpty
       ? null
       : [for (final image in note.images) image.id ?? ''],
+  chips: wireChipsOf(note.chips) ?? const [],
 );
 
 /// The images [note] carries that the server doesn't keep yet, in order,
@@ -881,6 +885,7 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
     version: entry.version,
     text: entry.text,
     images: List.unmodifiable(entry.images ?? const <String>[]),
+    chips: messageChipsOf(entry.chips),
     options: List.unmodifiable(entry.options ?? const <String>[]),
     block: entry.block,
     commits: List.unmodifiable(entry.commits ?? const <String>[]),
@@ -2260,6 +2265,7 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
     question: entry.question,
     text: entry.text,
     images: List.unmodifiable(entry.images ?? const <String>[]),
+    chips: messageChipsOf(entry.chips),
     at: entry.at,
     sendId: entry.sendId,
   );

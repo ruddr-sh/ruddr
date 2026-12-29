@@ -13,14 +13,17 @@ import '../model/phone_platform.dart';
 import '../model/page.dart' show PageId;
 import '../model/project.dart';
 import '../model/review.dart' show ReviewBox;
+import '../model/shortcuts.dart' show ChipKind, MessageChip;
 import '../model/thread.dart';
 import '../model/unposted.dart';
+import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart' show composerDraftsProvider;
 import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'kept_boxes.dart';
+import 'mentions.dart' show mentionMarksProvider;
 import 'menu_toast.dart';
 import 'sent_once.dart' show unansweredProvider;
 import 'thread_state.dart';
@@ -343,10 +346,12 @@ class NotesNotifier extends Notifier<Notes> {
   /// Puts the note [id]'s images in its box, each that has its bytes marked
   /// once, and its text there as the box holds it, each token the mark of
   /// the image it names ([Notes.words]). The first time, the marks left in
-  /// its box from before go.
+  /// its box from before go. What you picked in it is a pick here too, for
+  /// its box to draw (S757).
   void _bind(String id) {
     final note = _noteOf(id);
     if (note == null) return;
+    ref.read(mentionMarksProvider).picked(note.chips);
     final draft = noteDraftOf(id);
     final images = ref.read(composerImagesProvider.notifier);
     if (!_marks.containsKey(id)) images.take(draft, '');
@@ -382,19 +387,22 @@ class NotesNotifier extends Notifier<Notes> {
   }
 
   /// Keeps a note of [title] and [text], written elsewhere, with the
-  /// [images] its tokens name, as the note dialog keeps one (design page 20,
-  /// v2): saved at once, at the top until the server dates it, and opened
-  /// nothing. Returns its id.
+  /// [images] its tokens name and what you picked in it, as the note dialog
+  /// keeps one (design page 20, v2): saved at once, at the top until the server
+  /// dates it, and opened nothing. Returns its id.
   String keep({
     required String title,
     required String text,
     List<YourImage> images = const [],
     KeptBox? box,
   }) {
-    final note = Note.newOn(project).copyWith(
-      title: title,
-      text: text.trim(),
-      images: [for (final image in images) NoteImage.added(image)],
+    final note = _trimmed(
+      Note.newOn(project).copyWith(
+        title: title,
+        text: text,
+        images: [for (final image in images) NoteImage.added(image)],
+        chips: _pickedIn(text),
+      ),
     );
     _notes = [note, ..._notes];
     _bind(note.id);
@@ -450,8 +458,22 @@ class NotesNotifier extends Notifier<Notes> {
 
   /// [note] as it is saved: its text without the blank lines and spaces at
   /// its start and end, its lines between as you wrote them (the owner,
-  /// 2026-11-15, L143).
-  static Note _trimmed(Note note) => note.copyWith(text: note.text.trim());
+  /// 2026-11-15, L143), and what you picked where it stands in it then.
+  static Note _trimmed(Note note) {
+    final before = note.text.length - note.text.trimLeft().length;
+    return note.copyWith(
+      text: note.text.trim(),
+      chips: [for (final chip in note.chips) chip.movedBy(-before)],
+    );
+  }
+
+  /// What you picked in [text], a note's as it's kept: whatever the agent
+  /// you send it to takes of it ([_send]), but for a command, which runs
+  /// nothing in a note.
+  List<MessageChip> _pickedIn(String text) => [
+    for (final chip in ref.read(mentionMarksProvider).chipsIn(text))
+      if (chip.kind != ChipKind.command) chip,
+  ];
 
   /// Writes [words] in the note [id]'s box, its text as its box holds it,
   /// with the marks of the images waiting there ([Notes.words]): the note
@@ -475,8 +497,8 @@ class NotesNotifier extends Notifier<Notes> {
     );
   }
 
-  /// Writes [title], and [text] with its [images], in the note [id], which
-  /// is saved a moment after you stop.
+  /// Writes [title], and [text] with its [images] and what you picked in it,
+  /// in the note [id], which is saved a moment after you stop.
   void write(
     String id, {
     String? title,
@@ -488,7 +510,12 @@ class NotesNotifier extends Notifier<Notes> {
     _notes = [
       for (final each in _notes)
         each.id == id
-            ? each.copyWith(title: title, text: text, images: images)
+            ? each.copyWith(
+                title: title,
+                text: text,
+                images: images,
+                chips: text == null ? null : _pickedIn(text),
+              )
             : each,
     ];
     _unsaved.add(id);
@@ -510,19 +537,19 @@ class NotesNotifier extends Notifier<Notes> {
 
   /// Sends the note [id] to [chat], [name] in the list, as your message
   /// (shell.md, *A note goes to an agent*; L153): its title and text as Copy
-  /// puts them ([noteWordsOf]), with its images, the way any message of
-  /// yours goes ([DraftSync.send]), leaving the words you write in that
-  /// chat as they are. The note goes at once, as a delete takes it, its
-  /// toast naming where it went, and Undo brings it back, the message
-  /// staying sent. An image whose bytes didn't come when Notes read it is
-  /// read again first: the message goes with every image, or, one still
-  /// unread, the note stays as it is and that is reported. It goes as the
-  /// chat's message, in its thread's own send ([ThreadNotifier.send]): a
-  /// note is a message, so it is on its way in that chat as any of yours,
-  /// under its send's id, until the server confirms it, going again by
-  /// itself where its answer is lost (A515). Only a refusal brings the note
-  /// back, its toast gone or not, unless Undo did,
-  /// and is reported.
+  /// puts them ([noteWordsOf]), with its images and what you picked in it
+  /// that its agent takes (S757), the way any message of yours goes
+  /// ([DraftSync.send]), leaving the words you write in that chat as they are.
+  /// The note goes at once, as a delete takes it, its toast naming where it
+  /// went, and Undo brings it back, the message staying sent. An image whose
+  /// bytes didn't come when Notes read it is read again first: the message goes
+  /// with every image, or, one still unread, the note stays as it is and that
+  /// is reported. It goes as the chat's message, in its thread's own send
+  /// ([ThreadNotifier.send]): a note is a message, so it is on its way in that
+  /// chat as any of yours, under its send's id, until the server confirms it,
+  /// going again by itself where its answer is lost (A515). Only a refusal
+  /// brings the note back, its toast gone or not, unless Undo did, and is
+  /// reported.
   void sendTo(String id, {required ChatId chat, required String name}) {
     final note = _noteOf(id);
     if (note == null || note.isEmpty) return;
@@ -566,29 +593,38 @@ class NotesNotifier extends Notifier<Notes> {
   void _send(Note note, {required ChatId chat, required String name}) {
     final id = note.id;
     final images = [for (final image in note.images) ?image.image];
+    final words = noteWordsOf(note);
+    // Its title stands ahead of its text there.
+    final ahead = words.length - note.text.length;
+    final picks = ref.read(givenPicksProvider).takenIn(chat, [
+      for (final chip in note.chips) chip.movedBy(ahead),
+    ]);
+    Future<void> goes(List<MessageChip> chips) => ref
+        .read(threadProvider(chat).notifier)
+        .send(words, images: images, chips: chips, keepsDraft: true);
     final send = Object();
     _sending[id] = send;
     _goneWhileSending.remove(id);
     _takeOut(id, back: note, sentTo: name);
     unawaited(
-      ref
-          .read(threadProvider(chat).notifier)
-          .send(noteWordsOf(note), images: images, keepsDraft: true)
-          .then(
-            (_) {
-              if (!ref.mounted || _sending[id] != send) return;
-              _sending.remove(id);
-              if (_goneWhileSending.remove(id)) forgetDeleted(id);
-              _keep();
-            },
-            onError: (Object error, StackTrace stack) {
-              _report(error, stack, 'while sending a note');
-              if (!ref.mounted || _sending[id] != send) return;
-              _sending.remove(id);
-              _goneWhileSending.remove(id);
-              undoDelete(id);
-            },
-          ),
+      switch (picks) {
+        final List<MessageChip> known => goes(known),
+        final Future<List<MessageChip>> coming => coming.then(goes),
+      }.then(
+        (_) {
+          if (!ref.mounted || _sending[id] != send) return;
+          _sending.remove(id);
+          if (_goneWhileSending.remove(id)) forgetDeleted(id);
+          _keep();
+        },
+        onError: (Object error, StackTrace stack) {
+          _report(error, stack, 'while sending a note');
+          if (!ref.mounted || _sending[id] != send) return;
+          _sending.remove(id);
+          _goneWhileSending.remove(id);
+          undoDelete(id);
+        },
+      ),
     );
   }
 

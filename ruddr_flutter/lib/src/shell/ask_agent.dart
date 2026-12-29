@@ -15,6 +15,7 @@ import '../model/page.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart' show QuotedWords;
 import '../model/role.dart';
+import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -111,6 +112,28 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
     NewChat draft, {
     String? sendId,
   });
+
+  /// The picks among [chips] that the agent it starts, on [kind] from
+  /// [draft]'s picks, takes ([GivenPicks.takenBy]).
+  FutureOr<List<MessageChip>> _taken(
+    List<MessageChip> chips,
+    AgentKind kind,
+    NewChat draft,
+  ) => ref
+      .read(givenPicksProvider)
+      .takenBy(
+        NewChatListsFor(
+          kind,
+          draft.folder,
+          role: draft.role,
+          project: draft.project?.id,
+        ),
+        chips,
+      );
+
+  /// What you picked in [words], an ask's, as its box keeps them.
+  List<MessageChip> _pickedIn(String words) =>
+      ref.read(mentionMarksProvider).chipsIn(words);
 
   /// The roles' reading its picks wait for ([start]), as a new chat's
   /// launch waits for its own.
@@ -217,23 +240,27 @@ class ReviewerDraft extends AskDraft {
     String ask,
     NewChat draft, {
     String? sendId,
-  }) => ref.read(draftSyncProvider).sending(askDraftOf(key.page, key.about))(
-    (box) => ref
-        .read(backendProvider)
-        .startReviewer(
-          key.page,
-          kind: kind,
-          ask: ask,
-          seed: draft.seed,
-          role: draft.role,
-          // As a new chat's start names them ([NewChat.effortNamed]).
-          model: draft.pickedModel,
-          effort: draft.effortNamed(listsNow(ref, kind)),
-          keepAsk: key.about == null,
-          sendId: sendId,
-          box: box,
-        ),
-  );
+  }) {
+    final backend = ref.read(backendProvider);
+    final effort = draft.effortNamed(listsNow(ref, kind));
+    final picks = _taken(_pickedIn(ask), kind, draft);
+    return ref.read(draftSyncProvider).sending(askDraftOf(key.page, key.about))(
+      (box) async => backend.startReviewer(
+        key.page,
+        kind: kind,
+        ask: ask,
+        chips: await picks,
+        seed: draft.seed,
+        role: draft.role,
+        // As a new chat's start names them ([NewChat.effortNamed]).
+        model: draft.pickedModel,
+        effort: effort,
+        keepAsk: key.about == null,
+        sendId: sendId,
+        box: box,
+      ),
+    );
+  }
 }
 
 /// What Ask an agent's box holds for a review: what you wrote there, else the
@@ -749,6 +776,8 @@ class _AskSheetBody extends HookConsumerWidget {
     final backend = ref.read(backendProvider);
     final drafts = ref.read(composerDraftsProvider.notifier);
     final sync = ref.read(draftSyncProvider);
+    final given = ref.read(givenPicksProvider);
+    final marks = ref.read(mentionMarksProvider);
     final box = askDraftOf(page, about);
     useEffect(
       () => () {
@@ -785,16 +814,20 @@ class _AskSheetBody extends HookConsumerWidget {
         final title? => startedNameOf(title),
         null => reviewAskOf(number),
       },
-      give: (chat, words, {sendId}) => sync.sending(box)(
-        (box) => backend.giveReview(
-          page,
-          chat.id,
-          words,
-          keepAsk: keeps,
-          sendId: sendId,
-          box: box,
-        ),
-      ),
+      give: (chat, words, {sendId}) {
+        final picks = given.takenIn(chat.id, marks.chipsIn(words));
+        return sync.sending(box)(
+          (box) async => backend.giveReview(
+            page,
+            chat.id,
+            words,
+            chips: await picks,
+            keepAsk: keeps,
+            sendId: sendId,
+            box: box,
+          ),
+        );
+      },
       sent: (to, words) {
         drafts.went(box, words);
         if (row?.project case final project?) {
@@ -1165,22 +1198,26 @@ class CoordinatorDraft extends AskDraft {
     String ask,
     NewChat draft, {
     String? sendId,
-  }) => ref.read(draftSyncProvider).sending(issueAskDraft(key))(
-    (box) => ref
-        .read(backendProvider)
-        .startIssueCoordinator(
-          key.$1,
-          key.$2,
-          box: box,
-          kind: kind,
-          ask: ask,
-          seed: draft.seed,
-          role: draft.role,
-          model: draft.pickedModel,
-          effort: draft.effortNamed(listsNow(ref, kind)),
-          sendId: sendId,
-        ),
-  );
+  }) {
+    final backend = ref.read(backendProvider);
+    final effort = draft.effortNamed(listsNow(ref, kind));
+    final picks = _taken(_pickedIn(ask), kind, draft);
+    return ref.read(draftSyncProvider).sending(issueAskDraft(key))(
+      (box) async => backend.startIssueCoordinator(
+        key.$1,
+        key.$2,
+        box: box,
+        kind: kind,
+        ask: ask,
+        chips: await picks,
+        seed: draft.seed,
+        role: draft.role,
+        model: draft.pickedModel,
+        effort: effort,
+        sendId: sendId,
+      ),
+    );
+  }
 }
 
 /// Your first note on an issue while no chat holds it (A429; S591's
@@ -1195,24 +1232,36 @@ typedef FirstNoteOn = ({
   bool drafts,
 });
 
-/// [first] as it goes, with [words], its box's as they stand, and those of
-/// [images] they hold ([sentForm]).
+/// [first] as it goes, with [words], its box's as they stand, those of
+/// [images] they hold ([sentForm]) and what you picked in them ([marks]),
+/// which the agent you choose may not take ([GivenPicks]).
 IssueFirstNote _firstNoteOf(
   FirstNoteOn first,
   String words,
   Map<Object?, List<MarkedImage>> images,
+  MentionMarks marks,
 ) {
   final sent = sentForm(words, images[first.draft] ?? const []);
+  final kept = trimmedWithChips(sent.text, marks.chipsIn(sent.text));
   return (
     path: first.path,
-    words: sent.text.trim(),
+    words: kept.text,
     quoted: first.quoted,
     images: sent.images,
-    // No agent's lists stand in a box before one is chosen.
-    chips: const [],
+    chips: kept.chips,
     drafts: first.drafts,
   );
 }
+
+/// [note] with [chips] in place of its own, those its agent takes.
+IssueFirstNote _with(IssueFirstNote note, List<MessageChip> chips) => (
+  path: note.path,
+  words: note.words,
+  quoted: note.quoted,
+  images: note.images,
+  chips: chips,
+  drafts: note.drafts,
+);
 
 /// New coordinator's draft in Start's sheet as it asks who answers your
 /// first note, [key].$3, on project [key].$1's issue [key].$2 ([AskDraft];
@@ -1248,20 +1297,28 @@ class FirstNoteDraft extends AskDraft {
   }) {
     final backend = ref.read(backendProvider);
     final issueAsk = ref.read(issueAskProvider((key.$1, key.$2)));
-    final note = _firstNoteOf(key.$3, ask, ref.read(composerImagesProvider));
+    final picks = _taken(_pickedIn(issueAsk), kind, draft);
+    final note = _firstNoteOf(
+      key.$3,
+      ask,
+      ref.read(composerImagesProvider),
+      ref.read(mentionMarksProvider),
+    );
+    final notePicks = _taken(note.chips, kind, draft);
     return ref.read(draftSyncProvider).sending(key.$3.draft)(
-      (box) => backend.startIssueCoordinator(
+      (box) async => backend.startIssueCoordinator(
         key.$1,
         key.$2,
         box: box,
         kind: kind,
         ask: issueAsk,
+        chips: await picks,
         seed: draft.seed,
         role: draft.role,
         model: draft.pickedModel,
         effort: draft.pickedEffort,
         sendId: sendId,
-        note: note,
+        note: _with(note, await notePicks),
       ),
     );
   }
@@ -1308,6 +1365,8 @@ class StartIssueSheet extends ConsumerWidget {
     final images = ref.read(composerImagesProvider.notifier);
     final previews = ref.read(boxPreviewsProvider.notifier);
     final sync = ref.read(draftSyncProvider);
+    final given = ref.read(givenPicksProvider);
+    final marks = ref.read(mentionMarksProvider);
     final side = first == null
         ? null
         : ref.read(issueBoxSideProvider(first.draft).notifier);
@@ -1325,12 +1384,14 @@ class StartIssueSheet extends ConsumerWidget {
       started: startedNameOf(title),
       give: (chat, words, {sendId}) {
         if (first == null) {
+          final picks = given.takenIn(chat.id, marks.chipsIn(words));
           return sync.sending(issueAskDraft(key))(
-            (box) => backend.giveIssue(
+            (box) async => backend.giveIssue(
               project,
               number,
               chat.id,
               words,
+              chips: await picks,
               sendId: sendId,
               box: box,
             ),
@@ -1340,9 +1401,11 @@ class StartIssueSheet extends ConsumerWidget {
           first,
           words,
           ref.read(composerImagesProvider),
+          marks,
         );
+        final picks = given.takenIn(chat.id, note.chips);
         return sync.sending(first.draft)(
-          (box) => backend.noteToIssue(
+          (box) async => backend.noteToIssue(
             box: box,
             project,
             number,
@@ -1351,7 +1414,7 @@ class StartIssueSheet extends ConsumerWidget {
             words: note.words,
             quoted: note.quoted,
             images: note.images,
-            chips: note.chips,
+            chips: await picks,
             drafts: note.drafts,
             sendId: sendId,
           ),

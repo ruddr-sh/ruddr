@@ -1364,62 +1364,46 @@ class _NoteField extends ConsumerWidget {
       previews.done(key);
     }
 
-    Future<void> askDraft() async {
-      // Its words go as you click, as Send's do, so what you write while
-      // the server takes them stays in the box. They stay out of it until
-      // the server takes them, an answer lost on the way sent again under
-      // its id, and come back only as the server refuses them, or as their
-      // answer is lost where they can't go again (A338).
-      final composer = ref.read(composerDraftsProvider.notifier);
-      final words = (ref.read(composerDraftsProvider)[key] ?? '').trim();
-      final goings = ref.read(goingProvider.notifier);
+    // Draft comment: your words, which may be none, as Send gives them,
+    // asking its agent for yours on GitHub. On its way in the one sender,
+    // as Send's words are, which goes again with nothing of this card's:
+    // you may have left the review by then (A338).
+    Future<void> askDraft(
+      String text,
+      List<YourImage> images,
+      List<MessageChip> chips,
+    ) async {
+      final kept = trimmedWithChips(text, chips);
       final from = ref.read(draftSyncProvider).sending(key);
-      composer.sent(key);
-      try {
-        // On its way in the one sender, as Send's words are, which goes
-        // again with nothing of this card's: you may have left the review
-        // by then.
-        await goings.send(
-          draftCommentGoing(key),
-          (sendId) => note == null && github != null
-              ? from(
-                  (box) => backend.noteOnGitHub(
-                    page,
-                    github,
-                    words,
-                    draft: true,
-                    sendId: sendId,
-                    box: box,
+      await ref
+          .read(goingProvider.notifier)
+          .send(
+            draftCommentGoing(key),
+            (sendId) => note == null && github != null
+                ? from(
+                    (box) => backend.noteOnGitHub(
+                      page,
+                      github,
+                      kept.text,
+                      draft: true,
+                      images: images,
+                      chips: kept.chips,
+                      sendId: sendId,
+                      box: box,
+                    ),
+                  )
+                : from(
+                    (box) => backend.askDraft(
+                      page,
+                      note ?? '',
+                      kept.text,
+                      chips: kept.chips,
+                      sendId: sendId,
+                      box: box,
+                    ),
                   ),
-                )
-              : from(
-                  (box) => backend.askDraft(
-                    page,
-                    note ?? '',
-                    words,
-                    sendId: sendId,
-                    box: box,
-                  ),
-                ),
-          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
-        );
-      } catch (error, stack) {
-        // Back ahead of what you wrote since, as a message that didn't go
-        // ([ComposerDrafts.restore]).
-        composer.restore(key, words);
-        // With no words of yours too, as a draft asked for alone is.
-        composer.notSent(key, whyNotSent(error));
-        if (error is! Refused) {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription('while asking for a draft'),
-            ),
+            landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           );
-        }
-      }
     }
 
     final project = ref.watch(
@@ -1455,7 +1439,7 @@ class _NoteField extends ConsumerWidget {
                   if (drafts && !comments)
                     DraftCommentChip(
                       drafted: draft != null,
-                      onAsk: () => unawaited(askDraft()),
+                      onAsk: () => tools.send(askDraft, blank: true),
                     ),
                   Button(
                     label: comments

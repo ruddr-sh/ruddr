@@ -815,7 +815,9 @@ abstract interface class Backend {
   /// page's state, on [pageVersion], the page's version you saw; a [path]
   /// goes with its [pageVersion]. Its [images], each where its token stands
   /// in [text], are kept with the decision's chat's (S84), and its agent is
-  /// given each one's path after it. Returns its entry, which the
+  /// given each one's path after it. Its [chips], the skills and files you
+  /// picked, each where it stands in [text], reach the agent in its own form
+  /// (S757). Returns its entry, which the
   /// decision's view gains too, as its chat gains a line for it. With
   /// [sendId], the app's id for it, the server takes it once (S491): sent
   /// again with that id, it writes nothing more and answers the entry it
@@ -831,6 +833,7 @@ abstract interface class Backend {
     String? address,
     int? pageVersion,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   });
@@ -838,8 +841,8 @@ abstract interface class Backend {
   /// Your answer to decision [id]: [options] of [version], the one you saw,
   /// as its kind takes them (one of one choice; any of several, none
   /// included; none for a check's Done), with [note] or none, and its
-  /// [images], each where its token stands in [note], kept as a note's
-  /// are (S84, S192). Returns its entry; another before its agent
+  /// [images] and [chips], each where it stands in [note], taken as a
+  /// note's are (S84, S192, S757). Returns its entry; another before its agent
   /// settles stands in its place. [withNotes],
   /// as the window answers a question of a page whose notes go together,
   /// keeps it with them until Send notes, your answer that waited before it
@@ -852,6 +855,7 @@ abstract interface class Backend {
     required List<String> options,
     String? note,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     bool withNotes = false,
     String? sendId,
     DraftPlace? box,
@@ -867,18 +871,18 @@ abstract interface class Backend {
 
   /// Edits your [note], as `n3`, on decision [id], a page's question, while
   /// it waits to be sent with its page's notes (S136's decisions.edit):
-  /// [text] and [images] in place of its own, which its agent gets once
-  /// it's sent; the images it had go. The decision's view shows the note
-  /// as edited. With [sendId], it's taken once, as [noteDecision] is
-  /// (S497): sent again with that id, it changes nothing more and answers
-  /// the edit it made. Returns the edit's entry, which the decision's
-  /// thread gains too. One the server refuses, as one sent meanwhile, is
-  /// [Refused].
+  /// [text], [images] and [chips] in place of its own, which its agent gets
+  /// once it's sent; the images it had go. The decision's view shows the note
+  /// as edited. With [sendId], it's taken once, as [noteDecision] is (S497):
+  /// sent again with that id, it changes nothing more and answers the edit it
+  /// made. Returns the edit's entry, which the decision's thread gains too. One
+  /// the server refuses, as one sent meanwhile, is [Refused].
   Future<DecisionEntry> editDecisionNote(
     DecisionId id,
     String note,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   });
@@ -1171,7 +1175,8 @@ abstract interface class Backend {
   /// notes no agent was given yet, and when they go with it, the line that
   /// says what to do with them. The review becomes that chat's page, its
   /// notes and marks kept, and later notes go to it. One another chat holds
-  /// is [Refused].
+  /// is [Refused]. The [chips] you picked in [ask] reach the agent in its
+  /// own form (S757).
   ///
   /// With [keepAsk] false, the review keeps the ask it had (S698), as [ask] is
   /// about one of its checks; an older server keeps [ask] all the same. With
@@ -1180,6 +1185,7 @@ abstract interface class Backend {
     PageId page,
     ChatId chat,
     String ask, {
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
@@ -1188,8 +1194,8 @@ abstract interface class Backend {
   /// New reviewer's Start reviewer (S567): a new chat in the review's
   /// project, named after its PR, its agent started on [kind] in [role],
   /// on [model] and [effort] as [launch] takes them, the message
-  /// [giveReview] sends, made from [ask], its first, its avatar drawn from
-  /// [seed]. The review goes to it, keeping its own ask or not as
+  /// [giveReview] sends, made from [ask] and its [chips], its first, its avatar
+  /// drawn from [seed]. The review goes to it, keeping its own ask or not as
   /// [giveReview] says. With [sendId], it starts once (S591). Returns the
   /// new chat.
   Future<ChatId> startReviewer(
@@ -1200,6 +1206,7 @@ abstract interface class Backend {
     String? role,
     String? model,
     String? effort,
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
@@ -1240,7 +1247,8 @@ abstract interface class Backend {
   );
 
   /// Start, given to chat [chat]: one message as yours, [ask] as the box
-  /// has it, then the issue's number, its address and its text, and the
+  /// has it, its [chips] in the agent's own form (S757), then the issue's
+  /// number, its address and its text, and the
   /// issue linked to the chat. Nothing is written on GitHub. One another
   /// chat holds is [Refused]. With [sendId], the app's id for it, it's
   /// given once (S591): sent again with that id, it answers as the first
@@ -1250,6 +1258,7 @@ abstract interface class Backend {
     int number,
     ChatId chat,
     String ask, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   });
@@ -1257,7 +1266,8 @@ abstract interface class Backend {
   /// Start on New coordinator: a new chat in the project, named after the
   /// issue, its agent started on [kind] in [role], on [model] and [effort]
   /// as [launch] takes them, the message [giveIssue] sends, made from
-  /// [ask], its first, its avatar drawn from [seed]; the issue is linked to
+  /// [ask] and its [chips], its first, its avatar drawn from [seed]; the
+  /// issue is linked to
   /// it. With your first [note] on the issue (S591; A429), its message is
   /// the issue's ask with the note in it, and the note is the issue's
   /// page's, kept with the chat and the link in one step; Undo
@@ -1271,6 +1281,7 @@ abstract interface class Backend {
     String? role,
     String? model,
     String? effort,
+    List<MessageChip> chips = const [],
     IssueFirstNote? note,
     String? sendId,
     DraftPlace? box,
@@ -1374,7 +1385,8 @@ abstract interface class Backend {
 
   /// Draft reply in note [note]'s thread on project [project]'s issue
   /// [number] (S591; n34), or, with no [note], from the box, in a new note
-  /// on the whole issue: your [words], which may be blank in a thread, ask
+  /// on the whole issue: your [words], which may be blank in a thread, with
+  /// the [chips] you picked in them (S757), ask
   /// its chat for your reply on GitHub, or, with one waiting, to write it
   /// again; there's never a second. Returns its entry; [sendId] is taken
   /// once, as [noteOnPage]'s is.
@@ -1383,6 +1395,7 @@ abstract interface class Backend {
     int number,
     String? note,
     String words, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   });
@@ -1648,7 +1661,8 @@ abstract interface class Backend {
   });
 
   /// Draft comment in note [note]'s thread of PR review [page] (S258's
-  /// `reviews.askDraft`): your [words], which may be none, asking its agent
+  /// `reviews.askDraft`): your [words], which may be none, with the [chips]
+  /// you picked in them (S757), asking its agent
   /// for your words on GitHub, on your note's lines or in GitHub's thread
   /// your note is in. With [sendId], it's taken once, as [noteOnPage] is.
   /// Returns its entry, which the page's thread gains too.
@@ -1656,6 +1670,7 @@ abstract interface class Backend {
     PageId page,
     String note,
     String words, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   });
@@ -1992,7 +2007,8 @@ abstract interface class Backend {
   /// Your question [text] on chat [chat]'s block [block], typed into its
   /// agent (quiet.md, *Questions on a block*). Its [images], each where its
   /// token stands in [text], are kept with the chat's (S192), and its
-  /// agent is given each one's path after it. Returns its entry, which the
+  /// agent is given each one's path after it. Its [chips] go as a note's
+  /// do (S757). Returns its entry, which the
   /// block's thread gains too. With [sendId], it's taken once, as a note
   /// is (S497): sent again with that id, it writes nothing more, types
   /// nothing, and answers the entry it made. One the server refuses, as on
@@ -2002,6 +2018,7 @@ abstract interface class Backend {
     String block,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   });

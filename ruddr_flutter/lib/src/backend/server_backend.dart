@@ -2201,6 +2201,7 @@ final class ServerBackend implements Backend {
     String? address,
     int? pageVersion,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _taken(
@@ -2214,6 +2215,7 @@ final class ServerBackend implements Backend {
       address: address,
       pageVersion: pageVersion,
       images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
       sendId: sendId,
       box: _boxOf(box),
     ),
@@ -2228,6 +2230,7 @@ final class ServerBackend implements Backend {
     required List<String> options,
     String? note,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     bool withNotes = false,
     String? sendId,
     DraftPlace? box,
@@ -2238,6 +2241,7 @@ final class ServerBackend implements Backend {
       options,
       note,
       images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
       withNotes: withNotes ? true : null,
       sendId: sendId,
       box: _boxOf(box),
@@ -2256,6 +2260,7 @@ final class ServerBackend implements Backend {
     String note,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _taken(
@@ -2264,6 +2269,7 @@ final class ServerBackend implements Backend {
       note,
       text,
       images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
       sendId: sendId,
       box: _boxOf(box),
     ),
@@ -3121,6 +3127,7 @@ final class ServerBackend implements Backend {
     PageId page,
     ChatId chat,
     String ask, {
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
@@ -3130,6 +3137,7 @@ final class ServerBackend implements Backend {
         page.value,
         chat.value,
         ask,
+        chips: wireChipsOf(chips),
         keepAsk: keepAsk,
         sendId: sendId,
         box: _boxOf(box),
@@ -3146,6 +3154,7 @@ final class ServerBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
@@ -3158,6 +3167,7 @@ final class ServerBackend implements Backend {
         kind: wireKindOf(kind),
         cwd: '',
         task: ask,
+        chips: wireChipsOf(chips),
         avatarSeed: seed,
         role: role,
         model: model,
@@ -3366,6 +3376,7 @@ final class ServerBackend implements Backend {
     int number,
     ChatId chat,
     String ask, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _refusedIn(
@@ -3374,6 +3385,7 @@ final class ServerBackend implements Backend {
       number,
       chat.value,
       ask,
+      chips: wireChipsOf(chips),
       sendId: sendId,
       box: _boxOf(box),
     ),
@@ -3391,6 +3403,7 @@ final class ServerBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    List<MessageChip> chips = const [],
     IssueFirstNote? note,
     String? sendId,
     DraftPlace? box,
@@ -3404,6 +3417,7 @@ final class ServerBackend implements Backend {
         kind: wireKindOf(kind),
         cwd: '',
         task: ask,
+        chips: wireChipsOf(chips),
         avatarSeed: seed,
         role: role,
         model: model,
@@ -3521,6 +3535,7 @@ final class ServerBackend implements Backend {
     int number,
     String? note,
     String words, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
@@ -3529,6 +3544,7 @@ final class ServerBackend implements Backend {
       number,
       note,
       words,
+      chips: wireChipsOf(chips),
       sendId: sendId,
       box: _boxOf(box),
     ),
@@ -3860,6 +3876,7 @@ final class ServerBackend implements Backend {
     PageId page,
     String note,
     String words, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
@@ -3867,6 +3884,7 @@ final class ServerBackend implements Backend {
       page.value,
       note,
       words,
+      chips: wireChipsOf(chips),
       sendId: sendId,
       box: _boxOf(box),
     ),
@@ -4112,6 +4130,7 @@ final class ServerBackend implements Backend {
     String block,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) async {
@@ -4122,6 +4141,7 @@ final class ServerBackend implements Backend {
         block,
         text,
         images: _noteImagesOf(images),
+        chips: wireChipsOf(chips),
         sendId: sendId,
         box: _boxOf(box),
       );

@@ -7,7 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart';
-import '../model/shortcuts.dart' show trimmedWithChips;
+import '../model/shortcuts.dart' show trimmedWithChips, writtenFor;
 import '../model/chat_model.dart' show ModelPart;
 import '../model/state.dart';
 import '../theme/form_factor.dart';
@@ -1459,6 +1459,13 @@ class _Thread extends HookConsumerWidget {
       (now) => stampLabelsChange([for (final entry in thread) entry.at], now),
     );
     final taken = {for (final entry in thread) ?entry.sendId};
+    // The skills and files you picked in a question as its agent gets them,
+    // which your words draw back as their chips (A175).
+    final agent = ref.watch(
+      agentProvider(
+        ref.watch(drawnOf(chat, (chat) => chat.kind)) ?? AgentKind.unknown,
+      ),
+    );
     // Yours by the id they were sent with, the one they were drawn by on
     // their way, so that each takes its place there (chat.md, *Your message
     // shows once*).
@@ -1480,7 +1487,7 @@ class _Thread extends HookConsumerWidget {
             StateEntryKind.question => YourMessage(
               id: entry.id,
               at: entry.at,
-              text: entry.text,
+              text: writtenFor(entry.text, entry.chips, agent),
               images: entry.images,
             ),
             StateEntryKind.answer => AgentMessage(
@@ -1492,7 +1499,10 @@ class _Thread extends HookConsumerWidget {
         ),
       for (final going in goingFrom(ref, _askBoxOf(chat, block)))
         if (!taken.contains(going.sendId))
-          message(('sent', going.sendId), going.message(going.words)),
+          message((
+            'sent',
+            going.sendId,
+          ), going.message(writtenFor(going.words, going.chips, agent))),
     ];
     return Fold(
       // A tap's mark on the phone stands out past its message.
@@ -1548,10 +1558,10 @@ class _Ask extends ConsumerWidget {
         send: BoxSend.whileWritten,
         growsUp: false,
         hint: 'Ask about ${block.title ?? block.name}…',
-        onSend: (words, images, _) async {
-          // Trimmed as every message of yours is, a picture's space
-          // kept (A343).
-          final kept = trimmedWithChips(words, const []).text;
+        onSend: (words, images, chips) async {
+          // Trimmed as every message of yours is, a chip's or a picture's
+          // space kept (A343).
+          final kept = trimmedWithChips(words, chips);
           final backend = ref.read(backendProvider);
           final from = ref
               .read(draftSyncProvider)
@@ -1564,16 +1574,18 @@ class _Ask extends ConsumerWidget {
                   (box) => backend.askState(
                     chat,
                     block.id,
-                    kept,
+                    kept.text,
                     images: images,
+                    chips: kept.chips,
                     sendId: sendId,
                     box: box,
                   ),
                 ),
                 landed: (sendId, {made}) =>
                     stateEntrySent(chat, block.id, sendId, made: made),
-                words: kept,
+                words: kept.text,
                 images: images,
+                chips: kept.chips,
               );
         },
       ),

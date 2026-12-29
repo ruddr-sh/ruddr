@@ -478,8 +478,9 @@ class FakeBackend implements Backend {
 
   /// The chips each of your words carried, in order, each with where it
   /// went: a chat, a launch's new chat or a thread start's chat by its
-  /// [ChatId], a thread by its [ChatThreadId], a page by its [PageId]
-  /// (S230).
+  /// [ChatId], a thread by its [ChatThreadId], a page by its [PageId], a
+  /// decision by its [DecisionId], and a block of a chat's state by its
+  /// chat and its id (S230; S757).
   final chipsSent = <(Object?, List<MessageChip>)>[];
 
   /// The words each loop's Stop sent, by the chat it went to, in order
@@ -7025,12 +7026,13 @@ class FakeBackend implements Backend {
     String? address,
     int? pageVersion,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _once(
-    box: box,
-    sendId,
-    () => _take(
+  }) => _once(box: box, sendId, () {
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
+    final kept = trimmedWithChips(text, chips);
+    return _take(
       id,
       (number, _) => DecisionEntry(
         id: 'n$number',
@@ -7042,12 +7044,13 @@ class FakeBackend implements Backend {
         address: address,
         pageVersion: pageVersion,
         version: version,
-        text: trimmedWithChips(text, const []).text,
+        text: kept.text,
         images: _keptOnDecision(id, images),
+        chips: kept.chips,
         sendId: _carried(sendId),
       ),
-    ),
-  );
+    );
+  });
 
   /// Keeps [images], your note's on decision [id], with its chat's, as the
   /// server does (S84), and returns their ids, in order.
@@ -7065,11 +7068,14 @@ class FakeBackend implements Backend {
     required List<String> options,
     String? note,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     bool withNotes = false,
     String? sendId,
     DraftPlace? box,
   }) => _once(box: box, sendId, () {
     if (withNotes) answeredWithNotes.add(id);
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
+    final kept = trimmedWithChips(note ?? '', chips);
     return _take(
       id,
       (number, replaces) => DecisionEntry(
@@ -7078,14 +7084,9 @@ class FakeBackend implements Backend {
         at: _clock.now(),
         version: version,
         options: List.unmodifiable(options),
-        text: switch (note) {
-          final note? => switch (trimmedWithChips(note, const []).text) {
-            final words when words.isNotEmpty => words,
-            _ => null,
-          },
-          null => null,
-        },
+        text: kept.text.isEmpty ? null : kept.text,
         images: _keptOnDecision(id, images),
+        chips: kept.chips,
         deletes: replaces,
         sendId: _carried(sendId),
       ),
@@ -7305,20 +7306,22 @@ class FakeBackend implements Backend {
   final decisionNotesEdited = <(DecisionId, String, String)>[];
 
   /// Edits [note] as the server does while it waits with its page's notes
-  /// (S136): its view's thread shows it with [text] and [images], kept with
-  /// the decision's chat's, in place of its own, its [sendId] taken once
-  /// (S497). One that doesn't wait, or no note of yours, is refused, in the
-  /// server's words, and so is any on a decision [refusals] names.
+  /// (S136): its view's thread shows it with [text], [chips] and [images],
+  /// kept with the decision's chat's, in place of its own, its [sendId] taken
+  /// once (S497). One that doesn't wait, or no note of yours, is refused, in
+  /// the server's words, and so is any on a decision [refusals] names.
   @override
   Future<DecisionEntry> editDecisionNote(
     DecisionId id,
     String note,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _once(box: box, sendId, () async {
     decisionNotesEdited.add((id, note, text));
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
     if (refusals[id] case final reason?) throw Refused(reason);
     final decision = _decisions.where((each) => each.id == id).firstOrNull;
     final view = _views[id];
@@ -7337,12 +7340,14 @@ class FakeBackend implements Backend {
         'edited',
       );
     }
+    final kept = trimmedWithChips(text, chips);
     final edit = DecisionEntry(
       kind: DecisionEntryKind.edit,
       at: _clock.now(),
       edits: note,
-      text: trimmedWithChips(text, const []).text,
+      text: kept.text,
       images: _keptOnDecision(id, images),
+      chips: kept.chips,
       sendId: _carried(sendId),
     );
     tellView(id, view.gained(edit));
@@ -8692,6 +8697,7 @@ class FakeBackend implements Backend {
     PageId page,
     ChatId chat,
     String ask, {
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
@@ -8703,8 +8709,8 @@ class FakeBackend implements Backend {
       throw refusal;
     }
     if (keepAsk) _keepAsk(page, ask);
-    final message = _givingOf(page, ask);
-    await send(chat, message);
+    // Its picks stand in the ask, which the message starts with.
+    await send(chat, _givingOf(page, ask), chips: chips);
     final given = _given(page, chat);
     await givenAnswerAfter;
     return given;
@@ -8722,6 +8728,7 @@ class FakeBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
@@ -8732,6 +8739,7 @@ class FakeBackend implements Backend {
       kind: kind,
       folder: project.folder,
       task: _givingOf(page, ask),
+      chips: chips,
       seed: seed,
       role: role,
       model: model,
@@ -9977,6 +9985,7 @@ class FakeBackend implements Backend {
     int number,
     ChatId chat,
     String ask, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _once(box: box, sendId, () async {
@@ -9986,7 +9995,7 @@ class FakeBackend implements Backend {
       issueStartRefusal = null;
       throw refusal;
     }
-    await send(chat, _issueGivingOf(project, number, ask));
+    await send(chat, _issueGivingOf(project, number, ask), chips: chips);
     _linkIssue(project, number, chat);
   });
 
@@ -10000,6 +10009,7 @@ class FakeBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    List<MessageChip> chips = const [],
     IssueFirstNote? note,
     String? sendId,
     DraftPlace? box,
@@ -10019,6 +10029,11 @@ class FakeBackend implements Backend {
         number,
         note == null ? ask : '$ask\n\n${note.words}',
       ),
+      chips: [
+        ...chips,
+        for (final chip in note?.chips ?? const <MessageChip>[])
+          chip.movedBy('$ask\n\n'.length),
+      ],
       seed: seed,
       role: role,
       model: model,
@@ -10676,20 +10691,23 @@ class FakeBackend implements Backend {
     int number,
     String? note,
     String words, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _once(
-    box: box,
-    sendId,
-    () => _takeOnPage(
-      _issuePageOf(project, number).id,
+  }) => _once(box: box, sendId, () {
+    final page = _issuePageOf(project, number).id;
+    if (chips.isNotEmpty) chipsSent.add((page, chips));
+    final kept = trimmedWithChips(words, chips);
+    return _takeOnPage(
+      page,
       (at) => PageEntry(
         // From the box, with no thread, a new note on the whole issue.
         kind: note == null ? PageEntryKind.note : PageEntryKind.write,
         at: _clock.now(),
         id: 'n$at',
         note: note ?? 'n$at',
-        words: trimmedWithChips(words, const []).text,
+        words: kept.text,
+        chips: kept.chips,
         version: note == null ? 1 : null,
         path: note == null ? issueNotePath : null,
         text: note == null ? issueNotePath : null,
@@ -10697,8 +10715,8 @@ class FakeBackend implements Backend {
         asksDraft: true,
         sendId: _carried(sendId),
       ),
-    ),
-  );
+    );
+  });
 
   /// Each draft of an issue's box written ([setIssueDraft]), in order: its
   /// project, its number, its words and whether it's on the box's Note.
@@ -11428,24 +11446,26 @@ class FakeBackend implements Backend {
     PageId page,
     String note,
     String words, {
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _once(
-    box: box,
-    sendId,
-    () => _takeOnPage(
+  }) => _once(box: box, sendId, () {
+    if (chips.isNotEmpty) chipsSent.add((page, chips));
+    final kept = trimmedWithChips(words, chips);
+    return _takeOnPage(
       page,
       (number) => PageEntry(
         kind: PageEntryKind.write,
         at: _clock.now(),
         id: 'n$number',
         note: note,
-        words: trimmedWithChips(words, const []).text,
+        words: kept.text,
+        chips: kept.chips,
         asksDraft: true,
         sendId: _carried(sendId),
       ),
-    ),
-  );
+    );
+  });
 
   /// The drafts its agent wrote, and your edits of them, in the order they
   /// came, by their pages ([editDraft], [makeItTheDraft], [draftInPageNote]).
@@ -12760,6 +12780,7 @@ class FakeBackend implements Backend {
     String block,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
   }) => _from(box, sendId, () async {
@@ -12767,7 +12788,14 @@ class FakeBackend implements Backend {
     if (questionFailures[chat] case final failure?) throw failure;
     return _once(
       sendId,
-      () => _takeQuestion(chat, block, text, images, sendId: _carried(sendId)),
+      () => _takeQuestion(
+        chat,
+        block,
+        text,
+        images,
+        chips,
+        sendId: _carried(sendId),
+      ),
     );
   });
 
@@ -12776,7 +12804,8 @@ class FakeBackend implements Backend {
     ChatId chat,
     String block,
     String text,
-    List<YourImage> images, {
+    List<YourImage> images,
+    List<MessageChip> chips, {
     required String? sendId,
   }) async {
     if (questionRefusals[chat] case final reason?) throw Refused(reason);
@@ -12784,11 +12813,14 @@ class FakeBackend implements Backend {
     final asked = state.blockOf(block);
     if (asked == null) throw Refused('no block $block');
     if (asked.droppedAt != null) throw Refused('$block is dropped');
+    if (chips.isNotEmpty) chipsSent.add(((chat, block), chips));
+    final kept = trimmedWithChips(text, chips);
     final entry = StateEntry(
       id: 'q${asked.thread.length + 1}',
       kind: StateEntryKind.question,
-      text: trimmedWithChips(text, const []).text,
+      text: kept.text,
       images: _keepImages(chat, images),
+      chips: kept.chips,
       at: _clock.now(),
       sendId: sendId,
     );

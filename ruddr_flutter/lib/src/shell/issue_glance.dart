@@ -1573,6 +1573,7 @@ class IssueBox extends HookConsumerWidget {
                 number,
                 null,
                 kept.text,
+                chips: kept.chips,
                 sendId: sendId,
               );
             }
