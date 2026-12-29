@@ -180,6 +180,8 @@ void main() {
       Future<void> tapOnMenu(WidgetTester tester, String button) async {
         tester.state<EditableTextState>(composerField).showToolbar();
         await tester.pump();
+        // The menu draws once the phone said whether a picture was copied.
+        await tester.pump();
         await tester.tap(find.text(button));
         await tester.pump();
         await tester.pump();

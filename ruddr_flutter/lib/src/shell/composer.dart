@@ -2582,7 +2582,7 @@ class MessageBox extends HookConsumerWidget {
       return true;
     }
 
-    // Ctrl+V's pictures; with none, or one the clipboard can't give, the
+    // The clipboard's pictures; with none, or one it can't give, the
     // field pastes the clipboard's text, with the images' tokens it copied
     // from here as their markers again.
     Future<bool> pasteImage() async {
@@ -2680,11 +2680,38 @@ class MessageBox extends HookConsumerWidget {
       () => own.over.value || (area?.over.value ?? false),
     );
 
-    // Its Copy, Cut and Paste, a long press's on the phone, carry the images'
-    // tokens as the keys do.
-    menuNow.value = (context, field) {
+    // Whether the clipboard holds a picture for the box's menu to paste.
+    Future<bool> pictureCopied() async {
+      try {
+        return await ref.read(imageSourcesProvider).holdsPicture();
+      } catch (error, stack) {
+        reportImageError(error, stack, 'while asking what the clipboard holds');
+        return false;
+      }
+    }
+
+    // Its Copy, Cut and Paste, a long press's on the phone, do as the keys
+    // do: a copy carries the images' tokens, and a paste is the field's own
+    // Ctrl+V, a picture's too ([PasteImageAction]).
+    Widget menu(
+      BuildContext context,
+      EditableTextState field, {
+      required bool picture,
+    }) {
+      void paste() {
+        field.hideToolbar();
+        Actions.invoke(
+          focus.context!,
+          const PasteTextIntent(SelectionChangedCause.toolbar),
+        );
+      }
+
+      final own = field.contextMenuButtonItems;
+      // Until the field knows whether there's text to paste, it has no items.
+      final known = field.clipboardStatus.value != ClipboardStatus.unknown;
       final items = [
-        for (final item in field.contextMenuButtonItems)
+        for (final item
+            in picture && known ? withPaste(own, onPaste: paste) : own)
           switch (item.type) {
             ContextMenuButtonType.copy ||
             ContextMenuButtonType.cut => item.copyWith(
@@ -2693,14 +2720,7 @@ class MessageBox extends HookConsumerWidget {
                 field.hideToolbar();
               },
             ),
-            ContextMenuButtonType.paste => item.copyWith(
-              onPressed: () async {
-                field.hideToolbar();
-                if (!await pasteTokens()) {
-                  field.pasteText(SelectionChangedCause.toolbar);
-                }
-              },
-            ),
+            ContextMenuButtonType.paste => item.copyWith(onPressed: paste),
             _ => item,
           },
       ];
@@ -2739,7 +2759,17 @@ class MessageBox extends HookConsumerWidget {
         anchors: field.contextMenuAnchors,
         buttonItems: withSearch(items, selected: selected, onSearch: search),
       );
-    };
+    }
+
+    // Words copied offer Paste by themselves, with nothing to ask.
+    menuNow.value = (context, field) =>
+        takesImages && field.clipboardStatus.value != ClipboardStatus.pasteable
+        ? _MenuOnceKnown(
+            asks: pictureCopied,
+            menu: (context, {required picture}) =>
+                menu(context, field, picture: picture),
+          )
+        : menu(context, field, picture: false);
     // Its place's clip asks it to pick: each new ask once, never the one it
     // was built with.
     final picked = useRef(pick);
@@ -3400,6 +3430,25 @@ class MessageBox extends HookConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// A box's [menu], drawn once it's known whether the clipboard holds a picture
+/// for it to paste, which each opening [asks]: Paste comes with the rest,
+/// never after it.
+class _MenuOnceKnown extends HookWidget {
+  const _MenuOnceKnown({required this.asks, required this.menu});
+
+  final Future<bool> Function() asks;
+
+  final Widget Function(BuildContext context, {required bool picture}) menu;
+
+  @override
+  Widget build(BuildContext context) {
+    final picture = useFuture(useMemoized(asks)).data;
+    return picture == null
+        ? const SizedBox.shrink()
+        : menu(context, picture: picture);
   }
 }
 

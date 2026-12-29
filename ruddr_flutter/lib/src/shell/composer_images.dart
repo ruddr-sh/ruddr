@@ -425,6 +425,12 @@ abstract interface class ImageSources {
   /// none, and the field pastes its text.
   Future<CameImages> pasted(DateTime at);
 
+  /// Whether the clipboard holds a picture for [pasted] to take, for a box's
+  /// menu to offer Paste (A644), or a file, which may be one: asked by its
+  /// kind, with nothing of it read, as a phone tells or asks you of an app
+  /// that reads what you copied.
+  Future<bool> holdsPicture();
+
   /// The image files you pick, each by its name, as ones the server takes:
   /// none when you pick none.
   Future<CameImages> picked();
@@ -501,6 +507,17 @@ class SystemImageSources implements ImageSources {
     );
   }
 
+  /// The app's runner on each system, which knows what kind the clipboard's
+  /// is without reading it. Flutter's own asks for text alone.
+  static const clipboard = MethodChannel('ruddr/clipboard');
+
+  /// By the clipboard's kinds alone, on Windows and Linux a file copied counts,
+  /// whatever it is: its name would have to be read. A Mac puts that name on
+  /// the clipboard as text, which offers Paste by itself.
+  @override
+  Future<bool> holdsPicture() async =>
+      await clipboard.invokeMethod<bool>('holdsPicture') ?? false;
+
   /// The pictures among the files you copied; a phone copies none.
   Future<CameImages> _copied() async => _cameOf([
     if (!isPhone(defaultTargetPlatform))
@@ -550,11 +567,14 @@ class SystemImageSources implements ImageSources {
   /// copied, which macOS gives among the files, `/` for a site's own.
   Future<YourImage?> _pictureAt(File file) async {
     final name = _nameOf(file);
-    final extension = name.split('.').last.toLowerCase();
-    if (!_pictureExtensions.contains(extension)) return null;
+    if (!_namesPicture(name)) return null;
     if (!await file.exists()) return null;
     return yourImageOf(await file.readAsBytes(), name: name);
   }
+
+  /// Whether a file called [name] may be a picture.
+  static bool _namesPicture(String name) =>
+      _pictureExtensions.contains(name.split('.').last.toLowerCase());
 
   /// The pictures Flutter reads, on the systems that read them.
   static const _pictureExtensions = {
@@ -1048,9 +1068,9 @@ class ClipAction extends ContextAction<CopySelectionTextIntent> {
       clip(cut: intent.collapseSelection);
 }
 
-/// Ctrl+V in the composer's field (shell.md, *The composer*): the
-/// clipboard's image waits as a chip, with no legend to say so; with none,
-/// the field pastes its text, as it does.
+/// Every paste in the composer's field, Ctrl+V's and its menu's (shell.md,
+/// *The composer*): the clipboard's image waits as a chip, with no legend to
+/// say so; with none, the field pastes its text, as it does.
 class PasteImageAction extends ContextAction<PasteTextIntent> {
   PasteImageAction(this.paste);
 

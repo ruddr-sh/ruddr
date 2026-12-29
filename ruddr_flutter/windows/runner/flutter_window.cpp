@@ -73,6 +73,8 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), GetHandle(), asks_.get());
   system_motion_ = std::make_unique<SystemMotion>(
       flutter_controller_->engine()->messenger());
+  copied_picture_ =
+      CopiedPictureChannel(flutter_controller_->engine()->messenger());
   store_updates_ = std::make_unique<StoreUpdates>(
       flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -86,6 +88,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   store_updates_ = nullptr;
+  copied_picture_ = nullptr;
   system_motion_ = nullptr;
   clock_icon_ = nullptr;
   closed_channel_ = nullptr;

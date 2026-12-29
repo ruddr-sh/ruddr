@@ -36,6 +36,30 @@ const _flutters = {
   ContextMenuButtonType.selectAll,
 };
 
+/// [items] with Paste, where Flutter puts its own, after Cut and Copy: a
+/// field's come without it while the clipboard holds no text, though the
+/// place takes what it holds (A644).
+List<ContextMenuButtonItem> withPaste(
+  List<ContextMenuButtonItem> items, {
+  required VoidCallback onPaste,
+}) {
+  if (items.any((item) => item.type == ContextMenuButtonType.paste)) {
+    return items;
+  }
+  final after = items.lastIndexWhere(
+    (item) =>
+        item.type == ContextMenuButtonType.cut ||
+        item.type == ContextMenuButtonType.copy,
+  );
+  return [...items]..insert(
+    after + 1,
+    ContextMenuButtonItem(
+      type: ContextMenuButtonType.paste,
+      onPressed: onPaste,
+    ),
+  );
+}
+
 /// The menu of the words selected in a [field], for its
 /// `contextMenuBuilder`: on the phone, its items of Flutter's own alone
 /// ([ownMenuItems]); on the desktop, the menu Flutter gives a field.

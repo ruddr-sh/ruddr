@@ -11,7 +11,6 @@ import '../support/file_dialog.dart';
 import '../support/images.dart';
 import '../support/photos.dart';
 import '../support/pixels.dart';
-import 'system_pictures_test.dart' show putOnClipboard;
 
 // A photo goes as a photo, whatever its size (A584): a JPEG with its own
 // pixels, the right way up, that says nothing of where it was taken, from

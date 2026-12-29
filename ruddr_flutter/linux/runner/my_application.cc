@@ -18,6 +18,7 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   FlMethodChannel* notifications;
   FlMethodChannel* closed_channel;
+  FlMethodChannel* clipboard;
   // The app's window, or null once it's gone.
   GtkWindow* window;
   // What closing it does (closed_window.h).
@@ -162,6 +163,31 @@ static void notifications_call_cb(FlMethodChannel* channel, FlMethodCall* call,
   fl_method_call_respond_success(call, nullptr, nullptr);
 }
 
+// Answers `holdsPicture` by the kinds what you copied comes in, which the
+// clipboard lists with none of it read: a picture's, or files', any of which
+// may be one.
+static void copied_kinds_cb(GtkClipboard* clipboard, GdkAtom* kinds, gint count,
+                            gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  g_autoptr(FlValue) picture = fl_value_new_bool(
+      kinds != nullptr && (gtk_targets_include_image(kinds, count, FALSE) ||
+                           gtk_targets_include_uri(kinds, count)));
+  fl_method_call_respond_success(call, picture, nullptr);
+}
+
+// Whether what you copied is a picture, for a box's menu to offer Paste
+// (composer_images.dart).
+static void clipboard_call_cb(FlMethodChannel* channel, FlMethodCall* call,
+                              gpointer user_data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "holdsPicture") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  gtk_clipboard_request_targets(
+      gtk_clipboard_get_default(gdk_display_get_default()), copied_kinds_cb,
+      g_object_ref(call));
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -244,6 +270,11 @@ static void my_application_activate(GApplication* application) {
       FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(self->closed_channel,
                                             closed_call_cb, self, nullptr);
+  self->clipboard = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "ruddr/clipboard", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->clipboard, clipboard_call_cb,
+                                            nullptr, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -312,6 +343,7 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->notifications);
   g_clear_object(&self->closed_channel);
+  g_clear_object(&self->clipboard);
   g_clear_weak_pointer(&self->window);
   delete self->closed;
   self->closed = nullptr;
