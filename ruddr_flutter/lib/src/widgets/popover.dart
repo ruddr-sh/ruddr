@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import 'control.dart';
 import 'escape_order.dart';
 import 'floating.dart';
+import 'fold.dart' show Fold;
 import 'glyph.dart';
 import 'held_here.dart';
 import 'hover_rest.dart';
@@ -2516,11 +2517,20 @@ class SheetPanel extends StatelessWidget {
     this.phoneSides = SheetSizes.side,
     this.onPage = false,
     this.fills = false,
+    this.tight = false,
     required this.child,
   });
 
   final double width;
   final EdgeInsets padding;
+
+  /// Whether what it holds takes all the room it can in the phone's sheet, as
+  /// a box you write in does where a keyboard leaves it little: its grab goes
+  /// out of sight, and the room under it is [tightFoot] (L686).
+  final bool tight;
+
+  /// The room a [tight] sheet keeps under what it holds.
+  static const tightFoot = 2.0;
 
   /// Whether it stands on the page's ground on the desktop, else the
   /// surface's.
@@ -2569,8 +2579,10 @@ class SheetPanel extends StatelessWidget {
                 phoneSides,
                 // Over a keyboard that leaves a short window little, half of
                 // it, so that a box and its buttons stand whole (L647).
-                MediaQuery.viewInsetsOf(context).bottom > 0 &&
-                        inShortWindow(context)
+                tight
+                    ? tightFoot
+                    : MediaQuery.viewInsetsOf(context).bottom > 0 &&
+                          inShortWindow(context)
                     ? SheetSizes.overBar / 2
                     : SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
               )
@@ -2614,7 +2626,10 @@ class SheetPanel extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SheetGrab.onTop,
+                      Fold(
+                        cutsOpen: false,
+                        child: tight ? null : SheetGrab.onTop,
+                      ),
                       Flexible(child: child),
                     ],
                   ),

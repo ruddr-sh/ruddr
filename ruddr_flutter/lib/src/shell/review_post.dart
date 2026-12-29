@@ -14,9 +14,11 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/popover.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
+import 'box_first.dart';
 import 'composer.dart';
 import 'decision_text.dart';
 import 'draft_sync.dart';
@@ -580,26 +582,25 @@ class PostSheet<T extends Object> extends HookWidget {
             again: () => reads.value++,
           )
         : null;
-    return SheetPanel(
+    return BoxSheet(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          SheetHead(glyph: glyph, title: titleOf(sheet)),
-          if (sheet == null)
-            WaitsFor(
-              wait: wait,
-              expand: false,
-              builder: (_) => const SizedBox(),
-            )
-          else
-            // What it holds scrolls between its head and its buttons, as
-            // the phone's keyboard takes the room under it.
-            Flexible(
-              child: LayoutBuilder(
+      child: GiveWay(
+        fills: false,
+        top: OverBox(
+          gap: 12,
+          child: SheetHead(glyph: glyph, title: titleOf(sheet)),
+        ),
+        body: sheet == null
+            ? WaitsFor(
+                wait: wait,
+                expand: false,
+                builder: (_) => const SizedBox(),
+              )
+            :
+              // What it holds scrolls between its head and its buttons, as
+              // the phone's keyboard takes the room under it.
+              LayoutBuilder(
                 builder: (context, room) => SingleChildScrollView(
                   controller: Popover.scrollOf(context),
                   child: Column(
@@ -625,10 +626,14 @@ class PostSheet<T extends Object> extends HookWidget {
                   ),
                 ),
               ),
-            ),
-          Column(
+        // Its buttons stand whole whatever the room (L686).
+        foot: Builder(
+          builder: (context) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
             children: [
+              // The room over them gives way before they do.
+              Flexible(child: SizedBox(height: BoxHasAll.of(context) ? 2 : 12)),
               NamesYourFolder(
                 words: sheet == null ? '' : wordsOf(sheet),
                 gap: 12,
@@ -655,7 +660,7 @@ class PostSheet<T extends Object> extends HookWidget {
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -77,6 +77,7 @@ import '../widgets/popover.dart'
         Popover,
         SheetFade,
         SheetGrab,
+        SheetPanel,
         SheetMoves,
         SheetPulls,
         SheetRests,

@@ -67,16 +67,26 @@ const sheetGap = 4.0;
 /// still cross-fades into the next.
 Widget? heldInSheet(Widget? held) => held == null || held is _SheetQuestion
     ? held
-    : Padding(
-        key: held.key,
-        padding: const EdgeInsets.fromLTRB(
-          _heldSide,
-          0,
-          _heldSide,
-          SheetSizes.overBar - _sheetEdge,
-        ),
-        child: held,
-      );
+    : _HeldInSheet(key: held.key, child: held);
+
+class _HeldInSheet extends StatelessWidget {
+  const _HeldInSheet({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      _heldSide,
+      0,
+      _heldSide,
+      // The room under a box that has all of it gives way before it does
+      // (L686).
+      BoxHasAll.of(context) ? 0 : SheetSizes.overBar - _sheetEdge,
+    ),
+    child: child,
+  );
+}
 
 /// A thread's head in the sheet (`.ps-nav`): its buttons' height, and the
 /// room under them.
@@ -492,7 +502,10 @@ class _PageSheetState extends State<PageSheet>
                                       ),
                                       child: Padding(
                                         padding: _sheetInsets.copyWith(
-                                          bottom: _sheetInsets.bottom + bar,
+                                          top: givesAll ? 0 : null,
+                                          bottom: givesAll
+                                              ? SheetPanel.tightFoot
+                                              : _sheetInsets.bottom + bar,
                                         ),
                                         // Pulled up, what it holds takes the
                                         // sheet's height with the finger. In

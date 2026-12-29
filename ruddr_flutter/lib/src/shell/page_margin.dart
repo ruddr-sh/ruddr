@@ -2217,7 +2217,11 @@ class NewNoteCard extends StatelessWidget {
                 focused: true,
                 edge: edge,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    // Its ground's room gives way before its box does (L686).
+                    vertical: BoxHasAll.of(context) ? 2 : 9,
+                  ),
                   child: note,
                 ),
               )

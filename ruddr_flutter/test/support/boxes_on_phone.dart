@@ -72,13 +72,15 @@ Future<void> writeOverKeyboard(
 
 /// Writes [tenLines] in [box] as [writeOverKeyboard] does, and then puts the
 /// keyboard down. Returns what of the box and
-/// what stays with it wasn't whole in sight, and when.
+/// what stays with it wasn't whole in sight, and when; of its own ground
+/// round its lines, only where [ground] says so.
 Future<List<String>> writeTen(
   WidgetTester tester,
   PhoneBox box, {
   required Size size,
   required double keyboard,
   double statusBar = 0,
+  bool ground = true,
 }) async {
   await writeOverKeyboard(
     tester,
@@ -92,7 +94,8 @@ Future<List<String>> writeTen(
   await restByFrames(tester);
   final down = _gone(tester, box, foot: size.height);
   return [
-    for (final name in over) '$name over the keyboard',
+    for (final name in over)
+      if (ground || name != _boxWhole) '$name over the keyboard',
     for (final name in down) '$name with the keyboard down',
   ];
 }
@@ -146,13 +149,16 @@ Future<void> restByFrames(WidgetTester tester) async {
 
 const _frame = Duration(milliseconds: 16);
 
+/// What [_gone] calls the whole box, its ground and all.
+const _boxWhole = 'The box';
+
 /// What of [box] isn't whole in sight over the screen's [foot]: cut by the
 /// screen or by a scroll it's in, or under something else.
 List<String> _gone(WidgetTester tester, PhoneBox box, {required double foot}) {
   final whole = find.ancestor(of: box.field, matching: find.byType(MessageBox));
   return [
     for (final MapEntry(key: name, value: finder) in {
-      'The box': whole,
+      _boxWhole: whole,
       ...box.beside,
     }.entries)
       if (!_whole(tester, finder, foot: foot)) name,
