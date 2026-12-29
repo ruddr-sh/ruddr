@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -5,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart' show pngBytes, pngImage;
 import '../github/support/fake_github.dart' show FakeGh, FakeGitHub, clientOf;
+import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart'
     show failureOf, gitOrigin, gitRepository;
@@ -19,7 +22,12 @@ void main() {
     late ProjectService projects;
     late int projectId;
 
+    /// What each read and write of the notes waits for, and whether one does.
+    Future<void>? notesHeld;
+    late bool notesWait;
+
     const issue = 'https://github.com/acme/rocket-sled/issues/1';
+    const issues = '/repos/acme/rocket-sled/issues';
 
     /// A project on acme/rocket-sled, its notes' pictures kept in a folder.
     setUp(() async {
@@ -27,8 +35,16 @@ void main() {
       final gh = await FakeGh.make(token: 'gho_yours');
       final repository = await gitRepository(name: 'sled-pictures');
       await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
+      notesHeld = null;
+      notesWait = false;
       projects = await projectsOn(
         builder,
+        session: () async {
+          if (notesHeld case final held?) {
+            notesWait = true;
+            await held;
+          }
+        },
         gitHub: clientOf(gitHub, gh, now: DateTime.now, log: []),
         images: ChatImages(directory: await scratchFolder('images')),
       );
@@ -83,7 +99,7 @@ void main() {
           'then it stays as it was.', () async {
         gitHub.answerNext(
           422,
-          path: '/repos/acme/rocket-sled/issues',
+          path: issues,
           body: {'message': 'Issues are disabled for this repo'},
         );
 
@@ -127,5 +143,91 @@ void main() {
         expect(await noteReads(), 'It stays red\n\n$issue');
       });
     });
+
+    group(
+      'Given a note "It stays red" that GitHub took as an issue, its answer on its way,',
+      () {
+        const id = '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f4c04';
+        late Completer<void> answer;
+        late Future<PostedIssue> posting;
+
+        setUp(() async {
+          await projects.save(
+            NoteView(
+              id: id,
+              projectId: projectId,
+              title: 'Retry chip',
+              text: 'It stays red',
+            ),
+          );
+          answer = Completer<void>();
+          gitHub
+            ..holdsOnly = ((path) => path == issues)
+            ..holdsAnswers = answer.future;
+          posting = projects.postIssue(id, 'Retry chip', 'Red');
+          await until(
+            () => gitHub.callsTo(issues, method: 'POST') == 1,
+            what: 'GitHub to take the issue',
+          );
+        });
+
+        /// Your phone's photo, put after the note's words.
+        Future<NoteView> phoneAddsPhoto() => projects.addPicture(
+          id,
+          projectId,
+          'belt',
+          pngImage('pasted-1.png'),
+          after: 'It stays red',
+        );
+
+        test(
+          'when your phone adds a photo before the answer comes, '
+          "then the note stays, the photo in it, the issue's page after its words.",
+          () async {
+            final saved = await phoneAddsPhoto();
+            answer.complete();
+            final posted = await posting;
+
+            final note = (await projects.notes(projectId)).single;
+            expect(
+              (
+                stays: posted.noteStays,
+                photo: note.images?.single,
+                page: note.text.endsWith('\n\n$issue'),
+              ),
+              (stays: true, photo: saved.images!.single, page: true),
+            );
+          },
+        );
+
+        test(
+          'when your phone adds a photo as the note is let go of, the answer there, '
+          'then the phone is told that the note is gone.',
+          () async {
+            final read = Completer<void>();
+            notesHeld = read.future;
+            answer.complete();
+            await until(
+              () => notesWait,
+              what: "the Post's last read of the note",
+            );
+            final adding = failureOf(phoneAddsPhoto);
+            notesHeld = null;
+            read.complete();
+            final refused = await untilDone(adding, "the photo's answer");
+            await posting;
+
+            expect(
+              refused,
+              isA<AgentException>().having(
+                (error) => error.kind,
+                'kind',
+                AgentErrorKind.gone,
+              ),
+            );
+          },
+        );
+      },
+    );
   });
 }
