@@ -1491,6 +1491,9 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<List<String>> homeFolders() async => const ['/home/you'];
+
+  @override
   Future<wire.PostedIssue> postIssue(
     String noteId,
     String title,

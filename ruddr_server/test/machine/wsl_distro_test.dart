@@ -120,4 +120,36 @@ void main() {
     tags: 'here',
     skip: wslPaths ? false : 'no wslpath here',
   );
+
+  test(
+    'Given WSL\'s drive C: at a scratch folder, whose stand-in PowerShell prints "C:\\Users\\tide", '
+    'when the server asks your folder on Windows, '
+    'then it is that one, as Windows names it and as wslpath names it in WSL (L649).',
+    () async {
+      final drive = await newScratch('drive');
+      await powershellStandIn(drive, r"printf 'C:\\Users\\tide\r\n'");
+      final named = await Process.run('wslpath', ['-u', r'C:\Users\tide']);
+
+      final folders = await WslDistro.userFolder(
+        windowsDrive: () async => drive,
+      );
+
+      expect(folders, [r'C:\Users\tide', '${named.stdout}'.trim()]);
+    },
+    tags: 'here',
+    skip: wslPaths ? false : 'no wslpath here',
+  );
+
+  test(
+    'Given no Windows beside the server, '
+    'when the server asks your folder on Windows, '
+    'then there is none.',
+    () async {
+      final folders = await WslDistro.userFolder(
+        windowsDrive: () async => null,
+      );
+
+      expect(folders, isEmpty);
+    },
+  );
 }

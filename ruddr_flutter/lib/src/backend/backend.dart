@@ -685,6 +685,12 @@ abstract interface class Backend {
   /// say.
   Future<String> gitHubWords(ProjectId project, String words);
 
+  /// Your home folder on the server's computer, in each way its paths are
+  /// written there (L649): `/home/you`, and under WSL Windows'
+  /// `C:\Users\you` and `/mnt/c/Users/you` too. A server from before it
+  /// doesn't say.
+  Future<List<String>> homeFolders();
+
   /// Post as an issue (flags.md; github.md, *What Post sends*): a new issue
   /// of [title] and [body] in [note]'s project's repository on GitHub, as
   /// you. The note goes, a flag from its chat's state too. Returns the

@@ -578,6 +578,9 @@ final class ServerBackend implements Backend {
       _api.gitHubWords(project.value, words);
 
   @override
+  Future<List<String>> homeFolders() => _api.homeFolders();
+
+  @override
   Future<PostedIssue> postIssue(
     String note, {
     required String title,

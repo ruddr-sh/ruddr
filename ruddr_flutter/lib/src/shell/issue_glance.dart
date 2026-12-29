@@ -1833,6 +1833,7 @@ class PostReplySheet extends ConsumerWidget {
       // It sends the one reply its sheet read.
       sends: (_) => true,
       countOf: (_) => 1,
+      wordsOf: (sheet) => sheet.words,
       post: (sheet) =>
           backend.postIssueReply(project, number, words: sheet.words),
       close: close,

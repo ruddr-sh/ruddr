@@ -6294,6 +6294,13 @@ class FakeBackend implements Backend {
         return '`${path.split('/').last}`';
       });
 
+  /// Your home folder, in each way its paths are written on the server's
+  /// computer ([homeFolders]).
+  var homes = const ['/home/you'];
+
+  @override
+  Future<List<String>> homeFolders() async => homes;
+
   /// Each issue Post as an issue asked for, in order: the note, its title
   /// and its body.
   final postedIssues = <(String, {String title, String body})>[];

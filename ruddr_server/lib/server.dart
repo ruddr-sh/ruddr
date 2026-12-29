@@ -526,6 +526,7 @@ Future<Serverpod> _start(
     images: images,
     // The folder New project reads `~` as (S106).
     home: home,
+    windowsHome: wslDistro == null ? null : WslDistro.userFolder,
     git: git,
     gitHub: github,
     log: (message) => stderr.writeln('projects: $message'),

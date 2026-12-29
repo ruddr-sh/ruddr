@@ -75,6 +75,7 @@ final class ProjectService {
     required this.withSession,
     this.images,
     this.home,
+    this.windowsHome,
     this.gitHub,
     String git = 'git',
     Map<String, String>? environment,
@@ -100,6 +101,10 @@ final class ProjectService {
   /// The server's home folder, which a folder you type reads `~` as; none,
   /// and such a folder is none.
   final String? home;
+
+  /// Your folder on the Windows beside the server, in each way it's written
+  /// (`WslDistro.userFolder`); none where no Windows is.
+  final Future<List<String>> Function()? windowsHome;
 
   /// GitHub, as your gh login, which Post as an issue writes to (S150);
   /// none, and it's refused.
@@ -1551,6 +1556,18 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     await _read.future;
     return wordsOnGitHub(words, (path) => _nameOnGitHub(projectId, path));
   }
+
+  /// Your home folder on this computer, in each way its paths are written
+  /// (L649): `/home/you`, and under WSL Windows' `C:\Users\you` and
+  /// `/mnt/c/Users/you` too, by which the app says that words for GitHub
+  /// name a folder of yours. Windows is asked once, as this is first, and
+  /// again only while it doesn't answer.
+  Future<List<String>> homeFolders() async {
+    if (_windowsHome.isEmpty) _windowsHome = await windowsHome?.call() ?? [];
+    return [?home, ..._windowsHome];
+  }
+
+  var _windowsHome = const <String>[];
 
   /// The file or folder at [path] as [gitHubWords] names it for project
   /// [projectId]; null for a path of nothing on this computer: in no

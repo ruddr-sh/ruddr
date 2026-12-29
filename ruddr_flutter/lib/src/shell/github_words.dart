@@ -4,6 +4,10 @@ import 'package:ruddr_client/message_words.dart' show writtenMentions;
 
 import '../backend/backend.dart';
 import '../model/project.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/fold.dart';
+import '../widgets/tip.dart';
 
 /// Words as GitHub gets them in a post for a project ([Backend.gitHubWords];
 /// L645), by the project and the words: asked once for each while something
@@ -58,4 +62,84 @@ class WordsForGitHub extends InheritedTheme {
   @override
   bool updateShouldNotify(WordsForGitHub oldWidget) =>
       oldWidget.project != project;
+}
+
+/// Your home folder on the server's computer, in each way its paths are
+/// written ([Backend.homeFolders]; L649), read as a place that posts opens;
+/// none from a server that doesn't say.
+final homeFoldersProvider = FutureProvider.autoDispose<List<String>>(
+  (ref) => ref.watch(backendProvider).homeFolders(),
+  retry: (_, _) => null,
+);
+
+/// The first path in [words] that names one of [homes], or something in it,
+/// as it's written there, up to the mark that ends its sentence: whatever
+/// its case, with either slash, as Windows takes both; null with none. One
+/// inside another path, as `/backup/home/you`, is no folder of yours, and a
+/// file picked with `#` never is: GitHub gets it by its name
+/// ([Backend.gitHubWords]).
+String? homeFolderIn(String words, List<String> homes) {
+  if (homes.isEmpty) return null;
+  const slash = r'(?:/|\\\\?)';
+  final named = [
+    for (final home in homes)
+      home.split(RegExp(r'[/\\]')).map(RegExp.escape).join(slash),
+  ].join('|');
+  return RegExp(
+    '(?<![\\p{L}\\p{N}_.~-]|#|#")(?:$named)'
+    r'(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])'
+    r'''(?:[/\\][^\s"`*<>|]*(?<![.,;:!?)\]}']))?''',
+    caseSensitive: false,
+    unicode: true,
+  ).firstMatch(words)?[0];
+}
+
+/// Says, over the buttons of a place that posts on GitHub, that [words], as
+/// they'd go, name a folder on your computer (L649; [homeFolderIn]): the
+/// first path that does, its start on the line's one row, whole on hover,
+/// and on a tap on the phone. It stops nothing. It opens in and folds away
+/// with [gap] under it as they come to name one and no longer do.
+class NamesYourFolder extends ConsumerWidget {
+  const NamesYourFolder({
+    super.key,
+    required this.words,
+    required this.gap,
+    this.size = FontSizes.s,
+  });
+
+  final String words;
+
+  /// The room between it and the buttons.
+  final double gap;
+
+  /// How large its words are, as those of its place's other notes.
+  final double size;
+
+  /// What it says, before the path.
+  static const label = 'This names a folder on your computer:';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final homes = ref.watch(homeFoldersProvider).value ?? const [];
+    return Fold(
+      fades: true,
+      child: switch (homeFolderIn(words, homes)) {
+        final path? => Padding(
+          padding: EdgeInsets.only(bottom: gap),
+          child: Tip(
+            tip: path,
+            onPhoneTap: true,
+            excludeFromSemantics: true,
+            child: Text(
+              '$label $path',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: size, color: Palette.of(context).ink3),
+            ),
+          ),
+        ),
+        null => null,
+      },
+    );
+  }
 }

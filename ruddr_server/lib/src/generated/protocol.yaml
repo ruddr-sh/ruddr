@@ -249,6 +249,7 @@ projects:
   - artifacts:
   - watchArtifacts:
   - gitHubWords:
+  - homeFolders:
   - watchNumbers:
   - watch:
   - make:

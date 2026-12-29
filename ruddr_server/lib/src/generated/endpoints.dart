@@ -6714,6 +6714,16 @@ class Endpoints extends _is.EndpointDispatch {
                     params['words'],
                   ),
         ),
+        'homeFolders': _is.MethodConnector(
+          name: 'homeFolders',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .homeFolders(session),
+        ),
         'make': _is.MethodConnector(
           name: 'make',
           params: {
