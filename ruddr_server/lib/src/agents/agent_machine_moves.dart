@@ -490,6 +490,38 @@ final class TurnEnded extends TerminalMove {
   String get name => 'turnEnded';
 }
 
+/// hc says its agent rests, since [at], while its session's transcript is
+/// nowhere to be read (S778; SessionFiles): no line will tell what its turns
+/// came to, so hc's word ends each, and answers each ask that went in by
+/// then. One asked since is still to come.
+final class RestedUnread extends TerminalMove {
+  const RestedUnread(super.terminal, {required this.at});
+
+  final DateTime at;
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'turn ended');
+
+  @override
+  String get name => 'restedUnread';
+}
+
+/// Its session's transcript is in the file [to] now, no more in [from]
+/// (S778), as one Claude takes along into a worktree: the same lines, each
+/// where it was, so what stood in the one stands in the other.
+final class TranscriptMoved extends TerminalMove {
+  const TranscriptMoved(super.terminal, {required this.from, required this.to});
+
+  final String from;
+  final String to;
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'its transcript moved');
+
+  @override
+  String get name => 'transcriptMoved';
+}
+
 /// The transcript marked a turn ended short on a cause Ruddr resumes, with
 /// the interruption auto resume keeps for it.
 final class TurnFailed extends TerminalMove {

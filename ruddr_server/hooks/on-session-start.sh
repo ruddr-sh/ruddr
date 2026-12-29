@@ -16,6 +16,14 @@
 # Claude's and Codex's alone: they name no RUDDR_AGENT_KIND, and an agent
 # that names another, as Antigravity does, labels its session its own way
 # (S259).
+# A run that agent starts in its own shell, as `claude -p` or `codex exec`,
+# carries its terminal's names too, but it's no agent of that terminal's: its
+# session would take the chat's place, whose next resume would go on in it
+# (S778). Claude says how it runs in CLAUDE_CODE_ENTRYPOINT, `cli` in a
+# terminal and `sdk-cli` in print mode; Codex in the first line of its
+# transcript, its `source`, `cli` or `exec`. One started there in a terminal
+# of its own says what the chat's says, as does a session begun in a terminal
+# that `codex exec resume` goes on with, and neither is told apart.
 [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
 case "${RUDDR_AGENT_KIND:-claude}" in claude | codex) ;; *) cat >/dev/null; exit 0 ;; esac
 # Its input whole, its trailing newlines too, which $(...) alone drops.
@@ -25,5 +33,12 @@ j=${j%.}
 sid=$(field "$j" session_id) || exit 0
 case $sid in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
 path=$(field "$j" transcript_path) && [ -n "$path" ] || exit 0
+case $path in
+  */rollout-*)
+    first=$(sed 1q "$path" 2>/dev/null)
+    [ "$(field "$first" source)" = exec ] && exit 0
+    ;;
+  *) case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk-*) exit 0 ;; esac ;;
+esac
 "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.s.$sid=$j" "ruddr.started=$sid" >/dev/null 2>&1
 exit 0

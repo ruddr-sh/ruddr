@@ -37,6 +37,7 @@ import 'package:ruddr_server/src/transcripts/adapter.dart'
     show TranscriptAdapter;
 import 'package:ruddr_server/src/transcripts/pager.dart' show TranscriptPager;
 import 'package:ruddr_server/src/transcripts/said_files.dart';
+import 'package:ruddr_server/src/transcripts/session_files.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -204,6 +205,7 @@ final class PauseWorld {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
     final fakes = terminals ?? FakeTerminals(hc);
+    final files = outside == null ? null : SessionFiles(outside: outside);
     // hc as the server follows it, the sessions each SessionStart hook
     // tells included (S268, S364).
     final serverGateway = ServerGateway.follow(
@@ -224,6 +226,9 @@ final class PauseWorld {
               loginsOf: logins.of,
               homes: homes,
             ),
+      // The file each session is in, where its agents' homes are given
+      // (S778).
+      files: files,
     );
     addTearDown(serverGateway.close);
     final gateway = serverGateway.gateway;
@@ -259,6 +264,7 @@ final class PauseWorld {
       trust: (folder) async => trusts.trust?.call(folder),
       log: logLines.add,
     );
+    serverGateway.sessionStarts.unread = agents.restsUnread;
     agents.subscriptions = subscriptions;
     // Claude's own settings at [claudeSettings], whose auto-compact
     // windows each running Claude chat takes at its rest, as the server
@@ -278,6 +284,7 @@ final class PauseWorld {
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
+      files: files,
       chatOf: agents.chat,
       addressOf: agents.addressOf,
       senderChat: agents.chatAt,

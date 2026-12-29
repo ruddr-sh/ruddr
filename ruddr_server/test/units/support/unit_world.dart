@@ -7,6 +7,7 @@ import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentMachine, CancelPause;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
@@ -127,7 +128,9 @@ final class UnitWorld {
   /// that started it (S306). Its hc's gateway subscribes again each time
   /// nothing comes from hc for [heartbeatTimeout] ([ChatWorld.start]). The
   /// units hold their rows in [held]'s, made at each start of them, when
-  /// given, as those that note each unit looked at (S711).
+  /// given, as those that note each unit looked at (S711). With [outside],
+  /// each member's session is read in the file it's in there (S778;
+  /// [ChatWorld.start]).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -152,6 +155,7 @@ final class UnitWorld {
     MigrationRemakes? remakes,
     bool nightly = false,
     UnitRows Function()? held,
+    OutsideSessions? outside,
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -188,6 +192,7 @@ final class UnitWorld {
           terminals: terminals,
           heartbeatTimeout: heartbeatTimeout,
           compactionLimit: compactionLimit,
+          outside: outside,
         );
     final chats = await chatsOn();
     final directory = await Directory.systemTemp.createTemp('data.');
@@ -1009,6 +1014,31 @@ final class UnitWorld {
       chats.list,
       teammate.chatId,
       (row) => row.lastTurnEndedAt == at,
+    );
+  }
+
+  /// Has [teammate]'s agent resume [session], which it keeps at [kept], its
+  /// hook naming the file [told] (S778): it writes in [kept] from now on
+  /// (mechanics only).
+  Future<void> resumesSession(
+    Teammate teammate,
+    String session, {
+    required String kept,
+    required String told,
+  }) async {
+    await File(kept).create(recursive: true);
+    _transcripts[teammate.chatId] = kept;
+    await sessionStarted(teammate, {
+      'session_id': session,
+      'transcript_path': told,
+      'cwd': '/work',
+      'hook_event_name': 'SessionStart',
+      'source': 'resume',
+    });
+    await hcHolds(
+      chats.agents.gateway,
+      address: teammate.agent.id,
+      shows: (terminal) => terminal.labels['ruddr.session'] == session,
     );
   }
 

@@ -61,6 +61,7 @@ abstract final class _Reports {
     TurnBegan() ||
     TurnEnded(at: _?) ||
     TurnFailed() ||
+    RestedUnread() ||
     Compacted() ||
     AsksRead() ||
     Handed() => true,
@@ -344,6 +345,11 @@ abstract final class _Reports {
         place,
         read: read,
       ),
+      RestedUnread(:final at) => _restedUnread(record, t, at, place),
+      TranscriptMoved(:final from, :final to) => _Own(
+        [t],
+        (_) => [_Handle.transcriptMoved(t, from: from, to: to)],
+      ),
       TurnFailed(:final interruption, place: final line) => _turnsFailed(
         record,
         t,
@@ -528,6 +534,43 @@ abstract final class _Reports {
         for (final it in over) _Handle.answered(it),
         for (final it in gone) _Handle.taken(it, at, end, over: true),
         _Handle.turnOver(t, at, end),
+      ],
+    );
+  }
+
+  /// Hc's word that [t] rests since [at], none of its lines there to read
+  /// (S778; [RestedUnread]), stands at [end], past each line read before: it
+  /// ends each turn that runs, and answers each turn ask that went in, but
+  /// for one asked since, whose turn is still to come. By their dates, which
+  /// hc and Ruddr take from one clock, as no line places either. Nothing
+  /// once [t] works again: its next rest tells.
+  static _Found _restedUnread(
+    AgentRecord record,
+    TerminalRec t,
+    DateTime at,
+    Place end,
+  ) {
+    if (t.status != AgentState.idle && t.status != AgentState.done) {
+      return _Own.none;
+    }
+    bool by(AskRec? ask) => !(ask?.at?.isAfter(at) ?? false);
+    final asks = [
+      for (final it in record.liveAsks)
+        if (it.isTurn && by(it)) it,
+    ];
+    final turns = [
+      for (final it in record.liveTurns)
+        if (by(record.asks.where((ask) => ask.id == it.ask).firstOrNull)) it,
+    ];
+    return _Own(
+      [...turns, ...asks, t],
+      (_) => [
+        ..._Handle.turnsEnded(turns),
+        for (final it in asks)
+          it.phase == AskPhase.asked
+              ? it.copyWith(ended: true)
+              : _Handle.answered(it),
+        _Handle.turnOver(t.copyWith(queued: false), at, end),
       ],
     );
   }
@@ -1664,6 +1707,25 @@ abstract final class _Handle {
       _newer((place: place, at: at), (place: t.endedIn, at: t.endedAt))
       ? t.copyWith(endedAt: at, endedIn: place)
       : t;
+
+  /// [t]'s transcript [from] is in the file [to] now (S778): its places,
+  /// each in the nth of them, stay as they are.
+  static TerminalRec transcriptMoved(
+    TerminalRec t, {
+    required String from,
+    required String to,
+  }) => t.copyWith(
+    transcripts: [
+      for (final path in t.transcripts) path == from ? to : path,
+    ],
+    resumedAt: switch (t.resumedAt) {
+      (:final path, :final offset) when path == from => (
+        path: to,
+        offset: offset,
+      ),
+      _ => null,
+    },
+  );
 
   /// Whether [line] takes the place of [kept], none or the newest so far:
   /// one past it, or the same line read again, which gives one a server

@@ -28,6 +28,7 @@ abstract final class _Rules {
       _inTurn(s);
       _terminalClosed(s);
       _turnEnded(s);
+      _limitPast(s);
       if (!s.record.endsForGood) {
         _held(s);
         _pending(s);
@@ -2048,6 +2049,37 @@ abstract final class _Rules {
     if (s.record.turns.any(
       (it) => it.id > open.id && it.phase == TurnPhase.ended,
     )) {
+      s.closeInterruption();
+    }
+  }
+
+  /// A usage limit its switch got past closes once its agent worked on the
+  /// other subscription, in the process the switch started, and came to rest
+  /// there, by hc's word (S778): its card said the limit stopped it while
+  /// its transcript, read in another file, told no turn's end. Where that
+  /// transcript has its turn open still ([AgentRecord.landing]), its end or
+  /// its failure is about to tell, and this waits for it, no longer than
+  /// till it goes to work again.
+  static void _limitPast(_Step s) {
+    final open = s.record.openInterruption;
+    final live = s.record.liveTerminal;
+    if (open == null ||
+        live == null ||
+        open.phase != InterruptionPhase.trying ||
+        open.interruption.cause != InterruptionCause.usageLimit ||
+        open.interruption.switchingTo == null ||
+        live.id < open.id) {
+      return;
+    }
+    bool rested(TerminalRec t) =>
+        t.lastWorking > 0 && t.lastReady > t.lastWorking;
+    final before = s.before.liveTerminal;
+    final worksAgain =
+        before != null &&
+        before.id == live.id &&
+        rested(before) &&
+        live.lastWorking > before.lastWorking;
+    if (worksAgain || (rested(live) && !s.record.landing)) {
       s.closeInterruption();
     }
   }

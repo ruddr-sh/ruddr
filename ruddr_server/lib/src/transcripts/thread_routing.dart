@@ -26,6 +26,11 @@ abstract interface class ThreadIndex {
   /// Where chat [chatId]'s threads' lines lie in its transcripts, in no
   /// order.
   List<ThreadSpan> spansOf(int chatId);
+
+  /// Chat [chatId]'s transcript [from] is in the file [to] now (S778), its
+  /// lines where they were: so are its threads'. Before any line of it is
+  /// told there.
+  void transcriptMoved(int chatId, {required String from, required String to});
 }
 
 /// [threadTag]'s shape at a message's start.

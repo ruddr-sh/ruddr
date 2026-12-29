@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -54,7 +55,9 @@ final class ThreadWorld {
   /// messages' images are kept there, and one with images holds its
   /// agent's lane for [pasteHold] at most (ChatWorld.start). The agents' own
   /// reads and writes run through [agentSessions] when given, and the
-  /// threads' through [threadSessions].
+  /// threads' through [threadSessions]. With [outside], each session is read
+  /// in the file it's in there (S778); its threads start once [beforeThreads]
+  /// is done, when given, as hc's first snapshot may come before them.
   static Future<ThreadWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -64,6 +67,8 @@ final class ThreadWorld {
     Duration pasteHold = const Duration(seconds: 10),
     WithSession? agentSessions,
     WithSession? threadSessions,
+    OutsideSessions? outside,
+    Future<void> Function(ChatWorld world)? beforeThreads,
   }) async {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
@@ -75,9 +80,11 @@ final class ThreadWorld {
       agentSessions: agentSessions,
       now: now,
       hcTerminals: hcTerminals,
+      outside: outside,
       recordedLines: (chatId) => threads?.chatLinesOf(chatId) ?? const [],
       beforeRows: (world) async {
         world.list.tailEvents.listen(told.add);
+        await beforeThreads?.call(world);
         threads = ThreadService(
           directory: folder.path,
           withSession: threadSessions ?? world.withSession,

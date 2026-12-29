@@ -45,7 +45,11 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   waits on the terminal for it, its time that of the snapshot that brings
   it, and of those `ruddr.started`'s becomes the terminal's own, the others
   a millisecond before it; a session with no transcript, as Codex's memory
-  agent's, the server leaves out (S225).
+  agent's, the server leaves out (S225). A run the agent starts in its own
+  shell, as `claude -p` or `codex exec`, is told nowhere: Claude says it in
+  `CLAUDE_CODE_ENTRYPOINT`, Codex in its transcript's first line (S778).
+  Where the file it names isn't there, as at a Claude's resume from another
+  folder, the server names the one the session is in (SessionFiles).
 - `on-permission.sh`, Claude's `PermissionRequest` hook, and Codex's for
   its shell (S189), asks the chat through labels (SPEC §8.4, §10): it sets
   `ruddr.ask.<id>` to its input as it came, which the server parses for

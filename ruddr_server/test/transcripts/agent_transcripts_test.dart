@@ -1176,4 +1176,11 @@ final class _Spans implements ThreadIndex {
     for (final span in spans)
       if (span.chatId == chatId) span,
   ];
+
+  @override
+  void transcriptMoved(
+    int chatId, {
+    required String from,
+    required String to,
+  }) {}
 }
