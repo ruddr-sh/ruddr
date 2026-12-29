@@ -34,6 +34,7 @@ import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import '../model/thread.dart'
     show AgentMessage, Bubble, ThreadItem, YourMessage;
 import 'message_text.dart';
+import 'named_files.dart' show saidIn;
 import 'news.dart' show ThreadCover;
 import 'on_show.dart' show OnShow, useSeen;
 import 'open_chat.dart';
@@ -707,7 +708,11 @@ class _Item extends ConsumerWidget {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    StateHistory(lines: whole?.lines ?? block.lines, now: now),
+                    StateHistory(
+                      chat: chat,
+                      lines: whole?.lines ?? block.lines,
+                      now: now,
+                    ),
                     _Thread(chat: chat, block: block.id, thread: thread),
                     if (block.droppedAt == null && block.kind.isWork)
                       _Ask(chat: chat, block: block),
@@ -762,7 +767,13 @@ class ItemHistory extends ConsumerWidget {
       null => whole,
     };
     if (lines.isEmpty) return const SizedBox.shrink();
-    return StateHistory(lines: lines, now: now, titleAt: titleAt, end: end);
+    return StateHistory(
+      chat: chat,
+      lines: lines,
+      now: now,
+      titleAt: titleAt,
+      end: end,
+    );
   }
 }
 
@@ -1293,11 +1304,15 @@ class _Members extends ConsumerWidget {
 class StateHistory extends StatelessWidget {
   const StateHistory({
     super.key,
+    required this.chat,
     required this.lines,
     required this.now,
     this.titleAt = _rowTitle,
     this.end = under,
   });
+
+  /// The chat whose state it's of.
+  final ChatId chat;
 
   /// The steps it shows, the latest first.
   final List<StateLine> lines;
@@ -1346,6 +1361,7 @@ class StateHistory extends StatelessWidget {
               for (final (index, line) in lines.indexed)
                 _Step(
                   key: ValueKey(line.version),
+                  chat: chat,
                   line: line,
                   now: now,
                   latest: index == 0,
@@ -1363,11 +1379,13 @@ class StateHistory extends StatelessWidget {
 class _Step extends StatelessWidget {
   const _Step({
     super.key,
+    required this.chat,
     required this.line,
     required this.now,
     required this.latest,
   });
 
+  final ChatId chat;
   final StateLine line;
   final DateTime now;
   final bool latest;
@@ -1406,7 +1424,13 @@ class _Step extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: gap),
-              Expanded(child: MessageText(line.text, onPage: true)),
+              Expanded(
+                child: MessageText(
+                  line.text,
+                  onPage: true,
+                  said: saidIn(chat, at: line.at),
+                ),
+              ),
             ],
           ),
           // The page's `.hist2 > div::before`, on the hairline.

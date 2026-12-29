@@ -27,6 +27,7 @@ import 'interrupted.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'message_text.dart';
+import 'named_files.dart' show saidIn;
 import 'open_chat.dart';
 import 'screen_view.dart';
 import 'time.dart';
@@ -885,7 +886,11 @@ class _Forward extends ConsumerWidget {
                 height: _height,
                 color: palette.ink2,
               ),
-              child: MessageText(note, onPage: true),
+              child: MessageText(
+                note,
+                onPage: true,
+                said: saidIn(chat.coordinator ?? chat.id),
+              ),
             ),
           ),
         ],

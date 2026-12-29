@@ -68,6 +68,7 @@ import 'list_groups.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart' show MessageLine, MessageText;
+import 'named_files.dart' show SaidIn, saidIn;
 import 'on_show.dart' show useSeen;
 import 'open_chat.dart' show typeInProvider;
 import 'thread_state.dart';
@@ -2422,7 +2423,11 @@ useThreadNotes(
       : shown.length;
   final notes = [
     if (onWords case (:final words, :final from) when quoted)
-      QuotedMessage(key: ValueKey(from), text: quotedWordsOf(words)),
+      QuotedMessage(
+        key: ValueKey(from),
+        text: quotedWordsOf(words),
+        said: saidIn(chat),
+      ),
     for (final entry in shown.take(above)) ?note(entry),
   ];
   final live = [
@@ -2680,7 +2685,11 @@ class ReplyCard extends HookConsumerWidget {
     // those words alone, quoted under the head (thread-words/p1 B).
     final message = switch (item) {
       final ThreadItem _ when quoted != null && words.isNotEmpty =>
-        QuotedMessage(key: ValueKey(from), text: quotedWordsOf(quoted!)),
+        QuotedMessage(
+          key: ValueKey(from),
+          text: quotedWordsOf(quoted!),
+          said: saidIn(chat, at: item.at),
+        ),
       final ThreadItem shown
           when shown is YourMessage || shown is AgentMessage =>
         ThreadNote(
@@ -2817,9 +2826,12 @@ class ThreadOnWords extends StatelessWidget {
 /// `.qt`, page 86's `.tc-q`): drawn as a message's are, a size smaller and
 /// in the second ink, the accent's bar along their start.
 class QuotedMessage extends StatelessWidget {
-  const QuotedMessage({super.key, required this.text});
+  const QuotedMessage({super.key, required this.text, required this.said});
 
   final String text;
+
+  /// The chat it's said in, and when ([MessageText.said]).
+  final SaidIn said;
 
   /// How thick the bar is, and how far its words stand from it.
   static const bar = 2.0;
@@ -2842,7 +2854,7 @@ class QuotedMessage extends StatelessWidget {
             height: 1.5,
             color: palette.ink2,
           ),
-          child: MessageText(text, onPage: true),
+          child: MessageText(text, onPage: true, said: said),
         ),
       ),
     );

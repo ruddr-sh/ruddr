@@ -77,7 +77,7 @@ Future<void> showWithDoorOn(
   await pumpApp(tester, backend: backend);
   containerOf(tester)
       .read(
-        filesPlaceProvider((project: Projects.kestrel.id, chat: chat)).notifier,
+        filesPlaceProvider(FilesOf(Projects.kestrel.id, chat: chat)).notifier,
       )
       .pick(worktree);
   await showChat(tester, chat);
@@ -373,12 +373,7 @@ void main() {
       );
       await showKestrelFiles(tester, backend);
       containerOf(tester)
-          .read(
-            filesPlaceProvider((
-              project: Projects.kestrel.id,
-              chat: null,
-            )).notifier,
-          )
+          .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
           .pick(CodeFiles.review);
       await letPageSettle(tester);
       await openFileInFiles(tester, CodeFiles.socketPath);
@@ -416,12 +411,7 @@ void main() {
       );
       await showKestrelFiles(tester, backend);
       containerOf(tester)
-          .read(
-            filesPlaceProvider((
-              project: Projects.kestrel.id,
-              chat: null,
-            )).notifier,
-          )
+          .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
           .pick(CodeFiles.review);
       await letPageSettle(tester);
       await openFileInFiles(tester, CodeFiles.socketPath);
@@ -559,10 +549,9 @@ void main() {
 
       containerOf(tester)
           .read(
-            filesPlaceProvider((
-              project: Projects.kestrel.id,
-              chat: CodeWork.designPages.id,
-            )).notifier,
+            filesPlaceProvider(
+              FilesOf(Projects.kestrel.id, chat: CodeWork.designPages.id),
+            ).notifier,
           )
           .pick(CodeFiles.review);
       await settle(tester);

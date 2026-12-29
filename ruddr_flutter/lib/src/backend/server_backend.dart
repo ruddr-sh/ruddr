@@ -29,6 +29,7 @@ import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
 import '../model/machine.dart';
+import '../model/named_file.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
@@ -4343,6 +4344,27 @@ final class ServerBackend implements Backend {
           _ => const <List<FilesEntry>>[],
         },
       );
+
+  /// Null from a server before S741, which can't tell.
+  @override
+  Future<List<Map<String, NamedFile>>?> filesNamed(
+    ChatId chat,
+    List<TextNaming> texts,
+  ) => _files(() async {
+    final List<wire.NamedFile> told;
+    try {
+      told = await _api.filesNamed(chat.value, [
+        for (final (:at, :words) in texts) wire.NamedText(words: words, at: at),
+      ]);
+    } on wire.ServerpodClientNotFound {
+      return null;
+    }
+    final named = [for (final _ in texts) <String, NamedFile>{}];
+    for (final each in told) {
+      named[each.text][each.words] = namedFileOf(each);
+    }
+    return named;
+  });
 
   @override
   Future<FilesFile> filesFile(

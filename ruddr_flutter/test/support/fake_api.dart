@@ -3469,6 +3469,25 @@ class FakeApi implements ServerApi {
         const [];
   }
 
+  /// What words name (S741), by their chat; and what the next calls for it
+  /// throw, as a server from before it does; none for none.
+  final filesNamedIn = <int, List<wire.NamedFile>>{};
+  Object? filesNamedFailure;
+
+  @override
+  Future<List<wire.NamedFile>> filesNamed(
+    int chatId,
+    List<wire.NamedText> texts,
+  ) async {
+    calls.add([
+      'filesNamed',
+      chatId,
+      for (final text in texts) ...[text.at, ...text.words],
+    ]);
+    if (filesNamedFailure case final failure?) throw failure;
+    return filesNamedIn[chatId] ?? const [];
+  }
+
   @override
   Future<wire.FilesNames> filesFindByName(
     int projectId,

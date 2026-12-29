@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/code_layout.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show filesPlaceProvider;
+    show FilesOf, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart'
     show CodeSideways, CodeWrap, codeAdvanceOf, lineRowsOf;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
@@ -629,12 +629,7 @@ void main() {
           await openFileInFiles(tester, path);
 
           containerOf(tester)
-              .read(
-                filesPlaceProvider((
-                  project: Projects.kestrel.id,
-                  chat: null,
-                )).notifier,
-              )
+              .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
               .openFile(path, line: lines.length);
           await letPageSettle(tester);
 

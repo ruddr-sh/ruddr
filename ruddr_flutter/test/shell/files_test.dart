@@ -442,14 +442,9 @@ void main() {
 
         expect(
           (
-            open: containerOf(tester)
-                .read(
-                  filesPlaceProvider((
-                    project: Projects.kestrel.id,
-                    chat: null,
-                  )),
-                )
-                .file,
+            open: containerOf(
+              tester,
+            ).read(filesPlaceProvider(FilesOf(Projects.kestrel.id))).file,
             tip: findTip('Open in VS Code, at line 10').evaluate().length,
           ),
           (open: CodeFiles.socketPath, tip: 1),
@@ -1063,12 +1058,7 @@ void main() {
         (tester) async {
           await showKestrelFiles(tester, backend);
           containerOf(tester)
-              .read(
-                filesPlaceProvider((
-                  project: Projects.kestrel.id,
-                  chat: null,
-                )).notifier,
-              )
+              .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
               .pick(CodeFiles.review);
           await letPageSettle(tester);
           await openFileInFiles(tester, CodeFiles.socketPath);
@@ -1234,12 +1224,7 @@ void main() {
       await showKestrelFiles(tester, backend);
 
       containerOf(tester)
-          .read(
-            filesPlaceProvider((
-              project: Projects.kestrel.id,
-              chat: null,
-            )).notifier,
-          )
+          .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
           .openFile(CodeFiles.gateway);
       await tester.pump();
       await tester.pump(onItsWayAfter);
@@ -1310,12 +1295,7 @@ void main() {
           await showKestrelFiles(tester, backend);
 
           containerOf(tester)
-              .read(
-                filesPlaceProvider((
-                  project: Projects.kestrel.id,
-                  chat: null,
-                )).notifier,
-              )
+              .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
               .openFile(CodeFiles.gateway);
           await tester.pump();
           await tester.pump(onItsWayAfter);
@@ -1334,12 +1314,7 @@ void main() {
               held.future;
           await showKestrelFiles(tester, backend);
           containerOf(tester)
-              .read(
-                filesPlaceProvider((
-                  project: Projects.kestrel.id,
-                  chat: null,
-                )).notifier,
-              )
+              .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
               .openFile(CodeFiles.gateway);
           await tester.pump();
           await tester.pump(onItsWayAfter);

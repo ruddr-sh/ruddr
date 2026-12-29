@@ -10,6 +10,7 @@ import '../widgets/glyph.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'message_text.dart';
+import 'named_files.dart' show SaidIn;
 
 /// A part of a decision's Markdown as its panel draws it (decisions.md,
 /// *Embeds*): Markdown as bubbles render it, a table, or a code reference.
@@ -211,11 +212,16 @@ String decisionWordsOf(String text, {List<DecisionCode> code = const []}) => [
 /// it, in the type [DefaultTextStyle] gives (decisions.md, *Embeds*): as
 /// the agent's words are drawn on the page, but for its tables, drawn in
 /// the panel's own style, and its code references, with the lines [code]
-/// has of them.
+/// has of them. Words [said] in a chat link the files they name
+/// ([MessageText.said]).
 class DecisionText extends StatelessWidget {
-  const DecisionText(this.text, {super.key, this.code = const []});
+  const DecisionText(this.text, {super.key, this.code = const [], this.said});
 
   final String text;
+
+  /// The chat whose decision it is, and when it wrote it; null for words of
+  /// GitHub's.
+  final SaidIn? said;
 
   /// The lines the server read of its code references.
   final List<DecisionCode> code;
@@ -230,7 +236,11 @@ class DecisionText extends StatelessWidget {
     children: [
       for (final part in decisionPartsOf(text))
         switch (part) {
-          MarkdownPart(:final text) => MessageText(text, onPage: true),
+          MarkdownPart(:final text) => MessageText(
+            text,
+            onPage: true,
+            said: said,
+          ),
           final TablePart table => DecisionTable(table),
           final CodeReferencePart reference => CodeReference(
             reference,

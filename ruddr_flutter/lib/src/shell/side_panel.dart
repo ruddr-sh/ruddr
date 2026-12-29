@@ -63,6 +63,7 @@ import 'window_bar.dart';
 import 'window_frame.dart';
 import 'read_selection.dart';
 import 'routines_state.dart' show chatRoutinesProvider, listsRoutines;
+import 'project_work.dart' show CodeShows;
 import 'trail.dart';
 import '../widgets/primary_key.dart';
 
@@ -2098,7 +2099,8 @@ class _HeldShows extends HookConsumerWidget {
 /// review the server is opening, its agent's face where it will stand,
 /// once it has been on its way a while (A132; loading.md); a review, its
 /// code drawn natively (A101), never a page, its ‹ back to where it was
-/// opened from; or the chat's code, its work or its files ([ChatCode]); each
+/// opened from; or the chat's code, its work, its files or the file a name
+/// opened ([ChatCode]); each
 /// cross-fading in as the other goes (motion.md, *Side panel*), as Pages'
 /// list and its page do.
 class _CodeShows extends ConsumerWidget {
@@ -2110,13 +2112,16 @@ class _CodeShows extends ConsumerWidget {
     final _PanelShown(:shown, :owner) = _PanelShown.of(context, PanelKind.code);
     final code = shown.code;
     final reviewing = code.reviewing;
+    // A file a name opened shows over all else Code holds (A529).
+    final named = code.named.lastOrNull;
+    final review = named == null ? code.review : null;
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: switch ((reviewing, code.review, code.of)) {
+      child: switch ((reviewing, review, named?.chat ?? code.of)) {
         // A PR's review, which no chat holds, waits with no agent's face
         // (S567).
         (ReviewAsked(:final chat), _, _) => KeyedSubtree(
@@ -2149,8 +2154,14 @@ class _CodeShows extends ConsumerWidget {
         ),
         (null, null, final chat?) => PlaceHere(
           key: ValueKey((ChatCode, chat)),
-          place: (PlaceKind.code, chat),
-          child: ChatCode(chat: chat, shows: code.shows),
+          place: named == null
+              ? (PlaceKind.code, chat)
+              : (PlaceKind.file, named),
+          child: ChatCode(
+            chat: chat,
+            shows: named == null ? code.shows : CodeShows.files,
+            named: named,
+          ),
         ),
         (null, null, null) => const SizedBox.shrink(),
       },

@@ -8,6 +8,7 @@ import '../model/page.dart';
 import '../model/project.dart';
 import 'decisions_state.dart'
     show PanelKind, panelOwnerProvider, passedOnProvider;
+import 'files_state.dart' show FilesOf, filesPlaceProvider;
 import 'pages_state.dart' show agentPageProvider;
 import 'rail_state.dart' show ProjectPage;
 
@@ -37,7 +38,8 @@ enum PlaceKind {
   /// A project's issue, by its project and its number.
   issue,
 
-  /// The file a Files has open, by whose it is ([FilesOf]).
+  /// The file a Files has open, by whose it is ([FilesOf]): each file a name
+  /// in words opened is its own (A529).
   file,
 
   /// A chat's lists, by the chat: its pages, decisions, threads, code,
@@ -122,33 +124,44 @@ class PlaceHere extends InheritedWidget {
   bool updateShouldNotify(PlaceHere oldWidget) => place != oldWidget.place;
 }
 
-/// How a thing came to be open: the place it was opened [from], and, for a
-/// decision, the one your answers [began] with there, where they passed on
-/// to it; null for one you opened yourself (navigation.md, *Your answer
-/// passes on where you opened it*).
+/// How a thing came to be open: the place it was opened [from], whether that
+/// stood [expanded] there, as it does again when you go back to it from a
+/// file its words named, which opens docked (A529); and, for a decision, the
+/// one your answers [began] with there, where they passed on to it; null for
+/// one you opened yourself (navigation.md, *Your answer passes on where you
+/// opened it*).
 @immutable
 class Opened {
-  const Opened(this.from, {this.began});
+  const Opened(this.from, {this.expanded = false, this.began});
 
   final Place from;
+  final bool expanded;
   final DecisionId? began;
 
   /// How the next one is open, as your answer to [answered], open as this
   /// says, passes on to it: it takes its place.
   Opened passedOn(DecisionId answered) =>
-      Opened(from, began: began ?? answered);
+      Opened(from, expanded: expanded, began: began ?? answered);
+
+  /// How it is open once what it was opened from, open as [under] says, is no
+  /// more under it: it goes back past that.
+  Opened past(Opened under) =>
+      Opened(under.from, expanded: under.expanded, began: began);
 
   @override
   bool operator ==(Object other) =>
-      other is Opened && other.from == from && other.began == began;
+      other is Opened &&
+      other.from == from &&
+      other.expanded == expanded &&
+      other.began == began;
 
   @override
-  int get hashCode => Object.hash(from, began);
+  int get hashCode => Object.hash(from, expanded, began);
 }
 
 /// How each thing a side panel holds came to be open, by the thing: a
-/// decision, a page, a site, a review by its page, a routine ([SidePanel
-/// .things]).
+/// decision, a page, a site, a review by its page, a routine, a file a name
+/// in words opened ([SidePanel.things]).
 typedef PanelTrail = Map<Place, Opened>;
 
 /// The trail a window opens with, which `main` sets from what started the
@@ -187,7 +200,11 @@ class Trail extends Notifier<Map<Object?, PanelTrail>> {
     final began = banded ? of(holder, thing).began : null;
     giveBack(holder, {
       ...?state[holder],
-      thing: Opened(how.from, began: how.began ?? began),
+      thing: Opened(
+        how.from,
+        expanded: how.expanded,
+        began: how.began ?? began,
+      ),
     });
   }
 
@@ -195,6 +212,19 @@ class Trail extends Notifier<Map<Object?, PanelTrail>> {
   /// place of its own opening: it goes back where that would.
   void took(Object? holder, Place thing, {required Place next}) {
     if (state[holder]?[thing] case final how?) opened(holder, next, how);
+  }
+
+  /// [file] opens in [holder]'s panel as [how] says, open there already or
+  /// not (A529): one that stands under others moves to the front, so what was
+  /// opened from it goes back to where it did.
+  void fronts(Object? holder, Place file, Opened how) {
+    final trail = state[holder] ?? const <Place, Opened>{};
+    final was = of(holder, file);
+    giveBack(holder, {
+      for (final MapEntry(key: thing, value: over) in trail.entries)
+        if (thing != file) thing: over.from == file ? over.past(was) : over,
+      file: how,
+    });
   }
 
   /// [holder]'s panel holds [things] alone: what else was open there is no
@@ -205,15 +235,15 @@ class Trail extends Notifier<Map<Object?, PanelTrail>> {
     if (was.keys.every(things.contains)) return;
     Opened past(Opened how) {
       final gone = {...was}..removeWhere((thing, _) => things.contains(thing));
-      var from = how.from;
+      var past = how;
       for (
-        var left = gone.remove(from);
+        var left = gone.remove(past.from);
         left != null;
-        left = gone.remove(from)
+        left = gone.remove(past.from)
       ) {
-        from = left.from;
+        past = past.past(left);
       }
-      return Opened(from, began: how.began);
+      return past;
     }
 
     giveBack(holder, {
@@ -230,11 +260,46 @@ class Trail extends Notifier<Map<Object?, PanelTrail>> {
   };
 }
 
+/// How a thing that [holder]'s panel holds goes back by its ‹ and Escape: to
+/// where it was opened from ([trailProvider]). A file a name opened goes past
+/// those under it that show the one it shows, as a pick in its tree can take
+/// it to one: a place stands once (navigation.md, *One history holds where you
+/// came from*; A529).
+final wayBackProvider = Provider.autoDispose
+    .family<Opened, ({Object? holder, Place thing})>((ref, open) {
+      final trail =
+          ref.watch(trailProvider.select((trail) => trail[open.holder])) ??
+          const <Place, Opened>{};
+      Object shows(FilesOf files) => ref.watch(
+        filesPlaceProvider(
+          files,
+        ).select((place) => (files.project, place.worktree, place.file)),
+      );
+      Opened of(Place thing) => trail[thing] ?? Opened(areaOf(open.holder));
+      var back = of(open.thing);
+      if (open.thing case (PlaceKind.file, final FilesOf files)) {
+        for (
+          final past = {open.thing};
+          past.add(back.from);
+          back = back.past(of(back.from))
+        ) {
+          final same = switch (back.from) {
+            (PlaceKind.file, final FilesOf under) =>
+              shows(under) == shows(files),
+            _ => false,
+          };
+          if (!same) break;
+        }
+      }
+      return back;
+    });
+
 /// Where a thing opened from [Place] goes back to by its ‹ and Escape, as
 /// ‹'s tip says it (navigation.md, *Doors, menus and keys*, rule 1; L175): a
 /// chat's list, as Back to Decisions, a chat by its name, as Back to Design
 /// pages, a project's view, as Back to PRs, or the thing whose words led to
-/// it, as Back to P8.
+/// it, as Back to P8, or the file named before it, as Back to
+/// socket_path.dart (A529).
 final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
   final name = switch (place) {
     (PlaceKind.chat, final ChatId id) => ref.watch(
@@ -263,6 +328,11 @@ final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
     (PlaceKind.page, final PageId id) => ref.watch(
       agentPageProvider(id).select((page) => page?.titleLabel),
     ),
+    (PlaceKind.file, final FilesOf files) => ref.watch(
+      filesPlaceProvider(
+        files,
+      ).select((place) => (place.file ?? files.name?.path)?.split('/').last),
+    ),
     _ => null,
   };
   return name == null ? 'Back' : 'Back to $name';
@@ -270,11 +340,8 @@ final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
 
 extension BackTip on WidgetRef {
   /// What the ‹ of [thing], which [holder]'s panel holds, says: where it goes
-  /// back to ([trailProvider], [backToProvider]).
+  /// back to ([wayBackProvider], [backToProvider]).
   String backTipOf(Object? holder, Place thing) => watch(
-    backToProvider(
-      watch(trailProvider.select((trail) => trail[holder]?[thing]?.from)) ??
-          areaOf(holder),
-    ),
+    backToProvider(watch(wayBackProvider((holder: holder, thing: thing))).from),
   );
 }

@@ -19,6 +19,7 @@ import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'context_donut.dart';
 import 'file_place.dart';
+import '../widgets/path_tip.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
 import 'message_text.dart';
@@ -517,7 +518,7 @@ class LiveWords extends StatelessWidget {
       );
       return FormFactor.of(context) == FormFactor.phone
           ? line
-          : PathTip(path: path, copies: false, child: line);
+          : PathTip(path: path, does: null, child: line);
     }
     return null;
   }

@@ -8276,6 +8276,44 @@ typedef CodePulse = ({
   bool edge,
 });
 
+/// What lights a code's lines for a moment as it goes to them, as a
+/// review's Go to and a name of a file in a chat's words do (A529):
+/// [pulse], which the code hears itself, so that what holds it builds
+/// nothing as they flash (A320), and the one clock they settle on, made by
+/// [vsync]. What holds it disposes it.
+class CodeFlash {
+  CodeFlash(TickerProvider vsync)
+    : _clock = AnimationController(vsync: vsync, value: 1);
+
+  final AnimationController _clock;
+  late final _settle = Motion.curved(_clock);
+
+  final pulse = ValueNotifier<CodePulse?>(null);
+
+  /// Flashes the lines of [changes] once, or [lines] around the changes,
+  /// and lets them settle, as the code lands on them; with [edge], the
+  /// short mark at the edge of each change's first line in place of the
+  /// flash, as ↑ and ↓ land it (page 93, rule 11). Nothing moves where
+  /// [motion] is reduced.
+  void on(
+    Motion motion, {
+    Set<String> changes = const {},
+    CodeLines? lines,
+    bool edge = false,
+  }) {
+    if (motion.long == Duration.zero) return;
+    pulse.value = (changes: changes, lines: lines, settle: _settle, edge: edge);
+    _clock.duration = motion.long;
+    unawaited(_clock.forward(from: 0));
+  }
+
+  void dispose() {
+    _settle.dispose();
+    _clock.dispose();
+    pulse.dispose();
+  }
+}
+
 /// How far the flash on [row]'s line has settled, while it's a line of
 /// one of [pulse]'s changes, or one of its lines, the first line of one of
 /// its changes for an [CodePulse.edge]'s mark, or for that mark the one row

@@ -49,7 +49,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart'
 
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show filesPlaceProvider;
+    show FilesOf, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesCode;
 import 'package:ruddr_flutter/src/shell/project_work.dart'
     show CodeShows, codeShowsProvider;
@@ -835,12 +835,7 @@ Future<void> main() async {
       await _span(() async {
         clock.start();
         container
-            .read(
-              filesPlaceProvider((
-                project: Projects.kestrel.id,
-                chat: null,
-              )).notifier,
-            )
+            .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
             .openFile(path);
         for (var frame = 0; frame < 600; frame++) {
           await _frame();

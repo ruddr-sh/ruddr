@@ -17,7 +17,8 @@ import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
 import 'draft_sync.dart' show draftSyncProvider;
-import 'files_state.dart' show FilesHanded, FilesPlace, FilesSpot, FilesSpots;
+import 'files_state.dart'
+    show FilesHanded, FilesOf, FilesPlace, FilesSpot, FilesSpots;
 import 'project_work.dart' show CodeShows;
 import 'list_spots.dart' show ChatsStand;
 import 'live_pages.dart';
@@ -215,12 +216,13 @@ List<String> viewIn(List<String> given) => [
 /// open in Projects, while the rail shows it, the [page] of it the chat
 /// area shows, and what its Code shows, as [code] names it; where each
 /// Files that shows stands (A278): its Code's, [files], and each chat's
-/// Code door's in a panel, as [doors] has it by its chat, and where the file
-/// open there stands, [fileSpot] and as [doorSpots] has it (L630); and for a
-/// chat's terminals a panel holds, the tab that shows, as
-/// [terminals] has it by its chat (A257); and where the chats' list stands,
-/// [list], by the row at its view's top (L641). Each is a flag of its own,
-/// so that a build that reads some of them opens to those.
+/// Code door's in a panel, as [doors] has it by its chat, and each file a
+/// name opened in one, as [named] has it by whose it is (A529), and where the
+/// file open in each stands, [fileSpot] and as [doorSpots] and [namedSpots]
+/// have it (L630); and for a chat's terminals a panel holds, the tab that
+/// shows, as [terminals] has it by its chat (A257); and where the chats' list
+/// stands, [list], by the row at its view's top (L641). Each is a flag of its
+/// own, so that a build that reads some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   bool archived = false,
@@ -232,8 +234,10 @@ List<String> reopenArgs({
   CodeShows code = CodeShows.work,
   FilesPlace? files,
   Map<ChatId, FilesPlace> doors = const {},
+  Map<FilesOf, FilesPlace> named = const {},
   FilesSpot? fileSpot,
   Map<ChatId, FilesSpot> doorSpots = const {},
+  Map<FilesOf, FilesSpot> namedSpots = const {},
   Map<PageId, ReviewPlace> places = const {},
   Map<PageId, ReviewSpot> spots = const {},
   Map<ChatId, String> terminals = const {},
@@ -258,6 +262,8 @@ List<String> reopenArgs({
     spots: spots,
     doors: doors,
     doorSpots: doorSpots,
+    named: named,
+    namedSpots: namedSpots,
     terminals: terminals,
     trail: trail,
   ),
@@ -289,6 +295,8 @@ List<String> reopenArgs({
         spots: spots,
         doors: doors,
         doorSpots: doorSpots,
+        named: named,
+        namedSpots: namedSpots,
         terminals: terminals,
         trail: trail,
       ),
@@ -393,8 +401,9 @@ Object? _ownerNamed(String key) {
 /// [holder], when it is another's than the open chat's, where each thing it
 /// holds was opened from as [trail] has it, where you stand in the review
 /// it holds as [places] and [spots] have it, where its Code door's Files
-/// stand as [doors] and [doorSpots] have it (A278), and the tab its terminals
-/// show as [terminals] has it: none for one that holds nothing.
+/// stand as [doors] and [doorSpots] have it (A278), the file a name opened
+/// over them as [named] and [namedSpots] have it (A529), and the tab its
+/// terminals show as [terminals] has it: none for one that holds nothing.
 List<String> _panelArgs(
   SidePanel shown, {
   required Object? holder,
@@ -403,17 +412,26 @@ List<String> _panelArgs(
   required Map<PageId, ReviewSpot> spots,
   required Map<ChatId, FilesPlace> doors,
   required Map<ChatId, FilesSpot> doorSpots,
+  required Map<FilesOf, FilesPlace> named,
+  required Map<FilesOf, FilesSpot> namedSpots,
   required Map<ChatId, String> terminals,
   required Map<Object?, PanelTrail> trail,
 }) {
   // What a chat's Find stands over, never what you looked for (A550).
   final panel = shown.underFind;
   if (!panel.open) return const [];
+  // Of the files names opened, the one that shows is handed over alone, one
+  // opened from another going back to what the panel belongs to (A529).
+  final file = panel.code.named.lastOrNull;
+  String? key(Place place) => switch (place) {
+    (PlaceKind.file, final FilesOf files) => files == file ? _fileKey : null,
+    _ => _placeKey(place),
+  };
   final opened = {
     for (final thing in panel.things)
-      ?_placeKey(thing): ?_placeKey(
-        trail[holder]?[thing]?.from ?? areaOf(holder),
-      ),
+      ?key(thing):
+          ?key(trail[holder]?[thing]?.from ?? areaOf(holder)) ??
+          key(areaOf(holder)),
   };
   final at = of == null ? '' : '@${_ownerKey(of)}';
   String flag(String name, [Object? value]) =>
@@ -477,6 +495,13 @@ List<String> _panelArgs(
     if (panel.code case CodeHeld(shows: CodeShows.files, of: final chat?))
       if (doors[chat] case final place?)
         ..._filesArgs(place, spot: doorSpots[chat], of: 'code', flag: flag),
+    // The file a name opened over it (A529), and the chat it's beside.
+    if (file case final files?)
+      if (named[files] case final place?) ...[
+        flag('named-of', files.chat!.value),
+        flag('named-project', files.project.value),
+        ..._filesArgs(place, spot: namedSpots[files], of: 'named', flag: flag),
+      ],
     // The chat whose Code door gave its review the window in the project's
     // Code, where Collapse docks it again (A255).
     if (panel.code.from case final chat?) flag('code-from', chat.value),
@@ -675,6 +700,10 @@ startViewOf(List<String> args) {
           ))
             chat: ?_filesIn(flags, of: 'code'),
       },
+      named: {
+        for (final (owner: _, :flags, :panel) in handed)
+          ?panel?.code.named.lastOrNull: ?_filesIn(flags, of: 'named'),
+      },
     ),
     panels: <Object?, SidePanel>{
       for (final (:owner, flags: _, :panel) in handed) owner: ?panel,
@@ -703,6 +732,10 @@ startViewOf(List<String> args) {
           ))
             chat: ?_filesSpotIn(flags, of: 'code'),
       },
+      named: {
+        for (final (owner: _, :flags, :panel) in handed)
+          ?panel?.code.named.lastOrNull: ?_filesSpotIn(flags, of: 'named'),
+      },
     ),
     terminals: {
       for (final (owner: _, :flags, :panel) in handed)
@@ -725,9 +758,13 @@ startViewOf(List<String> args) {
 /// a routine to its chat's others.
 PanelTrail _trailIn(Map<String, String> named, SidePanel panel) {
   if (_jsonIn(named[_openedFrom]) case final Map<String, Object?> handed) {
+    Place? place(String key) => switch (panel.code.named.lastOrNull) {
+      final file? when key == _fileKey => (PlaceKind.file, file),
+      _ => _placeNamed(key),
+    };
     return {
       for (final MapEntry(:key, :value) in handed.entries)
-        if ((_placeNamed(key), _placeNamed('$value')) case (
+        if ((place(key), place('$value')) case (
           final thing?,
           final from?,
         ) when panel.things.contains(thing))
@@ -756,6 +793,10 @@ PanelTrail _trailIn(Map<String, String> named, SidePanel panel) {
 /// The flag that hands over where each thing a panel holds was opened from
 /// ([PanelTrail]), a place by a place, each as [_placeKey] names it.
 const _openedFrom = 'opened-from';
+
+/// How a flag names the file a name opened that a panel shows, the one it
+/// hands over (A529).
+const _fileKey = 'file/';
 
 /// How a flag names [place]: its kind, then, after a slash, which one, as
 /// `decisions/12`, `page/7` or `view/3/code`; null for one no window hands
@@ -877,6 +918,8 @@ SidePanel? _panelOf(
   final terminalsOf = number('terminals-of');
   final routinesOf = number('routines-of');
   final codeFrom = number('code-from');
+  final namedOf = number('named-of');
+  final namedIn = number('named-project');
   final review = number('review');
   final reviewNote = named['review-note'];
   final y = double.tryParse(named['page-y'] ?? '');
@@ -931,6 +974,18 @@ SidePanel? _panelOf(
           : const PageList(),
       reviewThreads: review != null && named.containsKey('review-threads'),
       from: review == null || codeFrom == null ? null : ChatId(codeFrom),
+      named: [
+        if ((namedOf, namedIn, _filesIn(named, of: 'named')) case (
+          final of?,
+          final project?,
+          FilesPlace(:final worktree?, file: final path?),
+        ))
+          FilesOf.named((
+            project: ProjectId(project),
+            worktree: worktree,
+            path: path,
+          ), chat: ChatId(of)),
+      ],
     ),
     terminalsOf: terminalsOf == null ? null : ChatId(terminalsOf),
     routines: routinesOf == null

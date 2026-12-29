@@ -404,9 +404,7 @@ List<String> filesDefinitionLines(WidgetTester tester) => [
 /// and waits out what that moves.
 Future<void> openFileInFiles(WidgetTester tester, String path) async {
   containerOf(tester)
-      .read(
-        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
-      )
+      .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
       .openFile(path);
   await letPageSettle(tester);
 }
@@ -419,9 +417,7 @@ Future<void> openFileInFilesAt(
   int line,
 ) async {
   containerOf(tester)
-      .read(
-        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
-      )
+      .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
       .openFile(path, line: line);
   await letPageSettle(tester);
 }

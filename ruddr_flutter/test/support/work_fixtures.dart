@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/files.dart'
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show ThreadItem;
 import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
@@ -341,7 +342,8 @@ abstract final class CodeWork {
   /// review listed, its code the team's unless [review] gives it, its
   /// thread empty unless [view] gives it, and Brief's opening, its thread
   /// empty, with any other [pages] listed; kestrel's [worktrees] and their
-  /// [files] for Files; the [projects], as the server tells them.
+  /// [files] for Files; the [projects], as the server tells them; and the
+  /// chats' [threads].
   static FakeBackend backend({
     List<WorkRow>? work,
     Review? review,
@@ -350,11 +352,13 @@ abstract final class CodeWork {
     List<FilesWorktree> worktrees = const [],
     List<FilesFile> files = const [],
     List<Project> projects = Projects.all,
+    Map<ChatId, List<ThreadItem>> threads = const {},
   }) {
     final team = ReviewPage.reviewOf();
     return FakeBackend(
       chats: chats,
       projects: projects,
+      threads: threads,
       pages: [ReviewPage.row, ...pages],
       pageViews: {
         ReviewPage.id: view ?? ReviewPage.viewOf(),

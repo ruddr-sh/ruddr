@@ -28,6 +28,7 @@ import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
 import '../model/machine.dart';
+import '../model/named_file.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
@@ -67,6 +68,10 @@ typedef IssueFirstNote = ({
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
 abstract interface class Backend {
+  /// How many texts [filesNamed] takes at once, and how many words of each.
+  static const filesNamedTexts = 40;
+  static const filesNamedWords = 200;
+
   /// Every chat: the list now, then the list again after each change, one
   /// by one; a [ChatListing] says when the server listed them all again.
   Stream<List<Chat>> watchChats();
@@ -1830,6 +1835,16 @@ abstract interface class Backend {
   /// The file at [path] of [worktree] as it stands, with its text's hash,
   /// and no tokens: [filesCode] gives them.
   Future<FilesFile> filesFile(ProjectId project, String worktree, String path);
+
+  /// What the words of each of chat [chat]'s [texts] name, by those words,
+  /// in the texts' order (A529; S741's files.named): the files the server
+  /// holds of the chat's project, or of another of yours; words that name
+  /// none are left out. At most [filesNamedTexts] texts, of
+  /// [filesNamedWords] words each. Null from a server that can't tell yet.
+  Future<List<Map<String, NamedFile>>?> filesNamed(
+    ChatId chat,
+    List<TextNaming> texts,
+  );
 
   /// The code of the file at [path] of [worktree] whose text has [hash], as
   /// its language's server reads it (S198's files.code), once it has: its

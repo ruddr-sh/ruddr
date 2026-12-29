@@ -11,7 +11,7 @@ import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show FilesPlaces, filesPlaceProvider;
+    show FilesOf, FilesPlaces, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/page_edit.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show ThreadsToggle, marginHead;
@@ -190,7 +190,7 @@ Finder get threadsToggle => inFilesCode(find.byType(ThreadsToggle));
 /// kestrel's Code's Files' place.
 FilesPlaces kestrelFilesPlace(WidgetTester tester) => containerOf(
   tester,
-).read(filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier);
+).read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier);
 
 /// The card of the thread [note] in Files' margin.
 Finder cardOf(ChatThread note) => find.byWidgetPredicate(
@@ -198,10 +198,9 @@ Finder cardOf(ChatThread note) => find.byWidgetPredicate(
 );
 
 /// Brief's Code door's Files' place, in kestrel, where Brief works.
-final doorsFilesPlace = filesPlaceProvider((
-  project: Projects.kestrel.id,
-  chat: CodeWork.brief.id,
-));
+final doorsFilesPlace = filesPlaceProvider(
+  FilesOf(Projects.kestrel.id, chat: CodeWork.brief.id),
+);
 
 /// Opens [longNamedDoc] in Brief's Code door's Files, docked, [panel] wide,
 /// in a window [window] wide, on [backend], its pages drawn on [web].

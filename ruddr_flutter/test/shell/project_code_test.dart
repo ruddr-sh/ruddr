@@ -104,14 +104,14 @@ Future<void> openCode(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
-/// kestrel's work, its server holding its next opening of a review until
-/// [opens] completes, made in the tester's zone, where it can come while
+/// kestrel's work, or [on], its server holding its next opening of a review
+/// until [opens] completes, made in the tester's zone, where it can come while
 /// the test runs.
-({FakeBackend backend, Completer<void> opens}) heldOnce() {
+({FakeBackend backend, Completer<void> opens}) heldOnce({FakeBackend? on}) {
   final opens = Completer<void>();
   addTearDown(() => opens.isCompleted ? null : opens.complete());
   return (
-    backend: CodeWork.backend()..reviewOpensWait.add(opens.future),
+    backend: (on ?? CodeWork.backend())..reviewOpensWait.add(opens.future),
     opens: opens,
   );
 }

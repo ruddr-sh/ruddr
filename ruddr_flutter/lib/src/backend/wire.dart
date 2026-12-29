@@ -27,6 +27,7 @@ import '../model/highlight.dart';
 import '../model/issues.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
+import '../model/named_file.dart';
 import '../model/page.dart';
 import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
@@ -1738,6 +1739,20 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
   hash: file.hash,
   language: file.language,
   wslDistro: file.wslDistro,
+);
+
+/// [named], what words of a text name, as their link opens it (S741).
+NamedFile namedFileOf(wire.NamedFile named) => NamedFile(
+  [
+    for (final place in named.files)
+      (
+        project: ProjectId(place.projectId),
+        worktree: place.worktree,
+        path: place.path,
+      ),
+  ],
+  first: named.firstLine,
+  last: named.lastLine,
 );
 
 /// [state] of a review as its page draws it (S115): a row of a group the app

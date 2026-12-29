@@ -68,10 +68,9 @@ Future<void> _showFilesBeside(WidgetTester tester, FakeBackend backend) async {
 Future<void> _openFile(WidgetTester tester) async {
   containerOf(tester)
       .read(
-        filesPlaceProvider((
-          project: Projects.kestrel.id,
-          chat: CodeWork.brief.id,
-        )).notifier,
+        filesPlaceProvider(
+          FilesOf(Projects.kestrel.id, chat: CodeWork.brief.id),
+        ).notifier,
       )
       .openFile(CodeFiles.socketPath);
   await letPageSettle(tester);

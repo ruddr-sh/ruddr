@@ -648,14 +648,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// inline does (motion.md, *The review*).
   final _pilesOpen = <String>{};
 
-  /// What the code went to last, whose lines flash as [_pulse] goes,
-  /// settled at rest (motion.md, *The review*: going to a change pulses
-  /// it; A136): the changes it crossed, or lines around the changes. The
-  /// code hears it itself, so that the pane builds nothing as they flash
-  /// (A320).
-  final _pulsed = ValueNotifier<CodePulse?>(null);
-  late final _pulse = AnimationController(vsync: this, value: 1);
-  late final _pulseCurved = Motion.curved(_pulse);
+  /// What flashes what the code went to last (motion.md, *The review*:
+  /// going to a change pulses it; A136): the changes it crossed, or lines
+  /// around the changes.
+  late final _flash = CodeFlash(this);
 
   /// How far each fold stands open (review.md, *Round 5*'s *The code*:
   /// a click opens 20 more toward the change, or all of them), by its key
@@ -1364,7 +1360,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     for (final (:rise, curved: _) in _linesRises.values) {
       rise.duration = Motion.of(context).long;
     }
-    _pulse.duration = Motion.of(context).long;
     pacePeek();
     if (!_boxTaken) {
       _boxTaken = true;
@@ -2652,9 +2647,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       layout.dispose();
     }
     _rested.dispose();
-    _pulseCurved.dispose();
-    _pulse.dispose();
-    _pulsed.dispose();
+    _flash.dispose();
     _foldInCurved.dispose();
     disposePeek();
     _held?.release();
@@ -3343,24 +3336,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (mounted) landed?.call();
   }
 
-  /// Flashes the lines of [changes] once, or [lines] around the changes,
-  /// and lets them settle, as the code lands on them; with [edge], the
-  /// short mark at the edge of each change's first line in place of the
-  /// flash, as ↑ and ↓ land it (page 93, rule 11). Nothing moves under
-  /// reduced motion.
+  /// Flashes [changes], or [lines] around them ([CodeFlash.on]).
   void _pulseOn({
     Set<String> changes = const {},
     CodeLines? lines,
     bool edge = false,
   }) {
-    if (!mounted || Motion.of(context).long == Duration.zero) return;
-    _pulsed.value = (
-      changes: changes,
-      lines: lines,
-      settle: _pulseCurved,
-      edge: edge,
-    );
-    unawaited(_pulse.forward(from: 0));
+    if (!mounted) return;
+    _flash.on(Motion.of(context), changes: changes, lines: lines, edge: edge);
   }
 
   /// How far down the code's view the row at [index] stands under the bar:
@@ -5167,7 +5150,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // The code's own ground, one for every place it shows
             // (review-r6/p1 A).
             ground: palette.codeInks.ground,
-            pulse: _pulsed,
+            pulse: _flash.pulse,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             lightOf: _lightOf,
@@ -5878,7 +5861,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       riseOf: _riseOf,
                       textOf: _textOf,
                       layout: _layout,
-                      pulse: _pulsed,
+                      pulse: _flash.pulse,
                       wraps: ref.watch(codeWrapsProvider),
                       across: _phoneAcross,
                       scroll: _scroll,
