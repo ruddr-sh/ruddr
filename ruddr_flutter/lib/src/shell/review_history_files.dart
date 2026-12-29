@@ -663,6 +663,15 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     );
   }
 
+  /// How far down History's view what's pinned over the open file's lines
+  /// reaches: the commit's header, and the file's row under it. None while
+  /// the row stands in its own place, over all its lines.
+  double _pinnedOver() =>
+      switch (_pinnedAt(_openPlace(), _headTall.value, _fileRowHeight)) {
+        final row? => row + _fileRowHeight,
+        null => 0,
+      };
+
   /// Of [file]'s rows under its box's top, as the code lays them out now,
   /// those that stand in History's view: from the view's top, or the
   /// first of them if lower, to its foot, at most [_linesInView]; the row
@@ -1565,6 +1574,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             indent: indent,
             asideOf: asideOf,
             around: around,
+            pinned: _pinnedOver,
           )
         : Focus(
             focusNode: _focus,
@@ -2734,6 +2744,18 @@ class _RenderFileBoxes extends RenderProxySliver {
   }
 }
 
+/// How far down History's view the open file's row, [height] tall, stands
+/// pinned, its own [place] scrolled up under the commit's header, [top]
+/// tall: right under it, or pushed up under it by its box's foot; none while
+/// it isn't pinned.
+double? _pinnedAt(
+  ({double row, double end})? place,
+  double top,
+  double height,
+) => place != null && place.row < top && place.end > top
+    ? math.min(top, place.end - height)
+    : null;
+
 /// [child], the open file's row, drawn over its own place in the code,
 /// which stands empty, so that it stands at the top of its lines' box
 /// under the commit's header once that place has scrolled up under the
@@ -2823,16 +2845,12 @@ class _RenderPinnedRow extends RenderShiftedBox {
     if (child == null) return;
     final place = _of.place();
     final top = _of.top();
-    final pinned = place != null && place.row < top && place.end > top;
-    _pinned = pinned;
+    final pinnedAt = _pinnedAt(place, top, _of.height);
+    _pinned = pinnedAt != null;
     _shows = place == null
         ? null
         : Rect.fromLTRB(0, top, size.width, size.height);
-    final y = place == null
-        ? top
-        : pinned
-        ? math.min(top, place.end - _of.height)
-        : place.row;
+    final y = pinnedAt ?? place?.row ?? top;
     (child.parentData! as BoxParentData).offset = Offset(_of.indent.left, y);
   }
 

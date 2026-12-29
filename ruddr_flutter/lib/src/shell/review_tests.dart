@@ -1463,7 +1463,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               notes: const [],
               asideOf: asideOf,
               onMark: (_, _) {},
-              onNote: (_) {},
+              onNote: null,
               onThread: (_) {},
               onOpen: (_) {},
             )

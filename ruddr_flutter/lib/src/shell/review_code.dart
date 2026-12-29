@@ -37,6 +37,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import '../widgets/zoom.dart';
 import 'code_cursor.dart';
+import 'code_hold.dart';
 import 'code_layout.dart';
 import 'code_marks.dart';
 import 'code_peek.dart';
@@ -8668,10 +8669,11 @@ class ReviewMarkBox extends StatelessWidget {
 /// desktop's. A reviewed change fades and folds into its divider, which a
 /// tap opens again, and a lens fades the lines other commits wrote, as the
 /// desktop's do. The lines of your threads, [notes], are ringed in the
-/// gutter, and a tap on them opens their thread, [onThread]; a long press
-/// on a line starts a note on it, [onNote], at the head, or at the base
-/// for a line a change removed, its lines shaded in its kind's colour,
-/// [takenKind], while it's written, [taken].
+/// gutter, and a tap on them opens their thread, [onThread]; a finger held
+/// on a line, and dragged on over others, starts a note on them as it lifts,
+/// [onNote] ([CodeHold]), at the head, or at the base for lines a change
+/// removed, its lines shaded in its kind's colour, [takenKind], while
+/// they're held and while it's written, [taken].
 ///
 /// It is the desktop's one list, its rows [layout]'s at the phone's own
 /// sizes ([CodeMetrics.phone]), wrapped by the same breaker at its width:
@@ -8710,9 +8712,16 @@ class ReviewPhoneCode extends StatefulWidget {
     this.around,
     this.indent = EdgeInsets.zero,
     this.foot = roomUnder,
+    this.pinned,
     this.sheetTop,
     this.replyOn,
   });
+
+  /// How far down its view what its place pins over its lines reaches now,
+  /// as the commit's header and its open file's row in History: a finger
+  /// that takes lines ([CodeHold]) takes none under it, and scrolls the code
+  /// on from there. None pins none.
+  final double Function()? pinned;
 
   /// Where the top of the sheet that comes up over it stands on the screen,
   /// as it moves ([SheetTop]), none while there's none: the code keeps the
@@ -8809,7 +8818,10 @@ class ReviewPhoneCode extends StatefulWidget {
   /// The kind of the new note that takes [taken] ([kindColourOf]).
   final ReviewBox takenKind;
   final void Function(ReviewChange change, bool marked) onMark;
-  final ValueChanged<CodeLines> onNote;
+
+  /// Starts a note on lines; none where the code takes no note, as a
+  /// review's tests.
+  final ValueChanged<CodeLines>? onNote;
   final ValueChanged<String> onThread;
   final ValueChanged<CodeRow> onOpen;
 
@@ -8881,6 +8893,12 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       _scrolledOff = false;
       _keepSheetOn();
     }
+    // [CodeHold] lets its lines go as well.
+    if (widget.onNote == null ||
+        !identical(oldWidget.layout, widget.layout) ||
+        !identical(oldWidget.scroll, widget.scroll)) {
+      _held = null;
+    }
     _came.moved(oldWidget.written, widget.written, Motion.of(context));
     if (!identical(oldWidget.layout, widget.layout)) {
       oldWidget.layout.removeListener(_laid);
@@ -8900,6 +8918,13 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     _came.dispose();
     super.dispose();
   }
+
+  /// The lines a finger holds, to note as it lifts ([CodeHold]); none while
+  /// none does.
+  CodeLines? _held;
+
+  /// The line the last pointer on one went down on, by its row's id.
+  (int, Object)? _pressed;
 
   /// How much of its view's foot the sheet covers.
   var _covered = 0.0;
@@ -9064,7 +9089,18 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       widget.notes.where((each) => isIn(row, each.lines)).firstOrNull?.note;
 
   Widget _lineOf(CodeLine row, double column, Palette palette) {
-    final line = _phoneLineOf(row, column, palette);
+    final onNote = widget.onNote;
+    final lines = linesOfRows([row], 0, 0);
+    // It says that a finger went down on it, before [CodeHold] over the code
+    // hears of it; and a screen reader's long press, which has no finger to
+    // drag, takes it alone.
+    final line = Semantics(
+      onLongPress: onNote == null || lines == null ? null : () => onNote(lines),
+      child: Listener(
+        onPointerDown: (event) => _pressed = (event.pointer, row.id),
+        child: _phoneLineOf(row, column, palette),
+      ),
+    );
     // As the desktop's: heard where a Go to can flash it.
     return switch (widget.pulse) {
       final pulse? => PulsedLine(pulse: pulse, row: row, child: line),
@@ -9094,7 +9130,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       faded: fadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
       thread: _threadOn(row),
-      taken: isIn(row, widget.taken)
+      taken: isIn(row, _held ?? widget.taken)
           ? kindColourOf(widget.takenKind, palette)
           : null,
       indent: column,
@@ -9103,7 +9139,6 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         if (row.change case final change?) widget.onMark(change, marked);
       },
       onThread: widget.onThread,
-      onNote: widget.onNote,
     );
   }
 
@@ -9167,19 +9202,31 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 // Each row where the layout places it (A367), among what
                 // its place sets around it, as the desktop's
                 // ([ReviewPhoneCode.around]).
-                child: NotificationListener<UserScrollNotification>(
-                  onNotification: _userScrolled,
-                  child: CustomScrollView(
-                    controller: widget.scroll,
-                    semanticChildCount: rows.length,
-                    slivers:
-                        widget.around?.call(
-                          _rowsSliver(rows, column, palette),
-                        ) ??
-                        [
-                          _rowsSliver(rows, column, palette),
-                          CodeRoomPast(layout, covered: _covered),
-                        ],
+                child: CodeHold(
+                  layout: layout,
+                  scroll: widget.scroll,
+                  pinned: widget.pinned,
+                  covered: _covered,
+                  heldAt: (pointer) => switch (_pressed) {
+                    (final at, final row) when at == pointer => row,
+                    _ => null,
+                  },
+                  onHeld: (lines) => setState(() => _held = lines),
+                  onNote: widget.onNote,
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: _userScrolled,
+                    child: CustomScrollView(
+                      controller: widget.scroll,
+                      semanticChildCount: rows.length,
+                      slivers:
+                          widget.around?.call(
+                            _rowsSliver(rows, column, palette),
+                          ) ??
+                          [
+                            _rowsSliver(rows, column, palette),
+                            CodeRoomPast(layout, covered: _covered),
+                          ],
+                    ),
                   ),
                 ),
               );
@@ -9405,7 +9452,6 @@ class ReviewPhoneLine extends StatelessWidget {
     required this.indent,
     required this.onMark,
     required this.onThread,
-    required this.onNote,
     required this.light,
     required this.span,
     this.accepted = ReviewCode.asDiff,
@@ -9453,7 +9499,6 @@ class ReviewPhoneLine extends StatelessWidget {
   final CodeRows rows;
   final ValueChanged<bool> onMark;
   final ValueChanged<String> onThread;
-  final ValueChanged<CodeLines> onNote;
 
   /// A reviewed change's lines fade, but for its box, as it's marked and
   /// back as the mark is taken back, as the desktop's do ([light]).
@@ -9467,20 +9512,10 @@ class ReviewPhoneLine extends StatelessWidget {
     final from = text.isEmpty ? 0 : line.text.length - text.length;
     final lead = from * indent;
     final thread = this.thread;
-    final side = sideOf(line);
-    final number = numberAt(line, side);
     final across = this.across;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: thread == null ? null : () => onThread(thread),
-      onLongPress: number == null
-          ? null
-          : () => onNote((
-              file: pathAt(row.file, side),
-              first: number,
-              last: number,
-              side: side,
-            )),
       child: LinePaint(
         gutter: gutter,
         ground: lineGroundOf(line, palette, taken: taken),
