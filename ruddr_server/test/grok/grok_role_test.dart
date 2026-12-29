@@ -116,52 +116,59 @@ void main() {
             );
           });
 
-          group('when it resumes, and its agent is ready,', () {
-            late List<String> run;
-            late List<String> typed;
+          group(
+            'when it resumes, its agent is ready, and you send it "Fix the parser.",',
+            () {
+              late List<String> run;
+              late List<String> typed;
 
-            setUpAll(() async {
-              await world.agents.resume(old.chatId);
-              await until(() => world.agentOf(old.chatId)?.id != old.id);
-              final resumed = world.agentOf(old.chatId)!;
-              await world.status(resumed.id, 'idle');
-              await until(() => world.typedInto(resumed.id).isNotEmpty);
-              run = world.runsOf(old.chatId).last;
-              typed = world.typedInto(resumed.id);
-            });
+              setUpAll(() async {
+                await world.agents.resume(old.chatId);
+                await until(
+                  () => world.agentOf(old.chatId)?.id != old.id,
+                  what: 'its agent back',
+                );
+                final resumed = world.agentOf(old.chatId)!;
+                await world.status(resumed.id, 'idle');
+                await world.agents.send(resumed.id, 'Fix the parser.');
+                run = world.runsOf(old.chatId).last;
+                typed = world.typedInto(resumed.id);
+              });
 
-            test(
-              'then its session comes back with no rules of the launch\'s.',
-              () {
-                expect(run.skip(3), [
-                  'grok',
-                  '--resume',
-                  'c0ffee00-0000-4000-8000-000000000317',
-                  '--trust',
-                ]);
-              },
-            );
+              test(
+                'then its session comes back with no rules of the launch\'s.',
+                () {
+                  expect(run.skip(3), [
+                    'grok',
+                    '--resume',
+                    'c0ffee00-0000-4000-8000-000000000317',
+                    '--trust',
+                  ]);
+                },
+              );
 
-            test(
-              'then it is typed the edited role\'s block, then its skills\', in one message.',
-              () {
-                expect(typed, [
-                  '<ruddr-role>\n'
-                      'You implement with the new rule.\n'
-                      '</ruddr-role>\n'
-                      '<ruddr-skills>\n'
-                      '## ruddr: Run your team through Ruddr.\n'
-                      '\n'
-                      'Report with `ruddr agent send <name> <<\'MD\'`.\n'
-                      '\n'
-                      '## quiet: Work quietly in Ruddr.\n'
-                      '\n'
-                      'Work quietly.\n'
-                      '</ruddr-skills>',
-                ]);
-              },
-            );
-          });
+              test(
+                'then it is typed the edited role\'s block, its skills\', then your message, in one.',
+                () {
+                  expect(typed, [
+                    '<ruddr-role>\n'
+                        'You implement with the new rule.\n'
+                        '</ruddr-role>\n'
+                        '<ruddr-skills>\n'
+                        '## ruddr: Run your team through Ruddr.\n'
+                        '\n'
+                        'Report with `ruddr agent send <name> <<\'MD\'`.\n'
+                        '\n'
+                        '## quiet: Work quietly in Ruddr.\n'
+                        '\n'
+                        'Work quietly.\n'
+                        '</ruddr-skills>\n'
+                        'Fix the parser.',
+                  ]);
+                },
+              );
+            },
+          );
         },
       );
     },

@@ -22,13 +22,13 @@ import 'support/relaunch_fixtures.dart';
 /// picker/p10 A; other-agents.md, *Models from the agent*): a tab named
 /// with no version, its card's pick, its role's short name, or its agent's
 /// own default as the card showed it. When that latest moves, in the
-/// agent's own list or in models.yaml, the chat moves onto it at its next
-/// rest, by a relaunch of the same session at the effort nearest its own,
-/// nothing typed into its terminal, with Ruddr's line "Now on Opus 5.6".
-/// A model picked by its id, a role's that names a version, and a
-/// `/model` typed in its terminal stay where they are; a chat mid-turn
-/// waits for its rest, and a paused or archived one doesn't move. A chat
-/// from before, which kept only an id, follows the tab of its id's family.
+/// agent's own list or in models.yaml, the chat moves onto it with its next
+/// work (S782), by a relaunch of the same session at the effort nearest its
+/// own, nothing typed into its terminal for it, with Ruddr's line "Now on
+/// Opus 5.6". A model picked by its id, a role's that names a version, and a
+/// `/model` typed in its terminal stay where they are; a paused or archived
+/// one doesn't move. A chat from before, which kept only an id, follows the
+/// tab of its id's family.
 void main() {
   withServerpod(
     'A chat follows its tab\'s latest',
@@ -55,68 +55,6 @@ void main() {
         for (final item in (await world.streams.page(chatId)).items)
           if (item.kind == ChatItemKind.newVersion) (item.kind, item.text),
       ];
-
-      /// What hc was asked for [agents]' chats after their first launches,
-      /// in order: (chat, 'kill') as an old terminal of theirs ends, (chat,
-      /// 'run') as a new one starts (mechanics only).
-      List<(int, String)> endsAndStarts(
-        PauseWorld world,
-        List<AgentView> agents,
-      ) {
-        final terminals = {for (final each in agents) each.id: each.chatId};
-        final chats = {for (final each in agents) '${each.chatId}': each};
-        final asked = [
-          for (final (method, params) in world.core.calls)
-            if (method == 'terminal.kill' &&
-                terminals.containsKey(params['terminal']))
-              (terminals[params['terminal']]!, 'kill')
-            else if (method == 'terminal.run' &&
-                chats.containsKey((params['labels'] as Map?)?['ruddr.chat']))
-              (
-                chats[(params['labels'] as Map)['ruddr.chat']]!.chatId,
-                'run',
-              ),
-        ];
-        return asked.skipWhile((each) => each.$2 == 'run').toList();
-      }
-
-      /// The terminals of [agents] hc was asked to end, in order.
-      List<String> endsOf(PauseWorld world, List<AgentView> agents) => [
-        for (final (method, params) in world.core.calls)
-          if (method == 'terminal.kill' &&
-              agents.any((each) => each.id == params['terminal']))
-            params['terminal'] as String,
-      ];
-
-      /// Watches for [came], which [what] names, for as long as a test
-      /// watches for what must not happen ([absentFor]), returning as soon
-      /// as it holds (mechanics only).
-      Future<void> watchFor(
-        bool Function() came, {
-        required String what,
-      }) async {
-        try {
-          await until(came, within: absentFor, what: what);
-        } on TimeoutException {
-          // It never came: what the test reads.
-        }
-      }
-
-      /// Has hc hold its answer to the next terminal it runs until
-      /// [answering] completes; completes with that terminal's chat, by its
-      /// label, as it's asked (mechanics only).
-      Future<String> holdNextRun(FakeHcCore core, Future<void> answering) {
-        final answer = core.onCall;
-        final asked = Completer<String>();
-        core.onCall = (method, params) async {
-          if (method == 'terminal.run' && !asked.isCompleted) {
-            asked.complete((params['labels'] as Map)['ruddr.chat'] as String);
-            await answering;
-          }
-          return answer(method, params);
-        };
-        return asked.future.timeout(hangAfter);
-      }
 
       /// The model [run], a launch's command line, names after `--model`.
       String? modelIn(List<String> run) => switch (run.indexOf('--model')) {
@@ -231,19 +169,15 @@ void main() {
 
           group(
             'when Claude lists Opus 5.7, taking low, medium and high, as its next version does, '
-            'and hc holds its answer to the first chat\'s new terminal a while,',
+            'and you send each of the resting ones "Go on.",',
             () {
+              late List<int> launchedAtRest;
               late List<List<String>> runs;
               late List<Object?> typedIn;
               late List<(ChatItemKind, String?)> lines;
               late Map<String, int> launches;
-              late List<(int, String)> moves;
-              late String heldFirst;
-              late List<String> endedWhileHeld;
 
               setUpAll(() async {
-                final answering = Completer<void>();
-                final held = holdNextRun(world.core, answering.future);
                 await listing.names([
                   (
                     id: 'claude-opus-5-7',
@@ -251,26 +185,35 @@ void main() {
                     efforts: ['low', 'medium', 'high'],
                   ),
                 ]);
-                final first = await held;
                 final followers = [tab, coder, own];
-                await watchFor(
-                  () => endsOf(world, followers).length > 1,
-                  what: 'another chat\'s terminal ended',
-                );
-                endedWhileHeld = endsOf(world, followers);
-                heldFirst = followers
-                    .firstWhere((each) => '${each.chatId}' == first)
-                    .id;
-                answering.complete();
+                for (final each in followers) {
+                  await owesLaunch(world, each);
+                }
+                launchedAtRest = [
+                  for (final each in followers)
+                    world.runsOf(each.chatId).length,
+                ];
+                for (final each in [
+                  ...followers,
+                  byId,
+                  typed,
+                  repicked,
+                  pinned,
+                ]) {
+                  await world.agents.send(each.id, 'Go on.');
+                }
                 final back = [
-                  for (final each in [tab, coder, own])
-                    await world.readyResumed(each),
+                  for (final each in followers) await world.readyResumed(each),
                 ];
+                await until(
+                  () => back.every(
+                    (each) => world.typedInto(each.id).isNotEmpty,
+                  ),
+                  what: 'your messages in the agents that came back',
+                );
                 runs = [
-                  for (final each in [tab, coder, own])
-                    world.runsOf(each.chatId).last,
+                  for (final each in followers) world.runsOf(each.chatId).last,
                 ];
-                moves = endsAndStarts(world, [tab, coder, own]);
                 typedIn = typedInto(world, [
                   tab.id,
                   for (final each in back) each.id,
@@ -293,6 +236,10 @@ void main() {
                 };
               });
 
+              test('then each ran on at its rest until then (S782).', () {
+                expect(launchedAtRest, [1, 1, 1]);
+              });
+
               test(
                 'then the chat from the tab comes back on its session, on claude-opus-5-7 at high, the effort nearest its xhigh that Opus 5.7 takes.',
                 () {
@@ -311,9 +258,9 @@ void main() {
               );
 
               test(
-                'then nothing was typed into its terminal for it, so Claude\'s own default stays as it was.',
+                'then your message alone was typed into each new terminal, and nothing for its model, so Claude\'s own default stays as it was.',
                 () {
-                  expect(typedIn, isEmpty);
+                  expect(typedIn, ['Go on.', 'Go on.', 'Go on.']);
                 },
               );
 
@@ -328,40 +275,6 @@ void main() {
                     [for (final run in runs.skip(1)) modelIn(run)],
                     ['claude-opus-5-7', 'claude-opus-5-7'],
                   );
-                },
-              );
-
-              test(
-                'then the three moved one after another, each ending its terminal once the one before was back in its new one.',
-                () {
-                  expect(
-                    [for (final (_, step) in moves) step],
-                    [
-                      'kill',
-                      'run',
-                      'kill',
-                      'run',
-                      'kill',
-                      'run',
-                    ],
-                  );
-                  expect(
-                    [
-                      for (final (chat, step) in moves)
-                        if (step == 'run') chat,
-                    ],
-                    [
-                      for (final (chat, step) in moves)
-                        if (step == 'kill') chat,
-                    ],
-                  );
-                },
-              );
-
-              test(
-                'then no other chat\'s terminal ended while hc held the first one\'s new terminal.',
-                () {
-                  expect(endedWhileHeld, [heldFirst]);
                 },
               );
 
@@ -490,7 +403,7 @@ grok:
           });
 
           group(
-            'when models.yaml names astra gpt-6.4-astra, Hydrogen gemini-5-hydrogen and Composer composer-2.6, and the minute\'s look comes,',
+            'when models.yaml names astra gpt-6.4-astra, Hydrogen gemini-5-hydrogen and Composer composer-2.6, the minute\'s look comes, and a line comes for each,',
             () {
               late Map<String, List<String>> runs;
               late Map<String, List<(ChatItemKind, String?)>> lines;
@@ -520,6 +433,10 @@ grok:
                   'antigravity': antigravity,
                   'composer': composer,
                 };
+                for (final each in moved.values) {
+                  await lineFor(world, each);
+                }
+                await world.agents.typeFor(grok.chatId, 'Go on.');
                 for (final each in moved.values) {
                   await world.readyResumed(each);
                   await until(
@@ -787,7 +704,7 @@ grok:
           });
 
           group(
-            'when models.yaml names Opus claude-opus-5-6, and the minute\'s look comes,',
+            'when models.yaml names Opus claude-opus-5-6, the minute\'s look comes, and you send each resting one "Go on.",',
             () {
               late List<String> oldRun;
               late List<String> ownRun;
@@ -799,6 +716,8 @@ grok:
                   '    Haiku: claude-haiku-5-5\n',
                 );
                 looks.add(null);
+                await workFor(world, old);
+                await workFor(world, own);
                 await world.readyResumed(old);
                 await world.readyResumed(own);
                 oldRun = world.runsOf(old.chatId).last;
@@ -861,30 +780,34 @@ grok:
                 );
               });
 
-              group('when the one at work comes to rest,', () {
-                late List<String> run;
+              group(
+                'when the one at work comes to rest, and you send it "Go on.",',
+                () {
+                  late List<String> run;
 
-                setUpAll(() async {
-                  await world.status(working.id, 'idle');
-                  await world.readyResumed(working);
-                  run = world.runsOf(working.chatId).last;
-                });
+                  setUpAll(() async {
+                    await world.status(working.id, 'idle');
+                    await workFor(world, working);
+                    await world.readyResumed(working);
+                    run = world.runsOf(working.chatId).last;
+                  });
 
-                test(
-                  'then it comes back on its session, on claude-opus-5-6.',
-                  () {
-                    expect(
-                      run,
-                      containsAllInOrder([
-                        '--model',
-                        'claude-opus-5-6',
-                        '--resume',
-                        's568-working',
-                      ]),
-                    );
-                  },
-                );
-              });
+                  test(
+                    'then it comes back on its session, on claude-opus-5-6.',
+                    () {
+                      expect(
+                        run,
+                        containsAllInOrder([
+                          '--model',
+                          'claude-opus-5-6',
+                          '--resume',
+                          's568-working',
+                        ]),
+                      );
+                    },
+                  );
+                },
+              );
             },
           );
         },
@@ -1347,31 +1270,20 @@ grok:
           });
 
           group(
-            'when the server starts again, hc holding its answer to the first chat\'s new terminal a while,',
+            'when the server starts again, and you send each "Go on.",',
             () {
-              late PauseWorld world;
-              late String heldFirst;
-              late List<String> endedWhileHeld;
               late List<String?> models;
 
               setUpAll(() async {
-                final answering = Completer<void>();
-                final held = holdNextRun(before.core, answering.future);
-                world = await PauseWorld.start(
+                final world = await PauseWorld.start(
                   builder,
                   core: before.core,
                   terminals: before.terminals,
                   relaunching: true,
                   models: ModelLists(path: yaml),
                 );
-                final chat = await held;
-                await watchFor(
-                  () => endsOf(world, [first, second]).length > 1,
-                  what: 'the other chat\'s terminal ended',
-                );
-                endedWhileHeld = endsOf(world, [first, second]);
-                heldFirst = '${first.chatId}' == chat ? first.id : second.id;
-                answering.complete();
+                await workFor(world, first);
+                await workFor(world, second);
                 await world.readyResumed(first);
                 await world.readyResumed(second);
                 models = [
@@ -1379,13 +1291,6 @@ grok:
                     modelIn(world.runsOf(each.chatId).last),
                 ];
               });
-
-              test(
-                'then no other chat\'s terminal ended while hc held the first one\'s new terminal, its launch behind too.',
-                () {
-                  expect(endedWhileHeld, [heldFirst]);
-                },
-              );
 
               test('then both come back on claude-opus-5-6.', () {
                 expect(models, ['claude-opus-5-6', 'claude-opus-5-6']);
@@ -1444,7 +1349,7 @@ grok:
           });
 
           group(
-            'when models.yaml names Opus claude-opus-5-6, the minute\'s look comes, and hc comes back reporting the new terminal,',
+            'when models.yaml names Opus claude-opus-5-6, the minute\'s look comes, you send it "Go on.", and hc comes back reporting the new terminal,',
             () {
               late List<(ChatItemKind, String?)> lines;
               late String? model;
@@ -1454,6 +1359,7 @@ grok:
                   'claude:\n  models:\n    Opus: claude-opus-5-6\n',
                 );
                 looks.add(null);
+                await workFor(world, chat);
                 await until(
                   () => world.logLines.any(
                     (line) => line.contains('launch was lost'),

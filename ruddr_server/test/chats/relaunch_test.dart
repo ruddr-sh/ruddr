@@ -24,13 +24,12 @@ import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
 /// Agents follow the launch (SPEC §8.6): a live agent launched under an
-/// older launch than the server's is relaunched under this one at its next
-/// idle moment, its turn ended and nothing it started still running, and
+/// older launch than the server's is relaunched under this one with its next
+/// work (S782), its turn ended and nothing it started still running, and
 /// comes back as it ran (§8.5): the same chat and session, with the model,
 /// effort and permission mode its session last ran with (S48), and a token
-/// of its own. No pause
-/// shows in its chat, a coordinator goes once its members did, and a
-/// relaunch hc doesn't take is resumed once hc is back.
+/// of its own. No pause shows in its chat, and a relaunch hc doesn't take is
+/// resumed once hc is back.
 void main() {
   withServerpod('Agents follow the launch', (builder, _) {
     /// The index in hc's calls of its first kill of [agentId], or -1.
@@ -63,106 +62,108 @@ void main() {
           await before.close();
         });
 
-        group('when the server starts with the launch now,', () {
-          late PauseWorld after;
-          late List<String> resumed;
-          late ChatPage page;
-          late Chat row;
-          late Chat caller;
+        group(
+          'when the server starts with the launch now, and you send it "Go on.",',
+          () {
+            late PauseWorld after;
+            late List<String> resumed;
+            late ChatPage page;
+            late Chat row;
+            late Chat caller;
 
-          setUpAll(() async {
-            after = await PauseWorld.start(
-              builder,
-              core: before.core,
-              terminals: before.terminals,
-              relaunching: true,
-            );
-            await until(
-              () =>
-                  after.resumedAgentOf(old) != null &&
-                  after.stateOf(old.chatId).hcAddress ==
-                      after.resumedAgentOf(old)!.id,
-            );
-            resumed = after.runsOf(old.chatId).last;
-            page = await after.streams.page(old.chatId);
-            row = (await Chat.db.findById(builder.build(), old.chatId))!;
-            caller = await after.team.callerOf(tokenOf(after.core, old.chatId));
-          });
-
-          test(
-            'then its agent comes back on its session, on the claude-opus-5-5 it ran with and its launch\'s effort max.',
-            () {
-              expect(
-                resumed,
-                containsAllInOrder([
-                  '--model',
-                  'claude-opus-5-5',
-                  '--effort',
-                  'max',
-                  '--resume',
-                  's39-old',
-                ]),
+            setUpAll(() async {
+              after = await PauseWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                relaunching: true,
               );
-            },
-          );
+              await workFor(after, old);
+              await backAgain(after, old);
+              resumed = after.runsOf(old.chatId).last;
+              page = await after.streams.page(old.chatId);
+              row = (await Chat.db.findById(builder.build(), old.chatId))!;
+              caller = await after.team.callerOf(
+                tokenOf(after.core, old.chatId),
+              );
+            });
 
-          test('then its old agent was stopped.', () {
-            expect(after.callsTo(old.id), contains('terminal.kill'));
-          });
-
-          test(
-            'then the agent that came back calls the agents\' CLI as its chat, with a token of its own.',
-            () {
-              expect(caller.id, old.chatId);
-            },
-          );
-
-          test('then its terminal is labelled with the launch now.', () {
-            expect(
-              (runOf(after.core, old.chatId)['labels'] as Map)['ruddr.launch'],
-              '${LaunchRecipe.version}',
+            test(
+              'then its agent comes back on its session, on the claude-opus-5-5 it ran with and its launch\'s effort max.',
+              () {
+                expect(
+                  resumed,
+                  containsAllInOrder([
+                    '--model',
+                    'claude-opus-5-5',
+                    '--effort',
+                    'max',
+                    '--resume',
+                    's39-old',
+                  ]),
+                );
+              },
             );
-          });
 
-          test('then its chat shows no pause or resume line.', () {
-            expect(
-              page.items.where(
-                (item) =>
-                    item.kind == ChatItemKind.paused ||
-                    item.kind == ChatItemKind.resumed,
-              ),
-              isEmpty,
+            test('then its old agent was stopped.', () {
+              expect(after.callsTo(old.id), contains('terminal.kill'));
+            });
+
+            test(
+              'then the agent that came back calls the agents\' CLI as its chat, with a token of its own.',
+              () {
+                expect(caller.id, old.chatId);
+              },
             );
-          });
 
-          test(
-            'then its chat keeps the model claude-opus-5-5 and the effort max, and its mark is gone.',
-            () {
+            test('then its terminal is labelled with the launch now.', () {
               expect(
-                (
-                  row.model,
-                  row.effort,
-                  row.launchKept,
-                  row.agentState.relaunching,
+                (runOf(after.core, old.chatId)['labels']
+                    as Map)['ruddr.launch'],
+                '${LaunchRecipe.version}',
+              );
+            });
+
+            test('then its chat shows no pause or resume line.', () {
+              expect(
+                page.items.where(
+                  (item) =>
+                      item.kind == ChatItemKind.paused ||
+                      item.kind == ChatItemKind.resumed,
                 ),
-                ('claude-opus-5-5', 'max', true, false),
+                isEmpty,
               );
-            },
-          );
+            });
 
-          test(
-            'then the agent launched under the launch now runs on, untouched.',
-            () {
-              expect(
-                (
-                  after.callsTo(current.id).contains('terminal.kill'),
-                  after.runsOf(current.chatId).length,
-                ),
-                (false, 1),
-              );
-            },
-          );
-        });
+            test(
+              'then its chat keeps the model claude-opus-5-5 and the effort max, and its mark is gone.',
+              () {
+                expect(
+                  (
+                    row.model,
+                    row.effort,
+                    row.launchKept,
+                    row.agentState.relaunching,
+                  ),
+                  ('claude-opus-5-5', 'max', true, false),
+                );
+              },
+            );
+
+            test(
+              'then the agent launched under the launch now runs on, untouched.',
+              () {
+                expect(
+                  (
+                    after.callsTo(current.id).contains('terminal.kill'),
+                    after.runsOf(current.chatId).length,
+                  ),
+                  (false, 1),
+                );
+              },
+            );
+          },
+        );
       },
     );
 
@@ -192,32 +193,42 @@ void main() {
               terminals: before.terminals,
               relaunching: true,
             );
-            await until(() => after.resumedAgentOf(idle) != null);
+            await owesLaunch(after, idle);
           });
 
-          test(
-            'then the one whose turn ended is relaunched, and the one mid-turn runs on.',
-            () {
-              expect(
-                (killIndex(after, idle.id) >= 0, killIndex(after, busy.id)),
-                (true, -1),
-              );
-            },
-          );
+          test('then both run on, neither stopped (S782).', () {
+            expect(
+              [killIndex(after, idle.id), killIndex(after, busy.id)],
+              [-1, -1],
+            );
+          });
 
-          group('and the one mid-turn ends its turn after it,', () {
-            late int endedAt;
-
+          group('and you send each of them "Go on.",', () {
             setUpAll(() async {
-              endedAt = after.core.calls.length;
-              // Not waited for in the fleet: its relaunch may end it at once.
-              after.terminals.status(busy.id, 'done');
-              await until(() => after.resumedAgentOf(busy) != null);
+              await after.agents.send(busy.id, 'Go on.');
+              await after.agents.send(idle.id, 'Go on.');
+              await backAgain(after, idle);
             });
 
-            test('then it is relaunched once its turn ended.', () {
-              expect(killIndex(after, busy.id), greaterThanOrEqualTo(endedAt));
-            });
+            test(
+              'then the one at rest is relaunched, and the one mid-turn takes it as it runs.',
+              () {
+                expect(
+                  [
+                    killIndex(after, idle.id) >= 0,
+                    after.typedInto(idle.id),
+                    killIndex(after, busy.id),
+                    after.typedInto(busy.id),
+                  ],
+                  [
+                    true,
+                    <String>[],
+                    -1,
+                    ['Go on.'],
+                  ],
+                );
+              },
+            );
           });
         });
       },
@@ -249,63 +260,77 @@ void main() {
           await before.close();
         });
 
-        group('when the server starts with the launch now,', () {
-          late PauseWorld after;
+        group(
+          'when the server starts with the launch now, and you send each of them "Go on.",',
+          () {
+            late PauseWorld after;
 
-          setUpAll(() async {
-            after = await PauseWorld.start(
-              builder,
-              core: before.core,
-              terminals: before.terminals,
-              relaunching: true,
-            );
-            await until(() => after.resumedAgentOf(free) != null);
-          });
-
-          test(
-            'then the one with nothing running is relaunched, and the other runs on.',
-            () {
-              expect(
-                (killIndex(after, free.id) >= 0, killIndex(after, running.id)),
-                (true, -1),
+            setUpAll(() async {
+              after = await PauseWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                relaunching: true,
               );
-            },
-          );
+              await workFor(after, free);
+              await after.agents.send(running.id, 'Go on.');
+              await backAgain(after, free);
+            });
 
-          group(
-            'and the other takes its task\'s notification, and its turn ends after it,',
-            () {
-              late int endedAt;
-
-              setUpAll(() async {
-                endedAt = after.core.calls.length;
-                final noticeAt = DateTime.now().toUtc();
-                // The notice begins a turn of its own, which its transcript
-                // ends, as Claude's does (compaction.md, At rest).
-                await appendLines(path, [
-                  claudeTaskNotice('b39', 'Sleep completed', noticeAt),
-                ]);
-                await after.status(running.id, 'working');
-                await appendLines(path, [
-                  claudeTurnEnd(
-                    'e39',
-                    noticeAt.add(const Duration(seconds: 1)),
-                  ),
-                ]);
-                // Not waited for in the fleet: its relaunch may end it at once.
-                after.terminals.status(running.id, 'done');
-                await until(() => after.resumedAgentOf(running) != null);
-              });
-
-              test('then it is relaunched once its task ended.', () {
+            test(
+              'then the one with nothing running is relaunched, and the other takes it as it runs, its task running on.',
+              () {
                 expect(
-                  killIndex(after, running.id),
-                  greaterThanOrEqualTo(endedAt),
+                  [
+                    killIndex(after, free.id) >= 0,
+                    killIndex(after, running.id),
+                    after.typedInto(running.id),
+                  ],
+                  [
+                    true,
+                    -1,
+                    ['Go on.'],
+                  ],
                 );
-              });
-            },
-          );
-        });
+              },
+            );
+
+            group(
+              'and the other takes its task\'s notification, its turn ends after it, and you send it "And now?",',
+              () {
+                late int endedAt;
+
+                setUpAll(() async {
+                  endedAt = after.core.calls.length;
+                  final noticeAt = DateTime.now().toUtc();
+                  // The notice begins a turn of its own, which its transcript
+                  // ends, as Claude's does (compaction.md, At rest).
+                  await appendLines(path, [
+                    claudeTaskNotice('b39', 'Sleep completed', noticeAt),
+                  ]);
+                  await after.status(running.id, 'working');
+                  await appendLines(path, [
+                    claudePrompt('p39', 'Go on.', noticeAt),
+                    claudeTurnEnd(
+                      'e39',
+                      noticeAt.add(const Duration(seconds: 1)),
+                    ),
+                  ]);
+                  await after.status(running.id, 'done');
+                  await workFor(after, running, words: 'And now?');
+                  await backAgain(after, running);
+                });
+
+                test('then it is relaunched once its task ended.', () {
+                  expect(
+                    killIndex(after, running.id),
+                    greaterThanOrEqualTo(endedAt),
+                  );
+                });
+              },
+            );
+          },
+        );
       },
     );
 
@@ -368,125 +393,11 @@ void main() {
           await before.close();
         });
 
-        group('when the server starts with the launch now,', () {
-          late PauseWorld after;
-          late int memberBack;
-
-          setUpAll(() async {
-            after = await PauseWorld.start(
-              builder,
-              core: before.core,
-              terminals: before.terminals,
-              relaunching: true,
-            );
-            await until(
-              () => after.logLines.contains(
-                'chat ${coordinator.chatId}\'s relaunch waits for its members',
-              ),
-            );
-            await until(() => after.resumedAgentOf(member) != null);
-            memberBack = after.core.calls.lastIndexWhere(
-              (call) =>
-                  call.$1 == 'terminal.run' &&
-                  (call.$2['labels'] as Map)['ruddr.chat'] ==
-                      '${member.chatId}',
-            );
-            await until(() => after.resumedAgentOf(coordinator) != null);
-          });
-
-          test(
-            'then the coordinator is relaunched once its member came back from its own.',
-            () {
-              expect(killIndex(after, coordinator.id), greaterThan(memberBack));
-            },
-          );
-
-          test('then the member comes back as a child that outlives it.', () {
-            expect(
-              runOf(after.core, member.chatId)['outlive_parent'],
-              isTrue,
-            );
-          });
-        });
-      },
-    );
-
-    group(
-      'Given a coordinator mid-turn and its member "reviewer", both launched before the token, the member\'s turn ended, '
-      'and hc holding the member\'s resume,',
-      () {
-        late PauseWorld before;
-        late AgentView coordinator;
-        late AgentView member;
-        late Completer<void> release;
-
-        setUpAll(() async {
-          before = await PauseWorld.start(builder, roles: await teamRoles());
-          coordinator = await claudeIn(
-            before,
-            session: 's39-busy-coordinator',
-            state: 'working',
-          );
-          final named = await before.team.start(
-            tokenOf(before.core, coordinator.chatId),
-            role: 'implementer',
-            task: 'Fix the parser',
-            name: 'reviewer',
-          );
-          final chat = before.agents.chats.values.singleWhere(
-            (chat) =>
-                chat.coordinatorChatId == coordinator.chatId &&
-                chat.memberName == named,
-          );
-          await until(() => before.agents.agentOf(chat.id!) != null);
-          member = before.agents.agentOf(chat.id!)!;
-          final path = '${(await scratchFolder()).path}/s39-away.jsonl';
-          final at = DateTime.now().toUtc().subtract(
-            const Duration(seconds: 5),
-          );
-          await writeLines(path, [
-            claudeReply('reply-away', 'Fixed.', at, tokens: 30000),
-            claudeTurnEnd('end-away', at),
-          ]);
-          await before.labelSession(
-            member.id,
-            sessionId: 's39-away',
-            path: path,
-          );
-          await before.status(member.id, 'done');
-          await until(() => before.agents.waitingCount(chat.id!) == 0);
-          // Its task went in and its turn ended: its line, then its end
-          // (S207).
-          final ended = DateTime.now().toUtc();
-          await appendLines(path, [
-            claudePrompt('task-away', 'Fix the parser', ended),
-            claudeTurnEnd('task-end-away', ended),
-          ]);
-          await rowRead(
-            before.list,
-            chat.id!,
-            (row) => row.lastTurnEndedAt == ended,
-          );
-          await asLaunchedBefore(builder, before, coordinator);
-          await asLaunchedBefore(builder, before, member);
-          await before.close();
-          release = Completer<void>();
-          addTearDown(() {
-            if (!release.isCompleted) release.complete();
-          });
-          final normal = before.core.onCall;
-          before.core.onCall = (method, params) =>
-              method == 'terminal.run' &&
-                  (params['labels'] as Map)['ruddr.chat'] == '${member.chatId}'
-              ? release.future.then((_) => normal(method, params))
-              : normal(method, params);
-        });
-
         group(
-          'when the server starts with the launch now, and the coordinator\'s turn ends while its member\'s resume waits,',
+          'when the server starts with the launch now, and you send the coordinator "Go on.",',
           () {
             late PauseWorld after;
-            late int answered;
+            late bool memberStopped;
 
             setUpAll(() async {
               after = await PauseWorld.start(
@@ -495,27 +406,38 @@ void main() {
                 terminals: before.terminals,
                 relaunching: true,
               );
-              await until(() => after.runsOf(member.chatId).length == 2);
-              await after.status(coordinator.id, 'done');
-              await until(
-                () => after.logLines.contains(
-                  'chat ${coordinator.chatId}\'s relaunch waits for its members',
-                ),
-              );
-              answered = after.core.calls.length;
-              release.complete();
+              await owesLaunch(after, member);
+              await workFor(after, coordinator);
               await until(() => after.resumedAgentOf(coordinator) != null);
+              memberStopped = killIndex(after, member.id) >= 0;
             });
 
             test(
-              'then the coordinator is relaunched only once its member\'s resume was answered.',
+              'then the coordinator is relaunched, and its member rests on (S782).',
               () {
                 expect(
-                  killIndex(after, coordinator.id),
-                  greaterThanOrEqualTo(answered),
+                  [killIndex(after, coordinator.id) >= 0, memberStopped],
+                  [true, false],
                 );
               },
             );
+
+            group('and you send the member "Go on.",', () {
+              setUpAll(() async {
+                await workFor(after, member);
+                await backAgain(after, member);
+              });
+
+              test(
+                'then the member comes back as a child that outlives it.',
+                () {
+                  expect(
+                    runOf(after.core, member.chatId)['outlive_parent'],
+                    isTrue,
+                  );
+                },
+              );
+            });
           },
         );
       },
@@ -523,7 +445,7 @@ void main() {
 
     group(
       'Given Claude launched before the token, reporting session "s39-held", its turn ended, '
-      'its relaunch under way with hc yet to answer the resume,',
+      'and your "Look again." sent to it, its relaunch for it under way with hc yet to answer the resume,',
       () {
         late PauseWorld after;
         late AgentView old;
@@ -548,19 +470,23 @@ void main() {
             terminals: before.terminals,
             relaunching: true,
           );
+          await workFor(after, old, words: 'Look again.');
           await until(() => after.runsOf(old.chatId).length == 2);
         });
 
         test(
           'when you send "Go on", and its agent comes back and is ready, '
-          'then "Go on" goes into the agent that came back.',
+          'then both go into the agent that came back, once each, in their order.',
           () async {
             await after.agents.sendToChat(old.chatId, 'Go on');
             release.complete();
             final back = await after.readyResumed(old);
-            await until(() => after.typedInto(back.id).isNotEmpty);
+            await until(
+              () => after.typedInto(back.id).length > 1,
+              what: 'both messages typed',
+            );
 
-            expect(after.typedInto(back.id), ['Go on']);
+            expect(after.typedInto(back.id), ['Look again.', 'Go on']);
           },
         );
       },
@@ -581,109 +507,66 @@ void main() {
           before.terminals.refuseRun = 'spawn_failed';
         });
 
-        group('when the server starts with the launch now,', () {
-          late PauseWorld after;
-          late Chat row;
+        group(
+          'when the server starts with the launch now, and you send it "Go on.",',
+          () {
+            late PauseWorld after;
+            late Chat row;
 
-          setUpAll(() async {
-            after = await PauseWorld.start(
-              builder,
-              core: before.core,
-              terminals: before.terminals,
-              relaunching: true,
-            );
-            await until(
-              () => after.logLines.any(
-                (line) =>
-                    line.startsWith('could not resume chat ${old.chatId}'),
-              ),
-            );
-            row = (await Chat.db.findById(builder.build(), old.chatId))!;
-          });
-
-          test('then its chat is left paused, marked relaunching.', () {
-            expect(
-              (row.agentState.pausedAt != null, row.agentState.relaunching),
-              (true, true),
-            );
-          });
-
-          group('and hc is back,', () {
             setUpAll(() async {
-              after.terminals.refuseRun = null;
-              final connections = after.core.connections;
-              await after.core.down();
-              await until(() => !after.agents.gateway.connected);
-              await after.core.restart(
-                seq: 0,
-                terminals: after.terminals.records.values.toList(),
+              after = await PauseWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                relaunching: true,
               );
-              await until(() => after.core.connections > connections);
-              await until(() => after.resumedAgentOf(old) != null);
+              await workFor(after, old);
+              await until(
+                () => after.logLines.any(
+                  (line) =>
+                      line.startsWith('could not resume chat ${old.chatId}'),
+                ),
+                what: 'the refused resume logged',
+              );
+              row = (await Chat.db.findById(builder.build(), old.chatId))!;
             });
 
-            test('then its agent comes back on its session.', () {
+            test('then its chat is left paused, marked relaunching.', () {
               expect(
-                after.runsOf(old.chatId).last,
-                containsAllInOrder(['--resume', 's39-refused']),
+                (row.agentState.pausedAt != null, row.agentState.relaunching),
+                (true, true),
               );
             });
-          });
-        });
-      },
-    );
 
-    group(
-      'Given Claude launched before the token, reporting session "s39-lane", its turn ended, '
-      'and the server started with the launch now, its look for the agent\'s background tasks held,',
-      () {
-        late PauseWorld after;
-        late AgentView old;
-        final looked = Completer<void>();
-        final release = Completer<bool>();
+            group('and hc is back,', () {
+              setUpAll(() async {
+                after.terminals.refuseRun = null;
+                final connections = after.core.connections;
+                await after.core.down();
+                await until(
+                  () => !after.agents.gateway.connected,
+                  what: 'hc gone',
+                );
+                await after.core.restart(
+                  seq: 0,
+                  terminals: after.terminals.records.values.toList(),
+                );
+                await until(
+                  () => after.core.connections > connections,
+                  what: 'hc back',
+                );
+                await backAgain(after, old);
+              });
 
-        setUpAll(() async {
-          final before = await PauseWorld.start(builder);
-          old = await claudeIn(before, session: 's39-lane', state: 'done');
-          await asLaunchedBefore(builder, before, old);
-          await before.close();
-          after = await PauseWorld.start(
-            builder,
-            core: before.core,
-            terminals: before.terminals,
-            relaunching: true,
-            backgroundRunning: (chatId) async {
-              if (looked.isCompleted) return false;
-              looked.complete();
-              return release.future;
-            },
-          );
-          addTearDown(() {
-            if (!release.isCompleted) release.complete(false);
-          });
-          await looked.future;
-        });
-
-        group('when you send "Go on" before the look ends,', () {
-          setUpAll(() async {
-            await after.agents.sendToChat(old.chatId, 'Go on');
-            await until(() => after.typedInto(old.id).contains('Go on'));
-            release.complete(false);
-            await until(
-              () => after.logLines.contains(
-                'chat ${old.chatId}\'s relaunch waits for its next idle moment',
-              ),
-            );
-          });
-
-          test('then "Go on" goes into its agent.', () {
-            expect(after.typedInto(old.id), ['Go on']);
-          });
-
-          test('then its agent runs on, not relaunched for now.', () {
-            expect(killIndex(after, old.id), -1);
-          });
-        });
+              test('then its agent comes back on its session.', () {
+                expect(
+                  after.runsOf(old.chatId).last,
+                  containsAllInOrder(['--resume', 's39-refused']),
+                );
+              });
+            });
+          },
+        );
       },
     );
 

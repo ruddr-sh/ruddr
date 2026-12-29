@@ -49,7 +49,8 @@ void main() {
             await versions.read();
           });
 
-          group('when its next turn ends,', () {
+          group('when its next turn ends, and you send it "And now?",', () {
+            late bool stoppedAtRest;
             late DateTime ended;
             late AgentView back;
             late ChatPage page;
@@ -62,6 +63,9 @@ void main() {
                 agent,
                 replyModel: 'claude-opus-5-5',
               );
+              await owesLaunch(world, agent);
+              stoppedAtRest = stopped(world, agent.id);
+              await world.agents.send(agent.id, 'And now?');
               back = await world.readyResumed(agent);
               await until(
                 () => world.agents.moveLinesOf(agent.chatId).isNotEmpty,
@@ -75,8 +79,12 @@ void main() {
               );
             });
 
+            test('then it ran on at its rest, until your message (S782).', () {
+              expect(stoppedAtRest, isFalse);
+            });
+
             test(
-              'then it moved once onto 2.1.330, as that turn had ended, not before, as it rested before 2.1.330 was found.',
+              'then it moved once onto 2.1.330, for your message.',
               () {
                 expect(
                   [
@@ -150,7 +158,7 @@ void main() {
       );
 
       group(
-        'Given Claude reporting session "s147-own", moved from Claude Code 2.1.300 onto 2.1.330, installed since, once its turn ended, its line naming 2.1.330,',
+        'Given Claude reporting session "s147-own", moved from Claude Code 2.1.300 onto 2.1.330, installed since, for your message once its turn ended, its line naming 2.1.330,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -173,6 +181,7 @@ void main() {
             programs.claude = '2.1.330 (Claude Code)';
             await versions.read();
             await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+            await workFor(world, agent, words: 'And now?');
             final back = await world.readyResumed(agent);
             await until(
               () => world.agents.moveLinesOf(agent.chatId).isNotEmpty,
@@ -272,13 +281,14 @@ void main() {
           });
 
           group(
-            'when its next turn ends, and hc comes back with its new terminal ready in its snapshot, telling nothing after,',
+            'when its next turn ends, you send it "And now?", and hc comes back with its new terminal ready in its snapshot, telling nothing after,',
             () {
               late List<(String?, String?)> lines;
               late m.AgentColumns state;
 
               setUpAll(() async {
                 await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+                await workFor(world, agent, words: 'And now?');
                 await launchLost(world, agent);
                 answerAgain();
                 world.terminals.records[resumed]!

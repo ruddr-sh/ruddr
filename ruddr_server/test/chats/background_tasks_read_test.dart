@@ -670,13 +670,14 @@ void main() {
           });
 
           group(
-            'when its next turn ends, and after it the task\'s notice comes and the turn it begins ends,',
+            'when its next turn ends, you Update all now, and after it the task\'s notice comes and the turn it begins ends,',
             () {
               late DateTime noticeAt;
               late List<VersionMove> moves;
 
               setUpAll(() async {
                 await turnEnds(world, agent, replyModel: 'claude-haiku-5-5');
+                await world.versionMoves!.updateAll();
                 noticeAt = DateTime.now().toUtc();
                 await world.status(agent.id, 'working');
                 await appendLines(transcriptOf(world, agent), [
@@ -790,13 +791,14 @@ void main() {
           });
 
           group(
-            'when its next turn ends, and after it the wake comes and the turn it begins ends,',
+            'when its next turn ends, you Update all now, and after it the wake comes and the turn it begins ends,',
             () {
               late DateTime cameAt;
               late List<VersionMove> moves;
 
               setUpAll(() async {
                 await turnEnds(world, agent, replyModel: 'claude-haiku-5-5');
+                await world.versionMoves!.updateAll();
                 cameAt = DateTime.now().toUtc();
                 await world.status(agent.id, 'working');
                 await appendLines(transcriptOf(world, agent), [

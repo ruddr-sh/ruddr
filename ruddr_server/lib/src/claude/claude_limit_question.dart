@@ -9,8 +9,9 @@ import 'claude_select.dart';
 /// "Upgrade your plan" or its extra usage when the account has them, in
 /// an order its account decides. The wait option ends "at 22:10" when
 /// Claude names its reset, or "shortly" once it's past; its digit chooses
-/// it at once, as Claude's select takes a digit. Only that option is ever
-/// answered: Upgrade your plan and extra usage are yours.
+/// it at once, as Claude's select takes a digit. That option is answered,
+/// and the one that stops for a compaction nobody asked for (S782), never
+/// another: Upgrade your plan and extra usage are yours.
 final class ClaudeLimitQuestion implements LimitQuestion {
   const ClaudeLimitQuestion();
 
@@ -58,9 +59,16 @@ final class ClaudeLimitQuestion implements LimitQuestion {
   );
 
   @override
-  LimitAnswer? waitOn(String screen) => _optionsOn(
+  LimitAnswer? waitOn(String screen) => _startingOn(screen, waits);
+
+  @override
+  LimitAnswer? stopOn(String screen) => _startingOn(screen, stops);
+
+  /// The option of the question open at [screen]'s foot that starts with
+  /// [words]; null for none.
+  static LimitAnswer? _startingOn(String screen, String words) => _optionsOn(
     screen,
-  ).where((option) => option.option.startsWith(waits)).firstOrNull;
+  ).where((option) => option.option.startsWith(words)).firstOrNull;
 
   /// The options of the question open at [screen]'s foot, in order; none
   /// when it shows none.

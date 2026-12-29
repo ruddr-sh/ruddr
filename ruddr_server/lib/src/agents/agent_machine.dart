@@ -479,7 +479,8 @@ abstract final class AgentMachine {
 
   /// Its usage limit's question met a `/compact` of Ruddr's under way
   /// (S219): that compaction is owed again, past the readies its terminal
-  /// has had, typed again once its subscription has room.
+  /// has had, typed again once its subscription has room; but the idle
+  /// rule's alone, which nobody waits for, goes (S782).
   static void _limitMet(_Step step) {
     final live = step.record.liveTerminal;
     if (live == null) return;
@@ -488,7 +489,11 @@ abstract final class AgentMachine {
           it.terminal == live.address &&
           (it.phase == CompactionPhase.asked ||
               it.phase == CompactionPhase.typed)) {
-        step.compaction(_Handle.compactBack(it, live.readies));
+        step.compaction(
+          it.asks.every((ask) => ask.cause == CompactionFor.idle)
+              ? it.copyWith(phase: CompactionPhase.skipped, deadline: null)
+              : _Handle.compactBack(it, live.readies),
+        );
       }
     }
   }

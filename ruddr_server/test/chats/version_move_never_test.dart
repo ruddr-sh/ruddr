@@ -13,9 +13,9 @@ import 'support/version_moves.dart';
 /// What never moves onto a newer Claude Code (S147; agents.md, Onto a new
 /// Claude Code or Codex): an agent mid-turn, blocked, archived, interrupted
 /// (S146), held by Pause all, or paused. Each is set beside another agent
-/// whose turn ends after its own and does move: moves go a minute apart,
-/// in the order they came due, on a clock that stays at 17:00, so a move
-/// of the first would hold the other's.
+/// whose turn ends after its own and does move on Update all now: those
+/// moves go a minute apart, in the order their turns ended, on a clock that
+/// stays at 17:00, so a move of the first would hold the other's.
 void main() {
   withServerpod('Never onto a newer Claude Code', (builder, _) {
     /// The day of the next world's clock: each world's is a day after the
@@ -72,7 +72,7 @@ void main() {
 
         group(
           'when "s147-working"\'s turn ends in its transcript while hc says it works on, '
-          'and "s147-other"\'s turn ends after it,',
+          'and "s147-other"\'s turn ends after it and you Update all now,',
           () {
             setUpAll(() async {
               await turnEnds(
@@ -82,6 +82,7 @@ void main() {
                 state: 'working',
               );
               await turnEnds(world, other, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(() => stopped(world, other.id));
             });
 
@@ -119,7 +120,7 @@ void main() {
 
         group(
           'when "s147-blocked"\'s turn ends in its transcript while hc says it\'s blocked on you, '
-          'and "s147-other"\'s turn ends after it,',
+          'and "s147-other"\'s turn ends after it and you Update all now,',
           () {
             setUpAll(() async {
               await turnEnds(
@@ -129,6 +130,7 @@ void main() {
                 state: 'blocked',
               );
               await turnEnds(world, other, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(() => stopped(world, other.id));
             });
 
@@ -171,11 +173,12 @@ void main() {
         });
 
         group(
-          'when 2.1.330 is found installed, and "s147-other"\'s turn ends,',
+          'when 2.1.330 is found installed, "s147-other"\'s turn ends, and you Update all now,',
           () {
             setUpAll(() async {
               await found(world, programs, '2.1.330');
               await turnEnds(world, other, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(() => stopped(world, other.id));
             });
 
@@ -217,7 +220,7 @@ void main() {
 
         group(
           'when "s147-interrupted"\'s transcript marks a turn\'s end as hc says it works on, that turn fails on a lost connection, hc says it\'s idle, '
-          'and "s147-other"\'s turn ends after it,',
+          'and "s147-other"\'s turn ends after it and you Update all now,',
           () {
             setUpAll(() async {
               // A turn that gets through ends an interruption (S168): this
@@ -241,6 +244,7 @@ void main() {
               );
               await world.status(interrupted.id, 'idle');
               await turnEnds(world, other, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(() => stopped(world, other.id));
             });
 
@@ -289,12 +293,13 @@ void main() {
         });
 
         group(
-          'when "s147-held"\'s turn ends, and "s147-other"\'s turn ends after it,',
+          'when "s147-held"\'s turn ends, "s147-other"\'s turn ends after it, and you Update all now,',
           () {
             setUpAll(() async {
               await turnEnds(world, held, replyModel: 'claude-opus-5-5');
               await holding;
               await turnEnds(world, other, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(() => stopped(world, other.id));
             });
 
@@ -334,11 +339,12 @@ void main() {
         });
 
         group(
-          'when 2.1.330 is found installed, and "s147-other"\'s turn ends,',
+          'when 2.1.330 is found installed, "s147-other"\'s turn ends, and you Update all now,',
           () {
             setUpAll(() async {
               await found(world, programs, '2.1.330');
               await turnEnds(world, other, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(() => stopped(world, other.id));
             });
 

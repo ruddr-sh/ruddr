@@ -38,6 +38,7 @@ import 'team_calls.dart';
 import 'thread_routing.dart';
 import 'transcript_order.dart';
 import 'transcript_place.dart';
+import 'turn_opener.dart';
 import 'turn_fill.dart';
 import 'whole_at.dart';
 
@@ -808,6 +809,21 @@ final class TranscriptService {
     } on FileSystemException {
       return null;
     }
+  }
+
+  /// Whether what Ruddr had for chat [chatId]'s agent is all that began its
+  /// newest turn, open or cut short, as its newest transcript of its agent's
+  /// tells it ([begunByRuddrAlone]; S782): nobody asked anything of it there,
+  /// so nothing of it is resumed.
+  Future<bool> begunByRuddr(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return false;
+    final newest = newestOf(await transcriptsOf(chatId), chat.agentKind);
+    if (newest == null) return false;
+    return begunByRuddrAlone(
+      TranscriptFile(key: newest.sessionId, path: newest.path),
+      adapterFor(chat.agentKind),
+    );
   }
 
   /// The version of Claude Code or Codex chat [chatId]'s newest transcript

@@ -163,7 +163,7 @@ void main() {
           });
 
           group(
-            'when the server starts again and resumes the one behind,',
+            'when the server starts with launch 47, you send each "Go on.", and the one behind comes back,',
             () {
               late PauseWorld after;
 
@@ -174,6 +174,8 @@ void main() {
                   terminals: before.terminals,
                   relaunching: true,
                 );
+                await workFor(after, behind);
+                await after.agents.send(running.id, 'Go on.');
                 await until(
                   () =>
                       after.resumedAgentOf(behind) != null &&

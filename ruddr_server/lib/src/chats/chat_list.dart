@@ -206,8 +206,9 @@ final class ChatList {
   /// The next reads past it.
   final _marks = <int, List<TranscriptMark>>{};
 
-  /// Whether each chat's session's transcript ends at rest (S233), for the
-  /// session named, as its tail or its read last told.
+  /// Whether each chat's session's transcript ends at rest (S233), or in a
+  /// turn nobody asked anything in (S782), for the session named, as its tail
+  /// or its read last told.
   final _atRest = <int, ({bool atRest, String? of})>{};
 
   /// When each chat's newest turn ended short, as its tail or its read
@@ -1818,7 +1819,11 @@ final class ChatList {
     final failure = summary.lastTurnFailure;
     return since || failure == null
         ? null
-        : TailTurnFailed(failure, place: failed?.place);
+        : TailTurnFailed(
+            failure,
+            place: failed?.place,
+            unasked: await transcripts.begunByRuddr(chatId),
+          );
   }
 
   /// [row]'s stop when it's one that needs you (S51's calls, S211's event),
@@ -2086,19 +2091,32 @@ final class ChatList {
       // How its session's transcript ends, as its read would tell, kept
       // with its row's read (S301).
       final session = agents.chat(chatId)?.sessionId;
+      // One nobody asked anything in leaves it at rest, however it ends
+      // (S782).
+      final unasked = _tails[chatId]?.unasked ?? false;
       switch (event) {
         case TailTurnFinished(failed: false) || TailTurnInterrupted():
           _atRest[chatId] = (atRest: true, of: session);
         case TailTurnFailed(:final failure, :final place):
-          _atRest[chatId] = (atRest: false, of: session);
+          _atRest[chatId] = (atRest: unasked, of: session);
           if (place == null ||
               _takes(chatId, SummaryPart.failed, place, failure.at)) {
             _failedAt[chatId] = failure.at;
           }
         case TailTurnFinished() || TailTurnStarted() || TailTurnBegan():
-          _atRest[chatId] = (atRest: false, of: session);
+          _atRest[chatId] = (atRest: unasked, of: session);
         default:
       }
+      _keep(chatId);
+    }
+    // Your message or another's joined a turn nobody had asked anything in:
+    // it's theirs from here (S782).
+    if ((event, _lastTurnOf(chatId), _atRest[chatId]) case (
+      TailItems(),
+      TailTurnBegan() || TailTurnStarted(),
+      (atRest: true, :final of),
+    ) when !(_tails[chatId]?.unasked ?? true)) {
+      _atRest[chatId] = (atRest: false, of: of);
       _keep(chatId);
     }
     // How its newest turn ended, kept before its followers hear it, for

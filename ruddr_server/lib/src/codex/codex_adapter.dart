@@ -5,7 +5,6 @@ import 'package:ruddr_client/cli_answer.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
-import '../transcripts/handover_note.dart' show handoverNoteIn;
 import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
@@ -279,10 +278,11 @@ final class CodexAdapter implements TranscriptAdapter {
     if (paths.isEmpty) {
       return messageEntry(id: id, at: at, text: _texts(content));
     }
-    // Without the note of a move that came ahead of it, never yours (S650).
-    final words = handoverNoteIn(
-      _texts(content).replaceAll(_placeholder, '').trim(),
-    ).words;
+    // Without what the server put ahead of it, never yours: the note of a
+    // move (S650), or what its agent was owed, which draws its own line
+    // (S782).
+    final text = _texts(content).replaceAll(_placeholder, '');
+    final words = sentWords(text, withImages: true).trim();
     return ItemEntry(
       chatItem(
         id: id,
@@ -290,6 +290,10 @@ final class CodexAdapter implements TranscriptAdapter {
         at: at,
         text: withImageMarks(words, paths.length),
       ),
+      after: [
+        if (owedAheadIn(text, withImages: true).ahead case final ahead?)
+          messageItem(id: '$id:joined', at: at, text: ahead),
+      ],
       images: MessageImages(words: words, paths: paths),
       typedIn: true,
     );

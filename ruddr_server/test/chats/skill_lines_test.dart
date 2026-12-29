@@ -26,11 +26,11 @@ import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
 /// A skill that changes reaches each running Claude that loaded it before
-/// (S289; SPEC §8.6): Claude keeps a skill's text as it loaded it, so at
-/// its next idle moment a session whose transcript holds an older text of
-/// one of Ruddr's skills than its file's now is typed one line saying so,
-/// once, as the decisions' service types what an agent is owed; one that
-/// never loaded it, or loaded the text it has now, is typed none.
+/// (S289; SPEC §8.6): Claude keeps a skill's text as it loaded it, so a
+/// session whose transcript holds an older text of one of Ruddr's skills
+/// than its file's now is told so in one line, once, ahead of its next work
+/// and never at its rest alone (S782); one that never loaded it, or loaded
+/// the text it has now, is told nothing.
 void main() {
   withServerpod(
     'A changed skill reaches the Claudes that loaded it',
@@ -58,7 +58,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -77,14 +76,11 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the quiet skill\'s line is typed into it once, at its rest.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the quiet skill\'s line goes in ahead of it once, in the same message.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => sent.isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(sent, [
                 (
@@ -92,7 +88,7 @@ void main() {
                       '<ruddr-watch>\n'
                       'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                       'loaded it: load it again with the Skill tool.\n'
-                      '</ruddr-watch>',
+                      '</ruddr-watch>\nGo on.',
                   state: 'done',
                 ),
               ]);
@@ -127,7 +123,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -151,20 +146,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the ruddr skill\'s line alone is typed into it.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the ruddr skill\'s line alone goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -197,7 +189,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -215,20 +206,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the ruddr skill\'s line alone is typed into it.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the ruddr skill\'s line alone goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -262,7 +250,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -292,20 +279,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the ruddr skill\'s line alone is typed into it.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the ruddr skill\'s line alone goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -331,7 +315,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -350,20 +333,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the quiet skill\'s line is typed into it.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the quiet skill\'s line goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -392,7 +372,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -410,20 +389,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the quiet skill\'s line is typed into it.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the quiet skill\'s line goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -460,7 +436,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -490,20 +465,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the ruddr skill\'s line alone is typed into it.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the ruddr skill\'s line alone goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -533,7 +505,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -557,20 +528,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, '
-            'then the quiet skill\'s line is typed into it once.',
+            'when its turn ends, and you send it "Go on.", '
+            'then the quiet skill\'s line goes in ahead of it once.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -604,7 +572,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -628,38 +595,30 @@ void main() {
           });
 
           test(
-            'when its turn ends and the quiet skill\'s line is typed in, '
+            'when its turn ends and you send it "Go on.", '
             'and the ruddr skill changes to "Work through Ruddr, as next.", '
-            'and the session takes the line in a turn that loads no skill, '
-            'then the ruddr skill\'s line follows the quiet skill\'s, which goes in once.',
+            'and the session takes that message in a turn that loads no skill, and you send it "And the next?", '
+            'then the quiet skill\'s line goes in ahead of the first alone, and the ruddr skill\'s ahead of the second.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s first line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
               await File(
                 '$ruddr/SKILL.md',
               ).writeAsString(
                 _skillFile('ruddr', 'Work through Ruddr, as next.'),
               );
-              // The quiet skill's line, the first: the server may have typed
-              // the ruddr skill's by now, its chat still resting (L508).
-              await _turnTaking(world, agent, world.typedInto(agent.id).first);
-              await until(
-                () => world.typedInto(agent.id).length > 1,
-                what: 'chat ${agent.chatId}\'s next line to be typed in',
-              );
+              await _turnTaking(world, agent, world.typedInto(agent.id).single);
+              await _workOnceOwed(world, agent, 'And the next?');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nAnd the next?',
               ]);
             },
           );
@@ -695,7 +654,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -717,18 +675,14 @@ void main() {
               ],
             );
             await world.status(agent.id, 'done');
-            await until(
-              () => world.typedInto(agent.id).isNotEmpty,
-              what: 'chat ${agent.chatId}\'s first line to be typed in',
-            );
+            await _workOnceOwed(world, agent, 'Go on.');
             await _turnTaking(world, agent, world.typedInto(agent.id).single);
             typedBefore = world.typedInto(agent.id);
           });
 
           test(
-            'when the ruddr skill changes to "Work through Ruddr, as next.", '
-            'and the server restarts, '
-            'then the server after it types the ruddr skill\'s line alone into it.',
+            'when the ruddr skill changes to "Work through Ruddr, as next.", the server restarts, and you send it "And the next?", '
+            'then the ruddr skill\'s line alone goes in ahead of it.',
             () async {
               await File(
                 '$ruddr/SKILL.md',
@@ -742,18 +696,14 @@ void main() {
                 terminals: world.terminals,
                 hooksDirectory: world.agents.hooksDirectory,
                 relaunching: true,
-                decisions: true,
               );
-              await until(
-                () => after.typedInto(agent.id).length > typedBefore.length,
-                what: 'chat ${agent.chatId}\'s line after the restart',
-              );
+              await _workOnceOwed(after, agent, 'And the next?');
 
               expect(after.typedInto(agent.id).sublist(typedBefore.length), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nAnd the next?',
               ]);
             },
           );
@@ -780,7 +730,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -799,17 +748,14 @@ void main() {
           });
 
           test(
-            'when the quiet skill changes to "Work quietly, as next.", and its turn ends, '
-            'then the quiet skill\'s line is typed into it once, at its rest.',
+            'when the quiet skill changes to "Work quietly, as next.", its turn ends, and you send it "Go on.", '
+            'then the quiet skill\'s line goes in ahead of it once, in the same message.',
             () async {
               await File(
                 '$quiet/SKILL.md',
               ).writeAsString(_skillFile('quiet', 'Work quietly, as next.'));
               await world.status(agent.id, 'done');
-              await until(
-                () => sent.isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(sent, [
                 (
@@ -817,7 +763,7 @@ void main() {
                       '<ruddr-watch>\n'
                       'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                       'loaded it: load it again with the Skill tool.\n'
-                      '</ruddr-watch>',
+                      '</ruddr-watch>\nGo on.',
                   state: 'done',
                 ),
               ]);
@@ -847,7 +793,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -863,16 +808,13 @@ void main() {
               ],
             );
             await world.status(agent.id, 'done');
-            await until(
-              () => world.typedInto(agent.id).isNotEmpty,
-              what: 'chat ${agent.chatId}\'s first line to be typed in',
-            );
+            await _workOnceOwed(world, agent, 'Go on.');
             await _turnTaking(world, agent, world.typedInto(agent.id).single);
           });
 
           test(
-            'when a turn of its compacts it, the compaction putting back the quiet skill as it read "Work quietly, as before.", '
-            'then the quiet skill\'s line is typed into it again.',
+            'when a turn of its compacts it, the compaction putting back the quiet skill as it read "Work quietly, as before.", and you send it "And the next?", '
+            'then the quiet skill\'s line goes in ahead of it again.',
             () async {
               await _turnWith(world, agent, [
                 claudeCompaction(
@@ -890,20 +832,17 @@ void main() {
                   ),
                 ]),
               ]);
-              await until(
-                () => world.typedInto(agent.id).length > 1,
-                what: 'chat ${agent.chatId}\'s next line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'And the next?');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nAnd the next?',
               ]);
             },
           );
@@ -939,7 +878,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -961,18 +899,15 @@ void main() {
               ],
             );
             await world.status(agent.id, 'done');
-            await until(
-              () => world.typedInto(agent.id).isNotEmpty,
-              what: 'chat ${agent.chatId}\'s first line to be typed in',
-            );
+            await _workOnceOwed(world, agent, 'Go on.');
             await _turnTaking(world, agent, world.typedInto(agent.id).single);
             typedBefore = world.typedInto(agent.id);
           });
 
           test(
             'when a turn of its compacts it, the compaction putting back the quiet skill as it read "Work quietly, as before.", and loads the quiet skill as it reads now, '
-            'and the ruddr skill changes to "Work through Ruddr, as next.", and another turn of its ends, '
-            'then the ruddr skill\'s line alone is typed into it after the quiet skill\'s.',
+            'and the ruddr skill changes to "Work through Ruddr, as next.", another turn of its ends, and you send it "And the next?", '
+            'then the ruddr skill\'s line alone goes in ahead of it.',
             () async {
               await _turnWith(world, agent, [
                 claudeCompaction(
@@ -1007,16 +942,13 @@ void main() {
                 _skillFile('ruddr', 'Work through Ruddr, as next.'),
               );
               await _turnWith(world, agent, const []);
-              await until(
-                () => world.typedInto(agent.id).length > typedBefore.length,
-                what: 'chat ${agent.chatId}\'s next line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'And the next?');
 
               expect(world.typedInto(agent.id).sublist(typedBefore.length), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
                     'load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nAnd the next?',
               ]);
             },
           );
@@ -1042,7 +974,6 @@ void main() {
               builder,
               hooksDirectory: hooks,
               relaunching: true,
-              decisions: true,
             );
             agent = await claudeIn(
               world,
@@ -1071,20 +1002,17 @@ void main() {
           });
 
           test(
-            'when its turn ends, its task still running, '
-            'then the quiet skill\'s line is typed into it.',
+            'when its turn ends, its task still running, and you send it "Go on.", '
+            'then the quiet skill\'s line goes in ahead of it.',
             () async {
               await world.status(agent.id, 'done');
-              await until(
-                () => world.typedInto(agent.id).isNotEmpty,
-                what: 'chat ${agent.chatId}\'s line to be typed in',
-              );
+              await _workOnceOwed(world, agent, 'Go on.');
 
               expect(world.typedInto(agent.id), [
                 '<ruddr-watch>\n'
                     'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
                     'loaded it: load it again with the Skill tool.\n'
-                    '</ruddr-watch>',
+                    '</ruddr-watch>\nGo on.',
               ]);
             },
           );
@@ -1124,7 +1052,6 @@ void main() {
         reader = BackgroundReader.of(AgentKind.claude, transcript)!;
         lines = SkillLines(hooksDirectory: hooks)
           ..nameOf = ((_, folder) => pluginSkillNameOf(folder));
-        addTearDown(lines.close);
       });
 
       test(
@@ -1178,6 +1105,20 @@ void main() {
       );
     },
   );
+}
+
+/// Sends [agent] your [words] once the server knows a skill its session
+/// loaded changed.
+Future<void> _workOnceOwed(
+  PauseWorld world,
+  AgentView agent,
+  String words,
+) async {
+  await until(
+    () => world.agents.changedSkills!.owedTo(agent.chatId).isNotEmpty,
+    what: 'chat ${agent.chatId}\'s changed skill known',
+  );
+  await world.agents.send(agent.id, words);
 }
 
 /// What the server types into [agent] from now on, each with hc's status

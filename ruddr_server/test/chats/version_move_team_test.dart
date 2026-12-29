@@ -12,10 +12,9 @@ import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 import 'support/version_moves.dart';
 
-/// A coordinator moves onto a newer Claude Code once its members did
-/// (S147; agents.md, Onto a new Claude Code or Codex; §8.6, members
-/// first): its move waits while a member's is open, as its relaunch waits
-/// for a member behind the launch.
+/// On Update all now, a coordinator moves onto a newer Claude Code once its
+/// members did (S147; agents.md, Onto a new Claude Code or Codex; §8.6,
+/// members first): its move waits while a member's is open.
 void main() {
   withServerpod(
     'Members first onto a newer Claude Code',
@@ -102,7 +101,7 @@ void main() {
           });
 
           group(
-            'when the coordinator\'s turn ends, then the member\'s, and the member comes back on 2.1.330,',
+            'when the coordinator\'s turn ends, you Update all now, the member\'s turn ends after it, and it comes back on 2.1.330,',
             () {
               late int memberBack;
 
@@ -112,6 +111,7 @@ void main() {
                   coordinator,
                   replyModel: 'claude-opus-5-5',
                 );
+                await world.versionMoves!.updateAll();
                 await turnEnds(world, member, replyModel: 'claude-opus-5-5');
                 await world.readyResumed(member);
                 memberBack = world.core.calls.lastIndexWhere(

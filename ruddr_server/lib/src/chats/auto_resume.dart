@@ -311,6 +311,12 @@ final class AutoResume {
   /// no other key, whatever its screen still shows (S653).
   final _answerPressed = <int, ({String agentId, DateTime failedAt})>{};
 
+  /// The chats whose limit an idle `/compact` alone met, or a turn nobody
+  /// asked for (S782): its question is told to stop there
+  /// ([LimitQuestion.stopOn]), then its interruption goes, with nothing to
+  /// resume, by its agent or by Ruddr.
+  final _unasked = <int>{};
+
   /// The answer each chat's process took while its move was only planned,
   /// by its option's words (S219): its line goes in its run once the move
   /// holds as it's claimed, and goes with the process the move ends.
@@ -480,6 +486,18 @@ final class AutoResume {
     if (agents.chats.values.any((chat) => _runLeft(chat.id!))) {
       await list.summarized;
     }
+    // Those nobody asked for, as a server before S782 left them, go: their
+    // agents rest, and their resets do nothing. A restart's was told so by
+    // what its row read ([_readLosses]).
+    final unasked = <int>{};
+    for (final chat in agents.chats.values.toList()) {
+      final cause = _interruptionOf(chat.id)?.cause;
+      if (cause != null &&
+          cause != InterruptionCause.restart &&
+          await list.transcripts.begunByRuddr(chat.id!)) {
+        unasked.add(chat.id!);
+      }
+    }
     final now = _now().toUtc();
     final kept = [
       for (final chat in agents.chats.values)
@@ -507,6 +525,10 @@ final class AutoResume {
     }
     for (final (:chat, :interruption) in kept) {
       final chatId = chat.id!;
+      if (unasked.contains(chatId)) {
+        await _dropUnasked(chatId);
+        continue;
+      }
       if (_dropsIt(chat)) {
         await _clear(chatId, why: _endOf(chat), run: _runOf(chatId));
         continue;
@@ -747,7 +769,10 @@ final class AutoResume {
       _begunHeard[chatId] = at.toUtc();
     }
     switch (event) {
+      case TailTurnFailed(:final failure, unasked: true):
+        _endsUnasked(chatId, failure);
       case TailTurnFailed(:final failure):
+        _unasked.remove(chatId);
         // The run its turn was in, or the one its failure started, as it's
         // read: what the queue keeps of it later keeps that run alone.
         final run = agents.lostConnectionOf(chatId)?.since;
@@ -806,9 +831,9 @@ final class AutoResume {
         unawaited(_turnEnds(chatId, LostConnectionEnd.interrupted, at: at));
       case TailTurnFinished(failed: false, :final at):
         unawaited(_turnEnds(chatId, LostConnectionEnd.back, at: at));
-      case TailTurnFailed(:final failure):
+      case TailTurnFailed(:final failure, :final unasked):
         agents.turnEndedInRun(chatId);
-        _runFails(chatId, failure);
+        if (!unasked) _runFails(chatId, failure);
       default:
     }
   }
@@ -918,6 +943,36 @@ final class AutoResume {
           wordsAt: words == null ? null : at,
         ),
       ),
+    );
+  }
+
+  /// Chat [chatId]'s interruption, of a turn nobody asked for, goes, with
+  /// nothing to resume (S782).
+  Future<void> _dropUnasked(int chatId) async {
+    final run = _runOf(chatId);
+    await agents.dropUnasked(chatId);
+    await _clear(chatId, why: LostConnectionEnd.unknown, run: run);
+  }
+
+  /// Whether [record]'s agent only compacts, as its idle hour asked and
+  /// nothing else did (compaction.md), its `/compact` typed and no turn asked
+  /// of it since.
+  static bool _compactsAlone(m.AgentRecord record) =>
+      (record.typedCompaction?.asks.every(
+            (ask) => ask.cause == m.CompactionFor.idle,
+          ) ??
+          false) &&
+      !record.liveAsks.any((it) => it.isTurn) &&
+      !record.liveTurns.any((it) => it.open);
+
+  /// Chat [chatId]'s turn that nobody asked for ended short, as [failure]
+  /// tells (S782; [TailTurnFailed.unasked]): it ended, its agent rests, and
+  /// nothing of it is resumed.
+  void _endsUnasked(int chatId, TurnFailure failure) {
+    _log('chat $chatId\'s turn ended short, with nothing asked in it');
+    agents.tellTurn(
+      chatId,
+      (terminal) => m.TurnEnded(terminal, at: failure.at.toUtc()),
     );
   }
 
@@ -1572,6 +1627,15 @@ final class AutoResume {
         ? null
         : room?.windowResetOf(agents.subscriptionRunning(chatId), window);
     _log('chat $chatId\'s screen shows its usage limit\'s question');
+    // One an idle `/compact` alone met, or a turn a line of Ruddr's own began,
+    // is told to stop there, and nothing of it is resumed (S782).
+    final record = agents.recordOf(chatId);
+    if (record != null &&
+        (record.typedCompaction == null
+            ? await list.transcripts.begunByRuddr(chatId)
+            : _compactsAlone(record))) {
+      _unasked.add(chatId);
+    }
     await agents.limitMet(chatId);
     await _failed(
       chatId,
@@ -1645,7 +1709,7 @@ final class AutoResume {
         // The screen as it is now, read after the one that chose the
         // answer replied: its key presses that option, or nothing.
         final screen = await _screenOf(agentId);
-        if (screen == null || question.waitOn(screen) != answer) {
+        if (screen == null || _answerOn(chatId, question, screen) != answer) {
           _log('chat $chatId\'s limit question changed before its answer');
           return _Pressed.changed;
         }
@@ -1667,6 +1731,10 @@ final class AutoResume {
       final current = _interruptionOf(chatId);
       if (current == null || !_stillAsks(chatId, failedAt)) return;
       final now = _now().toUtc();
+      if (_unasked.contains(chatId)) {
+        await _dropUnasked(chatId);
+        return;
+      }
       // In a move, the move's lines say it all (S219) once it goes: its
       // answer is kept, and its line waits for the move's claim, which
       // writes it should the move hold.
@@ -1694,6 +1762,14 @@ final class AutoResume {
     });
   }
 
+  /// The answer Ruddr gives chat [chatId]'s limit's [question] as [screen]
+  /// shows it: its option that waits and goes on, or, of a compaction nobody
+  /// asked for, the one that stops there (S782).
+  LimitAnswer? _answerOn(int chatId, LimitQuestion question, String screen) =>
+      _unasked.contains(chatId)
+      ? question.stopOn(screen)
+      : question.waitOn(screen);
+
   /// Chat [chatId]'s agent and the answer its screen shows, once its
   /// limit's [question] shows there within [questionWithin] of [looking]'s
   /// start, read every [screenEvery]; null once that passes, or that limit
@@ -1708,7 +1784,7 @@ final class AutoResume {
       final agent = agents.agentOf(chatId);
       if (agent != null && agent.live) {
         if (await _screenOf(agent.id) case final screen?) {
-          if (question.waitOn(screen) case final answer?) {
+          if (_answerOn(chatId, question, screen) case final answer?) {
             return (agentId: agent.id, answer: answer);
           }
         }
@@ -2405,6 +2481,11 @@ final class AutoResume {
       return;
     }
     final now = _now().toUtc();
+    if (_unasked.contains(chatId)) {
+      _due.remove(chatId);
+      await _inTurn(() => _dropUnasked(chatId));
+      return;
+    }
     if (_givesUp(interruption, now)) {
       _due.remove(chatId);
       await _inTurn(() async {
@@ -3118,6 +3199,7 @@ final class AutoResume {
     required DateTime? run,
     DateTime? at,
   }) async {
+    _unasked.remove(chatId);
     _timers.remove(chatId)?.cancel();
     _due.remove(chatId);
     _forced.remove(chatId);

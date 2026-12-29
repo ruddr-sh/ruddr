@@ -4,7 +4,6 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/ask_hook.dart';
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -68,7 +67,7 @@ void main() {
           });
 
           group(
-            'when the server starts with launch 11 or a later one, '
+            'when the server starts with launch 11 or a later one, and you send it "Go on.", '
             'and its Claude asks "Where does it go?" with AskUserQuestion,',
             () {
               late List<String> resumed;
@@ -84,12 +83,8 @@ void main() {
                   terminals: before.terminals,
                   relaunching: true,
                 );
-                await until(
-                  () =>
-                      after.resumedAgentOf(old) != null &&
-                      after.stateOf(old.chatId).hcAddress ==
-                          after.resumedAgentOf(old)!.id,
-                );
+                await workFor(after, old);
+                await backAgain(after, old);
                 resumed = after.runsOf(old.chatId).last;
                 launch = after
                     .agents

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -44,90 +43,98 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 26 or a later one,', () {
-            late PauseWorld after;
-            late List<String> claudeRun;
-            late String? claudeLaunch;
-            late String skill;
-            late List<String> codexRun;
-            late String? codexLaunch;
+          group(
+            'when the server starts with launch 26 or a later one, and you send each "Go on.",',
+            () {
+              late PauseWorld after;
+              late List<String> claudeRun;
+              late String? claudeLaunch;
+              late String skill;
+              late List<String> codexRun;
+              late String? codexLaunch;
 
-            setUpAll(() async {
-              after = await PauseWorld.start(
-                builder,
-                hooksDirectory: hooks,
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
+              setUpAll(() async {
+                after = await PauseWorld.start(
+                  builder,
+                  hooksDirectory: hooks,
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
+                );
+                await workFor(after, claude);
+                await workFor(after, codex);
+                await backAgain(after, claude);
+                await backAgain(after, codex);
+                String? launchOf(AgentView agent) => after
+                    .agents
+                    .gateway
+                    .terminals[after.resumedAgentOf(agent)!.id]
+                    ?.labels['ruddr.launch'];
+                claudeRun = after.runsOf(claude.chatId).last;
+                claudeLaunch = launchOf(claude);
+                codexRun = after.runsOf(codex.chatId).last;
+                codexLaunch = launchOf(codex);
+                final plugin = claudeRun[claudeRun.indexOf('--plugin-dir') + 1];
+                skill = await File(
+                  '$plugin/skills/ruddr/SKILL.md',
+                ).readAsString();
+              });
+
+              test(
+                'then its Claude comes back on its session with the plugins of launch 26 or later.',
+                () {
+                  expect(
+                    int.parse(claudeLaunch ?? ''),
+                    greaterThanOrEqualTo(26),
+                  );
+                  expect(
+                    claudeRun,
+                    containsAllInOrder([
+                      '--plugin-dir',
+                      '$hooks/plugin',
+                      '--resume',
+                      's175-old',
+                    ]),
+                  );
+                },
               );
-              bool back(AgentView agent) =>
-                  after.resumedAgentOf(agent) != null &&
-                  after.stateOf(agent.chatId).hcAddress ==
-                      after.resumedAgentOf(agent)!.id;
-              await until(() => back(claude) && back(codex));
-              String? launchOf(AgentView agent) => after
-                  .agents
-                  .gateway
-                  .terminals[after.resumedAgentOf(agent)!.id]
-                  ?.labels['ruddr.launch'];
-              claudeRun = after.runsOf(claude.chatId).last;
-              claudeLaunch = launchOf(claude);
-              codexRun = after.runsOf(codex.chatId).last;
-              codexLaunch = launchOf(codex);
-              final plugin = claudeRun[claudeRun.indexOf('--plugin-dir') + 1];
-              skill = await File(
-                '$plugin/skills/ruddr/SKILL.md',
-              ).readAsString();
-            });
 
-            test(
-              'then its Claude comes back on its session with the plugins of launch 26 or later.',
-              () {
-                expect(int.parse(claudeLaunch ?? ''), greaterThanOrEqualTo(26));
-                expect(
-                  claudeRun,
-                  containsAllInOrder([
-                    '--plugin-dir',
-                    '$hooks/plugin',
-                    '--resume',
-                    's175-old',
-                  ]),
-                );
-              },
-            );
+              test(
+                'then the skill it comes back with names no compaction: neither a natural break\'s nor `ruddr agent compact`.',
+                () {
+                  expect(
+                    skill,
+                    allOf(
+                      isNot(contains('At a natural break')),
+                      isNot(contains('ruddr agent compact')),
+                    ),
+                  );
+                },
+              );
 
-            test(
-              'then the skill it comes back with names no compaction: neither a natural break\'s nor `ruddr agent compact`.',
-              () {
-                expect(
-                  skill,
-                  allOf(
-                    isNot(contains('At a natural break')),
-                    isNot(contains('ruddr agent compact')),
-                  ),
-                );
-              },
-            );
-
-            test(
-              'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh, under launch 26 or later.',
-              () {
-                expect(int.parse(codexLaunch ?? ''), greaterThanOrEqualTo(26));
-                expect(
-                  codexRun,
-                  containsAllInOrder([
-                    'codex',
-                    '-m',
-                    'gpt-6-astra',
-                    '-c',
-                    'model_reasoning_effort=xhigh',
-                    'resume',
-                    's175-codex',
-                  ]),
-                );
-              },
-            );
-          });
+              test(
+                'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh, under launch 26 or later.',
+                () {
+                  expect(
+                    int.parse(codexLaunch ?? ''),
+                    greaterThanOrEqualTo(26),
+                  );
+                  expect(
+                    codexRun,
+                    containsAllInOrder([
+                      'codex',
+                      '-m',
+                      'gpt-6-astra',
+                      '-c',
+                      'model_reasoning_effort=xhigh',
+                      'resume',
+                      's175-codex',
+                    ]),
+                  );
+                },
+              );
+            },
+          );
         },
       );
     },

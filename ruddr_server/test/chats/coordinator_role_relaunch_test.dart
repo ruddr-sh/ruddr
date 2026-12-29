@@ -4,7 +4,6 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -58,12 +57,8 @@ void main() {
                 roles: roles,
                 relaunching: true,
               );
-              await until(
-                () =>
-                    after.resumedAgentOf(old) != null &&
-                    after.stateOf(old.chatId).hcAddress ==
-                        after.resumedAgentOf(old)!.id,
-              );
+              await workFor(after, old);
+              await backAgain(after, old);
               resumed = after.runsOf(old.chatId).last;
             });
 

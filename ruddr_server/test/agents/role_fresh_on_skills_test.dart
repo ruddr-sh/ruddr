@@ -41,11 +41,12 @@ const _taught =
     '</ruddr-skills>';
 
 /// A role starting its agents fresh on a skills change (S125; agents.md,
-/// Starts fresh): where S45 would type the skills a resumed Codex session
-/// lacks, at its idle moment, its agent starts fresh instead, by Start
-/// fresh's own path, its new session given them once, in its developer
-/// instructions, and their hash kept; never resuming the earlier session.
-/// One that can't start fresh is typed them, as a role that never starts
+/// Starts fresh): where S45 would give the skills a Codex session lacks
+/// ahead of its next work, its agent starts fresh for that work instead, by
+/// Start fresh's own path, its new session given them once, in its
+/// developer instructions, and their hash kept; never resuming the earlier
+/// session. At rest it goes on until that work comes (S782). One that can't
+/// start fresh is given them with its work, as a role that never starts
 /// fresh is. On Claude, whose skills come with each launch, it reads as
 /// never.
 void main() {
@@ -76,82 +77,113 @@ void main() {
             world.agents.taughtSkills = _skills;
           });
 
-          group('when its agent is ready,', () {
-            late AgentView fresh;
-            late List<String> run;
-            late Chat row;
+          group(
+            'when its agent is ready, and you send it "Review the new patch.",',
+            () {
+              late List<List<String>> ranAtRest;
+              late AgentView fresh;
+              late List<String> run;
+              late Chat row;
 
-            setUpAll(() async {
-              world.terminals.status(old.id, 'idle');
-              await until(
-                () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+              setUpAll(() async {
+                world.terminals.status(old.id, 'idle');
+                await owesLaunch(world, old);
+                ranAtRest = world.runsOf(old.chatId);
+                await world.agents.sendToChat(
+                  old.chatId,
+                  'Review the new patch.',
+                );
+                await until(
+                  () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+                  what: 'its fresh start\'s line',
+                );
+                fresh = world.agents.agents.values.singleWhere(
+                  (agent) => agent.chatId == old.chatId && agent.id != old.id,
+                );
+                await world.status(fresh.id, 'idle');
+                await until(
+                  () => world.typedInto(fresh.id).isNotEmpty,
+                  what: 'your message in its new agent',
+                );
+                run = world.runsOf(old.chatId).last;
+                row = (await Chat.db.findById(builder.build(), old.chatId))!;
+              });
+
+              test(
+                'then it ran on at its rest, until your message (S782).',
+                () {
+                  expect(ranAtRest.length, 1);
+                },
               );
-              fresh = world.agents.agents.values.singleWhere(
-                (agent) => agent.chatId == old.chatId && agent.id != old.id,
+
+              test(
+                'then a new agent runs in its chat, on a new thread, given its role\'s body, then the ruddr and quiet skills, in its developer instructions.',
+                () {
+                  expect(
+                    [
+                      fresh.id != old.id,
+                      run.contains('resume'),
+                      _developerIn(run),
+                    ],
+                    [
+                      true,
+                      false,
+                      [
+                        'developer_instructions='
+                            '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true, way: TextWay.file)}')}',
+                      ],
+                    ],
+                  );
+                },
               );
-              run = world.runsOf(old.chatId).last;
-              row = (await Chat.db.findById(builder.build(), old.chatId))!;
-            });
 
-            test(
-              'then a new agent runs in its chat, on a new thread, given its role\'s body, then the ruddr and quiet skills, in its developer instructions.',
-              () {
-                expect(
-                  [
-                    fresh.id != old.id,
-                    run.contains('resume'),
-                    _developerIn(run),
-                  ],
-                  [
-                    true,
-                    false,
+              test(
+                'then your message goes into the new agent alone, the earlier one typed nothing.',
+                () {
+                  expect(
+                    [world.typedInto(old.id), world.typedInto(fresh.id)],
                     [
-                      'developer_instructions='
-                          '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true, way: TextWay.file)}')}',
+                      <String>[],
+                      ['Review the new patch.'],
                     ],
-                  ],
-                );
-              },
-            );
+                  );
+                },
+              );
 
-            test(
-              'then its earlier agent is typed nothing, its skills none.',
-              () {
-                expect(world.typedInto(old.id), <String>[]);
-              },
-            );
-
-            test(
-              'then its chat shows the Start fresh line, and keeps no session for Undo.',
-              () {
-                expect(
-                  [
+              test(
+                'then its chat shows the Start fresh line, and keeps no session for Undo.',
+                () {
+                  expect(
                     [
-                      for (final line in world.agents.freshLinesOf(old.chatId))
-                        line.kind,
+                      [
+                        for (final line in world.agents.freshLinesOf(
+                          old.chatId,
+                        ))
+                          line.kind,
+                      ],
+                      row.freshFrom,
                     ],
-                    row.freshFrom,
-                  ],
-                  [
-                    [ChatItemKind.startedFresh],
-                    null,
-                  ],
-                );
-              },
-            );
+                    [
+                      [ChatItemKind.startedFresh],
+                      null,
+                    ],
+                  );
+                },
+              );
 
-            test(
-              'then its chat keeps the hash of the skills it was given.',
-              () {
-                expect(
-                  row.skillsHash,
-                  TaughtSkills.hashOf(
-                    _skills.textFor(quiet: true, way: TextWay.file),
-                  ),
-                );
-              },
-            );
-          });
+              test(
+                'then its chat keeps the hash of the skills it was given.',
+                () {
+                  expect(
+                    row.skillsHash,
+                    TaughtSkills.hashOf(
+                      _skills.textFor(quiet: true, way: TextWay.file),
+                    ),
+                  );
+                },
+              );
+            },
+          );
         },
       );
 
@@ -179,16 +211,16 @@ void main() {
           });
 
           test(
-            'when its agent is ready, '
-            'then its skills are typed into it, in the session it ran, as S45 types them.',
+            'when its agent is ready, and you send it "Review the new patch.", '
+            'then its skills go in ahead of it, in the session it ran, as S45 gives them.',
             () async {
-              world.terminals.status(agent.id, 'idle');
-              await until(() => world.typedInto(agent.id).isNotEmpty);
+              await world.status(agent.id, 'idle');
+              await world.agents.send(agent.id, 'Review the new patch.');
 
               expect(
                 [world.typedInto(agent.id), world.runsOf(agent.chatId).length],
                 [
-                  [_taught],
+                  ['$_taught\nReview the new patch.'],
                   1,
                 ],
               );
@@ -224,25 +256,17 @@ void main() {
           });
 
           test(
-            'when its agent is ready, '
-            'then it can\'t start fresh, which is logged, and its skills are typed into it.',
+            'when its agent is ready, and you send it "Review the new patch.", '
+            'then its skills go in ahead of it, as it has no thread to leave.',
             () async {
-              world.terminals.status(agent.id, 'idle');
-              await until(() => world.typedInto(agent.id).isNotEmpty);
+              await world.status(agent.id, 'idle');
+              await world.agents.send(agent.id, 'Review the new patch.');
 
               expect(
+                [world.typedInto(agent.id), world.runsOf(agent.chatId).length],
                 [
-                  world.typedInto(agent.id),
-                  world.logLines.any(
-                    (line) => line.startsWith(
-                      'chat ${agent.chatId} didn\'t start fresh for its '
-                      'skills:',
-                    ),
-                  ),
-                ],
-                [
-                  [_taught],
-                  true,
+                  ['$_taught\nReview the new patch.'],
+                  1,
                 ],
               );
             },
@@ -278,25 +302,28 @@ void main() {
           });
 
           group(
-            'when its agent is ready, your message "Review the new patch." goes in and its agent works before that read ends, and its turn ends after,',
+            'when its agent is ready, you send it "Review the new patch." before that read ends, its turn on it ends after, and you send it "And its tests.",',
             () {
               late _Ended ended;
 
               setUpAll(() async {
                 ended = _endedOf(world, old);
-                world.terminals.status(old.id, 'idle');
+                await world.status(old.id, 'idle');
                 await until(() => read.reached);
-                await world.agents.sendToChat(
+                final sent = world.agents.sendToChat(
                   old.chatId,
                   'Review the new patch.',
                 );
-                await world.status(old.id, 'working');
+                await pumpEventQueue();
                 read.release();
-                await until(() => _lookEnded(world, old.chatId));
+                await sent;
+                await world.status(old.id, 'working');
                 await _turnEnds(world, old, 'Review the new patch.', ended);
-                world.terminals.status(old.id, 'idle');
+                await world.status(old.id, 'idle');
+                await workFor(world, old, words: 'And its tests.');
                 await until(
                   () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+                  what: 'its fresh start\'s line',
                 );
               });
 
@@ -363,17 +390,18 @@ void main() {
           });
 
           group(
-            'when hc says it\'s idle before its transcript marks that turn\'s end, and the transcript marks it after,',
+            'when hc says it\'s idle before its transcript marks that turn\'s end, the transcript marks it after, and you send it "And its tests.",',
             () {
               late _Ended ended;
 
               setUpAll(() async {
                 ended = _endedOf(world, old);
-                world.terminals.status(old.id, 'idle');
-                await until(() => _lookEnded(world, old.chatId));
+                await world.status(old.id, 'idle');
                 await _turnEnds(world, old, null, ended);
+                await workFor(world, old, words: 'And its tests.');
                 await until(
                   () => world.agents.freshLinesOf(old.chatId).isNotEmpty,
+                  what: 'its fresh start\'s line',
                 );
               });
 
@@ -384,22 +412,28 @@ void main() {
                 },
               );
 
-              test('then its earlier agent was typed your message alone.', () {
-                expect(world.typedInto(old.id), ['Review the patch.']);
-              });
+              test(
+                'then its earlier agent was typed your first message alone.',
+                () {
+                  expect(world.typedInto(old.id), ['Review the patch.']);
+                },
+              );
             },
           );
         },
       );
 
       group(
-        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-j", waiting for its fresh start while it works on your message "Review the patch.",',
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s125-j", at rest, owed its fresh start,',
         () {
           late PauseWorld world;
           late Roles roles;
           late AgentView old;
+          late StreamController<Object?> looks;
 
           setUpAll(() async {
+            looks = StreamController<Object?>.broadcast();
+            addTearDown(looks.close);
             roles = await _rolesSaying(
               reviewer: 'on-skills-change',
               implementer: 'never',
@@ -408,6 +442,7 @@ void main() {
               builder,
               roles: roles,
               relaunching: true,
+              roleLooks: looks.stream,
             );
             old = await codexIn(
               world,
@@ -415,27 +450,30 @@ void main() {
               role: 'reviewer',
               state: 'working',
             );
-            await world.agents.sendToChat(old.chatId, 'Review the patch.');
             world.agents.taughtSkills = _skills;
-            world.terminals.status(old.id, 'idle');
-            await until(() => _lookEnded(world, old.chatId));
+            await world.status(old.id, 'idle');
+            await owesLaunch(world, old);
           });
 
           test(
-            'when its role\'s file says never by the time its turn ends, '
-            'then its skills are typed into it after your message, in the session it ran.',
+            'when its role\'s file comes to say never, the minute\'s look comes, and you send it "Review the patch.", '
+            'then its skills go in ahead of it, in the session it ran.',
             () async {
               await File('${roles.directory}/reviewer.md').writeAsString(
                 '---\nagent: codex\nstarts-fresh: never\n---\n'
                 'You review the change.\n',
               );
-              await _turnEnds(world, old, 'Review the patch.', _Ended());
-              await until(() => world.typedInto(old.id).length > 1);
+              looks.add(null);
+              await until(
+                () => !world.agents.recordOf(old.chatId)!.launchesFirst,
+                what: 'its fresh start owed no longer',
+              );
+              await world.agents.send(old.id, 'Review the patch.');
 
               expect(
                 [world.typedInto(old.id), world.runsOf(old.chatId).length],
                 [
-                  ['Review the patch.', _taught],
+                  ['$_taught\nReview the patch.'],
                   1,
                 ],
               );
@@ -445,39 +483,76 @@ void main() {
       );
 
       group(
-        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched under the launch before this one, before its server had skills, reporting thread "s125-k", working, its role\'s file\'s next read held, and the next look at its background tasks,',
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched before its server had skills, reporting thread "s782-paused", at rest, owed its fresh start, and paused,',
         () {
           late PauseWorld world;
           late AgentView old;
-          late HeldRoleRead read;
-          final looking = Completer<void>();
-          final looked = Completer<void>();
+
+          setUp(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
+              ),
+              relaunching: true,
+            );
+            old = await codexIn(
+              world,
+              session: 's782-paused',
+              role: 'reviewer',
+              state: 'working',
+            );
+            world.agents.taughtSkills = _skills;
+            await world.status(old.id, 'idle');
+            await owesLaunch(world, old);
+            await world.pauses.pause(old.chatId);
+          });
+
+          test(
+            'when you send it `/compact`, '
+            'then its own thread comes back, and the command alone goes into it, its fresh start owed still.',
+            () async {
+              await world.agents.sendToChat(old.chatId, '/compact');
+              final back = await world.readyResumed(old);
+              await until(
+                () => world.typedInto(back.id).isNotEmpty,
+                what: 'the command in the agent that came back',
+              );
+
+              expect(
+                [
+                  world.runsOf(old.chatId).length,
+                  world.runsOf(old.chatId).last,
+                  world.typedInto(back.id),
+                  world.agents.recordOf(old.chatId)!.owesLaunch,
+                ],
+                [
+                  2,
+                  containsAllInOrder(['resume', 's782-paused']),
+                  ['/compact'],
+                  true,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex in the role reviewer, whose file starts its agents fresh on a skills change, launched under the launch before this one, before its server had skills, reporting thread "s125-k", at rest,',
+        () {
+          late PauseWorld world;
+          late AgentView old;
 
           setUpAll(() async {
-            var armed = false;
-            addTearDown(() {
-              if (!looked.isCompleted) looked.complete();
-            });
-            read = HeldRoleRead();
-            addTearDown(read.release);
-            final roles = await _rolesSaying(
-              reviewer: 'on-skills-change',
-              implementer: 'never',
-            );
-            world = await read.run(
-              () => PauseWorld.start(
-                builder,
-                roles: roles,
-                relaunching: true,
-                backgroundRunning: (_) async {
-                  if (armed) {
-                    armed = false;
-                    looking.complete();
-                    await looked.future;
-                  }
-                  return false;
-                },
+            world = await PauseWorld.start(
+              builder,
+              roles: await _rolesSaying(
+                reviewer: 'on-skills-change',
+                implementer: 'never',
               ),
+              relaunching: true,
             );
             old = await codexIn(
               world,
@@ -490,20 +565,14 @@ void main() {
             });
             await until(() => world.agents.behind(old.chatId));
             world.agents.taughtSkills = _skills;
-            armed = true;
-            read.arm('${roles.directory}/reviewer.md');
+            await world.status(old.id, 'idle');
           });
 
           group(
-            'when its agent is ready, its relaunch looks at its background tasks, and its role\'s file is read before that look ends,',
+            'when you send it "Review the patch.",',
             () {
               setUpAll(() async {
-                world.terminals.status(old.id, 'idle');
-                await until(() => looking.isCompleted);
-                await until(() => read.reached);
-                read.release();
-                await until(() => world.agents.waitsForFresh(old.chatId));
-                looked.complete();
+                await workFor(world, old, words: 'Review the patch.');
                 await until(() => world.runsOf(old.chatId).length > 1);
               });
 
@@ -566,10 +635,11 @@ void main() {
           });
 
           test(
-            'when the server comes back with the skills, and hc lists that agent idle, '
+            'when the server comes back with the skills, hc lists that agent idle, and you send it "Review the patch.", '
             'then it starts fresh, given the skills in its developer instructions.',
             () async {
               await after.core.listen();
+              await workFor(after, old, words: 'Review the patch.');
               await until(
                 () => after.agents.freshLinesOf(old.chatId).isNotEmpty,
               );
@@ -640,21 +710,27 @@ void main() {
           // next (S168; S156, A2): a message after the fresh start's mark
           // waits for the fresh agent, and none goes into the old one.
           group(
-            'when its agent is ready, your message "Review the new patch." comes while that mark\'s write waits, and the write then lands,',
+            'when its agent is ready, you send it "Review the patch.", and "And its tests." while that mark\'s write waits, and the write then lands,',
             () {
               late List<String> typedOld;
               late int runs;
               late int held;
 
               setUpAll(() async {
-                world.terminals.status(old.id, 'idle');
-                await until(() => marked.isCompleted);
-                final sent = world.agents.sendToChat(
+                await world.status(old.id, 'idle');
+                await owesLaunch(world, old);
+                final first = world.agents.sendToChat(
                   old.chatId,
-                  'Review the new patch.',
+                  'Review the patch.',
+                );
+                await until(() => marked.isCompleted);
+                final second = world.agents.sendToChat(
+                  old.chatId,
+                  'And its tests.',
                 );
                 goOn.complete();
-                await sent;
+                await first;
+                await second;
                 await until(() => world.runsOf(old.chatId).length > 1);
                 typedOld = world.typedInto(old.id);
                 runs = world.runsOf(old.chatId).length;
@@ -668,8 +744,8 @@ void main() {
                 },
               );
 
-              test('then your message waits for the fresh agent.', () {
-                expect(held, 1);
+              test('then both your messages wait for the fresh agent.', () {
+                expect(held, 2);
               });
             },
           );
@@ -718,7 +794,10 @@ void main() {
             'then its agent goes on in the session it ran, typed its task alone.',
             () async {
               world.terminals.status(agent.id, 'idle');
-              await until(() => _lookEnded(world, agent.chatId));
+              await until(
+                () => world.typedInto(agent.id).isNotEmpty,
+                what: 'its task typed in',
+              );
 
               expect(
                 [
@@ -788,13 +867,11 @@ void main() {
             await before.status(agent.id, 'working');
             before.agents.taughtSkills = _skills;
             before.terminals.refuseRun = 'spawn_failed';
-            before.terminals.status(agent.id, 'idle');
+            await before.status(agent.id, 'idle');
+            await workFor(before, agent, words: 'Review the new patch.');
             await until(
-              () => before.logLines.any(
-                (line) => line.startsWith(
-                  'chat $member didn\'t start fresh for its skills:',
-                ),
-              ),
+              () => before.stateOf(member).pausedAt != null,
+              what: 'its fresh start refused',
             );
             await before.close();
             before.terminals.refuseRun = null;
@@ -882,18 +959,6 @@ Future<Roles> _rolesSaying({
   );
   return Roles(directory: folder.path);
 }
-
-/// Whether [chatId]'s look at its role's fresh start ended: it waits for
-/// its idle moment, or didn't rest for it as its mark went in, each as
-/// logged, or a new agent ran.
-bool _lookEnded(PauseWorld world, int chatId) =>
-    world.logLines.contains(
-      'chat $chatId starts fresh at its next idle moment',
-    ) ||
-    world.logLines.contains(
-      'chat $chatId didn\'t rest to start fresh: it goes on',
-    ) ||
-    world.runsOf(chatId).length > 1;
 
 /// Whether an agent's turn's end was in its transcript ([_turnEnds]) as
 /// hc was asked to end its terminal ([_endedOf]); null until it was.

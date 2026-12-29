@@ -52,11 +52,11 @@ Future<void> report(ChatWorld world, String agentId, String state) async {
 
 /// A Codex agent the app launches is taught Claude's plugins' skills (S45;
 /// strip.md, S45's rule): a new session in its developer instructions, after
-/// its role's body; one whose session holds none, or older ones, typed in
-/// once as one `<ruddr-skills>` message, as a note is: owed until hc takes
-/// it, typed again once its agent is ready, never resuming a paused agent,
-/// and ahead of what the decisions and the state type for it then. The chat
-/// keeps the hash of the skills its session holds.
+/// its role's body; one whose session holds none, or older ones, in one
+/// `<ruddr-skills>` block ahead of its next work, in the same message, and
+/// never as a message of its own (S782): owed until hc takes it, so a
+/// message hc refused takes it along again. The chat keeps the hash of the
+/// skills its session holds.
 void main() {
   withServerpod('Codex taught its skills', (sessionBuilder, _) {
     group('Given a server whose skills are "## ruddr: …" and "## quiet: …",', () {
@@ -138,11 +138,16 @@ void main() {
           world.agents.taughtSkills = skills;
         });
 
-        group('when its agent is ready,', () {
+        group('when its agent is ready, and you send it "Fix the parser.",', () {
+          late List<String> atRest;
           late Chat stored;
 
           setUpAll(() async {
             await report(world, agent.id, 'idle');
+            // A round trip after readiness: anything typed at once is in.
+            await world.agents.gateway.get(agent.id);
+            atRest = typedInto(world, agent.id);
+            await world.agents.send(agent.id, 'Fix the parser.');
             await until(
               () => world.agents.chat(agent.chatId)?.skillsHash != null,
             );
@@ -152,10 +157,14 @@ void main() {
             ))!;
           });
 
+          test('then nothing was typed into it at rest (S782).', () {
+            expect(atRest, <String>[]);
+          });
+
           test(
-            'then it is typed the skills in a ruddr-skills block of its own.',
+            'then it is typed the skills in a ruddr-skills block, then your message, in one.',
             () {
-              expect(typedInto(world, agent.id), [taught]);
+              expect(typedInto(world, agent.id), ['$taught\nFix the parser.']);
             },
           );
 
@@ -172,7 +181,7 @@ void main() {
     );
 
     group(
-      'Given a Codex chat launched before its server had skills, taught them once its agent was ready,',
+      'Given a Codex chat launched before its server had skills, given them ahead of your "Fix the parser.",',
       () {
         late ChatWorld world;
         late AgentView agent;
@@ -182,20 +191,28 @@ void main() {
           agent = await world.launch(kind: AgentKind.codex);
           world.agents.taughtSkills = skills;
           await report(world, agent.id, 'idle');
+          await world.agents.send(agent.id, 'Fix the parser.');
           await until(
             () => world.agents.chat(agent.chatId)?.skillsHash != null,
           );
         });
 
         test(
-          'when its agent works and is ready again, '
-          'then nothing more is typed into it.',
+          'when its agent works and is ready again, and you send it "And the next?", '
+          'then that goes in alone.',
           () async {
             await report(world, agent.id, 'working');
             await report(world, agent.id, 'idle');
-            await world.agents.gateway.get(agent.id);
+            await world.agents.send(agent.id, 'And the next?');
+            await until(
+              () => typedInto(world, agent.id).length > 1,
+              what: 'both messages typed',
+            );
 
-            expect(typedInto(world, agent.id), [taught]);
+            expect(typedInto(world, agent.id), [
+              '$taught\nFix the parser.',
+              'And the next?',
+            ]);
           },
         );
       },
@@ -214,14 +231,15 @@ void main() {
         });
 
         test(
-          'when the ruddr skill\'s text changes to "## ruddr: Run your team.", and its agent is ready, '
-          'then it is typed the skills as they are now.',
+          'when the ruddr skill\'s text changes to "## ruddr: Run your team.", its agent is ready, and you send it "Fix the parser.", '
+          'then it is typed the skills as they are now, then your message.',
           () async {
             world.agents.taughtSkills = const TaughtSkills(
               ruddr: '## ruddr: Run your team.',
               quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
             );
             await report(world, agent.id, 'idle');
+            await world.agents.send(agent.id, 'Fix the parser.');
             await until(() => typedInto(world, agent.id).isNotEmpty);
 
             expect(typedInto(world, agent.id), [
@@ -231,7 +249,8 @@ void main() {
                   '## quiet: Work quietly in Ruddr.\n'
                   '\n'
                   'Work quietly.\n'
-                  '</ruddr-skills>',
+                  '</ruddr-skills>\n'
+                  'Fix the parser.',
             ]);
           },
         );
@@ -239,7 +258,7 @@ void main() {
     );
 
     group(
-      'Given a Codex chat launched before its server had skills, and hc refusing what is typed into it,',
+      'Given a Codex chat launched before its server had skills, at rest, and hc failing to type into it,',
       () {
         late ChatWorld world;
         late AgentView agent;
@@ -248,37 +267,42 @@ void main() {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch(kind: AgentKind.codex);
           world.agents.taughtSkills = skills;
-          world.terminals.refuseSend = 'blocked';
+          await report(world, agent.id, 'idle');
+          world.terminals.refuseSend = 'internal';
         });
 
         group(
-          'when its agent is ready, hc refuses the skills, and its agent is ready again,',
+          'when you send it "Fix the parser.", hc refuses it, and you send it again once hc types,',
           () {
-            late List<String> typed;
+            Object? refused;
             late String? refusedHash;
+            late List<String> typed;
 
             setUpAll(() async {
-              final answered = world.agents.lanesAnswered.first;
-              await report(world, agent.id, 'idle');
-              await answered;
-              await world.agents.gateway.get(agent.id);
+              try {
+                await world.agents.send(agent.id, 'Fix the parser.');
+              } on AgentException catch (error) {
+                refused = error.kind;
+              }
               refusedHash = world.agents.chat(agent.chatId)?.skillsHash;
               world.terminals.refuseSend = null;
-              await report(world, agent.id, 'working');
-              await report(world, agent.id, 'idle');
-              await until(
-                () => world.agents.chat(agent.chatId)?.skillsHash != null,
-              );
+              await world.agents.send(agent.id, 'Fix the parser.');
               typed = typedInto(world, agent.id);
             });
 
             test(
-              'then the refusal leaves the skills owed and readiness retries them.',
+              'then you\'re told it was refused, its skills owed still.',
               () {
-                expect(refusedHash, isNull);
-                expect(typed, [taught, taught]);
+                expect([refused, refusedHash], [isNotNull, null]);
               },
             );
+
+            test('then they go in ahead of it again.', () {
+              expect(typed, [
+                '$taught\nFix the parser.',
+                '$taught\nFix the parser.',
+              ]);
+            });
           },
         );
       },
@@ -297,13 +321,13 @@ void main() {
         });
 
         test(
-          'when its agent is ready, '
-          'then nothing is typed into it: its plugins teach it.',
+          'when its agent is ready, and you send it "Fix the parser.", '
+          'then that goes in alone: its plugins teach it.',
           () async {
             await report(world, agent.id, 'idle');
-            await world.agents.gateway.get(agent.id);
+            await world.agents.send(agent.id, 'Fix the parser.');
 
-            expect(typedInto(world, agent.id), <String>[]);
+            expect(typedInto(world, agent.id), ['Fix the parser.']);
           },
         );
       },
@@ -328,10 +352,10 @@ void main() {
         });
 
         test(
-          'when it resumes and its agent is ready, '
-          'then the skills are typed into its new terminal once.',
+          'when your "Fix the parser." resumes it and its agent is ready, '
+          'then its new terminal is typed the skills, then your message, in one.',
           () async {
-            await world.agents.resume(agent.chatId);
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
             final back = await world.readyBack(agent.chatId);
             await until(
               () => world.agents.chat(agent.chatId)?.skillsHash != null,
@@ -341,7 +365,7 @@ void main() {
               [typedInto(world, agent.id), typedInto(world, back.id)],
               [
                 <String>[],
-                [taught],
+                ['$taught\nFix the parser.'],
               ],
             );
           },
@@ -350,7 +374,7 @@ void main() {
     );
 
     group(
-      'Given a Codex chat taught its skills once its agent was ready, on a server that stopped,',
+      'Given a Codex chat given its skills ahead of your "Fix the parser.", on a server that stopped,',
       () {
         late PauseWorld before;
         late AgentView agent;
@@ -360,6 +384,7 @@ void main() {
           agent = await before.launch(kind: AgentKind.codex);
           before.agents.taughtSkills = skills;
           await before.status(agent.id, 'idle');
+          await before.agents.send(agent.id, 'Fix the parser.');
           await until(
             () => before.agents.chat(agent.chatId)?.skillsHash != null,
           );
@@ -368,8 +393,8 @@ void main() {
         });
 
         test(
-          'when the server starts again with them, and its agent is ready, '
-          'then nothing more is typed into it.',
+          'when the server starts again with them, its agent is ready, and you send it "And the next?", '
+          'then that goes in alone.',
           () async {
             final after = await PauseWorld.start(
               sessionBuilder,
@@ -378,9 +403,12 @@ void main() {
             );
             after.agents.taughtSkills = skills;
             await after.status(agent.id, 'idle');
-            await after.agents.gateway.get(agent.id);
+            await after.agents.send(agent.id, 'And the next?');
 
-            expect(after.typedInto(agent.id), [taught]);
+            expect(after.typedInto(agent.id), [
+              '$taught\nFix the parser.',
+              'And the next?',
+            ]);
           },
         );
       },
@@ -421,15 +449,18 @@ void main() {
 
         test(
           'when it resumes and its agent is ready, '
-          'then it is typed its skills, then the question.',
+          'then it is typed its skills, then the question, in one message.',
           () async {
             await world.chats.agents.resume(agent.chatId);
             final back = await world.chats.readyBack(agent.chatId);
-            await until(() => world.typedInto(back.id).length == 2);
+            await until(
+              () => world.typedInto(back.id).isNotEmpty,
+              what: 'its first message typed',
+            );
 
             expect(world.typedInto(back.id), [
-              taught,
-              '<ruddr-watch>\n'
+              '$taught\n'
+                  '<ruddr-watch>\n'
                   's24 question q1 · “How far is the review?”\n'
                   '</ruddr-watch>',
             ]);

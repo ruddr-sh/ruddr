@@ -410,7 +410,11 @@ final class _Generator {
       YourNote(handsOver: chance(30)),
       const YourNote(goesIn: true),
       TheirMessage(handsOver: chance(30)),
-      Held(handsOver: chance(20)),
+      // A command it runs as it stands, by its attempt (S782).
+      Held(
+        handsOver: chance(20),
+        asItStands: agent.record.attempt.isOdd,
+      ),
       Held(yours: false, handsOver: chance(20)),
       HeldAnew(
         gone: [
@@ -418,6 +422,7 @@ final class _Generator {
             if (it.open) it.id,
         ],
         yours: [chance(50), if (chance(50)) chance(50)],
+        asItStands: {if (agent.record.attempt.isOdd) 0},
       ),
       const CompactNow(),
       CompactNow(focus: pick(const ['', 'the review']), by: Asker.agent),
@@ -457,6 +462,11 @@ final class _Generator {
       const Stop(),
       const Detach(),
       Relaunch(pick(RelaunchCause.values)),
+      // What Ruddr has for it, and the work that brings it (S782).
+      Owes(pick(const [null, ...OwedLaunch.values])),
+      Owes(pick(OwedLaunch.values)),
+      const WorkCame(),
+      const YourMessage(asItStands: true),
       const DropRelaunch(),
       MoveTo(
         pick(const ['2.1.330', '2.1.340']),
@@ -470,6 +480,7 @@ final class _Generator {
       const NextTry(),
       const NextTry(),
       const GiveUp(),
+      const NobodyAsked(),
       InterruptionKept(
         id.isEven ? agent.record.openInterruption?.id ?? id : id,
         interruption,
@@ -822,6 +833,7 @@ abstract final class _Rules {
       (before == null || move == null || moved == null
           ? null
           : _pulled(before, move, moved) ??
+                _launchesForWork(before, move, world, moved) ??
                 _compactsBefore(before, move, moved) ??
                 _allPaused(before, move, world, moved) ??
                 _reportOwn(before, move, moved) ??
@@ -846,6 +858,51 @@ abstract final class _Rules {
         _ => false,
       };
       if (!yours) return '$effect went into a pausing agent';
+    }
+    return null;
+  }
+
+  /// What Ruddr has for its agent goes with work alone, and ahead of it
+  /// (S782): it leaves a rest only for what you or another agent asked, or
+  /// for work, and at rest that work is never typed before it.
+  static String? _launchesForWork(
+    AgentRecord before,
+    AgentMove move,
+    AgentWorld world,
+    Moved moved,
+  ) {
+    final after = moved.record;
+    final open = after.openMove;
+    bool asked(AgentRecord record) =>
+        record.choices.fresh ||
+        record.choices.role != null ||
+        record.choices.relaunch != null ||
+        record.handsOver;
+    if (before.openMove == null &&
+        open != null &&
+        open.from is Running &&
+        (open.kind == MoveKind.relaunch || open.kind == MoveKind.fresh) &&
+        !asked(before) &&
+        !before.workHeld &&
+        !after.workHeld &&
+        move is! WorkCame &&
+        move is! StartFresh &&
+        // One found mute never rested: it's started again.
+        !(after.terminalAt(open.stops ?? '')?.mute ?? false) &&
+        move is! TakeRole &&
+        move is! Relaunch &&
+        move is! StartMove) {
+      return 'it left its rest with no work for it';
+    }
+    if (before.launchesFirst &&
+        !world.projectHeld &&
+        !(move is YourMessage && move.asItStands)) {
+      for (final effect in moved.effects) {
+        if (effect is TypeIn &&
+            (effect.what == Typing.message || effect.what == Typing.held)) {
+          return '$effect went in ahead of the launch it owes';
+        }
+      }
     }
     return null;
   }

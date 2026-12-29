@@ -565,14 +565,15 @@ void main() {
   );
 
   group(
-    'Given an agent relaunched at its rest for a newer version on "t2", its session in,',
+    'Given an agent relaunched under the launch now as work came, on "t2", its session in,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.restingOn('t1')
           ..askAll([
-            const Relaunch(RelaunchCause.behind),
+            const Owes(OwedLaunch.behind),
+            const WorkCame(),
             const ProcessEnded('t1'),
           ]);
         run

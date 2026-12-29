@@ -307,7 +307,7 @@ void main() {
           });
 
           test(
-            'when the server starts again, relaunching it, and its session is cleared to "s218-kill-clear" before hc comes back, '
+            'when the server starts again, your "Go on." has it relaunched, and its session is cleared to "s218-kill-clear" before hc comes back, '
             'then its relaunch resumes session "s218-kill-clear".',
             () async {
               final world = await PauseWorld.start(
@@ -316,13 +316,10 @@ void main() {
                 terminals: before.terminals,
                 relaunching: true,
               );
+              await workFor(world, agent);
               await until(
-                () => world.logLines.any(
-                  (line) => line.startsWith(
-                    'could not relaunch chat ${agent.chatId}:',
-                  ),
-                ),
-                what: 'its relaunch to fail as hc went down',
+                () => !world.agents.gateway.connected,
+                what: 'hc gone as its relaunch\'s kill came',
               );
               final path =
                   '${(await scratchFolder()).path}/s218-kill-clear.jsonl';
@@ -387,10 +384,11 @@ void main() {
           });
 
           test(
-            'when its next turn ends, '
+            'when its next turn ends, and you send it "And now?", '
             'then it moves onto 2.1.330 resuming session "s218-version-fresh".',
             () async {
               await turnEnds(world, fresh, replyModel: 'claude-opus-5-5');
+              await workFor(world, fresh, words: 'And now?');
               final back = await world.readyResumed(fresh);
 
               expect(

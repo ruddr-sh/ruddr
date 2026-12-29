@@ -38,22 +38,20 @@ void main() {
       });
 
       test(
-        'when a turn\'s end its transcript marked at 09:09 is read back with its history, '
-        'then its move is not due at that rest.',
-        () {
-          run.ask(TurnEnded('t1', at: at(9), read: true));
-
-          expect(run.record.admissible, isNull);
-        },
-      );
-
-      test(
         'when its next turn ends at 09:12, as hc says idle, '
-        'then its move onto 2.1.330 is due at that rest.',
+        'then nothing moves it at that rest: its move goes with its next work (S782).',
         () {
+          final effects = run.effects.length;
           run.askAll(turnOn('t1', ended: at(12)));
 
-          expect(run.record.admissible?.target, '2.1.330');
+          expect(
+            [
+              run.record.admissible,
+              run.record.launchesFirst,
+              run.effects.sublist(effects).whereType<EndTerminal>().length,
+            ],
+            [null, true, 0],
+          );
         },
       );
 
@@ -98,35 +96,23 @@ void main() {
       );
 
       test(
-        'when its relaunch under the launch now is asked, as it is behind the launch too,'
-        'then no relaunch opens, its move onto 2.1.330 due at its current rest for the fleet to admit.',
+        'when its launch comes to be behind too, your message comes, and its old terminal "t1" ends, '
+        'then it launches once, onto 2.1.330, its launch owed no longer.',
         () {
-          run.ask(const Relaunch(RelaunchCause.behind));
-
-          expect(
-            (run.record.openMove, run.record.admissible?.target),
-            (null, '2.1.330'),
-          );
-        },
-      );
-
-      test(
-        'when its relaunch under the launch now is asked, and the fleet admits its move at 09:20, its old terminal ending, '
-        'then it launches once, its relaunch owed no longer.',
-        () {
-          run.ask(const Relaunch(RelaunchCause.behind));
           final effects = run.effects.length;
           run.askAll([
-            StartMove(run.record.admissible!.id, at: at(20)),
+            const Owes(OwedLaunch.behind),
+            const YourMessage(),
             const ProcessEnded('t1'),
           ]);
 
           expect(
-            (
+            [
               run.effects.sublist(effects).whereType<Launch>().length,
-              run.record.choices.relaunch,
-            ),
-            (1, null),
+              run.record.openVersionMove?.phase,
+              run.record.choices.owes,
+            ],
+            [1, VersionPhase.launched, null],
           );
         },
       );
@@ -218,7 +204,7 @@ void main() {
   );
 
   group(
-    'Given an agent on "t1", on 2.1.300, asked to move onto 2.1.330 found at 09:10,',
+    'Given an agent on "t1", on 2.1.300, asked by Update all now to move onto 2.1.330 found at 09:10,',
     () {
       late AgentRun run;
 
@@ -226,7 +212,7 @@ void main() {
         run = AgentRun.workingOn('t1')
           ..askAll([
             const VersionRead('t1', '2.1.300'),
-            MoveTo('2.1.330', foundAt: at(10)),
+            MoveTo('2.1.330', foundAt: at(10), now: true),
           ]);
       });
 
@@ -295,7 +281,7 @@ void main() {
   );
 
   group(
-    'Given an agent resting on "t1", on 2.1.300, whose move onto 2.1.330, found at 09:10, is due after its turn ended at 09:12,',
+    'Given an agent resting on "t1", on 2.1.300, whose move onto 2.1.330, found at 09:10 and asked by Update all now, is due after its turn ended at 09:12,',
     () {
       late AgentRun run;
       late int move;
@@ -304,7 +290,7 @@ void main() {
         run = AgentRun.restingOn('t1')
           ..askAll([
             const VersionRead('t1', '2.1.300'),
-            MoveTo('2.1.330', foundAt: at(10)),
+            MoveTo('2.1.330', foundAt: at(10), now: true),
           ])
           ..askAll(turnOn('t1', ended: at(12)));
         move = run.record.admissible!.id;

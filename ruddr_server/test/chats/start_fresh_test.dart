@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart'
-    show AgentColumns, RelaunchCause;
+    show AgentColumns, OwedLaunch;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/team/fresh_lines.dart';
 import 'package:test/test.dart';
@@ -623,7 +623,7 @@ void main() {
     });
 
     group(
-      'Given a Codex chat on thread "s314-codex", relaunched at its rest, its new agent idle with no turn taken, so it has reported no thread,',
+      'Given a Codex chat on thread "s314-codex", relaunched for work that waits, its new agent idle with no turn taken, so it has reported no thread,',
       () {
         late PauseWorld world;
         late AgentView resumed;
@@ -664,7 +664,7 @@ void main() {
     );
 
     group(
-      'Given a Codex chat on thread "s314-codex", relaunched at its rest and started fresh, its fresh agent idle with no turn taken, so it has reported no thread,',
+      'Given a Codex chat on thread "s314-codex", relaunched for work that waits and started fresh, its fresh agent idle with no turn taken, so it has reported no thread,',
       () {
         late PauseWorld world;
         late AgentView fresh;
@@ -740,7 +740,7 @@ void main() {
     );
 
     group(
-      'Given a Codex chat on thread "s314-codex", relaunched at its rest and started fresh before its new agent reported a thread, its fresh agent reporting thread "s314-codex-fresh", idle,',
+      'Given a Codex chat on thread "s314-codex", relaunched for work that waits and started fresh before its new agent reported a thread, its fresh agent reporting thread "s314-codex-fresh", idle,',
       () {
         late PauseWorld world;
         late AgentView fresh;
@@ -788,7 +788,7 @@ void main() {
     );
 
     group(
-      'Given a Claude chat on session "s314-claude", relaunched at its rest, its new agent idle before its SessionStart hook reported its session,',
+      'Given a Claude chat on session "s314-claude", relaunched for work that waits, its new agent idle before its SessionStart hook reported its session,',
       () {
         late PauseWorld world;
         late AgentView resumed;
@@ -829,7 +829,7 @@ void main() {
     );
 
     group(
-      'Given a Claude chat on session "s314-claude", relaunched at its rest and started fresh before its new agent reported its session, its fresh agent reporting session "s314-claude-fresh", idle,',
+      'Given a Claude chat on session "s314-claude", relaunched for work that waits and started fresh before its new agent reported its session, its fresh agent reporting session "s314-claude-fresh", idle,',
       () {
         late PauseWorld world;
         late AgentView fresh;
@@ -945,14 +945,16 @@ void main() {
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
-/// Relaunches [agent]'s chat at its rest, as an agent behind the server's
-/// launch is (§8.6), and returns its new agent once hc says [state].
+/// Relaunches [agent]'s chat for work that comes at its rest, as an agent
+/// behind the server's launch is (§8.6; S782), the work waiting where it is,
+/// and returns its new agent once hc says [state].
 Future<AgentView> relaunchedAtRest(
   PauseWorld world,
   AgentView agent, {
   required String state,
 }) async {
-  await world.agents.relaunch(agent.chatId, RelaunchCause.behind, now: true);
+  await world.agents.owe(agent.chatId, OwedLaunch.behind);
+  expect(await world.agents.typeFor(agent.chatId, 'Go on.'), isFalse);
   await until(() => world.resumedAgentOf(agent) != null);
   final resumed = world.resumedAgentOf(agent)!;
   await world.status(resumed.id, state);

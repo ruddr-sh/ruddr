@@ -1261,7 +1261,7 @@ void main() {
   );
 
   group(
-    'Given an agent resting on "t1" whose relaunch for its left-out read waits for its background task "b1", and a restart that kept "t1" before b1\'s end was read (S239: chat 9\'s t16f),',
+    'Given an agent resting on "t1" whose relaunch for your pick of a subscription waits for its background task "b1", and a restart that kept "t1" before b1\'s end was read (S239: chat 9\'s t16f),',
     () {
       late AgentRun run;
       late int mark;
@@ -1270,7 +1270,7 @@ void main() {
         run = AgentRun.restingOn('t1')
           ..askAll([
             const BackgroundRead('t1', running: {'b1'}),
-            const Relaunch(RelaunchCause.leftOut),
+            const Relaunch(RelaunchCause.subscription),
           ]);
         run.restart([
           HcTerminal(

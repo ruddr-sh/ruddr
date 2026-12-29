@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../agents/agent_programs.dart';
+import '../agents/taught_skills.dart' show TaughtSkills;
 import '../cron.dart' show localOffsetAt;
 import '../generated/protocol.dart';
 import 'entry.dart';
@@ -499,6 +500,49 @@ bool isRoleNote(String text) => _roleNote.hasMatch(text);
 /// line, never your bubble.
 const roleLine = 'Its role, given in a message';
 
+/// What Ruddr had for an agent that goes ahead of its next work, in the same
+/// message (S782; AgentService): its role's or its skills' block
+/// ([roleNote], [skillsNote]), or the typed note that says which of its
+/// skills changed (TaughtSkills.changedLine), then the work, on the line
+/// after it.
+final _owedAhead = RegExp(
+  r'^(<ruddr-role>\n(?:(?!</?ruddr-role>)[\s\S])*\n</ruddr-role>'
+  r'(?:\n<ruddr-skills>\n(?:(?!</?ruddr-(?:role|skills)>)[\s\S])*'
+  r'\n</ruddr-skills>)?'
+  r'|<ruddr-skills>\n(?:(?!</?ruddr-skills>)[\s\S])*\n</ruddr-skills>'
+  r'|<ruddr-watch>\n((?:(?!</?ruddr-watch>)[\s\S])*)\n</ruddr-watch>)\n+',
+);
+
+/// [text], a message as it went into an agent, without what Ruddr had for
+/// that agent [ahead] of it (S782), null for none: the work alone, as it was
+/// sent. A role, skills or a typed note with nothing after it is a message of
+/// its own, as an agent from before S782 got it; but [withImages], whose
+/// paths are out of its text, it's ahead of them, as none of the three
+/// carries any.
+({String? ahead, String work}) owedAheadIn(
+  String text, {
+  bool withImages = false,
+}) {
+  final match = _owedAhead.matchAsPrefix(withImages ? '$text\n' : text);
+  final lines = match?[2];
+  if (match == null ||
+      match.end == text.length && !withImages ||
+      (lines != null && !TaughtSkills.isChanged(lines))) {
+    return (ahead: null, work: text);
+  }
+  return (
+    ahead: match[1],
+    work: match.end < text.length ? text.substring(match.end) : '',
+  );
+}
+
+/// The words of [text], a message as it went into an agent, as it was sent,
+/// without what the server put ahead of it, never yours: what Ruddr had for
+/// its agent ([owedAheadIn]), and the note of a chat's move to it (S650;
+/// [handoverNoteIn]). [withImages], it may be none but those.
+String sentWords(String text, {bool withImages = false}) =>
+    handoverNoteIn(owedAheadIn(text, withImages: withImages).work).words;
+
 /// What the server's resume asks of an agent whose turn ended short
 /// (S146; agents.md, Auto resume), and the line it reads as in its chat:
 /// Ruddr's information line, never your bubble.
@@ -620,6 +664,22 @@ TranscriptEntry messageEntry({
   required String text,
   bool joins = false,
 }) {
+  // What Ruddr had for its agent went ahead of it in one message (S782):
+  // each reads as it would by itself.
+  if (owedAheadIn(text) case (:final ahead?, :final work)) {
+    final sent = handoverNoteIn(work).words;
+    final joined =
+        (joins ? joinedIn(sent) : null) ??
+        (isTypedWhole(sent)
+            ? (words: '', notes: [sent])
+            : (words: sent, notes: const <String>[]));
+    return joinedEntry(
+      id: id,
+      at: at,
+      text: text,
+      joined: (words: joined.words, notes: [...joined.notes, ahead]),
+    );
+  }
   // The note a chat's move to its agent put ahead of the message that
   // moved it is the server's, never yours (S650): the message reads as it
   // would have alone.
@@ -654,8 +714,9 @@ typedef Joined = ({String words, List<String> notes});
 /// words around a single note, which quote it, and beside a notice of hc's.
 ///
 /// One note is joined to your words, or to a message [withImages], your
-/// images with no words, for another agent's: the server's typed note
-/// carries its own images first (S84).
+/// images with no words, for another agent's, or for what Ruddr had for its
+/// agent ahead of them (S782): the server's other typed notes carry their
+/// own images first (S84; [imagesAreYours]).
 Joined? joinedIn(String text, {bool withImages = false}) {
   final notes = <String>[];
   final words = <String>[];
@@ -687,7 +748,8 @@ Joined? joinedIn(String text, {bool withImages = false}) {
   if (words.any(_noteTags.hasMatch)) return null;
   if (words.isEmpty) {
     final alone =
-        notes.length > 1 || withImages && hcMessageIn(notes.single) != null;
+        notes.length > 1 ||
+        withImages && imagesAreYours((words: '', notes: notes));
     // The role an agent takes as text is one note, its skills' block after
     // it ([roleNote]).
     return alone && !isRoleNote(text) ? (words: '', notes: notes) : null;
@@ -696,6 +758,17 @@ Joined? joinedIn(String text, {bool withImages = false}) {
   if (notes.length == 1 && words.length == 2) return null;
   return (words: words.join('\n\n'), notes: notes);
 }
+
+/// Whether the images of a message Claude's box [joined] are yours: with
+/// words of yours, beside another agent's message, or behind what Ruddr had
+/// for its agent, and nothing else (S782; [owedAheadIn]). The server's typed
+/// note about yours carries its own (S84).
+bool imagesAreYours(Joined joined) =>
+    joined.words.isNotEmpty ||
+    joined.notes.any((note) => hcMessageIn(note) != null) ||
+    joined.notes.every(
+      (note) => owedAheadIn(note, withImages: true).ahead != null,
+    );
 
 /// A tag that opens or closes a note typed into an agent: hc's wrapper or
 /// notice, or one of the server's own.
@@ -828,7 +901,7 @@ ChatItem messageItem({
   required DateTime at,
   required String text,
 }) {
-  text = handoverNoteIn(text).words;
+  text = sentWords(text);
   if (isSkillsNote(text)) {
     return chatItem(
       id: id,

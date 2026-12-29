@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show resumeNote, typedNote;
+    show TranscriptAdapter, resumeNote, typedNote;
+import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
@@ -10,10 +11,12 @@ import '../chats/support/compaction_world.dart'
         claudeInterrupt,
         claudePrompt,
         claudeReply,
+        claudeTakenMidTurn,
         claudeTaskNotice,
         claudeTurnEnd,
-        claudeWork;
-import '../chats/support/resume_world.dart' show claudeApiError;
+        claudeWork,
+        codexPrompt;
+import '../chats/support/resume_world.dart' show claudeApiError, codexFailedEnd;
 import 'support/fixtures.dart';
 
 /// Whether the agent of a terminal a restart lost was at rest, as recovery
@@ -27,6 +30,7 @@ void main() {
   final startedAt = DateTime.utc(2026, 11, 28, 14, 33, 1);
   final endedAt = DateTime.utc(2026, 11, 28, 14, 33, 3);
   final takenAt = DateTime.utc(2026, 11, 28, 14, 33, 4);
+  final triedAt = DateTime.utc(2026, 11, 28, 14, 34, 4);
 
   /// What [summarize] reads of the transcript of session `lost`, holding
   /// [lines], for that session, with an older session's transcript holding
@@ -36,6 +40,7 @@ void main() {
     List<String> lines, {
     List<String> older = const [],
     int maxScan = summaryScan,
+    TranscriptAdapter adapter = const ClaudeAdapter(),
   }) async {
     final folder = (await scratchFolder()).path;
     final files = [
@@ -47,7 +52,7 @@ void main() {
     await writeLines(files.last.path, lines);
     final summary = await summarize(
       files,
-      const ClaudeAdapter(),
+      adapter,
       session: 'lost',
       maxScan: maxScan,
     );
@@ -298,6 +303,145 @@ void main() {
       );
 
       expect(atRest, isNull);
+    },
+  );
+
+  test(
+    'Given the lost session\'s transcript ends a turn at 14:33:03, then takes Ruddr\'s "Continue where you stopped." at 14:33:04, '
+    'when it is summarized for that session, '
+    'then a turn was open when its terminal was lost.',
+    () async {
+      final atRest = await restOf([
+        claudePrompt('u1', 'Check the parser.', startedAt),
+        claudeTurnEnd('e1', endedAt),
+        claudePrompt('u2', resumeNote, takenAt),
+      ]);
+
+      expect(atRest, isFalse);
+    },
+  );
+
+  test(
+    'Given Codex\'s lost session, its skills typed alone at 14:33:01, that turn cut by its usage limit at 14:33:03, and "Continue where you stopped." typed at 14:33:04, '
+    'when it is summarized for that session, '
+    'then its agent was at rest, as nobody asked anything of it in that turn.',
+    () async {
+      final atRest = await restOf([
+        codexPrompt(
+          'u1',
+          '<ruddr-skills>\n## ruddr: Run your team.\n</ruddr-skills>',
+          startedAt,
+        ),
+        codexFailedEnd(endedAt, 'usage_limit_exceeded'),
+        codexPrompt('u2', resumeNote, takenAt),
+      ], adapter: const CodexAdapter());
+
+      expect(atRest, isTrue);
+    },
+  );
+
+  test(
+    'Given Codex\'s lost session, your "Check the parser." typed at 14:33:01, that turn cut by its usage limit at 14:33:03, and "Continue where you stopped." typed at 14:33:04, '
+    'when it is summarized for that session, '
+    'then a turn was open when its terminal was lost.',
+    () async {
+      final atRest = await restOf([
+        codexPrompt('u1', 'Check the parser.', startedAt),
+        codexFailedEnd(endedAt, 'usage_limit_exceeded'),
+        codexPrompt('u2', resumeNote, takenAt),
+      ], adapter: const CodexAdapter());
+
+      expect(atRest, isFalse);
+    },
+  );
+
+  test(
+    'Given Codex\'s lost session, your "Check the parser." typed at 14:33:01, that turn cut by its usage limit at 14:33:03, '
+    'when it is summarized for that session, '
+    'then its agent was at rest, its turn over.',
+    () async {
+      final atRest = await restOf([
+        codexPrompt('u1', 'Check the parser.', startedAt),
+        codexFailedEnd(endedAt, 'usage_limit_exceeded'),
+      ], adapter: const CodexAdapter());
+
+      expect(atRest, isTrue);
+    },
+  );
+
+  group(
+    'Given the lost session\'s transcript ends a turn at 14:33:01, then takes the line of a skill that changed, which an earlier server typed alone, at 14:33:03,',
+    () {
+      final lines = [
+        claudeTurnEnd('e1', startedAt),
+        claudePrompt(
+          'u2',
+          typedNote([
+            'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: load it again with the Skill tool.',
+          ]),
+          endedAt,
+        ),
+      ];
+
+      test(
+        'when it is summarized for that session, '
+        'then its agent was at rest, as nobody asked anything of it in that turn.',
+        () async {
+          expect(await restOf(lines), isTrue);
+        },
+      );
+
+      test(
+        'when Claude\'s "API Error: Connection refused" comes after it, and it is summarized for that session, '
+        'then its agent was at rest.',
+        () async {
+          final atRest = await restOf([
+            ...lines,
+            claudeApiError(
+              'x1',
+              'API Error: Connection refused',
+              takenAt,
+              error: 'server_error',
+              apiError: 'connection_failed',
+            ),
+          ]);
+
+          expect(atRest, isTrue);
+        },
+      );
+
+      test(
+        'when a lost connection cuts that turn, an earlier server types "Continue where you stopped." after it, and it is summarized for that session, '
+        'then its agent was at rest.',
+        () async {
+          final atRest = await restOf([
+            ...lines,
+            claudeApiError(
+              'x1',
+              'API Error: Connection refused',
+              takenAt,
+              error: 'server_error',
+              apiError: 'connection_failed',
+            ),
+            claudePrompt('u3', resumeNote, triedAt),
+          ]);
+
+          expect(atRest, isTrue);
+        },
+      );
+
+      test(
+        'when Claude takes your message "Check the tests next." in that turn, and it is summarized for that session, '
+        'then a turn was open when its terminal was lost.',
+        () async {
+          final atRest = await restOf([
+            ...lines,
+            claudeTakenMidTurn('q1', 'Check the tests next.', takenAt),
+          ]);
+
+          expect(atRest, isFalse);
+        },
+      );
     },
   );
 }

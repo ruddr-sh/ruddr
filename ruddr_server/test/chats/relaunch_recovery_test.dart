@@ -33,7 +33,7 @@ void main() {
     }
 
     group(
-      'Given an old Claude agent whose turn ended, and hc disconnecting before its relaunch kill takes effect,',
+      'Given an old Claude agent whose turn ended, your "Go on." sent to it, and hc disconnecting before the kill of its relaunch for that takes effect,',
       () {
         late PauseWorld world;
         late AgentView old;
@@ -59,11 +59,10 @@ void main() {
             terminals: before.terminals,
             relaunching: true,
           );
+          await workFor(world, old);
           await until(
-            () => world.logLines.any(
-              (line) =>
-                  line.startsWith('could not relaunch chat ${old.chatId}:'),
-            ),
+            () => !world.agents.gateway.connected,
+            what: 'hc gone as its relaunch\'s kill came',
           );
         });
 
@@ -77,9 +76,12 @@ void main() {
               seq: 0,
               terminals: world.terminals.records.values.toList(),
             );
-            await until(() => world.agents.gateway.connected);
+            await until(
+              () => world.agents.gateway.connected,
+              what: 'hc back',
+            );
             try {
-              await until(() => world.resumedAgentOf(old) != null);
+              await backAgain(world, old);
             } on TimeoutException {
               // Capture the failed recovery for a direct behavioral assertion.
             }
@@ -126,30 +128,37 @@ void main() {
           );
         });
 
-        group('when hc becomes available and reports that idle agent,', () {
-          late AgentView? replacement;
+        group(
+          'when hc becomes available and reports that idle agent, and you send it "Go on.",',
+          () {
+            late AgentView? replacement;
 
-          setUpAll(() async {
-            await world.core.restart(
-              seq: 0,
-              terminals: world.terminals.records.values.toList(),
+            setUpAll(() async {
+              await world.core.restart(
+                seq: 0,
+                terminals: world.terminals.records.values.toList(),
+              );
+              await until(
+                () => world.agents.gateway.connected,
+                what: 'hc back',
+              );
+              await workFor(world, old);
+              try {
+                await backAgain(world, old);
+              } on TimeoutException {
+                // The first failed connection must not disable migrations.
+              }
+              replacement = world.resumedAgentOf(old);
+            });
+
+            test(
+              'then it follows the launch without restarting the server again.',
+              () {
+                expect(replacement, isNotNull);
+              },
             );
-            await until(() => world.agents.gateway.connected);
-            try {
-              await until(() => world.resumedAgentOf(old) != null);
-            } on TimeoutException {
-              // The first failed connection must not disable migrations.
-            }
-            replacement = world.resumedAgentOf(old);
-          });
-
-          test(
-            'then it follows the launch without restarting the server again.',
-            () {
-              expect(replacement, isNotNull);
-            },
-          );
-        });
+          },
+        );
       },
     );
 
@@ -182,7 +191,7 @@ void main() {
         });
 
         group(
-          'when hc reports done before the transcript tail sees the turn end,',
+          'when hc reports done before the transcript tail sees the turn end, and you send it "Go on." once it does,',
           () {
             late AgentView? replacement;
 
@@ -201,8 +210,10 @@ void main() {
                 old.chatId,
                 (row) => row.lastTurnEndedAt == at,
               );
+              // Known with no other word of hc's.
+              await workFor(world, old);
               try {
-                await until(() => world.resumedAgentOf(old) != null);
+                await backAgain(world, old);
               } on TimeoutException {
                 // No unrelated hc event should be needed to wake this work.
               }
@@ -210,7 +221,7 @@ void main() {
             });
 
             test(
-              'then that idle moment relaunches it without another hc event.',
+              'then that message relaunches it without another hc event.',
               () {
                 expect(replacement, isNotNull);
               },

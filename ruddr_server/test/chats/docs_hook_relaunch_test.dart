@@ -2,7 +2,6 @@ import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -51,64 +50,63 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 39 or a later one,', () {
-            late PauseWorld after;
-            late List<String> resumed;
-            late String? launch;
+          group(
+            'when the server starts with launch 39 or a later one, and you send it "Go on.",',
+            () {
+              late PauseWorld after;
+              late List<String> resumed;
+              late String? launch;
 
-            setUpAll(() async {
-              after = await PauseWorld.start(
-                builder,
-                hooksDirectory: '/srv/ruddr/hooks',
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
-              );
-              await until(
-                () =>
-                    after.resumedAgentOf(claude) != null &&
-                    after.stateOf(claude.chatId).hcAddress ==
-                        after.resumedAgentOf(claude)!.id,
-              );
-              resumed = after.runsOf(claude.chatId).last;
-              launch = after
-                  .agents
-                  .gateway
-                  .terminals[after.resumedAgentOf(claude)!.id]
-                  ?.labels['ruddr.launch'];
-            });
-
-            test(
-              'then its Claude comes back on its session, with the settings that hook the Docs connector and the plugin with the skill\'s line.',
-              () {
-                expect(
-                  resumed,
-                  containsAllInOrder([
-                    '--settings',
-                    '/srv/ruddr/hooks/claude-settings.json',
-                    '--plugin-dir',
-                    '/srv/ruddr/hooks/plugin',
-                    '--resume',
-                    'l376-claude',
-                  ]),
+              setUpAll(() async {
+                after = await PauseWorld.start(
+                  builder,
+                  hooksDirectory: '/srv/ruddr/hooks',
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
                 );
-              },
-            );
+                await workFor(after, claude);
+                await backAgain(after, claude);
+                resumed = after.runsOf(claude.chatId).last;
+                launch = after
+                    .agents
+                    .gateway
+                    .terminals[after.resumedAgentOf(claude)!.id]
+                    ?.labels['ruddr.launch'];
+              });
 
-            test('then its terminal is labelled launch 39 or later.', () {
-              expect(int.parse(launch ?? ''), greaterThanOrEqualTo(39));
-            });
-
-            test('then the Codex runs on, untouched.', () {
-              expect(
-                (
-                  after.callsTo(codex.id).contains('terminal.kill'),
-                  after.runsOf(codex.chatId).length,
-                ),
-                (false, 1),
+              test(
+                'then its Claude comes back on its session, with the settings that hook the Docs connector and the plugin with the skill\'s line.',
+                () {
+                  expect(
+                    resumed,
+                    containsAllInOrder([
+                      '--settings',
+                      '/srv/ruddr/hooks/claude-settings.json',
+                      '--plugin-dir',
+                      '/srv/ruddr/hooks/plugin',
+                      '--resume',
+                      'l376-claude',
+                    ]),
+                  );
+                },
               );
-            });
-          });
+
+              test('then its terminal is labelled launch 39 or later.', () {
+                expect(int.parse(launch ?? ''), greaterThanOrEqualTo(39));
+              });
+
+              test('then the Codex runs on, untouched.', () {
+                expect(
+                  (
+                    after.callsTo(codex.id).contains('terminal.kill'),
+                    after.runsOf(codex.chatId).length,
+                  ),
+                  (false, 1),
+                );
+              });
+            },
+          );
         },
       );
     },

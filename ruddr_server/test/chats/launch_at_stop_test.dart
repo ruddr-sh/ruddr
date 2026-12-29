@@ -159,7 +159,7 @@ void main() {
       );
 
       group(
-        'Given Claude idle after a turn on session "s662-relaunch", relaunched as its launch is behind, and the server stopped after Claude ended, before its relaunch ran,',
+        'Given Claude idle after a turn on session "s662-relaunch", relaunched for your "Go on." as its launch is behind, and the server stopped after Claude ended, before its relaunch ran,',
         () {
           late PauseWorld before;
           late AgentView claude;
@@ -175,10 +175,10 @@ void main() {
             final asked = before.runsOf(claude.chatId).length;
             await before.stopBeforeLaunch(
               claude.chatId,
-              () => before.agents.relaunch(
-                claude.chatId,
-                m.RelaunchCause.behind,
-              ),
+              () async {
+                await before.agents.owe(claude.chatId, m.OwedLaunch.behind);
+                await before.agents.send(claude.id, 'Go on.');
+              },
             );
             ranBefore = before.runsOf(claude.chatId).sublist(asked);
           });

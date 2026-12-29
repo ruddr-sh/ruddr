@@ -382,7 +382,7 @@ void main() {
         });
 
         test(
-          'when you save the role with audit turned off and the same instructions, and Claude resumes its own session on it as its turn ends, '
+          'when you save the role with audit turned off and the same instructions, its turn ends, and Claude resumes its own session on it for your "Go on.", '
           'then its box is told its lists again on that watch, audit left out (SPEC §19).',
           () async {
             await roles.write(
@@ -391,6 +391,7 @@ void main() {
               ),
             );
             await world.status(agent.id, 'done');
+            await workFor(world, agent);
             await until(
               () =>
                   world.resumedAgentOf(agent) != null &&

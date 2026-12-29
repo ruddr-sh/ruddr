@@ -41,6 +41,7 @@ import '../transcripts/adapter.dart'
         oneLine,
         resumeLine,
         resumeNoteOf,
+        isResumeNote,
         roleNote,
         skillsNote,
         spacedLineForm,
@@ -791,8 +792,8 @@ final class AgentService {
   String? Function(int chatId)? shownName;
 
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
-  /// in a new session's developer instructions, else typed in once its
-  /// agent is ready; in the rules of an agent that reads them in its folder
+  /// in a new session's developer instructions, else ahead of its agent's
+  /// next work ([_owedAheadOf]); in the rules of an agent that reads them in its folder
   /// (S337; [rulesFolders]), each running one's written again as they're
   /// set, and as the server finds it running at its start
   /// ([_writeLiveRules]). Set once read; without it, a Codex agent gets
@@ -806,22 +807,14 @@ final class AgentService {
 
   TaughtSkills? _taughtSkills;
 
-  /// The chats whose skills go into their agent typed, until hc answers.
-  final _teaching = <int>{};
+  /// The chats whose agent is given now what Ruddr had for it, ahead of its
+  /// work, until hc answers ([_withOwed]).
+  final _givingOwed = <int>{};
 
-  /// The chats whose agent was ready again while their skills went in.
-  final _readyWhileTaught = <int>{};
-
-  /// The chats in a role whose owed skills wait on what their role says of
-  /// a fresh start (S125), and those ready again meanwhile.
-  final _askingRole = <int>{};
-  final _readyWhileAsked = <int>{};
-
-  /// The chats whose role starts them fresh for the skills they lack
-  /// (S125), at their idle moment ([waitsForFresh]): told nothing until
-  /// then.
-  final _freshForSkills = <int>{};
-  final _freshesOwed = StreamController<int>.broadcast();
+  /// The lines that tell chats' sessions which of Ruddr's skills changed
+  /// since they loaded them (S289), which go ahead of their agents' next work
+  /// ([_withOwed]); none without it.
+  ChangedSkills? changedSkills;
 
   /// Each agent's newest pull of its queue (S57), by agent id: its end,
   /// which what the server types into the agent after it waits for.
@@ -1704,7 +1697,8 @@ final class AgentService {
   }
 
   /// Tells chat [chatId]'s record that its usage limit's question showed
-  /// as a `/compact` of Ruddr's went in (S219): it's owed again.
+  /// as a `/compact` of Ruddr's went in (S219): it's owed again, or goes,
+  /// where its idle hour alone asked it (S782).
   Future<void> limitMet(int chatId) =>
       _moves.ask(chatId, const m.LimitMet()).then((_) {});
 
@@ -3853,7 +3847,6 @@ final class AgentService {
     await _lanesAnswered.close();
     await _readyChats.close();
     await _handedBack.close();
-    await _freshesOwed.close();
     await _yoursIn.close();
     await _yourTasks.close();
     await _resynced.close();
@@ -4037,6 +4030,11 @@ final class AgentService {
       m.InterruptionKept(open.id, interruption, lifts: lifts),
     );
   }
+
+  /// Drops chat [chatId]'s interruption, of a turn nobody asked for (S782;
+  /// [m.NobodyAsked]): its agent rests, and nothing of it is resumed.
+  Future<void> dropUnasked(int chatId) async =>
+      _moves.ask(chatId, const m.NobodyAsked());
 
   /// Whether chat [chatId]'s interruption's try comes back on a new
   /// process, its session as it ran, typing nothing into the one it ends:
@@ -4808,8 +4806,9 @@ final class AgentService {
   /// behind it is refused ([WordsIn.behind]), but for one that
   /// [staysBehind]. The first that an agent a move brought in gets goes
   /// with that move's note ahead of it ([_withNote]; S650), inside its
-  /// sender's name when it's another agent's, but a dialog's answer, which
-  /// [staysBehind].
+  /// sender's name when it's another agent's, and what Ruddr has for its
+  /// agent goes ahead of that, outside it ([_owedAheadOf]; S782): but for a
+  /// dialog's answer, which [staysBehind].
   Future<HcSendResult> _send(
     String agentId,
     String text, {
@@ -4821,16 +4820,21 @@ final class AgentService {
     final (text: noted, :handover) = staysBehind
         ? (text: text, handover: null)
         : await _withNote(agentId, text);
-    final typable = switch (_views[agentId]?.kind) {
-      final kind? => programOf(kind)?.typable(noted) ?? noted,
-      null => noted,
+    final owed = staysBehind ? null : await _owedAheadOf(agentId, text);
+    final program = switch (_views[agentId]?.kind) {
+      final kind? => programOf(kind),
+      null => null,
     };
+    String typable(String text) => program?.typable(text) ?? text;
     final entered = Completer<void>();
     var waited = false;
     try {
       final sent = await _wordsIn.send(
         agentId,
-        sender == null ? typable : _fromSender(sender, typable),
+        [
+          if (owed != null) typable(owed.ahead),
+          sender == null ? typable(noted) : _fromSender(sender, typable(noted)),
+        ].join('\n'),
         staysBehind: staysBehind,
         inBox: () async {
           waited = true;
@@ -4839,9 +4843,11 @@ final class AgentService {
         },
       );
       if (handover != null) await _noted(handover);
+      if (owed != null) await owed.given();
       return sent;
     } finally {
       if (handover != null) _noting.remove(handover.id);
+      if (owed != null) _givingOwed.remove(_views[agentId]?.chatId);
       entered.complete();
       // The server's own words, which no message stands for ([_afterBox]):
       // what came behind them goes in now.
@@ -9124,7 +9130,11 @@ final class AgentService {
       sessionKept = true;
     }
     final m.AgentMove move = yours
-        ? m.YourMessage(sessionKept: sessionKept, handsOver: moves)
+        ? m.YourMessage(
+            sessionKept: sessionKept,
+            handsOver: moves,
+            asItStands: _beginsNoWork(chatId, text),
+          )
         : m.TheirMessage(handsOver: moves);
     if (named.isEmpty) {
       await _checkTakes(chatId, move, kind: AgentErrorKind.stopped);
@@ -9201,6 +9211,14 @@ final class AgentService {
       rethrow;
     }
   }
+
+  /// Whether [text], yours for chat [chatId]'s agent, is a command that
+  /// begins no work, `/compact` (S782; compaction.md): its agent runs it as
+  /// it stands. Any other of its commands may, as `/goal` does.
+  bool _beginsNoWork(int chatId, String text) => switch (_programOf(chatId)) {
+    final program? => MessageChips.commandOf(text, program) == 'compact',
+    null => false,
+  };
 
   /// What [moved], chat [chatId]'s message's move, asks of [message]: typed
   /// now with its ask, or held, your picks in it, [chips], with it. The
@@ -9693,9 +9711,17 @@ final class AgentService {
   /// until its line proves it, or its agent shows it didn't go in, when it's
   /// typed again ([_keepGoing]).
   ///
+  /// At rest, an agent that Ruddr has a launch for launches first (S782):
+  /// false then, as it takes no typing meanwhile, and what it's owed goes in
+  /// once it's back and ready.
+  ///
   /// Throws [AgentException] for what hc doesn't take: a refusal, as for
   /// a blocked agent or one still starting, or an hc it can't reach.
   Future<bool> typeFor(int chatId, String text, {bool yours = false}) async {
+    if (takesTyping(chatId, yours: yours) &&
+        (_moves.recordOf(chatId)?.launchesFirst ?? false)) {
+      if (await _moves.ask(chatId, const m.WorkCame()) is m.Moved) return false;
+    }
     // Nothing awaited from the check to the lane, but the ask a pause waits
     // for: no mark gets between.
     if (!takesTyping(chatId, yours: yours)) return false;
@@ -9751,95 +9777,18 @@ final class AgentService {
   /// would have with none picked.
   Stream<int> get handedBack => _handedBack.stream;
 
-  /// Tells [readyChats] [chatId] when its agent takes typing now.
-  /// Its skills go first, if its session lacks them (S45), ahead of what
-  /// the decisions and the state type for it then. In a role, they wait on
-  /// what its file says of a fresh start ([_owedInRole], S125).
-  /// Pausing, it's told for yours alone (S685).
+  /// Tells [readyChats] [chatId] when its agent takes typing now; pausing,
+  /// it's told for yours alone (S685).
   void _tellReady(int chatId) {
-    if (!takesTyping(chatId)) {
-      if (takesTyping(chatId, yours: true) && !_readyChats.isClosed) {
-        _readyChats.add(chatId);
-      }
-      return;
-    }
-    if (_owesSkills(chatId) && _chats[chatId]?.role != null) {
-      unawaited(_owedInRole(chatId));
-      return;
-    }
-    _taught(chatId);
-  }
-
-  /// [chatId]'s skills its session lacks, in a role (S125): when its role
-  /// starts its agents fresh on a skills change, and they changed
-  /// ([_skillsChanged]), it waits for that fresh start, told nothing, so
-  /// nothing goes into a session about to be replaced: Relaunches starts it
-  /// fresh at its idle moment, as a relaunch goes ([waitsForFresh],
-  /// [startFreshByRole]), its new session given them once, in its developer
-  /// instructions, their hash kept, and ready in its turn. Else they're
-  /// typed in as S45 types them, and then it's told ready: a summary alone,
-  /// its skills the same, types its role again into the same session (S259
-  /// round 1). One look at a time each; a ready meanwhile is looked at
-  /// after it.
-  Future<void> _owedInRole(int chatId) async {
-    if (_freshForSkills.contains(chatId)) return;
-    if (!_askingRole.add(chatId)) {
-      _readyWhileAsked.add(chatId);
-      return;
-    }
-    try {
-      if (await startsFresh(chatId) == StartsFresh.onSkillsChange &&
-          _skillsChanged(chatId)) {
-        _freshForSkills.add(chatId);
-        if (!_freshesOwed.isClosed) _freshesOwed.add(chatId);
-        return;
-      }
-      _taught(chatId);
-    } finally {
-      _askingRole.remove(chatId);
-      if (_readyWhileAsked.remove(chatId)) _tellReady(chatId);
+    if (takesTyping(chatId, yours: true) && !_readyChats.isClosed) {
+      _readyChats.add(chatId);
     }
   }
-
-  /// Types [chatId]'s skills in, if its session lacks them, as S45 types
-  /// them, then tells it ready, when its agent takes typing now.
-  void _taught(int chatId) {
-    if (!takesTyping(chatId)) return;
-    if (_owesSkills(chatId)) unawaited(_teachSkills(chatId));
-    if (!_readyChats.isClosed) _readyChats.add(chatId);
-  }
-
-  /// Whether [chatId] waits for the fresh start its role gives it for the
-  /// skills its session lacks (S125), told nothing meanwhile: Relaunches
-  /// starts it at its idle moment ([startFreshByRole]), else gives it
-  /// them typed ([skillsInstead]).
-  bool waitsForFresh(int chatId) {
-    if (!_freshForSkills.contains(chatId)) return false;
-    if (_skillsChanged(chatId)) return true;
-    _freshForSkills.remove(chatId);
-    return false;
-  }
-
-  /// Each chat, by its id, as it starts to wait for its fresh start
-  /// ([waitsForFresh]).
-  Stream<int> get freshesOwed => _freshesOwed.stream;
 
   /// Whether [chatId]'s live agent takes another role at its next launch
   /// (S133; [setRole]), which Relaunches relaunches it for.
   bool takesRole(int chatId) =>
       _stateOf(chatId).takesRole != null && _liveAgentOf(chatId) != null;
-
-  /// [chatId]'s skills typed in after all, as S45 types them, then it's
-  /// told ready, when the fresh start it waited for ([waitsForFresh])
-  /// doesn't come: its role says otherwise now, or that start failed, as
-  /// [error] says, which is logged.
-  void skillsInstead(int chatId, {Object? error}) {
-    if (error != null) {
-      _log('chat $chatId didn\'t start fresh for its skills: $error');
-    }
-    _freshForSkills.remove(chatId);
-    _taught(chatId);
-  }
 
   /// When [chatId]'s agent starts fresh, as its role's file says now
   /// (S125; StartsFresh): never for a chat in no role, or one whose file
@@ -10102,65 +10051,90 @@ final class AgentService {
     return answered != null && answered >= at ? null : summarized;
   }
 
-  /// Types into [chatId]'s agent what its session lacks ([_typedOf]):
-  /// its skills (S45) or its role, in one message, as a note is typed
-  /// ([typeFor]): at once and through its lane, never resuming a paused
-  /// agent. Once hc takes it, the chat keeps its hash; what hc doesn't
-  /// take stays owed, and goes in once its agent is ready again, as it may
-  /// have been meanwhile.
-  Future<void> _teachSkills(int chatId) async {
+  /// [text], work going into hc terminal [agentId], with what Ruddr has for
+  /// its agent ahead of it (S782; startup.md, *The agents after a restart*):
+  /// its role or its skills as text, for a session that lacks them
+  /// ([_owesSkills]), unless its role starts it fresh for them; or the line
+  /// of each of Ruddr's skills that changed since a Claude's session loaded
+  /// it ([changedSkills], S289). None of it is ever typed alone, as a turn
+  /// that nobody asked for. With it, what keeps it given, once hc takes it:
+  /// one hc refuses leaves it owed to the next, and one going in meanwhile
+  /// goes without.
+  ///
+  /// Null ahead of what carries none: the server's resume, which goes on
+  /// with a turn, and a command, which its agent reads at its message's start
+  /// alone.
+  Future<({String ahead, Future<void> Function() given})?> _owedAheadOf(
+    String agentId,
+    String text,
+  ) async {
+    final chatId = _views[agentId]?.chatId;
     final chat = _chats[chatId];
-    if (chat == null) return;
-    if (!_teaching.add(chatId)) {
-      _readyWhileTaught.add(chatId);
-      return;
+    if (chatId == null || chat == null) return null;
+    final program = programOf(chat.agentKind);
+    if (program == null ||
+        isRoleNote(text) ||
+        isSkillsNote(text) ||
+        isResumeNote(text) ||
+        MessageChips.commandOf(text, program) != null ||
+        !_givingOwed.add(chatId)) {
+      return null;
     }
+    ({String ahead, Future<void> Function() given})? owed;
     try {
-      final typed = _typedOf(chat);
-      if (typed == null) return;
-      // The summary it answers, read before it goes, so one that comes
-      // meanwhile is answered again.
-      final summarized = _summarizedSince(chatId);
-      final bool taken;
-      try {
-        taken = await typeFor(chatId, typed.note);
-      } on Object catch (error) {
-        _log('chat $chatId\'s agent didn\'t take what it lacks: $error');
-        return;
-      }
-      if (!taken) return;
-      if (summarized != null) {
-        final view = _liveAgentOf(chatId);
-        if (view != null) {
-          await _hc(
-            () => gateway.label(view.id, {
-              LaunchRecipe.roleAfterLabel: summarized,
-            }),
-          );
-        }
-      }
-      final hash = typed.hash;
-      await withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          chat.copyWith(skillsHash: hash),
-          columns: (t) => [t.skillsHash],
-        ),
-      );
-      // Only the hash: any other write may have changed the row meanwhile.
-      if (_chats[chatId] case final current?) {
-        _chats[chatId] = current.copyWith(skillsHash: hash);
-      }
-    } on Object catch (error) {
-      _log('could not keep chat $chatId\'s skills: $error');
+      owed = _owesSkills(chatId) && !await _freshForItsSkills(chatId)
+          ? _lackedBy(chatId)
+          : _changedFor(chatId);
     } finally {
-      _teaching.remove(chatId);
-      if (_readyWhileTaught.remove(chatId) &&
-          takesTyping(chatId) &&
-          _owesSkills(chatId)) {
-        unawaited(_teachSkills(chatId));
-      }
+      if (owed == null) _givingOwed.remove(chatId);
     }
+    return owed;
+  }
+
+  /// The lines of the skills that changed since chat [chatId]'s session
+  /// loaded them ([changedSkills]), as a typed note; null for none.
+  ({String ahead, Future<void> Function() given})? _changedFor(int chatId) {
+    final skills = changedSkills;
+    final lines = skills?.owedTo(chatId) ?? const <ChangedSkill>[];
+    return lines.isEmpty
+        ? null
+        : (
+            ahead: typedNote([for (final it in lines) it.line]),
+            given: () async => skills!.given(chatId, lines),
+          );
+  }
+
+  /// What chat [chatId]'s session lacks ([_typedOf]), its role or its skills
+  /// in one message (S45), and what keeps its hash once it's in, with the
+  /// summary it answers, read before it goes, so one that comes meanwhile is
+  /// answered again.
+  ({String ahead, Future<void> Function() given})? _lackedBy(int chatId) {
+    final chat = _chats[chatId];
+    final typed = chat == null ? null : _typedOf(chat);
+    if (chat == null || typed == null) return null;
+    final summarized = _summarizedSince(chatId);
+    return (
+      ahead: typed.note,
+      given: () async {
+        try {
+          final view = summarized == null ? null : _liveAgentOf(chatId);
+          if (view != null) {
+            await _hc(
+              () => gateway.label(view.id, {
+                LaunchRecipe.roleAfterLabel: summarized!,
+              }),
+            );
+          }
+          await _writeRow(
+            chatId,
+            (row) => row.copyWith(skillsHash: typed.hash),
+            (t) => [t.skillsHash],
+          );
+        } on Object catch (error) {
+          _log('could not keep chat $chatId\'s skills: $error');
+        }
+      },
+    );
   }
 
   /// [chatId]'s live agent ([agentOf]), or null.
@@ -10446,51 +10420,67 @@ final class AgentService {
         (paths != null && paths != launchPaths.mark);
   }
 
-  /// Whether a member of chat [chatId]'s team is away, or owes a move that
-  /// takes it away: behind the launch, or its tab's latest (S568), coming
-  /// back from its own relaunch, its mark in, as its record has it (S169),
-  /// or with a move onto a newer Claude Code or Codex open (S147). A
-  /// coordinator relaunches, and moves
-  /// onto a newer version, once none is: members first (§8.6).
+  /// Whether a member of chat [chatId]'s team is away, or about to be: coming
+  /// back from its own relaunch, its mark in, as its record has it (S169), or
+  /// with a move onto a newer Claude Code or Codex that Update all now asked
+  /// (S147). A coordinator moves once none is: members first (§8.6). What
+  /// goes with a member's own next work holds its coordinator off nothing
+  /// (S782), as that member may rest for days.
   bool membersAway(int chatId) => _chats.values.any(
     (chat) =>
         chat.coordinatorChatId == chatId &&
         ((rowOf(chat.id!)?.relaunching ?? false) ||
-            behind(chat.id!) ||
-            offItsTab(chat.id!) ||
-            _moves.recordOf(chat.id!)?.openVersionMove != null),
+            switch (_moves.recordOf(chat.id!)?.openVersionMove) {
+              final move? => move.now || move.phase == m.VersionPhase.launched,
+              null => false,
+            }),
   );
 
-  /// Relaunches [chatId]'s live agent under the launch as it is now (§8.6),
-  /// for [why], at its next rest, as its record has it (S156, Resting's
-  /// relaunch): its terminal ends, nothing more typed, and the same
-  /// session resumes at once with its model, effort and permission mode,
-  /// what waited going in after. Returns whether its record took it: not
-  /// once it runs nothing, paused or ended, whose next launch is the
-  /// latest anyway; with [now], whether it relaunches now, at rest,
-  /// rather than at its next idle moment, once it's back, as before.
-  ///
-  /// Throws, with [now], as [resume] throws for one that doesn't come back.
-  Future<bool> relaunch(
-    int chatId,
-    m.RelaunchCause why, {
-    String? detail,
-    bool now = false,
-  }) async {
-    final asked = await _moves.ask(chatId, m.Relaunch(why, detail: detail));
-    if (asked is! m.Moved) return false;
-    final under = asked.record.openMove?.kind == m.MoveKind.relaunch;
-    if (under) {
-      _log('relaunching chat $chatId under the launch now, at its rest');
-      if (now) {
-        // Its terminal's end, which fails as hc fails it, as before; then
-        // its new one back.
-        await _moveEnds.remove(chatId);
-        await _untilBack(chatId);
-      }
-    }
-    return !now || under;
+  /// The launch Ruddr has for chat [chatId]'s live agent now (S782), which
+  /// nobody asked for, and which goes with its next work ([owe]): a fresh
+  /// start its role gives it for the skills its session lacks (S125), which
+  /// takes whatever else its launch would; its launch behind the server's
+  /// ([behind], §8.6); its tab's latest moved ([offItsTab], S568); or its
+  /// role's file leaving out other than it did ([leftOutChanged], S121).
+  /// Null for none, and for a chat with no live agent, whose next launch is
+  /// the latest.
+  Future<m.OwedLaunch?> launchOwed(int chatId) async {
+    if (_liveAgentOf(chatId) == null) return null;
+    if (await _freshForItsSkills(chatId)) return m.OwedLaunch.fresh;
+    if (behind(chatId)) return m.OwedLaunch.behind;
+    if (offItsTab(chatId)) return m.OwedLaunch.latest;
+    if (await leftOutChanged(chatId)) return m.OwedLaunch.leftOut;
+    return null;
   }
+
+  /// Keeps [launch] as what chat [chatId]'s record owes its agent
+  /// ([launchOwed]): it goes once, ahead of its next work, the same session
+  /// back with its model, effort and permission mode, or a new one for a
+  /// fresh start, and the work goes in once it's in, as after a resume
+  /// (§21). Returns whether its record took it, another than it kept.
+  Future<bool> owe(int chatId, m.OwedLaunch? launch) async {
+    final record = _moves.recordOf(chatId);
+    if (record == null || record.choices.owes == launch) return false;
+    // Its role's fresh start keeps no session to undo to, as before (S125).
+    if (launch == m.OwedLaunch.fresh && _chats[chatId]?.freshFrom != null) {
+      await _writeRow(
+        chatId,
+        (chat) => chat.copyWith(freshFrom: null, freshName: null),
+        (t) => [t.freshFrom, t.freshName],
+      );
+    }
+    return await _moves.ask(chatId, m.Owes(launch)) is m.Moved;
+  }
+
+  /// Whether chat [chatId]'s role starts its agent fresh for the skills its
+  /// session lacks ([startsFresh], S125), rather than have it given them
+  /// ahead of its work ([_owedAheadOf]): a summary alone, its skills the
+  /// same, gives it its role again in the same session (S259). One that
+  /// named no session yet is given them: it has none to leave.
+  Future<bool> _freshForItsSkills(int chatId) async =>
+      _skillsChanged(chatId) &&
+      (_moves.recordOf(chatId)?.hasSession ?? false) &&
+      await startsFresh(chatId) == StartsFresh.onSkillsChange;
 
   /// Writes [change] of [chatId]'s row, its [columns], none of them its
   /// state's, then keeps it.
@@ -10574,8 +10564,6 @@ final class AgentService {
       'starting chat $chatId fresh, '
       '${earlier.isEmpty ? 'with no session to keep' : 'its session $earlier kept'}',
     );
-    // The fresh session takes the skills it waited for ([waitsForFresh]).
-    _freshForSkills.remove(chatId);
     final moved = await _move(
       chatId,
       m.StartFresh(by: by),
@@ -10672,7 +10660,6 @@ final class AgentService {
       (chat) => chat.copyWith(freshFrom: null, freshName: null),
       (t) => [t.freshFrom, t.freshName],
     );
-    _freshForSkills.remove(chatId);
     return _moves.ask(chatId, move);
   }
 
@@ -10873,7 +10860,7 @@ final class AgentService {
   /// `connectors`, Codex's `skills-off`, `connectors` and `features-off`,
   /// Grok's `tools-off` and `connectors`, Antigravity's `tools-off`, which
   /// its chat's hash of what it left out tells from one to the body
-  /// alone, and from one to the skills' text a Codex session is typed
+  /// alone, and from one to the skills' text a Codex session is given
   /// (S45); or the settings its launch merges readable again after a
   /// launch that couldn't merge them, Claude's hooks' or Antigravity's
   /// own. Never for a chat in no role, or a role whose file can't be read;
@@ -11757,7 +11744,6 @@ final class AgentService {
     (_handovers[chatId] ??= []).add(inserted);
     _chats[chatId] = moved;
     // What it ran on is its own from here, read from its own transcript.
-    _freshForSkills.remove(chatId);
     _log(
       'moving chat $chatId from ${record.from.name} to ${next.kind.name}'
       '${kept?.fromSession == null ? '' : ', back on ${kept!.fromSession}'}',
@@ -15172,11 +15158,10 @@ final class AgentService {
     Object error, {
     required bool byHc,
   }) async {
-    final fresh = launch.kind == m.LaunchKind.fresh;
     _launchErrors[chatId] = _agentError(error) ?? error;
     // Said as a resume that didn't go said it (S39), one a message woke
     // naming it, as before.
-    if (!fresh) {
+    if (launch.kind != m.LaunchKind.fresh) {
       final why = _moves.recordOf(chatId)?.cause.why;
       final forMessage =
           why == const m.YourMessage().cause.why ||
@@ -15203,11 +15188,6 @@ final class AgentService {
       }
     }
     _heldWent(chatId);
-    // Its role's fresh start for its skills didn't start: they're typed in
-    // once it's back instead (S125).
-    if (fresh && chat.freshFrom == null) {
-      skillsInstead(chatId, error: _agentError(error) ?? error);
-    }
   }
 
   /// Runs chat [chatId]'s [attempt] again, as its record asks once a
@@ -16856,6 +16836,11 @@ final class AgentService {
         m.HeldAnew(
           gone: open,
           yours: [for (final message in waiting) _entersPausing(message)],
+          asItStands: {
+            for (final (index, message) in waiting.indexed)
+              if (_isYours(message) && _beginsNoWork(chatId, message.text))
+                index,
+          },
         ),
       );
     }
@@ -18120,7 +18105,11 @@ final class AgentService {
     if (kept && !counted) {
       _report(
         chatId,
-        m.Held(yours: _entersPausing(message), handsOver: handsOver),
+        m.Held(
+          yours: _entersPausing(message),
+          handsOver: handsOver,
+          asItStands: _isYours(message) && _beginsNoWork(chatId, message.text),
+        ),
       );
     }
     return message;

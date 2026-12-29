@@ -793,7 +793,7 @@ void main() {
   });
 
   group(
-    'Given an agent resting on "t1" with a background task running, its role\'s left-out read relaunching it,',
+    'Given an agent resting on "t1" with a background task running, owed a launch as its role leaves out other than it did,',
     () {
       late AgentRun run;
 
@@ -801,7 +801,7 @@ void main() {
         run = AgentRun.restingOn('t1')
           ..askAll([
             const BackgroundRead('t1', running: {'b1'}),
-            const Relaunch(RelaunchCause.leftOut),
+            const Owes(OwedLaunch.leftOut),
           ]);
       });
 
@@ -840,7 +840,7 @@ void main() {
 
       test(
         'when you give it the role coordinator, the task ends and its old terminal ends, '
-        'then its launch takes the role and the relaunch both.',
+        'then its launch takes the role, and what it was owed.',
         () {
           run.askAll([
             const TakeRole('coordinator'),
@@ -851,7 +851,7 @@ void main() {
           expect(
             [
               (run.effects.last as Launch).role,
-              run.record.pending.relaunch,
+              run.record.choices.owes,
             ],
             [const RoleChoice('coordinator'), null],
           );

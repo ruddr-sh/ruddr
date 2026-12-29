@@ -106,19 +106,32 @@ enum RelaunchCause {
   /// A new CLI (§8.6).
   newCli,
 
-  /// Its launch is behind what its role or the server launches now (§8.6).
-  behind,
-
-  /// Its role's file leaves out other than it did (S121).
-  leftOut,
-
   /// Another subscription was picked for it (S221): its next launch runs
   /// on that one.
   subscription,
+}
+
+/// A launch Ruddr has for a running agent, which nobody asked for: it goes
+/// with the agent's next work, ahead of it, and never at a rest of its own
+/// (S782; startup.md, *The agents after a restart*).
+enum OwedLaunch {
+  /// Its launch is behind what its role or the server launches now (§8.6).
+  behind('its launch is behind'),
+
+  /// Its role's file leaves out other than it did (S121).
+  leftOut('its role leaves out other than it did'),
 
   /// The latest of the tab its model follows moved (S568): its next launch
   /// runs on it.
-  latest,
+  latest("its tab's latest moved"),
+
+  /// Its role starts it fresh for the skills its session lacks (S125).
+  fresh('its role starts fresh');
+
+  const OwedLaunch(this.why);
+
+  /// Why it launches, as its log says.
+  final String why;
 }
 
 /// A move asked of an agent's record (S156): each is applied whole, or
@@ -128,6 +141,12 @@ sealed class AgentMove {
 
   /// Who asked it, and why.
   Cause get cause;
+
+  /// Whether it comes with work for the agent that its record doesn't hold
+  /// (S782), a note, a unit or a routine's run, which what Ruddr has for the
+  /// agent goes in with: a message is held as it comes
+  /// ([AgentRecord.workHeld]), and a Resume alone brings none.
+  bool get bringsWork => false;
 
   /// One of the agent's own turn's moves, kept in memory only: what hc and
   /// its transcripts say of a running agent, told again after a restart.
@@ -1066,10 +1085,7 @@ final class Relaunch extends AgentMove {
     [
       switch (why) {
         RelaunchCause.newCli => 'new CLI',
-        RelaunchCause.behind => 'its launch is behind',
-        RelaunchCause.leftOut => 'its role leaves out other than it did',
         RelaunchCause.subscription => 'its subscription picked',
-        RelaunchCause.latest => 'its tab\'s latest moved',
       },
       ?detail,
     ].join(' '),
@@ -1077,6 +1093,43 @@ final class Relaunch extends AgentMove {
 
   @override
   String get name => 'relaunch';
+}
+
+/// The launch Ruddr has for its agent, [launch], as it is now, or none any
+/// more (S782): it goes with the agent's next work ([WorkCame], a message),
+/// and nothing goes at its rest for it.
+final class Owes extends AgentMove {
+  const Owes(this.launch);
+
+  final OwedLaunch? launch;
+
+  @override
+  Cause get cause => Cause(
+    Asker.server,
+    launch == null
+        ? 'its launch is the latest'
+        : '${launch!.why}: with its next work',
+  );
+
+  @override
+  String get name => 'owes';
+}
+
+/// Work came for the agent that waits elsewhere than with its held messages
+/// (S782): your note, a line, a unit's or a wake's, a routine's run. At rest,
+/// it launches first what Ruddr has for it, and takes that work once it's
+/// back; refused when nothing goes first.
+final class WorkCame extends AgentMove {
+  const WorkCame();
+
+  @override
+  bool get bringsWork => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'work came for it');
+
+  @override
+  String get name => 'workCame';
 }
 
 /// The relaunch a subscription's pick asked taken away (S221), its pick
@@ -1193,6 +1246,21 @@ final class InterruptionKept extends AgentMove {
 
   @override
   String get name => 'interruptionKept';
+}
+
+/// Nobody asked for the turn its interruption stopped (S782; startup.md, *The
+/// agents after a restart*): what Ruddr had for its agent is all that began
+/// it, as a server before S782 typed it, or it was an idle `/compact`. So it
+/// goes, with nothing to resume, and its agent rests, or stays paused.
+final class NobodyAsked extends AgentMove {
+  const NobodyAsked();
+
+  @override
+  Cause get cause =>
+      const Cause(Asker.server, 'nobody asked for the turn it stopped');
+
+  @override
+  String get name => 'nobodyAsked';
 }
 
 /// Six hours without getting through: it waits for you, since [at], auto
@@ -1614,6 +1682,17 @@ final class Resume extends AgentMove {
   };
 
   @override
+  bool get bringsWork => switch (why) {
+    ResumeCause.note || ResumeCause.unit || ResumeCause.routine => true,
+    ResumeCause.restart ||
+    ResumeCause.message ||
+    ResumeCause.you ||
+    ResumeCause.all ||
+    ResumeCause.rename ||
+    ResumeCause.handback => false,
+  };
+
+  @override
   String get name => 'resume';
 }
 
@@ -1667,7 +1746,11 @@ final class Reopen extends AgentMove {
 
 /// Your message to it, or an @ naming it.
 final class YourMessage extends AgentMove {
-  const YourMessage({this.sessionKept = false, this.handsOver = false});
+  const YourMessage({
+    this.sessionKept = false,
+    this.handsOver = false,
+    this.asItStands = false,
+  });
 
   /// An ended chat's session to resume found on disk, as its newest
   /// transcript's (S111), though its terminal never named one to it.
@@ -1678,6 +1761,10 @@ final class YourMessage extends AgentMove {
   /// it, the message goes as with none picked; the machine never reads the
   /// pick to tell.
   final bool handsOver;
+
+  /// Whether it's a command that begins no work, `/compact`, which its agent
+  /// runs as it stands: no launch of Ruddr's goes ahead of it (S782).
+  final bool asItStands;
 
   @override
   Cause get cause => const Cause(Asker.you, 'your message');
@@ -1708,6 +1795,9 @@ final class YourNote extends AgentMove {
   final bool goesIn;
 
   @override
+  bool get bringsWork => true;
+
+  @override
   Cause get cause => const Cause(Asker.you, 'your note');
 
   @override
@@ -1735,7 +1825,11 @@ final class TheirMessage extends AgentMove {
 /// notes kept first, a message waiting for a member an @ named. It waits
 /// with the held ones, kept already: no [Hold] is asked.
 final class Held extends AgentMove {
-  const Held({this.yours = true, this.handsOver = false});
+  const Held({
+    this.yours = true,
+    this.handsOver = false,
+    this.asItStands = false,
+  });
 
   /// Whether it's a message of yours that a pausing agent still takes
   /// (S685), where any other waits until it's back.
@@ -1744,6 +1838,9 @@ final class Held extends AgentMove {
   /// As [YourMessage.handsOver]: yours waiting for a member an @ named,
   /// asked as it came, as any of yours (S650).
   final bool handsOver;
+
+  /// As [YourMessage.asItStands].
+  final bool asItStands;
 
   @override
   Cause get cause => const Cause(Asker.server, 'held');
@@ -1756,12 +1853,20 @@ final class Held extends AgentMove {
 /// each message that waits still is held again, [yours] or not as [Held]
 /// says, in one move, so none of them reads as gone in between (S708).
 final class HeldAnew extends AgentMove {
-  const HeldAnew({required this.gone, required this.yours});
+  const HeldAnew({
+    required this.gone,
+    required this.yours,
+    this.asItStands = const {},
+  });
 
   final List<int> gone;
 
   /// Whether each message that waits still is yours, oldest first.
   final List<bool> yours;
+
+  /// Which of them, by their places there, its agent runs as it stands
+  /// ([YourMessage.asItStands]).
+  final Set<int> asItStands;
 
   @override
   Cause get cause => const Cause(Asker.server, 'held, counted anew');

@@ -9,6 +9,7 @@ import 'file_tail.dart';
 import 'pager.dart';
 import 'transcript_order.dart';
 import 'transcript_place.dart';
+import 'turn_opener.dart';
 
 /// What the rail shows of a chat, read from its transcripts' end (SPEC
 /// §12.3).
@@ -71,8 +72,9 @@ final class TranscriptSummary {
   /// rest (S233; [summarize]'s `session`): its newest line that starts or
   /// ends a turn ([turnStartOf], [endsTurn]), by its place in the file,
   /// ends one, a turn's end or an interrupt. False when it starts one, or
-  /// is a failure's line, which ends its turn short; null with no such
-  /// line in what was read of it, or no transcript of it.
+  /// is a failure's line, which ends its turn short, unless nobody asked
+  /// anything of its agent in that turn (S782; [RestReader]); null with no
+  /// such line in what was read of it, or no transcript of it.
   bool? sessionAtRest;
 
   /// When the newest line read that ends its turn short says so: Claude's
@@ -195,6 +197,7 @@ Future<TranscriptSummary> summarize(
   final budget = ReadBudget(maxScan);
   final answered = AnsweredReader(readTo: answersReadTo);
   // Whether [session]'s transcript told how it ends, or can't.
+  final rest = RestReader();
   var restRead = session == null || !files.any((file) => file.key == session);
   // The newest end's messages still to pass, for one read late, which
   // stands before them ([TurnFinished.before]; S674).
@@ -257,16 +260,9 @@ Future<TranscriptSummary> summarize(
         answered.take(entry, place);
         summary.answeredAt = answered.answeredAt;
         if (!restRead && file.key == session) {
-          if (turnStartOf(entry) != null) {
-            summary.sessionAtRest = false;
-            restRead = true;
-          } else if (endsTurn(entry) && !endsEarlier(entry)) {
-            summary.sessionAtRest = switch (entry) {
-              ItemEntry(failure: _?) => false,
-              _ => true,
-            };
-            restRead = true;
-          }
+          rest.take(entry);
+          summary.sessionAtRest = rest.atRest;
+          restRead = rest.done;
         }
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.

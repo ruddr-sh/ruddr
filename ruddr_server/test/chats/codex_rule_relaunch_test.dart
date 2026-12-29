@@ -2,7 +2,6 @@ import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -45,64 +44,63 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 18 or a later one,', () {
-            late PauseWorld after;
-            late List<String> resumed;
-            late String? launch;
+          group(
+            'when the server starts with launch 18 or a later one, and you send it "Go on.",',
+            () {
+              late PauseWorld after;
+              late List<String> resumed;
+              late String? launch;
 
-            setUpAll(() async {
-              after = await PauseWorld.start(
-                builder,
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
-              );
-              await until(
-                () =>
-                    after.resumedAgentOf(codex) != null &&
-                    after.stateOf(codex.chatId).hcAddress ==
-                        after.resumedAgentOf(codex)!.id,
-              );
-              resumed = after.runsOf(codex.chatId).last;
-              launch = after
-                  .agents
-                  .gateway
-                  .terminals[after.resumedAgentOf(codex)!.id]
-                  ?.labels['ruddr.launch'];
-            });
-
-            test(
-              'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh.',
-              () {
-                expect(
-                  resumed,
-                  containsAllInOrder([
-                    'codex',
-                    '-m',
-                    'gpt-6-astra',
-                    '-c',
-                    'model_reasoning_effort=xhigh',
-                    'resume',
-                    's107-codex',
-                  ]),
+              setUpAll(() async {
+                after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
                 );
-              },
-            );
+                await workFor(after, codex);
+                await backAgain(after, codex);
+                resumed = after.runsOf(codex.chatId).last;
+                launch = after
+                    .agents
+                    .gateway
+                    .terminals[after.resumedAgentOf(codex)!.id]
+                    ?.labels['ruddr.launch'];
+              });
 
-            test('then its terminal is labelled launch 18 or later.', () {
-              expect(int.parse(launch ?? ''), greaterThanOrEqualTo(18));
-            });
-
-            test('then the Claude runs on, untouched.', () {
-              expect(
-                (
-                  after.callsTo(claude.id).contains('terminal.kill'),
-                  after.runsOf(claude.chatId).length,
-                ),
-                (false, 1),
+              test(
+                'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh.',
+                () {
+                  expect(
+                    resumed,
+                    containsAllInOrder([
+                      'codex',
+                      '-m',
+                      'gpt-6-astra',
+                      '-c',
+                      'model_reasoning_effort=xhigh',
+                      'resume',
+                      's107-codex',
+                    ]),
+                  );
+                },
               );
-            });
-          });
+
+              test('then its terminal is labelled launch 18 or later.', () {
+                expect(int.parse(launch ?? ''), greaterThanOrEqualTo(18));
+              });
+
+              test('then the Claude runs on, untouched.', () {
+                expect(
+                  (
+                    after.callsTo(claude.id).contains('terminal.kill'),
+                    after.runsOf(claude.chatId).length,
+                  ),
+                  (false, 1),
+                );
+              });
+            },
+          );
         },
       );
     },

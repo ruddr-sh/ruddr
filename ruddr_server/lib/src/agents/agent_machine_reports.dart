@@ -1209,8 +1209,15 @@ abstract final class _Reports {
       };
 
   /// What [launch]'s terminal owes its agent the line of (S683;
-  /// [TerminalRec.owesLine]): a launch that resumes its session, whose
-  /// terminal before it, [record]'s latest, ended with commands its agent
+  /// [TerminalRec.owesLine]): a launch that resumes its session is owed what
+  /// the terminal before it left ([endedBefore]).
+  static EndedWork? _owesLine(AgentRecord record, LaunchRec launch) =>
+      launch.kind == LaunchKind.resume && launch.session
+      ? endedBefore(record)
+      : null;
+
+  /// What the end of [record]'s latest terminal left its agent to go on with,
+  /// as its session's resume tells it: it ended with commands its agent
   /// had left running, or lost its turn to a restart while a pause waited
   /// for that turn's end, or had one a pause's mark cut (S685, S699;
   /// [PauseRec.cuts]), or cut short before it by what its pause took
@@ -1218,11 +1225,9 @@ abstract final class _Reports {
   /// a pause took as it waited on you is told that too, and what it waited
   /// for, but one you denied (S744); one a restart alone did comes back as
   /// it did, with nothing told.
-  static EndedWork? _owesLine(AgentRecord record, LaunchRec launch) {
+  static EndedWork? endedBefore(AgentRecord record) {
     final before = record.latestTerminal;
-    if (before == null || launch.kind != LaunchKind.resume || !launch.session) {
-      return null;
-    }
+    if (before == null) return null;
     final kept = before.owesLine;
     final pause = record.pauses.where((it) => it.took == before.id).lastOrNull;
     final turn =

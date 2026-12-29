@@ -62,13 +62,14 @@ void main() {
           world.terminals.refuseRun = 'spawn_failed';
         });
 
-        group('when its turn ends,', () {
+        group('when its turn ends, and you send it "And now?",', () {
           late m.AgentColumns state;
           late m.VersionPhase? phase;
           late List<ChatItem> lines;
 
           setUpAll(() async {
             await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+            await workFor(world, agent, words: 'And now?');
             // Its record holds its relaunch refused, under way still.
             await until(() {
               final record = world.agents.recordOf(agent.chatId);
@@ -123,12 +124,13 @@ void main() {
         });
 
         group(
-          'when its turn ends, and its new terminal exits with code 1 before it\'s ready,',
+          'when its turn ends, you send it "And now?", and its new terminal exits with code 1 before it\'s ready,',
           () {
             late ChatPage page;
 
             setUpAll(() async {
               await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+              await workFor(world, agent, words: 'And now?');
               await until(() => world.resumedAgentOf(agent) != null);
               world.terminals.exit(world.resumedAgentOf(agent)!.id);
               await until(
@@ -211,13 +213,14 @@ void main() {
         });
 
         group(
-          'when its turn ends, its new terminal exits with code 1 before it\'s ready, and hc comes back telling it ended,',
+          'when its turn ends, you send it "And now?", its new terminal exits with code 1 before it\'s ready, and hc comes back telling it ended,',
           () {
             late m.AgentColumns state;
             late List<(String?, String?)> lines;
 
             setUpAll(() async {
               await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+              await workFor(world, agent, words: 'And now?');
               await launchLost(world, agent);
               world.terminals.exit(resumed!);
               answerAgain();
@@ -287,13 +290,14 @@ void main() {
         });
 
         group(
-          'when its turn ends, the server hears that terminal ended, and hc answers then,',
+          'when its turn ends, you send it "And now?", the server hears that terminal ended, and hc answers then,',
           () {
             late m.AgentColumns state;
             late List<(String?, String?)> lines;
 
             setUpAll(() async {
               await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+              await workFor(world, agent, words: 'And now?');
               await held.ran;
               await terminalEnds(world.agents, agent.chatId, resumed!)();
               held.release();
@@ -356,6 +360,7 @@ void main() {
             installed: '2.1.330',
           );
           await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+          await workFor(world, agent, words: 'And now?');
           await until(() => world.resumedAgentOf(agent) != null);
           world.terminals.exit(world.resumedAgentOf(agent)!.id);
           await until(

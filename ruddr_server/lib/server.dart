@@ -869,9 +869,9 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('asks: $message'),
   );
   // A running Claude told a skill of Ruddr's changed since it loaded it
-  // (S289): looked at at its idle moment with the relaunches, its line
-  // owed as your notes are, from the skills its transcript holds.
-  final skillLines = SkillLines(
+  // (S289): looked at at its idle moment with the relaunches, its line ahead
+  // of its next work (S782), from the skills its transcript holds.
+  final skillLines = agents.changedSkills = SkillLines(
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     log: (message) => stderr.writeln('skills: $message'),
   );
@@ -914,8 +914,6 @@ Future<Serverpod> _start(
     notSent: NotSentLines(agents),
     // An agent's asks to be woken, once fired (S157).
     wakes: wakes,
-    // A skill changed since a session loaded it (S289).
-    skills: skillLines,
     // Your saves of a Markdown page, told its chat (S408).
     saves: saves,
     // A member's compaction not seen, told to its coordinator (S483).
@@ -1759,9 +1757,9 @@ Future<Serverpod> _start(
     units: units,
     log: (message) => stderr.writeln('housekeeping: $message'),
   );
-  // Each agent launched before the launch now follows it (§8.6), and so
-  // does one whose role's file changed what it leaves out, on Claude or
-  // Codex (S121, S124).
+  // Each agent launched before the launch now follows it with its next work
+  // (§8.6, S782), and so does one whose role's file changed what it leaves
+  // out, on Claude or Codex (S121, S124).
   final relaunches = Relaunches(
     agents: agents,
     compactor: compactor,
@@ -1770,8 +1768,8 @@ Future<Serverpod> _start(
     logLine: (message) => stderr.writeln('relaunch: $message'),
   );
   // An agent on an older Claude Code or Codex than the one installed
-  // moves onto it at its next rest, the fleet's moves a minute apart
-  // (S147).
+  // moves onto it with its next work (S782), or at its rest for Update all
+  // now, those a minute apart (S147).
   final versionMoves = RuddrServices.versionMoves = VersionMoves(
     agents: agents,
     versions: versions,

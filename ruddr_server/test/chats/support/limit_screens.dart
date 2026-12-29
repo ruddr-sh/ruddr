@@ -49,6 +49,17 @@ String claudeHeldScreen() => [
   '  Continuing automatically at 7:30pm · Esc to cancel',
 ].join('\n');
 
+/// Claude's screen once it took "Stop and wait for limit to reset": its
+/// prompt again, with nothing to go on with.
+String claudePromptScreen() => [
+  ..._banner,
+  '● You\'ve hit your limit · resets 7:30pm',
+  '',
+  '─' * 80,
+  '❯ ',
+  '─' * 80,
+].join('\n');
+
 const _banner = [
   '',
   ' ▐▛███▛█   Claude Code v2.1.331',

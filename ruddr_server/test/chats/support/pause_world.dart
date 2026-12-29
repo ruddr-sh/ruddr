@@ -91,16 +91,14 @@ final class PauseWorld {
   /// [outside] the sessions that ran outside the app; [recordedLines] the
   /// extra records merged into the chat's history, such as decisions. With
   /// [relaunching], agents launched under an older launch follow the
-  /// launch now (SPEC §8.6), as the server's do, and so do agents whose
-  /// role's keys changed (S121), looked at as [roles] writes them, at a
-  /// turn's end, and at each of [roleLooks], none unless given; and a
-  /// Claude whose session holds a skill of [hooksDirectory]'s that changed
-  /// since it loaded it is owed its line (S289; [skills]); with
-  /// [decisions] too, the decisions' service types it in, as the server's
-  /// does;
-  /// [backgroundRunning] tells
-  /// them whether a chat's agent's background task runs, its record's by
-  /// default. With [waitForCore] false, startup can finish while hc is
+  /// launch now with their next work (SPEC §8.6, S782), as the server's do,
+  /// and so do agents whose role's keys changed (S121), looked at as [roles]
+  /// writes them, at a turn's end, and at each of [roleLooks], none unless
+  /// given; and a Claude whose session holds a skill of [hooksDirectory]'s
+  /// that changed since it loaded it is told so ahead of that work (S289;
+  /// [skills]); with [decisions], the decisions' service types what each
+  /// agent is owed, as the server's does. With [waitForCore] false, startup
+  /// can finish while hc is
   /// unavailable, or before the server's state is whole, as the real
   /// server's can: its pauses, relaunches and version moves start once it
   /// is ([AgentService.ready], S216), as the server starts them.
@@ -173,7 +171,6 @@ final class PauseWorld {
     bool relaunching = false,
     Stream<Object?> roleLooks = const Stream.empty(),
     bool waitForCore = true,
-    Future<bool> Function(int chatId)? backgroundRunning,
     ModelLists? models,
     ({Duration compactionLimit, Duration takeWithin})? picking,
     ProjectService? projects,
@@ -368,6 +365,7 @@ final class PauseWorld {
             ..held = transcripts.skillsHeld
             ..nameOf = transcripts.skillNameOf)
         : null;
+    agents.changedSkills = skills;
     final decisionsFolder = decisions || itsRoutines != null
         ? await Directory.systemTemp.createTemp('decisions.')
         : null;
@@ -388,7 +386,6 @@ final class PauseWorld {
           ? Relaunches(
               agents: agents,
               compactor: compactor,
-              backgroundRunning: backgroundRunning,
               rolesWritten: roles?.written,
               roleLooks: roleLooks,
               skills: skills,
@@ -403,7 +400,6 @@ final class PauseWorld {
               withSession: withSession,
               team: team,
               agents: agents,
-              skills: skills,
               runs: itsRoutines,
               log: logLines.add,
             ),
@@ -545,7 +541,6 @@ final class PauseWorld {
     _closed = true;
     await versionMoves?.close();
     await relaunches?.close();
-    await skills?.close();
     await routines?.close();
     await decisions?.close();
     await pauses.close();
