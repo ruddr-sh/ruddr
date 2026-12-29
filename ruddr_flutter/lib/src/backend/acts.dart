@@ -13,9 +13,10 @@ import 'backend.dart' show Refused;
 // draws what the act drew already. What the server tells meanwhile stands
 // too, but for what an act sets. One refused takes back what it set alone,
 // the acts beside it standing; one whose answer was lost stays on its way,
-// going again under its id, and says so once [Acts.wait] passed. Acts are
-// this window's alone, and go with it: words on their way come back as
-// their boxes keep them, and nothing else is remembered.
+// going again under its id, and says so once [Acts.wait] passed, or as it
+// waits for the server. Acts are this window's alone, and go with it: words
+// on their way come back as their boxes keep them, and nothing else is
+// remembered.
 
 /// A kind of what the server tells whose things an act can change, each
 /// known by a key of its own: a decision by its id, a chat's thread by its.
@@ -154,7 +155,8 @@ final class Act {
   /// what it set (A425's answer 2).
   final bool lost;
 
-  /// Whether it has been on its way longer than [Acts.wait] with no answer.
+  /// Whether it has been on its way longer than [Acts.wait] with no answer,
+  /// or waits for the server, as its send said ([Acts.actThatWaits]).
   final bool late;
 
   /// Its touches, by their places, whose things the server told as they
@@ -284,6 +286,23 @@ class Acts extends Notifier<List<Act>> {
     Object? what,
     List<Touch<Object>>? Function(T answer)? landed,
     void Function(Object? key)? found,
+  }) => actThatWaits(
+    touches,
+    (_) => send(),
+    what: what,
+    landed: landed,
+    found: found,
+  );
+
+  /// [act], its [send] given what it says by that the act waits for the
+  /// server, as it can't be reached: the act is late from then on, until
+  /// it's answered, whatever the connection does meanwhile (A568).
+  Future<T> actThatWaits<T>(
+    List<Touch<Object>> touches,
+    Future<T> Function(void Function() waits) send, {
+    Object? what,
+    List<Touch<Object>>? Function(T answer)? landed,
+    void Function(Object? key)? found,
   }) async {
     final number = ++_made;
     final open = {
@@ -308,7 +327,7 @@ class Acts extends Notifier<List<Act>> {
     _waits[number] = Timer(wait, () => _late(number));
     final T answer;
     try {
-      answer = await send();
+      answer = await send(() => _late(number));
     } on Refused {
       _drop(number);
       rethrow;
@@ -609,11 +628,16 @@ class Acts extends Notifier<List<Act>> {
   }
 
   void _late(int number) {
-    _waits.remove(number);
-    if (!ref.mounted) return;
+    _waits.remove(number)?.cancel();
+    if (!ref.mounted ||
+        !state.any(
+          (act) => act.number == number && !act.answered && !act.late,
+        )) {
+      return;
+    }
     state = List.unmodifiable([
       for (final act in state)
-        act.number == number && !act.answered ? act._with(late: true) : act,
+        act.number == number ? act._with(late: true) : act,
     ]);
   }
 
@@ -629,8 +653,9 @@ class Acts extends Notifier<List<Act>> {
   }
 }
 
-/// Whether an act on [key] of [on] has been on its way past [Acts.wait],
-/// its answer not come: what it set shows "On its way" (A425).
+/// Whether an act on [key] of [on] has been on its way past [Acts.wait], or
+/// waits for the server, its answer not come: what it set shows "On its
+/// way" (A425; A568).
 bool lateIn(List<Act> acts, ActsOn<Object> on, Object? key) =>
     acts.any((act) => act.late && act.touchesKey(on, key));
 

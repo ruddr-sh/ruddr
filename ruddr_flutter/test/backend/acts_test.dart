@@ -53,6 +53,49 @@ Future<ProviderContainer> following(FakeBackend backend) async {
 }
 
 void main() {
+  group(
+    'Given P8 waiting on you, and your answer of A to it on its way, its send saying that it waits for the server,',
+    () {
+      late ProviderContainer container;
+      late Completer<String> answer;
+
+      setUp(() async {
+        container = await following(
+          DecisionsPage.backend(decisions: [DecisionsPage.p8]),
+        );
+        answer = Completer<String>();
+        actsIn(container).actThatWaits(
+          [
+            answerOfP8(const ['A']),
+          ],
+          (waits) {
+            waits();
+            return answer.future;
+          },
+        ).ignore();
+      });
+
+      bool late() => lateIn(
+        container.read(actsProvider),
+        decisionActs,
+        DecisionsPage.p8.id,
+      );
+
+      test('when nothing more is heard of the server, '
+          'then it is late, before its wait passed (A568).', () {
+        expect(late(), isTrue);
+      });
+
+      test('when the server answers it, '
+          'then it is late no more.', () async {
+        answer.complete('A');
+        await pumpEventQueue();
+
+        expect(late(), isFalse);
+      });
+    },
+  );
+
   group('Given P8 waiting on you, and your answer of A to it on its way,', () {
     late FakeBackend backend;
     late ProviderContainer container;

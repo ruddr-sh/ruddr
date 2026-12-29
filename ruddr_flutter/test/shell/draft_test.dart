@@ -373,4 +373,102 @@ void main() {
       expect(backend.draftOf(ChatState.search.id)?.text, 'Keep these notes.');
     },
   );
+
+  group(
+    'Given "Both widths" written in Search, its write hanging as the connection went and came back,',
+    () {
+      Future<HangingDraft> writeIt(WidgetTester tester) async {
+        final backend = HangingDraft(
+          chats: ChatState.atRest,
+          drafts: {ChatState.search.id: const ChatDraft(text: '', version: 0)},
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
+        await writeInComposer(tester, 'Both widths');
+        await tester.pump(draftPause);
+        await backend.dropAndComeBack();
+        await deliver(tester);
+        return backend;
+      }
+
+      testWidgets('when nothing else is written, '
+          'then the server has it, though the write still hangs (A568).', (
+        tester,
+      ) async {
+        final backend = await writeIt(tester);
+
+        expect(backend.draftOf(ChatState.search.id)?.text, 'Both widths');
+      });
+
+      testWidgets(
+        'when another device writes "From the phone." and the write is then lost, '
+        "then the composer and the server hold the other device's.",
+        (tester) async {
+          final backend = await writeIt(tester);
+
+          backend.writeDraftElsewhere(ChatState.search.id, 'From the phone.');
+          await deliver(tester);
+          backend.isLost();
+          await deliver(tester);
+
+          expect(
+            (
+              box: written(tester),
+              server: backend.draftOf(ChatState.search.id)?.text,
+            ),
+            (box: 'From the phone.', server: 'From the phone.'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when another device writes "From the phone." and the write then reaches the server, '
+        "then the composer and the server hold the other device's.",
+        (tester) async {
+          final backend = await writeIt(tester);
+
+          backend.writeDraftElsewhere(ChatState.search.id, 'From the phone.');
+          await deliver(tester);
+          backend.lands();
+          await deliver(tester);
+
+          expect(
+            (
+              landed: backend.landed,
+              box: written(tester),
+              server: backend.draftOf(ChatState.search.id)?.text,
+            ),
+            (landed: true, box: 'From the phone.', server: 'From the phone.'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you write "Both widths, please.", and the first write reaches the server after it, '
+        'then the composer and the server hold what you wrote last.',
+        (tester) async {
+          final backend = await writeIt(tester);
+
+          await writeInComposer(tester, 'Both widths, please.');
+          await tester.pump(draftPause);
+          await deliver(tester);
+          backend.lands();
+          await deliver(tester);
+
+          expect(
+            (
+              landed: backend.landed,
+              box: written(tester),
+              server: backend.draftOf(ChatState.search.id)?.text,
+            ),
+            (
+              landed: true,
+              box: 'Both widths, please.',
+              server: 'Both widths, please.',
+            ),
+          );
+        },
+      );
+    },
+  );
 }

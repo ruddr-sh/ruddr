@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -55,14 +56,16 @@ FakeBackend alone(Decision decision, DecisionCard card) =>
       clock: Clock.fixed(DateTime(2026, 11, 6, 14, 41)),
     );
 
-/// Shows [decision] in the side panel beside its card in its chat.
+/// Shows [decision] in the side panel beside its card in its chat, with
+/// what [overrides] give.
 Future<void> showBesideItsCard(
   WidgetTester tester,
   FakeBackend backend,
-  Decision decision,
-) async {
+  Decision decision, {
+  List<Override> overrides = const [],
+}) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend);
+  await pumpApp(tester, backend: backend, overrides: overrides);
   await readDecisions(tester);
   await showChat(tester, decision.chat);
   openDecision(tester, decision.id);

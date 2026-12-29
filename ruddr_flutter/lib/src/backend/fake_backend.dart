@@ -336,6 +336,7 @@ class FakeBackend implements Backend {
         extra: draft.extra,
       );
     }
+    if (boxDrafts.setsWait.isNotEmpty) await boxDrafts.setsWait.removeAt(0);
     return boxDrafts.set(place, draft);
   }
 
@@ -8020,6 +8021,16 @@ class FakeBackend implements Backend {
   /// in order (S491, S497).
   final noteSendIds = <String>[];
 
+  /// Whether the connection to it is gone for what carries a send's id: no
+  /// such call reaches it, and each fails, taking nothing (A517). The app
+  /// learns that it's gone as its streams drop ([loseServer]).
+  var sendsUnreached = false;
+
+  /// What the next calls that carry a send's id wait for before they reach
+  /// the server, one each in order, as over a connection that hangs; none
+  /// once spent.
+  final sendsWait = <Future<void>>[];
+
   /// The answers the server holds back once it took a call (A338), one for
   /// each of the next notes, writes, answers, Draft comments, edits,
   /// Comments, questions and projects whose answer isn't lost, sent again
@@ -8052,6 +8063,12 @@ class FakeBackend implements Backend {
     if (box != null) return _once(sendId, () => _from(box, sendId, take));
     if (sendId != null) {
       noteSendIds.add(sendId);
+      if (sendsUnreached) {
+        return Future.error(StateError('The connection is gone.'));
+      }
+      if (sendsWait.isNotEmpty) {
+        return sendsWait.removeAt(0).then((_) => _once(sendId, take));
+      }
       if (_sentOnce[sendId] case final taking?) {
         return _heldBack(taking.then((made) => made as T));
       }

@@ -20,13 +20,13 @@ import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
-import 'out_of_reach.dart' show serverReachProvider;
 import 'pages_elsewhere.dart'
     show PagesElsewhere, openPageElsewhere, pagesThereProvider;
 import 'pages_state.dart';
 import 'phone_line.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
+import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart';
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'kept_boxes.dart';
@@ -2683,17 +2683,12 @@ final answersGoingProvider = Provider<Map<DecisionId, DecisionGiving>>(
 
 /// Whether your answer to decision [id] shows as on its way: it has been
 /// past [Acts.wait] with no answer from the server (A425's answer 2), or it
-/// goes while the server can't be reached, which doesn't have it (L607).
-/// Everywhere that says who has the answer reads it here.
+/// waited for the server, which doesn't have it (L607), until the server
+/// answers it, though it's reached again (A568). Everywhere that says who
+/// has the answer reads it here.
 final answerLateProvider = Provider.family<bool, DecisionId>(
   (ref, id) =>
-      ref.watch(
-        actsProvider.select((acts) => lateIn(acts, decisionActs, id)),
-      ) ||
-      (ref.watch(
-            answersGoingProvider.select((going) => going.containsKey(id)),
-          ) &&
-          ref.watch(serverReachProvider.select((reach) => reach.lost))),
+      ref.watch(actsProvider.select((acts) => lateIn(acts, decisionActs, id))),
 );
 
 /// [decision], at [view], as your answer of [options] makes it, in the
@@ -2985,10 +2980,9 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       };
       final going = ref
           .read(actsProvider.notifier)
-          .act(
+          .actThatWaits(
             _answeringIn(decision, view, giving.options, withNotes: withNotes),
-            () => sendUnderId(
-              backend.reach,
+            (waits) => _sends(
               (sendId) => from(
                 (box) => backend.answerDecision(
                   id,
@@ -3001,7 +2995,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
                   box: box,
                 ),
               ),
-              again: () => ref.read(sendsAgainProvider),
+              options: giving.options,
+              words: kept,
+              images: images,
+              waits: waits,
             ),
             what: giving,
           );
@@ -3035,6 +3032,28 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     return null;
   }
 
+  /// Sends your answer of [options], with your [words] and [images], through
+  /// [call]: on its way in the decision's thread, as a note is
+  /// ([goingProvider]), until the entry it made takes its place or the
+  /// server refuses it (A568). [waits] is told as it waits for the server.
+  Future<DecisionEntry> _sends(
+    Future<DecisionEntry> Function(String sendId) call, {
+    required List<String> options,
+    required void Function() waits,
+    String words = '',
+    List<YourImage> images = const [],
+  }) => ref
+      .read(goingProvider.notifier)
+      .send(
+        decisionDraft(id),
+        call,
+        landed: (sendId, {made}) => decisionEntrySent(id, sendId, made: made),
+        options: options,
+        words: words,
+        images: images,
+        waits: waits,
+      );
+
   /// Gives [check] its one answer, Done or Approve, at [view], the version
   /// you see, with no note, whatever the field holds, as its card's button
   /// does, unless another answer to it is on its way; on a page whose
@@ -3062,10 +3081,9 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       final withNotes = await withPageNotes(check);
       final going = ref
           .read(actsProvider.notifier)
-          .act(
+          .actThatWaits(
             _answeringIn(check, view, const [], withNotes: withNotes),
-            () => sendUnderId(
-              backend.reach,
+            (waits) => _sends(
               (sendId) => backend.answerDecision(
                 id,
                 version: view.version,
@@ -3073,7 +3091,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
                 withNotes: withNotes,
                 sendId: sendId,
               ),
-              again: () => ref.read(sendsAgainProvider),
+              options: const [],
+              waits: waits,
             ),
             what: const DecisionGiving.answer([], ''),
           );

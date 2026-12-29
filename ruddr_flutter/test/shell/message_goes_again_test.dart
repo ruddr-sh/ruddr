@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadBox;
+import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 
 import '../support/app.dart';
 import '../support/captures.dart' show desktopDrawing;
@@ -334,6 +335,51 @@ void main() {
             (reached: 0, left: null),
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Search open at rest, and "B it is." sent from its composer, its call hanging as the connection goes, '
+    'when the server is back, '
+    'then Search has it once, under the id it first went with, though the call still hangs (A568).',
+    (tester) async {
+      final backend = _atRest()..holdsNext = Completer<void>();
+      await _open(tester, backend, sends: SendsOnDevice());
+      await send(tester, 'B it is.');
+      backend.goAway();
+      await deliver(tester);
+
+      await comeBack(tester, backend);
+
+      expect(
+        (sent: '${backend.sent}', ids: backend.ids.toSet().length),
+        (sent: '${[(_search, 'B it is.')]}', ids: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given "First." sent in Search, its call hanging as the connection went and came back, '
+    'when "Second." is typed, kept as its draft, and sent, '
+    'then Search has them both, in that order, though the call still hangs (A568).',
+    (tester) async {
+      final backend = _atRest()..holdsNext = Completer<void>();
+      await _open(tester, backend, sends: SendsOnDevice());
+      await send(tester, 'First.');
+      backend.goAway();
+      await deliver(tester);
+      await comeBack(tester, backend);
+
+      await writeInComposer(tester, 'Second.');
+      await tester.pump(draftPause);
+      await deliver(tester);
+      await send(tester, 'Second.');
+      await deliver(tester);
+
+      expect(
+        '${backend.sent}',
+        '${[(_search, 'First.'), (_search, 'Second.')]}',
       );
     },
   );

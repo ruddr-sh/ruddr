@@ -210,7 +210,8 @@ class DecisionThread extends HookConsumerWidget {
       };
     }
 
-    // Your notes on their way, but those whose note is in the thread.
+    // Your notes and answers on their way, but those whose entry is in the
+    // thread.
     final goings = [
       for (final going in goingFrom(ref, decisionDraft(decision.id)))
         if (!taken.contains(going.sendId)) going,
@@ -272,7 +273,9 @@ class DecisionThread extends HookConsumerWidget {
           ),
         // Then your notes on their way, as the notes they will be, dimmed
         // as the chat draws a message of yours on its way, with no line,
-        // until the note each made takes its place (A338).
+        // until the note each made takes its place (A338); and an answer of
+        // yours alike, so that one the decision closed under stands there
+        // until the server takes it or refuses it (A568).
         for (final going in goings)
           KeyedSubtree(
             key: ValueKey(('sent', going.sendId)),
@@ -282,9 +285,12 @@ class DecisionThread extends HookConsumerWidget {
                 decision: decision,
                 view: view,
                 entry: DecisionEntry(
-                  kind: DecisionEntryKind.note,
+                  kind: going.options == null
+                      ? DecisionEntryKind.note
+                      : DecisionEntryKind.answer,
                   at: going.at,
                   pin: going.pin,
+                  options: going.options ?? const [],
                   text: going.words,
                 ),
                 going: going,
@@ -321,8 +327,8 @@ class _EntryOf extends StatelessWidget {
   final DecisionView view;
   final DecisionEntry entry;
 
-  /// Your note on its way that [entry] stands for, until the note it made
-  /// takes its place (A338); null for an entry the server made.
+  /// Your note or answer on its way that [entry] stands for, until the entry
+  /// it made takes its place (A338); null for an entry the server made.
   final Going? going;
 
   /// Whether it is a reply you hadn't read, which a dot leads.

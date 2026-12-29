@@ -323,6 +323,133 @@ void main() {
     },
   );
 
+  group('Given a send whose call hangs in a connection the app then hears is gone,', () {
+    late Reach reach;
+    final stream = Object();
+    late List<Completer<String>> calls;
+    late List<String> sentUnder;
+
+    setUp(() {
+      reach = Reach();
+      calls = [];
+      sentUnder = [];
+    });
+
+    tearDown(() => reach.dispose());
+
+    /// Sends to a server that takes each send's id once, when
+    /// [takesOnce], and hears that it can't be reached.
+    Future<String> sendInto({required bool takesOnce}) {
+      final made = sendUnderId(reach, (sendId) {
+        sentUnder.add(sendId);
+        return (calls..add(Completer<String>())).last.future;
+      }, again: () => takesOnce);
+      reach.waits(
+        stream,
+        after: const Duration(seconds: 3),
+        again: true,
+        now: () {},
+      );
+      return made;
+    }
+
+    test(
+      'when the server, which takes its id once, is reached again and answers what goes then, '
+      'then it went twice, under the same id, and answers what the server made, the first call still hanging (A568).',
+      () async {
+        final made = sendInto(takesOnce: true);
+
+        reach.answered(stream);
+        await pumpEventQueue();
+        calls.last.complete('n5');
+        final answer = await made;
+
+        expect(
+          (
+            sent: sentUnder.length,
+            ids: sentUnder.toSet().length,
+            answer: answer,
+            firstEnded: calls.first.isCompleted,
+          ),
+          (sent: 2, ids: 1, answer: 'n5', firstEnded: false),
+        );
+      },
+    );
+
+    test(
+      'when the server, which takes its id once, is reached again and the hanging call is lost, '
+      'then it goes no third time while the second is on its way.',
+      () async {
+        unawaited(sendInto(takesOnce: true));
+
+        reach.answered(stream);
+        await pumpEventQueue();
+        calls.first.completeError(TimeoutException('lost'));
+        await pumpEventQueue();
+
+        expect(sentUnder, hasLength(2));
+      },
+    );
+
+    test(
+      'when the server, which takes its id once, is reached again and the hanging call answers first, '
+      'then it answers what that one made.',
+      () async {
+        final made = sendInto(takesOnce: true);
+
+        reach.answered(stream);
+        await pumpEventQueue();
+        calls.first.complete('n5');
+
+        expect(await made, 'n5');
+      },
+    );
+
+    test(
+      'when the server, which takes its id once, is reached again, refuses the hanging call, and then takes the second, '
+      'then it answers what the second made.',
+      () async {
+        final made = sendInto(takesOnce: true);
+
+        reach.answered(stream);
+        await pumpEventQueue();
+        calls.first.completeError(const Refused('the chat is busy'));
+        await pumpEventQueue();
+        calls.last.complete('n5');
+
+        expect(await made, 'n5');
+      },
+    );
+
+    test(
+      'when the server, which takes its id once, is reached again and refuses the second, '
+      "then the server's refusal comes, the first call still hanging.",
+      () async {
+        final made = sendInto(takesOnce: true);
+        final refused = made.then<Object?>(
+          (_) => null,
+          onError: (Object error) => error,
+        );
+
+        reach.answered(stream);
+        await pumpEventQueue();
+        calls.last.completeError(const Refused('the chat is busy'));
+
+        expect('${await refused}', '${const Refused('the chat is busy')}');
+      },
+    );
+
+    test('when the server, not known to take its id once, is reached again, '
+        'then it goes no second time beside the first.', () async {
+      sendInto(takesOnce: false).ignore();
+
+      reach.answered(stream);
+      await pumpEventQueue();
+
+      expect(sentUnder, hasLength(1));
+    });
+  });
+
   test(
     'Given a send to a server not known to take its id once, whose answer is lost on its way, '
     'when it goes, '
@@ -1417,7 +1544,7 @@ void main() {
 
       testWidgets(
         'when its Done is clicked, '
-        'then its card reads Done · waits on Observações while it is on its way, with no Done to press (A425).',
+        'then its card reads Done · on its way, with no Done to press (A425, L607).',
         (tester) async {
           loseNextAnswer(backend);
           await showObservacoes(
@@ -1431,16 +1558,16 @@ void main() {
 
           expect(
             (
-              waits: find
+              onItsWay: find
                   .descendant(
                     of: find.byType(DecisionCardView),
-                    matching: find.text('Done · waits on Observações'),
+                    matching: find.text('Done · on its way'),
                   )
                   .evaluate()
                   .length,
               done: cardDone.evaluate().length,
             ),
-            (waits: 1, done: 0),
+            (onItsWay: 1, done: 0),
           );
         },
       );

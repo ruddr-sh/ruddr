@@ -176,6 +176,27 @@ void main() {
       );
 
       testWidgets(
+        "when P9 is answered with A in the panel, and with no connection the page's Send notes is clicked and P9 opened again, "
+        'then P9 says its answer is on its way (A568).',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+          await openPageIn(tester);
+          backend
+            ..pageActsAfter = Completer<void>().future
+            ..loseServer(after: const Duration(seconds: 4));
+          await deliver(tester);
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+
+          await openP9(tester);
+
+          expect(inPanel(find.text('Answered · on its way')), findsOneWidget);
+        },
+      );
+
+      testWidgets(
         "when P9 is answered with A in the panel, the page's Send notes clicked and P9 opened again, "
         'then its answer reads as sent, with nothing waiting.',
         (tester) async {

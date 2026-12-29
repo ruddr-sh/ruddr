@@ -63,6 +63,56 @@ class HeldDrafts extends FakeBackend {
   void letThrough() => _gate.complete();
 }
 
+/// A backend the next draft write to which hangs, as one that went into a
+/// connection that then drops can, until the test lets it land or loses it;
+/// those after it go through.
+class HangingDraft extends FakeBackend {
+  HangingDraft({super.chats, super.drafts});
+
+  /// Whether the write that hangs lands, once it's known.
+  final _hangs = Completer<bool>();
+  var _hung = false;
+
+  /// Whether the write that hung landed.
+  var landed = false;
+
+  @override
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async {
+    if (!_hung) {
+      _hung = true;
+      if (!await _hangs.future) throw TimeoutException('no answer in 20 s');
+      landed = true;
+    }
+    return super.setDraft(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+    );
+  }
+
+  /// The connection goes, and is back: the app hears the server, then its
+  /// chats as they stand.
+  Future<void> dropAndComeBack() async {
+    loseServer(after: const Duration(seconds: 4));
+    reachServer();
+    await dropModels();
+  }
+
+  /// The write that hangs reaches it after all.
+  void lands() => _hangs.complete(true);
+
+  /// The write that hangs never reaches it.
+  void isLost() => _hangs.complete(false);
+}
+
 /// A backend whose draft writes fail while it is out of reach, as a
 /// server's do while it restarts, and go through again once it is back.
 class UnreachableDrafts extends FakeBackend {

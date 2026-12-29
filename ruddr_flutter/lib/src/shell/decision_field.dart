@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -27,10 +26,8 @@ import 'chat_draws.dart' show drawnOf;
 import 'composer.dart';
 import 'decision_thread.dart' show awayFromNotes;
 import 'decisions_state.dart';
-import 'out_of_reach.dart' show serverReachProvider;
 import 'pages_state.dart';
 import 'sent_once.dart' show goingFrom;
-import 'time.dart';
 
 /// Where an answer passes on from where it stood as you gave it, with what
 /// it answered: in the frame you give it, [leaves] false, it passes on only
@@ -240,24 +237,18 @@ class DecisionFoot extends HookConsumerWidget {
     );
 
     // Your answer on its way, as its pill says it, or your note, past the
-    // same wait or while the server can't be reached (L607).
-    final notes = goingFrom(ref, decisionDraft(id));
-    final noteLateAt = notes.firstOrNull?.at.add(Acts.wait);
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) =>
-          noteLateAt != null && noteLateAt.isAfter(now) ? noteLateAt : null,
-    );
-    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+    // same wait or as it waits for the server, until the server answers it
+    // (L607; A568).
     final late =
         ref.watch(answerLateProvider(id)) ||
-        (noteLateAt != null && (lost || !noteLateAt.isAfter(now)));
+        goingFrom(ref, decisionDraft(id)).any((going) => going.late);
 
     // On the desktop, who waits, at the start of the line that holds what
     // answers.
     final said = switch (chat) {
-      // Closed, its band says why, and nothing waits for it.
-      final chat? when !phone && !closed => _whoWaits(
+      // Closed, its band says why, and nothing waits for it but what of
+      // yours is on its way.
+      final chat? when !phone && (!closed || late) => _whoWaits(
         ref,
         chat,
         agent,
