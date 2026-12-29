@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../../tool/ci_flakes.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
+import '../support/scratch_files.dart' show writeFiles;
 import 'support/ci_repository.dart';
 import 'support/workflow_steps.dart';
 
@@ -42,32 +43,28 @@ void main() {
       ]..sort();
 
       test(
-        'then it takes 40 machines, the server\'s 8, as in a check, and the app\'s 32 that leaves, each with its part\'s setup.',
+        'then it takes 40 machines, the server\'s 4, as in a check, and the app\'s 36 that leaves, each with its part\'s setup.',
         () {
           expect(
             [for (final job in jobs) '${job.part} ${job.needs}'],
             [
-              for (var app = 0; app < 32; app++) 'app chromium',
-              for (var server = 0; server < 8; server++) 'server hc',
+              for (var app = 0; app < 36; app++) 'app chromium',
+              for (var server = 0; server < 4; server++) 'server hc',
             ],
           );
         },
       );
 
       test(
-        'then the server\'s machines run its tests as the checks deal them, in 8 jobs, then in 9, then in 10, so other files run beside each.',
+        'then the server\'s machines run its tests as the checks deal them, in 4 jobs, then in 5, then in 6, so other files run beside each.',
         () {
           expect(runsOf('server'), [
-            '1/10', '1/8', '1/9', //
-            '10/10',
-            '2/10', '2/8', '2/9',
-            '3/10', '3/8', '3/9',
-            '4/10', '4/8', '4/9',
-            '5/10', '5/8', '5/9',
-            '6/10', '6/8', '6/9',
-            '7/10', '7/8', '7/9',
-            '8/10', '8/8', '8/9',
-            '9/10', '9/9',
+            '1/4', '1/5', '1/6', //
+            '2/4', '2/5', '2/6',
+            '3/4', '3/5', '3/6',
+            '4/4', '4/5', '4/6',
+            '5/5', '5/6',
+            '6/6',
           ]);
         },
       );
@@ -470,8 +467,9 @@ No tests ran, in 1 of 1 run.
   /// A checkout whose tool/ci holds flakes.sh, server.sh and fetch.sh, and
   /// a units.sh that is [units]; with a dart on its PATH that notes each
   /// call in `calls`, from its folder there, gives
-  /// `.dart_tool/batch_test.dart` for the batches it's asked for, and, as
-  /// it runs tests, does what [tests], a bash's script given its words,
+  /// `.dart_tool/batch_1_test.dart` to `batch_9_test.dart` for the batches
+  /// it's asked for, and `.dart_tool/batch_test.dart` for those that hold the
+  /// files it's given, and, as it runs tests, does what [tests], a bash's script given its words,
   /// says.
   Future<String> checkoutOf({
     String units = '#!/bin/sh\n',
@@ -488,11 +486,15 @@ No tests ran, in 1 of 1 run.
     }
     writeExecutable('$checkout/tool/ci/units.sh', units);
     await Directory('$checkout/ruddr_client').create();
-    await Directory('$checkout/ruddr_server').create();
+    // How many jobs a check gives each part.
+    await writeFiles('$checkout/ruddr_server/lib/src/units', {
+      'ci_jobs.dart': await File('lib/src/units/ci_jobs.dart').readAsString(),
+    });
     writeExecutable('$checkout/bin/dart', '''
 #!/bin/bash
 case "\$*" in
-  *test_batches.dart*) echo .dart_tool/batch_test.dart ;;
+  *test_batches.dart*' -- '*) echo .dart_tool/batch_test.dart ;;
+  *test_batches.dart*) printf '.dart_tool/batch_%s_test.dart\\n' {1..9} ;;
   pub* | *ci_hooks.dart*) exit 0 ;;
 esac
 echo "\${PWD##*/}: \$*" >> "$checkout/calls"
@@ -615,12 +617,14 @@ for ((tenth = 0; tenth < 300; tenth++)); do sleep 0.1; done
     () async {
       final checkout = await checkoutOf(
         tests: '''
-while [ "\$1" != --total-shards ]; do shift; done
+for word; do
+  case \$word in json:*) run=\$(basename "\$word" .json) ;; esac
+done
 before=\$(cat going 2> /dev/null)
 if [ -n "\$before" ] && kill -0 "\$before" 2> /dev/null; then
-  echo "job 1 of \$2 beside the run before it" >> starts
+  echo "run \$run beside the run before it" >> starts
 else
-  echo "job 1 of \$2" >> starts
+  echo "run \$run" >> starts
 fi
 echo "\$\$" > going
 $hangs''',
@@ -629,8 +633,8 @@ $hangs''',
       await hunt(checkout, ['server', '$checkout/server-1', '1/4', '1/5']);
 
       expect(File('$checkout/starts').readAsLinesSync(), [
-        'job 1 of 4',
-        'job 1 of 5',
+        'run 1',
+        'run 2',
       ]);
     },
   );
@@ -741,8 +745,8 @@ exec /usr/bin/head "$@"
 
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
-        'ruddr_server: run tool/test_batches.dart --batches 45 $serverFolders',
-        'ruddr_server: --max-polymorphic-checks=1 test -j 2 -x here -x hc --total-shards 9 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: run tool/test_batches.dart --held --batches 45 $serverFolders',
+        'ruddr_server: --max-polymorphic-checks=1 test -j 2 -x here -x hc --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_2_test.dart',
       ]);
     },
   );
@@ -762,8 +766,8 @@ exec /usr/bin/head "$@"
 
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
-        'ruddr_server: run tool/test_batches.dart --batches 40 $serverFolders -- test/chats/a_test.dart',
-        'ruddr_server: --max-polymorphic-checks=1 test -j 2 -x here -x hc --total-shards 1 --shard-index 0 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: run tool/test_batches.dart --held --batches 40 $serverFolders -- test/chats/a_test.dart',
+        'ruddr_server: --max-polymorphic-checks=1 test -j 2 -x here -x hc --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
       ]);
     },
   );

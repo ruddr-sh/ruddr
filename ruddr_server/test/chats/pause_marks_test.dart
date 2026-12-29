@@ -484,7 +484,10 @@ void main() {
 
           setUpAll(() async {
             await holdNoChat(builder);
-            before = await PauseWorld.start(builder);
+            before = await PauseWorld.start(
+              builder,
+              stopWithin: const Duration(seconds: 1),
+            );
             final answer = before.core.onCall;
 
             final String againPath;

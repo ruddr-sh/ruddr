@@ -22,7 +22,7 @@ void main() {
     'A member\'s try, dealt as it\'s asked',
     (sessionBuilder, _) {
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 8 machines and ruddr_flutter/test/shell\'s 78 on 39, '
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 78 on 39, '
         'and whose tries run by Ruddr\'s own try.yml, 60 machines at most,',
         () {
           late TryTeam team;
@@ -86,7 +86,7 @@ void main() {
                   ).entries)
                     '$key ${value.length}',
                 ],
-                [for (var place = 1; place <= 8; place++) 'server-$place 2'],
+                [for (var place = 1; place <= 4; place++) 'server-$place 4'],
               );
             },
           );
@@ -153,15 +153,15 @@ void main() {
       );
 
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 8 machines, '
-        'and whose tries run by Ruddr\'s own try.yml, GitHub running 9 machines at once for it, '
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines, '
+        'and whose tries run by Ruddr\'s own try.yml, GitHub running 5 machines at once for it, '
         'and a try of that folder on GitHub,',
         () {
           late TryTeam team;
           late String first;
 
           setUp(() async {
-            team = await _team(sessionBuilder, machines: 9);
+            team = await _team(sessionBuilder, machines: 5);
             first = await _asked(team, 'lands', ['ruddr_server/test/chats']);
           });
 
@@ -178,14 +178,12 @@ void main() {
           );
 
           test(
-            'when one of four files, which take two machines, is asked for, two of the folder\'s files go from main as it waits, and the first\'s run ends, '
+            'when one of eight files, which take two machines, is asked for, two of the folder\'s files go from main as it waits, and the first\'s run ends, '
             'then it goes with its deal as it was asked.',
             () async {
               final second = await _asked(team, 'lands-2', [
-                'ruddr_server/test/chats/s10_test.dart',
-                'ruddr_server/test/chats/s11_test.dart',
-                'ruddr_server/test/chats/s12_test.dart',
-                'ruddr_server/test/chats/s13_test.dart',
+                for (var n = 10; n < 18; n++)
+                  'ruddr_server/test/chats/s${n}_test.dart',
               ]);
               final before = team.pushesOf(second);
               await team.world.git(team.world.repositoryOf(team.coordinator), [
@@ -209,10 +207,14 @@ void main() {
                 'server-1': [
                   'test/chats/s10_test.dart',
                   'test/chats/s12_test.dart',
+                  'test/chats/s14_test.dart',
+                  'test/chats/s16_test.dart',
                 ],
                 'server-2': [
                   'test/chats/s11_test.dart',
                   'test/chats/s13_test.dart',
+                  'test/chats/s15_test.dart',
+                  'test/chats/s17_test.dart',
                 ],
               });
             },
@@ -221,9 +223,9 @@ void main() {
       );
 
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 8 machines and ruddr_flutter/test/shell\'s 78 on 39, '
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 78 on 39, '
         'and whose tries run by Ruddr\'s own try.yml, GitHub running 40 machines at once for it, '
-        'and a try of the server\'s folder on 8 of them,',
+        'and a try of the server\'s folder on 4 of them,',
         () {
           late TryTeam team;
 
@@ -245,8 +247,8 @@ void main() {
               );
             });
 
-            test('then its commit has the 32 free run it (S742).', () {
-              expect(dealt, hasLength(32));
+            test('then its commit has the 36 free run it (S742).', () {
+              expect(dealt, hasLength(36));
             });
 
             test('then each of its files is run once.', () {
@@ -262,7 +264,7 @@ void main() {
               expect(
                 printed,
                 contains(
-                  ' · on GitHub · takes 32 machines in place of 39 · ',
+                  ' · on GitHub · takes 36 machines in place of 39 · ',
                 ),
               );
             });
@@ -271,7 +273,7 @@ void main() {
       );
 
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 8 machines and ruddr_flutter/test/shell\'s 78 on 39, '
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 78 on 39, '
         'and whose tries run by Ruddr\'s own try.yml, GitHub running 40 machines at once for it, '
         'and a try of 56 of the app\'s files on 28 of them, and one of all 78 after it,',
         () {
@@ -418,7 +420,7 @@ void main() {
 
       test(
         'Given a member\'s folder whose try.yml is from before Ruddr dealt the tries, '
-        'when a try of three of the server\'s files is asked for, '
+        'when a try of five of the server\'s files is asked for, '
         'then its commit names them and the two machines they take, for its first job to deal.',
         () async {
           final team = await _team(sessionBuilder, machines: 60);
@@ -435,6 +437,8 @@ void main() {
               'ruddr_server/test/chats/s10_test.dart',
               'ruddr_server/test/chats/s11_test.dart',
               'ruddr_server/test/chats/s12_test.dart',
+              'ruddr_server/test/chats/s13_test.dart',
+              'ruddr_server/test/chats/s14_test.dart',
             ],
           );
 
@@ -444,7 +448,9 @@ void main() {
             'machines 2\n'
             'ruddr_server/test/chats/s10_test.dart\n'
             'ruddr_server/test/chats/s11_test.dart\n'
-            'ruddr_server/test/chats/s12_test.dart',
+            'ruddr_server/test/chats/s12_test.dart\n'
+            'ruddr_server/test/chats/s13_test.dart\n'
+            'ruddr_server/test/chats/s14_test.dart',
           );
         },
       );

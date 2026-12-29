@@ -12,7 +12,8 @@ import '../../support/scratch_files.dart' show takeAway;
 /// (S546), as a run through the server's spawner is known. Not the one Bring
 /// in's test notes with, which keeps a call's folder and command alone
 /// (`found_at_once_test`). A call naming the commit [hold] names waits,
-/// once noted, till [open], and is noted again as it goes on ([letGo]).
+/// once noted, till [open], and is noted again as it goes on ([letGo]); one
+/// that waits as its world stops goes on then ([letGoAs]).
 /// Gone after the test or group that made it.
 final class NotingGit {
   NotingGit._(this._folder)
@@ -41,6 +42,8 @@ final class NotingGit {
     final git = NotingGit._(folder);
     final held = '${folder.path}/held';
     final opened = '${folder.path}/open';
+    final waiting = '${folder.path}/$_waiting';
+    await Directory(waiting).create();
     // A held call waits for the open file a minute at most, so none
     // outlives a test that failed before it opened.
     writeExecutable(
@@ -53,10 +56,13 @@ final class NotingGit {
       '  case "\$*" in\n'
       '    *"\$held"*)\n'
       '      tries=0\n'
-      '      while [ ! -e \'$opened\' ] && [ \$tries -lt 3000 ]; do\n'
+      '      : > \'$waiting\'/\$\$\n'
+      '      while [ ! -e \'$opened\' ] && [ -e \'$waiting\'/\$\$ ] &&\n'
+      '          [ \$tries -lt 3000 ]; do\n'
       '        sleep 0.02\n'
       '        tries=\$((tries + 1))\n'
       '      done\n'
+      '      rm -f \'$waiting\'/\$\$\n'
       '      printf \'%s\\n\' "\$*" >> \'${git._letGo.path}\'\n'
       '      ;;\n'
       '  esac\n'
@@ -72,6 +78,42 @@ final class NotingGit {
 
   /// Lets every call held go on, those waiting and those to come.
   Future<void> open() => File('${_folder.path}/open').writeAsString('');
+
+  /// Waits for [stopping], a world's stop, letting each call of its [git] that
+  /// waits go on meanwhile, if it's one of these: a world waits as it stops
+  /// for what it asked git, which else goes on only once its minute is over.
+  /// What's held stays held for the world after it.
+  static Future<void> letGoAs(
+    Future<void> stopping, {
+    required String git,
+  }) async {
+    final waiting = Directory('${File(git).parent.path}/$_waiting');
+    var stopped = !waiting.existsSync();
+    final stop = stopping.whenComplete(() => stopped = true);
+    while (!stopped) {
+      for (final call in waiting.listSync()) {
+        try {
+          call.deleteSync();
+        } on PathNotFoundException {
+          // It went on by itself meanwhile.
+        }
+      }
+      await Future.any([
+        stop,
+        Future<void>.delayed(const Duration(milliseconds: 20)),
+      ]);
+    }
+    await stop;
+  }
+
+  /// The folder in which each call that waits has a file, by its pid, gone as
+  /// it goes on.
+  static const _waiting = 'waiting';
+
+  /// Whether a call waits now. One noted just before [hold] may wait too, as
+  /// it looks for what's held once it's noted.
+  bool get holds =>
+      Directory('${_folder.path}/$_waiting').listSync().isNotEmpty;
 
   /// The calls noted so far, each one's arguments.
   List<String> get noted =>

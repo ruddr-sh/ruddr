@@ -198,6 +198,15 @@ final class FakeTerminals {
     });
   }
 
+  /// Has hc's answers say [state] of [terminal], with its [kind], its event
+  /// still to come: hc's mirror may hear of a change after an answer that came
+  /// after it ([status] tells it).
+  void statusUntold(String terminal, String state, {String? kind}) {
+    records[terminal]!
+      ..['status'] = {'state': state, 'kind': ?kind}
+      ..['status_ms'] = DateTime.now().millisecondsSinceEpoch;
+  }
+
   /// Pushes a status event for [terminal] whose program reported a record
   /// of its own by [id], [state] with its [kind], and no status, as Codex
   /// 0.179 does at each question it starts with, `startup/trust` its folder's

@@ -63,7 +63,7 @@ final class ResumeWorld {
   /// [models]' when given (S85), which name each model's own week (S500). A chat's pause and resume
   /// lines, its switch's lines, and its limit question's answer (S182),
   /// are in its pages. A usage limit's
-  /// question is looked for [questionWithin]. A chat's images are kept in
+  /// question is looked for [questionWithin], a look each 50 ms. A chat's images are kept in
   /// [images] when given. The agents' own writes run through
   /// [agentSessions] when given (S207). It returns once each live chat
   /// whose terminal names a transcript has its tail following it (S288);
@@ -182,6 +182,7 @@ final class ResumeWorld {
           giveUpAfter: giveUpAfter,
           rooms: rooms,
           questionWithin: questionWithin,
+          screenEvery: const Duration(milliseconds: 50),
           now: clock.now,
           timer: clock.timer,
           log: logLines.add,

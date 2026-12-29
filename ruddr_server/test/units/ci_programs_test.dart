@@ -311,7 +311,7 @@ void main() {
               if (value case {'permissions': final YamlMap permissions})
                 key: permissions['actions'],
           },
-          {'server': 'read'},
+          {'server': 'read', 'hc': 'read'},
         );
       },
     );

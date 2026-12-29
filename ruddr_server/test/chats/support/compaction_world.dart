@@ -48,7 +48,8 @@ final class CompactionWorld {
   /// [terminals] as another server left them; [settingsPath] is Claude's
   /// settings file, which gives its windows, [idleAfter] how long the
   /// idle rule waits after a turn's end, and [settleAfter] how long a send
-  /// whose answer was lost waits to settle (§21), and [compactionLimit]
+  /// whose answer was lost waits to settle (§21), [pasteHold] how long a
+  /// message holds its agent's lane at most (L103), and [compactionLimit]
   /// how long a compaction handed to hc waits for its proof before it's
   /// not seen; [now] is the compactor's clock; [mirrors] the transcripts
   /// the server writes itself, which its rows read caught up (S348);
@@ -58,6 +59,7 @@ final class CompactionWorld {
     String? settingsPath,
     Duration idleAfter = const Duration(minutes: 50),
     Duration settleAfter = const Duration(seconds: 10),
+    Duration pasteHold = const Duration(seconds: 10),
     Duration compactionLimit = AgentMachine.notSeenWithin,
     DateTime Function()? now,
     FakeHcCore? core,
@@ -86,6 +88,7 @@ final class CompactionWorld {
       hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
       settleAfter: settleAfter,
+      pasteHold: pasteHold,
       compactionLimit: compactionLimit,
       now: now,
       outside: outside,

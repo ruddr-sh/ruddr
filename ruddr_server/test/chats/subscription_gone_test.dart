@@ -746,6 +746,7 @@ void main() {
               clock: FakeClock(at),
               main: mainWithRoom,
               others: {'Second': const []},
+              readWait: const Duration(milliseconds: 100),
               check: (_) async => says,
             );
             agent = await world.chatOn('Second', 's779-refused');

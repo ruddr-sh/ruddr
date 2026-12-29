@@ -236,7 +236,7 @@ final class ModelWorld {
     await goals?.close();
     await state.close();
     await threads.close();
-    await world.decisions.close();
+    await world.stopDecisions();
     await chats.close();
   }
 

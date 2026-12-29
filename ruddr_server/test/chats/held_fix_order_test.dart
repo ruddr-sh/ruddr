@@ -83,7 +83,10 @@ void main() {
           late List<String> successful;
 
           setUpAll(() async {
-            world = await PauseWorld.start(builder);
+            world = await PauseWorld.start(
+              builder,
+              pasteHold: const Duration(seconds: 1),
+            );
             agent = await world.launch();
             release = Completer<void>();
             addTearDown(() {

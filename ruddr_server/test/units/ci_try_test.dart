@@ -39,7 +39,7 @@ void main() {
   }
 
   group(
-    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 8 machines in a check, and whose app part runs ruddr_flutter/test/shell\'s 39, on 39,',
+    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 4 machines in a check, and whose app part runs ruddr_flutter/test/shell\'s 39, on 39,',
     () {
       late String repository;
 
@@ -57,15 +57,14 @@ void main() {
       });
 
       test(
-        'when a try of three server files and one app file is dealt, 20 machines at most, '
-        'then the server\'s take 2 machines, 2 files a machine as in a check, and the app\'s 1, each with its part\'s setup.',
+        'when a try of six server files and one app file is dealt, 20 machines at most, '
+        'then the server\'s take 2 machines, 4 files a machine at most as in a check, and the app\'s 1, each with its part\'s setup.',
         () {
           final (:jobs, left: _) = _dealt(repository, (
             machines: 20,
             paths: [
-              'ruddr_server/test/chats/s10_test.dart',
-              'ruddr_server/test/chats/s11_test.dart',
-              'ruddr_server/test/chats/s12_test.dart',
+              for (var n = 10; n < 16; n++)
+                'ruddr_server/test/chats/s${n}_test.dart',
               'ruddr_flutter/test/shell/a10_test.dart',
             ],
           ));
@@ -74,8 +73,13 @@ void main() {
             'server-1': [
               'test/chats/s10_test.dart',
               'test/chats/s12_test.dart',
+              'test/chats/s14_test.dart',
             ],
-            'server-2': ['test/chats/s11_test.dart'],
+            'server-2': [
+              'test/chats/s11_test.dart',
+              'test/chats/s13_test.dart',
+              'test/chats/s15_test.dart',
+            ],
             'app-1': ['test/shell/a10_test.dart'],
           });
           expect(
@@ -574,7 +578,7 @@ void main() {
   );
 
   group(
-    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 8 machines in a check, whose job hc is set up with hc and shells, and whose dart_test.yaml skips the tests tagged hc, '
+    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 4 machines in a check, whose job hc is set up with hc and shells, and whose dart_test.yaml skips the tests tagged hc, '
     'and whose ruddr_server/test/pairing holds pairs_test.dart, core_test.dart, tagged hc, both_test.dart, with a test tagged hc and one with no tag, and suite_test.dart, tagged hc and suite,',
     () {
       late String repository;

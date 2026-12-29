@@ -103,7 +103,7 @@ final class Harbor {
         if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
       }
     }
-    final (:migration, files: made) = await harbor._created();
+    final (:migration, files: made) = await harbor._created(trains: true);
     if (migration == null) throw StateError('harbor made no migration');
     files.addAll(made);
     if (generates) files.addAll(await harbor._generated());
@@ -188,15 +188,24 @@ final class Harbor {
   /// its own: harbor's server package built in each of its trees already, as
   /// it is here, and as a folder that made one before holds it. A package's
   /// first `dart run` builds it, some half a minute, and every one after
-  /// starts from that (mechanics only).
+  /// starts from that. The program that judges a migration, 30 s of CPU to
+  /// compile, is there too once a test file before compiled it, by whose name a
+  /// remake knows it (S796; mechanics only).
   Future<MigrationRemakes> remakes() async {
     final folder = await Directory.systemTemp.createTemp('remakes.');
     addTearDown(() => folder.delete(recursive: true));
     final remakes = MigrationRemakes(root: folder.path);
-    for (final tree in [
-      remakes.of(folder.path).tree,
-      remakes.of(folder.path, checks: true).tree,
-    ]) {
+    final made = [
+      remakes.of(folder.path),
+      remakes.of(folder.path, checks: true),
+    ];
+    addTearDown(() async {
+      for (final each in made) {
+        await _judgesOf(each.path, to: _judges);
+      }
+    });
+    for (final MigrationRemakeFolder(:path, :tree) in made) {
+      await _judgesOf(_judges, to: path);
       await Directory('$tree/harbor_server').create(recursive: true);
       // With their times, by which `dart` tells what's built.
       final copied = await Process.run('cp', [
@@ -217,6 +226,31 @@ final class Harbor {
       }
     }
     return remakes;
+  }
+
+  /// Where the test files of a job keep the programs that judge a migration
+  /// for each other, beside the servers they build, by the Dart that compiled
+  /// them.
+  static final _judges =
+      '.dart_tool/test_server/judges-${Platform.version.split(' ').first}';
+
+  /// Puts in folder [to] each of folder [from]'s programs that judge a
+  /// migration that it doesn't have, each whole or not at all.
+  static Future<void> _judgesOf(String from, {required String to}) async {
+    if (!Directory(from).existsSync()) return;
+    await Directory(to).create(recursive: true);
+    for (final entry in Directory(from).listSync()) {
+      final name = entry.uri.pathSegments.last;
+      if (!name.startsWith('compare-') || !name.endsWith('.dill')) continue;
+      if (File('$to/$name').existsSync()) continue;
+      // In a folder of its own first: two test files of one dart test may put
+      // the same one there at once.
+      final part = await Directory(to).createTemp('part.');
+      await (await File(entry.path).copy('${part.path}/$name')).rename(
+        '$to/$name',
+      );
+      await part.delete();
+    }
   }
 
   /// Writes [files] in its folder, by their paths from the top; returns
@@ -254,13 +288,22 @@ final class Harbor {
   }
 
   /// The migration `create-migration` made in its folder now, null for
-  /// none, and its files and its registry, by their paths from the top.
-  Future<({String? migration, Map<String, String> files})> _created() async {
+  /// none, and its files and its registry, by their paths from the top. With
+  /// [trains], its `serverpod_cli` is kept as that run compiled it
+  /// ([_trained]).
+  Future<({String? migration, Map<String, String> files})> _created({
+    bool trains = false,
+  }) async {
     final registry = File('$_server/migrations/migration_registry.txt');
     final before = registry.existsSync()
         ? await registry.readAsLines()
         : const <String>[];
-    await _dart(['run', 'serverpod_cli', '--no-analytics', 'create-migration']);
+    await _dart([
+      if (trains) ...await _trained() else ...['run', 'serverpod_cli'],
+      '--no-analytics',
+      'create-migration',
+    ]);
+    if (trains) await File(_training).rename(await _program());
     final made = [
       for (final line in await registry.readAsLines())
         if (line.trim().isNotEmpty &&
@@ -284,6 +327,29 @@ final class Harbor {
                 .readAsStringSync(),
       },
     );
+  }
+
+  /// What runs its `serverpod_cli` once and writes it, as that run compiled
+  /// it, to [_training]: in its program's place, every `dart run` of it after,
+  /// here and in its [remakes], starts from there, where each compiled it
+  /// anew, 3 s of CPU for 1 (S796).
+  Future<List<String>> _trained() async => [
+    '--packages=.dart_tool/package_config.json',
+    '--snapshot-kind=app-jit',
+    '--snapshot=$_training',
+    await _program(),
+  ];
+
+  String get _training => '$_server/.dart_tool/serverpod_cli.trained';
+
+  /// Its `serverpod_cli` as `dart run` keeps it built, built first where none
+  /// is.
+  Future<String> _program() async {
+    final programs = Directory('$_server/.dart_tool/pub/bin/serverpod_cli');
+    if (!programs.existsSync()) {
+      await _dart(['run', 'serverpod_cli', '--no-analytics', 'version']);
+    }
+    return programs.listSync().single.path;
   }
 
   /// What its generator writes of its folder as it is now, each file by its

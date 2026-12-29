@@ -249,6 +249,154 @@ void main() {
   );
 
   test(
+    'Given a json report of the server\'s batch_004, loading at 1000 ms, then test/chats/a_test.dart\'s two tests from 3000 to 4500, and test/agents/b_test.dart\'s from 4500 to 9000, '
+    'when seconds.py reads each file\'s seconds in it, '
+    'then a_test.dart took 1.5 s and b_test.dart 4.5, and the batch\'s loading is no file\'s (S796).',
+    () async {
+      final folder = await scratchFolder('server');
+      final report = File('$folder/report.json');
+      const batch = '.dart_tool/test_batches/batch_004_test.dart';
+      await report.writeAsString(
+        [
+          '{"suite":{"id":0,"platform":"vm","path":"$folder/$batch"},"type":"suite","time":900}',
+          '{"test":{"id":1,"name":"loading $batch","suiteID":0,"groupIDs":[]},"type":"testStart","time":1000}',
+          '{"testID":1,"result":"success","hidden":true,"type":"testDone","time":3000}',
+          '{"test":{"id":2,"name":"test/chats/a_test.dart Given a chat, then it rests.","suiteID":0,"groupIDs":[]},"type":"testStart","time":3000}',
+          '{"testID":2,"result":"success","hidden":false,"type":"testDone","time":4000}',
+          '{"test":{"id":3,"name":"test/chats/a_test.dart Given two chats, then both rest.","suiteID":0,"groupIDs":[]},"type":"testStart","time":4000}',
+          '{"testID":3,"result":"success","hidden":false,"type":"testDone","time":4500}',
+          '{"test":{"id":4,"name":"test/agents/b_test.dart (setUpAll)","suiteID":0,"groupIDs":[]},"type":"testStart","time":4500}',
+          '{"testID":4,"result":"success","hidden":true,"type":"testDone","time":9000}',
+        ].join('\n'),
+      );
+
+      final took = await seconds(['took', report.path, folder]);
+
+      expect(took, [
+        '1.500 test/chats/a_test.dart',
+        '4.500 test/agents/b_test.dart',
+      ]);
+    },
+  );
+
+  group(
+    'Given a table where test/chats/a_test.dart took 50 s, b_test.dart 30, c_test.dart 20 and d_test.dart 5, and three batches: the first of d_test.dart and b_test.dart, the second of c_test.dart, the third of a_test.dart and test/chats/n_test.dart, which the table hasn\'t,',
+    () {
+      const batches = [
+        'batch_000 test/chats/d_test.dart test/chats/b_test.dart',
+        'batch_001 test/chats/c_test.dart',
+        'batch_002 test/chats/a_test.dart test/chats/n_test.dart',
+      ];
+      late String table;
+
+      setUp(() async {
+        table = '${await scratchFolder('table')}/seconds.txt';
+        await File(table).writeAsString(
+          '50 test/chats/a_test.dart\n'
+          '30 test/chats/b_test.dart\n'
+          '20 test/chats/c_test.dart\n'
+          '5 test/chats/d_test.dart\n',
+        );
+      });
+
+      test(
+        'when job 1 of 2 takes its share, '
+        'then it has the third alone, which costs 75 s, n_test.dart its folder\'s median (S796).',
+        () async {
+          final share = await seconds(
+            ['share', '1', '2', table],
+            files: batches,
+          );
+
+          expect(share, ['batch_002']);
+        },
+      );
+
+      test(
+        'when job 2 of 2 takes its share, '
+        'then it has the other two, the longest first (S796).',
+        () async {
+          final share = await seconds(
+            ['share', '2', '2', table],
+            files: batches,
+          );
+
+          expect(share, ['batch_000', 'batch_001']);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given no table, and five batches of two files each, '
+    'when job 2 of 3 takes its share, '
+    'then it has the second and the fifth, in turn by path (S796).',
+    () async {
+      final share = await seconds(
+        ['share', '2', '3', '${await scratchFolder('table')}/seconds.txt'],
+        files: [
+          'batch_000 test/a_test.dart test/f_test.dart',
+          'batch_001 test/b_test.dart test/g_test.dart',
+          'batch_002 test/c_test.dart test/h_test.dart',
+          'batch_003 test/d_test.dart test/i_test.dart',
+          'batch_004 test/e_test.dart test/j_test.dart',
+        ],
+      );
+
+      expect(share, ['batch_001', 'batch_004']);
+    },
+  );
+
+  test(
+    'Given a dart test of a_test.dart and b_test.dart that passed and left no report, '
+    'when seconds.py says how each file went, '
+    'then a_test.dart failed and b_test.dart has no end yet, as nothing says they ran (S796).',
+    () async {
+      final went = await seconds([
+        'ended',
+        '0',
+        '${await scratchFolder('units')}/report.json',
+        '/srv/ruddr_server',
+        'test/units/a_test.dart',
+        'test/units/b_test.dart',
+      ]);
+
+      expect(went, [
+        '1 0 test/units/a_test.dart',
+        '- 0 test/units/b_test.dart',
+      ]);
+    },
+  );
+
+  test(
+    'Given the report of a run of 20 s, whose batch_000 loaded in 4 s and ran its tests for 16, and whose batch_001 loaded in 5 and ran its for 3, '
+    'when seconds.py says how its two slots were spent, '
+    'then of their 40 s, 19 went to tests, 9 to loading, and 12 had nothing to run (S796).',
+    () async {
+      final report = File('${await scratchFolder('server')}/report.json');
+      await report.writeAsString(
+        [
+          '{"test":{"id":1,"name":"loading batch_000_test.dart","suiteID":0},"type":"testStart","time":0}',
+          '{"test":{"id":2,"name":"loading batch_001_test.dart","suiteID":1},"type":"testStart","time":0}',
+          '{"testID":1,"result":"success","hidden":true,"type":"testDone","time":4000}',
+          '{"test":{"id":3,"name":"a","suiteID":2},"type":"testStart","time":4000}',
+          '{"testID":2,"result":"success","hidden":true,"type":"testDone","time":5000}',
+          '{"test":{"id":4,"name":"b","suiteID":3},"type":"testStart","time":5000}',
+          '{"testID":4,"result":"success","hidden":false,"type":"testDone","time":8000}',
+          '{"testID":3,"result":"success","hidden":false,"type":"testDone","time":20000}',
+          '{"success":true,"type":"done","time":20000}',
+        ].join('\n'),
+      );
+
+      final spent = await seconds(['spent', report.path, '2']);
+
+      expect(spent, [
+        '20 s, 2 at once: 19 s of tests, 9 s loading, 12 s with nothing to run (30%)',
+      ]);
+    },
+  );
+
+  test(
     'Given three jobs\' seconds, where test/a_test.dart took 3, 9 and 4 s and test/b_test.dart 20 and 30, '
     'when seconds.py makes their table, '
     'then each file has its median, the longest first (A469).',

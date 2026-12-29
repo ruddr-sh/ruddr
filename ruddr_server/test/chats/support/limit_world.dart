@@ -38,7 +38,9 @@ final class LimitWorld {
   /// first, read back at its start, as after a restart. With [models], the
   /// chats read models.yaml's names from them, as a model's own week
   /// counts them (S500). The machine's account timer comes each
-  /// [accountsEvery], an hour when null, as a [MachineWorld]'s. Each token
+  /// [accountsEvery], an hour when null, as a [MachineWorld]'s. A read with no
+  /// message whose windows never show, as one of [others] with none, is given
+  /// up after [readWait]. Each token
   /// added is checked by [check], taken when null (S779). The agents' own
   /// writes run through [agentSessions] when given, as a [ResumeWorld]'s.
   static Future<LimitWorld> start(
@@ -49,6 +51,7 @@ final class LimitWorld {
     List<SubscriptionLimit> kept = const [],
     ModelLists? models,
     Duration? accountsEvery,
+    Duration readWait = const Duration(minutes: 1),
     Future<TokenCheck> Function(String token)? check,
     WithSession? agentSessions,
   }) async {
@@ -94,10 +97,12 @@ final class LimitWorld {
       limits,
       windowsOf,
       accountsEvery: accountsEvery,
+      readWait: readWait,
     );
     await machine.machine.readProviders();
     final limitWorld = LimitWorld._(machine, subscriptions, accounts, limits)
       .._accountsEvery = accountsEvery
+      .._readWait = readWait
       .._windowsOf = windowsOf
       .._ids.addAll(ids);
     final credentials = '${(await scratchFolder()).path}/credentials';
@@ -110,7 +115,7 @@ final class LimitWorld {
       credentials: credentials,
       startsOn: () async => limitWorld._startsOn,
       rooms: machine.machine,
-      questionWithin: const Duration(seconds: 3),
+      questionWithin: const Duration(seconds: 1),
       models: models,
       agentSessions: agentSessions,
     );
@@ -150,6 +155,7 @@ final class LimitWorld {
     limits,
     _windowsOf,
     accountsEvery: _accountsEvery,
+    readWait: _readWait,
   );
 
   /// A machine on [subscriptions], [accounts] and [limits], each of
@@ -161,7 +167,8 @@ final class LimitWorld {
     GivenAccounts accounts,
     SubscriptionLimits limits,
     Map<String, List<UsageWindow>> windowsOf, {
-    Duration? accountsEvery,
+    required Duration? accountsEvery,
+    required Duration readWait,
   }) async {
     final machine = await MachineWorld.start(
       now: clock.now,
@@ -169,6 +176,7 @@ final class LimitWorld {
       subscriptions: subscriptions,
       accounts: accounts,
       limits: limits,
+      readWait: readWait,
       readsShow: (id) => switch (windowsOf[subscriptions.byId(id)?.name]) {
         final windows? when windows.isNotEmpty => limitsLabelOf(
           windows,
@@ -183,6 +191,7 @@ final class LimitWorld {
 
   var _windowsOf = <String, List<UsageWindow>>{};
   Duration? _accountsEvery;
+  var _readWait = const Duration(minutes: 1);
 
   /// Has subscription [name]'s next read with no message label [windows],
   /// as its account reads them then.

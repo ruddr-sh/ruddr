@@ -513,9 +513,9 @@ final class PullWorld {
   }
 
   /// Whether [agent] was stopped once it took all it was told so far, and
-  /// the step it's on was read by it: that read asks hc for its screen last,
-  /// which hc answers in the order it's asked, so two more reads of it come
-  /// after its answer.
+  /// the step it's on was read by it: that read asks hc for its screen, which
+  /// hc answers in the order it's asked, then the transcript for what its
+  /// turn was asked, so two more reads of both come after its answer.
   Future<bool> stopped(PulledAgent agent) async {
     await _world.readThrough(agent.chatId, agent.path);
     bool marked() =>
@@ -525,6 +525,7 @@ final class PullWorld {
       if (marked()) return true;
       await _world.chats.list.readToEnd(agent.chatId);
       await _world.chats.agents.screen(agent.agentId);
+      await _world.chats.list.transcripts.askedInTurn(agent.chatId);
     }
     await _settled(agent);
     return marked();

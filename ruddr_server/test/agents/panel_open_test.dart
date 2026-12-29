@@ -42,7 +42,10 @@ void main() {
 
       setUp(() async {
         await noEarlierChats(builder);
-        world = await PauseWorld.start(builder);
+        world = await PauseWorld.start(
+          builder,
+          settleAfter: const Duration(seconds: 1),
+        );
       });
 
       Future<void> waitForDelivery() async {
@@ -211,6 +214,7 @@ void main() {
             world = await PauseWorld.start(
               builder,
               lookWithin: const Duration(milliseconds: 50),
+              settleAfter: const Duration(seconds: 1),
             );
             await codexShowing(codexModelPicker, state: 'idle');
             shown = Completer<void>();
@@ -280,6 +284,7 @@ void main() {
           world = await PauseWorld.start(
             builder,
             lookWithin: const Duration(milliseconds: 50),
+            settleAfter: const Duration(seconds: 1),
           );
           await codexShowing(codexScreen(''), state: 'idle');
           final shown = Completer<void>();

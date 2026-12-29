@@ -14,6 +14,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_terminals.dart';
+import 'support/timer_gate.dart';
 
 /// Send just sends (SPEC §9.6, the owner, 2026-11-07): the server keeps no
 /// queue for a live agent, and types a launch's first task once the agent
@@ -150,6 +151,7 @@ void main() {
 
     group('Given a working agent whose first send hc doesn\'t answer yet,', () {
       late AgentView agent;
+      late TimerGate hold;
 
       setUp(() async {
         agent = await launch();
@@ -166,18 +168,34 @@ void main() {
           }
           return answer(method, params);
         };
-        // It ends when the server closes, after the test.
-        unawaited(failureOf(() => agents.send(agent.id, 'First')));
+        // Its wait for hc's answer, which holds the second.
+        hold = TimerGate(HcGateway.sendTimeout);
+        unawaited(
+          hold.run(() => failureOf(() => agents.send(agent.id, 'First'))),
+        );
         await until(() => typed().isNotEmpty);
       });
 
       test(
         'when a second message is sent, '
-        'then hc types it once the first\'s hold ends, the first never answered.',
+        'then hc types it only once the first\'s hold ends, the first never answered.',
         () async {
-          await agents.send(agent.id, 'Second').timeout(hangAfter);
+          final second = agents.send(agent.id, 'Second');
+          await until(
+            () => agents.unansweredIn(agent.id) == 2,
+            what: 'the second behind the first',
+          );
+          final held = typed();
+          hold.fire();
+          await second.timeout(hangAfter);
 
-          expect(typed(), ['First', 'Second']);
+          expect(
+            [held, typed()],
+            [
+              ['First'],
+              ['First', 'Second'],
+            ],
+          );
         },
       );
     });

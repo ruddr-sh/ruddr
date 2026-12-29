@@ -597,7 +597,7 @@ projects:
 
       test(
         'when a change edits ruddr_server/lib/src/chats/chat_list.dart alone, and its jobs are dealt, '
-        'then analysis takes 1 machine, the server\'s tests 8 and those that start hc\'s core 1, 10 in all (L516, L541, S639).',
+        'then analysis takes 1 machine, the server\'s tests 4 and those that start hc\'s core 1, 6 in all (L516, L541, S639, S796).',
         () async {
           await commitChanges(
             repository,
@@ -615,18 +615,18 @@ projects:
           expect(jobs, {
             'analysis': 1,
             'client': 0,
-            'server': 8,
+            'server': 4,
             'hc': 1,
             'units': 0,
             'app': 0,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 10);
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 6);
         },
       );
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart and ruddr_server/lib/src/chats/chat_list.dart, and its jobs are dealt, '
-        'then analysis takes 1 machine, the server\'s tests 8, those that start hc\'s core 1 and the app\'s the 39 they have alone (L516, S639, S734).',
+        'then analysis takes 1 machine, the server\'s tests 4, those that start hc\'s core 1 and the app\'s the 39 they have alone (L516, S639, S734, S796).',
         () async {
           await commitChanges(
             repository,
@@ -645,7 +645,7 @@ projects:
           expect(jobs, {
             'analysis': 1,
             'client': 0,
-            'server': 8,
+            'server': 4,
             'hc': 1,
             'units': 0,
             'app': 39,
@@ -655,7 +655,7 @@ projects:
 
       test(
         'when a change edits a file of each part, and its jobs are dealt, '
-        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 8, the units\' 6, and the app\'s the 39 they have alone, all within the 60 GitHub runs at once (L516, L541, S639, S734).',
+        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 4, the units\' 4, and the app\'s the 39 they have alone, all within the 60 GitHub runs at once (L516, L541, S639, S734, S796).',
         () async {
           await commitChanges(
             repository,
@@ -675,9 +675,9 @@ projects:
           expect(jobs, {
             'analysis': 1,
             'client': 1,
-            'server': 8,
+            'server': 4,
             'hc': 1,
-            'units': 6,
+            'units': 4,
             'app': 39,
           });
           // With the programs job, still building as these start (S735).
@@ -733,12 +733,12 @@ projects:
             'analysis_shards=[1]',
             'client_jobs=1',
             'client_shards=[1]',
-            'server_jobs=8',
-            'server_shards=[1,2,3,4,5,6,7,8]',
+            'server_jobs=4',
+            'server_shards=[1,2,3,4]',
             'hc_jobs=1',
             'hc_shards=[1]',
-            'units_jobs=6',
-            'units_shards=[1,2,3,4,5,6]',
+            'units_jobs=4',
+            'units_shards=[1,2,3,4]',
             'app_jobs=39',
             'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]',
           ]);

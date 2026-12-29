@@ -20,16 +20,22 @@ const ciAppFilesAMachine = 4 * 10;
 /// The CI's jobs, by their names in the workflow, each with the parts whose
 /// change starts it, and how many machines it takes then (L516); null for
 /// the app's tests, whose files say how many ([ciJobsFor]). All of them
-/// take 56 of the 60 the organization's plan, GitHub's Team, runs at once
-/// (L541), and the programs job, which starts beside the project job and
+/// take 50 of the 60 the organization's plan, GitHub's Team, runs at once
+/// (L541, S796), and the programs job, which starts beside the project job and
 /// ends in the others' first minutes, one more (S735); the project job and
 /// the last, checks, run without them, before the others and after them.
+///
+/// How many a job takes is said here alone, and read off the lands: each of
+/// the server's jobs, hc's and the units' says in its summary, on its run's
+/// page on GitHub, how long its machine's slots had nothing to run (S796;
+/// tool/ci/seconds.py spent). One that sits idle for a good part of its time
+/// is one too many.
 const ciJobs = <({String name, List<String> parts, int? machines})>[
   (name: 'analysis', parts: ['app', 'server'], machines: 1),
   (name: 'client', parts: ['client', 'generated', 'wire'], machines: 1),
-  (name: 'server', parts: ['server'], machines: 8),
+  (name: 'server', parts: ['server'], machines: 4),
   (name: 'hc', parts: ['server'], machines: 1),
-  (name: 'units', parts: ['units'], machines: 6),
+  (name: 'units', parts: ['units'], machines: 4),
   (name: 'app', parts: ['app'], machines: null),
 ];
 

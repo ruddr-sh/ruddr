@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' show BatchPhase;
@@ -80,6 +81,19 @@ void main() {
     () => terminals.typed.length >= count,
     what: '$count pastes and Enters',
   );
+
+  /// Waits until what [chat] holds for its agent stands as [phase] says:
+  /// collecting, held and never tried, or waiting, tried and refused.
+  Future<void> batchIs(AgentChat chat, BatchPhase phase) async {
+    final record = await chat.chats.agents.until(
+      chat.agent.chatId,
+      (record) => record.batches.any((batch) => batch.phase == phase),
+      timeout: hangAfter,
+    );
+    if (record?.batches.every((batch) => batch.phase != phase) ?? true) {
+      throw TimeoutException('waited for what is held to be ${phase.name}');
+    }
+  }
 
   withServerpod(
     'Words into an agent at work',
@@ -370,7 +384,7 @@ void main() {
       );
 
       group(
-        'Given a Codex chat at work, whose agent asks for a permission as the server\'s note "Main moved." comes into its box,',
+        'Given a Codex chat at work, whose agent asks for a permission as the server\'s note "Main moved." comes into its box, and its chat knows,',
         () {
           late AgentChat chat;
           late FakeTerminals terminals;
@@ -383,11 +397,10 @@ void main() {
             note = chat.chats.agents.typeFor(chat.agent.chatId, 'Main moved.');
             // It fails as its server stops, for a test that leaves it there.
             note.ignore();
-            await hcHolds(
-              chat.chats.agents.gateway,
-              address: chat.agent.id,
-              shows: (terminal) => terminal.status?.state == 'blocked',
-              what: 'its permission',
+            await chat.chats.agents.until(
+              chat.agent.chatId,
+              (record) => record.liveTerminal?.status.name == 'blocked',
+              timeout: hangAfter,
             );
           });
 
@@ -415,22 +428,65 @@ void main() {
           );
 
           test(
-            'when you send it "Fix the parser.", and the permission is allowed, '
+            'when you send it "Fix the parser.", held untried, and the permission is allowed, '
             'then the note gets its Enter, and yours goes in after it, once.',
             () async {
               await chat.chats.agents
                   .sendToChat(chat.agent.chatId, 'Fix the parser.')
                   .timeout(hangAfter);
-              // Tried behind the note, and refused: only the note's Enter
-              // lets it go in now, short of its agent's next rest.
-              await chat.chats.agents.until(
-                chat.agent.chatId,
-                (record) => record.batches.any(
-                  (batch) => batch.phase == BatchPhase.waiting,
-                ),
-                timeout: hangAfter,
-              );
+              await batchIs(chat, BatchPhase.collecting);
               terminals.status(chat.agent.id, 'working');
+              await note;
+              await typedTimes(terminals, 4);
+
+              expect(terminals.typed, [
+                '${chat.agent.id} paste Main moved.',
+                '${chat.agent.id} enter',
+                '${chat.agent.id} paste Fix the parser.',
+                '${chat.agent.id} enter',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work, whose agent asks for a permission as the server\'s note "Main moved." comes into its box, hc\'s word of it still on its way to its chat,',
+        () {
+          late AgentChat chat;
+          late FakeTerminals terminals;
+          late Future<bool> note;
+
+          setUp(() async {
+            chat = await codexAtWork(sessionBuilder, session: 's796-note');
+            terminals = chat.chats.terminals
+              ..onPaste = (terminal, words) {
+                if (words == 'Main moved.') {
+                  chat.chats.terminals.statusUntold(
+                    terminal,
+                    'blocked',
+                    kind: 'permission',
+                  );
+                }
+              };
+            note = chat.chats.agents.typeFor(chat.agent.chatId, 'Main moved.');
+            note.ignore();
+            await typedTimes(terminals, 1);
+          });
+
+          test(
+            'when you send it "Fix the parser.", tried and refused behind the note, and the permission is told, then allowed, '
+            'then the note gets its Enter, and yours goes in after it, once.',
+            () async {
+              await chat.chats.agents
+                  .sendToChat(chat.agent.chatId, 'Fix the parser.')
+                  .timeout(hangAfter);
+              // Only the note's Enter lets it go in now, short of its agent's
+              // next rest.
+              await batchIs(chat, BatchPhase.waiting);
+              terminals
+                ..status(chat.agent.id, 'blocked', kind: 'permission')
+                ..status(chat.agent.id, 'working');
               await note;
               await typedTimes(terminals, 4);
 

@@ -21,7 +21,10 @@ void main() {
         late Future<Object?> first;
 
         setUpAll(() async {
-          world = await CompactionWorld.start(builder);
+          world = await CompactionWorld.start(
+            builder,
+            pasteHold: const Duration(seconds: 1),
+          );
           agent = await world.launch();
           final ended = DateTime.now().toUtc().subtract(
             const Duration(seconds: 5),
