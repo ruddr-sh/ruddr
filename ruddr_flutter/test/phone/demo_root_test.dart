@@ -792,8 +792,12 @@ void main() {
           await intoTheDemo(tester);
 
           await tester.runAsync(
-            () => onPushBehind(
-              RemoteMessage(data: CallsPage.searchDecision.item.data),
+            () async => onPushBehind(
+              sealedPush({
+                ...pushedAs(42, CallsPage.searchDecision.item).data,
+                'heading': 'Search · Decision',
+                'title': 'Search: empty state',
+              }, await KeychainTokens().noteKey()),
             ),
           );
 

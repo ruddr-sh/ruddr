@@ -17,8 +17,9 @@ typedef PushData = ({
 
 /// A call's words, as its notification says them (A386; calls.md, *A42's
 /// answers*): its [heading], its chat and its kind, over its [title], which
-/// a call's push carries sealed beside its [PushData], so that an iPhone
-/// shows them before Ruddr opens (S557). A gone carries none.
+/// a call's push carries sealed beside its [PushData], so that the phone
+/// shows them with nothing asked of this machine (S557, A576). A gone
+/// carries none.
 typedef PushWords = ({String heading, String? title});
 
 /// Pushes calls to the phones (S51; SPEC §24), through Anywhere's relay

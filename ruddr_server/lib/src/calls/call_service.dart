@@ -311,8 +311,9 @@ final class CallService {
   }
 
   /// The newest call of [type] on chat [chatId], of [decisionId] or
-  /// [approvalId] when its push named one, as the phone shows it in its
-  /// notification (calls.read); null for none.
+  /// [approvalId] when its push named one (calls.read); null for none. An
+  /// Android phone's Ruddr from before A576 asks it for its notification's
+  /// words; one since shows those its push carries ([_wordsOf]).
   Future<CallView?> read(
     int chatId,
     CallType type, {
@@ -965,10 +966,10 @@ final class CallService {
     approvalId: row.approvalId,
   );
 
-  /// What [view]'s push says of it, as the app's notification of it does
-  /// (A386; the phone's `pushedWords`): its chat and its kind over its
-  /// title, each chat its title numbers by the name the view gives it; none
-  /// for a type the app doesn't know.
+  /// What [view]'s push says of it, as a desktop's notification of it does
+  /// (A386), and all the phone's shows (the app's `pushedWords`): its chat
+  /// and its kind over its title, each chat its title numbers by the name
+  /// the view gives it; none for a type the app doesn't know.
   static PushWords? _wordsOf(CallView view) {
     final type = switch (view.type) {
       CallType.decision => words.CallType.decision,

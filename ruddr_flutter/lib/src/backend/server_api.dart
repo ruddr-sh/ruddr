@@ -1372,15 +1372,6 @@ abstract interface class ServerApi {
   /// where [place] says it is.
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
 
-  /// `calls.read(chatId, type, decisionId, approvalId)`: that item's call,
-  /// its words read now, or null.
-  Future<wire.CallView?> readCall(
-    int chatId,
-    wire.CallType type,
-    int? decisionId,
-    String? approvalId,
-  );
-
   /// `devices.register(platform, fcmToken)`, with the phone's [noteKey],
   /// the public half its pushes are sealed to (SPEC §24).
   Future<void> registerDevice(
@@ -3710,14 +3701,6 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>
       _watched(() => streams.calls.watch(place));
-
-  @override
-  Future<wire.CallView?> readCall(
-    int chatId,
-    wire.CallType type,
-    int? decisionId,
-    String? approvalId,
-  ) => client.calls.read(chatId, type, decisionId, approvalId);
 
   @override
   Future<void> registerDevice(

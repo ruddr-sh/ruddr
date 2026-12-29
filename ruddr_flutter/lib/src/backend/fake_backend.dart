@@ -13641,12 +13641,6 @@ class FakeBackend implements Backend {
   /// Makes [call] to every app watching the calls, as the server routed it.
   void call(Call call) => _calls.add(call);
 
-  /// What calls.read gives for each item; none for an item not here.
-  final callViews = <CallItem, Call>{};
-
-  @override
-  Future<Call?> readCall(CallItem item) async => callViews[item];
-
   /// Each push token registered, in order.
   final devices = <String>[];
 

@@ -26,7 +26,7 @@ fields:
   ### list names them, read as it's sent: each number in [title] that's a
   ### listed chat's, by that number, its row's name, a member by its name
   ### in its team, null for one with none yet, which the app names as its
-  ### rail does (chatNameOf); so a device with no list of chats, as the
-  ### phone's push behind the app, names them as its list would. Which
-  ### numbers name a chat is the app's to read. Null for none.
+  ### rail does (chatNameOf); so a call's push, whose phone has no list of
+  ### chats behind the app, names them as the list would. Which numbers
+  ### name a chat is its reader's to say. Null for none.
   titleChats: Map<int, String?>?

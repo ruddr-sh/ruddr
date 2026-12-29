@@ -4471,7 +4471,6 @@ Call? callOf(wire.CallView view) {
       _ => null,
     },
     title: view.title,
-    titleChats: view.titleChats ?? const {},
   );
 }
 
@@ -4485,18 +4484,6 @@ CallType? callTypeOf(wire.CallType type) => switch (type) {
   wire.CallType.review => CallType.review,
   wire.CallType.github => CallType.github,
   _ => null,
-};
-
-/// [type] as the server names it.
-wire.CallType wireCallTypeOf(CallType type) => switch (type) {
-  CallType.decision => wire.CallType.decision,
-  CallType.finished => wire.CallType.finished,
-  CallType.approval => wire.CallType.approval,
-  CallType.stopped => wire.CallType.stopped,
-  CallType.reply => wire.CallType.reply,
-  CallType.review => wire.CallType.review,
-  CallType.github => wire.CallType.github,
-  CallType.disk => wire.CallType.disk,
 };
 
 /// [place] as the server takes it.

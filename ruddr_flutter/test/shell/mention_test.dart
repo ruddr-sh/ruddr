@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
@@ -509,17 +508,6 @@ void main() {
       final xml = toastXml(mentionCall);
 
       expect(xml, contains('<text>Should @app-reviewer look again?</text>'));
-    },
-  );
-
-  test(
-    "Given a call on Design pages' decision, its question naming app-reviewer as it went, "
-    "when the phone's notification reads it, "
-    'then its body reads @app-reviewer alone.',
-    () {
-      final words = pushedWords(mentionCall.item, mentionCall);
-
-      expect(words.body, 'Should @app-reviewer look again?');
     },
   );
 }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 import 'package:flutter/widgets.dart';
@@ -7,9 +6,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/push_note.dart';
-import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:serverpod_client/serverpod_client.dart'
-    show SerializationManager;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -22,7 +18,6 @@ import '../support/android_notifications.dart';
 import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
-import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 import '../support/phone.dart';
 import '../support/system.dart' show moveAppTo;
@@ -74,12 +69,6 @@ class _InFrontPush implements Push {
 
   @override
   Future<void> remove(PushedCall call) => _push.remove(call);
-}
-
-/// A backend that never answers a call's read.
-class SilentBackend extends FakeBackend {
-  @override
-  Future<Call?> readCall(CallItem item) => Completer<Call?>().future;
 }
 
 void main() {
@@ -225,13 +214,13 @@ void main() {
         FlutterLocalNotificationsPlugin(),
       );
       await notifications.start();
-      await notifications.post(
-        CallsPage.searchDecision.item,
+      await postPushed(
+        notifications,
         CallsPage.searchDecision,
         posted: CallsPage.at,
       );
-      await notifications.post(
-        CallsPage.retryPush.item,
+      await postPushed(
+        notifications,
         CallsPage.retryPush,
         posted: CallsPage.at,
       );
@@ -387,133 +376,6 @@ void main() {
       expect(push.removed, isEmpty);
     },
   );
-
-  testWidgets('Given a server that never answers, '
-      "when the phone reads Search's decision's call for its notification, "
-      'then it has none once its 4 seconds pass.', (tester) async {
-    Call? call = CallsPage.searchDecision;
-    var read = false;
-
-    unawaited(
-      readCallWithin(SilentBackend(), CallsPage.searchDecision.item).then((
-        each,
-      ) {
-        call = each;
-        read = true;
-      }),
-    );
-    await tester.pump(readWithin);
-
-    expect((read, call), (true, null));
-  });
-
-  test('Given the phone\'s keychain holding "stored-token", '
-      "when the phone reads Search's decision's call behind the app, "
-      'then its read waits for "stored-token" from the keychain.', () async {
-    final api = FakeApi();
-
-    await readCallBehind(
-      CallsPage.searchDecision.item,
-      api: api,
-      keep: MemoryTokens('stored-token'),
-    );
-    final carried = await api.pairedTokenRead;
-
-    expect(carried, 'stored-token');
-  });
-
-  test("Given Search's decision's call read from the server, "
-      'when its notification is written, '
-      'then it reads its chat and kind over its title.', () {
-    final words = pushedWords(
-      CallsPage.searchDecision.item,
-      CallsPage.searchDecision,
-    );
-
-    expect(words, (title: 'Search · Decision', body: 'Search: empty state'));
-  });
-
-  test(
-    "Given the server's call of Search's decision, its question naming chat 26, which it names Sync, come over the wire as its JSON, "
-    "when the phone reads it behind the app and writes its notification, "
-    'then its body names chat 26 as @Sync.',
-    () async {
-      final sent = wire.CallView(
-        id: 42,
-        type: wire.CallType.decision,
-        chatId: ChatState.search.id.value,
-        decisionId: DecisionsPage.search.id.value,
-        at: CallsPage.at,
-        chatName: 'Search',
-        avatarSeed: 'search',
-        title: 'Ask chat 26 for its empty state?',
-        titleChats: {26: 'Sync'},
-      );
-      final api = FakeApi()
-        ..callReads[(
-          ChatState.search.id.value,
-          wire.CallType.decision,
-          DecisionsPage.search.id.value,
-          null,
-        )] = wire.Protocol().deserialize<wire.CallView>(
-          jsonDecode(SerializationManager.encode(sent)),
-        );
-
-      final call = await readCallBehind(
-        CallsPage.searchDecision.item,
-        api: api,
-        keep: MemoryTokens('stored-token'),
-      );
-      final words = pushedWords(CallsPage.searchDecision.item, call);
-
-      expect(words.body, 'Ask @Sync for its empty state?');
-    },
-  );
-
-  test(
-    "Given the server's call of Search's decision, its question naming chat 26, which it lists with no name yet, come over the wire as its JSON, "
-    "when the phone reads it behind the app and writes its notification, "
-    'then its body names chat 26 as @New chat, as the rail does.',
-    () async {
-      final sent = wire.CallView(
-        id: 42,
-        type: wire.CallType.decision,
-        chatId: ChatState.search.id.value,
-        decisionId: DecisionsPage.search.id.value,
-        at: CallsPage.at,
-        chatName: 'Search',
-        avatarSeed: 'search',
-        title: 'Ask chat 26 for its empty state?',
-        titleChats: {26: null},
-      );
-      final api = FakeApi()
-        ..callReads[(
-          ChatState.search.id.value,
-          wire.CallType.decision,
-          DecisionsPage.search.id.value,
-          null,
-        )] = wire.Protocol().deserialize<wire.CallView>(
-          jsonDecode(SerializationManager.encode(sent)),
-        );
-
-      final call = await readCallBehind(
-        CallsPage.searchDecision.item,
-        api: api,
-        keep: MemoryTokens('stored-token'),
-      );
-      final words = pushedWords(CallsPage.searchDecision.item, call);
-
-      expect(words.body, 'Ask @New chat for its empty state?');
-    },
-  );
-
-  test("Given Search's decision's call not read in time, "
-      'when its notification is written, '
-      'then it reads its kind alone.', () {
-    final words = pushedWords(CallsPage.searchDecision.item, null);
-
-    expect(words, (title: 'Decision', body: null));
-  });
 
   test("Given Search's decision's notification posted at 14:31, "
       'when what it keeps is read back, '

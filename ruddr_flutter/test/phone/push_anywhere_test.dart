@@ -7,6 +7,7 @@ import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/local_server.dart' show findWithin;
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
@@ -16,15 +17,13 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 
 import '../support/anywhere_ways.dart';
-import '../support/calls.dart';
 import '../support/iroh.dart';
 import '../support/local_servers.dart';
 import '../support/on_phone.dart';
 import '../support/pc_tls.dart';
-import 'push_behind_test.dart' show searchDecisionSent;
 
-/// A push behind the app reaches the PC through Anywhere when its Wi-Fi
-/// and its tailnet don't answer (A332; anywhere.md, *How the two meet*:
+/// A push's pairing code (S269), behind the app, reaches the PC through
+/// Anywhere when its Wi-Fi and its tailnet don't answer (A332; anywhere.md, *How the two meet*:
 /// "The phone tries your Wi-Fi, then your tailnet, then Anywhere"): while
 /// the app runs, through the app's own way, lent to the push handler
 /// ([IrohAnywhere.lendBehind]), so that the two dial once; while it
@@ -38,8 +37,8 @@ void main() {
   // the one before.
   setUp(reachLoopback);
 
-  group("Given an endpoint in the server's place, passing each stream to the test PC behind it, which holds Search's decision's call, "
-      "and the phone keeping the PC Studio-PC, with that endpoint's EndpointId and where it reached it directly, its ways in answering at neither,", () {
+  group("Given an endpoint in the server's place, passing each stream to the test PC behind it, which gives 'new-token' for the code C1, "
+      "and the phone keeping 'old-token' and the PC Studio-PC, with that endpoint's EndpointId and where it reached it directly, its ways in answering at neither,", () {
     late EndpointBehind endpoint;
     late StandInRuddrSh ruddrSh;
     late MemoryTokens Function() keep;
@@ -49,7 +48,11 @@ void main() {
       final behind = (await fakeRuddr(
         0,
         secure: testPcSecurity(),
-        calls: {'/calls/read': searchDecisionSent},
+        calls: {
+          '/pairing/claimWithKeys': (arguments) => arguments['code'] == 'C1'
+              ? wire.PairingToken(token: 'new-token').toJson()
+              : null,
+        },
       )).port;
       endpoint = await EndpointBehind.bind(behind: behind);
       ruddrSh = await StandInRuddrSh.start();
@@ -64,7 +67,7 @@ void main() {
       final key = await PhoneKey.make();
       // The app's and the handler's isolates each read the one keychain.
       keep = () =>
-          MemoryTokens('phone-token', pc, key)
+          MemoryTokens('old-token', pc, key)
             ..anywhere = (server: endpoint.id, at: at);
       // An app that ends leaves its name behind it, as one that's gone.
       addTearDown(
@@ -73,8 +76,8 @@ void main() {
     });
 
     test(
-      "when the app runs, its connection through Anywhere standing, and a push's handler reads the call, "
-      "then it reads its title through the app's connection, the one the endpoint took.",
+      "when the app runs, its connection through Anywhere standing, and a push brings the code C1 behind it, "
+      "then the phone keeps 'new-token', claimed through the app's connection, the one the endpoint took.",
       () async {
         final said = ReceivePort();
         final heard = StreamIterator<Object?>(said);
@@ -87,28 +90,28 @@ void main() {
         await heard.moveNext().timeout(_within);
         final stop = heard.current! as SendPort;
 
-        final title = await _readBehind(keep(), ruddrSh.address);
+        final token = await _pairBehind(keep(), ruddrSh.address);
         stop.send(null);
         await app.timeout(_within);
         await heard.cancel();
 
-        expect([title, endpoint.taken], ['Search: empty state', 1]);
+        expect([token, endpoint.taken], ['new-token', 1]);
       },
     );
 
     test(
-      "when the app doesn't run, and a push's handler reads the call, "
-      'then it reads its title through its own dial, the one connection the endpoint took.',
+      "when the app doesn't run, and a push brings the code C1, "
+      "then the phone keeps 'new-token', claimed through the handler's own dial, the one connection the endpoint took.",
       () async {
-        final title = await _readBehind(keep(), ruddrSh.address);
+        final token = await _pairBehind(keep(), ruddrSh.address);
 
-        expect([title, endpoint.taken], ['Search: empty state', 1]);
+        expect([token, endpoint.taken], ['new-token', 1]);
       },
     );
 
     test(
-      "when the app starts, and a push's handler reads the call as the app looks for its PC, "
-      'then it reads its title, the two having dialled once: the endpoint took one connection.',
+      'when the app starts, and a push brings the code C1 behind it as it looks for its PC, '
+      "then the phone keeps 'new-token', the two having dialled once: the endpoint took one connection.",
       () async {
         final said = ReceivePort();
         final heard = StreamIterator<Object?>(said);
@@ -119,22 +122,22 @@ void main() {
         );
         await heard.moveNext().timeout(_within);
 
-        final title = await _readBehind(keep(), ruddrSh.address);
+        final token = await _pairBehind(keep(), ruddrSh.address);
         await heard.moveNext().timeout(_within);
         (heard.current! as SendPort).send(null);
         await app.timeout(_within);
         await heard.cancel();
 
-        expect([title, endpoint.taken], ['Search: empty state', 1]);
+        expect([token, endpoint.taken], ['new-token', 1]);
       },
     );
 
     test(
-      "when the app doesn't run and two pushes' handlers read the call, then the app starts and a third reads it, "
+      "when the app doesn't run and two pushes bring the code C1, then the app starts and a third brings it, "
       "then one connection stands at the endpoint, the app's, each handler's own closed as its push ended.",
       () async {
-        await _readBehind(keep(), ruddrSh.address);
-        await _readBehind(keep(), ruddrSh.address);
+        await _pairBehind(keep(), ruddrSh.address);
+        await _pairBehind(keep(), ruddrSh.address);
         final said = ReceivePort();
         final heard = StreamIterator<Object?>(said);
         final app = withPhoneWays(
@@ -145,7 +148,7 @@ void main() {
         await heard.moveNext().timeout(_within);
         await heard.moveNext().timeout(_within);
         final stop = heard.current! as SendPort;
-        await _readBehind(keep(), ruddrSh.address);
+        await _pairBehind(keep(), ruddrSh.address);
         await endpoint.untilStanding(1).timeout(_closeWithin, onTimeout: () {});
         final standing = endpoint.standing;
         stop.send(null);
@@ -158,14 +161,14 @@ void main() {
   });
 
   test(
-    "Given the phone keeping the PC Studio-PC with its server's EndpointId, its ways in answering at neither, "
+    "Given the phone keeping 'old-token' and the PC Studio-PC with its server's EndpointId, its ways in answering at neither, "
     "and the push handler's own dial through Anywhere never answering, "
-    "when a push's handler reads a call with the app gone, its time ending halfway through its own dial, past its look at its ways in, "
-    'then it reads none, so its notification names the kind alone, and the one way of its own it dialled is closed.',
+    'when a push brings the code C1 with the app gone, its time ending halfway through its own dial, past its look at its ways in, '
+    "then the phone keeps 'old-token', and the one way of its own the handler dialled is closed.",
     () async {
       final [port, behind] = await freePorts(2);
       final keep = MemoryTokens(
-        'phone-token',
+        'old-token',
         PairedPc(
           addresses: const ['127.0.0.2', '127.0.0.1'],
           port: port,
@@ -176,9 +179,8 @@ void main() {
       );
       final made = <StandInAnywhere>[];
 
-      final call = await withServerBehind(
-        (api) =>
-            readCallBehind(CallsPage.searchDecision.item, api: api, keep: keep),
+      await withServerBehind(
+        (api) => pairBehind('C1', api: api, keep: keep),
         keep: keep,
         built: () => null,
         anywhere: AnywhereBehind(
@@ -199,8 +201,12 @@ void main() {
       );
 
       expect(
-        (call, made.length, made.where((own) => !own.closed).length),
-        (null, 1, 0),
+        (
+          await keep.read(),
+          made.length,
+          made.where((own) => !own.closed).length,
+        ),
+        ('old-token', 1, 0),
       );
     },
   );
@@ -241,20 +247,19 @@ const _within = Duration(minutes: 1);
 /// at once on one machine.
 const _closeWithin = Duration(seconds: 10);
 
-/// The title of Search's decision's call as a push's handler reads it
-/// behind the app, on a phone that keeps [keep] ([withServerBehind]), its
-/// own way through Anywhere asking ruddr.sh at [ruddrSh].
-Future<String?> _readBehind(MemoryTokens keep, String ruddrSh) async {
-  final call = await withServerBehind(
-    (api) =>
-        readCallBehind(CallsPage.searchDecision.item, api: api, keep: keep),
+/// The token a phone that keeps [keep] has once a push brought it the code
+/// C1 behind the app ([withServerBehind]), the handler's own way through
+/// Anywhere asking ruddr.sh at [ruddrSh].
+Future<String?> _pairBehind(MemoryTokens keep, String ruddrSh) async {
+  await withServerBehind(
+    (api) => pairBehind('C1', api: api, keep: keep),
     keep: keep,
     built: () => null,
     anywhere: AnywhereBehind(
       own: () => irohAnywhere(keep: keep, ruddrSh: ruddrSh),
     ),
   );
-  return call?.title;
+  return keep.read();
 }
 
 /// The app's way through Anywhere, lent to the push handler as the app

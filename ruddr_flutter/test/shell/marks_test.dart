@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/attention.dart';
 import 'package:ruddr_flutter/src/shell/call_toast.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
@@ -1162,17 +1161,6 @@ void main() {
       final xml = toastXml(markedCall);
 
       expect(xml, contains('<text>Bold words, code and a link</text>'));
-    },
-  );
-
-  test(
-    "Given P1's call, from Observações, its question written with bold, code, a link, a list and a code block, "
-    "when the phone's notification reads it, "
-    "then its body reads the question's first line's words without their marks.",
-    () {
-      final words = pushedWords(markedCall.item, markedCall);
-
-      expect(words.body, 'Bold words, code and a link');
     },
   );
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -221,6 +223,23 @@ CallItem pushedAs(int call, CallItem item) => CallItem(
   approval: item.approval,
   call: call,
 );
+
+/// FCM's message of a push whose data, [fields], the server sealed to the
+/// phone's [noteKey], as Anywhere's relay sends it on.
+RemoteMessage sealedPush(Map<String, String> fields, NoteKeyPair noteKey) =>
+    RemoteMessage(data: {'note': PushNote.seal(fields, noteKey.publicKey)});
+
+/// Shows [call]'s notification through [notifications], [posted] then, as
+/// its push does: under its row on the server, in its words (mechanics
+/// only).
+Future<void> postPushed(
+  CallNotifications notifications,
+  Call call, {
+  required DateTime posted,
+}) => notifications.post(pushedAs(call.id, call.item), (
+  title: call.heading,
+  body: notifiedTitle(call),
+), posted: posted);
 
 /// The phone's push as a test stands it in: FCM's token, its refreshes,
 /// Android's permission, the notifications showing, each tap on one, and

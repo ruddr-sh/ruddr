@@ -14,17 +14,13 @@ import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/push_note.dart';
 
 import '../backend/anywhere_way.dart';
-import '../backend/backend.dart';
 import '../backend/phone_ways.dart';
 import '../backend/server_address.dart';
 import '../backend/server_api.dart';
-import '../backend/server_backend.dart';
 import '../backend/token_keep.dart';
 import '../backend/wire.dart' show devicePlatformOf;
 import '../model/call.dart';
 import '../model/phone_platform.dart';
-import '../shell/mentions.dart' show ChatNames;
-import '../shell/system_notifications.dart' show notifiedTitle;
 
 /// The phone's push (calls.md, *A42's answers*), behind one interface so
 /// that a test stands in: FCM's token, the phone's permission to notify, and
@@ -68,34 +64,24 @@ final pushProvider = Provider<Push?>((ref) => null);
 /// Android knows it by together, its [item], and when it was [posted].
 typedef PushedCall = ({int id, String? tag, CallItem item, DateTime posted});
 
-/// How long the phone waits for a call's words before it posts the kind
-/// alone (calls.md, *A42's answers*).
-const readWithin = Duration(seconds: 4);
+/// What a call's notification on the phone says: its [title], over its
+/// [body] when it has one.
+typedef NotifiedWords = ({String title, String? body});
 
-/// [item]'s call, as [backend] reads it within [readWithin]; null when the
-/// server can't be reached in time, or has none.
-Future<Call?> readCallWithin(Backend backend, CallItem item) async {
-  try {
-    return await backend.readCall(item).timeout(readWithin);
-  } catch (_) {
-    return null;
-  }
-}
-
-/// What the phone's notification of [item] says: with its [call] read, its
-/// chat and kind over its title, as Windows' does, each chat its title
-/// numbers by the name the call gives it (S376); without, the words its
-/// push brought, as your PC's disk's (S749), or its kind alone.
-({String title, String? body}) pushedWords(CallItem item, Call? call) =>
-    switch (call) {
-      final call? => (
-        title: call.heading,
-        body: notifiedTitle(call, chats: ChatNames.byNumber(call.titleChats)),
+/// What the phone's notification of [item] says, all of it from its push's
+/// [data] (A576): the words its server wrote there (S557), its heading over
+/// its title, as Windows' notification and an iPhone's say them; its kind
+/// alone for a push that carries none, as from a server before S557.
+NotifiedWords pushedWords(CallItem item, Map<String, Object?> data) =>
+    switch (data['heading']) {
+      final String heading when heading.isNotEmpty => (
+        title: heading,
+        body: switch (data['title']) {
+          final String title => title,
+          _ => null,
+        },
       ),
-      null => switch (item.said) {
-        final said? => (title: said.heading, body: said.title),
-        null => (title: item.kind, body: null),
-      },
+      _ => (title: item.kind, body: null),
     };
 
 /// What a notification keeps of its call: its item and when it was posted.
@@ -208,26 +194,21 @@ final class CallNotifications {
         : null;
   }
 
-  /// Posts [item]'s notification, [posted] now: its [call]'s words when
-  /// they were read, else its kind alone. It goes under its call's own row
-  /// on the server, which its push names and no other call has (S564), as
-  /// Ruddr's extension shows it on an iPhone (PushNote.swift). iOS shows
-  /// one notification per id, and replaces the one showing under an id
-  /// posted again, so that two calls alike, as two replies to your notes on
-  /// one decision, show both (S548), whenever each is posted. A server from
-  /// before S564 names no row: then the row of the [call] read, else the
-  /// second it was [posted], which Android tells apart by its tag.
+  /// Posts [item]'s notification, [posted] now, saying [words]. It goes
+  /// under its call's own row on the server, which its push names and no
+  /// other call has (S564), as Ruddr's extension shows it on an iPhone
+  /// (PushNote.swift). iOS shows one notification per id, and replaces the
+  /// one showing under an id posted again, so that two calls alike, as two
+  /// replies to your notes on one decision, show both (S548), whenever each
+  /// is posted. A server from before S564 names no row: then the second it
+  /// was [posted], which Android tells apart by its tag.
   Future<void> post(
     CallItem item,
-    Call? call, {
+    NotifiedWords words, {
     required DateTime posted,
   }) async {
-    final words = pushedWords(item, call);
     final kept = payloadOf(item, posted);
-    final id =
-        item.call ??
-        call?.id ??
-        posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
+    final id = item.call ?? posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
     await _plugin.show(
       id: id,
       title: words.title,
@@ -300,16 +281,17 @@ final class CallNotifications {
 
 /// FCM's handler of a data message while the app is behind or gone (SPEC
 /// §24; calls.md, *A42's answers*): its fields, opened from their note when
-/// they come sealed ([pushedFieldsOf]), name a call, whose words it reads
-/// from the server within [readWithin] and posts its notification, or the
-/// kind alone, as on a phone that holds no token, which reads none and
-/// looks for no PC (A387). A call's gone (S112) posts nothing and takes its
-/// notification down; a note that doesn't open does nothing. A message in
-/// front is FCM's onMessage's: the app drops a call's, as its stream shows
-/// the call there, and takes a gone's down ([Push.gone]). While the demo
-/// shows ([DemoShows]), it drops what came before anything else: it reaches
-/// no server, and reads or writes no token (A382's map, §4, row 4; A391).
-/// A claim it sent before the demo opened keeps no token once it shows.
+/// they come sealed ([pushedFieldsOf]), name a call, whose notification it
+/// posts at once in the words they carry ([pushedWords]): it asks the PC
+/// for nothing and looks for none, whether or not one is in reach, or the
+/// phone is paired (A576). A call's gone (S112) posts nothing and takes its
+/// notification down; a note that doesn't open does nothing. A pairing code
+/// alone looks for the phone's server (S269). A message in front is FCM's
+/// onMessage's: the app drops a call's, as its stream shows the call there,
+/// and takes a gone's down ([Push.gone]). While the demo shows
+/// ([DemoShows]), it drops what came before anything else: it reaches no
+/// server, and reads or writes no token (A382's map, §4, row 4; A391). A
+/// claim it sent before the demo opened keeps no token once it shows.
 @pragma('vm:entry-point')
 Future<void> onPushBehind(RemoteMessage message) async {
   if (DemoShows.now) return;
@@ -336,20 +318,13 @@ Future<void> onPushBehind(RemoteMessage message) async {
   }
   final item = CallItem.fromData(data);
   if (item == null) return;
-  // A build with no server it may reach posts the kind alone, and so does
-  // a phone that isn't paired, as one whose PC reset its pairing before a
-  // push came late: it reads no call and looks for no PC (A387). One of no
-  // chat has no more to read than it brought (S749).
-  final call = item.chat != null && await _holdsToken(keep)
-      ? await withServerBehind(
-          (api) => readCallBehind(item, api: api, keep: keep),
-          keep: keep,
-          built: _built,
-        )
-      : null;
   final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
   await notifications.start();
-  await notifications.post(item, call, posted: DateTime.now());
+  await notifications.post(
+    item,
+    pushedWords(item, data),
+    posted: DateTime.now(),
+  );
 }
 
 /// That the demo shows, told to the handler behind the app (A382's map,
@@ -388,16 +363,6 @@ final class DemoShows {
   }
 }
 
-/// Whether the phone holds a pairing's token, as [keep] reads it: not
-/// while it can't be read.
-Future<bool> _holdsToken(TokenKeep keep) async {
-  try {
-    return await keep.read() != null;
-  } catch (_) {
-    return false;
-  }
-}
-
 /// The server the build names, as the app's [serverAddress]: one the app
 /// may not talk to throws; none for a build that names none.
 Uri? _built() => serverAddress(
@@ -429,22 +394,25 @@ Future<ClientApi> apiBehind({
   return ClientApi.local(ways.server);
 }
 
+/// How long a pushed code's claim has at the phone's server, once found.
+const claimWithin = Duration(seconds: 4);
+
 /// How long the push handler gives what it does at the phone's server,
 /// its look for it included (A332's review): the look at its ways in,
-/// Anywhere's try and a call's read, each within its own time, so that its
-/// notification always posts, with its call's words or its kind alone.
-final behindWithin = findWithin + IrohAnywhere.dialsWithin + readWithin;
+/// Anywhere's try and a code's claim, each within its own time, so that
+/// the push after it never waits on it longer.
+final behindWithin = findWithin + IrohAnywhere.dialsWithin + claimWithin;
 
-/// What [use] makes of the phone's server behind the app ([apiBehind]),
-/// the build's address [built] gives, within [within] of its look's start,
-/// [behindWithin] unless told another: none where it fails, or takes
-/// longer. Its way through Anywhere, [anywhere], the handler's own dial
+/// Does [use] at the phone's server behind the app ([apiBehind]), the
+/// build's address [built] gives, within [within] of its look's start,
+/// [behindWithin] unless told another: one that fails, or takes longer, is
+/// left. Its way through Anywhere, [anywhere], the handler's own dial
 /// ([AnywhereBehind]) unless told another, closes as it ends, the
 /// handler's endpoint with it, where it bound one, so that none stands
 /// beside the app's on the phone's key once its push is done (A332's
 /// review).
-Future<T?> withServerBehind<T>(
-  Future<T> Function(ClientApi api) use, {
+Future<void> withServerBehind(
+  Future<void> Function(ClientApi api) use, {
   required TokenKeep keep,
   required Uri? Function() built,
   AnywhereWay? anywhere,
@@ -457,37 +425,25 @@ Future<T?> withServerBehind<T>(
       );
   var ended = false;
   ClientApi? api;
-  Future<T> using() async {
+  Future<void> using() async {
     final made = await apiBehind(keep: keep, built: built(), anywhere: way);
     if (ended) {
       made.close();
       throw StateError('Its time ended before the server was found');
     }
     api = made;
-    return use(made);
+    await use(made);
   }
 
   try {
-    return await using().timeout(within ?? behindWithin);
+    await using().timeout(within ?? behindWithin);
   } catch (_) {
-    return null;
+    // The next code, pushed at the server's next start, pairs.
   } finally {
     ended = true;
     api?.close();
     await way.close();
   }
-}
-
-/// [item]'s call, read behind the app as [readCallWithin] reads it, its
-/// read carrying the token [keep] holds, as every call of the app does
-/// (S269).
-Future<Call?> readCallBehind(
-  CallItem item, {
-  required ServerApi api,
-  required TokenKeep keep,
-}) {
-  api.pairedTokenLoading = keep.read();
-  return readCallWithin(ServerBackend(api), item);
 }
 
 /// Pairs the phone behind the app with [code], the one its server pushed
