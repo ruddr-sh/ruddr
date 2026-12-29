@@ -1,8 +1,20 @@
 ### What Pause all's sheet reads beside the chats' rows (S699; SPEC §21;
-### agents.watchPauseAll): who is held and who has stopped are the rows'
-### own (inPauseAll, pausedAt), and so is who is back.
+### agents.watchPauseAll): who has stopped, and who is back, are the rows'
+### own (pausedAt).
 class: PauseAllTold
 fields:
+  ### The chats Pause all holds (S771), one set from its pull, before the
+  ### first row says so (inPauseAll), until they're let go: it loses one that
+  ### ends, or that you resume, archive or delete by itself. Resume all, or a
+  ### restart, empties it as it names them in [returning]. Null from a server
+  ### before it, whose rows say it alone, and while the server starts, until
+  ### it knows its agents.
+  holds: List<int>?
+  ### The chats Pause all would take, pulled now (S771): whose agents run,
+  ### are on their way or would come back by themselves, never one whose
+  ### agent has ended. Empty while it holds any; as it brings them back, those
+  ### on their way among them. Null as [holds] is.
+  takes: List<int>?
   ### While it pauses, when its last agent stops at the latest, in UTC: a
   ### minute after its pull, new at each. Null once all have stopped, and
   ### with no Pause all; and for one that compacts first (compactFirst),

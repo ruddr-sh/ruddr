@@ -90,6 +90,11 @@ final class AgentMoves {
   /// Every move a record took, as it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moved.stream;
 
+  /// Each chat whose record went ([forget]), which took no move for it: its
+  /// chat was deleted, or was a new one whose launch never ran.
+  Stream<int> get gone => _gone.stream;
+  final _gone = StreamController<int>.broadcast(sync: true);
+
   /// Chat [chatId]'s record as it stands now, or null for none.
   AgentRecord? recordOf(int chatId) => _records[chatId];
 
@@ -99,10 +104,11 @@ final class AgentMoves {
   /// Keeps [record] as chat [chatId]'s, as its row holds it (a start).
   void keep(int chatId, AgentRecord record) => _records[chatId] = record;
 
-  /// Forgets chat [chatId]'s record, as its row went.
+  /// Forgets chat [chatId]'s record, as its row went, and tells [gone].
   void forget(int chatId) {
-    _records.remove(chatId);
     _unsaved.remove(chatId);
+    if (_records.remove(chatId) == null || _gone.isClosed) return;
+    _gone.add(chatId);
   }
 
   /// Completes once each move under way now is done.
@@ -274,6 +280,7 @@ final class AgentMoves {
   Future<void> close() async {
     await idle;
     await _moved.close();
+    await _gone.close();
   }
 
   /// Whether [moved] is stored: what's stored of it changed, and it's no

@@ -123,6 +123,22 @@ final class Pauses {
   /// Those of [_returning] that came back.
   final _cameBack = <int>{};
 
+  /// Those of [_returning] that Pause all holds, let go of one after the
+  /// other now: they're told as coming back before the first is (S771).
+  final _lettingGo = <int>{};
+
+  /// Pause all's pull while its records are still to hear it (S771): whom it
+  /// takes, by when they stop, and whether it compacts first.
+  ({List<int> takes, DateTime by, bool compactsFirst})? _pull;
+
+  /// Completes once each record heard the last pull: a Cancel right after it
+  /// lets go of all it took (S771).
+  var _pulled = Future<void>.value();
+
+  /// Whether the records are squared with hc ([AgentService.ready]), so that
+  /// whom Pause all holds, and whom it would take, can be told.
+  var _whole = false;
+
   /// When the machine restarted, which [watchAll] tells while [_returning]
   /// holds what that brought back (S700); null once you pulled Pause all
   /// since ([_restartOver]).
@@ -148,6 +164,10 @@ final class Pauses {
   /// called off calls off its team's.
   StreamSubscription<AgentMovedEvent>? _moved;
 
+  /// Every record that goes ([AgentService.recordsGone]), a deleted chat's,
+  /// which leaves whom Pause all holds and would take (S771).
+  StreamSubscription<int>? _gone;
+
   /// Resumes each paused chat that holds a message that wakes it, and
   /// looks for agents to pause on their own now and every [autoEvery],
   /// once the server's state is whole ([AgentService.ready], S216): the
@@ -159,6 +179,7 @@ final class Pauses {
   Future<void> start() async {
     if (_closed) return;
     _moved = agents.followWhole(agents.moved, _onMoved);
+    _gone = agents.followWhole(agents.recordsGone, (_) => _readReturning());
     try {
       await _choiceRead;
       await agents.ready;
@@ -172,14 +193,15 @@ final class Pauses {
     // all let go of still comes back (S699), one whose launch the server's
     // stop, or the machine's, cut short among it (S700): that one went again
     // as the records were squared with hc, and may have its terminal by now
-    // (S761).
+    // (S761). The first word of whom it holds names whom it brings back too,
+    // with nothing awaited between (S771).
     _armCut();
-    _tell();
+    _whole = true;
     final letGo = _chatsWhere(_returns);
     if (restart?.restartedAt case final restartedAt?) {
       await _liftForRestart(restartedAt, letGo: letGo);
       if (_closed) return;
-    } else if (letGo.isNotEmpty) {
+    } else {
       _bringBack(letGo);
     }
     for (final chat in agents.chats.values.toList()) {
@@ -203,6 +225,7 @@ final class Pauses {
     _auto?.cancel();
     _cut?.cancel();
     await _moved?.cancel();
+    await _gone?.cancel();
     await _tells.close();
   }
 
@@ -218,7 +241,10 @@ final class Pauses {
     required List<int> letGo,
   }) async {
     final lifts = _resumesAfterRestart && agents.pauseAllStands;
-    if (!lifts && letGo.isEmpty) return _restartOver();
+    if (!lifts && letGo.isEmpty) {
+      _tell();
+      return _restartOver();
+    }
     _restartedAt = restartedAt;
     final back = _chatsWhere((record) => record.backLetGoSince(restartedAt));
     if (!lifts) return _bringBack(letGo, back: back, afterStart: true);
@@ -245,9 +271,10 @@ final class Pauses {
   }
 
   /// What Pause all's sheet reads beside the chats' rows (S699; §21), now,
-  /// then at each change: by when its last agent stops, while it pauses, the
-  /// chats brought back, until all are, with when the machine restarted
-  /// where that brought them, and your switch (S700).
+  /// then at each change: whom Pause all holds, or would take (S771), by when
+  /// its last agent stops, while it pauses, the chats brought back, until all
+  /// are, with when the machine restarted where that brought them, and your
+  /// switch (S700).
   Stream<PauseAllTold> watchAll() => keptThenTold(
     before: () => _choiceRead,
     snapshot: () => _told,
@@ -290,7 +317,22 @@ final class Pauses {
   }
 
   void _tell() {
+    final holds = !_whole
+        ? null
+        : [
+            for (final chatId in agents.chats.keys)
+              if (_holds(chatId)) chatId,
+          ];
     final now = PauseAllTold(
+      holds: holds,
+      // Nobody asks while it holds any. As it brings them back, you may: an
+      // agent whose terminal joined runs on its row, and is on its way here
+      // until it reports.
+      takes: holds == null
+          ? null
+          : holds.isEmpty
+          ? _chatsWhere(_takes)
+          : const [],
       stopsBy: _stopsBy(),
       returning: _returning,
       compactFirst: _compactsFirst(),
@@ -301,22 +343,44 @@ final class Pauses {
         now.compactFirst == _told.compactFirst &&
         now.restartedAt == _told.restartedAt &&
         now.resumesAfterRestart == _told.resumesAfterRestart &&
-        now.returning.length == _told.returning.length &&
-        now.returning.every(_told.returning.contains)) {
+        _sameChats(now.holds, _told.holds) &&
+        _sameChats(now.takes, _told.takes) &&
+        _sameChats(now.returning, _told.returning)) {
       return;
     }
     _told = now;
     if (!_tells.isClosed) _tells.add(now);
   }
 
+  static bool _sameChats(List<int>? these, List<int>? those) =>
+      these?.length == those?.length && (these?.every(those!.contains) ?? true);
+
+  /// Whether Pause all, pulled now, takes [record]'s agent: one that runs, is
+  /// on its way or would come back by itself ([m.AgentRecord.goesOn]; S696),
+  /// an archived chat's left to its archive.
+  static bool _takes(m.AgentRecord record) =>
+      record.goesOn && !record.archived && !record.deleted;
+
+  /// Whether Pause all holds chat [chatId] (S771): from its pull, before its
+  /// record heard it, until it's let go, before its record hears that. One
+  /// deleted has no record, and leaves it at once.
+  bool _holds(int chatId) {
+    final record = agents.recordOf(chatId);
+    if (record == null) return false;
+    return (_pull?.takes.contains(chatId) ?? false) ||
+        (!_lettingGo.contains(chatId) && AgentService.inPauseAll(record));
+  }
+
   /// Whether the Pause all that stands was pulled with Compact large contexts
   /// first (S708), as each record it holds keeps it.
-  bool _compactsFirst() => agents.chats.values.any(
-    (chat) =>
-        (agents.recordOf(chat.id!)?.pauses.lastOrNull?.compactsFirst ??
-            false) &&
-        (agents.rowOf(chat.id!)?.inPauseAll ?? false),
-  );
+  bool _compactsFirst() =>
+      (_pull?.compactsFirst ?? false) ||
+      agents.chats.values.any(
+        (chat) =>
+            (agents.recordOf(chat.id!)?.pauses.lastOrNull?.compactsFirst ??
+                false) &&
+            (agents.rowOf(chat.id!)?.inPauseAll ?? false),
+      );
 
   /// By when the last agent Pause all pauses stops: null once all have, and
   /// while one may compact first, whose end nobody knows (S708).
@@ -330,6 +394,10 @@ final class Pauses {
       }
       if (pause!.compactsFirst && pause.hurriedAt == null) return null;
       if (last == null || by.isAfter(last)) last = by;
+    }
+    // As it's pulled, no record has it yet.
+    if (_pull case final pull? when last == null && !pull.compactsFirst) {
+      last = pull.by;
     }
     return last?.toUtc();
   }
@@ -407,6 +475,13 @@ final class Pauses {
       for (final chatId in _returning) {
         final record = agents.recordOf(chatId);
         if (record == null || record.deleted || record.archived) continue;
+        // Pulled again since.
+        if (_pull?.takes.contains(chatId) ?? false) continue;
+        if (_lettingGo.contains(chatId)) {
+          still.add(chatId);
+          waits = true;
+          continue;
+        }
         final stand = record.stand;
         final pause = record.openPause;
         // Paused again, by its pause or once it was back.
@@ -441,28 +516,47 @@ final class Pauses {
   /// It stands from its pull until Resume all's, or until the last it
   /// holds is let go ([AgentService.pauseAllStands]): what you didn't start
   /// or resume yourself waits meanwhile.
-  Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) {
+    final pulled = _pullAll(now: now, compactsFirst: compactFirst && !now);
+    _pulled = pulled.then((_) {}, onError: (_) {});
+    return pulled;
+  }
+
+  Future<void> _pullAll({
+    required bool now,
+    required bool compactsFirst,
+  }) async {
     await agents.untilRead();
     // Yours now, which no restart from before it lifts (S700).
     await _restartOver();
     final by = _now().add(stopWithin);
+    // Told whole before the first record hears it (S771).
+    final takes = _chatsWhere(_takes);
+    final pull = takes.isEmpty
+        ? null
+        : (takes: takes, by: by, compactsFirst: compactsFirst);
+    _pull = pull;
+    _lettingGo.clear();
+    _readReturning();
     await agents.pullingAll(
       holds: true,
       () => Future.wait([
-        for (final chat in agents.chats.values.toList())
-          if (agents.recordOf(chat.id!)?.goesOn ?? false)
-            _ask(
-              chat.id!,
-              _pauseOf(
-                chat.id!,
-                m.PauseCause.pauseAll,
-                now: now,
-                by: by,
-                compactsFirst: compactFirst && !now,
-              ),
+        for (final chatId in _chatsWhere((record) => record.goesOn))
+          _ask(
+            chatId,
+            _pauseOf(
+              chatId,
+              m.PauseCause.pauseAll,
+              now: now,
+              by: by,
+              compactsFirst: compactsFirst,
             ),
+          ),
       ]),
     );
+    if (!identical(_pull, pull)) return;
+    _pull = null;
+    _readReturning();
   }
 
   /// Stops every agent for a Ruddr that's gone (A539; platform.md, *macOS*):
@@ -689,6 +783,7 @@ final class Pauses {
   /// reopen their panels; the resumes go on, each failure logged.
   Future<List<int>> resumeAll() async {
     await agents.untilRead();
+    await _pulled;
     return _lift(
       also: [
         for (final chat in agents.chats.values)
@@ -720,6 +815,16 @@ final class Pauses {
                 (record.stand is m.Pausing && record.openPause!.marked))
           chatId,
     ];
+    // Told as coming back before the first is let go, so that none is gone
+    // from the count meanwhile (S771).
+    _lettingGo.addAll(held);
+    _returning = List.unmodifiable({
+      ..._returning,
+      ...back,
+      ...letGo,
+      ...held,
+    });
+    _readReturning();
     // Its pauses short of their marks go back at once, all together, and
     // it lets go of the paused ones, which resume in turn (S161).
     await agents.pullingAll(
@@ -732,6 +837,7 @@ final class Pauses {
             _ask(chatId, const m.LetGo()),
       ]),
     );
+    _lettingGo.removeAll(held);
     _bringBack(
       [...letGo, ...held],
       also: also,
@@ -1002,6 +1108,8 @@ final class Pauses {
         _returning.isNotEmpty) {
       _armCut();
       _readReturning();
+    } else if (_movesSets(event.chatId, event.moved.record)) {
+      _tell();
     }
     if (pause == null || pause.cause != m.PauseCause.weekly) return;
     final after = event.moved.record.pauses
@@ -1031,6 +1139,16 @@ final class Pauses {
     _logLine(
       'chat ${event.chatId}\'s auto-pause stopped: a turn called it off',
     );
+  }
+
+  /// Whether chat [chatId]'s [record] stands otherwise than [watchAll] told
+  /// it last, among those Pause all holds or those it would take (S771): a
+  /// new chat's record has no move that says it came.
+  bool _movesSets(int chatId, m.AgentRecord record) {
+    final PauseAllTold(:holds, :takes) = _told;
+    if (holds == null || takes == null) return false;
+    return holds.contains(chatId) != AgentService.inPauseAll(record) ||
+        (holds.isEmpty && takes.contains(chatId) != _takes(record));
   }
 
   /// Whether [chatId]'s record runs a terminal of its own now.

@@ -1968,10 +1968,12 @@ final class AgentService {
   bool _standsBeside(int? chatId) =>
       _pulled ??
       _moves.records.entries.any(
-        (it) => it.key != chatId && _inPauseAll(it.value),
+        (it) => it.key != chatId && inPauseAll(it.value),
       );
 
-  static bool _inPauseAll(m.AgentRecord? record) =>
+  /// Whether Pause all holds the chat of [record], paused or pausing for it,
+  /// as its row says.
+  static bool inPauseAll(m.AgentRecord? record) =>
       record != null &&
       !record.deleted &&
       m.AgentMachine.rowOf(record).inPauseAll;
@@ -2011,7 +2013,7 @@ final class AgentService {
   var _heldAny = false;
 
   void _readPauseAll() {
-    final holds = _moves.records.values.any(_inPauseAll);
+    final holds = _moves.records.values.any(inPauseAll);
     if (holds == _heldAny || _pauseAllMoves.isClosed) return;
     _heldAny = holds;
     _pauseAllMoves.add(holds);
@@ -2133,6 +2135,9 @@ final class AgentService {
 
   /// Every record's move, once it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moves.moved;
+
+  /// Each chat whose record went, which no move tells ([AgentMoves.gone]).
+  Stream<int> get recordsGone => _moves.gone;
 
   /// Each of hc's snapshots, a start's or hc's coming back while the
   /// server runs, once every record squared with it and stored what it
@@ -2468,7 +2473,7 @@ final class AgentService {
       unawaited(readBackground(chatId));
     }
     _onMoved(chatId, event.before, event.moved.record);
-    if (_inPauseAll(event.before) != _inPauseAll(event.moved.record)) {
+    if (inPauseAll(event.before) != inPauseAll(event.moved.record)) {
       _readPauseAll();
     }
   }
