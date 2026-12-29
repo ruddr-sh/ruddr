@@ -203,7 +203,7 @@ void main() {
   testWidgets(
     'Given Search\'s chat open on a phone 360 px tall turned sideways, above a 220 px keyboard, '
     'when its draft grows to four lines, '
-    'then nothing overflows, its header keeps its place, and Send stays whole above the keyboard.',
+    'then nothing overflows, and its last line and Send stand whole above the keyboard, its header out of their way (A418).',
     (tester) async {
       setShortSideways(tester);
       await pumpApp(
@@ -215,18 +215,18 @@ void main() {
       );
       openChat(tester, ChatState.search.id);
       await settle(tester);
-      final name = tester.getRect(searchName);
       setKeyboard(tester, 220);
       await tester.pump();
+      const draft = 'First line\nSecond line\nThird line\nFourth line';
 
-      await tester.enterText(
-        draftField,
-        'First line\nSecond line\nThird line\nFourth line',
-      );
-      await tester.pump();
+      await tester.enterText(draftField, draft);
+      await settle(tester);
 
       expect(tester.takeException(), isNull);
-      expect(tester.getRect(searchName), name);
+      expect(searchName.hitTestable(), findsNothing);
+      final last = caretAt(tester, draft.length);
+      expect(last.top, greaterThanOrEqualTo(tester.getRect(draftField).top));
+      expect(last.bottom, lessThanOrEqualTo(tester.getRect(send).top));
       final sendRect = tester.getRect(send);
       expect(
         sendRect.top,

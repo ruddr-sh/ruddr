@@ -1231,8 +1231,8 @@ class ChatBody extends HookConsumerWidget {
               )
             : KeyedSubtree(
                 key: const ValueKey(Composer),
-                child: LeastHeight(
-                  least: Composer.least(context),
+                child: BoxAtFoot(
+                  under: Sizes.of(context).composerMargin.bottom,
                   child: StateFade(
                     on: inert,
                     builder: (context, t, drawn) => Opacity(

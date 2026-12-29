@@ -370,7 +370,7 @@ class PostReviewSheet extends HookConsumerWidget {
       onPosted: () =>
           ref.read(composerDraftsProvider.notifier).write(summaryKey, ''),
       close: close,
-      body: (sheet) {
+      body: (sheet, room) {
         final yours = yoursIn(sheet);
         return [
           Column(
@@ -434,17 +434,22 @@ class PostReviewSheet extends HookConsumerWidget {
             label: 'Your summary',
             child: WordsForGitHub(
               project: project,
-              child: MessageBox(
-                draft: summaryKey,
-                words: words,
-                hint: 'A word for the whole review…',
-                look: BoxLook.quickNote.upTo(phone ? 4 : 6),
-                takesImages: false,
-                clip: false,
-                chips: false,
-                send: BoxSend.none,
-                enterSends: false,
-                ground: palette.page,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: room),
+                child: BoxInRoom(
+                  child: MessageBox(
+                    draft: summaryKey,
+                    words: words,
+                    hint: 'A word for the whole review…',
+                    look: BoxLook.quickNote.upTo(phone ? 4 : 6),
+                    takesImages: false,
+                    clip: false,
+                    chips: false,
+                    send: BoxSend.none,
+                    enterSends: false,
+                    ground: palette.page,
+                  ),
+                ),
               ),
             ),
           ),
@@ -510,7 +515,10 @@ class PostSheet<T extends Object> extends HookWidget {
   final Future<void> Function(T sheet) post;
   final VoidCallback? onPosted;
   final VoidCallback close;
-  final List<Widget> Function(T sheet) body;
+
+  /// What it lists of the sheet read, in a view [room] tall, no box in it
+  /// taller, so that what you write there scrolls inside its box (L647).
+  final List<Widget> Function(T sheet, double room) body;
 
   @override
   Widget build(BuildContext context) {
@@ -591,28 +599,30 @@ class PostSheet<T extends Object> extends HookWidget {
             // What it holds scrolls between its head and its buttons, as
             // the phone's keyboard takes the room under it.
             Flexible(
-              child: SingleChildScrollView(
-                controller: Popover.scrollOf(context),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    ...body(sheet),
-                    // Why it stays, under it, opening in and folding away.
-                    Fold(
-                      fades: true,
-                      child: switch (refusal.value) {
-                        final refused? => Text(
-                          refused,
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            color: palette.negative,
+              child: LayoutBuilder(
+                builder: (context, room) => SingleChildScrollView(
+                  controller: Popover.scrollOf(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      ...body(sheet, room.maxHeight),
+                      // Why it stays, under it, opening in and folding away.
+                      Fold(
+                        fades: true,
+                        child: switch (refusal.value) {
+                          final refused? => Text(
+                            refused,
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.negative,
+                            ),
                           ),
-                        ),
-                        null => null,
-                      },
-                    ),
-                  ],
+                          null => null,
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

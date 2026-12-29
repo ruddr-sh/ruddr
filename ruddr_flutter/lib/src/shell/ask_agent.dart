@@ -24,6 +24,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/zoom.dart' show inShortWindow;
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'chat_avatar.dart' show ChatAvatar;
@@ -582,106 +583,142 @@ class AskSheet extends HookConsumerWidget {
             padding: inset,
             child: SheetHead(glyph: glyph, title: title),
           ),
-          // The one message box (A70), the ask its words, with no Send of
-          // its own: a chat or its Start takes it, and Enter while its New
-          // chat's card is open, as its Start does. Under its words, [line],
-          // muted, as the server writes it after them; and under the box,
-          // why the last ask didn't go.
-          Padding(
-            padding: inset,
-            child: Semantics(
-              label: title,
-              child: MessageBox(
-                draft: draftKey,
-                words: words,
-                hint: '',
-                // As tall at most as six lines at 100 %, so that the rest of
-                // the sheet keeps its room over the keyboard (A497).
-                look: BoxLook.quickNote.upTo(
-                  math.max(2, 6 ~/ TextSize.times(context, FontSizes.m)),
-                ),
-                takesImages: false,
-                clip: false,
-                chips: false,
-                send: BoxSend.none,
-                enterSends: newOpen.value,
-                onEnter: newOpen.value && !asking.value ? start : null,
-                ground: palette.page,
-                focus: focus,
-                lists: lists,
-                footAtRest: true,
-                foot: switch (line) {
-                  final line? => (_) => Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      line,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        height: 1.45,
-                        color: palette.ink3,
+          // What's under its head: its box takes the lines that its rows
+          // leave, New chat's and one more of what scrolls under it, and
+          // scrolls the rest (L647).
+          Flexible(
+            child: LayoutBuilder(
+              builder: (context, room) {
+                // New chat's row stands over what scrolls, but in a window as
+                // short as a phone's turned sideways, where it goes with it.
+                final stays = only == null && !inShortWindow(context);
+                final row = 8 + SheetSizes.rowIn(context);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    // The one message box (A70), the ask its words, with no
+                    // Send of its own: a chat or its Start takes it, and Enter
+                    // while its New chat's card is open, as its Start does.
+                    // Under its words, [line], muted, as the server writes it
+                    // after them; and under the box, why the last ask didn't
+                    // go.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: room.maxHeight),
+                      child: Padding(
+                        padding: inset,
+                        child: Semantics(
+                          label: title,
+                          child: BoxInRoom(
+                            leaves: stays ? row * 2 : row,
+                            child: MessageBox(
+                              draft: draftKey,
+                              words: words,
+                              hint: '',
+                              // As tall at most as six lines at 100 %, so that
+                              // the rest of the sheet keeps its room over the
+                              // keyboard (A497).
+                              look: BoxLook.quickNote.upTo(
+                                math.max(
+                                  2,
+                                  6 ~/ TextSize.times(context, FontSizes.m),
+                                ),
+                              ),
+                              takesImages: false,
+                              clip: false,
+                              chips: false,
+                              send: BoxSend.none,
+                              enterSends: newOpen.value,
+                              onEnter: newOpen.value && !asking.value
+                                  ? start
+                                  : null,
+                              ground: palette.page,
+                              focus: focus,
+                              lists: lists,
+                              footAtRest: true,
+                              foot: switch (line) {
+                                final line? => (_) => Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    line,
+                                    style: TextStyle(
+                                      fontSize: FontSizes.s,
+                                      height: 1.45,
+                                      color: palette.ink3,
+                                    ),
+                                  ),
+                                ),
+                                null => null,
+                              },
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  null => null,
-                },
-              ),
-            ),
-          ),
-          if (only == null) newHead,
-          // Under its row, what scrolls when the sheet has less room than
-          // it takes, as on the phone over the keyboard (A472).
-          Flexible(
-            child: GlideScrollView(
-              bars: BarsAt.head,
-              controller: Popover.scrollOf(context),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  Fold(
-                    child: newOpen.value && only == null
-                        ? NewChatCard(
-                            draftOf: draftOf,
-                            picksOf: draftOf.notifier,
-                            teams: false,
-                            whenCounts: false,
-                            outlined: false,
-                            action: Button(
-                              label: startLabel,
-                              small: true,
-                              look: ButtonLook.primary,
-                              onPressed: asking.value ? null : start,
+                    if (stays) newHead,
+                    // Under its row, what scrolls when the sheet has less room
+                    // than it takes, as on the phone over the keyboard (A472).
+                    Flexible(
+                      child: GlideScrollView(
+                        bars: BarsAt.head,
+                        controller: Popover.scrollOf(context),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [
+                            if (only == null && !stays) newHead,
+                            Fold(
+                              child: newOpen.value && only == null
+                                  ? NewChatCard(
+                                      draftOf: draftOf,
+                                      picksOf: draftOf.notifier,
+                                      teams: false,
+                                      whenCounts: false,
+                                      outlined: false,
+                                      action: Button(
+                                        label: startLabel,
+                                        small: true,
+                                        look: ButtonLook.primary,
+                                        onPressed: asking.value ? null : start,
+                                      ),
+                                    )
+                                  : null,
                             ),
-                          )
-                        : null,
-                  ),
-                  // The project's chats, under their line, step aside while
-                  // its New chat's card is open, whose foot's own line is
-                  // its last (n35), and come back as it folds (n37).
-                  Fold(
-                    child: newOpen.value || project == null
-                        ? null
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 8,
-                            children: [
-                              Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: palette.line,
-                              ),
-                              ChatsToSendTo(
-                                project: project!,
-                                only: only,
-                                onChat: giveTo,
-                              ),
-                            ],
-                          ),
-                  ),
-                ],
-              ),
+                            // The project's chats, under their line, step aside
+                            // while its New chat's card is open, whose foot's
+                            // own line is its last (n35), and come back as it
+                            // folds (n37).
+                            Fold(
+                              child: newOpen.value || project == null
+                                  ? null
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      spacing: 8,
+                                      children: [
+                                        Divider(
+                                          height: 1,
+                                          thickness: 1,
+                                          color: palette.line,
+                                        ),
+                                        ChatsToSendTo(
+                                          project: project!,
+                                          only: only,
+                                          onChat: giveTo,
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],

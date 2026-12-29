@@ -10,6 +10,7 @@ import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/fold.dart';
 import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
@@ -75,6 +76,9 @@ class FilesFileScreen extends HookConsumerWidget {
     // Where the sheet's top stands, for the code to keep the lines you
     // write on above it ([ReviewPhoneCode.sheetTop]).
     final sheetTop = useValueNotifier<double?>(null);
+    // Whether its sheet takes all the room the keyboard leaves, its bar out
+    // of sight meanwhile.
+    final sheetTakesAll = useValueNotifier(false);
     // What scrolls its lines sideways while they don't wrap.
     final across = useScrollController();
     // Its rows laid out, where each stands and how tall as its lines wrap,
@@ -325,26 +329,39 @@ class FilesFileScreen extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PagePhoneBar(
-                page: null,
-                shown: null,
-                threads: notes.where((each) => each.open).length,
-                listOpen: listOpen.value,
-                onList: () {
-                  writing.value = null;
-                  places.focus(null);
-                  listOpen.value = !listOpen.value;
-                },
-                onTitle: null,
-                title: [LineRun(path.split('/').last)],
-                // Its mark, Seti's, in the path bar's place (review.md,
-                // *File icons*).
-                titleLead: FileMark(path: path),
-                detail: [worktreeLabel(worktree), ?folder].join(' · '),
-                // Its lines wrap; a drawn page has none to.
-                actions: [if (!asPage) const CodeWrapButton(phone: true)],
+              // Out of sight while its sheet takes all the room the keyboard
+              // leaves, kept as it was until it comes back, as a page's.
+              ValueListenableBuilder(
+                valueListenable: sheetTakesAll,
+                builder: (context, all, bar) =>
+                    Fold(keeps: true, child: all ? null : bar),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PagePhoneBar(
+                      page: null,
+                      shown: null,
+                      threads: notes.where((each) => each.open).length,
+                      listOpen: listOpen.value,
+                      onList: () {
+                        writing.value = null;
+                        places.focus(null);
+                        listOpen.value = !listOpen.value;
+                      },
+                      onTitle: null,
+                      title: [LineRun(path.split('/').last)],
+                      // Its mark, Seti's, in the path bar's place (review.md,
+                      // *File icons*).
+                      titleLead: FileMark(path: path),
+                      detail: [worktreeLabel(worktree), ?folder].join(' · '),
+                      // Its lines wrap; a drawn page has none to.
+                      actions: [if (!asPage) const CodeWrapButton(phone: true)],
+                    ),
+                    const ScreenHeadRule(),
+                  ],
+                ),
               ),
-              const ScreenHeadRule(),
               Expanded(
                 child: Stack(
                   fit: StackFit.expand,
@@ -428,6 +445,7 @@ class FilesFileScreen extends HookConsumerWidget {
                     Positioned.fill(
                       child: PageSheet(
                         onClose: closeSheet,
+                        takesAll: sheetTakesAll,
                         line: (sheet, moving) => SheetTop(
                           sheet: sheet,
                           moving: moving,

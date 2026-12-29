@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../shell/box_first.dart';
 import '../shell/decision_seen.dart';
 import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
@@ -19,6 +20,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/least_height.dart';
@@ -71,6 +73,9 @@ class DecisionScreen extends HookConsumerWidget {
         return chat == null ? null : listedChatOf(chat, all).name;
       }),
     );
+    // Whether its box takes all the room the keyboard leaves.
+    final givesAll = useValueNotifier(false);
+    final boxHasAll = useValueListenable(givesAll);
     // An @ in its words and its thread names its chat, then its team, first.
     final screen = OverKeyboard(
       child: Column(
@@ -79,37 +84,50 @@ class DecisionScreen extends HookConsumerWidget {
           // ← leaves from any page, as ‹ does; the system's Back goes up
           // a level, an option's page to the question's first ([_Pages];
           // navigation.md, *Escape goes up one level; ‹ leaves*).
-          PhoneAppBar(
-            onBack: () => PhoneRoute.of(context).leave(),
-            title: decision == null
-                ? const ScreenHeadLines.unnamed()
-                : _Title(decision: decision, chat: listedAs),
-            actions: [?(decision == null ? null : _More(decision: decision))],
+          // Out of sight, as it stood, while its box takes all the room the
+          // keyboard leaves (phone.md; A418).
+          Fold(
+            slides: true,
+            keeps: true,
+            child: boxHasAll
+                ? null
+                : PhoneAppBar(
+                    onBack: () => PhoneRoute.of(context).leave(),
+                    title: decision == null
+                        ? const ScreenHeadLines.unnamed()
+                        : _Title(decision: decision, chat: listedAs),
+                    actions: [
+                      ?(decision == null ? null : _More(decision: decision)),
+                    ],
+                  ),
           ),
           Expanded(
-            child: ReadSelection(
-              chat: decision?.chat,
-              child: DecisionPane(
-                id: id,
-                bar: false,
-                seenAtOpen: seenAtOpen.value,
-                pager: _Pages.new,
-                whenGiven: (decision) {
-                  final container = ProviderScope.containerOf(
-                    context,
-                    listen: false,
-                  );
-                  final navigator = Navigator.of(context);
-                  final screen = ModalRoute.of(context);
-                  return (answer, {required leaves}) => _passOn(
-                    container,
-                    navigator,
-                    screen,
-                    decision,
-                    answer,
-                    leaves: leaves,
-                  );
-                },
+            child: BoxFirst(
+              givesAll: givesAll,
+              child: ReadSelection(
+                chat: decision?.chat,
+                child: DecisionPane(
+                  id: id,
+                  bar: false,
+                  seenAtOpen: seenAtOpen.value,
+                  pager: _Pages.new,
+                  whenGiven: (decision) {
+                    final container = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    );
+                    final navigator = Navigator.of(context);
+                    final screen = ModalRoute.of(context);
+                    return (answer, {required leaves}) => _passOn(
+                      container,
+                      navigator,
+                      screen,
+                      decision,
+                      answer,
+                      leaves: leaves,
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -421,25 +439,23 @@ class _Pages extends HookConsumerWidget {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) go(0);
       },
-      // With the phone's text larger, a foot taller than the keyboard leaves
-      // scrolls in that room, its buttons in reach (A497).
-      child: TextSize.larger(context)
-          ? LayoutBuilder(
-              builder: (context, room) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  track,
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: room.maxHeight),
-                    child: SingleChildScrollView(reverse: true, child: foot),
-                  ),
-                ],
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [track, foot],
+      // Its foot takes no more than the keyboard leaves: its box shows the
+      // lines that room holds and scrolls the rest (L647); with the phone's
+      // text larger, the foot scrolls there, its buttons in reach (A497).
+      child: LayoutBuilder(
+        builder: (context, room) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            track,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: room.maxHeight),
+              child: TextSize.larger(context)
+                  ? SingleChildScrollView(reverse: true, child: foot)
+                  : foot,
             ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -24,6 +24,8 @@ import '../widgets/glyph.dart' show Glyphs;
 import '../widgets/over_keyboard.dart';
 import 'app_bar.dart';
 import 'phone_page.dart' show PhoneRoute;
+import '../shell/box_first.dart';
+import '../widgets/fold.dart';
 
 // A page on the phone (design page 9 v3, *Phone*; L56): the chat's pages,
 // from its app bar's Pages, and a page full screen, from its card, one of
@@ -89,7 +91,7 @@ String? _nameOf(WidgetRef ref, ChatId chat) => ref.watch(
 /// [find] and [actions] at its end; then [child], the list, which ends at
 /// the keyboard's top while it is up, as a chat's screen and a decision's
 /// do, so that what you write there scrolls into sight.
-class ListScreen extends StatelessWidget {
+class ListScreen extends HookWidget {
   const ListScreen({
     super.key,
     required this.title,
@@ -155,26 +157,44 @@ class ListScreen extends StatelessWidget {
       ),
       null => words,
     };
+    // Whether a box in it takes all the room the keyboard leaves.
+    final givesAll = useValueNotifier(false);
+    final boxHasAll = useValueListenable(givesAll);
     // The keyboard's steps lay it out again and build none of it (A178).
     return OverKeyboard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PhoneAppBar(
-            onBack: () => PhoneRoute.of(context).back(),
-            stays: stays,
-            title: switch (find) {
-              null => title,
-              final find => FindBesideTitle(
-                title: title,
-                find: find,
-                keepsWidth: findAsGlass,
-              ),
-            },
-            actions: actions,
+          // Out of sight, as it stood, meanwhile (phone.md; A418).
+          Fold(
+            slides: true,
+            keeps: true,
+            child: boxHasAll
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PhoneAppBar(
+                        onBack: () => PhoneRoute.of(context).back(),
+                        stays: stays,
+                        title: switch (find) {
+                          null => title,
+                          final find => FindBesideTitle(
+                            title: title,
+                            find: find,
+                            keepsWidth: findAsGlass,
+                          ),
+                        },
+                        actions: actions,
+                      ),
+                      const ScreenHeadRule(),
+                    ],
+                  ),
           ),
-          const ScreenHeadRule(),
-          Expanded(child: child),
+          Expanded(
+            child: BoxFirst(givesAll: givesAll, child: child),
+          ),
         ],
       ),
     );

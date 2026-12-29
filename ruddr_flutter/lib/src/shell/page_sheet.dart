@@ -25,19 +25,13 @@ double _sheetHeightIn(
   BuildContext context,
   double room, {
   double keyboard = 0,
-}) => _inShortWindow(context)
+}) => inShortWindow(context)
     ? math.max(0.0, room - math.max(keyboard, _aboveSheet))
     : math.min(
         room * math.min(_mostOfPage, TextSize.times(context, FontSizes.m) / 2),
         // Over the keyboard, no more than it leaves of the page.
         math.max(room / 2, room - keyboard),
       );
-
-/// Whether the window is shorter than a desktop's, as a phone turned
-/// sideways is ([_sheetHeightIn]).
-bool _inShortWindow(BuildContext context) =>
-    MediaQuery.sizeOf(context).height * Zoom.factorOf(context) <
-    FormFactor.desktopFromHeight;
 
 /// The share of the page's [room] the sheet covers at the most
 /// ([_sheetHeightIn]), from its foot: what a go to a note's place keeps it
@@ -149,7 +143,7 @@ class PageSheet extends StatefulWidget {
 }
 
 class _PageSheetState extends State<PageSheet>
-    with TickerProviderStateMixin
+    with TickerProviderStateMixin, GivesBoxAll
     implements SheetMoves {
   /// Where it is on its rise, from the room's foot at 0 to its place at 1:
   /// on the one curve as it rises and goes back down, and with the finger
@@ -187,30 +181,8 @@ class _PageSheetState extends State<PageSheet>
   /// holds hears ([_InPageSheet]).
   var _pulledUp = false;
 
-  /// Whether it takes all the room the keyboard leaves, all that stands
-  /// over its foot out of sight ([PageSheet]): from when a box in it was
-  /// short of room while the keyboard was up, until the keyboard goes or
-  /// the window's size changes from [_takenIn], whatever the room it then
-  /// gives the box.
-  var _takesAll = false;
-
-  /// The window's size when it took all the room, which what it put out
-  /// of sight holds for.
-  Size? _takenIn;
-
-  /// A box in it is [short] of room, or no longer is ([BoxRoomsShort]).
-  void _boxShort(bool short) {
-    if (!short || _takesAll || !mounted) return;
-    if (MediaQuery.viewInsetsOf(context).bottom <= 0) return;
-    if (!_inShortWindow(context)) return;
-    _takenIn = MediaQuery.sizeOf(context);
-    _say(takesAll: true);
-  }
-
-  void _say({required bool takesAll}) {
-    setState(() => _takesAll = takesAll);
-    widget.takesAll?.value = takesAll;
-  }
+  @override
+  ValueNotifier<bool>? get toldGivesAll => widget.takesAll;
 
   void _pulled() {
     final up = _rests.pulled.value > 0;
@@ -238,17 +210,6 @@ class _PageSheetState extends State<PageSheet>
     super.didChangeDependencies();
     _rise.duration = Motion.of(context).medium;
     if (widget.child != null && _rise.isDismissed) _up();
-    // Back as it was once the keyboard goes, or once the window's size
-    // changes, its place told once this frame is built; the next layout
-    // decides again for the window it's in.
-    if (_takesAll &&
-        (MediaQuery.viewInsetsOf(context).bottom <= 0 ||
-            MediaQuery.sizeOf(context) != _takenIn)) {
-      _takesAll = false;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_takesAll) widget.takesAll?.value = false;
-      });
-    }
   }
 
   @override
@@ -383,34 +344,37 @@ class _PageSheetState extends State<PageSheet>
         // as it goes.
         // A box in what it holds short of room, while you write over the
         // keyboard, has it take all of it.
-        final content = BoxRoomsShort(
-          onShort: _boxShort,
-          child: SheetPulls(
-            sheet: this,
-            child: _InPageSheet(
-              scroll: _scroll,
-              filter: _filter,
-              child: _SheetRoom(
-                tallest: _pulledUp
-                    ? _rests.full - bar
-                    : _sheetHeightIn(
-                        context,
-                        room.maxHeight,
-                        keyboard: keyboard,
-                      ),
-                child: AnimatedSwitcher(
-                  duration: motion.medium,
-                  switchInCurve: Motion.curve,
-                  switchOutCurve: Motion.reverseCurve,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.topLeft,
-                    children: [
-                      for (final each in previous)
-                        Positioned(left: 0, top: 0, right: 0, child: each),
-                      ?current,
-                    ],
+        final content = BoxHasAll(
+          all: givesAll,
+          child: BoxRoomsShort(
+            onShort: boxShort,
+            child: SheetPulls(
+              sheet: this,
+              child: _InPageSheet(
+                scroll: _scroll,
+                filter: _filter,
+                child: _SheetRoom(
+                  tallest: _pulledUp
+                      ? _rests.full - bar
+                      : _sheetHeightIn(
+                          context,
+                          room.maxHeight,
+                          keyboard: keyboard,
+                        ),
+                  child: AnimatedSwitcher(
+                    duration: motion.medium,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.topLeft,
+                      children: [
+                        for (final each in previous)
+                          Positioned(left: 0, top: 0, right: 0, child: each),
+                        ?current,
+                      ],
+                    ),
+                    child: held,
                   ),
-                  child: held,
                 ),
               ),
             ),
@@ -495,49 +459,42 @@ class _PageSheetState extends State<PageSheet>
                                         padding: _sheetInsets.copyWith(
                                           bottom: _sheetInsets.bottom + bar,
                                         ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            // Out of sight while it
-                                            // takes all the room.
-                                            Fold(
-                                              child: _takesAll
-                                                  ? null
-                                                  : const Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .stretch,
-                                                      children: [
-                                                        _grab,
-                                                        SizedBox(
-                                                          height: sheetGap,
-                                                        ),
-                                                      ],
-                                                    ),
-                                            ),
-                                            Flexible(
-                                              // Pulled up, what it holds takes the
-                                              // sheet's height with the finger.
-                                              fit: pulled
-                                                  ? FlexFit.tight
-                                                  : FlexFit.loose,
-                                              // Reduced motion takes its height at once:
-                                              // an AnimatedSize given no time lays itself
-                                              // out again as it lays out.
-                                              child:
-                                                  motion.medium == Duration.zero
-                                                  ? content
-                                                  : AnimatedSize(
-                                                      duration: motion.medium,
-                                                      curve: Motion.curve,
-                                                      alignment:
-                                                          Alignment.topCenter,
-                                                      child: content,
-                                                    ),
-                                            ),
-                                          ],
+                                        // Pulled up, what it holds takes the
+                                        // sheet's height with the finger. In
+                                        // less room than its grab, that goes
+                                        // out of sight.
+                                        child: GiveWay(
+                                          fills: pulled,
+                                          foot: const SizedBox.shrink(),
+                                          // Out of sight while it
+                                          // takes all the room.
+                                          top: Fold(
+                                            child: givesAll
+                                                ? null
+                                                : const Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .stretch,
+                                                    children: [
+                                                      _grab,
+                                                      SizedBox(
+                                                        height: sheetGap,
+                                                      ),
+                                                    ],
+                                                  ),
+                                          ),
+                                          // Reduced motion takes its height at once:
+                                          // an AnimatedSize given no time lays itself
+                                          // out again as it lays out.
+                                          body: motion.medium == Duration.zero
+                                              ? content
+                                              : AnimatedSize(
+                                                  duration: motion.medium,
+                                                  curve: Motion.curve,
+                                                  alignment:
+                                                      Alignment.topCenter,
+                                                  child: content,
+                                                ),
                                         ),
                                       ),
                                     ),
@@ -774,19 +731,25 @@ class ThreadOnSheet<K> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final at = open.indexWhere((each) => each == thread);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SheetNav(
-          onBack: onBack,
-          at: at < 0 ? null : (at, open.length),
-          resolved: resolved,
-          onStep: (by) => onThread(open[(at + by) % open.length]),
-        ),
-        const SizedBox(height: sheetGap),
-        if (card case final card?) Flexible(child: card),
-      ],
+    return GiveWay(
+      fills: false,
+      // Out of sight while its box takes all the room (phone.md; A418).
+      top: Fold(
+        cutsOpen: false,
+        child: BoxHasAll.of(context)
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(bottom: sheetGap),
+                child: SheetNav(
+                  onBack: onBack,
+                  at: at < 0 ? null : (at, open.length),
+                  resolved: resolved,
+                  onStep: (by) => onThread(open[(at + by) % open.length]),
+                ),
+              ),
+      ),
+      body: card ?? const SizedBox.shrink(),
+      foot: const SizedBox.shrink(),
     );
   }
 }
@@ -884,17 +847,27 @@ class _SheetQuestion extends ConsumerWidget {
         // On the sheet's grey, the decision's own ground inset under its
         // head (phone/p2 B; L128).
         inset: true,
-        above: Padding(
-          padding: const EdgeInsets.fromLTRB(_heldSide, 0, _heldSide, sheetGap),
-          child: SheetNav(
-            kind: 'question',
-            onBack: () => panel.showOnPage(const PageList()),
-            at: at < 0 ? null : (at, open.length),
-            resolved: null,
-            onStep: (by) => panel.showOnPage(
-              PageQuestionShows(open[(at + by) % open.length]),
-            ),
-          ),
+        above: Fold(
+          cutsOpen: false,
+          child: BoxHasAll.of(context)
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    _heldSide,
+                    0,
+                    _heldSide,
+                    sheetGap,
+                  ),
+                  child: SheetNav(
+                    kind: 'question',
+                    onBack: () => panel.showOnPage(const PageList()),
+                    at: at < 0 ? null : (at, open.length),
+                    resolved: null,
+                    onStep: (by) => panel.showOnPage(
+                      PageQuestionShows(open[(at + by) % open.length]),
+                    ),
+                  ),
+                ),
         ),
       ),
     );

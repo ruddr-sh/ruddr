@@ -33,13 +33,14 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
-import '../widgets/fold.dart' show RestsOnFoot;
+import '../widgets/fold.dart' show Fold, RestsOnFoot;
 import '../widgets/follows_foot.dart';
 import '../widgets/found_words.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/selection_lines.dart';
@@ -50,6 +51,8 @@ import '../widgets/unselected.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_or_none.dart';
+import '../widgets/zoom.dart' show inShortWindow;
+import 'box_first.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'chat_draws.dart';
 import 'composer.dart';
@@ -890,7 +893,10 @@ class NewThreadAsk extends Notifier<ChatId?> {
 /// first row in the side panel, and on the phone in its screen's app bar
 /// ([ThreadsFind]; navigation.md, *Doors, menus and keys*, rule 4), and
 /// while it looks, the cards it finds alone, every one, as All shows them.
-class ChatThreads extends ConsumerWidget {
+/// On a phone turned sideways, the box at the foot folds away while you write
+/// in a card's over the keyboard, which leaves room for one, and comes back
+/// as the keyboard goes, its words kept (L647).
+class ChatThreads extends HookConsumerWidget {
   const ChatThreads({super.key, required this.chat});
 
   final ChatId chat;
@@ -901,6 +907,8 @@ class ChatThreads extends ConsumerWidget {
     final shows = ref.panelHere((panel) => panel.threadShows);
     final threads = ref.watch(chatThreadsProvider(chat));
     final phone = FormFactor.of(context) == FormFactor.phone;
+    // Whether you're in a card, as in its box.
+    final inCard = useState(false);
     // The threads waiting on you are read as the panel opens, and stay
     // while it shows them, so that each opens at once (A425).
     for (final thread in threads) {
@@ -939,37 +947,50 @@ class ChatThreads extends ConsumerWidget {
         chat: chat,
         child: ColoredBox(
           color: palette.surface,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!phone)
-                _InColumn(
-                  around: 10,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                    child: ThreadsFind(chat: chat),
+          // In less room than they take, as over the keyboard on a phone
+          // turned sideways, its cards give way to the box at its foot.
+          child: GiveWay(
+            top: phone
+                ? const SizedBox.shrink()
+                : _InColumn(
+                    around: 10,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                      child: ThreadsFind(chat: chat),
+                    ),
                   ),
-                ),
-              Expanded(
-                child: WaitsFor(
-                  wait: read ? null : const ViewReading('Reading the threads'),
+            body: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (inIt) => inCard.value = inIt,
+              child: WaitsFor(
+                wait: read ? null : const ViewReading('Reading the threads'),
+                chat: chat,
+                builder: (_) => _ThreadCards(
                   chat: chat,
-                  builder: (_) => _ThreadCards(
-                    chat: chat,
-                    threads: listed,
-                    shows: shows,
-                    finding: find.isNotEmpty,
-                  ),
+                  threads: listed,
+                  shows: shows,
+                  finding: find.isNotEmpty,
                 ),
               ),
-              _InColumn(
-                around: 12,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: NewThreadBox(chat: chat),
-                ),
-              ),
-            ],
+            ),
+            foot: Fold(
+              keeps: true,
+              takesKeys: true,
+              child:
+                  phone &&
+                      inCard.value &&
+                      MediaQuery.viewInsetsOf(context).bottom > 0 &&
+                      inShortWindow(context)
+                  ? null
+                  : _InColumn(
+                      around: 12,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                        child: NewThreadBox(chat: chat),
+                      ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -1308,17 +1329,37 @@ class _ThreadCards extends HookConsumerWidget {
             (items) => items.loaded && items.atStart || items.failed != null,
           ),
         );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!finding)
-          _InColumn(
-            around: marginSide,
-            child: _FilterHead(filter: filter, threads: threads, open: whole),
-          ),
-        Expanded(
-          child: phone
-              ? GlideScrollView(
+    // Its head goes out of sight where its room holds less than it.
+    return GiveWay(
+      foot: const SizedBox.shrink(),
+      top: finding
+          ? const SizedBox.shrink()
+          : Fold(
+              cutsOpen: false,
+              // While a box takes all the room, whole (phone.md; A418).
+              child: BoxHasAll.of(context)
+                  ? null
+                  : _InColumn(
+                      around: marginSide,
+                      child: _FilterHead(
+                        filter: filter,
+                        threads: threads,
+                        open: whole,
+                      ),
+                    ),
+            ),
+      body: phone
+          // A card's box takes no more than its view, and scrolls the rest
+          // (L647).
+          ? LayoutBuilder(
+              builder: (context, room) => _CardsView(
+                boxMost: math.max(
+                  0,
+                  room.maxHeight -
+                      _around.bottom -
+                      ThreadCardBody.threadPadding.bottom,
+                ),
+                child: GlideScrollView(
                   padding: _around,
                   bars: BarsAt.both,
                   spot: spot,
@@ -1329,57 +1370,68 @@ class _ThreadCards extends HookConsumerWidget {
                           KeyedSubtree(key: ValueKey(id), child: card),
                     ),
                   ),
-                )
-              : LayoutBuilder(
-                  builder: (context, room) => GlideScrollView(
+                ),
+              ),
+            )
+          : LayoutBuilder(
+              builder: (context, room) => GlideScrollView(
+                padding: _around,
+                bars: BarsAt.both,
+                spot: spot,
+                child: _Ground(
+                  least: math.max(0, room.maxHeight - _around.vertical),
+                  onTap: shows is ThreadList
+                      ? null
+                      : () => ref
+                            .read(sidePanelProvider.notifier)
+                            .showThreads(const ThreadList()),
+                  child: StillList(
+                    open: reply != null
+                        ? _replyKey(reply)
+                        : focused == null
+                        ? null
+                        : _threadKey(focused),
+                    whole: {
+                      for (final each in replies) _replyKey(each),
+                      if (reply == null)
+                        for (final thread in whole) _threadKey(thread),
+                    },
+                    reads: reads,
+                    cards: {
+                      for (final each in replies) _replyKey(each),
+                      for (final (_, group) in parts)
+                        for (final thread in group) _threadKey(thread.id),
+                    },
+                    of: (shown, finding),
+                    view: room.maxHeight,
                     padding: _around,
-                    bars: BarsAt.both,
-                    spot: spot,
-                    child: _Ground(
-                      least: math.max(0, room.maxHeight - _around.vertical),
-                      onTap: shows is ThreadList
-                          ? null
-                          : () => ref
-                                .read(sidePanelProvider.notifier)
-                                .showThreads(const ThreadList()),
-                      child: StillList(
-                        open: reply != null
-                            ? _replyKey(reply)
-                            : focused == null
-                            ? null
-                            : _threadKey(focused),
-                        whole: {
-                          for (final each in replies) _replyKey(each),
-                          if (reply == null)
-                            for (final thread in whole) _threadKey(thread),
-                        },
-                        reads: reads,
-                        cards: {
-                          for (final each in replies) _replyKey(each),
-                          for (final (_, group) in parts)
-                            for (final thread in group) _threadKey(thread.id),
-                        },
-                        of: (shown, finding),
-                        view: room.maxHeight,
-                        padding: _around,
-                        child: GlideColumn(
-                          gap: threadsApart,
-                          children: cards(
-                            (id, card) => StillItem(
-                              key: ValueKey(id),
-                              id: id,
-                              child: card,
-                            ),
-                          ),
-                        ),
+                    child: GlideColumn(
+                      gap: threadsApart,
+                      children: cards(
+                        (id, card) =>
+                            StillItem(key: ValueKey(id), id: id, child: card),
                       ),
                     ),
                   ),
                 ),
-        ),
-      ],
+              ),
+            ),
     );
   }
+}
+
+/// The view a chat's cards scroll in on the phone, where a card's box takes
+/// [boxMost] at the most, what the view holds of it (L647).
+class _CardsView extends InheritedWidget {
+  const _CardsView({required this.boxMost, required super.child});
+
+  final double boxMost;
+
+  static double? boxMostOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CardsView>()?.boxMost;
+
+  @override
+  bool updateShouldNotify(_CardsView oldWidget) => boxMost != oldWidget.boxMost;
 }
 
 /// [child] in the middle of its room, no wider than a chat's thread reads
@@ -2177,7 +2229,17 @@ class _CardBody extends HookConsumerWidget {
               chat: chat,
               thread: thread,
             ),
-      box: boxed ? ThreadBox(chat: chat, thread: thread) : null,
+      box: !boxed
+          ? null
+          : switch (_CardsView.boxMostOf(context)) {
+              final most? => ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: most),
+                child: BoxInRoom(
+                  child: ThreadBox(chat: chat, thread: thread),
+                ),
+              ),
+              null => ThreadBox(chat: chat, thread: thread),
+            },
       foot: foot,
     );
   }
@@ -3045,32 +3107,36 @@ class NewThreadBox extends HookConsumerWidget {
               onSubmitted: box.requestFocus,
             ),
           ),
-          MessageBox(
-            draft: draft,
-            look: BoxLook.note,
-            ground: palette.page,
-            focus: box,
-            hint: 'Start a thread…',
-            onSend: (text, images, chips) {
-              final topic = title.text.trim();
-              final container = ProviderScope.containerOf(
-                context,
-                listen: false,
-              );
-              return sendsBeside(
-                ref,
-                draft,
-                () => startThreadIn(
-                  container,
-                  chat,
-                  text,
-                  written: draft,
-                  title: topic,
-                  images: images,
-                  chips: chips,
-                ),
-              );
-            },
+          Flexible(
+            child: BoxInRoom(
+              child: MessageBox(
+                draft: draft,
+                look: BoxLook.note,
+                ground: palette.page,
+                focus: box,
+                hint: 'Start a thread…',
+                onSend: (text, images, chips) {
+                  final topic = title.text.trim();
+                  final container = ProviderScope.containerOf(
+                    context,
+                    listen: false,
+                  );
+                  return sendsBeside(
+                    ref,
+                    draft,
+                    () => startThreadIn(
+                      container,
+                      chat,
+                      text,
+                      written: draft,
+                      title: topic,
+                      images: images,
+                      chips: chips,
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         ],
       ),
@@ -3313,12 +3379,15 @@ class ThreadWhole extends HookConsumerWidget {
                   ),
                   LayoutId(
                     id: ComposerPart.composer,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      child: ThreadBox(
-                        chat: chat,
-                        thread: thread,
-                        look: BoxLook.chat,
+                    child: BoxAtFoot(
+                      under: 12,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: ThreadBox(
+                          chat: chat,
+                          thread: thread,
+                          look: BoxLook.chat,
+                        ),
                       ),
                     ),
                   ),

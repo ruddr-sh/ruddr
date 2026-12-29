@@ -2105,110 +2105,125 @@ class NewNoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final note = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        ?title,
-        if (choice case final choice?)
-          ChoiceHead(
-            spacing: 6,
-            title: CardOn(element: element, rest: name),
-            titleWhole: CardOn.widthIn(context, element: element, rest: name),
-            actions: actions,
-            choice: choice,
-          )
-        else if (actions.isEmpty)
-          CardOn(element: element, rest: name)
-        else
-          Row(
-            spacing: 6,
-            children: [
-              Expanded(
-                child: CardOn(element: element, rest: name),
-              ),
-              ...actions,
-            ],
-          ),
-        // The one message box (A70), its words kept for the page, listing
-        // for the page's chat's agent (shortcuts.md, *Whose lists*); once
-        // they went, your note on its way in its place, as its thread's
-        // first words will be, until the note they made takes its place
-        // (A338), holding the box's focus, so that Escape still closes it.
-        // Given less room than its lines and its buttons take, as in the code
-        // of a small window, it shows as many lines as that holds (L617).
-        Flexible(
-          child: BoxInRoom(
-            child: Consumer(
-              builder: (context, ref, _) {
-                final page = this.page;
-                final chat = page == null
-                    ? this.chat
-                    : ref.watch(
-                        agentPageProvider(page).select((row) => row?.chat),
-                      );
-                final going = switch (this.going) {
-                  final known? => _goingIn(
-                    ref,
-                    known,
-                    const [],
-                    chat: chat,
-                    now: ref.watch(clockProvider).now(),
-                  ).lastOrNull,
-                  null => null,
-                };
-                if (going != null) return Focus(focusNode: focus, child: going);
-                return MessageBox(
-                  // By where it is, but in a file's note, which picks who
-                  // answers it, and lists its own worktree's files.
-                  lists: files == null
-                      ? null
-                      : listsForChat(
-                          ref,
-                          chat,
-                          files: files,
-                          answersBelow: answers != null,
-                        ),
-                  draft: draft ?? newNoteDraft(page!),
-                  look: foot == null ? BoxLook.card : BoxLook.noteCard,
-                  send: foot == null ? BoxSend.whileWritten : BoxSend.none,
-                  growsUp: false,
-                  focus: focus,
-                  hint:
-                      hint ??
-                      switch (agent) {
-                        _ when onWords => 'Your note on these words…',
-                        final agent? => 'Write a note for $agent',
-                        null => 'Write a note',
-                      },
-                  ready: ready,
-                  onSend: onSend,
-                  onEnter: onEnter,
-                  foot: foot,
-                  footAtRest: footAtRest,
-                  preview: preview,
-                  takesImages: takesImages,
-                  chips: takesImages,
-                  typeIn: typeIn,
-                );
-              },
-            ),
-          ),
+    final on = CardOn(element: element, rest: name);
+    final heading = switch (choice) {
+      final choice? => ChoiceHead(
+        spacing: 6,
+        title: on,
+        titleWhole: CardOn.widthIn(context, element: element, rest: name),
+        actions: actions,
+        choice: choice,
+      ),
+      null when actions.isEmpty => on,
+      null => Row(
+        spacing: 6,
+        children: [
+          Expanded(child: on),
+          ...actions,
+        ],
+      ),
+    };
+    // Over a keyboard that leaves little, its box gives way to a line, then
+    // what it's on goes out of sight (phone.md; A418), as a thread's card's
+    // head does.
+    final note = GiveWay(
+      fills: false,
+      body: const SizedBox.shrink(),
+      top: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [?title, heading],
         ),
-        if (says case final says?)
-          Text(
-            says,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              height: 1.35,
-              color: palette.ink3,
+      ),
+      foot: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          // The one message box (A70), its words kept for the page, listing
+          // for the page's chat's agent (shortcuts.md, *Whose lists*); once
+          // they went, your note on its way in its place, as its thread's
+          // first words will be, until the note they made takes its place
+          // (A338), holding the box's focus, so that Escape still closes it.
+          // Given less room than its lines and its buttons take, as in the code
+          // of a small window, it shows as many lines as that holds (L617).
+          Flexible(
+            child: BoxInRoom(
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final page = this.page;
+                  final chat = page == null
+                      ? this.chat
+                      : ref.watch(
+                          agentPageProvider(page).select((row) => row?.chat),
+                        );
+                  final going = switch (this.going) {
+                    final known? => _goingIn(
+                      ref,
+                      known,
+                      const [],
+                      chat: chat,
+                      now: ref.watch(clockProvider).now(),
+                    ).lastOrNull,
+                    null => null,
+                  };
+                  if (going != null) {
+                    return Focus(focusNode: focus, child: going);
+                  }
+                  return MessageBox(
+                    // By where it is, but in a file's note, which picks who
+                    // answers it, and lists its own worktree's files.
+                    lists: files == null
+                        ? null
+                        : listsForChat(
+                            ref,
+                            chat,
+                            files: files,
+                            answersBelow: answers != null,
+                          ),
+                    draft: draft ?? newNoteDraft(page!),
+                    look: foot == null ? BoxLook.card : BoxLook.noteCard,
+                    send: foot == null ? BoxSend.whileWritten : BoxSend.none,
+                    growsUp: false,
+                    focus: focus,
+                    hint:
+                        hint ??
+                        switch (agent) {
+                          _ when onWords => 'Your note on these words…',
+                          final agent? => 'Write a note for $agent',
+                          null => 'Write a note',
+                        },
+                    ready: ready,
+                    onSend: onSend,
+                    onEnter: onEnter,
+                    foot: foot,
+                    footAtRest: footAtRest,
+                    preview: preview,
+                    takesImages: takesImages,
+                    chips: takesImages,
+                    typeIn: typeIn,
+                  );
+                },
+              ),
             ),
           ),
-        ?answers,
-      ],
+          if (says case final says?)
+            Text(
+              says,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                height: 1.35,
+                color: palette.ink3,
+              ),
+            ),
+          ?answers,
+        ],
+      ),
     );
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
