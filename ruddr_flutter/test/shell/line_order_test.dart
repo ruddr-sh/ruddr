@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show backendProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind, RunsOn;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/routine.dart';
@@ -31,6 +32,15 @@ FakeBackend searchAsked() => FakeBackend(
 
 /// The agent's call at 14:04.
 final call = ToolCall(id: 'call', at: at(4), name: 'Bash', summary: 'Open it');
+
+/// Search's move to Codex at 14:05, and your message of 14:05 that made it.
+final move = AgentSwitch(
+  id: 'move',
+  at: at(5),
+  from: AgentKind.claude,
+  to: AgentKind.codex,
+);
+final moving = message(5);
 
 /// A window on [backend], every chat closed.
 Future<ProviderContainer> openWindow(FakeBackend backend) async {
@@ -126,6 +136,135 @@ void main() {
         expect(idsIn(container, search), ['m1', 'call', 'card', queued.id]);
       },
     );
+
+    test(
+      "when its move to Codex's line comes, then your message that moved it, of the same time, "
+      'then the line stands over your message.',
+      () async {
+        await bring(backend, [move, moving]);
+
+        expect(idsIn(container, search), ['m1', 'move', 'm5']);
+      },
+    );
+
+    test(
+      "when your message that moves it to Codex comes, then the move's line, of the same time, "
+      'then the line stands over your message.',
+      () async {
+        await bring(backend, [moving, move]);
+
+        expect(idsIn(container, search), ['m1', 'move', 'm5']);
+      },
+    );
+
+    test(
+      "when its move to Codex's line comes, then its coordinator's message that moved it, of the same time, "
+      'then the line stands over that message.',
+      () async {
+        await bring(backend, [
+          move,
+          FromAgent(
+            id: 'handed',
+            at: at(5),
+            text: 'Take the search over.',
+            terminal: 't1',
+          ),
+        ]);
+
+        expect(idsIn(container, search), ['m1', 'move', 'handed']);
+      },
+    );
+
+    test(
+      "when its agent's Resumed comes, then your message that woke it, of the same time, "
+      'then Resumed stands over your message.',
+      () async {
+        await bring(backend, [
+          Pause(id: 'resumed', at: at(5), resumed: true),
+          message(5),
+        ]);
+
+        expect(idsIn(container, search), ['m1', 'resumed', 'm5']);
+      },
+    );
+
+    test(
+      'when its line of the model you picked comes, then your message that woke it, of the same time, '
+      'then the line stands over your message.',
+      () async {
+        await bring(backend, [
+          RunsOnChange(
+            id: 'picked',
+            at: at(5),
+            runsOn: const RunsOn('Opus', 'high'),
+          ),
+          message(5),
+        ]);
+
+        expect(idsIn(container, search), ['m1', 'picked', 'm5']);
+      },
+    );
+
+    test(
+      'when its line of a newer Claude Code comes, then your message that woke it, of the same time, '
+      'then the line stands over your message.',
+      () async {
+        await bring(backend, [
+          NewVersion(id: 'newer', at: at(5), onto: 'Claude Code 2.1.330'),
+          message(5),
+        ]);
+
+        expect(idsIn(container, search), ['m1', 'newer', 'm5']);
+      },
+    );
+
+    test(
+      'when its line of its move to Second comes, then your message that woke it, of the same time, '
+      'then the line stands over your message.',
+      () async {
+        await bring(backend, [
+          SubscriptionChange(
+            id: 'second',
+            at: at(5),
+            ranOut: false,
+            subscription: 'Second',
+          ),
+          message(5),
+        ]);
+
+        expect(idsIn(container, search), ['m1', 'second', 'm5']);
+      },
+    );
+
+    test(
+      "when Main's usage limit comes, then your message that met it, of the same time, "
+      "then the limit's line stands under your message.",
+      () async {
+        await bring(backend, [
+          SubscriptionChange(
+            id: 'limit',
+            at: at(5),
+            ranOut: true,
+            subscription: 'Main',
+          ),
+          message(5),
+        ]);
+
+        expect(idsIn(container, search), ['m1', 'm5', 'limit']);
+      },
+    );
+  });
+
+  test('Given Search closed, your message of 14:01 alone in it, '
+      "when its move to Codex's line comes, then your message that moved it, of the same time, and Search opens, "
+      'then the line stands over your message.', () async {
+    final backend = searchAsked();
+    final container = await openWindow(backend);
+
+    await bring(backend, [move, moving]);
+    await openIn(container);
+
+    expect(idsIn(container, search), ['m1', 'move', 'm5']);
   });
 
   test(

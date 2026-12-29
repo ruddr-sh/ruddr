@@ -36,6 +36,7 @@ import '../widgets/control.dart';
 import '../widgets/fold.dart' show RestsOnFoot;
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/marked_words.dart';
@@ -595,26 +596,22 @@ class _LinePill extends ConsumerWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           widthFactor: 1,
-          // Resolved, it folds to its one line in place; at once
-          // under reduced motion, as an AnimatedSize given no time
-          // lays itself out again as it lays out.
-          child: motion.medium == Duration.zero
-              ? words
-              : AnimatedSize(
-                  duration: motion.medium,
-                  curve: Motion.curve,
-                  alignment: Alignment.centerLeft,
-                  child: AnimatedSwitcher(
-                    duration: motion.medium,
-                    switchInCurve: Motion.curve,
-                    switchOutCurve: Motion.reverseCurve,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [...previous, ?current],
-                    ),
-                    child: words,
-                  ),
-                ),
+          // Resolved, it folds to its one line in place; as the window
+          // or a panel gives it other room, it takes its new width at
+          // once, as what stands around it does.
+          child: GlideSize(
+            duration: motion.medium,
+            child: AnimatedSwitcher(
+              duration: motion.medium,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [...previous, ?current],
+              ),
+              child: words,
+            ),
+          ),
         ),
       ),
     );

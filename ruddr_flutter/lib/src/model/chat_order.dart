@@ -55,13 +55,42 @@ bool waitsToGoIn(ThreadItem item) => switch (item) {
 /// message of yours that waits, nor the window's own piece ([isWindows]).
 bool standsInChat(ThreadItem item) => !waitsToGoIn(item) && !isWindows(item);
 
+/// Whether [line], one of Ruddr's, stands above [item], a line of the
+/// transcript's: one of an earlier time, and of its own time one the agent
+/// came by before the message [item] was typed to it ([_readies]). Any other
+/// stands after the lines of its time.
+bool _above(ThreadItem line, ThreadItem item) =>
+    line.at.isBefore(item.at) ||
+    _readies(line) &&
+        (item is YourMessage || item is FromAgent) &&
+        line.at.isAtSameMomentAs(item.at);
+
+/// Whether [line] says what the agent became as a message woke it or moved
+/// it, before that message was typed to it: another agent (A458), resumed or
+/// started fresh, on what you picked, on a newer version, or on another
+/// subscription. A pause, a limit, a lost connection, and a move that failed
+/// can come of the message, and stand under it.
+bool _readies(ThreadItem line) => switch (line) {
+  AgentSwitch() || RunsOnChange() => true,
+  Pause(:final resumed) => resumed,
+  NewVersion(:final failure) => failure == null,
+  SubscriptionChange(
+    ranOut: false,
+    pinned: null,
+    picked: false,
+    waitsFor: null,
+  ) =>
+    true,
+  _ => false,
+};
+
 /// [items] in their order, and each of [others], in theirs, just before the
-/// first of [items] later than it comes.
+/// first of [items] it stands above ([_above]).
 List<ThreadItem> merged(List<ThreadItem> items, List<ThreadItem> others) {
   final all = <ThreadItem>[];
   var next = 0;
   for (final item in items) {
-    while (next < others.length && others[next].at.isBefore(item.at)) {
+    while (next < others.length && _above(others[next], item)) {
       all.add(others[next++]);
     }
     all.add(item);
@@ -88,7 +117,7 @@ int placeOf(List<ThreadItem> items, ThreadItem item) {
   if (waitsToGoIn(item)) return items.length;
   if (isRuddrs(item)) {
     final later = items.indexWhere(
-      (each) => standsInChat(each) && each.at.isAfter(item.at),
+      (each) => standsInChat(each) && _above(item, each),
     );
     if (later >= 0) return later;
   }
@@ -97,7 +126,7 @@ int placeOf(List<ThreadItem> items, ThreadItem item) {
     final each = items[index];
     if (standsInChat(each)) {
       final cameAhead =
-          !isRuddrs(item) && isRuddrs(each) && !each.at.isBefore(item.at);
+          !isRuddrs(item) && isRuddrs(each) && !_above(each, item);
       if (!cameAhead) break;
     }
     at = index;
