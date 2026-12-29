@@ -4,10 +4,14 @@ import 'package:ruddr_server/src/machine/status_lines.dart';
 
 /// The server's [StatusLines] on terminals whose labels it keeps as hc
 /// does, an empty value removing one, each label call kept, and refused
-/// while [refuses] says so; its clock the second each line is taken at
+/// while [refuses] says so; its clock the second each line is taken at;
+/// each agent's last answer as [answeredAt] tells it, none known without it
 /// (mechanics only).
 final class StatusLineWorld {
-  StatusLineWorld();
+  StatusLineWorld({this.answeredAt});
+
+  final Future<DateTime?> Function(String terminal, String? transcript)?
+  answeredAt;
 
   /// Each terminal's labels, as hc keeps them.
   final labels = <String, Map<String, String>>{};
@@ -21,6 +25,7 @@ final class StatusLineWorld {
   late final lines = StatusLines(
     labelsOf: (terminal) => labels[terminal],
     label: _label,
+    answeredAt: answeredAt,
     now: () => DateTime.fromMillisecondsSinceEpoch(_second * 1000, isUtc: true),
   );
 

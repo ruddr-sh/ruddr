@@ -110,9 +110,11 @@ tests show what they rule.
   the line shows changes (StatusLines):
   `ruddr.limits` with the input's usage windows, `{at, five_hour,
   seven_day, model_scoped}`, at most once a minute, and only as they
-  change, `at` the second it first drew them (S222), so an idle chat's
-  line drawn again labels nothing, a line with none changes nothing, and
-  one hc refused goes again at the next line; `ruddr.model` and
+  change or a newer answer brings the same, `at` the second of that answer,
+  its session's or its subagents', never before its five hours began (S222,
+  S823), so an idle chat's line drawn again labels nothing, a line with none
+  changes nothing, and one hc refused goes again at the next line;
+  `ruddr.model` and
   `ruddr.effort` with the input's `model.id` and `effort.level` at once
   when either changed (S48: Claude runs it at once on `/model` and
   `/effort`), an empty effort removing its label. Meanwhile the CLI runs

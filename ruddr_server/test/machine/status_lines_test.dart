@@ -1,36 +1,45 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import 'support/status_lines.dart';
 
 /// Claude's status line as the server takes it (S268; S222, S48; SPEC §23):
 /// its hook sends each line as it came, and the server labels the line's
 /// terminal `ruddr.limits` with its windows alone, at most once a minute,
-/// and only as they change, dated when the line first drew them, and
-/// `ruddr.model` and `ruddr.effort` at once when either changed, its time
-/// its own. A line drawn again with nothing changed labels nothing.
+/// and only as they change or a newer answer brings the same, dated by that
+/// answer (S823; figures_dated_test.dart), as the line first drew them where
+/// none is known, as here unless said, and `ruddr.model` and `ruddr.effort`
+/// at once when either changed, its time its own. A line drawn again with
+/// nothing changed labels nothing.
 void main() {
   /// Claude's line with its five hours [fiveHours]% used and its week
   /// [week]%, Fable's own week 29%, a field the windows aren't, on
-  /// claude-haiku-5-5, which names no effort.
-  Map<String, Object?> lineWith({required int fiveHours, required int week}) =>
-      {
-        'session_id': 'status-line',
-        'cwd': '/work',
-        'workspace': {'current_dir': '/work', 'project_dir': '/work'},
-        'model': {'id': 'claude-haiku-5-5', 'display_name': 'Haiku 5.5'},
-        'rate_limits': {
-          'five_hour': {'used_percentage': fiveHours, 'resets_at': 1794830400},
-          'seven_day': {'used_percentage': week, 'resets_at': 1795132800},
-          'model_scoped': [
-            {
-              'display_name': 'Fable',
-              'utilization': 29,
-              'resets_at': '2026-11-15T00:00:00Z',
-            },
-          ],
-          'overage': {'enabled': false},
+  /// claude-haiku-5-5, which names no effort; its five hours end at second
+  /// [resets].
+  Map<String, Object?> lineWith({
+    required int fiveHours,
+    required int week,
+    int resets = 1794830400,
+  }) => {
+    'session_id': 'status-line',
+    'cwd': '/work',
+    'workspace': {'current_dir': '/work', 'project_dir': '/work'},
+    'model': {'id': 'claude-haiku-5-5', 'display_name': 'Haiku 5.5'},
+    'rate_limits': {
+      'five_hour': {'used_percentage': fiveHours, 'resets_at': resets},
+      'seven_day': {'used_percentage': week, 'resets_at': 1795132800},
+      'model_scoped': [
+        {
+          'display_name': 'Fable',
+          'utilization': 29,
+          'resets_at': '2026-11-15T00:00:00Z',
         },
-      };
+      ],
+      'overage': {'enabled': false},
+    },
+  };
 
   /// Claude's line on [model] at [effort], none for a model that takes
   /// none, before its first answer: no rate limits yet.
@@ -237,6 +246,108 @@ void main() {
           );
 
           expect(calls, isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the status line of terminal t7, which the server labelled with its week 36% at second 1000, the second of its agent\'s last answer, its five hours begun at 600,',
+    () {
+      late StatusLineWorld world;
+      late int answered;
+
+      setUp(() async {
+        answered = 1000;
+        world = StatusLineWorld(
+          answeredAt: (_, _) async => DateTime.fromMillisecondsSinceEpoch(
+            answered * 1000,
+            isUtc: true,
+          ),
+        );
+        await world.take(
+          lineWith(fiveHours: 12, week: 36, resets: 18600),
+          at: 1000,
+          terminal: 't7',
+        );
+      });
+
+      test(
+        'when its line is drawn again at second 1100 with the same windows and no answer since, '
+        'then it labels nothing.',
+        () async {
+          final calls = await world.take(
+            lineWith(fiveHours: 12, week: 36, resets: 18600),
+            at: 1100,
+            terminal: 't7',
+          );
+
+          expect(calls, isEmpty);
+        },
+      );
+
+      test(
+        'when its agent\'s answer of second 1090 leaves its windows the same, and its line is drawn at 1100, '
+        'then it labels its week 36% at 1090.',
+        () async {
+          answered = 1090;
+          final calls = await world.take(
+            lineWith(fiveHours: 12, week: 36, resets: 18600),
+            at: 1100,
+            terminal: 't7',
+          );
+
+          expect(weeksOf(limitsOf(calls)), [
+            [
+              1090,
+              {'used_percentage': 36, 'resets_at': 1795132800},
+            ],
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the status line of terminal t7, drawn at second 1000 with its week 20%, and labelled only at 1060, once its agent\'s transcript was read,',
+    () {
+      late StatusLineWorld world;
+
+      setUp(() async {
+        final read = Completer<DateTime?>();
+        final asked = Completer<void>();
+        world = StatusLineWorld(
+          answeredAt: (terminal, _) {
+            if (terminal != 't7') return Future.value();
+            if (!asked.isCompleted) asked.complete();
+            return read.future;
+          },
+        );
+        final first = world.take(
+          lineWith(fiveHours: 12, week: 20),
+          at: 1000,
+          terminal: 't7',
+        );
+        await untilDone(asked.future, 't7\'s transcript to be asked for');
+        // Another terminal's line, by which its clock comes to 1060.
+        await world.take('{}', at: 1060, terminal: 't8');
+        read.complete(
+          DateTime.fromMillisecondsSinceEpoch(1000000, isUtc: true),
+        );
+        await first;
+      });
+
+      test(
+        'when its line comes at second 1070 with its week at 22%, '
+        'then it labels nothing: a minute hasn\'t passed since hc took its label.',
+        () async {
+          final calls = await world.take(
+            lineWith(fiveHours: 12, week: 22),
+            at: 1070,
+            terminal: 't7',
+          );
+
+          expect(limitsOf(calls), isEmpty);
         },
       );
     },

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:test/test.dart';
@@ -94,6 +96,63 @@ void main() {
           await hcHolds(gateway, address: 't8');
 
           expect(world.lines.known, isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the status lines the server takes, following hc, which has Claude\'s terminal t7, whose line at 12% of its week waits for its agent\'s last answer to be read,',
+    () {
+      late FakeTerminals terminals;
+      late HcGateway gateway;
+      late StatusLineWorld world;
+      late Completer<DateTime?> answered;
+      late Future<List<List<Object>>> taken;
+
+      setUp(() async {
+        final core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        terminals = FakeTerminals(core);
+        terminals.records['t7'] = terminalRecord('t7');
+        core.terminals = terminals.records.values.toList();
+        answered = Completer<DateTime?>();
+        final asked = Completer<void>();
+        world = StatusLineWorld(
+          answeredAt: (_, _) {
+            asked.complete();
+            return answered.future;
+          },
+        );
+        gateway = gatewayOn(core);
+        final following = world.lines.follow(gateway.changes);
+        addTearDown(following.cancel);
+        gateway.start();
+        await hcHolds(gateway, address: 't7');
+        taken = world.take(
+          const {
+            'rate_limits': {
+              'seven_day': {'used_percentage': 12, 'resets_at': 1795132800},
+            },
+          },
+          at: 1000,
+          terminal: 't7',
+        );
+        await untilDone(asked.future, 'its agent\'s last answer asked for');
+      });
+
+      test(
+        'when hc removes t7, and that answer is then read, '
+        'then the server labels nothing.',
+        () async {
+          terminals.remove('t7');
+          await until(
+            () => !gateway.terminals.containsKey('t7'),
+            what: 't7 to go',
+          );
+          answered.complete(DateTime.fromMillisecondsSinceEpoch(990000));
+
+          expect(await taken, isEmpty);
         },
       );
     },
