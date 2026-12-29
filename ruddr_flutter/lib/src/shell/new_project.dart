@@ -54,7 +54,9 @@ class NewProject {
     this.folder,
     this.typing = false,
     this.typed = '',
+    this.fromWindows = false,
     this.completions = const [],
+    this.listedFor,
     this.moved,
     this.name,
     this.hovered,
@@ -95,11 +97,17 @@ class NewProject {
   final ProjectFolder? folder;
 
   /// Whether the field is a path you type (Another folder…), and what you
-  /// typed in it, the folders under it that complete it, and the one of
-  /// them ↑ or ↓ moved to since you last typed; null while none did.
+  /// typed in it, the folders under it that complete it, the path the
+  /// server last listed them for, null while it hasn't, and the row of
+  /// [offered] ↑ or ↓ moved to since you last typed; null while none did.
   final bool typing;
   final String typed;
   final List<String> completions;
+  final String? listedFor;
+
+  /// Whether the path typed came as Windows names it, and reads as the
+  /// server's machine does since (L697).
+  final bool fromWindows;
   final int? moved;
 
   /// The name you gave it; null while it takes its folder's.
@@ -122,25 +130,53 @@ class NewProject {
   /// or typing another folder takes it back.
   final bool noFolder;
 
-  /// The folder highlighted, which Enter takes: the one ↑ or ↓ moved to,
+  /// Whether the path typed is a folder to be made, which its list then
+  /// ends with (L697): the server listed the folders that start as it does,
+  /// and none has its name. One ending in its `/` is taken as typed.
+  bool get offersNew {
+    final listedFor = this.listedFor;
+    if (!typing || listedFor == null || _isFolder(typed)) return false;
+    final parent = _parentOf(typed);
+    final name = typed.substring(parent.length).trim();
+    return (parent.startsWith('/') || parent.startsWith('~/')) &&
+        !const {'', '.', '..'}.contains(name) &&
+        _parentOf(listedFor) == parent &&
+        typed.startsWith(listedFor) &&
+        !completions.contains(typed);
+  }
+
+  /// The rows under the path: the folders that complete it, then the one
+  /// typed while it's to be made ([offersNew]).
+  List<String> get offered => [...completions, if (offersNew) typed];
+
+  /// Whether the row [at] is the folder to be made.
+  bool isNew(int at) => at == completions.length;
+
+  /// The row highlighted, which Enter takes: the one ↑ or ↓ moved to,
   /// else the first that completes the name typed. None is while the path
   /// typed is a folder already, as `~/quay/`, until you move to one in it:
   /// Enter takes that folder (L615).
   int? get highlighted =>
       moved ?? (completions.isEmpty || _isFolder(typed) ? null : 0);
 
-  /// The folder Tab writes: the one highlighted, else the first; null with
-  /// none.
-  int? get tabbed => completions.isEmpty ? null : highlighted ?? 0;
+  /// The row Tab writes: the one highlighted, else the first folder; null
+  /// with none.
+  int? get tabbed => highlighted ?? (completions.isEmpty ? null : 0);
 
   /// Whether [typed] is a folder whole, those in it completing it: it ends
   /// with its `/`, or is `~`, your home.
   static bool _isFolder(String typed) => typed == '~' || typed.endsWith('/');
 
+  /// The folder [typed] names a folder in, as the server reads it: up to
+  /// its last `/`, and `~` your home's.
+  static String _parentOf(String typed) =>
+      typed == '~' ? '~/' : typed.substring(0, typed.lastIndexOf('/') + 1);
+
   /// The folder Create the project takes: the one chosen, or while you
-  /// type, the folder highlighted, else the path as typed.
-  String? get chosen => switch ((typing, folder, highlighted)) {
-    (true, _, final at?) => _trimmed(completions[at]),
+  /// type, the row ↑ or ↓ moved to, else the path as typed, never a folder
+  /// it only begins (L697).
+  String? get chosen => switch ((typing, folder, moved)) {
+    (true, _, final at?) => _trimmed(offered[at]),
     (true, _, null) => _trimmed(typed),
     (false, final folder?, _) => folder.folder,
     _ => null,
@@ -165,8 +201,21 @@ class NewProject {
     return trimmed.isEmpty ? null : trimmed;
   }
 
-  static String _nameOf(String path) =>
-      path.substring(path.lastIndexOf('/') + 1);
+  static String _nameOf(String path) {
+    final slashed = _isWindows(path) ? _trimmed(_slashed(path)) ?? '' : path;
+    return slashed.substring(slashed.lastIndexOf('/') + 1);
+  }
+
+  /// Whether [typed] is a folder as Windows names it, from its drive or a
+  /// computer's name, WSL's own among them, in quotes or not, as Explorer
+  /// copies it.
+  static bool _isWindows(String typed) =>
+      RegExp(r'^\s*"?(?:[A-Za-z]:[\\/]|\\\\)').hasMatch(typed);
+
+  /// What's typed on after a path from Windows, with the machine's slashes
+  /// and no quotes.
+  static String _slashed(String typed) =>
+      typed.replaceAll('"', '').replaceAll(RegExp(r'[\\/]+'), '/');
 
   /// What a copyWith leaves as it is.
   static const _same = Object();
@@ -178,7 +227,9 @@ class NewProject {
     Object? folder = _same,
     bool? typing,
     String? typed,
+    bool? fromWindows,
     List<String>? completions,
+    Object? listedFor = _same,
     Object? moved = _same,
     Object? name = _same,
     Color? colour,
@@ -196,7 +247,11 @@ class NewProject {
     folder: identical(folder, _same) ? this.folder : folder as ProjectFolder?,
     typing: typing ?? this.typing,
     typed: typed ?? this.typed,
+    fromWindows: fromWindows ?? this.fromWindows,
     completions: completions ?? this.completions,
+    listedFor: identical(listedFor, _same)
+        ? this.listedFor
+        : listedFor as String?,
     moved: identical(moved, _same) ? this.moved : moved as int?,
     name: identical(name, _same) ? this.name : name as String?,
     colour: colour ?? this.colour,
@@ -301,7 +356,9 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   void another() => state = state?.copyWith(
     typing: true,
     typed: '',
+    fromWindows: false,
     completions: const [],
+    listedFor: null,
     moved: null,
     refusal: null,
     noFolder: false,
@@ -311,88 +368,125 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   /// Until they come, those listed for the path before that still complete
   /// this one stay; the others go, and every answer asked for before lands
   /// nowhere. The highlight goes back to the first, so that a name typed
-  /// whole, which comes first, is the one Enter takes.
-  void type(String typed) {
+  /// whole, which comes first, is the one Enter takes. One as Windows names
+  /// it turns into the machine's own first ([_turn]), and what's typed on
+  /// after it reads so too.
+  void type(String written) {
     final now = state;
     if (now == null) return;
+    final typed = now.fromWindows ? NewProject._slashed(written) : written;
     // The server completes with the folders right in the typed path's own
     // folder: those listed stay only while that folder is theirs.
     final still = [
-      if (typed.isNotEmpty && _parentOf(typed) == _parentOf(now.typed))
+      if (typed.isNotEmpty &&
+          NewProject._parentOf(typed) == NewProject._parentOf(now.typed))
         for (final path in now.completions)
           if (path.startsWith(typed)) path,
     ];
     state = now.copyWith(
       typed: typed,
+      fromWindows: now.fromWindows && typed.isNotEmpty,
       completions: still,
       moved: null,
       refusal: null,
       noFolder: false,
     );
     if (typed.isEmpty) return _reads.drop(_NewProjectRead.completions);
-    unawaited(_complete(typed));
+    unawaited(NewProject._isWindows(typed) ? _turn(typed) : _complete(typed));
   }
 
-  /// The folder [typed] names a folder in, as the server reads it: up to
-  /// its last `/`, and `~` your home's.
-  static String _parentOf(String typed) =>
-      typed == '~' ? '~/' : typed.substring(0, typed.lastIndexOf('/') + 1);
+  /// Takes [typed], a folder as Windows names it, as the server's machine
+  /// names it, while it's still the one typed (L697). One the server can't
+  /// turn, as on a Mac, stays as typed, and Create says what one looks like
+  /// there.
+  Future<void> _turn(String typed) async {
+    final read = _reads.begin(_NewProjectRead.completions);
+    final String here;
+    try {
+      here = await ref.read(backendProvider).folderHere(typed);
+    } catch (_) {
+      // Create asks again.
+      return;
+    }
+    final now = state;
+    if (!ref.mounted || !read.lands || now == null || !now.typing) return;
+    if (here == typed) return;
+    state = now.copyWith(fromWindows: true);
+    type(here);
+  }
 
   Future<void> _complete(String typed) async {
     final read = _reads.begin(_NewProjectRead.completions);
     var completions = const <String>[];
+    String? listedFor;
     try {
       completions = await ref.read(backendProvider).completeFolder(typed);
+      listedFor = typed;
     } catch (_) {
-      // None to offer.
+      // None to offer, nor any known to be missing.
     }
     final now = state;
     if (!ref.mounted || !read.lands || now == null || !now.typing) return;
-    // The folder you moved to stays highlighted, if it is still there.
+    final listed = now.copyWith(
+      completions: completions,
+      listedFor: listedFor,
+      moved: null,
+    );
+    // The row you moved to stays highlighted, if it is still there.
     final moved = switch (now.moved) {
-      final at? => completions.indexOf(now.completions[at]),
+      final at? => listed.offered.indexOf(now.offered[at]),
       null => -1,
     };
-    state = now.copyWith(
-      completions: completions,
-      moved: moved < 0 ? null : moved,
-    );
+    state = moved < 0 ? listed : listed.copyWith(moved: moved);
   }
 
-  /// Moves the highlight [by] a folder, ↑ and ↓, round from either end:
+  /// Moves the highlight [by] a row, ↑ and ↓, round from either end:
   /// with none highlighted, ↓ to the first and ↑ to the last.
   void move(int by) {
     final now = state;
-    if (now == null || now.completions.isEmpty) return;
-    final count = now.completions.length;
+    if (now == null) return;
+    final count = now.offered.length;
+    if (count == 0) return;
     final from = now.highlighted ?? (by > 0 ? -1 : count);
     state = now.copyWith(moved: (from + by) % count);
   }
 
-  /// Tab: the folder it completes with ([NewProject.tabbed]), a `/` after
+  /// Tab: the row it completes with ([NewProject.tabbed]), a `/` after
   /// it so that its own folders complete next; null with none.
   String? completed() {
     final now = state;
     final tabbed = now?.tabbed;
     if (now == null || tabbed == null) return null;
-    final path = '${now.completions[tabbed]}/';
+    final path = '${now.offered[tabbed]}/';
     type(path);
     return path;
   }
 
-  /// Enter: chooses the folder highlighted, or the path as typed while none
+  /// Enter: chooses the row highlighted, or the path as typed while none
   /// is.
   void enter() {
-    if (state?.chosen case final path?) _choosePath(path);
+    final now = state;
+    if (now == null) return;
+    if (now.highlighted case final at?) return chooseOffered(at);
+    if (NewProject._trimmed(now.typed) case final path?) {
+      _choosePath(path, missing: now.offersNew);
+    }
   }
 
-  /// A click or a touch on a folder that completes the path chooses it.
-  void chooseCompletion(String path) {
-    if (NewProject._trimmed(path) case final trimmed?) _choosePath(trimmed);
+  /// A click or a touch on the row [at] under the path chooses its folder;
+  /// the one to be made ([NewProject.isNew]) needs no Create to find it
+  /// missing first, so the sheet offers to make it at once.
+  void chooseOffered(int at) {
+    final now = state;
+    if (now == null) return;
+    final path = NewProject._trimmed(now.offered[at]);
+    if (path != null) _choosePath(path, missing: now.isNew(at));
   }
 
-  void _choosePath(String path) =>
-      choose(ProjectFolder(name: NewProject._nameOf(path), folder: path));
+  void _choosePath(String path, {bool missing = false}) {
+    choose(ProjectFolder(name: NewProject._nameOf(path), folder: path));
+    if (missing) state = state?.copyWith(noFolder: true);
+  }
 
   /// Escape while you type: back to the folder chosen before.
   void back() {
@@ -1010,8 +1104,9 @@ class _FolderMenu extends ConsumerWidget {
 
 /// Another folder… (`.fpath`): a path you type, in the mono type, `~` your
 /// home, the folders under it completing it in a list under it as you
-/// type. It has the keys as it opens, and the accent's ring while it has
-/// them. ↑ and ↓ move through the folders, Tab writes the one highlighted,
+/// type, which ends with the one typed while none has its name (L697). It
+/// has the keys as it opens, and the accent's ring while it has them. ↑ and
+/// ↓ move through the rows, Tab writes the one highlighted,
 /// or the first while none is, Enter chooses it, or the path as typed when
 /// none is, and Escape goes back to the folder chosen before.
 class _PathField extends HookConsumerWidget {
@@ -1034,6 +1129,17 @@ class _PathField extends HookConsumerWidget {
       });
       return null;
     }, const []);
+    // A path the notifier writes, as one from Windows, shows in place of
+    // what was typed, the caret at its end.
+    useEffect(() {
+      if (field.text != shown.typed) {
+        field.value = TextEditingValue(
+          text: shown.typed,
+          selection: TextSelection.collapsed(offset: shown.typed.length),
+        );
+      }
+      return null;
+    }, [shown]);
     final focused = useListenableSelector(focus, () => focus.hasFocus);
     void complete() {
       final path = notifier.completed();
@@ -1044,6 +1150,7 @@ class _PathField extends HookConsumerWidget {
       );
     }
 
+    final offered = shown.offered;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1118,7 +1225,7 @@ class _PathField extends HookConsumerWidget {
             ),
           ),
         ),
-        if (shown.completions.isNotEmpty)
+        if (offered.isNotEmpty)
           Container(
             padding: const EdgeInsets.all(_Completion.room),
             decoration: BoxDecoration(
@@ -1131,12 +1238,13 @@ class _PathField extends HookConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 1,
               children: [
-                for (final (index, path) in shown.completions.indexed)
+                for (final (index, path) in offered.indexed)
                   _Completion(
                     path: path,
+                    isNew: shown.isNew(index),
                     highlighted: index == shown.highlighted,
                     tabbed: index == shown.tabbed,
-                    onTap: () => notifier.chooseCompletion(path),
+                    onTap: () => notifier.chooseOffered(index),
                   ),
               ],
             ),
@@ -1149,16 +1257,18 @@ class _PathField extends HookConsumerWidget {
 /// A folder that completes the path (`.fcomp .fo`), in the mono type; the
 /// one highlighted on the raised hover, and kept in sight as ↑ and ↓ move
 /// to it, as @'s list keeps its row; the one Tab writes with Tab at its
-/// end.
+/// end. The one typed, to be made, says it's a new folder.
 class _Completion extends StatelessWidget {
   const _Completion({
     required this.path,
+    required this.isNew,
     required this.highlighted,
     required this.tabbed,
     required this.onTap,
   });
 
   final String path;
+  final bool isNew;
   final bool highlighted;
   final bool tabbed;
   final VoidCallback onTap;
@@ -1167,17 +1277,26 @@ class _Completion extends StatelessWidget {
   static const line = 1.0;
   static const room = 4.0;
 
+  /// What the one to be made says before its path.
+  static const _newFolder = 'New folder ';
+
   @override
   Widget build(BuildContext context) =>
       KeptInSight(kept: highlighted, child: _row(context));
 
   Widget _row(BuildContext context) {
     final palette = Palette.of(context);
+    final written = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: FontSizes.xs,
+      height: 1.3,
+      color: palette.ink,
+    );
     return TouchTarget(
       child: Semantics(
         button: true,
         selected: highlighted,
-        label: path,
+        label: isNew ? '$_newFolder$path' : path,
         onTap: onTap,
         excludeSemantics: true,
         child: MouseRegion(
@@ -1199,17 +1318,26 @@ class _Completion extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: FontSizes.xs,
-                        height: 1.3,
-                        color: palette.ink,
-                      ),
-                    ),
+                    child: isNew
+                        ? Text.rich(
+                            TextSpan(
+                              text: _newFolder,
+                              style: TextStyle(
+                                fontFamily: Fonts.ui,
+                                color: palette.ink3,
+                              ),
+                              children: [TextSpan(text: path, style: written)],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: written,
+                          )
+                        : Text(
+                            path,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: written,
+                          ),
                   ),
                   if (tabbed)
                     Text(

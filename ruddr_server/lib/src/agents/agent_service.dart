@@ -7425,6 +7425,10 @@ final class AgentService {
   /// checks that it may. [by] asks it: you, or an agent on your ask
   /// (S565).
   ///
+  /// Asked again, as the app does when its answer is lost on the way (A338,
+  /// L697), it answers the chat the session comes in as already, and does
+  /// nothing else, whether that chat stands yet or not.
+  ///
   /// Throws as [bringIn] does, before the chat stands.
   Future<BringInStart> beginBringIn(
     LaunchRequest request, {
@@ -7444,7 +7448,17 @@ final class AgentService {
         message: 'a member comes in with its name in its team',
       );
     }
+    await _readBoth();
+    final asked = (
+      session: request.session!,
+      kind: request.kind,
+      cwd: _folderOf(request.cwd),
+      coordinator: coordinator,
+    );
+    if (_beginning[asked] case final begun?) return begun;
+    if (_comesInAlready(asked) case final already?) return already;
     final started = Completer<BringInStart>();
+    _beginning[asked] = started.future;
     final launch = _launch(
       // An agent whose records name its running sessions, as Claude's,
       // stops where it runs; Codex's waits there for its close.
@@ -7482,7 +7496,42 @@ final class AgentService {
         },
       ),
     );
-    return started.future;
+    try {
+      return await started.future;
+    } finally {
+      unawaited(_beginning.remove(asked));
+    }
+  }
+
+  /// The bring-ins of [beginBringIn] whose chat doesn't stand yet, each by
+  /// what it was asked, with its answer to come.
+  final _beginning = <_AskedIn, Future<BringInStart>>{};
+
+  /// How the session [asked] names comes in, in the chat it was brought in
+  /// as, asked the same, while that chat waits for it, launches it, or is
+  /// held by Pause all; null for none, and for one whose launch hc never
+  /// answered, which goes again ([bringIn], replayed).
+  BringInStart? _comesInAlready(_AskedIn asked) {
+    final chat = _rowHolderOf(asked.session);
+    if (chat == null ||
+        chat.agentKind != asked.kind ||
+        chat.cwd != asked.cwd ||
+        chat.coordinatorChatId != asked.coordinator) {
+      return null;
+    }
+    final chatId = chat.id!;
+    BringInStart already(ComingIn? coming) => BringInStart(
+      outcome: BringInOutcome.alreadyIn,
+      chatId: chatId,
+      coming: coming,
+    );
+    if (heldByAll(chatId)) return already(null);
+    if (_stateOf(chatId).launchUnanswered) return null;
+    return switch (_moves.recordOf(chatId)?.starting?.comingIn) {
+      final coming? => already(coming),
+      null when _launchingNow(chatId) => already(ComingIn.loading),
+      null => null,
+    };
   }
 
   /// Takes up again [chatId]'s session's wait to come in, which the
@@ -20810,6 +20859,15 @@ typedef _Member = ({
   // agent's once it's in.
   String? parent,
   String? role,
+});
+
+/// What a bring-in of a found session names ([AgentService.beginBringIn]):
+/// asked the same again, it's the same bring-in.
+typedef _AskedIn = ({
+  String session,
+  AgentKind kind,
+  String cwd,
+  int? coordinator,
 });
 
 /// What [AgentService._launch] tells of a session coming in once its chat

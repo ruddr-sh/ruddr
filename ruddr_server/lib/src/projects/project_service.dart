@@ -18,6 +18,7 @@ import '../github/github_client.dart';
 import '../github/github_words.dart';
 import '../github/unanswered.dart';
 import '../held_read.dart';
+import '../machine/wsl_distro.dart';
 import '../server_clock.dart';
 import 'note_parts.dart';
 import 'repositories.dart';
@@ -83,6 +84,7 @@ final class ProjectService {
     this.images,
     this.home,
     this.windowsHome,
+    this.fromWindows = WslDistro.pathOf,
     this.gitHub,
     this.every = const Duration(seconds: 5),
     this.hearsWrites = tellsWrites,
@@ -114,6 +116,10 @@ final class ProjectService {
   /// Your folder on the Windows beside the server, in each way it's written
   /// (`WslDistro.userFolder`); none where no Windows is.
   final Future<List<String>> Function()? windowsHome;
+
+  /// A folder as Windows names it, as the server reaches it; null where it
+  /// can't, as on a Mac ([WslDistro.pathOf]).
+  final Future<String?> Function(String windows) fromWindows;
 
   /// GitHub, as your gh login, which Post as an issue writes to (S150);
   /// none, and it's refused.
@@ -289,12 +295,28 @@ final class ProjectService {
     return holding;
   });
 
+  /// [typed], a folder as you type or paste it, as this machine names it
+  /// (L697): one Windows' Explorer names, `C:\Users\you\shop` or
+  /// `\\wsl.localhost\<distro>\home\you\shop`, in quotes or not, as the
+  /// server reaches it in WSL ([fromWindows]). Any other, and one it can't
+  /// turn, as on a Mac, stays as typed.
+  Future<String> folderHere(String typed) async {
+    if (!_windowsNamed.hasMatch(typed)) return typed;
+    final named = typed.trim().replaceAll('"', '');
+    return await fromWindows(named) ?? typed;
+  }
+
+  /// A folder as Windows names it: from its drive, or from a computer's
+  /// name, as WSL's own is.
+  static final _windowsNamed = RegExp(r'^\s*"?(?:[A-Za-z]:[\\/]|\\\\)');
+
   /// New project (S106; agents.md, A project of your own): the project of
-  /// [folder], absolute or under `~`, before any agent runs there. One
+  /// [typed], a folder absolute, under `~`, or as Windows names it
+  /// ([folderHere]), before any agent runs there. One
   /// that holds it already, as [projectFor] finds it, its repository's, a
   /// worktree's or a clone's, answers as it is, [name] and [color] aside.
   /// Else a new one: at its repository's main worktree's top, or at
-  /// [folder] itself outside git; named [name], or its folder's when
+  /// [typed] itself outside git; named [name], or its folder's when
   /// that's blank; in [color], `#rrggbb` in any case, or none. Its palette
   /// is the one a chat's start would give it, which an app from before
   /// draws. With [makeFolder], as you confirmed it (L243), a folder that
@@ -311,7 +333,7 @@ final class ProjectService {
   /// folder can't both be, as each finds the other's (S358's `project
   /// new`).
   Future<ProjectView> make(
-    String folder, {
+    String typed, {
     required String name,
     String? color,
     bool makeFolder = false,
@@ -319,11 +341,14 @@ final class ProjectService {
   }) => _find(() async {
     await _read.future;
     final colour = color == null ? null : _colorOf(color);
+    final folder = await folderHere(typed);
     final path = Repositories.withHome(folder, home);
     if (!path.startsWith('/')) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
-        message: 'a project\'s folder is absolute or under ~, not $folder',
+        message:
+            'a folder on this machine looks like ~/shop or '
+            '${Repositories.withHome('~/shop', home ?? '/srv')}, not $folder',
       );
     }
     if (_inNoProject(path)) {
@@ -411,14 +436,16 @@ final class ProjectService {
     return controller.stream;
   }
 
-  /// Another folder…'s completion (S106): the folders in [typed]'s own
+  /// Another folder…'s completion (S106): the folders in [asked]'s own
   /// folder whose names start with its last part, by name, at most
   /// [completions]; one whose name starts with `.` only once that part
-  /// does. [typed] is absolute or under `~`, the server's [home], and each
+  /// does. [asked] is absolute or under `~`, the server's [home], and each
   /// answer is written as it was, `~/Co` answering `~/Codes`; `~` alone
-  /// reads as `~/`. A relative one, or one whose folder can't be read,
-  /// answers none.
-  Future<List<String>> complete(String typed) async {
+  /// reads as `~/`. One as Windows names it is read, and answered, as this
+  /// machine names it ([folderHere]). A relative one, or one whose folder
+  /// can't be read, answers none.
+  Future<List<String>> complete(String asked) async {
+    final typed = await folderHere(asked);
     final String written;
     final String part;
     if (typed == '~') {

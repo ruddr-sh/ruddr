@@ -206,6 +206,26 @@ void main() {
     );
 
     testWidgets(
+      "when you bring it in and the server refuses it, as its session's folder is gone, "
+      "then its row says why, in the server's words (L697).",
+      (tester) async {
+        api.bringInRefusal = wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: 'no folder at ~/code/kestrel',
+        );
+        await showOver(tester, api);
+
+        await tester.tap(inFoundRow('Design pages', find.text('Bring in')));
+        await letBringInCome(tester);
+
+        expect(
+          inFoundRow('Design pages', find.text('no folder at ~/code/kestrel')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
       'when you bring it in and the server ends its chat 21 before it came in, with no status 20 s after launch, '
       "then its row says so, and not that it's in.",
       (tester) async {

@@ -12,6 +12,7 @@ import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
+import 'sent_once.dart' show sendOnce;
 
 // Bring in (agents.md, *A first start shows your running agents*; design
 // page 17, A first start and Bringing in): your running agents by
@@ -31,6 +32,7 @@ class BringInState {
     this.drops = const {},
     this.bringing = const {},
     this.brought = const {},
+    this.refusals = const {},
     this.unfolded = const {},
   });
 
@@ -64,6 +66,10 @@ class BringInState {
 
   /// The sessions brought in, each with its chat and how it started coming.
   final Map<String, BringInStart> brought;
+
+  /// Why the server refused to bring each session in, in its words, until
+  /// it's asked again, which its row says under it (L697).
+  final Map<String, String> refusals;
 
   /// The repositories, by folder, whose sessions that aren't running show.
   final Set<String> unfolded;
@@ -105,6 +111,7 @@ class BringInState {
     Map<String, String>? drops,
     Set<String>? bringing,
     Map<String, BringInStart>? brought,
+    Map<String, String>? refusals,
     Set<String>? unfolded,
   }) => BringInState(
     found: found ?? this.found,
@@ -114,6 +121,7 @@ class BringInState {
     drops: drops ?? this.drops,
     bringing: bringing ?? this.bringing,
     brought: brought ?? this.brought,
+    refusals: refusals ?? this.refusals,
     unfolded: unfolded ?? this.unfolded,
   );
 }
@@ -424,8 +432,11 @@ class BringIn extends Notifier<BringInState?> {
   /// row, if you did; else with no name of yours, so its chat follows its
   /// agent's title as the agent changes it, or takes its first message
   /// when it has none (S197; SPEC §8.5). As [coordinator]'s member when
-  /// given. Answers how it started, or null when it was refused, which is
-  /// told and gives it its Bring in back.
+  /// given. An answer lost on the way, as to a dropped connection, goes
+  /// again, its row still coming in, until the server answers (A338; L697):
+  /// it answers the chat of a session it's bringing in already. Answers how
+  /// it started, or null when the server refused, its words kept for its row
+  /// ([BringInState.refusals]), which has its Bring in back.
   Future<BringInStart?> _bring(String session, {ChatId? coordinator}) async {
     final shown = state;
     final found = shown?.agentOf(session);
@@ -437,15 +448,20 @@ class BringIn extends Notifier<BringInState?> {
     }
     final agent = found.agent;
     _asked.add(session);
-    state = shown.copyWith(bringing: {...shown.bringing, session});
+    state = shown.copyWith(
+      bringing: {...shown.bringing, session},
+      refusals: {...shown.refusals}..remove(session),
+    );
+    final backend = ref.read(backendProvider);
     try {
-      final start = await ref
-          .read(backendProvider)
-          .bringIn(
-            agent,
-            name: shown.names[agent.session],
-            coordinator: coordinator,
-          );
+      final start = await sendOnce(
+        backend.reach,
+        () => backend.bringIn(
+          agent,
+          name: shown.names[agent.session],
+          coordinator: coordinator,
+        ),
+      );
       if (!ref.mounted) return start;
       ref.read(broughtFromProvider.notifier)._keep(start.chat, agent);
       final now = state;
@@ -456,11 +472,13 @@ class BringIn extends Notifier<BringInState?> {
         );
       }
       return start;
-    } catch (error, stack) {
-      _report(error, stack, 'bringing $session in');
+    } on Refused catch (refused) {
       final now = state;
       if (ref.mounted && now != null) {
-        state = now.copyWith(bringing: {...now.bringing}..remove(session));
+        state = now.copyWith(
+          bringing: {...now.bringing}..remove(session),
+          refusals: {...now.refusals, session: refused.reason},
+        );
       }
       return null;
     }

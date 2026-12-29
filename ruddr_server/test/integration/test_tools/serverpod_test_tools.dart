@@ -9856,6 +9856,37 @@ class _ProjectsEndpoint {
     });
   }
 
+  _ida.Future<String> folderHere(
+    _ist.TestSessionBuilder sessionBuilder,
+    String typed,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'projects',
+            method: 'folderHere',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'projects',
+          methodName: 'folderHere',
+          parameters: _ist.testObjectToJson({'typed': typed}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<List<String>> complete(
     _ist.TestSessionBuilder sessionBuilder,
     String typed,

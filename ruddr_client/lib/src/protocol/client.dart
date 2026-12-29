@@ -5192,6 +5192,16 @@ class EndpointProjects extends _isc.EndpointRef {
     },
   );
 
+  /// The folder you typed or pasted, [typed], as this machine names it
+  /// (L697): one as Windows names it, as the server reaches it in WSL; any
+  /// other, and one it can't turn, as typed.
+  _ida.Future<String> folderHere(String typed) =>
+      caller.callServerEndpoint<String>(
+        'projects',
+        'folderHere',
+        {'typed': typed},
+      );
+
   /// Another folder…'s completion: the folders under what you've typed,
   /// absolute or under `~`, at most a few dozen, hidden ones only once
   /// their dot is typed.

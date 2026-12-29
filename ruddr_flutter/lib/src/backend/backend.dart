@@ -755,6 +755,12 @@ abstract interface class Backend {
   /// project yet, as Bring in finds them, each by its name and its folder.
   Future<List<ProjectFolder>> projectFolders();
 
+  /// [typed], a folder you typed or pasted, as the server's machine names
+  /// it: one as Windows names it, `C:\Users\you\shop`, as WSL reaches it,
+  /// `/mnt/c/Users/you/shop`; any other, and one it can't turn, as typed
+  /// (L697).
+  Future<String> folderHere(String typed);
+
   /// Another folder…'s completion: the folders under [typed], absolute or
   /// under `~`, each written as typed, by name, a few dozen at most, hidden
   /// ones only once their dot is typed.

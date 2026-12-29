@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/found.dart';
@@ -684,28 +685,6 @@ void main() {
     );
   });
 
-  testWidgets("Given a first start, the server refusing every Bring in, "
-      'when you click Bring in on Design pages, '
-      'then the refusal is reported, and its Bring in stays.', (tester) async {
-    final backend = BringInPage.backend()
-      ..bringInRefusal = StateError('refused');
-    await showBringInPage(tester, backend);
-
-    await bringInRow(tester, 'Design pages');
-    final refusal = tester.takeException();
-
-    expect(
-      (
-        refused: refusal is StateError && refusal.message == 'refused',
-        bringIns: inFoundRow(
-          'Design pages',
-          find.text('Bring in'),
-        ).evaluate().length,
-      ),
-      (refused: true, bringIns: 1),
-    );
-  });
-
   testWidgets('Given a first start, Design pages brought in, '
       'when its chat ends before it comes in, with no status 20 s after launch, '
       'then its row says so, and not that it is in.', (tester) async {
@@ -747,13 +726,13 @@ void main() {
 
       testWidgets(
         "when you drop Review the server's pages onto Design pages, the server takes requests again and you click Bring in all 3, "
-        "then its refusal is reported, and the server is asked again to bring Review the server's pages in, as chat 1's member.",
+        "then the server is asked again to bring Review the server's pages in, as chat 1's member.",
         (tester) async {
           await showBringInPage(tester, backend);
           await bringInRow(tester, 'Design pages');
           backend.comeIn(const ChatId(1));
           await letBringInCome(tester);
-          backend.bringInRefusal = StateError('refused');
+          backend.bringInRefusal = const Refused('chat 1 is pausing');
 
           await dragRowOnto(
             tester,
@@ -761,38 +740,30 @@ void main() {
             'Design pages',
           );
           await letBringInCome(tester);
-          final refusal = tester.takeException();
           backend.bringInRefusal = null;
           await tester.tap(bringInButton('Bring in all 3'));
           await letBringInCome(tester);
 
           expect(
-            (
-              refused: refusal is StateError && refusal.message == 'refused',
-              asked: backend.bringIns
-                  .where((each) => each.$1 == 'review-pages')
-                  .map((each) => '$each')
-                  .join(', '),
-            ),
-            (
-              refused: true,
-              asked:
-                  '(review-pages, null, 1), '
-                  '(review-pages, null, 1)',
-            ),
+            backend.bringIns
+                .where((each) => each.$1 == 'review-pages')
+                .map((each) => '$each')
+                .join(', '),
+            '(review-pages, null, 1), '
+            '(review-pages, null, 1)',
           );
         },
       );
 
       testWidgets(
         "when you drop Review the server's pages onto Design pages, "
-        'then its refusal is reported, and its row has a Bring in of its own again.',
+        'then its row says why it was refused, with a Bring in of its own again (L697).',
         (tester) async {
           await showBringInPage(tester, backend);
           await bringInRow(tester, 'Design pages');
           backend.comeIn(const ChatId(1));
           await letBringInCome(tester);
-          backend.bringInRefusal = StateError('refused');
+          backend.bringInRefusal = const Refused('chat 1 is pausing');
 
           await dragRowOnto(
             tester,
@@ -800,17 +771,19 @@ void main() {
             'Design pages',
           );
           await letBringInCome(tester);
-          final refusal = tester.takeException();
 
           expect(
             (
-              refused: refusal is StateError && refusal.message == 'refused',
+              why: inFoundRow(
+                "Review the server's pages",
+                find.text('chat 1 is pausing'),
+              ).evaluate().length,
               bringIns: inFoundRow(
                 "Review the server's pages",
                 find.text('Bring in'),
               ).evaluate().length,
             ),
-            (refused: true, bringIns: 1),
+            (why: 1, bringIns: 1),
           );
         },
       );

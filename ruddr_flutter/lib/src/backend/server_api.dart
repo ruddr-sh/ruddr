@@ -412,6 +412,9 @@ abstract interface class ServerApi {
   /// `projects.folders()`: New project's folders.
   Future<List<wire.ProjectFolder>> projectFolders();
 
+  /// `projects.folderHere(typed)`: a folder as its machine names it.
+  Future<String> folderHere(String typed);
+
   /// `projects.complete(typed)`: Another folder…'s completion.
   Future<List<String>> completeFolder(String typed);
 
@@ -2738,6 +2741,9 @@ class ClientApi implements ServerApi {
   @override
   Future<List<wire.ProjectFolder>> projectFolders() =>
       client.projects.folders();
+
+  @override
+  Future<String> folderHere(String typed) => client.projects.folderHere(typed);
 
   @override
   Future<List<String>> completeFolder(String typed) =>

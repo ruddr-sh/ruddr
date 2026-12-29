@@ -507,6 +507,9 @@ final class ServerBackend implements Backend {
   ];
 
   @override
+  Future<String> folderHere(String typed) => _api.folderHere(typed);
+
+  @override
   Future<List<String>> completeFolder(String typed) =>
       _api.completeFolder(typed);
 
@@ -1754,15 +1757,18 @@ final class ServerBackend implements Backend {
     listener.onCancel = changes.cancel;
   });
 
-  /// Answered once its chat stands: its row tells the rest.
+  /// Answered once its chat stands: its row tells the rest. The server's
+  /// refusal is [Refused], in its words.
   @override
   Future<BringInStart> bringIn(
     FoundAgent agent, {
     String? name,
     ChatId? coordinator,
   }) async {
-    final start = await _api.bringInFound(
-      bringInRequestOf(agent, name: name, coordinator: coordinator),
+    final start = await _refusedIn(
+      () => _api.bringInFound(
+        bringInRequestOf(agent, name: name, coordinator: coordinator),
+      ),
     );
     return BringInStart(
       chat: ChatId(start.chatId),
