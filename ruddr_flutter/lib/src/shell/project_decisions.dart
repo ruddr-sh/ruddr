@@ -18,6 +18,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart';
 import 'found_words.dart';
 import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
@@ -382,12 +383,7 @@ class ProjectDecisions extends HookConsumerWidget {
 /// you lists its team's under it, a page's questions among them.
 final chatDecisionsProvider = Provider.autoDispose
     .family<List<Decision>, ChatId>((ref, id) {
-      final chats = ref.watch(drawnChats).chats;
-      final team = {
-        id,
-        for (final chat in chats)
-          if (listedChatOf(chat, chats).id == id) chat.id,
-      };
+      final team = {id, ...ref.watch(listedAs(id)).ids};
       return [
         for (final decision
             in ref.watch(decisionsProvider).value ?? const <Decision>[])
@@ -1125,7 +1121,6 @@ class _DecisionRow extends HookConsumerWidget {
     final palette = Palette.of(context);
     final tall = TextSize.box(context, 20);
     final hovered = useState(false);
-    final chat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
     final selected = look.selected == decision.id;
     final question = decision.question.isEmpty
         ? decision.name
@@ -1145,9 +1140,7 @@ class _DecisionRow extends HookConsumerWidget {
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     final avatar = SizedBox.square(
       dimension: tall,
-      child: chat == null
-          ? null
-          : ChatAvatar(chat: chat, size: 20, dot: false, ring: palette.page),
+      child: FaceOf(chat: decision.chat, size: 20, ring: palette.page),
     );
     final code = Text(
       decision.codeLabel,

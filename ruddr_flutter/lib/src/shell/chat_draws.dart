@@ -80,6 +80,17 @@ Chat? useChat(WidgetRef ref, ChatId id, {Chat? draft}) {
   return last.value = told ?? last.value;
 }
 
+/// The chats that chat [id]'s row in the list stands for ([listedChatOf]): its
+/// own, unless it stands under its coordinator's, and its team's.
+ProviderListenable<ChatIds> listedAs(ChatId id) =>
+    chatsProvider.select((chats) {
+      final all = chats.value ?? const <Chat>[];
+      return ChatIds([
+        for (final chat in all)
+          if (listedChatOf(chat, all).id == id) chat.id,
+      ]);
+    });
+
 /// The members of chat [id]'s team that work ([Chat.works]), whose faces its
 /// row in the list shows.
 ProviderListenable<ChatIds> workingOf(ChatId id) =>
