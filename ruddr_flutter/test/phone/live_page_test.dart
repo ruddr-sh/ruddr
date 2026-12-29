@@ -19,6 +19,7 @@ import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/phone.dart' show phoneStack;
 import '../support/semantics.dart';
 import '../support/system.dart';
 
@@ -221,7 +222,7 @@ void main() {
       });
 
       testWidgets("when Android's Back is pressed twice, "
-          "then the chat's pages show, the page still awake in them.", (
+          "then the chat shows, the page still awake in its Pages.", (
         tester,
       ) async {
         await openShared(tester);
@@ -230,11 +231,13 @@ void main() {
         await letPageSettle(tester);
         await tester.binding.handlePopRoute();
         await letPageSettle(tester);
+        final shown = phoneStack(tester).last;
+        await tester.tap(pagesButton);
+        await letPageSettle(tester);
 
         expect(
           (
-            screen: find.byType(LivePageScreen).evaluate().length,
-            pages: find.byType(PagesScreen).evaluate().length,
+            shown: shown,
             awake: find
                 .descendant(
                   of: find.byType(PagesScreen),
@@ -243,22 +246,25 @@ void main() {
                 .evaluate()
                 .length,
           ),
-          (screen: 0, pages: 1, awake: 1),
+          (shown: 'ChatScreen', awake: 1),
         );
       });
 
       testWidgets(
         "when the app bar's ← is tapped, "
-        "then the chat's pages show at once, the page still at its share page.",
+        'then the chat shows at once, the page still at its share page in its Pages.',
         (tester) async {
           await openShared(tester);
 
           await tester.tap(liveUp);
           await letPageSettle(tester);
+          final shown = phoneStack(tester).last;
+          await tester.tap(pagesButton);
+          await letPageSettle(tester);
 
           expect(
             (
-              pages: find.byType(PagesScreen).evaluate().length,
+              shown: shown,
               at: find
                   .descendant(
                     of: find.byType(PagesScreen),
@@ -267,7 +273,7 @@ void main() {
                   .evaluate()
                   .length,
             ),
-            (pages: 1, at: 1),
+            (shown: 'ChatScreen', at: 1),
           );
         },
       );

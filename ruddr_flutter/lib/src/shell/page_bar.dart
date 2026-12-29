@@ -41,7 +41,7 @@ class PageBar extends StatelessWidget {
     this.lens,
     this.lensLeast = 0,
     this.waits,
-    this.backTip = 'Back to Pages',
+    this.backTip = 'Back',
     this.listShown = false,
     this.onShownList,
     this.post,
@@ -120,7 +120,8 @@ class PageBar extends StatelessWidget {
   /// no Threads, a review's.
   final VoidCallback? onList;
 
-  /// Back to Pages, leaving the page from any depth (L115); null for none.
+  /// Back to where it was opened from, leaving the page from any depth
+  /// (L115); null for none. Its tip says where, [backTip].
   final VoidCallback? onBack;
 
   @override

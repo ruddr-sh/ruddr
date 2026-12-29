@@ -295,7 +295,7 @@ void main() {
 
     testWidgets(
       "when its card's Open page is tapped and then ←, "
-      "then ← takes the page up to the chat's pages at once, P9 in the sheet going with it, with no page over them.",
+      'then the chat shows at once, P9 in the sheet going with the page, with no list between.',
       (tester) async {
         await show(tester);
         await tester.tap(find.text('Open page'));
@@ -303,14 +303,14 @@ void main() {
 
         await goBack(tester, pageBack);
 
-        expect(find.byType(PagePane), findsNothing);
-        expect(pagesList, findsOneWidget);
+        expect(phoneStack(tester), ['Home', 'ChatScreen']);
+        expect(find.text('Open page'), findsOneWidget);
       },
     );
 
     testWidgets(
       "when its card's Open page is tapped and Android's Back pressed three times, "
-      "then Back takes P9 back to the sheet's threads, the threads back to the page and the page up to the chat's pages, with no page over them.",
+      "then Back takes P9 back to the sheet's threads, the threads back to the page and the page off the chat, with no list between.",
       (tester) async {
         await show(tester);
         await tester.tap(find.text('Open page'));
@@ -320,24 +320,7 @@ void main() {
         await pressAndroidBack(tester);
         await pressAndroidBack(tester);
 
-        expect(find.byType(PagePane), findsNothing);
-        expect(pagesList, findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      "when its card's Open page is tapped, ← and then the chat's pages' ←, "
-      'then the chat shows again, with no page or list over it.',
-      (tester) async {
-        await show(tester);
-        await tester.tap(find.text('Open page'));
-        await letPageSettle(tester);
-        await goBack(tester, pageBack);
-
-        await goBack(tester, listBack);
-
-        expect(pagesList, findsNothing);
-        expect(find.text('Open page'), findsOneWidget);
+        expect(phoneStack(tester), ['Home', 'ChatScreen']);
       },
     );
 
@@ -571,32 +554,16 @@ void main() {
 
       testWidgets(
         'when its call opens it and then ←, '
-        "then ← takes the page up to Design pages' pages at once, the page having stood over them in its chat's own panel, as on the desktop.",
+        'then Design pages shows at once, whose call it was, with no list between.',
         (tester) async {
           await callOpensP9(tester);
 
           await goBack(tester, pageBack);
 
-          expect(find.byType(PagePane), findsNothing);
-          expect(
-            tester.widget<PagesScreen>(find.byType(PagesScreen)).chat,
-            PagesPage.chat.id,
-          );
+          expect(phoneStack(tester), ['Home', 'ChatScreen']);
+          expect(find.text('Open page'), findsOneWidget);
         },
       );
-
-      testWidgets("when its call opens it, ← and then the chat's pages' ←, "
-          'then Design pages shows, under where its pages stood.', (
-        tester,
-      ) async {
-        await callOpensP9(tester);
-        await goBack(tester, pageBack);
-
-        await goBack(tester, listBack);
-
-        expect(pagesList, findsNothing);
-        expect(find.text('Open page'), findsOneWidget);
-      });
     },
   );
 
@@ -832,20 +799,18 @@ void main() {
         expect(find.byType(PagePane), findsOneWidget);
       });
 
-      testWidgets(
-        "when n4's row is picked and then ←, "
-        "then the page goes up to the chat's pages, n4's thread going with it.",
-        (tester) async {
-          await openFromCard(tester, web);
-          await tester.tap(n4Row);
-          await letPageSettle(tester);
+      testWidgets("when n4's row is picked and then ←, "
+          "then the chat shows, n4's thread going with the page.", (
+        tester,
+      ) async {
+        await openFromCard(tester, web);
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
 
-          await goBack(tester, pageBack);
+        await goBack(tester, pageBack);
 
-          expect(find.byType(PagePane), findsNothing);
-          expect(pagesList, findsOneWidget);
-        },
-      );
+        expect(phoneStack(tester), ['Home', 'ChatScreen']);
+      });
 
       testWidgets("when n4's row is picked and then Android's Back, "
           'then the sheet shows the list again, as ‹ Threads does.', (
@@ -1069,14 +1034,13 @@ void main() {
 
       testWidgets(
         "when the page tells a long press noted its first rule and then ←, "
-        "then the page goes up to the chat's pages, the new note going with it.",
+        'then the chat shows, the new note going with the page.',
         (tester) async {
           await pressFirstRule(tester);
 
           await goBack(tester, pageBack);
 
-          expect(find.byType(PagePane), findsNothing);
-          expect(pagesList, findsOneWidget);
+          expect(phoneStack(tester), ['Home', 'ChatScreen']);
         },
       );
 

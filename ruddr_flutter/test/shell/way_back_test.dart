@@ -2,37 +2,51 @@ import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
 import 'package:ruddr_flutter/src/model/thread.dart' show DecisionCard;
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/issue_glance.dart' show IssueClosedBy;
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../support/app.dart';
+import '../phone/phone_line_test.dart' show withALinkInP13;
 import '../support/calls.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/code_cursor.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show inPanel;
 import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
+import '../support/files_fixtures.dart' show filesCode;
 import '../support/focus.dart' show inRowsCard, restOnRow;
 import '../support/handed_view.dart';
+import '../support/issues.dart';
 import '../support/keys.dart' show findTip;
+import '../support/nested_code.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
+import '../support/phone_decision.dart' show tapAndSettle;
+import '../support/reviews.dart' show startWithReview;
 import '../support/routines.dart';
 import '../support/routines_fixtures.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
+import '../support/threads.dart' show iconNamed;
 import '../support/way_back.dart';
 import '../support/work_fixtures.dart';
 import 'call_notifications_test.dart' show callIn, screenCheck;
+import 'code_blame_test.dart' show a152Of;
 import 'code_door_test.dart' show openCodeDoor;
 import 'decision_origin_test.dart'
     show p8ThenP10, pickP8FromDecisions, showDesignPages;
 import 'decision_passing_test.dart' show answerWith, p8A, p10A;
+import 'files_cursor_test.dart' show showNestedFile;
+import 'new_page_test.dart' show pressCtrlT;
 import 'project_code_test.dart' show openCode, workRow;
 import 'up_one_level_test.dart'
     show
@@ -187,7 +201,7 @@ void main() {
   testWidgets(
     "Given kestrel's Decisions, P9 there a question of Design pages' page, "
     'when P9 is picked and Escape pressed to the end, '
-    "then you go back to the page's threads, the page, Design pages' Pages, then the view.",
+    "then you go back to the page's threads, the page, then the view.",
     (tester) async {
       await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await showProject(
@@ -204,7 +218,6 @@ void main() {
         "P9 on Decisions page beside kestrel's Decisions",
         "Decisions page's threads beside kestrel's Decisions",
         "Decisions page beside kestrel's Decisions",
-        "Design pages' Pages beside kestrel's Decisions",
         "kestrel's Decisions",
       ]);
     },
@@ -235,7 +248,7 @@ void main() {
   testWidgets(
     "Given the decisions page's card in Design pages' chat, P9 waiting on you on it, "
     'when its Open page is clicked and Escape pressed to the end, '
-    "then you go back to the page's threads, the page, the chat's Pages, then the chat.",
+    "then you go back to the page's threads, the page, then the chat.",
     (tester) async {
       await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await openThePageFromItsCard(tester);
@@ -246,7 +259,6 @@ void main() {
         'P9 on Decisions page beside Design pages',
         "Decisions page's threads beside Design pages",
         'Decisions page beside Design pages',
-        "Design pages' Pages beside Design pages",
         'Design pages',
       ]);
     },
@@ -255,7 +267,7 @@ void main() {
   testWidgets(
     "Given Triage's chat, and P9, a question on Design pages' page, on the card beside its row, "
     'when P9 is clicked there and Escape pressed to the end, '
-    "then you go back to the page's threads, the page, its chat's Pages, then its chat.",
+    "then you go back to the page's threads, the page, then its chat.",
     (tester) async {
       await startWithPage(
         tester,
@@ -275,7 +287,6 @@ void main() {
         'P9 on Decisions page beside Design pages',
         "Decisions page's threads beside Design pages",
         'Decisions page beside Design pages',
-        "Design pages' Pages beside Design pages",
         'Design pages',
       ]);
     },
@@ -283,7 +294,7 @@ void main() {
 
   testWidgets("Given kestrel's Pages, "
       'when Where things stand is picked there and Escape pressed to the end, '
-      "then you go back to its chat's Pages, then the view.", (tester) async {
+      'then you go back to the view.', (tester) async {
     await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
     await showProject(tester, Projects.kestrel.id, page: ProjectPage.pages);
     await letPageSettle(tester);
@@ -299,24 +310,19 @@ void main() {
 
     expect(way, [
       "Where things stand beside kestrel's Pages",
-      "Design pages' Pages beside kestrel's Pages",
       "kestrel's Pages",
     ]);
   });
 
   testWidgets("Given a link in Design pages' chat, "
       'when it is opened and Escape pressed to the end, '
-      "then you go back to the chat's Pages, then the chat.", (tester) async {
+      'then you go back to the chat.', (tester) async {
     await startWithPage(tester, KestrelPages.backend(), siteWeb());
     await openLink(tester, Uri.parse('https://example.com/a'));
 
     final way = await escapeToTheEnd(tester);
 
-    expect(way, [
-      'https://example.com/a beside Design pages',
-      "Design pages' Pages beside Design pages",
-      'Design pages',
-    ]);
+    expect(way, ['https://example.com/a beside Design pages', 'Design pages']);
   });
 
   testWidgets("Given kestrel's Code, "
@@ -355,30 +361,24 @@ void main() {
     ]);
   });
 
-  testWidgets(
-    "Given harbor's PRs, "
-    "when #5602's review is opened from its row and Escape pressed to the end, "
-    'then it docks beside the lane first, then you go back to the lane.',
-    (tester) async {
-      await startOnHarbor(tester, HarborAsk.backend());
-      await openPullFromRow(tester, 5602);
-      await letPageSettle(tester);
+  testWidgets("Given harbor's PRs, "
+      "when #5602's review is opened from its row and Escape pressed to the end, "
+      'then you go back to the lane, never docked beside it.', (tester) async {
+    await startOnHarbor(tester, HarborAsk.backend());
+    await openPullFromRow(tester, 5602);
+    await letPageSettle(tester);
 
-      final way = await escapeToTheEnd(tester);
+    final way = await escapeToTheEnd(tester);
 
-      expect(way, [
-        "a review, given the window, over harbor's PRs",
-        "a review beside harbor's PRs",
-        "harbor's PRs",
-      ]);
-    },
-  );
+    expect(way, [
+      "a review, given the window, over harbor's PRs",
+      "harbor's PRs",
+    ]);
+  });
 
   testWidgets("Given Larch's Overview, The week's posts among its routines, "
       'when that routine is clicked and Escape pressed to the end, '
-      "then you go back to its chat's routines, then its chat.", (
-    tester,
-  ) async {
+      'then you go back to its chat.', (tester) async {
     await startOnOverview(
       tester,
       RoutinesPage.backend(),
@@ -390,10 +390,164 @@ void main() {
 
     final way = await escapeToTheEnd(tester);
 
+    expect(way, ["The week's posts beside Marketing", 'Marketing']);
+  });
+
+  testWidgets("Given Marketing's routines listed beside its chat, "
+      "when The week's posts is picked there and Escape pressed to the end, "
+      'then you go back to the list, then the chat.', (tester) async {
+    await startOnRoutines(
+      tester,
+      RoutinesPage.backend(),
+      chat: RoutinesPage.marketing.id,
+      at: RoutinesPage.drawnAt,
+    );
+    await openRoutines(tester);
+    await clickRoutines(
+      tester,
+      find.descendant(
+        of: routinesList,
+        matching: find.text("The week's posts"),
+      ),
+    );
+
+    final way = await escapeToTheEnd(tester);
+
     expect(way, [
       "The week's posts beside Marketing",
       "Marketing's routines beside Marketing",
       'Marketing',
+    ]);
+  });
+
+  testWidgets(
+    "Given P13 open from its card in Design pages' chat, a link in its context, "
+    'when the link is clicked and Escape pressed to the end, '
+    'then you go back to P13, then the chat.',
+    (tester) async {
+      await startWithPage(tester, withALinkInP13(), siteWeb());
+      await showChat(tester, DecisionsPage.designPages.id);
+      await openFromItsCard(tester);
+      await tester.tapOnText(find.textRange.ofSubstring('the spec'));
+      await letPageSettle(tester);
+
+      final way = await escapeToTheEnd(tester);
+
+      expect(way, [
+        'https://example.com/spec beside Design pages',
+        'P13 beside Design pages',
+        'Design pages',
+      ]);
+    },
+  );
+
+  testWidgets("Given a review's card in Design pages' chat, "
+      'when its Open review is clicked and Escape pressed to the end, '
+      'then you go back to the chat.', (tester) async {
+    await startWithReview(tester, ReviewPage.backend());
+    await tester.tap(find.text('Open review'));
+    await letPageSettle(tester);
+
+    final way = await escapeToTheEnd(tester);
+
+    expect(way, ['a review beside Design pages', 'Design pages']);
+  });
+
+  testWidgets(
+    "Given a review picked in Design pages' Code, given the window by Expand, "
+    'when Escape is pressed to the end, '
+    "then it docks beside its chat, then you go back to the chat's Code, then the chat.",
+    (tester) async {
+      await startOnKestrel(tester, CodeWork.backend());
+      await openCodeDoor(tester, CodeWork.designPages.id);
+      await tester.tap(workRow('Design pages'));
+      await letPageSettle(tester);
+      await tester.tap(iconNamed('Expand'));
+      await letPageSettle(tester);
+
+      final way = await escapeToTheEnd(tester);
+
+      expect(way, [
+        "a review, given the window, over kestrel's Code",
+        'a review beside Design pages',
+        "Design pages' Code beside Design pages",
+        'Design pages',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's Files with the nested picker open, git blaming its line 3 to a commit Design pages' review holds, "
+    "when the commit is opened from the line's card and Escape pressed to the end, "
+    'then you go back to the Files, never to its Work.',
+    (tester) async {
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          blame: NestedCode.blameAt(
+            CodeWork.now,
+            by: a152Of(CodeWork.designPages.id),
+            held: true,
+          ),
+          teamReview: NestedCode.review(),
+        ),
+      );
+      await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+      await restClickedMouseOn(tester, blameEndIn(filesCode));
+      await tapAndSettle(tester, blameHistoryButton);
+
+      final way = await escapeToTheEnd(tester);
+
+      expect(way, [
+        "a review, given the window, over kestrel's Files",
+        "a review beside kestrel's Files",
+        "kestrel's Files",
+      ]);
+    },
+  );
+
+  testWidgets("Given #5983 open in harbor's Issues, which PR #5602 closes, "
+      "when #5602 is clicked in it and Escape pressed to the end, "
+      'then you go back to the issue, never docked beside it, then its list.', (
+    tester,
+  ) async {
+    await startOnIssues(
+      tester,
+      HarborIssues.backend()..tellIssue(
+        MadeUp.harbor.id,
+        HarborIssues.glanceOf(HarborIssues.poolTimeout),
+      ),
+    );
+    await showIssueTab(tester, IssueTab.community);
+    await tapAndSettle(tester, issueRow(5983));
+    await tester.tap(find.byType(IssueClosedBy));
+    await letPageSettle(tester);
+
+    final way = await escapeToTheEnd(tester);
+
+    expect(way, [
+      "a review, given the window, over #5983 in harbor's Issues",
+      "#5983 in harbor's Issues",
+      "harbor's Issues",
+    ]);
+  });
+
+  testWidgets("Given Design pages' Decisions listed beside its chat, "
+      'when a new page is asked for by Ctrl+T and Escape pressed to the end, '
+      'then you go back to the list, then the chat.', (tester) async {
+    await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
+    await showChat(tester, DecisionsPage.designPages.id);
+    await tester.tap(doorTo(PanelKind.decisions));
+    await letPageSettle(tester);
+    await pressCtrlT(tester);
+    await letPageSettle(tester);
+
+    final way = await escapeToTheEnd(tester);
+
+    expect(way, [
+      'pages beside Design pages',
+      "Design pages' Decisions beside Design pages",
+      'Design pages',
     ]);
   });
 

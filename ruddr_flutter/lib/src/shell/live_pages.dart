@@ -16,6 +16,7 @@ import 'page_life.dart';
 import 'page_web.dart';
 import 'pages_elsewhere.dart';
 import 'time.dart';
+import 'trail.dart';
 import 'window_place.dart';
 
 // Live pages (live.md; design page 19; L105): each chat's web pages by
@@ -448,7 +449,9 @@ final webShutProvider = Provider<String?>((ref) => null);
 /// head beside the page*), in the side panel under Pages
 /// ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or an
 /// artifact's line opens it, on the desktop and on the phone, where it has
-/// its own screen (A93). It opens where this device does ([addressHere]).
+/// its own screen (A93), going back to the [place] it was opened from
+/// ([SidePanelNotifier.openWeb]). It opens where this device does
+/// ([addressHere]).
 ///
 /// Where the app opens no web page, as in the demo ([webShutProvider]), it
 /// opens nothing and its toast says so; on a Linux that has it draw none, the
@@ -458,6 +461,7 @@ void openLivePage(
   Uri url, {
   ChatId? from,
   bool next = false,
+  Place? place,
 }) {
   if (read(webShutProvider) case final words?) {
     read(menuToastProvider.notifier).show(words);
@@ -466,7 +470,7 @@ void openLivePage(
   final at = read(
     livePagesProvider.notifier,
   ).open(addressHere(url), chat: from, next: next);
-  read(sidePanelProvider.notifier).openWeb(at, from: from);
+  read(sidePanelProvider.notifier).openWeb(at, from: from, place: place);
   openElsewhere(read, () => at);
 }
 

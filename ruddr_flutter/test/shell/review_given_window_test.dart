@@ -295,14 +295,14 @@ void main() {
       },
     );
 
-    testWidgets("when Expand and then ‹ Back to the chat's work are clicked, "
+    testWidgets("when Expand and then ‹ Back to Design pages are clicked, "
         'then the review stands docked beside its chat again.', (tester) async {
       await startWithReview(tester, ReviewPage.backend());
       await openReviewDocked(tester);
       final docked = (review: tester.state(theReview), at: panelOf(tester));
 
       await _click(tester, 'Expand');
-      await _click(tester, "Back to the chat's work");
+      await _click(tester, 'Back to Design pages');
 
       expect((review: tester.state(theReview), at: panelOf(tester)), docked);
     });

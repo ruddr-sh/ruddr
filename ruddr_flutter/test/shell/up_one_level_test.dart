@@ -330,14 +330,14 @@ void main() {
 
       testWidgets(
         'when Where things stand opens as its card would, its threads away, and Escape is pressed, '
-        "then the panel lists Design pages' pages in the page's place.",
+        'then the panel closes, back on the chat.',
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openPageIn(tester, id: KestrelPages.state.id);
 
           await pressEscape(tester);
 
-          expect(find.byType(ChatPagesList), findsOneWidget);
+          expect(find.byType(SidePanelView), findsNothing);
           expect(find.byType(PagePane), findsNothing);
         },
       );
@@ -366,7 +366,7 @@ void main() {
 
       testWidgets(
         "when P9 opens from Decisions, in the margin beside its page, and Escape is pressed three times, "
-        "then the panel lists Design pages' pages in the page's place.",
+        "then the panel lists Design pages' decisions, where P9 was picked, in the page's place.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await goThrough(tester, PanelKind.decisions);
@@ -379,7 +379,7 @@ void main() {
           await pressEscape(tester);
           await pressEscape(tester);
 
-          expect(find.byType(ChatPagesList), findsOneWidget);
+          expect(decisionsList, findsOneWidget);
           expect(find.byType(PagePane), findsNothing);
         },
       );

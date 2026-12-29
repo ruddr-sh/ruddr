@@ -926,7 +926,7 @@ class TerminalScreen extends HookConsumerWidget {
               null => null,
             };
       if (link != null) {
-        return openWebPage(ref, link, from: this.terminal.chat);
+        return openWebPage(context, ref, link, from: this.terminal.chat);
       }
       onClick?.call();
     }

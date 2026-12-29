@@ -24,6 +24,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/search_engine.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
@@ -1366,6 +1367,7 @@ Future<void> openLink(WidgetTester tester, Uri url) async {
     ProviderScope.containerOf(tester.element(find.byType(RuddrApp))).read,
     url,
     from: PagesPage.chat.id,
+    place: (PlaceKind.chat, PagesPage.chat.id),
   );
   await letPageSettle(tester);
 }

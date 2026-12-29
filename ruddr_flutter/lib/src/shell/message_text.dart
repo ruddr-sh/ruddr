@@ -38,6 +38,7 @@ import 'issue_view.dart' show openIssueLinked;
 import 'live_pages.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
+import 'trail.dart';
 import 'written_by.dart';
 
 // A message's words as they're read, which the server reads too (A386).
@@ -322,9 +323,19 @@ final launchLinkProvider =
 /// chat unless the panel has the window, and on the phone on its own
 /// screen, claude.ai's too, Chrome's tab a choice in its ⋯ (live/p4 B;
 /// A93); its head naming [from], the chat it came from, else the chat
-/// open.
-void openWebPage(WidgetRef ref, Uri url, {ChatId? from}) =>
-    openLivePage(ref.read, url, from: from ?? ref.read(openChatIdProvider));
+/// open. It goes back to where [context] stands ([PlaceHere]), as to a
+/// decision whose words link it.
+void openWebPage(
+  BuildContext context,
+  WidgetRef ref,
+  Uri url, {
+  ChatId? from,
+}) => openLivePage(
+  ref.read,
+  url,
+  from: from ?? ref.read(openChatIdProvider),
+  place: PlaceHere.of(context, ref),
+);
 
 /// What your words to [agent] draw back as the chips you picked (A175): its
 /// marks, and the skills and the commands [lists], what its box listed,
@@ -880,7 +891,7 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// phone ([openIssueLinked]), else a live page.
   void _open(Uri link) {
     if (openIssueLinked(context, ref, link)) return;
-    openWebPage(ref, link);
+    openWebPage(context, ref, link);
   }
 
   void _forgetLinks() {

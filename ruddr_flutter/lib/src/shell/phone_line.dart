@@ -1,6 +1,6 @@
 import 'dart:async' show scheduleMicrotask;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -26,61 +26,6 @@ import 'web_page_pane.dart' show liveNewPageProvider;
 // that shows. Opening anything adds the screen you leave, and Back takes the
 // last off and shows it as you left it, whatever kind it is.
 
-/// The kinds of screen the phone stacks, one thing on each.
-enum PhoneKind {
-  home,
-
-  /// A new chat, by its key, until its agent starts.
-  newChat,
-
-  /// A chat's thread, by its id.
-  chat,
-
-  /// A chat's agent's screen, by the chat.
-  agentScreen,
-
-  /// A project's view, by its project and the view.
-  view,
-
-  /// A project's issue, by its project and its number.
-  issue,
-
-  /// The file a Files has open, by whose it is ([FilesOf]).
-  file,
-
-  /// A chat's lists, by the chat: its pages, decisions, threads and code.
-  pages,
-  decisions,
-  threads,
-  code,
-
-  /// A page of Ruddr's, by its id.
-  page,
-
-  /// The site a chat's panel shows, by the chat.
-  site,
-
-  /// A new page asked for alone, by its chat.
-  newPage,
-
-  /// A decision, by its id; its history; and a version of it, by its id and
-  /// the version.
-  decision,
-  history,
-  version,
-
-  /// A review, by its page, and one on its way, by what asked for it.
-  review,
-  reviewAsked,
-}
-
-/// What a screen of the phone's shows, which is what it's known by: a place
-/// stands once in the line.
-typedef PhonePlace = (PhoneKind, Object?);
-
-/// Home, the line's first.
-const PhonePlace homePlace = (PhoneKind.home, null);
-
 /// A screen of the phone's as it stands, or as you left it: the open chat,
 /// the rail and the side panel, which between them say what shows, as one
 /// value, for Back to put back.
@@ -94,10 +39,12 @@ class PhoneStep {
     this.panel = const SidePanel(),
     this.issue,
     this.file,
-    this.opened,
+    this.opened = const {},
   });
 
-  final PhonePlace place;
+  /// What it shows, which is what it's known by: a place stands once in the
+  /// line.
+  final Place place;
 
   /// What [panel] belongs to ([panelOwnerProvider]).
   final Object? owner;
@@ -112,19 +59,25 @@ class PhoneStep {
   /// The file open in the Files that shows, by its path.
   final String? file;
 
-  /// How the decision [panel] holds came to be open ([trailProvider]).
-  final Opened? opened;
+  /// How each thing [panel] holds came to be open ([trailProvider]).
+  final PanelTrail opened;
 
-  /// It showing [place], with [panel] in the side panel, and no issue nor
-  /// file open.
-  PhoneStep _at(PhonePlace place, [SidePanel panel = const SidePanel()]) =>
-      PhoneStep(
-        place: place,
-        owner: owner,
-        chat: chat,
-        rail: rail,
-        panel: panel,
-      );
+  /// It showing [place], with [panel] in the side panel, open as it was, and
+  /// no issue nor file open.
+  PhoneStep _at(Place place, [SidePanel panel = const SidePanel()]) {
+    final things = panel.things;
+    return PhoneStep(
+      place: place,
+      owner: owner,
+      chat: chat,
+      rail: rail,
+      panel: panel,
+      opened: {
+        for (final MapEntry(key: thing, value: how) in opened.entries)
+          if (things.contains(thing)) thing: how,
+      },
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -136,11 +89,10 @@ class PhoneStep {
       other.panel == panel &&
       other.issue == issue &&
       other.file == file &&
-      other.opened == opened;
+      mapEquals(other.opened, opened);
 
   @override
-  int get hashCode =>
-      Object.hash(place, owner, chat, rail, panel, issue, file, opened);
+  int get hashCode => Object.hash(place, owner, chat, rail, panel, issue, file);
 }
 
 typedef _Read = T Function<T>(ProviderListenable<T> provider);
@@ -169,35 +121,22 @@ FilesOf? _filesShown(_Read read, Object? owner, SidePanel panel) {
 
 /// What [panel] shows as a screen of its own on the phone; null while it's
 /// closed, or holds what a sheet shows, a chat's terminals or its routines.
-PhonePlace? _panelPlace(SidePanel panel, Object? owner) {
-  if (!panel.open) return null;
-  switch (panel.shows) {
-    case PanelKind.pages:
-      if (panel.pageShown case final page?) return (PhoneKind.page, page);
-      if (panel.webShown != null) return (PhoneKind.site, panel.webFrom);
-      if (panel.newPageOf case final chat?) return (PhoneKind.newPage, chat);
-      return (PhoneKind.pages, panel.pagesOf);
-    case PanelKind.decisions:
-      if (panel.decision case final id?) {
-        return switch (panel.page) {
-          PanelPage.decision => (PhoneKind.decision, id),
-          PanelPage.history => (PhoneKind.history, id),
-          PanelPage.version => (PhoneKind.version, (id, panel.version)),
-        };
-      }
-      return (PhoneKind.decisions, panel.decisionsOf);
-    case PanelKind.threads:
-      return (PhoneKind.threads, panel.threadsOf);
-    case PanelKind.code:
-      if (panel.reviewAsked != null) return (PhoneKind.reviewAsked, owner);
-      if (panel.reviewPageShown case final review?) {
-        return (PhoneKind.review, review);
-      }
-      return (PhoneKind.code, panel.code.of);
-    case PanelKind.terminals || PanelKind.routines:
-      return null;
-  }
-}
+Place? _panelPlace(SidePanel panel, Object? owner) =>
+    switch (panel.placeShown) {
+      (PlaceKind.decision, final DecisionId id) => switch (panel.page) {
+        PanelPage.decision => (PlaceKind.decision, id),
+        PanelPage.history => (PlaceKind.history, id),
+        PanelPage.version => (PlaceKind.version, (id, panel.version)),
+      },
+      (PlaceKind.page, final id) when panel.shows == PanelKind.code => (
+        PlaceKind.review,
+        id,
+      ),
+      (PlaceKind.reviewAsked, _) => (PlaceKind.reviewAsked, owner),
+      (PlaceKind.terminals || PlaceKind.routines || PlaceKind.routine, _) =>
+        null,
+      final place => place,
+    };
 
 /// The screen that shows on the phone, as the open chat, the rail and the
 /// side panel say it: the line's top, which isn't in it.
@@ -220,20 +159,20 @@ final phoneTopProvider = Provider<PhoneStep>((ref) {
     _ => null,
   };
   final over = _panelPlace(panel, owner);
-  final PhonePlace place = switch (owner) {
-    _ when over != null && (over.$1 != PhoneKind.code || file == null) => over,
-    _ when file != null => (PhoneKind.file, files),
+  final Place place = switch (owner) {
+    _ when over != null && (over.$1 != PlaceKind.code || file == null) => over,
+    _ when file != null => (PlaceKind.file, files),
     (final ProjectId project, ProjectPage _) when issue != null => (
-      PhoneKind.issue,
+      PlaceKind.issue,
       (project, issue.number),
     ),
-    (ProjectId _, ProjectPage _) => (PhoneKind.view, owner),
-    _ when draft != null => (PhoneKind.newChat, draft),
+    (ProjectId _, ProjectPage _) => (PlaceKind.view, owner),
+    _ when draft != null => (PlaceKind.newChat, draft),
     final ChatId id when ref.watch(openScreenProvider) == id => (
-      PhoneKind.agentScreen,
+      PlaceKind.agentScreen,
       id,
     ),
-    final ChatId id => (PhoneKind.chat, id),
+    final ChatId id => (PlaceKind.chat, id),
     _ => homePlace,
   };
   return PhoneStep(
@@ -244,67 +183,47 @@ final phoneTopProvider = Provider<PhoneStep>((ref) {
     panel: panel,
     issue: issue,
     file: file,
-    opened: switch (panel.decision) {
-      final id? => ref.watch(
-        trailProvider.select((trail) => trail[(holder: owner, id: id)]),
-      ),
-      null => null,
-    },
+    opened:
+        ref.watch(trailProvider.select((trail) => trail[owner])) ?? const {},
   );
 });
 
 /// The screen [step]'s panel, its issue or its file stands over: its chat's
 /// thread, or its project's view.
 PhoneStep _areaOf(PhoneStep step) => switch (step.owner) {
-  (ProjectId _, ProjectPage _) => step._at((PhoneKind.view, step.owner)),
-  final ChatId chat => step._at((PhoneKind.chat, chat)),
+  (ProjectId _, ProjectPage _) => step._at((PlaceKind.view, step.owner)),
+  final ChatId chat => step._at((PlaceKind.chat, chat)),
   _ => step._at(homePlace),
 };
 
 /// The screens that stand between [_areaOf] what shows, [top], and it, where
-/// nothing else says how you came to it: a decision's own under its history,
-/// the tree under a file; and, until each goes back where you opened it, a
-/// chat's pages under a page or a site, and its work under a review (A79,
-/// L370).
-List<PhoneStep> _between(PhoneStep top) {
-  final chat = switch (top.owner) {
-    final ChatId chat => chat,
-    _ => null,
-  };
+/// nothing else says how you came to it: where the trail says each thing in
+/// its panel was opened from, a decision's own under its history, and the
+/// tree under a file.
+List<PhoneStep> _between(PhoneStep top) => switch (_before(top)) {
+  final before? => [..._between(before), before],
+  null => const [],
+};
+
+/// The screen of its own panel's that stands right under [top] ([_between]);
+/// none where that's its area.
+PhoneStep? _before(PhoneStep top) {
   SidePanel decision(PanelPage page) => SidePanel(
     decision: top.panel.decision,
     seenAtOpen: top.panel.seenAtOpen,
     page: page,
   );
-  final id = top.panel.decision;
-  return switch (top.place.$1) {
-    PhoneKind.history => [
-      top._at((PhoneKind.decision, id), decision(PanelPage.decision)),
-    ],
-    PhoneKind.version => [
-      top._at((PhoneKind.decision, id), decision(PanelPage.decision)),
-      top._at((PhoneKind.history, id), decision(PanelPage.history)),
-    ],
-    PhoneKind.file when top.panel.codeShown != null => [
-      top._at((PhoneKind.code, top.panel.code.of), top.panel),
-    ],
-    PhoneKind.page || PhoneKind.site when chat != null => [
-      top._at((
-        PhoneKind.pages,
-        top.panel.pagesOf ?? chat,
-      ), SidePanel(kind: PanelKind.pages, pagesOf: top.panel.pagesOf ?? chat)),
-    ],
-    PhoneKind.review || PhoneKind.reviewAsked when chat != null => [
-      top._at(
-        (PhoneKind.code, chat),
-        SidePanel(
-          kind: PanelKind.code,
-          code: CodeHeld(of: chat),
-        ),
-      ),
-    ],
-    _ => const [],
+  final panel = switch (top.place.$1) {
+    PlaceKind.history => decision(PanelPage.decision),
+    PlaceKind.version => decision(PanelPage.history),
+    PlaceKind.file => top.panel.codeShown == null ? null : top.panel,
+    _ => switch (top.opened[top.panel.thingShown]?.from) {
+      final from? => top.panel.backTo(from),
+      null => null,
+    },
   };
+  final place = panel == null ? null : _panelPlace(panel, top.owner);
+  return place == null ? null : top._at(place, panel!);
 }
 
 /// The line under [top] where nothing says how you came to it, as in a
@@ -315,12 +234,12 @@ List<PhoneStep> _standing(_Read read, PhoneStep top) {
   final chats = read(chatsProvider).value ?? const <Chat>[];
   final area = _areaOf(top);
   final coordinator = switch (area.place) {
-    (PhoneKind.chat, final ChatId id) =>
+    (PlaceKind.chat, final ChatId id) =>
       chats.where((each) => each.id == id).firstOrNull?.coordinator,
     _ => null,
   };
   PhoneStep thread(ChatId chat) => PhoneStep(
-    place: (PhoneKind.chat, chat),
+    place: (PlaceKind.chat, chat),
     owner: chat,
     chat: chat,
     rail: RailState(view: top.rail.view, project: top.rail.project),
@@ -332,7 +251,7 @@ List<PhoneStep> _standing(_Read read, PhoneStep top) {
     ),
     if (coordinator != null && chats.any((each) => each.id == coordinator))
       thread(coordinator),
-    if (area.place.$1 == PhoneKind.view)
+    if (area.place.$1 == PlaceKind.view)
       if (top.chat case final chat?) thread(chat),
     area,
     ..._between(top),
@@ -341,7 +260,7 @@ List<PhoneStep> _standing(_Read read, PhoneStep top) {
 
 /// [steps] with each place once, as it last stood, and none at [top], Home
 /// first: a place opened again moves to the top.
-List<PhoneStep> _once(List<PhoneStep> steps, PhonePlace top) {
+List<PhoneStep> _once(List<PhoneStep> steps, Place top) {
   final last = {for (final (at, step) in steps.indexed) step.place: at};
   return [
     steps.first,
@@ -380,10 +299,10 @@ bool _gone(_Read read, PhoneStep step) {
   };
   if (gone) return true;
   return switch (step.place) {
-    (PhoneKind.newChat, final key) => read(newChatProvider)?.key != key,
-    (PhoneKind.page || PhoneKind.review, final PageId id) => noPage(id),
-    (PhoneKind.decision || PhoneKind.history, final DecisionId id) ||
-    (PhoneKind.version, (final DecisionId id, _)) => noDecision(id),
+    (PlaceKind.newChat, final key) => read(newChatProvider)?.key != key,
+    (PlaceKind.page || PlaceKind.review, final PageId id) => noPage(id),
+    (PlaceKind.decision || PlaceKind.history, final DecisionId id) ||
+    (PlaceKind.version, (final DecisionId id, _)) => noDecision(id),
     _ => false,
   };
 }
@@ -456,7 +375,7 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
 
   /// The place that showed as something last opened, or Back last went back;
   /// null before either.
-  PhonePlace? _at;
+  Place? _at;
 
   @override
   List<PhoneStep> build() => const [];
@@ -544,7 +463,7 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
   /// reads another repository: Back takes it off, unless you left it, once
   /// what told of it has been heard. What it was opened from may show by
   /// itself already, as the project's issues do.
-  void went(PhonePlace was) {
+  void went(Place was) {
     bool byItself() => !_moving && _at == was && _top.place != was;
     if (!byItself()) return;
     scheduleMicrotask(() {
@@ -563,14 +482,14 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
   /// for or a review on its way, whose place what comes takes, nor a new
   /// chat left.
   bool _stays(PhoneStep left) => switch (left.place.$1) {
-    PhoneKind.newPage || PhoneKind.reviewAsked => false,
-    PhoneKind.newChat => ref.read(newChatProvider)?.key == left.place.$2,
+    PlaceKind.newPage || PlaceKind.reviewAsked => false,
+    PlaceKind.newChat => ref.read(newChatProvider)?.key == left.place.$2,
     _ => true,
   };
 
   /// [step], a page in it keeping where it stands ([SidePanel.at]).
   PhoneStep _leaving(PhoneStep step) => switch (step.place) {
-    (PhoneKind.page, final PageId page) => PhoneStep(
+    (PlaceKind.page, final PageId page) => PhoneStep(
       place: step.place,
       owner: step.owner,
       chat: step.chat,
@@ -588,7 +507,7 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
   /// Shows [step] again, as it stood, in place of [over].
   void _show(PhoneStep step, {required PhoneStep over}) {
     final panel = ref.read(sidePanelProvider.notifier);
-    if (over.place.$1 == PhoneKind.newPage) {
+    if (over.place.$1 == PlaceKind.newPage) {
       ref.read(liveNewPageProvider.notifier).leave();
     }
     if (over.file != null && step.file == null) _file(over)?.closeFile();
@@ -601,13 +520,13 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
     if (over.owner != step.owner) {
       panel.giveBack(over.owner, const SidePanel());
     }
-    if (step.place.$1 != PhoneKind.newChat) {
+    if (step.place.$1 != PlaceKind.newChat) {
       ref.read(newChatProvider.notifier).leave();
     }
     ref.read(openChatIdProvider.notifier).backTo(step.chat);
     ref
         .read(openScreenProvider.notifier)
-        .backTo(step.place.$1 == PhoneKind.agentScreen ? step.chat : null);
+        .backTo(step.place.$1 == PlaceKind.agentScreen ? step.chat : null);
     ref.read(railProvider.notifier).backTo(step.rail);
     if ((step.owner, step.issue) case (
       (final ProjectId project, ProjectPage _),
@@ -616,12 +535,7 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
       ref.read(issueOpenedProvider(project).notifier).backTo(issue);
     }
     panel.giveBack(step.owner, step.panel);
-    if ((step.panel.decision, step.opened) case (final id?, final how?)) {
-      ref.read(trailProvider.notifier).opened((
-        holder: step.owner,
-        id: id,
-      ), how);
-    }
+    ref.read(trailProvider.notifier).giveBack(step.owner, step.opened);
     if (step.file case final file?) {
       final places = _file(step);
       if (places != null && places.state.file != file) places.openFile(file);
@@ -630,7 +544,7 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
 
   /// What moves the Files [step] shows.
   FilesPlaces? _file(PhoneStep step) => switch (step.place) {
-    (PhoneKind.file, final FilesOf files) => ref.read(
+    (PlaceKind.file, final FilesOf files) => ref.read(
       filesPlaceProvider(files).notifier,
     ),
     _ => switch (_filesShown(ref.read, step.owner, step.panel)) {
@@ -705,7 +619,7 @@ extension PanelHereOf on WidgetRef {
 class StandsAt extends ConsumerStatefulWidget {
   const StandsAt({super.key, required this.place, required this.child});
 
-  final PhonePlace place;
+  final Place place;
   final Widget child;
 
   @override
@@ -728,9 +642,12 @@ class _StandsAtState extends ConsumerState<StandsAt> {
       ),
     );
     if (shows != null) _last = shows;
-    return PanelHere(
-      left: shows != null ? null : left ?? _last,
-      child: widget.child,
+    return PlaceHere(
+      place: placeOfScreen(place),
+      child: PanelHere(
+        left: shows != null ? null : left ?? _last,
+        child: widget.child,
+      ),
     );
   }
 }

@@ -2004,6 +2004,7 @@ class MessageBox extends HookConsumerWidget {
       void search() {
         field.hideToolbar();
         searchSelected(
+          context,
           ref,
           mentions.writtenOut(
             withoutImageMarks(controller.selection.textInside(controller.text)),

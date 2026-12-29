@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/home.dart' show Home;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
-import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageAt;
@@ -262,7 +261,7 @@ void main() {
 
     testWidgets(
       'when Ruddr is closed, the page closed meanwhile, and Ruddr is started again, '
-      "then Design pages' pages are listed in the page's place, as with a Reopen (L62).",
+      'then the panel is closed, back on the chat the page was opened from, as with a Reopen.',
       (tester) async {
         await standAtThePage(tester);
 
@@ -270,8 +269,7 @@ void main() {
         closePage(backend, PagesPage.id);
         await startRuddr(tester, backend, kept: kept);
 
-        expect(pagesList, findsOneWidget);
-        expect(find.byType(PagePane), findsNothing);
+        expect(find.byType(SidePanelView), findsNothing);
       },
     );
   });
@@ -279,7 +277,7 @@ void main() {
   testWidgets(
     "Given Design pages' review docked beside it, "
     'when Ruddr is closed, the review gone meanwhile, and Ruddr is started again, '
-    "then the panel holds Design pages' work in the review's place.",
+    'then the panel is closed, back on the chat the review was opened from.',
     (tester) async {
       final backend = ReviewPage.backend();
       final kept = FakeHandedView();
@@ -291,9 +289,7 @@ void main() {
       closePage(backend, ReviewPage.id);
       await startRuddr(tester, backend, kept: kept);
 
-      final panel = containerOf(tester).read(sidePanelProvider);
-      expect(theReview, findsNothing);
-      expect(panel.codeShown, ReviewPage.chat.id);
+      expect(find.byType(SidePanelView), findsNothing);
     },
   );
 

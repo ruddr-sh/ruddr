@@ -38,8 +38,8 @@ class FrameChange {
   WindowRoom? _was;
 
   /// The panel that waits behind its chat, whose keys you had, by what it
-  /// belongs to, and how its decision came to be open.
-  ({Object? owner, SidePanel panel, Opened? how})? _waits;
+  /// belongs to, and how what it holds came to be open.
+  ({Object? owner, SidePanel panel, PanelTrail? how})? _waits;
 
   /// The window opens, or changed, to [now].
   void to(WindowRoom now) {
@@ -91,10 +91,7 @@ class FrameChange {
     _waits = (
       owner: owner,
       panel: spot == null ? panel : panel.at(spot),
-      how: switch (panel.decision) {
-        final id? => _ref.read(trailProvider)[(holder: owner, id: id)],
-        null => null,
-      },
+      how: _ref.read(trailProvider)[owner],
     );
     _ref.read(sidePanelProvider.notifier).giveBack(owner, const SidePanel());
   }
@@ -106,9 +103,7 @@ class FrameChange {
     final (:owner, :panel, :how) = waits;
     if (_ref.read(sidePanelsProvider)[owner]?.open ?? false) return;
     _ref.read(sidePanelProvider.notifier).giveBack(owner, panel);
-    if ((panel.decision, how) case (final id?, final how?)) {
-      _ref.read(trailProvider.notifier).opened((holder: owner, id: id), how);
-    }
+    if (how != null) _ref.read(trailProvider.notifier).giveBack(owner, how);
   }
 }
 

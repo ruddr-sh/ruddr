@@ -169,7 +169,7 @@ void main() {
         await openPullFromRow(tester, 5602);
         await tester.tap(testRow);
         await settle(tester);
-        await tester.tap(findTip('Back to the PRs'));
+        await tester.tap(findTip('Back to PRs'));
         await settle(tester);
 
         await openPullFromRow(tester, 5602);
@@ -206,7 +206,7 @@ void main() {
         final before = laneScrolled(tester);
 
         await openPullFromRow(tester, 5602);
-        await tester.tap(findTip('Back to the PRs'));
+        await tester.tap(findTip('Back to PRs'));
         await settle(tester);
 
         expect(

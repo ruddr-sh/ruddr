@@ -118,7 +118,7 @@ class ReviewPane extends ConsumerStatefulWidget {
     required this.shows,
     required this.goes,
     this.onBack,
-    this.backTip = "Back to the chat's work",
+    this.backTip = 'Back',
   });
 
   final PageId page;
@@ -134,9 +134,8 @@ class ReviewPane extends ConsumerStatefulWidget {
   /// code to what [shows] names again.
   final int goes;
 
-  /// Back to where it was opened from, in its bar's first place: the
-  /// chat's work behind its Code door, or Code's Work under a project's
-  /// Code (A156); null for none. Its tip says where, [backTip].
+  /// Back to where it was opened from, in its bar's first place, null for
+  /// none; its tip says where, [backTip].
   final VoidCallback? onBack;
   final String backTip;
 
@@ -2711,7 +2710,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return true;
     }
     final threads = _phone && widget.threads;
-    if (pageUpOf(widget.shows, threads: threads) != PageUp.toPages) {
+    if (pageUpOf(widget.shows, threads: threads) != PageUp.leaves) {
       return false;
     }
     final place = ref.read(reviewPlaceProvider(widget.page));

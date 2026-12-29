@@ -96,22 +96,13 @@ void main() {
       });
 
       testWidgets('when Escape is pressed twice, '
-          "then the panel lists Design pages' pages, at its width.", (
-        tester,
-      ) async {
+          'then the panel closes, the chat showing.', (tester) async {
         await openThePageExpanded(tester);
 
         await pressEscape(tester);
         await pressEscape(tester);
 
-        expect(
-          (
-            panel: panelButtons(),
-            page: find.byType(PagePane).evaluate().length,
-            pages: find.byType(ChatPagesList).evaluate().length,
-          ),
-          (panel: atItsWidth, page: 0, pages: 1),
-        );
+        expect(sidePanel, findsNothing);
       });
 
       testWidgets('when Escape is pressed, '
@@ -138,6 +129,35 @@ void main() {
       });
     },
   );
+
+  testWidgets("Given a page picked in Design pages' Pages, given the window, "
+      'when Escape is pressed twice, '
+      "then the panel lists Design pages' pages, at its width.", (
+    tester,
+  ) async {
+    await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
+    await openPages(tester);
+    await tester.tap(
+      find.descendant(
+        of: pagesList,
+        matching: find.textContaining('Where things stand · '),
+      ),
+    );
+    await letPageSettle(tester);
+    await clickPanelButton(tester, 'Expand');
+
+    await pressEscape(tester);
+    await pressEscape(tester);
+
+    expect(
+      (
+        panel: panelButtons(),
+        page: find.byType(PagePane).evaluate().length,
+        pages: pagesList.evaluate().length,
+      ),
+      (panel: atItsWidth, page: 0, pages: 1),
+    );
+  });
 
   group(
     "Given Design pages with P8's card in its thread, P8 open in the side panel from it, given the window,",

@@ -23,6 +23,7 @@ import 'open_chat.dart' show openChatIdProvider;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'routines_state.dart';
 import 'time.dart';
+import 'trail.dart';
 
 // A chat's routines behind the clock in its head (A477; routines.md, *In
 // its chat*; design page 117 v2, `#chat` and `#phone`): what its agent does
@@ -218,9 +219,11 @@ class RoutinesShows extends HookConsumerWidget {
 
 /// Chat [chat]'s routines as the phone's sheet from the foot, risen by its
 /// clock (design page 117's `#phone`): their list, under "Routines", or one
-/// opened in the same sheet, under its name, ‹ going back to the list where
-/// there is one. It goes back down, [onClose], as the side panel's state
-/// stops showing them, or its last one goes, as it stood ([useAsItStood]).
+/// opened in the same sheet, under its name, ‹ and Android's Back going back
+/// to the list it was opened from; one opened from its line in the chat has
+/// none, its sheet closing on the chat. It goes back down, [onClose], as the
+/// side panel's state stops showing them, or its last one goes, as it stood
+/// ([useAsItStood]).
 class RoutinesSheet extends HookConsumerWidget {
   const RoutinesSheet({super.key, required this.chat, required this.onClose});
 
@@ -247,67 +250,82 @@ class RoutinesSheet extends HookConsumerWidget {
       now,
       leaving: !ref.watch(showing) || (now.listed?.isEmpty ?? false),
     );
+    final back = ref.read(sidePanelProvider.notifier).up;
+    final owner = ref.watch(panelOwnerProvider);
+    final fromList = useAsItStood(
+      ref.watch(
+            trailProvider.select(
+              (trail) =>
+                  trail[owner]?[(PlaceKind.routine, name)]?.from.$1 ==
+                  PlaceKind.routines,
+            ),
+          ) &&
+          listsRoutines(listed),
+      leaving: !ref.watch(showing),
+    );
     return SheetPanel(
       width: double.infinity,
       padding: EdgeInsets.zero,
-      child: AnimatedSize(
-        duration: motion.medium,
-        curve: Motion.curve,
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
+      child: SheetBack(
+        onBack: back,
+        takes: fromList,
+        child: AnimatedSize(
           duration: motion.medium,
-          switchInCurve: Motion.curve,
-          switchOutCurve: Motion.reverseCurve,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              for (final leaving in previous)
-                Positioned(top: 0, left: 0, right: 0, child: leaving),
-              ?current,
-            ],
-          ),
-          child: Column(
-            key: ValueKey(opened?.name),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SheetTitle(
-                title: Row(
-                  children: [
-                    if (opened != null && listed!.length > 1)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: IconButtonGhost(
-                          glyph: Glyphs.back,
-                          label: 'Back to ${PanelKind.routines.label}',
-                          onPressed: () => ref
-                              .read(sidePanelProvider.notifier)
-                              .openRoutine(null),
+          curve: Motion.curve,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: motion.medium,
+            switchInCurve: Motion.curve,
+            switchOutCurve: Motion.reverseCurve,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                for (final leaving in previous)
+                  Positioned(top: 0, left: 0, right: 0, child: leaving),
+                ?current,
+              ],
+            ),
+            child: Column(
+              key: ValueKey(opened?.name),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SheetTitle(
+                  title: Row(
+                    children: [
+                      if (opened != null && fromList)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: IconButtonGhost(
+                            glyph: Glyphs.back,
+                            label: 'Back to ${PanelKind.routines.label}',
+                            onPressed: back,
+                          ),
                         ),
+                      Flexible(
+                        child: Text(opened?.name ?? PanelKind.routines.label),
                       ),
-                    Flexible(
-                      child: Text(opened?.name ?? PanelKind.routines.label),
+                    ],
+                  ),
+                ),
+                if (listed == null)
+                  const SizedBox(
+                    height: _reading,
+                    child: WaitsFor(
+                      wait: ViewReading('Reading the routines'),
+                      builder: _nothing,
                     ),
-                  ],
-                ),
-              ),
-              if (listed == null)
-                const SizedBox(
-                  height: _reading,
-                  child: WaitsFor(
-                    wait: ViewReading('Reading the routines'),
-                    builder: _nothing,
+                  )
+                else
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: opened == null
+                          ? RoutineList(routines: listed)
+                          : RoutineOpened(routine: opened),
+                    ),
                   ),
-                )
-              else
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: opened == null
-                        ? RoutineList(routines: listed)
-                        : RoutineOpened(routine: opened),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

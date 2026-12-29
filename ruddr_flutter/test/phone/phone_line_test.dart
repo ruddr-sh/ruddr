@@ -284,7 +284,7 @@ void main() {
 
       final way = await backToHome(tester);
 
-      expect(way, [CodeFiles.socketPath, "kestrel's Code", 'Home']);
+      expect(way, [CodeFiles.socketPath, "kestrel's Files", 'Home']);
     },
   );
 
@@ -343,7 +343,7 @@ void main() {
   testWidgets(
     "Given the decisions page's title tapped in its bar, which leads to its card in Design pages' chat, "
     'when its agent drops the page and Back is pressed until Home, '
-    "then you go back past the page to the chat's Pages, then Home.",
+    'then you go back past the page to the chat it was opened from, then Home.',
     (tester) async {
       final backend = PagesPage.backend();
       await startPhoneWithPage(tester, backend, FakePageWeb());
@@ -367,10 +367,7 @@ void main() {
 
       expect(
         (before: before, way: way.join(', ')),
-        (
-          before: 'Design pages',
-          way: "Design pages, Design pages' Pages, Home",
-        ),
+        (before: 'Design pages', way: 'Design pages, Home'),
       );
     },
   );
@@ -712,20 +709,17 @@ void main() {
         );
       });
 
-      testWidgets(
-        'when its ← is tapped twice, '
-        "then the chat's Code shows, which stands over the chat until A522.",
-        (tester) async {
-          await start(tester);
+      testWidgets('when its ← is tapped twice, '
+          'then the chat shows, where you opened it from.', (tester) async {
+        await start(tester);
 
-          await tester.tap(reviewBack);
-          await letPageSettle(tester);
-          await tester.tap(reviewBack);
-          await letPageSettle(tester);
+        await tester.tap(reviewBack);
+        await letPageSettle(tester);
+        await tester.tap(reviewBack);
+        await letPageSettle(tester);
 
-          expect(phoneShows(tester), "Design pages' Code");
-        },
-      );
+        expect(phoneShows(tester), 'Design pages');
+      });
 
       testWidgets("when Android's Back is pressed, "
           'then its list shows.', (tester) async {

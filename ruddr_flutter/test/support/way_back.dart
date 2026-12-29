@@ -8,8 +8,13 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/issue_view.dart'
+    show issueOpenedProvider;
 import 'package:ruddr_flutter/src/shell/phone_line.dart';
+import 'package:ruddr_flutter/src/shell/project_work.dart'
+    show CodeShows, codeShowsProvider;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -131,9 +136,9 @@ String desktopShows(WidgetTester tester) {
 String phoneShows(WidgetTester tester) {
   final window = containerOf(tester);
   return switch (window.read(phoneTopProvider).place) {
-    (PhoneKind.issue, (_, final int number)) => '#$number',
-    (PhoneKind.file, _) => window.read(phoneTopProvider).file!,
-    (PhoneKind.agentScreen, final ChatId chat) =>
+    (PlaceKind.issue, (_, final int number)) => '#$number',
+    (PlaceKind.file, _) => window.read(phoneTopProvider).file!,
+    (PlaceKind.agentScreen, final ChatId chat) =>
       "${_of(_chat(window, chat))} agent's screen",
     _ =>
       _panel(window, threads: theSheet.evaluate().isNotEmpty) ?? _area(window),
@@ -143,6 +148,13 @@ String phoneShows(WidgetTester tester) {
 String _area(ProviderContainer window) =>
     switch (window.read(panelOwnerProvider)) {
       final ChatId chat => _chat(window, chat),
+      (final ProjectId project, final ProjectPage page)
+          when window.read(issueOpenedProvider(project))?.from == page =>
+        '#${window.read(issueOpenedProvider(project))!.number} in '
+            '${_of(_project(window, project))} ${page.label}',
+      (final ProjectId project, ProjectPage.code)
+          when window.read(codeShowsProvider(project)) == CodeShows.files =>
+        '${_of(_project(window, project))} Files',
       (final ProjectId project, final ProjectPage page) =>
         '${_of(_project(window, project))} ${page.label}',
       _ => 'Home',
