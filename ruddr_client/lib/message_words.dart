@@ -339,6 +339,7 @@ List<md.Node> _parse(
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
       inlineSyntaxes: [
+        _ImageWords(),
         if (line) _MentionAsName(),
         if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
         if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
@@ -355,6 +356,29 @@ List<md.Node> _parse(
   return targets.chats.isEmpty && chats.isEmpty
       ? nodes
       : _chatsInLinksAsWritten(nodes);
+}
+
+/// An image, whose words are kept as they were written, which the bubble
+/// and a line draw in its place: the parser's own writes them as an HTML
+/// attribute holds them, `&quot;` for a quote, whether or not it keeps a
+/// text's HTML as written.
+class _ImageWords extends md.ImageSyntax {
+  @override
+  md.Element createNode(
+    String destination,
+    String? title, {
+    required List<md.Node> Function() getChildren,
+  }) {
+    final words = getChildren();
+    return super.createNode(destination, title, getChildren: () => words)
+      ..attributes['alt'] = [
+        for (final node in words)
+          switch (node) {
+            md.Element(tag: 'img', :final attributes) => attributes['alt'],
+            _ => node.textContent,
+          },
+      ].join();
+  }
 }
 
 /// The numbers of the images, of the [images] a message of yours carried,
@@ -822,6 +846,7 @@ List<LineRun> _readCell(
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
         inlineSyntaxes: [
+          _ImageWords(),
           _MentionAsName(),
           if (!chats.isEmpty) _ChatByNumber(chats, line: !chips),
         ],

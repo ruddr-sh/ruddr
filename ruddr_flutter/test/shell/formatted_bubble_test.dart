@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/theme/tokens.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/links.dart';
+import '../support/moment.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
@@ -699,6 +700,46 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Given an answer with an image described as The "Save" button ending Search\'s thread, '
+    'when the chat opens, '
+    'then its words stand in its place with their quotes.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer('![The "Save" button](https://example.com/save.png)'),
+        ]),
+      );
+
+      await showChat(tester, ChatState.search.id);
+
+      expect(
+        find.descendant(
+          of: find.byType(ThreadView),
+          matching: find.text('The "Save" button'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an answer of one word of 65,000 letters ending Search\'s thread, '
+    'when the chat opens, '
+    'then the word is drawn whole, in a moment.',
+    (tester) async {
+      final word = 'a' * 65000;
+      await pumpApp(tester, backend: searchWith([answer(word)]));
+      final clock = Stopwatch()..start();
+
+      await showChat(tester, ChatState.search.id);
+
+      final took = clock.elapsed;
+      expect((wordsOf(word).evaluate().length, took < aMoment), (1, true));
+    },
+  );
 
   testWidgets(
     'Given an answer with an escaped mark and an entity ending Search\'s thread, '

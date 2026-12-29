@@ -170,7 +170,7 @@ final class _Starts extends md.BlockSyntax {
   late final unordered = _UnorderedList(this);
 
   /// GitHub's syntax for a list of numbered items, telling [held]: one
-  /// markdown 7.3.1 doesn't come to, as [unordered] reads both kinds, by
+  /// markdown 7.4.0 doesn't come to, as [unordered] reads both kinds, by
   /// the same `listPattern`, and comes first.
   late final ordered = _OrderedList(this);
 
@@ -547,7 +547,7 @@ bool _reads(List<md.Line> inner, List<md.Line> outer, int from, int end) {
 }
 
 /// Where each item of the list on [lines] from [first] to [last] starts,
-/// as the parser's own list syntax reads them (markdown 7.3.1's
+/// as the parser's own list syntax reads them (markdown 7.4.0's
 /// `ListSyntax.parse`): a line that isn't blank, holds a list's marker, and
 /// doesn't stand as deep as the item before it holds its content, which
 /// goes on in it; from each item's marker, its content's depth. A list's

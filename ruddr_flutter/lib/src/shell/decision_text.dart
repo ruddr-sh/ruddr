@@ -130,7 +130,8 @@ List<DecisionPart> decisionPartsOf(String text) {
     held.add(
       line.replaceAllMapped(
         _inlineReference,
-        (match) => '`${referenceLabel(match[1]!)}`',
+        (match) =>
+            match[2] == null ? match[0]! : '`${referenceLabel(match[1]!)}`',
       ),
     );
   }
@@ -140,8 +141,17 @@ List<DecisionPart> decisionPartsOf(String text) {
 
 final _fence = RegExp(r'^\s{0,3}(`{3,}|~{3,})');
 final _reference = RegExp(r'^\s*\[\[([^\]\n]+)\]\]\s*$');
-final _inlineReference = RegExp(r'\[\[([^\]\n]+)\]\]');
-final _delimiter = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
+
+/// A code reference within a line, or, with no second group, brackets that
+/// open one and never close it, taken whole: none starts inside them
+/// either, so a long run of them is read once, not once from each.
+final _inlineReference = RegExp(r'\[\[([^\]\n]+)(\]\])?');
+
+/// A table's delimiter row. Each run of spaces in it is read one way alone,
+/// so that a long one with no row after it is read once.
+final _delimiter = RegExp(
+  r'^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$',
+);
 
 /// The table that GitHub's Markdown reads in [lines] from [at], as bubbles
 /// read Markdown, and how many lines it takes: its heading's, its

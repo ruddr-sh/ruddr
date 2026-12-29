@@ -118,30 +118,30 @@ final _plain = RegExp('$_web|$_local', caseSensitive: false);
 final _localIn = RegExp(_local, caseSensitive: false);
 
 /// What ends a sentence or a Markdown mark after an address.
-final _closing = RegExp(r'''[.,;:!?*_~'"]$''');
+const _closing = '''.,;:!?*_~'"''';
 
 /// [written] without what ends the sentence after it: its marks, and a
 /// bracket it doesn't open itself.
 String _trimmed(String written) {
-  var address = written;
-  while (address.isNotEmpty) {
-    final last = address[address.length - 1];
-    final opening = switch (last) {
-      ')' => '(',
-      ']' => '[',
-      '}' => '{',
-      _ => null,
-    };
-    if (opening != null &&
-        opening.allMatches(address).length < last.allMatches(address).length) {
-      address = address.substring(0, address.length - 1);
-    } else if (_closing.hasMatch(address)) {
-      address = address.substring(0, address.length - 1);
-    } else {
+  // How many more of each bracket close in it than open, counted once, then
+  // kept as its end moves back.
+  final unopened = {
+    for (final (opening, closing) in const [('(', ')'), ('[', ']'), ('{', '}')])
+      closing:
+          closing.allMatches(written).length -
+          opening.allMatches(written).length,
+  };
+  var end = written.length;
+  while (end > 0) {
+    final last = written[end - 1];
+    if (unopened[last] case final more? when more > 0) {
+      unopened[last] = more - 1;
+    } else if (!_closing.contains(last)) {
       break;
     }
+    end--;
   }
-  return address;
+  return written.substring(0, end);
 }
 
 /// The address [written] links, as [linkKey] has it, trimmed: a web
