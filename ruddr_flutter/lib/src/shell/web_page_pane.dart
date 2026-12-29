@@ -44,7 +44,7 @@ import 'decisions_state.dart';
 import 'list_groups.dart' show ListSection;
 import 'live_glance.dart';
 import 'live_pages.dart';
-import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
+import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewReading, ViewWait;
 import 'message_text.dart';
 import 'page_life.dart' show PageAway, SiteLife;
 import 'page_pane.dart'
@@ -234,7 +234,8 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
 /// A site's view, as its [life] has it: as it was left, what the window
 /// drew of it standing in its place until it paints, and a new one once its
 /// renderer went (A93), at 100% (L189); and why its page didn't load, over
-/// what its view shows of that (L256), in its [chat]'s words. The panel's
+/// what its view shows of that (L256), in its [chat]'s words, or that it
+/// waits for the PC, on a phone that hasn't heard from it yet (L696). The panel's
 /// site's and a Glance's alike. Where the pointer goes up over it, its life
 /// keeps ([SiteLife.pointerUp]). Its view goes while its panel is kept out
 /// of sight, for the chat's preview to show, and comes back with it, the
@@ -254,37 +255,46 @@ class LiveSiteView extends ConsumerWidget {
   final ChatId? chat;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerUp: (event) => life.pointerUp = event.position,
-    child: ValueListenableBuilder(
-      valueListenable: PageAway.of(context),
-      builder: (_, away, view) => away ? const SizedBox.shrink() : view!,
-      child: ListenableBuilder(
-        listenable: life,
-        builder: (context, _) => life.view(
-          key: ObjectKey(life),
-          over: [
-            if (siteFailedWait(life.failure, again: life.again)
-                case final wait?)
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A page of the PC's loads by itself once the PC has said how the phone
+    // reaches it ([PageWeb.localhost]): its view has nothing to show until
+    // then.
+    final unrouted =
+        onPcAlone(url, phone: ref.watch(onPhoneProvider)) &&
+        ref.watch(localhostProxyProvider.select((proxy) => proxy.isLoading));
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerUp: (event) => life.pointerUp = event.position,
+      child: ValueListenableBuilder(
+        valueListenable: PageAway.of(context),
+        builder: (_, away, view) => away ? const SizedBox.shrink() : view!,
+        child: ListenableBuilder(
+          listenable: life,
+          builder: (context, _) => life.view(
+            key: ObjectKey(life),
+            over: [
+              if (siteFailedWait(life.failure, again: life.again) ??
+                      (unrouted ? ViewReading('Opening ${siteOf(url)}') : null)
+                  case final wait?)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Palette.of(context).page,
+                    child: OnItsWayFace(wait: wait, chat: chat),
+                  ),
+                ),
               Positioned.fill(
-                child: ColoredBox(
-                  color: Palette.of(context).page,
-                  child: OnItsWayFace(wait: wait, chat: chat),
+                child: PagesElsewhere(
+                  open: () => openElsewhere(ref.read, () => url),
+                  ground: Palette.of(context).page,
+                  chat: chat,
                 ),
               ),
-            Positioned.fill(
-              child: PagesElsewhere(
-                open: () => openElsewhere(ref.read, () => url),
-                ground: Palette.of(context).page,
-                chat: chat,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Which live page's head takes an address typed in place of its title, as
@@ -1387,6 +1397,8 @@ class _MoreMenu extends HookConsumerWidget {
     if (page == null) return const MenuPanel(children: []);
     final live = ref.read(livePagesProvider.notifier);
     final phone = ref.watch(onPhoneProvider);
+    // The phone's Chrome would look for it on the phone.
+    final pcAlone = onPcAlone(page.url, phone: phone);
     VoidCallback then(void Function() does) => () {
       close();
       does();
@@ -1479,17 +1491,20 @@ class _MoreMenu extends HookConsumerWidget {
         MenuItem(
           glyph: Glyphs.pop,
           label: phone ? 'Open in Chrome' : 'Open in your browser',
-          onTap: then(
-            () => quietly(
-              ref.read(launchLinkProvider)(
-                page.url,
-                mode: phone
-                    ? LaunchMode.inAppBrowserView
-                    : LaunchMode.externalApplication,
-              ),
-              'while opening a web page in the browser',
-            ),
-          ),
+          detail: pcAlone ? 'Only Ruddr reaches this page on your PC' : null,
+          onTap: pcAlone
+              ? null
+              : then(
+                  () => quietly(
+                    ref.read(launchLinkProvider)(
+                      page.url,
+                      mode: phone
+                          ? LaunchMode.inAppBrowserView
+                          : LaunchMode.externalApplication,
+                    ),
+                    'while opening a web page in the browser',
+                  ),
+                ),
         ),
         const MenuDivider(),
         MenuItem(

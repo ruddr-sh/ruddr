@@ -6,7 +6,7 @@ import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_pla
     show ActionModeMenuItem, UserScriptInjectionTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart'
-    show WebSurface, handedKeys, phoneViewport;
+    show WebSurface, formsByName, handedKeys, phoneViewport;
 
 import '../support/phone.dart';
 import '../support/webview.dart';
@@ -292,7 +292,7 @@ void main() {
   testWidgets(
     "Given a site's view on an iPhone's WKWebView, as big as the phone's screen, "
     'when it is made, '
-    "then it runs the phone's keys alone and the phone's viewport, as Android's runs the phone's keys (S548).",
+    "then it runs the phone's keys alone, the phone's viewport, and what sends its forms to the PC by name (S548; L696).",
     (tester) async {
       final view = IOSWebViewCreation()..answer(tester);
 
@@ -304,6 +304,7 @@ void main() {
           at: UserScriptInjectionTime.AT_DOCUMENT_START,
         ),
         (source: phoneViewport, at: UserScriptInjectionTime.AT_DOCUMENT_START),
+        (source: formsByName, at: UserScriptInjectionTime.AT_DOCUMENT_START),
       ]);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),

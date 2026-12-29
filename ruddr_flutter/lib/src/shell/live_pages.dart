@@ -962,8 +962,14 @@ class LivePagesNotifier extends Notifier<LivePages> {
     return _withIn(
       pages,
       id,
-      (page) =>
-          page.copyWith(asleep: true, sleptAt: () => now, woke: () => null),
+      // Its history went with its view: the next one tells its own.
+      (page) => page.copyWith(
+        asleep: true,
+        canBack: false,
+        canForward: false,
+        sleptAt: () => now,
+        woke: () => null,
+      ),
     );
   }
 

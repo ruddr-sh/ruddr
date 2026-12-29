@@ -8,7 +8,7 @@ import 'package:flutter_inappwebview_ios/flutter_inappwebview_ios.dart';
 import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
 import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
-    show UserScriptInjectionTime;
+    show NavigationActionPolicy, UserScriptInjectionTime;
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -395,10 +395,15 @@ abstract class PlatformViewCreation {
               messenger.setMockMethodCallHandler(MethodChannel(channel), null),
         );
         made++;
+        madeWith(params, channel);
         return null;
       },
     );
   }
+
+  /// The platform made a view of [params], which speaks on [channel], before
+  /// the app hears of it.
+  void madeWith(Map<Object?, Object?> params, String channel) {}
 
   /// Has the view made last tell the app its page's title is [title], as
   /// Android tells it, on its own.
@@ -494,6 +499,86 @@ class AndroidWebViewCreation extends PlatformViewCreation {
 class IOSWebViewCreation extends PlatformViewCreation {
   @override
   void register() => IOSInAppWebViewPlatform.registerWith();
+
+  /// Has the page of the view made last move to [address] by itself, as
+  /// WebKit asks the app before a page's move, by [method], a frame's of the
+  /// page where not [main]; and returns whether the app lets it go on.
+  Future<bool> moves(
+    WidgetTester tester,
+    String address, {
+    String method = 'GET',
+    bool main = true,
+  }) async {
+    ByteData? reply;
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      _channels.last,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('shouldOverrideUrlLoading', {
+          'request': {'url': address, 'method': method},
+          'isForMainFrame': main,
+        }),
+      ),
+      (answer) => reply = answer,
+    );
+    await tester.pump();
+    await tester.pump();
+    return const StandardMethodCodec().decodeEnvelope(reply!) ==
+        NavigationActionPolicy.ALLOW.toNativeValue();
+  }
+
+  /// Where the page of each window the app takes moves first, by the id
+  /// WebKit holds it as, which the plugin asks the app about as it makes the
+  /// window's view, before the app hears that view, its page's size after it.
+  final firstMoves = <int, String>{};
+
+  /// Whether the app let each window's first move go on, by the same id; an
+  /// ask the app never heard lets it.
+  final firstMovesGoOn = <int, bool>{};
+
+  @override
+  void madeWith(Map<Object?, Object?> params, String channel) {
+    final window = params['windowId'] as int?;
+    final address = firstMoves[window];
+    if (window == null || address == null) return;
+    void says(MethodCall call, [void Function(ByteData? reply)? answered]) =>
+        ServicesBinding.instance.channelBuffers.push(
+          channel,
+          const StandardMethodCodec().encodeMethodCall(call),
+          answered ?? (_) {},
+        );
+    says(
+      MethodCall('shouldOverrideUrlLoading', {
+        'request': {'url': address, 'method': 'GET'},
+        'isForMainFrame': true,
+      }),
+      (reply) => firstMovesGoOn[window] =
+          reply == null ||
+          const StandardMethodCodec().decodeEnvelope(reply) !=
+              NavigationActionPolicy.CANCEL.toNativeValue(),
+    );
+    const none = {'width': 0.0, 'height': 0.0};
+    says(
+      const MethodCall('onContentSizeChanged', {
+        'oldContentSize': none,
+        'newContentSize': none,
+      }),
+    );
+  }
+
+  /// Has the page of the view made last ask for a window at [address], as
+  /// `window.open` does, which WebKit holds as [window].
+  Future<void> asksWindow(
+    WidgetTester tester,
+    String address, {
+    required int window,
+  }) => tells(
+    tester,
+    MethodCall('onCreateWindow', {
+      'windowId': window,
+      'request': {'url': address, 'method': 'GET'},
+      'isForMainFrame': false,
+    }),
+  );
 }
 
 /// The app's own runner on a Mac, answered as it answers, on the app's one

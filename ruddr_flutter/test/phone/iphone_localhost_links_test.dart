@@ -13,7 +13,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
 import '../support/webview.dart';
-import 'live_page_test.dart' show flutterTesting, syncDemo;
+import 'live_page_test.dart' show flutterTesting, shownPage, syncDemo;
 import 'localhost_links_test.dart' show showDesignPagesAt;
 
 // On an iPhone, a desktop's localhost link opens the desktop's page through
@@ -189,6 +189,184 @@ void main() {
       expect(view.loadsAsked, [flutterTesting]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
+
+  group(
+    "Given the sync demo at localhost:5173 open on an iPhone from iOS 17 on, its web views going through its server's proxy,",
+    () {
+      Future<IOSWebViewCreation> openDemo(WidgetTester tester) async {
+        final view = IOSWebViewCreation()..answer(tester);
+        answerIPhoneProxy(takes: true);
+        await showDesignPagesAt(
+          tester,
+          artifactBackend()..machine = const Machine(proxyPort: 8743),
+          server: Uri.parse('http://pc.tailnet.ts.net:8740/'),
+        );
+        await openEach(tester, [syncDemo]);
+        return view;
+      }
+
+      testWidgets(
+        'when a link in it leads to http://127.0.0.1:8000/admin/, '
+        'then its view loads localhost:8000 instead, at the same path (L696).',
+        (tester) async {
+          final view = await openDemo(tester);
+
+          final goesOn = await view.moves(
+            tester,
+            'http://127.0.0.1:8000/admin/',
+          );
+
+          expect(goesOn, isFalse);
+          expect(view.loadsAsked, [syncDemo, 'http://localhost:8000/admin/']);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+
+      testWidgets(
+        'when a link in it leads to http://[::1]:8000/admin/, '
+        'then its view loads localhost:8000 instead, at the same path (L696).',
+        (tester) async {
+          final view = await openDemo(tester);
+
+          final goesOn = await view.moves(tester, 'http://[::1]:8000/admin/');
+
+          expect(goesOn, isFalse);
+          expect(view.loadsAsked, [syncDemo, 'http://localhost:8000/admin/']);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+
+      testWidgets(
+        'when a link in it leads to http://127.0.0.1:8000/admin/, and WebKit tells that move as one that failed, '
+        'then its place says of no failure (L696).',
+        (tester) async {
+          final view = await openDemo(tester);
+
+          await view.moves(tester, 'http://127.0.0.1:8000/admin/');
+          await view.tells(
+            tester,
+            // WebKit's own code for a move its app stopped.
+            unreachedCall(Uri.parse('http://127.0.0.1:8000/admin/'), 102),
+          );
+          await letPageSettle(tester);
+
+          expect(faceSays("Couldn't open 127.0.0.1"), findsNothing);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+
+      testWidgets('when a link in it leads to the Flutter docs, '
+          'then it goes on by itself (L696).', (tester) async {
+        final view = await openDemo(tester);
+
+        final goesOn = await view.moves(tester, flutterTesting);
+
+        expect(goesOn, isTrue);
+        expect(view.loadsAsked, [syncDemo]);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('when a frame in it loads http://127.0.0.1:8000/admin/, '
+          "then the page stays where it is, the frame's load its own (L696).", (
+        tester,
+      ) async {
+        final view = await openDemo(tester);
+
+        final goesOn = await view.moves(
+          tester,
+          'http://127.0.0.1:8000/admin/',
+          main: false,
+        );
+
+        expect(goesOn, isTrue);
+        expect(view.loadsAsked, [syncDemo]);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets(
+        'when it opens a popup to http://127.0.0.1:5173/sign-in, which loads there first, '
+        'then a tab at localhost:5173 loads it at the same path (L696).',
+        (tester) async {
+          final view = await openDemo(tester);
+
+          await view.asksWindow(
+            tester,
+            'http://127.0.0.1:5173/sign-in',
+            window: 20,
+          );
+          await letPageSettle(tester);
+          final goesOn = await view.moves(
+            tester,
+            'http://127.0.0.1:5173/sign-in',
+          );
+
+          expect(goesOn, isFalse);
+          expect('${shownPage(tester)?.url}', 'http://localhost:5173/sign-in');
+          expect(view.loadsAsked, [syncDemo, 'http://localhost:5173/sign-in']);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+
+      testWidgets(
+        "when it opens a popup to http://127.0.0.1:5173/sign-in, whose view asks of its first move and says its page's size before the app hears it, "
+        'then the move is stopped, and the tab loads it at localhost:5173 (L696).',
+        (tester) async {
+          final view = await openDemo(tester);
+          view.firstMoves[20] = 'http://127.0.0.1:5173/sign-in';
+
+          await view.asksWindow(
+            tester,
+            'http://127.0.0.1:5173/sign-in',
+            window: 20,
+          );
+          await letPageSettle(tester);
+
+          expect(view.firstMovesGoOn[20], isFalse);
+          expect(view.loadsAsked, [syncDemo, 'http://localhost:5173/sign-in']);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a page's view on an iPhone, its web views going through the server's proxy at pc.tailnet.ts.net:8743, "
+    'when a link in the page leads to http://127.0.0.1:8000/admin/, '
+    'then its view loads localhost:8000 instead, at the same path (L696).',
+    (tester) async {
+      final view = IOSWebViewCreation()..answer(tester);
+      answerIPhoneProxy(takes: true);
+      final web = WebPageWeb(PagesPage.backend())
+        ..localhost((host: 'pc.tailnet.ts.net', port: 8743));
+      addTearDown(web.dispose);
+      await showPageView(tester, size: phoneDrawing, zoom: 1, web: web);
+
+      final goesOn = await view.moves(tester, 'http://127.0.0.1:8000/admin/');
+
+      expect(goesOn, isFalse);
+      expect(view.loadsAsked, ['http://localhost:8000/admin/']);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    "Given a page's view on an iPhone whose PC hasn't said how to reach its localhost, "
+    "when the page goes to its own address, on the phone's own 127.0.0.1, "
+    'then it goes on, waiting for no word of the PC (L696).',
+    (tester) async {
+      final view = IOSWebViewCreation()..answer(tester);
+      answerIPhoneProxy(takes: true);
+      final web = WebPageWeb(PagesPage.backend());
+      addTearDown(web.dispose);
+      final own = (await tester.runAsync(
+        () => web.urlOf(PagesPage.id, 1, PagesPage.file),
+      ))!;
+      await showPageView(tester, size: phoneDrawing, zoom: 1, web: web);
+
+      final goesOn = await view.moves(tester, '$own');
+
+      expect(goesOn, isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   testWidgets(
     "Given an iPhone's web views going through the server's proxy at pc.tailnet.ts.net:8743, and an agent's page the app serves on the phone's own 127.0.0.1, "

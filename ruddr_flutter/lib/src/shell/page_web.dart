@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart'
-    show MethodChannel, PhysicalKeyboardKey, kWebToPhysicalKey;
+    show MethodChannel, PhysicalKeyboardKey, ServicesBinding, kWebToPhysicalKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
@@ -412,6 +412,12 @@ bool _isLoopback(String host) =>
 /// Whether [host] is `localhost`, or a name under it.
 bool _isLocalhost(String host) =>
     host == 'localhost' || host.endsWith('.localhost');
+
+/// Whether [url] is a page of the PC's own on this device, a phone's: one at
+/// its `localhost`, which the phone's views reach through the server's proxy
+/// alone (S375), so that no browser of the phone's can.
+bool onPcAlone(Uri url, {required bool phone}) =>
+    phone && _isLoopback(url.host);
 
 /// Where this device opens a web page at [url]: on an iPhone, whose proxy
 /// takes names alone, a loopback address's, 127.0.0.1's or [::1]'s, at
@@ -1506,7 +1512,7 @@ class WebPageWeb implements PageWeb {
   }
 
   @override
-  PageSurface surface() => _WebSurface(environment(), _keyFor);
+  PageSurface surface() => _WebSurface(environment(), _keyFor, _routed);
 
   /// On WebView2 too, with its data in the same folder, so that a site's
   /// sign-in stays for the next time.
@@ -1629,14 +1635,16 @@ class WebPageWeb implements PageWeb {
   /// on the phone's 127.0.0.1, stay where they are. Below iOS 17, which
   /// takes no proxy, a loopback load goes nowhere, null, rather than to the
   /// phone's own localhost. With no proxy, the phone's own localhost it is.
+  /// So does every move an iPhone's page makes by itself ([_WebView.onMove]).
   Future<Uri?> _routed(Uri url) async {
     if (!_onPhone || !_isLoopback(url.host)) return url;
+    if (_onIOS && _isOwnPage(url)) return url;
     await _told.future;
     // Paired again at the same address, the PC tells no new proxy, and
     // takes the new token alone.
     if (_onIOS) _goThrough(_proxy);
     await _proxying;
-    if (!_onIOS || _proxy == null || _isOwnPage(url)) return url;
+    if (!_onIOS || _proxy == null) return url;
     return _proxyTaken == true ? addressHere(url) : null;
   }
 
@@ -1853,12 +1861,16 @@ class _ReadyWait {
 /// InAppWebViewKeepAlive, so that a pane that takes it after another shows
 /// the page as that one left it, and goes as the surface does (L192).
 class _WebSurface implements PageSurface {
-  _WebSurface(this._environment, this._proxyKey);
+  _WebSurface(this._environment, this._proxyKey, this._routed);
 
   final Future<PlatformWebViewEnvironment?> _environment;
 
   /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
   final ProxyKey _proxyKey;
+
+  /// Where a load goes, once it goes where it should, none for one that
+  /// can't ([WebPageWeb._routed]).
+  final Future<Uri?> Function(Uri url) _routed;
 
   final _events = StreamController<PageEvent>.broadcast();
   final _gone = StreamController<void>.broadcast();
@@ -2001,6 +2013,7 @@ class _WebSurface implements PageSurface {
             onFailed: _failedNow,
             onTextScale: _onPhone ? _textScaleChanged : null,
             proxyKey: _proxyKey,
+            onMove: _moves,
           );
         },
       );
@@ -2059,6 +2072,21 @@ class _WebSurface implements PageSurface {
     _titled('');
     _failedIn = _loads;
     if (!_events.isClosed) _events.add(PageFailed(failed));
+  }
+
+  /// Its page moves to [url] by itself, as a link in it does: whether it goes
+  /// on, or loads where it should instead ([_routed]).
+  Future<bool> _moves(Uri url) async {
+    final to = await _routed(url);
+    if (to == url) return true;
+    if (to == null) {
+      _failedNow(LoadFailed(url, reason: beforeIOS17, lasting: true));
+    } else if (_view case final view? when _built > 0) {
+      _WebSite._quietly(
+        () => view.loadUrl(urlRequest: URLRequest(url: WebUri.uri(to))),
+      );
+    }
+    return false;
   }
 
   /// Its renderer went: a page loading waits no more, and it tells.
@@ -2668,9 +2696,11 @@ class _WebSite implements SiteSurface {
             // plugin holds it for the view made with its id, rather than
             // loading it here (live.md, *Round 2*).
             onWindow: (url, window) {
-              _link(SiteLink(url, LinkWay.front, window: window));
+              // Its tab is at the address its page loads at ([_moves]).
+              _link(SiteLink(addressHere(url), LinkWay.front, window: window));
               return true;
             },
+            onMove: _moves,
             answers: false,
             onStarted: () {
               if (!_failures.isClosed) _failures.add(null);
@@ -2864,6 +2894,15 @@ class _WebSite implements SiteSurface {
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(to)));
   }
 
+  /// Its page moves to [url] by itself, as by a link, a redirect, or as a
+  /// window it asked for loads first: whether it goes on. One that should go
+  /// elsewhere loads there instead, as your own does ([load]).
+  Future<bool> _moves(Uri url) async {
+    if (await _routed(url) == url) return true;
+    unawaited(load(url).catchError((Object _) {}));
+    return false;
+  }
+
   /// A move the app asks of the view now, Back or Forward: a load still
   /// waiting for its route no longer goes ([load]).
   void _moved() => _reads.begin(_SiteRead.go).end();
@@ -3002,6 +3041,43 @@ const phoneViewport = '''
       each.content = content;
     }
   });
+})();
+''';
+
+/// What an iPhone's view runs in every page and site so that a form the page
+/// posts to a loopback address, 127.0.0.1's or [::1]'s, goes to `localhost`,
+/// as [addressHere] has every other move (S552; L696): WebKit gives the app
+/// none of what a form posts, so the app can't load it there itself. The
+/// form names its address as it did once it's sent. One that posts to its own
+/// page's address stays there, as the app's own pages do.
+const formsByName = r'''
+(() => {
+  const named = (address) => {
+    let url;
+    try { url = new URL(address, document.baseURI); } catch (_) { return null; }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (!/^(127(\.\d+){3}|\[::1\])$/.test(url.hostname)) return null;
+    if (url.origin === location.origin) return null;
+    url.hostname = 'localhost';
+    return url.href;
+  };
+  const send = (form, by) => {
+    const [node, name] = by && by.hasAttribute('formaction')
+      ? [by, 'formaction'] : [form, 'action'];
+    const was = node.getAttribute(name);
+    const to = was && named(was);
+    if (!to) return;
+    node.setAttribute(name, to);
+    setTimeout(() => node.setAttribute(name, was));
+  };
+  addEventListener('submit', (e) => {
+    if (!e.defaultPrevented) send(e.target, e.submitter);
+  });
+  const submit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    send(this);
+    return submit.call(this);
+  };
 })();
 ''';
 
@@ -3340,6 +3416,7 @@ class _WebView extends StatefulWidget {
     this.window,
     this.onWindow,
     this.proxyKey,
+    this.onMove,
     this.onTextScale,
   });
 
@@ -3384,6 +3461,11 @@ class _WebView extends StatefulWidget {
   /// phone, whose localhost the proxy reaches (S375); null for none.
   final ProxyKey? proxyKey;
 
+  /// Its page moves to an address by itself, on an iPhone, whose proxy takes
+  /// names alone (S552): whether it goes on, or the app loads it elsewhere.
+  /// Android's proxy takes loopback's addresses too, and asks for none.
+  final Future<bool> Function(Uri url)? onMove;
+
   final ValueChanged<double>? onTextScale;
 
   @override
@@ -3397,6 +3479,42 @@ typedef ProxyKey =
 
 class _WebViewState extends State<_WebView> {
   PlatformInAppWebViewController? _controller;
+
+  /// Where its page last moved that the app loads elsewhere ([_WebView.onMove]):
+  /// WebKit may tell that move, as it's stopped, as a load that failed.
+  Uri? _sentOn;
+
+  /// Has a popup's view on an iPhone lose nothing it says before it's heard.
+  /// The plugin asks of its first move, and says what it does, as it makes
+  /// the view, before the app hears that view's channel, which keeps one word
+  /// meanwhile, the last: a move whose ask was lost so went on to its
+  /// address (L696).
+  void _hearsAll() {
+    final keepAlive = widget.keepAlive;
+    if (!_onIOS || widget.window == null || keepAlive == null) return;
+    ServicesBinding.instance.channelBuffers.resize(
+      'com.pichillilorenzo/flutter_inappwebview_${keepAlive.id}',
+      _wordsHeld,
+    );
+  }
+
+  /// How many of a view's words wait for the app to hear them, far more than
+  /// it says as it's made.
+  static const _wordsHeld = 100;
+
+  /// Whether the page's own [action] goes on. A form's POST does as it is:
+  /// WebKit gives none of what it sends, and [formsByName] sent it by its name.
+  Future<NavigationActionPolicy> _moves(NavigationAction action) async {
+    final url = action.request.url?.uriValue;
+    if (url == null ||
+        !action.isForMainFrame ||
+        (action.request.method ?? 'GET').toUpperCase() != 'GET' ||
+        await widget.onMove!(url)) {
+      return NavigationActionPolicy.ALLOW;
+    }
+    _sentOn = url;
+    return NavigationActionPolicy.CANCEL;
+  }
 
   late final PlatformInAppWebViewWidget _view = PlatformInAppWebViewWidget(
     PlatformInAppWebViewWidgetCreationParams(
@@ -3420,6 +3538,11 @@ class _WebViewState extends State<_WebView> {
         if (_onIOS)
           UserScript(
             source: phoneViewport,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          ),
+        if (_onIOS && widget.onMove != null)
+          UserScript(
+            source: formsByName,
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           ),
       ]),
@@ -3474,7 +3597,8 @@ class _WebViewState extends State<_WebView> {
           ? null
           : (_, request, error) {
               if (!(request.isForMainFrame ?? true) ||
-                  error.type == WebResourceErrorType.CANCELLED) {
+                  error.type == WebResourceErrorType.CANCELLED ||
+                  request.url.uriValue == _sentOn) {
                 return;
               }
               widget.onFailed!(LoadFailed.unreached(request, error));
@@ -3493,6 +3617,9 @@ class _WebViewState extends State<_WebView> {
       onReceivedHttpAuthRequest: _onAndroid && widget.proxyKey != null
           ? (_, challenge) async => widget.proxyKey!(challenge)
           : null,
+      shouldOverrideUrlLoading: _onIOS && widget.onMove != null
+          ? (_, action) => _moves(action)
+          : null,
       onRenderProcessGone: (_, _) => widget.onGone(),
       onWebContentProcessDidTerminate: (_) => widget.onGone(),
       // Android asks for none without `supportMultipleWindows`, left off:
@@ -3509,6 +3636,7 @@ class _WebViewState extends State<_WebView> {
   @override
   void initState() {
     super.initState();
+    _hearsAll();
     widget.onBuilt?.call(true);
   }
 

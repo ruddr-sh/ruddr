@@ -6,11 +6,13 @@ import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart'
     show serverAddressProvider;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../shell/live_pages_test.dart' show openEach;
+import '../shell/waits_for_test.dart' show faceSays;
 import '../support/app.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -420,4 +422,90 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given Design pages on the phone, its PC not heard from yet, so that the phone can't tell how to reach its localhost,",
+    () {
+      late _Unheard backend;
+
+      setUp(() => backend = _Unheard());
+
+      Future<AndroidWebViewCreation> show(WidgetTester tester) async {
+        final view = AndroidWebViewCreation()..answer(tester);
+        answerProxyController();
+        await showDesignPagesAt(
+          tester,
+          backend,
+          server: Uri.parse('http://pc.tailnet.ts.net:8740/'),
+        );
+        return view;
+      }
+
+      testWidgets(
+        'when the sync demo at localhost:5173 opens, '
+        'then its place says Opening localhost:5173, loading nothing (L696).',
+        (tester) async {
+          final view = await show(tester);
+
+          await openEach(tester, [syncDemo]);
+
+          expect(faceSays('Opening localhost:5173…'), findsOneWidget);
+          expect(view.loadsAsked, isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when the sync demo at localhost:5173 opens out of reach of the PC, '
+        'then its place says Waiting for the server (L696).',
+        (tester) async {
+          await show(tester);
+          backend.loseServer(after: const Duration(seconds: 3));
+          await deliver(tester);
+
+          await openEach(tester, [syncDemo]);
+
+          expect(faceSays('Waiting for the server'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when the sync demo at localhost:5173 opens and the PC answers, '
+        'then it loads by itself, its place saying nothing more (L696).',
+        (tester) async {
+          final view = await show(tester);
+          await openEach(tester, [syncDemo]);
+
+          backend.answers(const Machine(proxyPort: 8743));
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect(view.loadsAsked, [syncDemo]);
+          expect(find.byType(OnItsWayFace), findsNothing);
+        },
+      );
+
+      testWidgets('when the Flutter docs open, '
+          'then their view loads them at once (L696).', (tester) async {
+        final view = await show(tester);
+
+        await openEach(tester, [flutterTesting]);
+
+        expect(view.loadsAsked, [flutterTesting]);
+        expect(find.byType(OnItsWayFace), findsNothing);
+      });
+    },
+  );
+}
+
+/// Design pages' backend whose PC tells nothing of itself until it
+/// [answers].
+class _Unheard extends FakeBackend {
+  _Unheard() : super(chats: [PagesPage.chat]);
+
+  final _readings = StreamController<Machine>.broadcast();
+
+  @override
+  Stream<Machine> watchMachine() => _readings.stream;
+
+  void answers(Machine machine) => _readings.add(machine);
 }

@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
+import '../phone/live_page_test.dart' show shownPage;
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/page_fixtures.dart';
@@ -174,6 +175,26 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'when it goes to a second address, and you leave for Brief for 30 minutes and come back, '
+      'then it has no Back or Forward to a history that went (L696).',
+      (tester) async {
+        await openArtifact(tester);
+        web.shownSite.go(ClaudeArtifact.shared.resolve('/next'));
+        await letPageSettle(tester);
+        final had = shownPage(tester)?.canBack;
+        await showChat(tester, DecisionsPage.brief.id);
+        await tester.pump(LiveLimits.away);
+
+        await showChat(tester, PagesPage.chat.id);
+        await letPageSettle(tester);
+
+        final page = shownPage(tester);
+        expect(had, isTrue);
+        expect((page?.canBack, page?.canForward), (false, false));
+      },
+    );
 
     testWidgets('when you leave for Brief for 29 minutes and come back, '
         'then the same view shows, with no line.', (tester) async {
