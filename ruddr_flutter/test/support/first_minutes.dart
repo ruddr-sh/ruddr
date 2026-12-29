@@ -7,12 +7,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/server_address.dart' show LocalServer;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/first_minutes.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart'
-    show serverFoundAtStartProvider;
+    show foundAtStart, serverFoundAtStartProvider;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -81,6 +82,20 @@ FakeBackend notAnsweringYet({List<Chat> chats = const []}) =>
 
 /// The app's look for its server as the window started, which found none.
 final noServerFound = serverFoundAtStartProvider.overrideWithValue(false);
+
+/// The app's look for this computer's server as it starts, which ends as
+/// [look] does (A614): made in the test's body, as one made in its setUp ends
+/// in a time that no pump moves.
+Override lookingUntil(Completer<Uri?> look) {
+  final local = LocalServer(
+    find: () => look.future,
+    fallback: Uri.parse('http://localhost:8740/'),
+  );
+  unawaited(local.firstLook());
+  return serverFoundAtStartProvider.overrideWith(
+    (ref) => foundAtStart(ref, local),
+  );
+}
 
 /// What a computer new to Ruddr keeps of the builds that run on it, in
 /// memory, from one start of Ruddr's to the next: whether a server answered

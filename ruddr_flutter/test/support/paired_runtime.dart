@@ -211,8 +211,8 @@ PairedStarts startsOn(FakeApi api) => (
 
 /// Starts the phone's app over [runtimes]' roots, at the drawing's size,
 /// its camera [scanner], its ask of the Wi-Fi [network], one asking
-/// nothing unless given, and lets its first lists come.
-Future<void> showRoots(
+/// nothing unless given, and draws its first frame alone.
+Future<void> showFirstFrame(
   WidgetTester tester,
   PhoneRuntimes runtimes, {
   required StillScanner scanner,
@@ -220,20 +220,44 @@ Future<void> showRoots(
   List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);
-  await tester.pumpWidget(
-    PhoneRoots(
-      runtimes: runtimes,
-      overrides: [
-        windowFrameProvider.overrideWithValue(null),
-        turnsProvider.overrideWithValue(null),
-        clockProvider.overrideWithValue(drawingClock()),
-        onPhoneProvider.overrideWithValue(true),
-        qrScannerProvider.overrideWithValue(scanner),
-        localNetworkProvider.overrideWithValue(network ?? AskedNetwork()),
-        ...overrides,
-      ],
-      child: const RuddrApp(),
+  final binding = tester.binding;
+  binding.attachRootWidget(
+    binding.wrapWithDefaultView(
+      PhoneRoots(
+        runtimes: runtimes,
+        overrides: [
+          windowFrameProvider.overrideWithValue(null),
+          turnsProvider.overrideWithValue(null),
+          clockProvider.overrideWithValue(drawingClock()),
+          onPhoneProvider.overrideWithValue(true),
+          qrScannerProvider.overrideWithValue(scanner),
+          localNetworkProvider.overrideWithValue(network ?? AskedNetwork()),
+          ...overrides,
+        ],
+        child: const RuddrApp(),
+      ),
     ),
+  );
+  // As a phone does, which builds the app before its first frame: a test's
+  // binding, which holds a root already, would build it within that frame.
+  binding.buildOwner!.buildScope(binding.rootElement!);
+  await tester.pump();
+}
+
+/// [showFirstFrame], and lets its first lists come.
+Future<void> showRoots(
+  WidgetTester tester,
+  PhoneRuntimes runtimes, {
+  required StillScanner scanner,
+  LocalNetwork? network,
+  List<Override> overrides = const [],
+}) async {
+  await showFirstFrame(
+    tester,
+    runtimes,
+    scanner: scanner,
+    network: network,
+    overrides: overrides,
   );
   await deliver(tester);
 }

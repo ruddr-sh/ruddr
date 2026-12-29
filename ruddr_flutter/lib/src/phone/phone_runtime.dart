@@ -15,9 +15,12 @@ import '../backend/server_backend.dart';
 import '../backend/token_keep.dart';
 import '../demo/demo_backend.dart';
 import '../demo/demo_root.dart';
+import '../model/call.dart';
 import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
+import '../shell/open_item.dart' show DecisionShows, openCall;
 import '../shell/page_web.dart' show localhostHostOf, localhostHostProvider;
+import '../theme/form_factor.dart' show FormFactor;
 import 'pair_with_pc.dart';
 import 'phone_model.dart';
 import 'phone_moves.dart';
@@ -124,47 +127,74 @@ final class PairedRuntime {
 
   /// Starts what it reaches outside the phone, once: FCM's auto-init on and
   /// its push; Anywhere lent to the push handler; the first look at the
-  /// PC's ways in, done once none answered and Anywhere's try goes on, as
-  /// the window opens (A332's review), and again as the phone moves nearer
-  /// (A435), Anywhere's too as you ask it to try again (A441); then its
-  /// backend's pairing, with its watch, as the app's token it holds, or
-  /// none, says (S269). A paired launch starts it before the window opens;
-  /// a pairing, at its first outside work. One ended starts nothing.
+  /// PC's ways in, and again as the phone moves nearer (A435), Anywhere's too
+  /// as you ask it to try again (A441); and its backend's pairing, with its
+  /// watch, as the app's token it holds, or none, says (S269). All of it goes
+  /// on behind what starts it, so that a paired launch, which starts it
+  /// before its window opens, waits for no network nor for Firebase (A614),
+  /// and what the window asks for meanwhile goes once the PC is found. One
+  /// ended starts nothing.
   Future<void> start() => _starting ??= _start();
 
+  /// Starts it as a pairing does, at its first outside work: done once its
+  /// push has started too.
+  Future<void> startPairing() async {
+    await start();
+    await _pushStarts;
+  }
+
+  /// Done once its pairing took up what the keychain holds, or couldn't:
+  /// what a paired launch's window waits for, as it's on the phone alone.
+  Future<void> get tookUp => _tookUp.future;
+  final _tookUp = Completer<void>();
+
+  /// Its push's start; none before [start].
+  Future<Push?>? _pushStarts;
+
   Future<void> _start() async {
-    if (ended) return;
-    Push? push;
-    try {
-      push = await _push.start();
-    } catch (_) {
-      // A push that fails to start, as notifications that don't, is none:
-      // the phone pairs and runs without it, as a build with no Firebase
-      // settings does, what it started ended.
-      push = null;
-    }
-    // Ended meanwhile, its push's start ended what it started.
-    if (ended) return;
-    _pushed.value = push;
+    if (ended) return _tookUp.complete();
+    final push = _pushStarts = _startPush();
     if (_anywhere case final IrohAnywhere iroh) iroh.lendBehind();
     ways.hear(_moves(), backend.reach);
     backend.reach.asked.addListener(ways.tryNow);
     backend.reach.looks();
-    await ways.begin(beforeAnywhere: true);
-    if (ended) return;
+    unawaited(ways.begin());
     unawaited(
-      backend.startPairing(
-        keep: _keep,
-        platform: _platform,
-        phone: true,
-        ways: ways,
-        model: () => phoneModel(_platform),
-        pushTarget: push?.token,
-        pushTargets: push?.tokens,
-        // The phone's push handler pairs it behind the app, and says so.
-        keptBehind: KeptBehind.heard(),
-      ),
+      backend
+          .startPairing(
+            keep: _keep,
+            platform: _platform,
+            phone: true,
+            ways: ways,
+            model: () => phoneModel(_platform),
+            pushTarget: () async => (await push)?.token(),
+            pushTargets: Stream.fromFuture(
+              push,
+            ).asyncExpand((push) => push?.tokens ?? const Stream.empty()),
+            // The phone's push handler pairs it behind the app, and says so.
+            keptBehind: KeptBehind.heard(),
+          )
+          .whenComplete(_tookUp.complete),
     );
+  }
+
+  /// The call whose notification you tapped to start the app
+  /// ([PushStarts.startedBy]).
+  Future<CallItem?> startedBy() => _push.startedBy();
+
+  /// Starts its push, told as [push] once it did. One that fails to start, as
+  /// notifications that don't, is none: the phone pairs and runs without it,
+  /// as a build with no Firebase settings does, what it started ended. So is
+  /// one whose runtime ended meanwhile.
+  Future<Push?> _startPush() async {
+    Push? push;
+    try {
+      push = await _push.start();
+    } catch (_) {
+      push = null;
+    }
+    if (ended) return null;
+    return _pushed.value = push;
   }
 
   /// Ends it whole, once: its backend's watch and clients, its ways and
@@ -195,6 +225,7 @@ final class PhoneRoot {
     this._kept, {
     this.runtime,
     this.opens,
+    this._startedBy,
   }) : demo = null;
 
   /// The demo's root, on [demo], drawing Pair with your PC, as the root it
@@ -203,6 +234,7 @@ final class PhoneRoot {
   PhoneRoot._demo(this._runtimes, DemoBackend this.demo)
     : backend = demo,
       _kept = const [],
+      _startedBy = null,
       runtime = null,
       opens = null;
 
@@ -211,6 +243,10 @@ final class PhoneRoot {
   /// What its providers start from of what the device keeps, read as it
   /// was made.
   final List<Override> _kept;
+
+  /// The call whose notification started the app, which a paired launch's
+  /// first root opens; none for any other.
+  final CallItem? _startedBy;
 
   /// Its backend: its runtime's, else one that reaches nothing.
   final Backend backend;
@@ -252,7 +288,7 @@ final class PhoneRoot {
           built: runtime.ways.built,
         ),
       ),
-      pairingStartsProvider.overrideWithValue(runtime.start),
+      pairingStartsProvider.overrideWithValue(runtime.startPairing),
       // Once its runtime ended, Pair with your PC, still shown here, opens
       // a pairing in a fresh runtime's root, as an unpaired root does.
       pairingOpensProvider.overrideWithValue(
@@ -326,7 +362,8 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// The roots of the phone on [platform] that keeps [keep], with its
   /// build's address [built], made with [starts], each starting from what
   /// [kept] reads of what the device keeps as it's made: a launch that
-  /// finds a token in the keychain builds a paired runtime and starts it;
+  /// finds a token in the keychain builds a paired runtime and starts it,
+  /// its look for the PC and its push going on behind the window (A614);
   /// one that finds none reads the PC kept, to name it, and starts nothing
   /// outside the phone but the forgetting it still owes Google, where a
   /// pairing ended with no network (L497; [PushStarts.forgetOwed]). The
@@ -366,12 +403,18 @@ final class PhoneRuntimes extends ChangeNotifier {
         // Owed still, till a pairing kept or a forgetting done clears it.
       }
       final runtime = await runtimes._make();
-      await runtime.start();
+      // All of it on the phone alone, as its window waits for it (A614).
+      final (startedBy, _, kept) = await (
+        runtime.startedBy(),
+        runtime.start().then((_) => runtime.tookUp),
+        runtimes._kept(),
+      ).wait;
       runtimes._root = PhoneRoot._(
         runtimes,
         runtime.backend,
-        await runtimes._kept(),
+        kept,
         runtime: runtime,
+        startedBy: startedBy,
       );
     } else {
       runtimes._root = await runtimes._unpaired();
@@ -603,7 +646,10 @@ class PhoneRoots extends StatelessWidget {
         child: switch ((root.opens, root.demo)) {
           (final screen?, _) => _OpensOnceDrawn(screen, child: child),
           (null, final demo?) => _DemoOnceDrawn(demo, child: child),
-          (null, null) => child,
+          (null, null) => switch (root._startedBy) {
+            final call? => _OpensAtStart(call, child: child),
+            null => child,
+          },
         },
       );
     },
@@ -640,6 +686,46 @@ class _OpensOnceDrawnState extends ConsumerState<_OpensOnceDrawn> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// [child], open from its first frame on at what [call] is about, whose
+/// notification started the app (A614): no frame has Home, or nothing, in its
+/// place.
+class _OpensAtStart extends ConsumerStatefulWidget {
+  const _OpensAtStart(this.call, {required this.child});
+
+  final CallItem call;
+  final Widget child;
+
+  @override
+  ConsumerState<_OpensAtStart> createState() => _OpensAtStartState();
+}
+
+class _OpensAtStartState extends ConsumerState<_OpensAtStart> {
+  var _opened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // No provider changes while the tree builds, and nothing is drawn before
+    // this.
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      openCall(
+        ref,
+        widget.call,
+        shows: switch (FormFactor.ofSize(MediaQuery.sizeOf(context))) {
+          FormFactor.phone => DecisionShows.ownScreen,
+          FormFactor.desktop => DecisionShows.besideChat,
+        },
+      );
+      setState(() => _opened = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _opened ? widget.child : const SizedBox.shrink();
 }
 
 /// [child], the demo's, Home rising in its place once its first frame,

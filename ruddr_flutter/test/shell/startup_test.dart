@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
 import '../support/app.dart' show deliver;
+import '../support/first_minutes.dart' show lookingUntil;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart' show motionLimit;
@@ -298,6 +299,52 @@ void main() {
           await deliver(tester);
 
           expect(footSays(tester), isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the window on Windows, its look for a server on its ports going on still (A614), its machine not read, and WSL off, Ubuntu its default,',
+    () {
+      late ServerNotUpYet backend;
+      late FakeWsl wsl;
+
+      setUp(() {
+        backend = ServerNotUpYet();
+        wsl = FakeWsl(defaultName: 'Ubuntu');
+      });
+
+      testWidgets('when it shows, '
+          'then the foot says nothing.', (tester) async {
+        await showDesktop(
+          tester,
+          backend,
+          overrides: [
+            wslProvider.overrideWithValue(wsl),
+            lookingUntil(Completer()),
+          ],
+        );
+
+        expect(footSays(tester), isNull);
+      });
+
+      testWidgets(
+        'when the look ends with none found, '
+        "then the foot says WSL isn't running beside Start the WSL, before any stream to the server is lost.",
+        (tester) async {
+          final look = Completer<Uri?>();
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [wslProvider.overrideWithValue(wsl), lookingUntil(look)],
+          );
+
+          look.complete(null);
+          await deliver(tester);
+          await deliver(tester);
+
+          expect(footSays(tester), "WSL isn't running · Start the WSL");
         },
       );
     },

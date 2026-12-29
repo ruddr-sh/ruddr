@@ -197,6 +197,14 @@ final class PictureCalls {
     void Function(int there)? onSent,
     Future<int> Function()? there,
   }) async {
+    // Its key first, which waits until the app is paired: the way to the
+    // server is the one there is by then (A614).
+    final String? token;
+    try {
+      token = await client().authKeyProvider?.authHeaderValue;
+    } on Exception catch (error) {
+      throw _cut(error);
+    }
     final server = client();
     final silent = Completer<void>();
     final quiet = _Quiet(
@@ -220,7 +228,6 @@ final class PictureCalls {
     );
     final http.StreamedResponse answer;
     try {
-      final token = await server.authKeyProvider?.authHeaderValue;
       if (token != null) request.headers['authorization'] = token;
       answer = await _http.send(request);
     } on Exception catch (error) {

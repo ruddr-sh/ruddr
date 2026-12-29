@@ -20,7 +20,7 @@ const _runner = MethodChannel('ruddr/notifications');
 /// runner takes down each shown under an id. It keeps each permission the
 /// app asked iOS for.
 class FakeIOSNotifications {
-  FakeIOSNotifications(TestDefaultBinaryMessenger messenger) {
+  FakeIOSNotifications(TestDefaultBinaryMessenger messenger, {this.startedBy}) {
     messenger
       ..setMockMethodCallHandler(_channel, _handle)
       ..setMockMethodCallHandler(_runner, _takeDown);
@@ -30,6 +30,10 @@ class FakeIOSNotifications {
         ..setMockMethodCallHandler(_runner, null),
     );
   }
+
+  /// What the notification you tapped to start the app keeps, as the runner
+  /// has it from the scene that connected; none for any other start.
+  final String? startedBy;
 
   /// What shows, each by its request's identifier: its id, its words and
   /// its payload.
@@ -80,6 +84,7 @@ class FakeIOSNotifications {
   }
 
   Future<Object?> _takeDown(MethodCall call) async {
+    if (call.method == 'startedBy') return startedBy;
     if (call.method != 'remove') throw MissingPluginException();
     shown.removeWhere((_, each) => each['id'] == call.arguments);
     return null;

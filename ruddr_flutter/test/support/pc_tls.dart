@@ -20,3 +20,11 @@ const testPcCertificate = 'test/fixtures/tls/pc.crt';
 SecurityContext testPcSecurity() => SecurityContext()
   ..useCertificateChain(testPcCertificate)
   ..usePrivateKey('test/fixtures/tls/pc.key');
+
+/// Has this isolate's streams take the test PC's certificate: a test's
+/// isolate opened its first WebSocket before the app's https stood, the test
+/// runner's own, so its streams never take the pin, as the phone's do
+/// (on_phone.dart), only what the isolate trusts. Its calls are pinned all
+/// the same.
+void trustTestPc() =>
+    SecurityContext.defaultContext.setTrustedCertificates(testPcCertificate);

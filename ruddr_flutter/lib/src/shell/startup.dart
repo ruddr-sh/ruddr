@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/reach.dart';
+import '../backend/server_address.dart' show LocalServer;
 import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../theme/palette.dart';
@@ -162,9 +163,22 @@ final class StartupCoreRefused extends Startup {
 }
 
 /// Whether the look for this machine's server as the window started found
-/// one on 8740 to 8742, which `main` sets: with none found, WSL is asked
-/// at once (startup.md; the map's answer 3). Found, unless one says.
-final serverFoundAtStartProvider = Provider<bool>((ref) => true);
+/// one on 8740 to 8742, which `main` sets ([foundAtStart]): with none found,
+/// WSL is asked at once (startup.md; the map's answer 3). Null while the look
+/// goes on, behind the window (A614). Found, unless one says.
+final serverFoundAtStartProvider = Provider<bool?>((ref) => true);
+
+/// [serverFoundAtStartProvider] of [local], this machine's server as `main`
+/// looks for it; found where the build names its server, which it looks for
+/// nowhere.
+bool? foundAtStart(Ref ref, LocalServer? local) {
+  if (local == null) return true;
+  final found = local.foundAtStart;
+  void ended() => ref.invalidateSelf();
+  found.addListener(ended);
+  ref.onDispose(() => found.removeListener(ended));
+  return found.value;
+}
 
 /// Whether this start came before its first server, so that until one
 /// answers there's nothing of it to read (startup.md, *The first minutes*;
@@ -172,14 +186,15 @@ final serverFoundAtStartProvider = Provider<bool>((ref) => true);
 /// stand. Once a server answered here, a start shows none of them before its
 /// own does, but for a Mac's Ruddr that offers to install itself, which stands
 /// whatever ran here: that one came before its first server only where none
-/// answered yet ([KnownChanges.awaitsServer]; A523).
+/// answered yet ([KnownChanges.awaitsServer]; A523). While that look goes on,
+/// where none answered here yet is before it too.
 final beforeFirstServerProvider = Provider<bool>((ref) {
-  if (ref.watch(serverFoundAtStartProvider)) return false;
+  final awaits = ref.watch(changesAtStartProvider).awaitsServer;
+  if (ref.watch(serverFoundAtStartProvider) ?? !awaits) return false;
   if (ref.watch(firstMinutesProvider.select((first) => first == null))) {
     return false;
   }
-  return ref.watch(installOfferProvider) == null ||
-      ref.watch(changesAtStartProvider).awaitsServer;
+  return ref.watch(installOfferProvider) == null || awaits;
 });
 
 /// The way back, for the whole window (startup.md, *The app, on Windows*),
@@ -283,21 +298,34 @@ class StartupState extends Notifier<Startup> {
     );
     ref.listen(appPairingProvider, (_, _) => _compareBuilds());
     _firstMinutes = ref.read(changesAtStartProvider).awaitsServer;
+    // The look as the window started goes on behind it (A614): once it ends
+    // with none found, and never before, the way back starts there.
+    ref.listen(serverFoundAtStartProvider, (_, found) {
+      if (found != false || !_answers || _heard) return;
+      _answers = false;
+      state = _noneFound();
+    });
     _answers =
         !ref.read(serverReachProvider).lost &&
-        ref.read(serverFoundAtStartProvider);
-    if (!_answers) _lookForWhy();
-    if (!_answers && ref.read(wslProvider) != null) {
+        (ref.read(serverFoundAtStartProvider) ?? true);
+    return _answers ? const StartupIdle() : _noneFound();
+  }
+
+  /// The way back's first step where the window started with no server
+  /// found.
+  Startup _noneFound() {
+    _lookForWhy();
+    if (ref.read(wslProvider) != null) {
       _ask(++_course);
       return const StartupChecking();
     }
-    if (!_answers && ref.read(serverSetupProvider) != null) {
+    if (ref.read(serverSetupProvider) != null) {
       _setUpAsked = true;
       final course = ++_course;
       unawaited(_setUpIfNone(course, otherwise: () => _startEnded(course)));
       return const StartupChecking();
     }
-    if (!_answers && ref.read(serverServiceProvider) != null) {
+    if (ref.read(serverServiceProvider) != null) {
       unawaited(_startEnded(++_course));
       return const StartupChecking();
     }

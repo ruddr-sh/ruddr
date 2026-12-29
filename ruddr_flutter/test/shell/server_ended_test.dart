@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -8,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/startup.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import '../support/app.dart' show deliver;
+import '../support/first_minutes.dart' show lookingUntil;
 import '../support/keys.dart' show findTip;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
@@ -206,6 +209,30 @@ void main() {
 
         expect(footSays(tester), "Couldn't start the server · there's no room");
         expect(onBar(findTip(RegExp(r'^(.*\n)?Try again$'))), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when the window opens before its look for the server ends, which then finds none, and the server says why within a second, its streams lost only then, '
+      "then the foot says at once that it couldn't start, and why.",
+      (tester) async {
+        final notUpYet = ServerNotUpYet();
+        final look = Completer<Uri?>();
+        await showDesktop(
+          tester,
+          notUpYet,
+          overrides: [
+            serverServiceProvider.overrideWithValue(service),
+            lookingUntil(look),
+          ],
+        );
+
+        look.complete(null);
+        await deliver(tester);
+        await tester.pump(const Duration(seconds: 1));
+        await loseServer(tester, notUpYet);
+
+        expect(footSays(tester), "Couldn't start the server · there's no room");
       },
     );
 

@@ -62,7 +62,7 @@ import 'src/shell/review_left.dart' show startReviewSpotsProvider;
 import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
-import 'src/shell/startup.dart' show serverFoundAtStartProvider;
+import 'src/shell/startup.dart' show foundAtStart, serverFoundAtStartProvider;
 import 'src/shell/system_drops.dart';
 import 'src/shell/system_notifications.dart';
 import 'src/shell/theme_choice.dart';
@@ -114,8 +114,9 @@ Future<void> main(List<String> given) async {
     platform: defaultTargetPlatform,
     debug: kDebugMode,
   );
-  // A desktop build that names none finds this machine's (A121).
-  final local = await localServerFor(
+  // A desktop build that names none looks for this machine's (A121), behind
+  // its window, as Windows waits out its look while WSL is off (A614).
+  final local = localServerFor(
     defined: definedServer,
     platform: defaultTargetPlatform,
     environment: Platform.environment,
@@ -401,8 +402,8 @@ Future<void> main(List<String> given) async {
   // paired launch, its paired runtime (A382's map, §4; A387). A launch that
   // finds its token starts it: its push, its ways in to the PC it paired
   // with, else Anywhere (A332), or its build's address (A309), and its
-  // watch, its window opening on the look at its ways in, Anywhere's try
-  // going on behind it (A332's review). One that finds none starts
+  // watch, all of it going on behind its window, which waits for what the
+  // phone itself holds alone (A614). One that finds none starts
   // nothing outside the phone, the PC it kept read to name it, until Scan
   // or Type it starts a pairing, or Try a demo opens the demo (A391).
   final runtimes = phone
@@ -526,7 +527,7 @@ Future<void> main(List<String> given) async {
     serverServiceProvider.overrideWithValue(service),
     // Whether the look as the app started found its server, which asks
     // WSL at once when it didn't (startup.md).
-    serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
+    serverFoundAtStartProvider.overrideWith((ref) => foundAtStart(ref, local)),
     installProvider.overrideWithValue(fromStore ?? bySparkle ?? install),
     installOfferProvider.overrideWithValue(offer),
     // A Mac's window, whose appearance its web views draw their pages
