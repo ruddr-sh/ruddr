@@ -330,26 +330,24 @@ class WorktreePicker extends HookConsumerWidget {
     );
     if (shown == null || !repository) return const SizedBox.shrink();
     final large = FormFactor.of(context) == FormFactor.phone;
-    return Semantics(
-      label: 'Worktree',
-      child: Popover(
-        anchor: (context, toggle) => HeaderChip(
-          label: worktreeLabel(shown),
-          onTap: toggle,
-          large: large,
-          // Short of room in a head, its words give way to … before
-          // what stands beside them does (L482).
-          givesWay: true,
-        ),
-        panel: (context, close) => _WorktreeMenu(
-          project: files.project,
-          worktrees: worktrees,
-          shown: shown,
-          onPick: (worktree) {
-            close();
-            ref.read(filesPlaceProvider(files).notifier).pick(worktree.path);
-          },
-        ),
+    return Popover(
+      anchor: (context, toggle) => HeaderChip(
+        name: 'Worktree',
+        label: worktreeLabel(shown),
+        onTap: toggle,
+        large: large,
+        // Short of room in a head, its words give way to … before
+        // what stands beside them does (L482).
+        givesWay: true,
+      ),
+      panel: (context, close) => _WorktreeMenu(
+        project: files.project,
+        worktrees: worktrees,
+        shown: shown,
+        onPick: (worktree) {
+          close();
+          ref.read(filesPlaceProvider(files).notifier).pick(worktree.path);
+        },
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'tip.dart';
@@ -8,7 +9,8 @@ import 'tip.dart';
 /// under it what a click there does, [does], as Click to copy where it
 /// copies the path, or Click to open where it opens the file (A529), as the
 /// chat page's tip draws it: in the page's colour on its ink, at most as
-/// wide as the page's.
+/// wide as the page's. On the phone, which shows none, a screen reader hears
+/// the path alone.
 class PathTip extends StatelessWidget {
   const PathTip({
     super.key,
@@ -35,6 +37,7 @@ class PathTip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final does = FormFactor.of(context) == FormFactor.phone ? null : this.does;
     // Its words keep their own type over the tip's.
     final pathStyle = TextStyle(
       fontFamily: Fonts.mono,
@@ -50,7 +53,7 @@ class PathTip extends StatelessWidget {
           TextSpan(text: does == null ? path : '$path\n'),
           // Its line holds the gap above it, and as much under it, which
           // the tip's foot gives back.
-          if (does case final does?)
+          if (does != null)
             TextSpan(
               text: does,
               style: TextStyle(

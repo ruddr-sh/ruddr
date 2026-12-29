@@ -99,6 +99,11 @@ class Control extends StatefulWidget {
   /// and tells [onHover] and [onMove] at the pointer's first move there,
   /// and stays as it is when it leaves unlit. Off, as a button's, its hover
   /// begins as it comes under the pointer, still or not.
+  ///
+  /// It's also what tells a list's row from a button where a screen reader
+  /// hears it by its label ([ControlSays.label]): a row is heard with what
+  /// stands round it, as its menu. One that has a menu and leaves this off
+  /// is heard as a button is, without it.
   final bool restsOnMove;
 
   /// Its other state, as a choice that's on, eased as its hover is.

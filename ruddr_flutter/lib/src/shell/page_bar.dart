@@ -1259,18 +1259,16 @@ class PageEditsBar extends StatelessWidget {
             ),
             // While its answer comes, the page takes no typing, and the
             // button says why. Its tip names its key (L529).
-            MergeSemantics(
-              child: Tip(
-                tip: 'Save what you wrote',
-                keys: Keys.save,
-                child: Button(
-                  label: editing.saving ? 'Saving…' : save,
-                  look: ButtonLook.primary,
-                  small: true,
-                  onPressed: editing.saving
-                      ? null
-                      : () => editing.actions?.save(),
-                ),
+            Tip(
+              tip: 'Save what you wrote',
+              keys: Keys.save,
+              child: Button(
+                label: editing.saving ? 'Saving…' : save,
+                look: ButtonLook.primary,
+                small: true,
+                onPressed: editing.saving
+                    ? null
+                    : () => editing.actions?.save(),
               ),
             ),
           ],
@@ -1851,16 +1849,23 @@ class _BarButtonState extends State<_BarButton> {
     return TouchTarget(
       child: switch (widget.keys) {
         // Its key named in its tip on the desktop, its words shown or not;
-        // on the phone, which names no key, as any other's.
+        // on the phone, which names no key, as any other's. A tip that says
+        // no more than its name isn't heard after it (A629).
         final keys? => Tip(
           tip: widget.label,
           keys: keys,
           onPhone: !named,
-          excludeFromSemantics: named,
+          excludeFromSemantics:
+              named || FormFactor.of(context) == FormFactor.phone,
           child: face,
         ),
         null when named => face,
-        null => Tip(tip: widget.label, onPhone: true, child: face),
+        null => Tip(
+          tip: widget.label,
+          onPhone: true,
+          excludeFromSemantics: true,
+          child: face,
+        ),
       },
     );
   }

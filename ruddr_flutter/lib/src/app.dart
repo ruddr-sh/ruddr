@@ -30,6 +30,7 @@ import 'theme/text_size.dart';
 import 'theme/theme.dart';
 import 'widgets/escape_order.dart';
 import 'widgets/first_click.dart';
+import 'widgets/heard_anew.dart';
 import 'widgets/over_keyboard.dart';
 import 'widgets/quiet_scrollbar.dart';
 import 'widgets/system_bars.dart';
@@ -128,7 +129,8 @@ class _Frame extends HookConsumerWidget {
 /// the server's proxy ([PageWeb.localhost]). What it holds reads the
 /// keyboard's inset as zero at the least ([KeyboardFromZero]), and is seen
 /// only while you're in front ([OnShow.inSight]; A450), when a server that
-/// falls silent is lost ([Reach.inFront]; A597).
+/// falls silent is lost ([Reach.inFront]; A597). A screen reader that starts
+/// hears everything under it as it is by then ([useHeardAnew]).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
@@ -139,6 +141,7 @@ class AppRoot extends HookConsumerWidget {
     final formFactor = FormFactor.ofSize(MediaQuery.sizeOf(context));
     final frame = ref.watch(windowFrameProvider);
     final window = frame != null;
+    useHeardAnew();
     final windowFocused = useValueListenable(frame?.focused ?? _noWindow);
     // The window reads its focus once it shows, after its first frame: it
     // counts as having it until then, so it doesn't open on avatars at rest.

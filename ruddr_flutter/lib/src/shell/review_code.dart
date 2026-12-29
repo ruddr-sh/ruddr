@@ -4348,7 +4348,11 @@ class _ReviewCodeState extends State<ReviewCode>
         if (change != null) widget.onMark(change, marked);
       },
       onTap: () => _tap(row),
-      onActivate: _lineAction(row),
+      // Worked out as it's pressed, as a click's is: a line kept as it was
+      // built can come to stand under another thread (A629).
+      onActivate: _lineAction(row) == null
+          ? null
+          : () => _lineAction(row)?.call(),
     );
     // A name shown as a link, or fading back, follows its motion alone.
     final pointed = _pointedOn(row);
@@ -10195,23 +10199,21 @@ class ReviewPill extends StatelessWidget {
               color: palette.line2,
             ),
             // Its tip names Space, which does it from the code (A112).
-            MergeSemantics(
-              child: Tip(
-                tip: 'Mark and go to the next',
-                keys: Keys.markAndGo,
-                child: compact
-                    ? InkIconButton(
-                        glyph: Glyphs.check,
-                        label: 'Mark and go to the next',
-                        size: button,
-                        onPressed: onMarkAndGo,
-                      )
-                    : Button(
-                        label: 'Mark and go to the next',
-                        look: ButtonLook.ink,
-                        onPressed: onMarkAndGo,
-                      ),
-              ),
+            Tip(
+              tip: 'Mark and go to the next',
+              keys: Keys.markAndGo,
+              child: compact
+                  ? InkIconButton(
+                      glyph: Glyphs.check,
+                      label: 'Mark and go to the next',
+                      size: button,
+                      onPressed: onMarkAndGo,
+                    )
+                  : Button(
+                      label: 'Mark and go to the next',
+                      look: ButtonLook.ink,
+                      onPressed: onMarkAndGo,
+                    ),
             ),
           ],
         ),

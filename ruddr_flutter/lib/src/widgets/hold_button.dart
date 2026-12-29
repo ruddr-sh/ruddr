@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
-import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import 'buttons.dart';
 import 'glyph.dart';
@@ -16,8 +15,8 @@ import 'tip.dart';
 /// motion. Let go early, it does nothing, its fill goes, and its words say
 /// [hint] for [hintFor]; a plain click says it too. With an [onTap], a click,
 /// as a press let go early is, does that instead, and nothing is said, as
-/// Pause all's asks first (handbrake/p2 C). On the desktop its tip says
-/// [tip].
+/// Pause all's asks first (handbrake/p2 C). Its tip says [tip], which a
+/// screen reader hears on the phone too, where none shows (A629).
 class HoldButton extends HookWidget {
   const HoldButton({
     super.key,
@@ -128,8 +127,6 @@ class HoldButton extends HookWidget {
         if (!held.value) onTap?.call();
       },
     );
-    return FormFactor.of(context) == FormFactor.phone
-        ? button
-        : Tip(tip: tip, child: button);
+    return Tip(tip: tip, child: button);
   }
 }

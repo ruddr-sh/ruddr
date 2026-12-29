@@ -17,6 +17,7 @@ import 'floating.dart';
 import 'key_layout.dart';
 import 'primary_key.dart';
 import 'sign_key.dart';
+import 'touch_target.dart';
 
 /// How the app writes [key] wherever it names it, in a control's tip
 /// ([Tip]), beside a menu's item, or where it acts (navigation.md, *Doors,
@@ -89,7 +90,9 @@ class KeyWords extends StatelessWidget {
 /// what it points at (A186).
 ///
 /// It is one light element around [child], which carries its words for
-/// screen readers, unless [excludeFromSemantics], and tells its window's
+/// screen readers, on the phone too, whether or not it shows there, unless
+/// [excludeFromSemantics]: they're heard with the one control it stands
+/// round ([SaysMoreOfControl]; A629). It tells its window's
 /// [TipLayer] as the pointer comes over it and leaves, and of a long press
 /// or, as [onPhoneTap], a tap: the layer shows it, one tip at a time
 /// (A336). Its box takes the pointer anywhere in it, and of two nested,
@@ -509,7 +512,7 @@ class _TipScope extends InheritedWidget {
 /// A [Tip]'s box: it takes the pointer anywhere in it, tells its layer as
 /// the pointer comes and goes, and of its long press or tap, and carries
 /// its words for screen readers.
-class _RenderTip extends RenderProxyBox {
+class _RenderTip extends RenderProxyBox with SaysMoreOfControl {
   _RenderTip(
     this._tip,
     this._tipLayer,
@@ -556,7 +559,7 @@ class _RenderTip extends RenderProxyBox {
   set keyboard(KeyLayout value) {
     if (value == _keyboard) return;
     _keyboard = value;
-    if (tip.keys != null) markNeedsSemanticsUpdate();
+    if (tip.keys != null) saysAnew();
   }
 
   bool _visible;
@@ -571,24 +574,33 @@ class _RenderTip extends RenderProxyBox {
   set textDirection(TextDirection? value) {
     if (value == _textDirection) return;
     _textDirection = value;
-    markNeedsSemanticsUpdate();
+    saysAnew();
   }
 
   /// Whether it shows a tip at all: the phone's are only [Tip.onPhone]'s
   /// and [Tip.onPhoneTap]'s, and plain ones.
   bool get _active =>
-      _visible &&
-      (!_phone || (tip.onPhone || tip.onPhoneTap) && tip.tip != null) &&
-      (tip.tip ?? tip.rich!.toPlainText()).isNotEmpty;
+      _worded &&
+      (!_phone || (tip.onPhone || tip.onPhoneTap) && tip.tip != null);
 
-  /// What screen readers read of it, while it shows a tip.
-  String? get says => _active && !tip.excludeFromSemantics
+  /// Whether it has a tip, shown here or not.
+  bool get _worded =>
+      _visible && (tip.tip ?? tip.rich!.toPlainText()).isNotEmpty;
+
+  /// What screen readers read of it, whether or not it shows here.
+  String? get says => _worded && !tip.excludeFromSemantics
       ? tip.words(phone: _phone).toPlainText()
       : null;
 
+  @override
+  ({String words, TextDirection? direction})? get more => switch (says) {
+    final says? => (words: says, direction: _textDirection),
+    null => null,
+  };
+
   /// After what it shows or says changed.
   void _settled() {
-    markNeedsSemanticsUpdate();
+    saysAnew();
     if (!_active) _tipLayer?._lost(this);
   }
 
@@ -666,6 +678,7 @@ class _RenderTip extends RenderProxyBox {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
+    if (saidByControl) return;
     if (says case final says?) {
       config
         ..tooltip = says

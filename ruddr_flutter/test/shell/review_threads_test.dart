@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -591,6 +593,41 @@ void main() {
 
         expect(inThreadOf(tester, 'n1'), isTrue);
       });
+    },
+  );
+
+  testWidgets(
+    'Given the review given the window, your notes on lines 42 to 43 and on line 43 standing open, and the first then resolved on your phone, '
+    'when a screen reader presses line 43, '
+    "then you are in the thread that still stands, line 43's own (A629).",
+    (tester) async {
+      final onLine43 = PageEntry(
+        kind: PageEntryKind.note,
+        at: DateTime(2026, 11, 6, 13, 58),
+        id: 'n6',
+        note: 'n6',
+        words: 'Keep it here?',
+        path: '${ReviewPage.picker}:43',
+        text: line43,
+        address: ReviewPage.second,
+      );
+      final backend = ReviewPage.backend(
+        view: ReviewPage.viewOf([ReviewPage.note, onLine43]),
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      backend.tellPage(
+        ReviewPage.id,
+        ReviewPage.viewOf([ReviewPage.note, onLine43, _resolved]),
+      );
+      await letPageSettle(tester);
+      final before = inThreadOf(tester, 'n6');
+
+      final line = tester.getSemantics(codeLine(line43));
+      line.owner!.performAction(line.id, SemanticsAction.tap);
+      await letPageSettle(tester);
+
+      expect((before, inThreadOf(tester, 'n6')), (false, true));
     },
   );
 

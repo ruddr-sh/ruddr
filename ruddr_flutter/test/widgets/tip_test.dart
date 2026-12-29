@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart'
         kPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart'
     show GlideScrollView, WheelGlideController;
@@ -553,6 +554,154 @@ void main() {
       tester.getRect(tipReads("Left's")).bottom,
       lessThanOrEqualTo(tester.getRect(find.text('Left')).top),
     );
+  });
+
+  group(
+    "Given Reset, off, under its tip, Nothing to reset, on a page headed Codex, on the desktop,",
+    () {
+      Widget under(String tip) => placed(
+        Semantics(
+          container: true,
+          child: Column(
+            children: [
+              const Text('Codex'),
+              Tip(
+                tip: tip,
+                child: const Button(label: 'Reset', onPressed: null),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when it shows, '
+        'then a screen reader hears Reset, off, with Nothing to reset (A629).',
+        (tester) async {
+          setWindowSize(tester, const Size(1280, 800));
+
+          await pumpOnGround(tester, under('Nothing to reset'));
+
+          expect(heardOf(tester, find.text('Reset')), (
+            name: 'Reset',
+            tip: 'Nothing to reset',
+            off: true,
+          ));
+        },
+      );
+
+      testWidgets('when its tip comes to say Resetting, '
+          'then a screen reader hears Reset, off, with Resetting (A629).', (
+        tester,
+      ) async {
+        setWindowSize(tester, const Size(1280, 800));
+        await pumpOnGround(tester, under('Nothing to reset'));
+
+        await pumpOnGround(tester, under('Resetting'));
+
+        expect(heardOf(tester, find.text('Reset')), (
+          name: 'Reset',
+          tip: 'Resetting',
+          off: true,
+        ));
+      });
+    },
+  );
+
+  group('Given Reset, off, under its tip, Nothing to reset, on a page,', () {
+    late GlobalKey reset;
+
+    setUp(() => reset = GlobalKey());
+
+    /// Reset, the one button wherever it's put, under [tip].
+    Widget under(String tip) => Tip(
+      tip: tip,
+      child: Button(key: reset, label: 'Reset', onPressed: null),
+    );
+
+    testWidgets(
+      'when that button moves on the desktop to a card, under the tip Resetting, '
+      'then a screen reader hears Reset, off, with Resetting (A629).',
+      (tester) async {
+        setWindowSize(tester, const Size(1280, 800));
+        await pumpOnGround(tester, placed(under('Nothing to reset')));
+
+        await pumpOnGround(tester, placed(Card(child: under('Resetting'))));
+
+        expect(heardOf(tester, find.text('Reset')), (
+          name: 'Reset',
+          tip: 'Resetting',
+          off: true,
+        ));
+      },
+    );
+
+    testWidgets(
+      'when that button moves on the phone to a card, under the tip Resetting, '
+      'then a screen reader hears Reset, off, with Resetting (A629).',
+      (tester) async {
+        setPhoneDrawingSize(tester);
+        await pumpOnGround(tester, placed(under('Nothing to reset')));
+
+        await pumpOnGround(tester, placed(Card(child: under('Resetting'))));
+
+        expect(heardOf(tester, find.text('Reset')), (
+          name: 'Reset',
+          tip: 'Resetting',
+          off: true,
+        ));
+      },
+    );
+  });
+
+  group('Given Keep and Drop side by side under one tip, Both notes,', () {
+    /// What a screen reader hears of each thing it reaches, by its name,
+    /// the row's by none.
+    Map<String, String> tipsByName() => {
+      for (final node in screenReaderNodes())
+        if (node.getSemanticsData() case final data
+            when data.label.isNotEmpty || data.tooltip.isNotEmpty)
+          data.label: data.tooltip,
+    };
+
+    Widget keepAndDrop() => placed(
+      Semantics(
+        container: true,
+        child: Tip(
+          tip: 'Both notes',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Button(label: 'Keep', onPressed: () {}),
+              const SizedBox(width: 60),
+              Button(label: 'Drop', onPressed: () {}),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('when they show on the desktop, '
+        'then a screen reader hears Both notes of the row, and of neither.', (
+      tester,
+    ) async {
+      setWindowSize(tester, const Size(1280, 800));
+
+      await pumpOnGround(tester, keepAndDrop());
+
+      expect(tipsByName(), {'': 'Both notes', 'Keep': '', 'Drop': ''});
+    });
+
+    testWidgets('when they show on the phone, '
+        'then a screen reader hears Both notes of the row, and of neither.', (
+      tester,
+    ) async {
+      setPhoneDrawingSize(tester);
+
+      await pumpOnGround(tester, keepAndDrop());
+
+      expect(tipsByName(), {'': 'Both notes', 'Keep': '', 'Drop': ''});
+    });
   });
 
   testWidgets(

@@ -40,6 +40,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
@@ -3064,7 +3065,7 @@ class _TitleField extends HookWidget {
     );
     return Material(
       type: MaterialType.transparency,
-      child: Semantics(
+      child: LabeledField(
         label: typed ? hint : null,
         child: TextField(
           textCapitalization: sentenceCapitalization,

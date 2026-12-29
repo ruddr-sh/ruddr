@@ -347,6 +347,27 @@ class RenderTouchTargets extends RenderProxyBox {
   }
 }
 
+/// What says more of a control from outside it, as the tip that stands round
+/// it does. Round one control alone, with nothing beside it, its words are
+/// that control's: heard with it, where it's a node of its own for screen
+/// readers. Round more than that, as a row of several, they stay with what it
+/// stands round.
+mixin SaysMoreOfControl on RenderObject {
+  RenderTouchTarget? _control;
+
+  /// What it says, and which way it's read; null for nothing.
+  ({String words, TextDirection? direction})? get more;
+
+  /// Whether its control says it.
+  bool get saidByControl => _control?._apartNow ?? false;
+
+  /// After what it says changed.
+  void saysAnew() {
+    markNeedsSemanticsUpdate();
+    _control?.markNeedsSemanticsUpdate();
+  }
+}
+
 /// The render object of a [TouchTarget].
 class RenderTouchTarget extends RenderProxyBox {
   RenderTouchTarget({
@@ -365,7 +386,7 @@ class RenderTouchTarget extends RenderProxyBox {
   set least(double value) {
     if (_least == value) return;
     _least = value;
-    markNeedsSemanticsUpdate();
+    _saysAnew();
   }
 
   /// [TouchTarget.reach].
@@ -388,14 +409,14 @@ class RenderTouchTarget extends RenderProxyBox {
   set apart(bool value) {
     if (_apart == value) return;
     _apart = value;
-    markNeedsSemanticsUpdate();
+    _saysAnew();
   }
 
   bool _phone;
   set phone(bool value) {
     if (_phone == value) return;
     _phone = value;
-    markNeedsSemanticsUpdate();
+    _saysAnew();
   }
 
   bool _active;
@@ -403,10 +424,19 @@ class RenderTouchTarget extends RenderProxyBox {
   set active(bool value) {
     if (_active == value) return;
     _active = value;
+    _saysAnew();
+  }
+
+  /// After what makes it a node of its own changed.
+  void _saysAnew() {
     markNeedsSemanticsUpdate();
+    _more?.markNeedsSemanticsUpdate();
   }
 
   RenderTouchTargets? _scope;
+
+  /// What says more of it from outside, standing round it alone.
+  SaysMoreOfControl? _more;
 
   /// What it takes of touch on the phone: what it draws and its [reach],
   /// grown to [least] across and down, away from the sides it reaches, or
@@ -459,11 +489,27 @@ class RenderTouchTarget extends RenderProxyBox {
   /// touch and its readers see.
   bool get _large => _phone && _active && least > 0;
 
+  /// Whether it's a node of its own for screen readers.
+  bool get _apartNow => _large || _apart && _active;
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     var above = parent;
+    var alone = true;
     while (above != null && above is! RenderTouchTargets) {
+      if (alone && above is SaysMoreOfControl) {
+        // Known here first: told anew, this describes itself at once.
+        _more = above;
+        above
+          .._control = this
+          ..saysAnew();
+      }
+      alone =
+          alone &&
+          _more == null &&
+          above is RenderObjectWithChildMixin &&
+          above is! RenderTouchTarget;
       above = above.parent;
     }
     _scope = above as RenderTouchTargets?;
@@ -474,6 +520,11 @@ class RenderTouchTarget extends RenderProxyBox {
   void detach() {
     _scope?._targets.remove(this);
     _scope = null;
+    if (_more case final more? when identical(more._control, this)) {
+      more._control = null;
+      more.markNeedsSemanticsUpdate();
+    }
+    _more = null;
     super.detach();
   }
 
@@ -484,7 +535,13 @@ class RenderTouchTarget extends RenderProxyBox {
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
     // A node of its own, as large as its touch, which takes what the
-    // control says of itself.
-    if (_large || _apart && _active) config.isSemanticBoundary = true;
+    // control says of itself, and what's said of it round it.
+    if (!_apartNow) return;
+    config.isSemanticBoundary = true;
+    if (_more?.more case (:final words, :final direction)?) {
+      config
+        ..tooltip = words
+        ..textDirection = direction;
+    }
   }
 }

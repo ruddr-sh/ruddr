@@ -464,6 +464,38 @@ void main() {
 
       testWidgets(
         'when Commits and then History are clicked, '
+        'then a screen reader hears that a click opens picker.dart with its row, and picker_test.dart with its own (A629).',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+
+          expect(
+            (
+              picker: heardOf(tester, historyFileRow(ReviewPage.picker)).tip,
+              its: heardOf(tester, historyFileRow(ReviewPage.pickerTest)).tip,
+            ),
+            (picker: 'Open picker.dart', its: 'Open picker_test.dart'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens and picker.dart is clicked in its files, '
+        'then a screen reader hears that a click folds it with its row (A629).',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          expect(
+            heardOf(tester, historyFileRow(ReviewPage.picker)).tip,
+            'Fold picker.dart',
+          );
+        },
+      );
+
+      testWidgets(
+        'when Commits and then History are clicked, '
         'then its 2 files stand under its header, each by its folder and name, with the lines it adds, none open.',
         (tester) async {
           await openHistoryExpanded(tester, backend);
