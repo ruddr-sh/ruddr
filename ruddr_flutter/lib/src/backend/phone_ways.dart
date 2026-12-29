@@ -224,6 +224,12 @@ enum PhoneMove {
 /// once waited out the Wi-Fi's whole [findWithin].
 const wifiAhead = Duration(milliseconds: 300);
 
+/// How long a phone's ways in may leave its look unanswered before it dials
+/// Anywhere beside them (A615): a PC at home, or on the tailnet, answers
+/// well within it, so that the dial, whose relay asks ruddr.sh, goes only
+/// where they are likely not to.
+const anywhereAhead = Duration(milliseconds: 600);
+
 /// Where the phone finds its server (A309): at the PC [keep] holds, the
 /// first of its ways in that answers ([firstAnswering]), else Anywhere
 /// ([anywhere]; A332), its https taking that PC's key alone
@@ -248,6 +254,7 @@ final class PhoneWays {
     this._within,
     this._anywhere,
     this._anywhereWithin,
+    this._anywhereAhead,
   ) {
     _refusals = _anywhere?.notAdmitted.listen((server) {
       if (server == _pc?.endpointId) _refused.value++;
@@ -260,14 +267,16 @@ final class PhoneWays {
   /// the isolate's first WebSocket, which keeps the https that stood then
   /// ([PinnedHttps]), and ends once its first look, which every way in is
   /// asked in at once within [within], has: away from the Wi-Fi, the
-  /// tailnet's way in [wifiAhead] after it answered ([_find]), then
-  /// [anywhere]'s, when given, within [anywhereWithin].
+  /// tailnet's way in [wifiAhead] after it answered ([_find]), and
+  /// [anywhere]'s, when given, dialled beside them once they left it
+  /// unanswered for [ahead], within [anywhereWithin].
   static Future<PhoneWays> start({
     required TokenKeep keep,
     required Uri? built,
     Duration within = findWithin,
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
+    Duration ahead = anywhereAhead,
   }) async {
     final ways = await ready(
       keep: keep,
@@ -275,6 +284,7 @@ final class PhoneWays {
       within: within,
       anywhere: anywhere,
       anywhereWithin: anywhereWithin,
+      ahead: ahead,
     );
     await ways.begin();
     return ways;
@@ -292,6 +302,7 @@ final class PhoneWays {
     Duration within = findWithin,
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
+    Duration ahead = anywhereAhead,
   }) async {
     PairedPc? pc;
     try {
@@ -308,6 +319,7 @@ final class PhoneWays {
       within,
       anywhere,
       anywhereWithin,
+      ahead,
     );
     ways.server = LocalServer(
       find: ways._find,
@@ -444,6 +456,10 @@ final class PhoneWays {
   /// of ruddr.sh and its answer as Ruddr's included (A332's review).
   final Duration _anywhereWithin;
 
+  /// How long the PC's ways in may leave a look unanswered before it dials
+  /// Anywhere beside them.
+  final Duration _anywhereAhead;
+
   /// Where the phone's calls and streams go.
   late final LocalServer server;
 
@@ -469,12 +485,16 @@ final class PhoneWays {
   /// Where a look finds it: the first of the PC's ways in that answers, the
   /// Wi-Fi's whenever it answers, at once as at home, else the tailnet's,
   /// within [wifiAhead] of its answer while the Wi-Fi's hasn't, as away
-  /// from home; each look again goes back to the Wi-Fi's as it answers;
-  /// only when neither answers, Anywhere's ([_overAnywhere]). Each time the
-  /// phone is back meanwhile ([hear]; A566), it asks the ways in again
-  /// beside what it asked before, which may never answer, and takes the
-  /// first of them all that does. Or, with none kept, the build's address.
-  /// None looks before [begin], nor once it [end]ed.
+  /// from home; each look again goes back to the Wi-Fi's as it answers. Once
+  /// neither answered for [anywhereAhead], or both failed, Anywhere's is
+  /// asked beside them ([_overAnywhere]; A615), and the first that answers
+  /// is taken: a nearer one lets the dial go ([_goesBy]), and one that
+  /// answers after Anywhere's, in its own time, takes the phone over
+  /// ([_takesOver]). Each time the phone is back meanwhile ([hear]; A566), it
+  /// asks them all again from the start, Anywhere's too, beside what it asked
+  /// before, which may never answer, and takes the first of them all that
+  /// does. Or, with none kept, the build's address. None looks before
+  /// [begin], nor once it [end]ed.
   Future<Uri?> _find() async {
     await _begun.future;
     if (_ended) return _never();
@@ -495,15 +515,26 @@ final class PhoneWays {
       if (way != null || asked == 0) found.complete(way);
     }
 
-    unawaited(
-      ask(() async {
-        final wayIn = await _firstOf(pc.ways);
-        if (wayIn != null || _anywhere == null) return wayIn;
-        if (_ended || found.isCompleted) return null;
-        return _overAnywhere(pc);
-      }),
-    );
-    final backs = _back.stream.listen((_) => ask(() => _firstOf(pc.ways)));
+    final asksNear = <Future<Uri?>>[];
+    void askAll() {
+      final near = _firstOf(pc.ways);
+      asksNear.add(near);
+      unawaited(ask(() => near));
+      if (_anywhere == null) return;
+      unawaited(
+        ask(() async {
+          final ahead = Completer<void>();
+          final waits = Timer(_anywhereAhead, ahead.complete);
+          await Future.any([near, ahead.future]);
+          waits.cancel();
+          if (_ended || found.isCompleted) return null;
+          return _overAnywhere(pc, unless: () => found.isCompleted);
+        }),
+      );
+    }
+
+    askAll();
+    final backs = _back.stream.listen((_) => askAll());
     final way = await found.future;
     unawaited(backs.cancel());
     if (!_offline) {
@@ -511,7 +542,24 @@ final class PhoneWays {
       // One that found it says so as the server takes it.
       if (way == null) _tellAnswers();
     }
+    if (way == anywhere) {
+      for (final near in asksNear) {
+        unawaited(_takesOver(pc, near));
+      }
+    }
     return way;
+  }
+
+  /// Once one of [pc]'s ways in answers [near], asked by a look that took
+  /// Anywhere's before, the phone goes by it, asking it no second time
+  /// ([LocalServer.heardNearer]): a PC at home that was slow for a second
+  /// keeps no phone on the relay (A615).
+  Future<void> _takesOver(PairedPc pc, Future<Uri?> near) async {
+    final way = await near;
+    if (way == null || _ended) return;
+    await server.heardNearer(
+      (at) => at == anywhere && _pc?.key == pc.key ? way : null,
+    );
   }
 
   /// The first to answer of the PC's ways in nearer than [at], the one the
@@ -564,12 +612,14 @@ final class PhoneWays {
   /// it answers there as Ruddr's, over the https the look runs under,
   /// within [_anywhereWithin]; none where it doesn't, or where the phone
   /// dials no Anywhere. A dial that takes longer goes on, for the next look
-  /// to take.
-  Future<Uri?> _overAnywhere(PairedPc pc) async {
+  /// to take. Nothing is asked through one that ends once [unless] says that
+  /// the phone goes by a nearer way.
+  Future<Uri?> _overAnywhere(PairedPc pc, {bool Function()? unless}) async {
     final way = _anywhere;
     if (way == null) return null;
     Future<Uri?> trying() async {
       if (await _outside(() => way.reach(pc)) != true) return null;
+      if (unless?.call() ?? false) return null;
       final answers = await _outside(
         () => answersAsRuddr(anywhere, within: _within),
       );

@@ -1903,6 +1903,236 @@ void main() {
     });
   });
 
+  group("Given the phone keeping the PC Studio-PC with its server's EndpointId, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, each holding its answer, for a minute at most, until the test lets it, "
+      'and Anywhere reaching the test PC behind it, which answers with its build anywhere (A615),', () {
+    late PairedPc kept;
+    late Completer<void> wifiAnswers;
+    late Completer<void> tailnetAnswers;
+    late List<MadeCall> throughAnywhere;
+    late int behind;
+
+    /// How many times the Wi-Fi's way in was asked.
+    var wifiAsks = 0;
+
+    Future<Object?> Function(Map<String, Object?>) holding(
+      Completer<void> Function() answers,
+    ) => (_) async {
+      await answers().future.timeout(
+        const Duration(minutes: 1),
+        onTimeout: () {},
+      );
+      return 'ruddr';
+    };
+
+    setUp(() async {
+      final [port] = await freePorts(1);
+      wifiAnswers = Completer<void>();
+      tailnetAnswers = Completer<void>();
+      wifiAsks = 0;
+      await fakeRuddr(
+        port,
+        build: 'wifi',
+        address: InternetAddress('127.0.0.2'),
+        secure: testPcSecurity(),
+        calls: {
+          '/ruddr/identify': (arguments) {
+            wifiAsks++;
+            return holding(() => wifiAnswers)(arguments);
+          },
+        },
+      );
+      await fakeRuddr(
+        port,
+        build: 'tailnet',
+        secure: testPcSecurity(),
+        calls: {'/ruddr/identify': holding(() => tailnetAnswers)},
+      );
+      final hears = StreamController<MadeCall>(sync: true);
+      hears.stream.listen((throughAnywhere = []).add);
+      behind = (await fakeRuddr(
+        0,
+        build: 'anywhere',
+        secure: testPcSecurity(),
+        made: hears,
+      )).port;
+      kept = PairedPc(
+        addresses: const ['127.0.0.2', '127.0.0.1'],
+        port: port,
+        key: testPcKey,
+        name: 'Studio-PC',
+        endpointId: testServerId,
+      );
+    });
+
+    /// The phone's ways, each of its PC's asked for a minute, and Anywhere
+    /// dialled once they were silent for [ahead].
+    Future<PhoneWays> ready(
+      StandInAnywhere anywhere, {
+      required Duration ahead,
+    }) => PhoneWays.ready(
+      keep: MemoryTokens('phone-token', kept),
+      built: null,
+      within: const Duration(minutes: 1),
+      anywhere: anywhere,
+      ahead: ahead,
+    );
+
+    test(
+      'when the phone looks for its PC, its ways in silent for longer than they may, '
+      'then it goes through Anywhere, waiting out neither.',
+      () async {
+        final anywhere = StandInAnywhere(behind: behind);
+        final ways = await ready(
+          anywhere,
+          ahead: const Duration(milliseconds: 10),
+        );
+
+        await ways.begin();
+        await until(() => wifiAsks > 0, what: "the Wi-Fi's first ask");
+
+        expect(
+          (ways.server.address, anywhere.reached.length, wifiAsks),
+          (PhoneWays.anywhere, 1, 1),
+        );
+      },
+    );
+
+    test(
+      "when the phone looks for its PC, and the tailnet's answers before they were silent for as long as they may, "
+      "then it goes to the tailnet's, and never dials Anywhere.",
+      () async {
+        final anywhere = StandInAnywhere(behind: behind);
+        final ways = await ready(anywhere, ahead: const Duration(minutes: 1));
+
+        final look = ways.begin();
+        tailnetAnswers.complete();
+        await look;
+
+        expect(
+          (ways.server.address.host, anywhere.reached.length),
+          ('127.0.0.1', 0),
+        );
+      },
+    );
+
+    test(
+      "when the phone went through Anywhere, and the Wi-Fi's answers after, "
+      "then it moves to the Wi-Fi's by itself, asking it no second time, and leaves Anywhere.",
+      () async {
+        final anywhere = StandInAnywhere(behind: behind);
+        final ways = await ready(
+          anywhere,
+          ahead: const Duration(milliseconds: 10),
+        );
+        await ways.begin();
+        final first = ways.server.address;
+
+        final moves = Completer<void>();
+        ways.server.moved.addListener(moves.complete);
+        tailnetAnswers.complete();
+        wifiAnswers.complete();
+        await moves.future.timeout(const Duration(seconds: 20));
+
+        expect(
+          (first, ways.server.address.host, anywhere.left, wifiAsks),
+          (PhoneWays.anywhere, '127.0.0.2', 1, 1),
+        );
+      },
+    );
+
+    group(
+      "when the phone dials Anywhere, the Wi-Fi's answers meanwhile, and the dial then ends,",
+      () {
+        late StandInAnywhere anywhere;
+        late PhoneWays ways;
+
+        setUp(() async {
+          final dialled = Completer<void>();
+          anywhere = StandInAnywhere(behind: behind, answering: dialled.future);
+          ways = await ready(anywhere, ahead: const Duration(milliseconds: 10));
+          final look = ways.begin();
+          await until(
+            () => anywhere.reached.isNotEmpty,
+            what: 'the dial through Anywhere',
+          );
+          wifiAnswers.complete();
+          await look;
+          dialled.complete();
+          await pumpEventQueue();
+        });
+
+        test("then it goes to the Wi-Fi's, and lets the dial go.", () {
+          expect((ways.server.address.host, anywhere.left), ('127.0.0.2', 1));
+        });
+
+        test('then nothing is asked through Anywhere.', () {
+          expect(throughAnywhere, isEmpty);
+        });
+      },
+    );
+
+    test(
+      "when the phone's network changes while it dials Anywhere, its Wi-Fi's way answering from then on, "
+      "then it goes to the Wi-Fi's, asked again, though its first ask never ends (A566).",
+      () async {
+        final anywhere = StandInAnywhere(
+          behind: behind,
+          answering: Completer<void>().future,
+        );
+        final changes = StreamController<PhoneMove>();
+        addTearDown(changes.close);
+        final ways = await ready(
+          anywhere,
+          ahead: const Duration(milliseconds: 10),
+        );
+        addTearDown(ways.end);
+        ways.hear(changes.stream, Reach());
+        final look = ways.begin();
+        await until(
+          () => anywhere.reached.isNotEmpty && wifiAsks > 0,
+          what: "the dial through Anywhere, and the Wi-Fi's first ask",
+        );
+
+        wifiAnswers = Completer<void>()..complete();
+        changes.add(PhoneMove.network);
+        await look;
+
+        expect((ways.server.address.host, wifiAsks), ('127.0.0.2', 2));
+      },
+    );
+
+    test(
+      "when a relay refuses the phone's dial, and its network then changes to one where Anywhere alone answers, "
+      'then it goes through Anywhere, dialled again, waiting out neither of its ways in.',
+      () async {
+        final anywhere = StandInAnywhere(behind: behind, reaches: false);
+        final changes = StreamController<PhoneMove>();
+        addTearDown(changes.close);
+        final ways = await ready(
+          anywhere,
+          ahead: const Duration(milliseconds: 10),
+        );
+        addTearDown(ways.end);
+        ways.hear(changes.stream, Reach());
+        final look = ways.begin();
+        await until(
+          () => anywhere.reached.isNotEmpty,
+          what: 'the dial that the relay refuses',
+        );
+        await pumpEventQueue();
+
+        anywhere.reaches = true;
+        changes.add(PhoneMove.network);
+        await look;
+
+        expect(
+          (ways.server.address, anywhere.reached.length),
+          (PhoneWays.anywhere, 2),
+        );
+      },
+    );
+  });
+
   test(
     "Given the phone keeping the PC Studio-PC with its server's EndpointId and another key than the test PC's, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, answering at neither, "
     'and Anywhere reaching the test PC behind it, '
