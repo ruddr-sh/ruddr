@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:hc_client/hc_client.dart';
 
@@ -360,8 +359,7 @@ final class ChatTerminals {
   /// agent's live terminal is ([watchTerminal]): sized to the narrowest
   /// view open on it, [view]'s among them, and typed into through that one
   /// sizer, never narrow, as no reader watches it. One whose shell ended
-  /// gives its last screen, hc's screen and history as text at its last
-  /// size, then its end. Opening it, and closing it, marks it seen then,
+  /// gives its last screen, then its end ([endedTerminal]). Opening it, and closing it, marks it seen then,
   /// for every device, and while it's open you're looking at it: what it
   /// prints then isn't unseen (S393; terminal.md, its dot says one printed
   /// while you weren't looking).
@@ -376,6 +374,8 @@ final class ChatTerminals {
     _endNextPrint(address);
     await _seen(address);
     try {
+      Object failure(Object error) =>
+          agentErrorOf(error, whose: 'its') ?? error;
       if (terminal.live) {
         yield* watchTerminal(
           gateway,
@@ -383,10 +383,10 @@ final class ChatTerminals {
           view: view,
           sizes: agents.terminalSizes,
           readers: false,
-          failure: (error) => agentErrorOf(error, whose: 'its') ?? error,
+          failure: failure,
         );
       } else {
-        yield* _lastScreen(terminal);
+        yield* endedTerminal(gateway, terminal, failure: failure);
       }
     } finally {
       final left = _viewing.update(address, (open) => open - 1) == 0;
@@ -584,48 +584,6 @@ final class ChatTerminals {
 
   static DateTime? _at(int? ms) =>
       ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
-
-  /// The last screen of [terminal], whose shell ended: its size, its
-  /// screen and history as hc keeps them, as text, and its end.
-  Stream<TerminalEvent> _lastScreen(HcTerminal terminal) async* {
-    final address = terminal.address;
-    final ({String text, int cols, int rows}) last;
-    try {
-      last = await _readLast(address);
-    } on Object catch (error) {
-      throw agentErrorOf(error, whose: 'its') ?? error;
-    }
-    yield TerminalEvent(
-      kind: TerminalEventKind.size,
-      cols: last.cols,
-      rows: last.rows,
-      narrow: false,
-    );
-    yield TerminalEvent(
-      kind: TerminalEventKind.output,
-      bytes: ByteData.sublistView(
-        Uint8List.fromList(utf8.encode(last.text.replaceAll('\n', '\r\n'))),
-      ),
-    );
-    yield TerminalEvent(
-      kind: TerminalEventKind.ended,
-      reason: terminal.reason,
-      exitCode: terminal.exitCode,
-    );
-  }
-
-  /// The screen and history of the terminal at [address], as text, with
-  /// its size, as hc keeps them.
-  Future<({String text, int cols, int rows})> _readLast(String address) async {
-    final screen = await gateway.read(address, lines: terminalHistory);
-    final record = await gateway.call('terminal.get', {'terminal': address});
-    final fields = record is Map ? record : const {};
-    return (
-      text: screen.text,
-      cols: fields['cols'] is int ? fields['cols'] as int : 0,
-      rows: fields['rows'] is int ? fields['rows'] as int : 0,
-    );
-  }
 
   /// Marks the terminal at [address] seen now: told to the lists at once,
   /// with whatever else changed with it, and kept in hc ([seenLabel]).

@@ -4726,10 +4726,19 @@ TerminalEvent? terminalEventOf(wire.TerminalEvent event) => switch (event) {
     TerminalSized(cols: cols, rows: rows, narrow: narrow ?? false),
   wire.TerminalEvent(kind: wire.TerminalEventKind.output, :final bytes?) =>
     TerminalOutput(Uint8List.sublistView(bytes)),
-  wire.TerminalEvent(kind: wire.TerminalEventKind.ended) =>
-    const TerminalEnded(),
+  wire.TerminalEvent(
+    kind: wire.TerminalEventKind.ended,
+    :final reason,
+    :final endedAt,
+  ) =>
+    TerminalEnded(at: endedAt, restarted: _restartReasons.contains(reason)),
   _ => null,
 };
+
+/// hc's reasons for a terminal its PC's restart ended: one that ran no more
+/// once hc started again, and one the PC took with it as it shut down. Any
+/// other is its program's, yours, or hc's own.
+const _restartReasons = {'stopped_by_restart', 'host_shutdown'};
 
 /// [terminal], a terminal of yours as the server lists it (S378), as the
 /// app's own.

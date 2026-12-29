@@ -124,15 +124,18 @@ String terminalsSummary(String project, List<ChatTerminal> terminals) {
 /// print while you haven't looked at it since, else Quiet since then, or
 /// since it started when it never printed.
 String terminalStep(ChatTerminal terminal, DateTime now) => switch (terminal) {
-  ChatTerminal(running: false, :final endedAt?) =>
-    'Ended ${_atWhen(endedAt, now)}',
-  ChatTerminal(running: false) => 'Ended',
+  ChatTerminal(running: false, :final endedAt) => endedWords(endedAt, now),
   ChatTerminal(printing: true) => 'Printing',
   ChatTerminal(unseen: true, :final printedAt?) =>
     'Printed ${_atWhen(printedAt, now)}',
   _ =>
     'Quiet since ${sinceWhen(terminal.printedAt ?? terminal.startedAt, now)}',
 };
+
+/// That a terminal ended, and when, as its row and its own view say it:
+/// `Ended at 14:20`, or `Ended` alone with no time told of it.
+String endedWords(DateTime? at, DateTime now) =>
+    at == null ? 'Ended' : 'Ended ${_atWhen(at, now)}';
 
 /// Since when a terminal's row says it runs (design page 38's `.pt-r.t
 /// .cch`): since its start while it runs, then from its start to its end.

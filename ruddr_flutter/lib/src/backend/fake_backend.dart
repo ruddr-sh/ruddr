@@ -3697,6 +3697,7 @@ class FakeBackend implements Backend {
     _TerminalMaps<K> maps, {
     required bool narrows,
     Object? refusal,
+    TerminalEnded? ended,
     void Function()? onWatch,
     void Function()? onOpen,
     void Function()? onClose,
@@ -3773,6 +3774,13 @@ class FakeBackend implements Backend {
               maps.news.add((chat, sizeNow()));
             }
             paint();
+            // One whose program ended gives its last screen, then its end.
+            if (ended != null) {
+              listener
+                ..add(ended)
+                ..closeSync();
+              return close();
+            }
             news = maps.news.stream.where((news) => news.$1 == chat).listen((
               news,
             ) {
@@ -3818,13 +3826,14 @@ class FakeBackend implements Backend {
     ));
   }
 
-  /// Ends [chat]'s terminal's program: each watch hears its end, and
+  /// Ends [chat]'s terminal's program: each watch hears its [end], and
   /// closes.
-  void endTerminal(ChatId chat) =>
-      _agentTerminals.news.add((chat, const TerminalEnded()));
+  void endTerminal(ChatId chat, [TerminalEnded end = const TerminalEnded()]) =>
+      _agentTerminals.news.add((chat, end));
 
   /// Drops each watch of [chat]'s terminal, as when the server's connection
-  /// goes, and watches it again, as the server's backend does.
+  /// goes, and watches it again, as the server's backend does: with none of
+  /// its screen in [screens], it's still on its way.
   void dropTerminal(ChatId chat) =>
       _agentTerminals.news.add((chat, const TerminalDropped()));
 
@@ -3887,6 +3896,42 @@ class FakeBackend implements Backend {
     );
     _chatTerminals[at] = terminal;
     _chatTerminalsChanged.add(null);
+  }
+
+  /// Drops each watch of the terminal of yours at [address], as
+  /// [dropTerminal] does an agent's.
+  void dropChatTerminal(String address) =>
+      _yourTerminals.news.add((address, const TerminalDropped()));
+
+  /// How the shell of each terminal of yours ended, by its address
+  /// ([exitChatTerminal]).
+  final _yourEnds = <String, TerminalEnded>{};
+
+  /// Ends the shell of the terminal of yours at [address] at [at], as its
+  /// own `exit` does, or, [restarted], as its PC's restart does, which
+  /// leaves no screen of it: it stays listed, ended, and each view hears its
+  /// end, as each opened since does after its last screen.
+  void exitChatTerminal(
+    String address, {
+    required DateTime at,
+    bool restarted = false,
+  }) {
+    final end = _yourEnds[address] = TerminalEnded(restarted: restarted);
+    if (restarted) yourScreens.remove(address);
+    final was = _chatTerminals.firstWhere((each) => each.address == address);
+    changeChatTerminal(
+      ChatTerminal(
+        address: address,
+        chat: was.chat,
+        name: was.name,
+        running: false,
+        startedAt: was.startedAt,
+        endedAt: at,
+        printedAt: was.printedAt,
+        unseen: was.unseen,
+      ),
+    );
+    _yourTerminals.news.add((address, end));
   }
 
   /// Prints [text] on the terminal of yours at [address], to each view that
@@ -4189,6 +4234,10 @@ class FakeBackend implements Backend {
     view,
     _yourTerminals,
     narrows: false,
+    ended:
+        _chatTerminals.any((each) => each.address == address && !each.running)
+        ? _yourEnds[address] ?? const TerminalEnded()
+        : null,
     onOpen: () => _seeChatTerminal(address),
     onClose: () => _seeChatTerminal(address),
   );

@@ -422,6 +422,32 @@ void main() {
       },
     );
 
+    test(
+      'when its terminal is watched and the server sends its end by the restart of its PC at 14:05, '
+      'then the watch says that the restart ended it, and when.',
+      () async {
+        final heard = <TerminalEvent>[];
+        final watch = backend
+            .terminal(ChatState.search.id, const Stream.empty())
+            .listen(heard.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+
+        api.terminalWatches.single.events.add(
+          wire.TerminalEvent(
+            kind: wire.TerminalEventKind.ended,
+            reason: 'stopped_by_restart',
+            endedAt: DateTime.utc(2026, 11, 6, 14, 5),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(heard, [
+          TerminalEnded(at: DateTime.utc(2026, 11, 6, 14, 5), restarted: true),
+        ]);
+      },
+    );
+
     group(
       "when its terminal is watched from a view 131 by 60 and the server's connection drops,",
       () {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:hc_client/hc_client.dart';
@@ -6,6 +7,7 @@ import 'package:hc_client/hc_client.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import 'agent_program.dart' show readersColumns;
+import 'server_hc.dart' show terminalEnded;
 
 /// How many bytes of a live terminal's output the app may have been sent
 /// and not drawn yet before the server stops taking more (S142).
@@ -221,6 +223,69 @@ Stream<TerminalEvent> watchTerminal(
     onCancel: end,
   );
   return out.stream;
+}
+
+/// What a view of [terminal] gets once its program ended before the view
+/// opened, or opened again, an agent's terminal and one of yours alike
+/// (S378, A627): its last screen, hc's screen and history as text at its last
+/// size, then its end, why and when. One hc let go of has no screen left, and
+/// gives its end alone.
+///
+/// Fails with [failure]'s of hc's error when given, as while hc isn't
+/// connected.
+Stream<TerminalEvent> endedTerminal(
+  HcGateway gateway,
+  HcTerminal terminal, {
+  Object Function(Object error)? failure,
+}) async* {
+  ({String text, int cols, int rows})? last;
+  try {
+    last = gateway.terminals.containsKey(terminal.address)
+        ? await _readLast(gateway, terminal.address)
+        : null;
+  } on Object catch (error) {
+    // Let go of as it was read.
+    if (!terminalEnded(error)) throw failure?.call(error) ?? error;
+  }
+  if (last != null) {
+    yield TerminalEvent(
+      kind: TerminalEventKind.size,
+      cols: last.cols,
+      rows: last.rows,
+      narrow: false,
+    );
+    yield TerminalEvent(
+      kind: TerminalEventKind.output,
+      bytes: ByteData.sublistView(
+        Uint8List.fromList(utf8.encode(last.text.replaceAll('\n', '\r\n'))),
+      ),
+    );
+  }
+  yield TerminalEvent(
+    kind: TerminalEventKind.ended,
+    reason: terminal.reason,
+    exitCode: terminal.exitCode,
+    endedAt: switch (terminal.finishedMs) {
+      final at? => DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+      null => null,
+    },
+  );
+}
+
+/// The screen and history of the terminal at [address], as text, with its
+/// size, as hc keeps them.
+Future<({String text, int cols, int rows})> _readLast(
+  HcGateway gateway,
+  String address,
+) async {
+  final screen = await gateway.read(address, lines: terminalHistory);
+  final record = await gateway.call('terminal.get', {'terminal': address});
+  final fields = record is Map ? record : const {};
+  return (
+    text: screen.text,
+    cols: fields['cols'] is int ? fields['cols'] as int : 0,
+    rows: fields['rows'] is int ? fields['rows'] as int : 0,
+  );
 }
 
 /// A side hc can size a terminal at, in cells.

@@ -68,13 +68,22 @@ final class TerminalDropped extends TerminalEvent {
 
 /// Its program ended, after its last output: nothing more comes.
 final class TerminalEnded extends TerminalEvent {
-  const TerminalEnded();
+  const TerminalEnded({this.at, this.restarted = false});
+
+  /// When it ended, as hc tells it of one that ended before this watch
+  /// opened; null for one that ends now.
+  final DateTime? at;
+
+  /// Whether its PC's restart ended it, as hc tells it, rather than its
+  /// program or you: hc then keeps no screen of it.
+  final bool restarted;
 
   @override
-  bool operator ==(Object other) => other is TerminalEnded;
+  bool operator ==(Object other) =>
+      other is TerminalEnded && other.at == at && other.restarted == restarted;
 
   @override
-  int get hashCode => (TerminalEnded).hashCode;
+  int get hashCode => Object.hash(TerminalEnded, at, restarted);
 }
 
 /// What a view of a chat's agent's live terminal tells as it watches it

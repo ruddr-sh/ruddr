@@ -11064,9 +11064,14 @@ final class AgentService {
   /// one sizer, with the bytes [view] types as the view that holds the keys
   /// (terminal/p2 A).
   ///
+  /// One whose agent's program ended gives its last screen and its end, as a
+  /// terminal of yours does ([endedTerminal]; A627): a view open on it as it
+  /// went, its PC restarting, opens again on that. It waits for hc to tell
+  /// the terminals it holds, as a server that starts has yet to hear.
+  ///
   /// Fails with [AgentException]: `notFound` for a chat this server
-  /// doesn't have, `stopped` for one with no live agent or whose terminal
-  /// finished, `unavailable` while hc isn't connected, or once its
+  /// doesn't have, `stopped` for one whose agent ran in no terminal this
+  /// server heard of, `unavailable` while hc isn't connected, or once its
   /// connection goes.
   Stream<TerminalEvent> sizedTerminal(int chatId, Stream<TerminalView> view) =>
       _terminal(chatId, view, sized: true);
@@ -11079,33 +11084,50 @@ final class AgentService {
     int chatId,
     Stream<TerminalView> view, {
     required bool sized,
-  }) {
+  }) async* {
+    await untilRead();
     if (chat(chatId) == null) {
-      return Stream.error(
-        AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'no chat $chatId',
-        ),
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
       );
     }
-    final agent = _liveAgentOf(chatId);
-    if (agent == null) {
-      return Stream.error(
-        refusal(
-          AgentErrorKind.stopped,
-          'chat $chatId has no live agent',
-          says: 'This chat has no agent running.',
-        ),
+    Object failure(Object error) => _agentError(error) ?? error;
+    if (_liveAgentOf(chatId) case final agent?) {
+      yield* watchTerminal(
+        gateway,
+        agent.id,
+        view: view,
+        sizes: sized ? terminalSizes : null,
+        failure: failure,
+      );
+    } else if (_endedOf(chatId) case final ended?) {
+      yield* endedTerminal(gateway, ended, failure: failure);
+    } else {
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $chatId has no live agent',
+        says: 'This chat has no agent running.',
       );
     }
-    return watchTerminal(
-      gateway,
-      agent.id,
-      view: view,
-      sizes: sized ? terminalSizes : null,
-      failure: (error) => _agentError(error) ?? error,
-    );
   }
+
+  /// The terminal chat [chatId]'s agent ran in last, once its program ended,
+  /// as hc holds it, or as it was as hc let it go ([_letGo]), which a pause
+  /// has it do, a restart's too (S104); null for a chat whose agent ran in
+  /// none this server heard of.
+  HcTerminal? _endedOf(int chatId) {
+    var last = _letGo[chatId];
+    for (final each in gateway.terminals.values) {
+      if (each.live || chatIdOf(each) != chatId) continue;
+      if (last == null || each.createdMs >= last.createdMs) last = each;
+    }
+    return last;
+  }
+
+  /// Each chat's agent's last terminal that hc let go of once its program
+  /// ended, as it was then: what a view open on it has yet to hear of.
+  final _letGo = <int, HcTerminal>{};
 
   /// Presses one [key] in the agent's terminal (`terminal.keys`): a
   /// character, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
@@ -13094,6 +13116,7 @@ final class AgentService {
     final chats = [for (final chatId in chatIds) ?_chats.remove(chatId)];
     for (final chatId in chatIds) {
       _pauses.remove(chatId);
+      _letGo.remove(chatId);
       _picks.remove(chatId);
       _switches.remove(chatId);
       _houseLines.remove(chatId);
@@ -16985,6 +17008,10 @@ final class AgentService {
         _lookAtGoal(terminal);
         _reportTerminal(terminal, status: type == 'status');
       case HcRemoved(:final terminal):
+        if (chatIdOf(terminal) case final chatId?
+            when !terminal.live && _chats.containsKey(chatId)) {
+          _letGo[chatId] = terminal;
+        }
         _drop(terminal.address);
         _trustLooked.remove(terminal.address);
         _goalLooked.remove(terminal.address);

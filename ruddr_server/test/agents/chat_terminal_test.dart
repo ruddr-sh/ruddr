@@ -14,8 +14,8 @@ import 'support/terminal_watch.dart';
 
 /// A chat's live terminal (S142; shell.md, The agent's live terminal):
 /// its live agent's terminal, which hc is asked to watch only, never
-/// typing into it or resizing it; a chat with no live agent, or none at
-/// all, refused.
+/// typing into it or resizing it; one whose agent's program ended, its last
+/// screen and its end (A627); no chat at all, refused.
 void main() {
   withServerpod('A chat\'s live terminal', (sessionBuilder, _) {
     group(
@@ -119,7 +119,8 @@ void main() {
       setUp(() async {
         world = await ChatWorld.start(sessionBuilder);
         agent = await world.launch();
-        world.terminals.exit(agent.id);
+        world.terminals.screens[agent.id] = 'all done';
+        world.terminals.exit(agent.id, exitCode: 3);
         await until(
           () => world.list.rowOf(agent.chatId)?.stopped == AgentStop.exited,
         );
@@ -127,23 +128,24 @@ void main() {
 
       test(
         'when the app watches the chat\'s live terminal, '
-        'then it is refused as stopped, and hc is asked to watch nothing.',
+        'then it gets its last screen and its end, and hc is asked to watch nothing.',
         () async {
           final watch = TerminalWatch(
             (drawn) => world.agents.terminal(agent.chatId, drawn),
           );
-          final error = await untilDone(watch.ended, 'the refusal');
+          final error = await untilDone(watch.ended, 'the end');
 
+          final end = watch.events.last;
+          expect(error, isNull);
+          expect(watch.text, contains('all done'));
           expect(
-            [
-              (error! as AgentException).kind,
-              [
-                for (final (method, _) in world.core.calls)
-                  if (method == 'terminal.attach') method,
-              ],
-            ],
-            [AgentErrorKind.stopped, isEmpty],
+            (end.kind, end.reason, end.exitCode),
+            (TerminalEventKind.ended, 'exited', 3),
           );
+          expect([
+            for (final (method, _) in world.core.calls)
+              if (method == 'terminal.attach') method,
+          ], isEmpty);
         },
       );
     });

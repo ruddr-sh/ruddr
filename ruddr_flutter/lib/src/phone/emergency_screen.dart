@@ -9,6 +9,7 @@ import 'package:xterm2/xterm.dart' as xterm;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart' show AgentTerminal, TerminalOf;
+import '../theme/form_factor.dart' show onPhoneProvider;
 import '../shell/chat_composer.dart';
 import '../shell/composer.dart';
 import '../shell/live_terminal.dart';
@@ -55,10 +56,6 @@ class EmergencyScreen extends HookConsumerWidget {
   static const _keysTop = 8.0;
   static const _boxTop = 8.0;
 
-  /// How the keys show while they wait: as what has nothing to do
-  /// (`.btn.off`).
-  static const _waiting = .45;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -75,17 +72,11 @@ class EmergencyScreen extends HookConsumerWidget {
     // What you select in the terminal, which its Ctrl+C copies.
     final selection = useTerminalController();
 
-    void press(String key) {
-      if (key == 'ctrl+c') {
-        // With something selected, it copies that, as on the desktop.
-        if (!copyTerminalSelection(
-          ref.read(liveTerminalProvider(terminal)).terminal,
-          selection,
-        )) {
-          asking.value = true;
-        }
+    void press(TerminalPress key) {
+      if (isCtrlC(key)) {
+        asking.value = true;
       } else {
-        live().press(key);
+        live().pressKey(key);
       }
     }
 
@@ -162,7 +153,8 @@ class EmergencyScreen extends HookConsumerWidget {
                       terminal: terminal,
                       selection: selection,
                       typing: typing,
-                      waiting: asking.value,
+                      asking: asking.value,
+                      onAnswer: answered,
                       onKey: press,
                     ),
                   ),
@@ -185,17 +177,19 @@ class EmergencyScreen extends HookConsumerWidget {
                           // The keys wait while Ctrl+C asks, out of sight
                           // where its question takes their room (A497).
                           child: StateFade(
-                            on: asking.value,
+                            on: asking.value && larger,
                             builder: (context, t, row) => Opacity(
-                              opacity: 1 - (1 - (larger ? 0 : _waiting)) * t,
+                              opacity: 1 - t,
                               child: IgnorePointer(
                                 ignoring: asking.value,
                                 child: row,
                               ),
                             ),
                             child: TerminalKeysRow(
+                              terminal: terminal,
+                              selection: selection,
                               onKey: press,
-                              enabled: !asking.value,
+                              asking: asking.value,
                             ),
                           ),
                         ),
@@ -296,18 +290,21 @@ class EmergencyScreen extends HookConsumerWidget {
 /// ground, edge to edge, 11 px on the phone (the page's `.ph-tw .tw`;
 /// [TerminalScreen]): its lines never wrap, so its program's layout holds.
 /// A tap in it brings the keyboard up on [typing], whose keys go to it,
-/// [onKey], as you type, the keys note at its top right meanwhile, under
-/// the narrow line while the terminal is narrow, saying how they come
-/// back, [giveBack], where its box gives them back; a tap on a link opens it
-/// instead (terminal.md, *On the phone*), and a drag only scrolls.
+/// [onKey], as you type, its notes at its top right ([TerminalNotes])
+/// saying how they come back, [giveBack], where its box gives them back; a
+/// tap on a link opens it instead (terminal.md, *On the phone*), and a drag
+/// only scrolls. A real keyboard's keys, attached to the phone or in a
+/// window as narrow as one, do there what they do on the desktop
+/// ([TerminalKeyboard]; A627).
 class PhoneTerminal extends HookConsumerWidget {
   const PhoneTerminal({
     super.key,
     required this.terminal,
     required this.selection,
     required this.typing,
-    required this.waiting,
     required this.onKey,
+    this.asking = false,
+    this.onAnswer,
     this.giveBack = 'Tap the box to give the input back.',
   });
 
@@ -318,11 +315,12 @@ class PhoneTerminal extends HookConsumerWidget {
 
   final FocusNode typing;
 
-  /// Whether the keys wait for Ctrl+C's answer, which the keyboard's then
-  /// do too.
-  final bool waiting;
+  final void Function(TerminalPress key) onKey;
 
-  final void Function(String key) onKey;
+  /// Whether Ctrl+C waits for your yes, which the keyboard's keys then do
+  /// too, but a real one's Enter and Esc, which answer it, [onAnswer].
+  final bool asking;
+  final void Function(bool send)? onAnswer;
 
   /// How the keys come back, as the keys note's second line says it; none
   /// where nothing but the keyboard takes them, as the sheet of your
@@ -332,8 +330,21 @@ class PhoneTerminal extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final yours = useListenable(typing).hasFocus;
-    final narrow = ref.watch(
-      liveTerminalProvider(terminal).select((screen) => screen.narrow),
+    LiveScreen screen() => ref.read(liveTerminalProvider(terminal));
+    final takes = ref.watch(
+      liveTerminalProvider(terminal).select((screen) => screen.takesKeys),
+    );
+    final keyboard = TerminalKeyboard(
+      onPhone: ref.watch(onPhoneProvider),
+      takes: () => screen().takesKeys,
+      copy: () => copyTerminalSelection(screen().terminal, selection),
+      giveBack: typing.unfocus,
+      press: onKey,
+      paste: (text) =>
+          ref.read(liveTerminalProvider(terminal).notifier).paste(text),
+      asking: asking,
+      answer: onAnswer,
+      typesInField: true,
     );
     final field = useMemoized(GlobalKey<EditableTextState>.new);
     return Stack(
@@ -351,18 +362,28 @@ class PhoneTerminal extends HookConsumerWidget {
           top: 8,
           left: 8,
           right: 8,
-          child: TerminalNotes(narrow: narrow, keys: yours, giveBack: giveBack),
+          child: TerminalNotes(
+            terminal: terminal,
+            keys: yours,
+            giveBack: giveBack,
+          ),
         ),
         Positioned(
           left: 0,
           top: 0,
           width: 1,
           height: 1,
-          child: KeyboardKeys(
-            field: field,
-            focus: typing,
-            waiting: waiting,
-            onKey: onKey,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            includeSemantics: false,
+            onKeyEvent: (_, event) => keyboard.hears(event),
+            child: KeyboardKeys(
+              field: field,
+              focus: typing,
+              waiting: asking || !takes,
+              onKey: (key) => onKey(pressOf(key)),
+            ),
           ),
         ),
       ],
@@ -373,8 +394,9 @@ class PhoneTerminal extends HookConsumerWidget {
 /// Where the phone's keyboard types into the agent's terminal, which no
 /// one sees: each character goes as typed, whatever it is, and backspace
 /// and Enter as keys, with no suggestion nor correction between
-/// (terminal.md, *On the phone*). While the keys [waiting] for Ctrl+C's answer, what it types
-/// goes nowhere, and the keyboard stays up.
+/// (terminal.md, *On the phone*). While the keys are [waiting], for Ctrl+C's
+/// answer or for a terminal that takes none, what it types goes nowhere, a
+/// word it was composing with it, and the keyboard stays up.
 class KeyboardKeys extends HookWidget {
   const KeyboardKeys({
     super.key,
@@ -407,9 +429,9 @@ class KeyboardKeys extends HookWidget {
     useEffect(() {
       void typed() {
         final value = controller.value;
-        // A word the keyboard still composes goes once it's done.
-        if (value == _rest || value.composing.isValid) return;
         final (:waiting, :onKey) = latest.value;
+        // A word the keyboard still composes goes once it's done.
+        if (value == _rest || value.composing.isValid && !waiting) return;
         if (!waiting) {
           final text = value.text;
           final rest = _rest.text;
@@ -443,6 +465,11 @@ class KeyboardKeys extends HookWidget {
       controller.addListener(typed);
       return () => controller.removeListener(typed);
     }, [controller]);
+    // A word it was composing as they began to wait never ends after.
+    useEffect(() {
+      if (waiting) controller.value = _rest;
+      return null;
+    }, [controller, waiting]);
     final palette = Palette.of(context);
     return IgnorePointer(
       child: ExcludeSemantics(
@@ -482,16 +509,25 @@ class KeyboardKeys extends HookWidget {
 
 /// The keys a phone's keyboard lacks, in a row as wide as the phone, each
 /// in an equal column (`.ph-keys`; n7, n19): Esc, Tab, the arrows, Ctrl+C
-/// and Enter. Each tap presses its key once.
-class TerminalKeysRow extends StatelessWidget {
-  const TerminalKeysRow({super.key, required this.onKey, this.enabled = true});
+/// and Enter. Each tap presses its key once in [terminal], [onKey], but
+/// Ctrl+C with something selected in it, [selection]'s, which it copies, as
+/// on the desktop. They dim, and a tap presses nothing, while Ctrl+C asks,
+/// [asking], and while the terminal takes no keys ([LiveScreen.takesKeys]),
+/// as long as a drop has held ([useTerminalAway]): what's selected is then
+/// still copied (A627).
+class TerminalKeysRow extends HookConsumerWidget {
+  const TerminalKeysRow({
+    super.key,
+    required this.terminal,
+    required this.selection,
+    required this.onKey,
+    this.asking = false,
+  });
 
-  /// Presses the key a tap names: `esc`, `tab`, `up`, `down`, `left`,
-  /// `right`, `ctrl+c` or `enter`.
-  final void Function(String key) onKey;
-
-  /// Whether a tap presses a key, which it doesn't while Ctrl+C asks.
-  final bool enabled;
+  final TerminalOf terminal;
+  final xterm.TerminalController selection;
+  final void Function(TerminalPress key) onKey;
+  final bool asking;
 
   /// How tall the row is under [context].
   static double heightOf(BuildContext context) => _Key.heightOf(context);
@@ -499,13 +535,42 @@ class TerminalKeysRow extends StatelessWidget {
   /// The room between keys.
   static const _gap = 6.0;
 
+  /// The key that copies what's selected.
+  static const _copies = 'ctrl+c';
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final over = ref.watch(
+      liveTerminalProvider(
+        terminal,
+      ).select((screen) => screen.over || screen.end != null),
+    );
+    final takes = !useTerminalAway(ref, terminal) && !over;
+    final selected = useListenableSelector(
+      selection,
+      () => selection.selection != null,
+    );
+    void tapped(String name) {
+      if (name == _copies &&
+          copyTerminalSelection(
+            ref.read(liveTerminalProvider(terminal)).terminal,
+            selection,
+          )) {
+        return;
+      }
+      // Nothing it presses waits for a screen you haven't seen.
+      if (ref.read(liveTerminalProvider(terminal)).takesKeys) {
+        onKey(pressOf(name));
+      }
+    }
+
     Widget key(String label, String name, String press) => Expanded(
       child: _Key(
         label: label,
         name: name,
-        onTap: enabled ? () => onKey(press) : null,
+        onTap: !asking && (takes || press == _copies && selected)
+            ? () => tapped(press)
+            : null,
       ),
     );
     const gap = SizedBox(width: _gap);
@@ -523,7 +588,7 @@ class TerminalKeysRow extends StatelessWidget {
         gap,
         key('→', 'Right', 'right'),
         gap,
-        key('^C', 'Ctrl+C', 'ctrl+c'),
+        key('^C', 'Ctrl+C', _copies),
         gap,
         key('⏎', 'Enter', 'enter'),
       ],
@@ -532,7 +597,8 @@ class TerminalKeysRow extends StatelessWidget {
 }
 
 /// A key (`.ph-keys span`): its label in mono on the surface, which darkens
-/// while pressed.
+/// while pressed, and dims while it waits, as what has nothing to do
+/// (`.btn.off`).
 class _Key extends StatefulWidget {
   const _Key({required this.label, required this.name, required this.onTap});
 
@@ -547,6 +613,9 @@ class _Key extends StatefulWidget {
 
   /// How big its label is.
   static const _size = 12.5;
+
+  /// How it shows while it waits.
+  static const _waiting = .45;
 
   /// How tall a key is under [context]: 32, or as tall as its label needs
   /// where the phone's text is larger ([TextSize]).
@@ -577,16 +646,20 @@ class _KeyState extends State<_Key> {
           onTapUp: (_) => setState(() => _down = false),
           onTapCancel: () => setState(() => _down = false),
           onTap: widget.onTap,
-          child: StateFade(
+          child: StateFade.two(
             on: _down,
-            builder: (context, t, label) => Container(
-              height: height,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Color.lerp(palette.surface, palette.hoverRaised, t),
-                borderRadius: BorderRadius.circular(Radii.control(height)),
+            also: !enabled,
+            builder: (context, t, waits, label) => Opacity(
+              opacity: 1 - (1 - _Key._waiting) * waits,
+              child: Container(
+                height: height,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Color.lerp(palette.surface, palette.hoverRaised, t),
+                  borderRadius: BorderRadius.circular(Radii.control(height)),
+                ),
+                child: label,
               ),
-              child: label,
             ),
             // An eighth of the row holds its label a little smaller where
             // the phone's text is large.
