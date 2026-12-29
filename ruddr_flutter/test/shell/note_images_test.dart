@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -64,13 +65,14 @@ Future<void> openNotes(
   WidgetTester tester,
   FakeBackend backend, {
   GivenImages? images,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     frame: FakeFrame(),
-    overrides: [(images ?? GivenImages()).override],
+    overrides: [(images ?? GivenImages()).override, ...overrides],
   );
   await deliver(tester);
   await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);

@@ -12,6 +12,7 @@ import 'shell/on_show.dart';
 import 'shell/page_web.dart';
 import 'shell/sends_go_on.dart';
 import 'shell/sign_in_start.dart';
+import 'shell/system_drops.dart';
 import 'shell/theme_choice.dart';
 import 'shell/view_keeper.dart';
 import 'shell/window_frame.dart';
@@ -56,7 +57,7 @@ class RuddrApp extends ConsumerWidget {
       themeAnimationDuration: Duration.zero,
       // Every scroll view takes the app's one scrollbar (scroll.md).
       scrollBehavior: const AppScrollBehavior(),
-      builder: (context, child) => AppRoot(child: child!),
+      builder: (context, child) => AppRoot(child: DropsHeard(child: child!)),
       home: const _Frame(),
     );
   }

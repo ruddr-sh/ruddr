@@ -38,7 +38,12 @@ class ComposerText extends TextEditingController {
   /// ([chipsApart]): the keyboard's writes, a paste, a pick and a draft
   /// brought back alike.
   @override
-  set value(TextEditingValue next) => super.value = chipsApart(value, next);
+  set value(TextEditingValue next) =>
+      super.value = chipsApart(value, next, pressed: pressed);
+
+  /// Whether you're pressing on its field: where the caret goes meanwhile is
+  /// where you put it, and no key's step.
+  bool pressed = false;
 
   /// The @ you are typing and what you typed after it, while the list it
   /// opens shows, which it draws semibold (design page 16's `.typing`); as
@@ -357,13 +362,19 @@ bool isChipMark(int unit) => isImageMark(unit) || isMentionMark(unit);
 ///   it against what follows or comes before it, takes the chip with it
 ///   ([chipTaken]): a chip and its spaces are one piece;
 /// - the caret never rests beside a mark: where a key or a tap puts it
-///   there, it goes on past the mark's space, to the side nearer, or past
-///   the chip where that side is where it came from, as a key's step does.
-TextEditingValue chipsApart(TextEditingValue had, TextEditingValue next) {
+///   there, it goes on past the mark's space, to the side nearer, or, by a
+///   key, past the chip where that side is where it came from. One [pressed]
+///   there stays on that side, as a press on the end of a file's chip just
+///   dropped, the caret after it, means to write on (A541).
+TextEditingValue chipsApart(
+  TextEditingValue had,
+  TextEditingValue next, {
+  bool pressed = false,
+}) {
   final spaced = _spaced(_spaceTaken(had, next));
   return _caretAside(
     spaced,
-    from: next.text == had.text && had.selection.isValid
+    from: !pressed && next.text == had.text && had.selection.isValid
         ? had.selection.extentOffset
         : null,
   );
@@ -373,6 +384,20 @@ TextEditingValue chipsApart(TextEditingValue had, TextEditingValue next) {
 /// ([chipsApart]).
 String chipsApartIn(String text) =>
     chipsApart(TextEditingValue.empty, TextEditingValue(text: text)).text;
+
+/// [parts], each a chip's mark or some words, as they go in a box after
+/// [before]: a space on each side of the words, as [chipsApart] puts one
+/// beside each mark, so that a link never runs into what's by it (A541).
+String wordsApart(String before, List<String> parts) {
+  final out = StringBuffer();
+  var last = before;
+  for (final part in parts) {
+    final words = part.length > 1 || !isChipMark(part.codeUnitAt(0));
+    if (words && last.isNotEmpty && last.trimRight() == last) out.write(' ');
+    out.write(last = words ? '$part ' : part);
+  }
+  return out.toString();
+}
 
 /// [next] without the chip whose own space the edit from [had] took, the
 /// one right beside its mark, as a backspace or a delete takes one, with

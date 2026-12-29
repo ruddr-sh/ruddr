@@ -40,9 +40,11 @@ import 'open_chat.dart';
 import 'queue_back.dart' show pullBackInto;
 import 'search_engine.dart';
 import 'staged.dart';
+import 'system_drops.dart';
 import 'time.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
+import 'wsl.dart' show wslDistroProvider, wslProvider;
 import '../widgets/primary_key.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
@@ -268,6 +270,7 @@ class Composer extends StatelessWidget {
         child: MessageBox(
           draft: draft,
           hint: hint,
+          takesArea: true,
           onSend: onSend,
           ready: ready,
           interrupt: interrupt,
@@ -1192,6 +1195,7 @@ class MessageBox extends HookConsumerWidget {
     this.onEnter,
     this.notSentLabel = 'Not sent',
     this.takesImages = true,
+    this.takesArea = false,
     this.clip = true,
     this.pick,
     this.onRefused,
@@ -1279,6 +1283,11 @@ class MessageBox extends HookConsumerWidget {
 
   /// Whether its place takes images (A66; S84 for a thread's).
   final bool takesImages;
+
+  /// Whether what's dropped anywhere on its place goes in it too, as on a
+  /// chat ([DropArea]): what's dropped on it does wherever it takes images
+  /// (A541).
+  final bool takesArea;
 
   /// Whether it shows its own clip, where it takes images. A place that
   /// puts its clip elsewhere, as the note dialog's foot does (design page
@@ -1709,14 +1718,15 @@ class MessageBox extends HookConsumerWidget {
     // what you selected, or after the words when the box is gone. Each
     // marker stands as a word of its own, the caret past the space after
     // it, as every chip does ([chipsApart]; L173, A343).
-    void place(Object? to, List<YourImage> came) {
-      final marks = [for (final image in images.mark(to, came)) image.mark];
+    void put(Object? to, List<String> marks) {
       if (marks.isEmpty) return;
+      // Words among them, as a link's, stand apart too ([wordsApart]).
       if (!context.mounted || to != draft) {
         final had = ref.read(composerDraftsProvider)[to] ?? '';
+        final came = chipsApartIn('$had${wordsApart(had, marks)}');
         ref
             .read(composerDraftsProvider.notifier)
-            .write(to, chipsApartIn('$had${marks.join()}'));
+            .write(to, mentions.writtenOut(came));
         return;
       }
       final value = controller.value;
@@ -1724,12 +1734,18 @@ class MessageBox extends HookConsumerWidget {
       final (start, end) = selection.isValid
           ? (selection.start, selection.end)
           : (value.text.length, value.text.length);
+      final came = wordsApart(value.text.substring(0, start), marks);
       controller.value = TextEditingValue(
-        text: value.text.replaceRange(start, end, marks.join()),
-        selection: TextSelection.collapsed(offset: start + marks.length),
+        text: value.text.replaceRange(start, end, came),
+        selection: TextSelection.collapsed(offset: start + came.length),
       );
       edited();
     }
+
+    List<String> marksOf(Object? to, List<YourImage> came) => [
+      for (final image in images.mark(to, came)) image.mark,
+    ];
+    void place(Object? to, List<YourImage> came) => put(to, marksOf(to, came));
 
     // An image's ×: its marker leaves the words, with the space beside it
     // that would be left doubled, or alone at its line's start, and the
@@ -1837,6 +1853,68 @@ class MessageBox extends HookConsumerWidget {
       refuse(null);
       unawaited(pickImages());
     }
+
+    // What you dropped here, in its order (A541): each picture its marker,
+    // any other file its path's chip, and an address that gives no picture
+    // its words. What can't be read is said as the clip's is. All of it is
+    // read before any of it is marked: a marker goes in the box and in its
+    // words in one step, so that a message sent meanwhile takes neither.
+    Future<void> dropped(List<String> what) async {
+      final to = draft;
+      final sources = ref.read(imageSourcesProvider);
+      final wsl = ref.read(wslProvider);
+      final distro = ref.read(wslDistroProvider);
+      refuse(null);
+      focus.requestFocus();
+      final came = <List<String> Function()>[];
+      Object? failure;
+      for (final each in what) {
+        try {
+          final picture = await sources.dropped(each);
+          if (picture != null) {
+            came.add(() => marksOf(to, [picture]));
+          } else if (isAddress(each)) {
+            came.add(() => [each]);
+          } else {
+            final path = await pathForAgents(each, wsl: wsl, distro: distro);
+            came.add(
+              () => [mentions.markOf(ShortcutChip(ChipKind.file, path))],
+            );
+          }
+        } catch (error, stack) {
+          reportImageError(error, stack, 'while reading what was dropped');
+          failure = error;
+        }
+      }
+      put(to, [for (final marks in came) ...marks()]);
+      if (failure != null && context.mounted && to == draft) {
+        refuse(notAttached(failure));
+      }
+    }
+
+    // It takes what's dropped on it, and on its place where it's the one
+    // box there ([takesArea]).
+    final onDropped = useRef(dropped)..value = dropped;
+    final own = useMemoized(DropPlace.new);
+    final area = takesArea ? DropArea.boxOf(context) : null;
+    useEffect(() {
+      if (!takesImages) return null;
+      void takes(List<String> what) => unawaited(onDropped.value(what));
+      own.takes = takes;
+      area?.takes = takes;
+      return () {
+        own.takes = null;
+        if (area?.takes == takes) area?.takes = null;
+      };
+    }, [takesImages, own, area]);
+    final drags = useMemoized(() => Listenable.merge([own.over, area?.over]), [
+      own,
+      area,
+    ]);
+    final draggedOver = useListenableSelector(
+      drags,
+      () => own.over.value || (area?.over.value ?? false),
+    );
 
     // Its place's clip asks it to pick: each new ask once, never the one it
     // was built with.
@@ -2070,6 +2148,16 @@ class MessageBox extends HookConsumerWidget {
         ),
       ),
     );
+    // Told apart from a key's step ([ComposerText.pressed]): a mouse puts the
+    // caret as it goes down, a finger as it lifts, in what comes right after
+    // the field hears it.
+    final pressed = Listener(
+      onPointerDown: (_) => controller.pressed = true,
+      onPointerUp: (_) => scheduleMicrotask(() => controller.pressed = false),
+      onPointerCancel: (_) => controller.pressed = false,
+      child: field,
+    );
+
     final sends =
         send == BoxSend.always || (send == BoxSend.whileWritten && typing);
     // The words staged leave from where they stood, down out of the field,
@@ -2131,7 +2219,7 @@ class MessageBox extends HookConsumerWidget {
             // in the tree.
             child: Stack(
               children: [
-                Offstage(offstage: preview != null, child: moving(field)),
+                Offstage(offstage: preview != null, child: moving(pressed)),
                 ?preview,
               ],
             ),
@@ -2438,7 +2526,10 @@ class MessageBox extends HookConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Flexible(
-              child: GestureDetector(
+              child: _TakingBox(
+                place: own,
+                over: draggedOver,
+                radius: look.radius,
                 // The whole box is the field's.
                 onTap: focus.requestFocus,
                 child: StateFade(
@@ -2505,6 +2596,51 @@ class MessageBox extends HookConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The box's frame, [child]: a click anywhere on it is the field's ([onTap]),
+/// and it's [place], which takes what's dropped on it (A541). While something
+/// is dragged [over] it, a line around it says that it takes it, as around an
+/// agent that takes another (Bring in): over the box, so nothing moves.
+class _TakingBox extends StatelessWidget {
+  const _TakingBox({
+    required this.place,
+    required this.over,
+    required this.radius,
+    required this.onTap,
+    required this.child,
+  });
+
+  final DropPlace place;
+  final bool over;
+  final double radius;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Palette.of(context).accent;
+    return DropArea(
+      place: place,
+      child: StateFade(
+        on: over,
+        builder: (context, t, child) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border: t == 0
+                ? null
+                : Border.all(
+                    color: accent.withValues(alpha: accent.a * t),
+                    width: 1.5,
+                  ),
+          ),
+          child: child,
+        ),
+        child: GestureDetector(onTap: onTap, child: child),
       ),
     );
   }
