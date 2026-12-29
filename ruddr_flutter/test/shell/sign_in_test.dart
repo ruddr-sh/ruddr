@@ -132,6 +132,87 @@ void main() {
     },
   );
 
+  group("Given Ruddr signed out, its window in front,", () {
+    late FakeBackend backend;
+    late OpenedLinks links;
+    late FakeFrame frame;
+
+    setUp(() {
+      links = OpenedLinks();
+      frame = FakeFrame()..focused.value = true;
+      backend = FakeBackend(
+        chats: [ChatState.search],
+        account: const SignedOut(),
+      );
+    });
+
+    testWidgets(
+      'when Sign in is clicked, and the window goes behind your browser and comes to the front again, '
+      'then the server is asked at once whether your browser finished it (S784).',
+      (tester) async {
+        await pumpApp(
+          tester,
+          backend: backend,
+          frame: frame,
+          overrides: [links.override],
+        );
+        await settle(tester);
+        await clickAndSettle(tester, theR);
+        await tester.tap(inAccountMenu(find.text('Sign in')));
+        await tester.pump();
+
+        frame.focused.value = false;
+        await tester.pump();
+        frame.focused.value = true;
+        await tester.pump();
+
+        expect(backend.accountCalls, ['signIn', 'readPlan']);
+      },
+    );
+
+    testWidgets(
+      "when Sign in is clicked, and the window, narrowed to a phone's, goes behind your browser and comes to the front again, "
+      'then the server is asked at once whether your browser finished it (S784).',
+      (tester) async {
+        await pumpApp(
+          tester,
+          backend: backend,
+          frame: frame,
+          overrides: [links.override],
+        );
+        await settle(tester);
+        await clickAndSettle(tester, theR);
+        await tester.tap(inAccountMenu(find.text('Sign in')));
+        await tester.pump();
+        setPhoneDrawingSize(tester);
+        await settle(tester);
+
+        frame.focused.value = false;
+        await tester.pump();
+        frame.focused.value = true;
+        await tester.pump();
+
+        expect(backend.accountCalls, ['signIn', 'readPlan']);
+      },
+    );
+
+    testWidgets(
+      'when the window goes behind another and comes to the front again, '
+      'then nothing is asked of ruddr.sh.',
+      (tester) async {
+        await pumpApp(tester, backend: backend, frame: frame);
+        await settle(tester);
+
+        frame.focused.value = false;
+        await tester.pump();
+        frame.focused.value = true;
+        await tester.pump();
+
+        expect(backend.accountCalls, isEmpty);
+      },
+    );
+  });
+
   group(
     'Given Ruddr signed out, the server refusing a sign-in, "Ruddr\'s cloud can\'t be reached: try again",',
     () {

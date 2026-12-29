@@ -10,6 +10,7 @@ import '../kept_then_told.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../whole_file.dart';
+import 'browser_asks.dart';
 
 /// This machine's Ruddr account (S418; payments.md, Signing in and the plan):
 /// its sign-in through its owner's browser, and what it keeps of what the
@@ -17,10 +18,10 @@ import '../whole_file.dart';
 ///
 /// - **Signing in** ([signIn]) asks Ruddr's cloud for a sign-in of this
 ///   machine ([machineId], [name]), whose link the app opens and shows to
-///   copy. The server then collects it with its secret each
-///   [collectEvery] until the browser finished it, or the app cancelled it
-///   ([cancel]); it ends, signed out, as its link ends, whatever the cloud
-///   answered. Nothing listens on a port.
+///   copy. The server then collects it with its secret, as often as
+///   [collects] says, until the browser finished it, or the app cancelled
+///   it ([cancel]); it ends, signed out, as its link ends, whatever the
+///   cloud answered. Nothing listens on a port.
 /// - **What it keeps,** once collected: the credential it calls the cloud with,
 ///   the account's email and what the account holds, in its file in [folder]
 ///   ([fileName]), the folder and the file readable by you alone. The credential reaches the
@@ -54,14 +55,19 @@ import '../whole_file.dart';
 ///   sign-in may start for a plan's checkout.
 /// - **A checkout** started from this machine (A438; payments.md, The
 ///   paywall), by a sign-in for a plan once collected, or a link to the
-///   checkout signed in, is looked for: what the account holds is asked
-///   [lookEvery] until it holds a plan, for [lookFor] at most, and its plan
-///   read once it does, so the app turns into your plan by itself, and
-///   Anywhere's endpoint binds, with no day's wait for the next renewal. A
-///   look asks `machine.account` alone, which reads the cloud's own
-///   records; the plan, which asks the seller, waits for a plan to hold.
-///   [readPlan] looks at once meanwhile, as the app asks once its window
-///   comes to the front.
+///   checkout signed in, is looked for: what the account holds is asked, as
+///   often as [looks] says, until it holds a plan, for [lookFor] at most, and
+///   its plan read once it does, so the app turns into your plan by itself,
+///   and Anywhere's endpoint binds, with no day's wait for the next renewal.
+///   A look asks `machine.account` alone, which reads the cloud's own
+///   records; the plan, which asks the seller, waits for a plan to hold, and
+///   the looks go on until it's read. When it started is kept in the file,
+///   so a server that starts again meanwhile goes on looking (S784).
+/// - **What waits on your browser** (S784), a sign-in or a checkout, is
+///   asked less often after its first minutes, as most of what a crowd's
+///   machines ask is of ones left there ([BrowserAsks]); and at once as
+///   Ruddr comes to the front ([readPlan]), so that whoever comes back from
+///   the browser never waits.
 /// - **Anywhere's price** by the month ([price]; A438), which the app's
 ///   offer shows: the cloud's `plans.prices`, which takes no account, kept
 ///   [priceKeptFor] once read.
@@ -97,10 +103,18 @@ final class CloudAccount {
     Random? random,
     DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
-    this.collectEvery = const Duration(seconds: 3),
+    this.collects = const AskPace(
+      every: Duration(seconds: 3),
+      atFirst: Duration(minutes: 2),
+      later: Duration(seconds: 15),
+    ),
     this.renewEvery = const Duration(days: 1),
     this.retryAfter = const Duration(hours: 1),
-    this.lookEvery = const Duration(seconds: 5),
+    this.looks = const AskPace(
+      every: Duration(seconds: 5),
+      atFirst: Duration(minutes: 3),
+      later: Duration(seconds: 30),
+    ),
     this.lookFor = const Duration(minutes: 30),
     this.priceKeptFor = const Duration(hours: 1),
     void Function(String message)? log,
@@ -123,8 +137,8 @@ final class CloudAccount {
   /// which the sign-in's page shows.
   final String name;
 
-  /// How long the server waits between two collects of its sign-in.
-  final Duration collectEvery;
+  /// How often the server collects its sign-in, from its start.
+  final AskPace collects;
 
   /// How long after a renewal that went through the next is due.
   final Duration renewEvery;
@@ -132,8 +146,8 @@ final class CloudAccount {
   /// How long after a renewal that failed it's tried again.
   final Duration retryAfter;
 
-  /// How long between two looks for the plan a checkout buys.
-  final Duration lookEvery;
+  /// How often the plan a checkout buys is looked for, from its start.
+  final AskPace looks;
 
   /// How long a checkout is looked for, from its start, at most.
   final Duration lookFor;
@@ -167,10 +181,11 @@ final class CloudAccount {
   /// What Anywhere tells the cloud, one after another (S480).
   final _tells = Serial('account tells');
 
-  /// The checkout looked for: the credential it was started under, and
-  /// when the looks end; and the next look, while one waits.
-  ({String credential, DateTime until})? _checkout;
-  Timer? _nextLook;
+  /// What the cloud is asked until your browser is done with it: the
+  /// sign-in under way, or, signed in, the checkout looked for, [_waited],
+  /// as where the machine stands names it ([_enter]).
+  BrowserAsks? _asks;
+  Object? _waited;
 
   /// Anywhere's price as last read, and when; the read under way.
   ({RuddrPrice price, DateTime at})? _price;
@@ -197,6 +212,10 @@ final class CloudAccount {
         holds: _untilItsEnd(kept.holds),
         renewAt: kept.renewAt,
         plan: null,
+        checkout: switch (kept.checkoutAt) {
+          final at? when _now().isBefore(at.add(lookFor)) => _Checkout(at),
+          _ => null,
+        },
       ),
     );
     if (kept.renewAt.isAfter(_now())) unawaited(readPlan());
@@ -319,16 +338,14 @@ final class CloudAccount {
   }
 
   /// Reads the plan the account holds again, as the app asks once its R
-  /// opens: [watch] tells it once read. While a checkout is looked for, it
-  /// looks at once first, as the app asks once its window comes to the
-  /// front. Nothing happens while it isn't signed in; a read that failed is
-  /// logged, and leaves the plan as it was.
+  /// opens: [watch] tells it once read. While a sign-in is under way, or a
+  /// checkout looked for, it's collected, or looked for, at once, as the app
+  /// asks once it comes to the front (S784; [BrowserAsks.atFront]). Nothing
+  /// happens while it's signed out; a read that failed is logged, and leaves
+  /// the plan as it was.
   Future<void> readPlan() async {
-    if (_stage case _SignedIn(:final credential)) {
-      // A look that finds the plan bought has read it already.
-      if (_checkout?.credential == credential && await _look()) return;
-      await _showPlan(credential);
-    }
+    if (_asks case final asks?) return asks.atFront();
+    if (_stage case _SignedIn(:final credential)) await _showPlan(credential);
   }
 
   /// Anywhere's price by the month, as ruddr.sh sells it (A438; payments.md,
@@ -392,7 +409,15 @@ final class CloudAccount {
         plan: wanted,
         cycle: every,
       );
-      if (page == cloud.SiteLinkPage.checkout) _lookForPlan(credential);
+      // Not once it signed out meanwhile.
+      if (page == cloud.SiteLinkPage.checkout) {
+        if (_heldNow(credential) case final now?) {
+          _enter(now.copy(checkout: _started()));
+          // Kept before your browser opens it, so that no restart from then
+          // on forgets it.
+          await written;
+        }
+      }
       return link;
     } on cloud.MachineCredentialRefused {
       await _forget(credential, _noLongerKnown);
@@ -607,7 +632,7 @@ final class CloudAccount {
   Future<void> close() async {
     _closed = true;
     _cancelTimers();
-    _stopLooking();
+    _asks?.stop();
     await _writes.idle;
     client.close();
     await _changes.close();
@@ -621,13 +646,11 @@ final class CloudAccount {
     final before = _stage;
     _stage = stage;
     _cancelTimers();
-    // Signed out, no checkout is looked for any more.
-    if (stage is! _SignedIn) _stopLooking();
+    _askOf(stage);
     switch (stage) {
       case _SignedOut():
         break;
       case final _SigningIn signingIn:
-        _at(_now().add(collectEvery), () => _collect(signingIn));
         _at(signingIn.endsAt, () => _ends(signingIn));
       case final _SignedIn signedIn:
         _at(signedIn.renewAt, _renew);
@@ -672,22 +695,53 @@ final class CloudAccount {
     _enter(const _SignedOut());
   }
 
+  /// Has the cloud asked of what [stage] waits on your browser for, its
+  /// sign-in or its checkout, and of nothing else: one asked of already goes
+  /// on as it was, as a checkout does through a renewal.
+  void _askOf(_Stage stage) {
+    final waited = switch (stage) {
+      _SignedOut() => null,
+      _SigningIn() => stage,
+      _SignedIn(:final checkout) => checkout,
+    };
+    if (identical(waited, _waited)) return;
+    _asks?.stop();
+    _waited = waited;
+    _asks = switch (stage) {
+      final _SigningIn signingIn => BrowserAsks(
+        ({required atFront}) => _collect(signingIn),
+        pace: collects,
+        since: _now(),
+        now: _now,
+        timer: _timer,
+      ),
+      _SignedIn(:final credential, :final checkout?) => BrowserAsks(
+        ({required atFront}) => _look(credential, checkout, atFront: atFront),
+        pace: looks,
+        since: checkout.startedAt,
+        now: _now,
+        timer: _timer,
+      ),
+      _ => null,
+    };
+  }
+
   /// Collects [signingIn]: not yet, until its browser finished it; then
   /// keeps its credential, signed in, and asks what the account holds at
-  /// once. One the cloud knows no more ends, signed out; one whose collect
-  /// failed, whatever the cloud answered, is collected again
-  /// [collectEvery] later, until its link ends.
-  Future<void> _collect(_SigningIn signingIn) async {
+  /// once. One the cloud knows no more ends, signed out. Whether the cloud
+  /// answered: one whose collect failed is collected again, until its link
+  /// ends.
+  Future<bool> _collect(_SigningIn signingIn) async {
     final cloud.MachineSignInCollected? collected;
     try {
       collected = await client.machineSignIn.collect(secret: signingIn.secret);
     } on Object catch (error) {
-      if (!identical(_stage, signingIn)) return;
-      _log('the sign-in couldn\'t be collected now: ${_why(error)}');
-      _enter(signingIn);
-      return;
+      if (identical(_stage, signingIn)) {
+        _log('the sign-in couldn\'t be collected now: ${_why(error)}');
+      }
+      return false;
     }
-    if (!identical(_stage, signingIn)) return;
+    if (!identical(_stage, signingIn)) return true;
     switch (collected) {
       case null:
         _log('the sign-in ended unfinished');
@@ -706,13 +760,14 @@ final class CloudAccount {
             holds: null,
             renewAt: _now(),
             plan: null,
+            // Its site goes on to the checkout once signed in.
+            checkout: signingIn.forPlan ? _started() : null,
           ),
         );
-        // Its site goes on to the checkout once signed in.
-        if (signingIn.forPlan) _lookForPlan(credential);
       case cloud.MachineSignInCollected():
-        _enter(signingIn);
+        break;
     }
+    return true;
   }
 
   /// Renews the account of the machine signed in, as its renewal comes due:
@@ -792,67 +847,61 @@ final class CloudAccount {
     }
   }
 
-  /// Looks for the plan a checkout started under [credential] buys (A438),
-  /// from now until [lookFor] has passed: what the account holds is asked
-  /// [lookEvery], until it holds a plan.
-  void _lookForPlan(String credential) {
+  /// A checkout started now, whose plan is looked for from here on (A438).
+  _Checkout _started() {
     _log(
-      'a checkout started: what the account holds is asked every '
-      '${lookEvery.inSeconds} s until it holds a plan',
+      'a checkout started: what the account holds is asked until it holds a '
+      'plan',
     );
-    _checkout = (credential: credential, until: _now().add(lookFor));
-    _lookAgain();
+    return _Checkout(_now());
   }
 
-  /// Waits [lookEvery] for the next look, while a checkout is looked for.
-  void _lookAgain() {
-    _nextLook?.cancel();
-    _nextLook = _checkout == null || _closed
-        ? null
-        : _timer(lookEvery, () => unawaited(_look()));
-  }
-
-  void _stopLooking() {
-    _checkout = null;
-    _nextLook?.cancel();
-    _nextLook = null;
-  }
-
-  /// One look for the checkout's plan: what the account holds is asked
-  /// anew, never taken from what it held, which a plan that ended since the
-  /// last renewal still names until its next; and its plan read once it
-  /// holds one, which ends the looks, as do the machine signing out or in
-  /// again, and the end of [lookFor]. While a renewal is asking it now, the
-  /// next look asks. Otherwise the next waits [lookEvery]. A look that fails
-  /// is tried again at the next, and none is logged. Whether it found the
-  /// plan bought, and read it.
-  Future<bool> _look() async {
-    final checkout = _checkout;
-    if (checkout == null) return false;
-    _nextLook?.cancel();
-    final asked = _heldNow(checkout.credential);
-    if (asked == null || !_now().isBefore(checkout.until)) {
-      if (identical(_checkout, checkout)) _stopLooking();
-      return false;
+  /// One look for the plan [checkout] buys, started under [credential]:
+  /// what the account holds is asked anew, never taken from what it held,
+  /// which a plan that ended since the last renewal still names until its
+  /// next; and its plan read once it holds one, which ends the looks once
+  /// it's read, as the end of [lookFor] does. While a renewal is asking it
+  /// now, the next look asks. Looked [atFront], its plan is read whatever it
+  /// found, as the app asked. Whether the cloud answered all it was asked:
+  /// a look that failed isn't logged.
+  Future<bool> _look(
+    String credential,
+    _Checkout checkout, {
+    required bool atFront,
+  }) async {
+    final asked = _heldNow(credential);
+    if (asked == null) return true;
+    if (!_now().isBefore(checkout.startedAt.add(lookFor))) {
+      _ended(credential, checkout);
+      if (atFront) await _showPlan(credential);
+      return true;
     }
-    var renewal = _Renewal.failed;
-    if (_renewing.add(checkout.credential)) {
+    _Renewal? looked;
+    if (_renewing.add(credential)) {
       try {
-        renewal = await _askHeld(asked, looking: true);
+        looked = await _askHeld(asked, looking: true);
       } finally {
-        _renewing.remove(checkout.credential);
+        _renewing.remove(credential);
       }
+      if (_heldNow(credential) == null) return true;
     }
-    if (!identical(_checkout, checkout)) return false;
-    if (renewal != _Renewal.answered ||
-        _heldNow(checkout.credential)?.holds == null) {
-      _lookAgain();
-      return false;
+    final found =
+        looked == _Renewal.answered && _heldNow(credential)?.holds != null;
+    if (!found && !atFront) return looked != _Renewal.failed;
+    final read = await _showPlan(credential);
+    if (found && read) {
+      _log('the account holds a plan: the checkout is no longer looked for');
+      _ended(credential, checkout);
     }
-    _log('the account holds a plan: the checkout is no longer looked for');
-    _stopLooking();
-    await _showPlan(checkout.credential);
-    return true;
+    return read && looked != _Renewal.failed;
+  }
+
+  /// Looks for [checkout]'s plan no more, while it's the one looked for.
+  void _ended(String credential, _Checkout checkout) {
+    if (_heldNow(credential) case final now?
+        when identical(now.checkout, checkout)) {
+      _enter(now.copy(checkout: null));
+    }
   }
 
   /// Drops [holds], which ended, while it's what the account holds.
@@ -886,15 +935,17 @@ final class CloudAccount {
   }
 
   /// Reads [credential]'s plan, and shows it while [credential] is held,
-  /// unless a read asked after it was shown first.
-  Future<void> _showPlan(String credential) async {
+  /// unless a read asked after it was shown first. Whether it was read.
+  Future<bool> _showPlan(String credential) async {
     final ask = ++_planAsks;
     final read = await _readPlan(credential);
-    if (read == null || ask < _planShown) return;
+    if (read == null) return false;
+    if (ask < _planShown) return true;
     if (_heldNow(credential) case final now?) {
       _planShown = ask;
       _enter(now.copy(plan: read.plan));
     }
+    return true;
   }
 
   /// The credential the machine is signed in with now.
@@ -937,6 +988,7 @@ final class CloudAccount {
           :final email,
           :final holds,
           :final renewAt,
+          :final checkout,
         ):
           await writeFileWhole(
             _file,
@@ -946,6 +998,7 @@ final class CloudAccount {
               'email': email,
               'holds': holds?.kept,
               'renewAt': renewAt.toUtc().toIso8601String(),
+              'checkoutAt': ?checkout?.startedAt.toUtc().toIso8601String(),
             }),
             yoursAlone: true,
           );
@@ -976,18 +1029,23 @@ final class CloudAccount {
     try {
       return switch (jsonDecode(text)) {
         {
-          'credential': final String credential,
-          'account': final String account,
-          'email': final String? email,
-          'holds': final Map<String, dynamic>? holds,
-          'renewAt': final String renewAt,
-        } =>
+              'credential': final String credential,
+              'account': final String account,
+              'email': final String? email,
+              'holds': final Map<String, dynamic>? holds,
+              'renewAt': final String renewAt,
+            } &&
+            final Map<String, dynamic> kept =>
           _Kept(
             credential: credential,
             account: cloud.UuidValue.fromString(account),
             email: email,
             holds: holds == null ? null : _Holds.fromKept(holds),
             renewAt: DateTime.parse(renewAt),
+            checkoutAt: switch (kept['checkoutAt']) {
+              final String at => DateTime.parse(at),
+              _ => null,
+            },
           ),
         {
                   'credential': final String credential,
@@ -1007,6 +1065,7 @@ final class CloudAccount {
               _ => null,
             },
             renewAt: _now(),
+            checkoutAt: null,
           ),
         _ => throw const FormatException('not a sign-in'),
       };
@@ -1115,6 +1174,7 @@ final class _Kept {
     required this.email,
     required this.holds,
     required this.renewAt,
+    required this.checkoutAt,
   });
 
   final String credential;
@@ -1122,6 +1182,9 @@ final class _Kept {
   final String? email;
   final _Holds? holds;
   final DateTime renewAt;
+
+  /// When the checkout looked for started; none with none looked for.
+  final DateTime? checkoutAt;
 }
 
 /// What the account holds, as the cloud said it: its plan, unknown for one
@@ -1191,6 +1254,14 @@ final class _SigningIn extends _Stage {
   );
 }
 
+/// A checkout your browser is on, whose plan is looked for: one started
+/// again is another.
+final class _Checkout {
+  _Checkout(this.startedAt);
+
+  final DateTime startedAt;
+}
+
 final class _SignedIn extends _Stage {
   const _SignedIn({
     required this.credential,
@@ -1199,6 +1270,7 @@ final class _SignedIn extends _Stage {
     required this.holds,
     required this.renewAt,
     required this.plan,
+    required this.checkout,
   });
 
   /// What it calls the cloud's `machine` calls with, and an admin's two of
@@ -1223,11 +1295,15 @@ final class _SignedIn extends _Stage {
   /// never held one, and until it's first read.
   final cloud.MachinePlan? plan;
 
+  /// The checkout whose plan is looked for (A438); none with none.
+  final _Checkout? checkout;
+
   _SignedIn copy({
     Object? email = _same,
     Object? holds = _same,
     DateTime? renewAt,
     Object? plan = _same,
+    Object? checkout = _same,
   }) => _SignedIn(
     credential: credential,
     account: account,
@@ -1235,6 +1311,9 @@ final class _SignedIn extends _Stage {
     holds: identical(holds, _same) ? this.holds : holds as _Holds?,
     renewAt: renewAt ?? this.renewAt,
     plan: identical(plan, _same) ? this.plan : plan as cloud.MachinePlan?,
+    checkout: identical(checkout, _same)
+        ? this.checkout
+        : checkout as _Checkout?,
   );
 
   @override
@@ -1245,6 +1324,7 @@ final class _SignedIn extends _Stage {
     email: email,
     until: holds?.until,
     planHeld: plan,
+    looksForPlan: checkout != null,
   );
 }
 

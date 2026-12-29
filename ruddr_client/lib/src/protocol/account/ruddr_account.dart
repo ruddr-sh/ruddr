@@ -33,6 +33,7 @@ abstract class RuddrAccount
     this.email,
     this.until,
     this.planHeld,
+    this.looksForPlan,
   });
 
   factory RuddrAccount({
@@ -44,6 +45,7 @@ abstract class RuddrAccount
     String? email,
     DateTime? until,
     _imtqc230.MachinePlan? planHeld,
+    bool? looksForPlan,
   }) = _RuddrAccountImpl;
 
   factory RuddrAccount.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -68,6 +70,9 @@ abstract class RuddrAccount
       planHeld: jsonSerialization['planHeld'] == null
           ? null
           : _imtqc230.MachinePlan.fromJson(jsonSerialization['planHeld']),
+      looksForPlan: jsonSerialization['looksForPlan'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['looksForPlan']),
     );
   }
 
@@ -108,6 +113,13 @@ abstract class RuddrAccount
   /// held one, and until it's first read. Never kept in the server's file.
   _imtqc230.MachinePlan? planHeld;
 
+  /// Signed in: whether the server looks for the plan a checkout your
+  /// browser is on buys (S784), so that any window of the app, and the
+  /// phone, has it looked for at once as you come back
+  /// (`account.readPlan`). Null while it isn't signed in, and from a server
+  /// before it, which looks for one too and doesn't say.
+  bool? looksForPlan;
+
   /// Returns a shallow copy of this [RuddrAccount]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -120,6 +132,7 @@ abstract class RuddrAccount
     String? email,
     DateTime? until = const _isc.$UndefinedDateTime(),
     _imtqc230.MachinePlan? planHeld,
+    bool? looksForPlan,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -133,6 +146,7 @@ abstract class RuddrAccount
       if (email != null) 'email': email,
       if (until != null) 'until': until?.toJson(),
       if (planHeld != null) 'planHeld': planHeld?.toJson(),
+      if (looksForPlan != null) 'looksForPlan': looksForPlan,
     };
   }
 
@@ -155,6 +169,7 @@ abstract class RuddrAccount
             :
               // ignore: dead_code
               planHeld?.toJson(),
+      if (looksForPlan != null) 'looksForPlan': looksForPlan,
     };
   }
 
@@ -176,6 +191,7 @@ class _RuddrAccountImpl extends RuddrAccount {
     String? email,
     DateTime? until,
     _imtqc230.MachinePlan? planHeld,
+    bool? looksForPlan,
   }) : super._(
          stage: stage,
          link: link,
@@ -185,6 +201,7 @@ class _RuddrAccountImpl extends RuddrAccount {
          email: email,
          until: until,
          planHeld: planHeld,
+         looksForPlan: looksForPlan,
        );
 
   /// Returns a shallow copy of this [RuddrAccount]
@@ -200,6 +217,7 @@ class _RuddrAccountImpl extends RuddrAccount {
     Object? email = _Undefined,
     DateTime? until = const _isc.$UndefinedDateTime(),
     Object? planHeld = _Undefined,
+    Object? looksForPlan = _Undefined,
   }) {
     return RuddrAccount(
       stage: stage ?? this.stage,
@@ -214,6 +232,7 @@ class _RuddrAccountImpl extends RuddrAccount {
       planHeld: planHeld is _imtqc230.MachinePlan?
           ? planHeld
           : this.planHeld?.copyWith(),
+      looksForPlan: looksForPlan is bool? ? looksForPlan : this.looksForPlan,
     );
   }
 }

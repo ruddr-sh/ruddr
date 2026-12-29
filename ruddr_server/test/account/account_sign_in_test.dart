@@ -328,6 +328,9 @@ void main() {
     );
 
     group('Given a sign-in under way, started at 09:00,', () {
+      final account = UuidValue.fromString(
+        '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+      );
       late AccountWorld world;
 
       setUp(() async {
@@ -371,6 +374,208 @@ void main() {
           await world.appReads(RuddrAccountStage.signedOut);
 
           expect(File(world.file).existsSync(), isFalse);
+        },
+      );
+
+      test(
+        'when your browser finishes it at 09:00:10, '
+        'then it\'s collected at 09:00:12, and the app reads it signed in.',
+        () async {
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 0, 10));
+          world.cloud.finish(
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 12));
+          final read = await world.appReads(RuddrAccountStage.signedIn);
+
+          expect(
+            [read.account, world.cloud.askedAt('machineSignIn.collect').last],
+            [account, DateTime.utc(2026, 12, 10, 9, 0, 12)],
+          );
+        },
+      );
+
+      test(
+        'when 5 minutes pass with it unfinished, '
+        'then it was collected every 3 s until 09:02, then every 15 s (S784).',
+        () async {
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 5));
+
+          expect(world.cloud.askedAt('machineSignIn.collect'), [
+            for (var s = 3; s <= 120; s += 3)
+              DateTime.utc(2026, 12, 10, 9, 0, s),
+            for (var s = 135; s <= 300; s += 15)
+              DateTime.utc(2026, 12, 10, 9, 0, s),
+          ]);
+        },
+      );
+
+      test(
+        'when your browser finishes it just after 09:05, '
+        'then it\'s collected at 09:05:15, and the app reads it signed in.',
+        () async {
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 5, 1));
+          world.cloud.finish(
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 5, 15));
+          final read = await world.appReads(RuddrAccountStage.signedIn);
+
+          expect(
+            [read.account, world.cloud.askedAt('machineSignIn.collect').last],
+            [account, DateTime.utc(2026, 12, 10, 9, 5, 15)],
+          );
+        },
+      );
+
+      test(
+        'when your browser finishes it just after 09:05, and Ruddr comes to the front at 09:05:02, '
+        'then the app reads it signed in then (S784).',
+        () async {
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 5, 2));
+          world.cloud.finish(
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await endpoints.account.readPlan(builder);
+          final read = await world.appReads(RuddrAccountStage.signedIn);
+
+          expect(
+            [read.account, world.clock.now()],
+            [account, DateTime.utc(2026, 12, 10, 9, 5, 2)],
+          );
+        },
+      );
+
+      test(
+        'when a collect is under way as your browser finishes it and Ruddr comes to the front, '
+        'then the app reads it signed in with no more time passing.',
+        () async {
+          final held = world.cloud.collectsHeld = Completer<void>();
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 3));
+          await until(
+            () => world.cloud.calls.contains('machineSignIn.collect'),
+            what: 'the collect to reach the cloud',
+          );
+          world.cloud
+            ..collectsHeld = null
+            ..finish(credential: 'credential-of-devbox', account: account);
+          final asked = endpoints.account.readPlan(builder);
+          held.complete();
+          await asked;
+          final read = await world.appReads(RuddrAccountStage.signedIn);
+
+          expect(
+            [read.account, world.clock.now()],
+            [account, DateTime.utc(2026, 12, 10, 9, 0, 3)],
+          );
+        },
+      );
+
+      test(
+        'when Ruddr comes to the front at 09:00:01, the cloud slow to answer, and again at 09:00:07, your browser having finished it between, '
+        'then the app reads it signed in then (S784).',
+        () async {
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 1));
+          final held = world.cloud.collectsHeld = Completer<void>();
+          final first = endpoints.account.readPlan(builder);
+          await until(
+            () => world.cloud.calls.contains('machineSignIn.collect'),
+            what: 'the first return\'s collect to reach the cloud',
+          );
+          world.cloud
+            ..collectsHeld = null
+            ..finish(credential: 'credential-of-devbox', account: account);
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 7));
+          final second = endpoints.account.readPlan(builder);
+          held.complete();
+          await untilDone(Future.wait([first, second]), 'both returns\' asks');
+          final read = await world.appReads(RuddrAccountStage.signedIn);
+
+          expect(
+            [read.account, world.cloud.askedAt('machineSignIn.collect')],
+            [
+              account,
+              [
+                DateTime.utc(2026, 12, 10, 9, 0, 1),
+                DateTime.utc(2026, 12, 10, 9, 0, 7),
+              ],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when two windows of Ruddr\'s come to the front at once at 09:00:01, '
+        'then it\'s collected once then, and next at 09:00:04 (S784).',
+        () async {
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 1));
+          await Future.wait([
+            endpoints.account.readPlan(builder),
+            endpoints.account.readPlan(builder),
+          ]);
+
+          expect(
+            [
+              world.cloud.askedAt('machineSignIn.collect'),
+              world.clock.waiting,
+            ],
+            [
+              [DateTime.utc(2026, 12, 10, 9, 0, 1)],
+              [
+                DateTime.utc(2026, 12, 10, 9, 0, 4),
+                DateTime.utc(2026, 12, 10, 9, 15),
+              ],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the cloud fails its collect at 09:00:03, and answers from then on, '
+        'then it\'s collected at 09:00:18, then every 3 s again (S784).',
+        () async {
+          world.cloud.failing.add('machineSignIn.collect');
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 0, 4));
+          world.cloud.failing.clear();
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 0, 24));
+
+          expect(world.cloud.askedAt('machineSignIn.collect'), [
+            DateTime.utc(2026, 12, 10, 9, 0, 3),
+            DateTime.utc(2026, 12, 10, 9, 0, 18),
+            DateTime.utc(2026, 12, 10, 9, 0, 21),
+            DateTime.utc(2026, 12, 10, 9, 0, 24),
+          ]);
+        },
+      );
+
+      test(
+        'when the server stops at 09:00:10, starts again on its data folder, and 5 minutes pass, '
+        'then the cloud is collected no more, as it starts signed out.',
+        () async {
+          await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 0, 10));
+          await world.account.close();
+          await world.serverStarts(dataFolder: world.dataFolder);
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 5, 10));
+          final stands = await untilDone(
+            world.account.watch().first,
+            'where it stands',
+          );
+
+          expect(
+            [
+              stands.stage,
+              world.cloud.askedAt('machineSignIn.collect').last,
+              world.clock.waiting,
+            ],
+            [
+              RuddrAccountStage.signedOut,
+              DateTime.utc(2026, 12, 10, 9, 0, 9),
+              isEmpty,
+            ],
+          );
         },
       );
 

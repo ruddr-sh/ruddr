@@ -2317,6 +2317,7 @@ Account accountOf(wire.RuddrAccount account) => switch (account) {
       final held? => heldPlanOf(held),
       null => null,
     },
+    looksForPlan: account.looksForPlan,
   ),
   _ => const AccountUnknown(),
 };

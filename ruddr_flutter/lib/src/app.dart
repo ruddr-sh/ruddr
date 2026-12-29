@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'backend/backend.dart' show rootReadsProvider;
 import 'phone/phone_shell.dart';
 import 'shell.dart';
+import 'shell/account.dart' show accountAtFrontProvider;
 import 'shell/draft_sync.dart' show boxDraftsProvider;
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
@@ -91,6 +92,9 @@ class _Frame extends HookConsumerWidget {
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
     // What you've begun writing, on any device, stands in its boxes (A533).
     if (reads) ref.listen(boxDraftsProvider, (_, _) {});
+    // What you may have finished in your browser is asked of as you come
+    // back, whichever frame it is (S784).
+    if (reads) ref.listen(accountAtFrontProvider, (_, _) {});
     // What you're in stays in front as the window changes size, and the keys
     // with it (A543).
     useFrameChange(context, ref, reads: reads);

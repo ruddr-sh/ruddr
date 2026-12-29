@@ -562,6 +562,44 @@ void main() {
       );
 
       testWidgets(
+        'when Start 7 days free is clicked, the server older than the app and not saying that it looks for a plan, and the window goes behind your browser and comes to the front again, '
+        'then the server is asked to read the plan at once (A438, S784).',
+        (tester) async {
+          backend.saysItLooks = false;
+          await startOn(tester, backend, links: links, frame: frame);
+          await clickAndSettle(tester, theR);
+          await tester.tap(offerButton('Start 7 days free'));
+          await tester.pump();
+          await tester.pump(motionLimit);
+          backend.accountCalls.clear();
+
+          frame.focused.value = false;
+          await tester.pump();
+          frame.focused.value = true;
+          await deliver(tester);
+
+          expect(backend.accountCalls, ['readPlan']);
+        },
+      );
+
+      testWidgets(
+        'when a checkout starts in another window, and this one comes to the front, '
+        'then the server is asked to read the plan at once (S784).',
+        (tester) async {
+          await startOn(tester, backend, links: links, frame: frame);
+          frame.focused.value = false;
+          await tester.pump();
+
+          await backend.checkoutLink(PlanCycle.monthly);
+          backend.accountCalls.clear();
+          frame.focused.value = true;
+          await deliver(tester);
+
+          expect(backend.accountCalls, ['readPlan']);
+        },
+      );
+
+      testWidgets(
         'when Start 7 days free is clicked, and 30 minutes pass with no plan, '
         'then the menu offers Anywhere again.',
         (tester) async {

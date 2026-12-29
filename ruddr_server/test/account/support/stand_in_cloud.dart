@@ -185,6 +185,14 @@ final class StandInCloud {
   /// string, which the client can't read.
   var malformedCollects = false;
 
+  /// While set as a collect arrives, its answer, made as it arrives, waits
+  /// for it to complete before it's sent, as while the cloud is slow.
+  Completer<void>? collectsHeld;
+
+  /// While set as a link to the site is asked, its answer, made as it
+  /// arrives, waits for it to complete before it's sent.
+  Completer<void>? siteLinksHeld;
+
   /// While set as a renewal arrives, its answer, made as it arrives,
   /// waits for it to complete before it's sent.
   Completer<void>? renewalsHeld;
@@ -213,6 +221,16 @@ final class StandInCloud {
   ({String credential, cloud.UuidValue account})? _finished;
   ({String credential, cloud.UuidValue account})? _collected;
 
+  final _askedAt = <({String call, DateTime at})>[];
+
+  /// When it was asked each [call], as `endpoint.method`, after [since]
+  /// when it's named, by [now], in order.
+  List<DateTime> askedAt(String call, {DateTime? since}) => [
+    for (final asked in _askedAt)
+      if (asked.call == call && (since == null || asked.at.isAfter(since)))
+        asked.at,
+  ];
+
   /// Finishes the sign-in under way as its browser does, for [account]:
   /// its next collect gives [credential].
   void finish({required String credential, required cloud.UuidValue account}) {
@@ -233,6 +251,7 @@ final class StandInCloud {
     final arguments =
         jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
     calls.add(call);
+    _askedAt.add((call: call, at: now()));
     if (call == 'feedback.answer') {
       final headers = <String, List<String>>{};
       request.headers.forEach((name, values) => headers[name] = values);
@@ -272,6 +291,8 @@ final class StandInCloud {
       return;
     }
     final held = switch (call) {
+      'machineSignIn.collect' => collectsHeld,
+      'machine.siteLink' => siteLinksHeld,
       'machine.account' => renewalsHeld,
       'machine.plan' => plansHeld,
       _ => null,
