@@ -26,6 +26,20 @@ fields:
   pushedAt: DateTime?
   startedAt: DateTime?
   unstartedWoke: bool?
+  ### Whether its project's checks run on this PC in place of GitHub's CI
+  ### (S885), as its settings said, `checks: here`, as it was called: a
+  ### checker here takes [head] once it's opened, [startedAt] its check's
+  ### start; null for GitHub's.
+  here: bool?
+  ### When [head]'s check here ended, passed or failed, off its checker, its
+  ### result still to tell GitHub, which [greenAt] follows once it passed;
+  ### null before.
+  endedAt: DateTime?
+  ### When GitHub first refused its merge as its branch's protection has it,
+  ### its checks passed here (S885): it's asked again each minute, and its
+  ### coordinator woken once, [refusedWoke], as it's refused again.
+  refusedAt: DateTime?
+  refusedWoke: bool?
   ### When [head]'s checks were first read all passed; null while they
   ### run.
   greenAt: DateTime?

@@ -39,7 +39,12 @@ import '../../support/executables.dart' show writeExecutable;
 /// are in `started/<commit>.json`, none until it's there (S679); the run
 /// `workflow run` starts of a workflow is the one `workflows/<workflow>`
 /// names (S635); `rebase-off` turns off the repository's setting that lets a
-/// pull request merge with its commits kept (S806); and `offline` makes each
+/// pull request merge with its commits kept (S806); the statuses it's told of
+/// commits are the lines of `statuses`, each the commit, its state, its
+/// context and its words (S885); `protected` has a branch take a merge only
+/// once its head's `checks` passed, as told of `any` source, or, of `actions`,
+/// by GitHub Actions alone, which none told is; a status told waits while
+/// `statuses-held` is there, the other calls going on; and `offline` makes each
 /// call fail, as with the connection lost.
 const _standInGh = r'''#!/bin/bash
 here=$(cd "$(dirname "$0")" && pwd)
@@ -49,6 +54,7 @@ mkdir -p "$here/calls" "$here/prs" "$here/checks" "$here/runs"
 count=$(find "$here/calls" -type f | wc -l)
 printf '%s\0' "$@" > "$here/calls/$(printf '%06d' "$count")"
 origin=$(git remote get-url origin) || exit 1
+call=$2
 if [[ -f $here/offline ]]; then
   echo 'error connecting to api.github.com' >&2
   echo 'check your internet connection or https://githubstatus.com' >&2
@@ -89,6 +95,13 @@ head_of() {
   git -C "$origin" rev-parse --verify -q "refs/heads/$(cat "$here/prs/$1/branch")"
 }
 
+# Whether the branch's protection keeps out a pull request at head $1.
+blocked() {
+  [[ -f $here/protected ]] || return 1
+  [[ $(cat "$here/protected") == any ]] || return 0
+  [[ $(grep "^$1 " "$here/statuses" 2> /dev/null | tail -n 1) != "$1 success checks "* ]]
+}
+
 case "$1 $2" in
   'pr view')
     number=$(find_pr "$3")
@@ -114,9 +127,11 @@ case "$1 $2" in
     if [[ -f $here/prs/$number/merged ]]; then
       merged="{\"oid\":\"$(cat "$here/prs/$number/merged")\"}"
     fi
-    printf '{"number":%s,"state":"%s","headRefOid":"%s","mergeCommit":%s,"url":"https://github.com/owner/app/pull/%s"}\n' \
+    merges=CLEAN
+    if blocked "$(head_of "$number")"; then merges=BLOCKED; fi
+    printf '{"number":%s,"state":"%s","headRefOid":"%s","mergeCommit":%s,"mergeStateStatus":"%s","url":"https://github.com/owner/app/pull/%s"}\n' \
       "$number" "$(cat "$here/prs/$number/state")" "$(head_of "$number")" \
-      "$merged" "$number"
+      "$merged" "$merges" "$number"
     ;;
   'pr create')
     shift 2
@@ -256,6 +271,10 @@ case "$1 $2" in
       echo 'GraphQL: Head branch was modified. Review and try the merge again.' >&2
       exit 1
     fi
+    if blocked "$head"; then
+      echo "X Pull request owner/app#$number is not mergeable: the base branch policy prohibits the merge." >&2
+      exit 1
+    fi
     if [[ -f $here/merge-runs/$number.before ]]; then
       bash "$here/merge-runs/$number.before" || exit 1
     fi
@@ -311,6 +330,23 @@ case "$1 $2" in
       flock -u 9
       bash "$here/merge-runs/$number.after" || exit 1
     fi
+    ;;
+  'api repos/{owner}/{repo}/statuses/'*)
+    fields=()
+    while (( $# > 0 )); do
+      [[ $1 == -f ]] && fields+=("$2")
+      shift
+    done
+    told=${call##*/}
+    for name in state context description; do
+      for field in "${fields[@]}"; do
+        [[ $field == "$name="* ]] && told+=" ${field#*=}"
+      done
+    done
+    # The calls after it go on as GitHub is slow to take it.
+    flock -u 9
+    while [[ -f $here/statuses-held ]]; do sleep 0.05; done
+    echo "$told" >> "$here/statuses"
     ;;
   'api repos/{owner}/{repo}')
     allowed=true
@@ -483,6 +519,27 @@ final class StandInGh {
     ], workingDirectory: repository);
     if (opened.exitCode != 0) throw StateError('${opened.stderr}');
   }
+
+  /// The statuses it was told of commits, in their order, each the commit,
+  /// its state, its context and its words (S885).
+  List<String> get statuses {
+    final told = File('$folder/statuses');
+    return told.existsSync() ? told.readAsLinesSync() : const [];
+  }
+
+  /// Has each status it's told from now on wait till [takesStatuses], as
+  /// GitHub slow to answer (S885).
+  Future<void> holdsStatuses() => File('$folder/statuses-held').create();
+
+  /// Has it take the statuses it's told again, those it held first.
+  Future<void> takesStatuses() => File('$folder/statuses-held').delete();
+
+  /// Has the branches' protection take a merge only once its head's `checks`
+  /// passed, told by any source, or with [actionsAlone] by GitHub Actions
+  /// alone, from now on (S885).
+  Future<void> protects({bool actionsAlone = false}) => File(
+    '$folder/protected',
+  ).writeAsString(actionsAlone ? 'actions' : 'any');
 
   /// Has each merge asked from now on answer never, as a stalled call.
   Future<void> mergesHang() => File('$folder/merge-hangs').create();

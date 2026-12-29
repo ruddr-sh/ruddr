@@ -31,6 +31,10 @@ abstract class LandPullRequest
     this.pushedAt,
     this.startedAt,
     this.unstartedWoke,
+    this.here,
+    this.endedAt,
+    this.refusedAt,
+    this.refusedWoke,
     this.greenAt,
     this.jobs,
     this.going,
@@ -45,6 +49,10 @@ abstract class LandPullRequest
     DateTime? pushedAt,
     DateTime? startedAt,
     bool? unstartedWoke,
+    bool? here,
+    DateTime? endedAt,
+    DateTime? refusedAt,
+    bool? refusedWoke,
     DateTime? greenAt,
     int? jobs,
     int? going,
@@ -66,6 +74,18 @@ abstract class LandPullRequest
       unstartedWoke: jsonSerialization['unstartedWoke'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['unstartedWoke']),
+      here: jsonSerialization['here'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['here']),
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
+      refusedAt: jsonSerialization['refusedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['refusedAt']),
+      refusedWoke: jsonSerialization['refusedWoke'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['refusedWoke']),
       greenAt: jsonSerialization['greenAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['greenAt']),
@@ -102,6 +122,24 @@ abstract class LandPullRequest
 
   bool? unstartedWoke;
 
+  /// Whether its project's checks run on this PC in place of GitHub's CI
+  /// (S885), as its settings said, `checks: here`, as it was called: a
+  /// checker here takes [head] once it's opened, [startedAt] its check's
+  /// start; null for GitHub's.
+  bool? here;
+
+  /// When [head]'s check here ended, passed or failed, off its checker, its
+  /// result still to tell GitHub, which [greenAt] follows once it passed;
+  /// null before.
+  DateTime? endedAt;
+
+  /// When GitHub first refused its merge as its branch's protection has it,
+  /// its checks passed here (S885): it's asked again each minute, and its
+  /// coordinator woken once, [refusedWoke], as it's refused again.
+  DateTime? refusedAt;
+
+  bool? refusedWoke;
+
   /// When [head]'s checks were first read all passed; null while they
   /// run.
   DateTime? greenAt;
@@ -130,6 +168,10 @@ abstract class LandPullRequest
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     bool? unstartedWoke,
+    bool? here,
+    DateTime? endedAt = const _is.$UndefinedDateTime(),
+    DateTime? refusedAt = const _is.$UndefinedDateTime(),
+    bool? refusedWoke,
     DateTime? greenAt = const _is.$UndefinedDateTime(),
     int? jobs,
     int? going,
@@ -146,6 +188,10 @@ abstract class LandPullRequest
       if (pushedAt != null) 'pushedAt': pushedAt?.toJson(),
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
       if (unstartedWoke != null) 'unstartedWoke': unstartedWoke,
+      if (here != null) 'here': here,
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
+      if (refusedAt != null) 'refusedAt': refusedAt?.toJson(),
+      if (refusedWoke != null) 'refusedWoke': refusedWoke,
       if (greenAt != null) 'greenAt': greenAt?.toJson(),
       if (jobs != null) 'jobs': jobs,
       if (going != null) 'going': going,
@@ -175,6 +221,10 @@ class _LandPullRequestImpl extends LandPullRequest {
     DateTime? pushedAt,
     DateTime? startedAt,
     bool? unstartedWoke,
+    bool? here,
+    DateTime? endedAt,
+    DateTime? refusedAt,
+    bool? refusedWoke,
     DateTime? greenAt,
     int? jobs,
     int? going,
@@ -187,6 +237,10 @@ class _LandPullRequestImpl extends LandPullRequest {
          pushedAt: pushedAt,
          startedAt: startedAt,
          unstartedWoke: unstartedWoke,
+         here: here,
+         endedAt: endedAt,
+         refusedAt: refusedAt,
+         refusedWoke: refusedWoke,
          greenAt: greenAt,
          jobs: jobs,
          going: going,
@@ -205,6 +259,10 @@ class _LandPullRequestImpl extends LandPullRequest {
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     Object? unstartedWoke = _Undefined,
+    Object? here = _Undefined,
+    DateTime? endedAt = const _is.$UndefinedDateTime(),
+    DateTime? refusedAt = const _is.$UndefinedDateTime(),
+    Object? refusedWoke = _Undefined,
     DateTime? greenAt = const _is.$UndefinedDateTime(),
     Object? jobs = _Undefined,
     Object? going = _Undefined,
@@ -222,6 +280,12 @@ class _LandPullRequestImpl extends LandPullRequest {
       unstartedWoke: unstartedWoke is bool?
           ? unstartedWoke
           : this.unstartedWoke,
+      here: here is bool? ? here : this.here,
+      endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
+      refusedAt: refusedAt is _is.UndefinedSentinel
+          ? this.refusedAt
+          : refusedAt,
+      refusedWoke: refusedWoke is bool? ? refusedWoke : this.refusedWoke,
       greenAt: greenAt is _is.UndefinedSentinel ? this.greenAt : greenAt,
       jobs: jobs is int? ? jobs : this.jobs,
       going: going is int? ? going : this.going,

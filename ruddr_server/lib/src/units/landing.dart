@@ -1289,6 +1289,22 @@ final class Landing {
     ];
   }
 
+  /// The Dart files of [worktree]'s index that hold `TestOn(`, paths from it:
+  /// those that may name the platforms their tests run on (S885).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<String>> platformed(String worktree) async {
+    final found = await _git(worktree, [
+      'grep', '--cached', '-l', '-z', '-F', 'TestOn(', '--', '*.dart', //
+    ]);
+    // It exits 1 for none.
+    if (found.exitCode > 1) throw LandException(_words(found));
+    return [
+      for (final path in '${found.stdout}'.split('\u0000'))
+        if (path.isNotEmpty) path,
+    ];
+  }
+
   /// The patch of what [tree]'s index stages against its HEAD, binary
   /// files whole (S227), as `ruddr unit commit` keeps it; empty for none.
   ///
@@ -1462,6 +1478,16 @@ final class Landing {
       '$commit^{tree}',
     ]);
     return tree.exitCode == 0 ? '${tree.stdout}'.trim() : null;
+  }
+
+  /// Has [worktree], clean at the commit [head] is checked over, hold
+  /// [head]'s files, its index [head]'s tree (S885): what's checked there is
+  /// what stands on GitHub, its changes staged as a land's patches are.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<void> laidAs(String worktree, String head) async {
+    final laid = await _git(worktree, ['read-tree', '--reset', '-u', head]);
+    if (laid.exitCode != 0) throw LandException(_words(laid));
   }
 
   /// The tree [head] squashed onto [onto], commits of [cwd]'s repository,
@@ -2314,6 +2340,57 @@ final class Landing {
         ...tails[at],
       ],
     ].take(runLogLines).toList();
+  }
+
+  /// Tells GitHub what [commit], a pull request's head in [cwd]'s repository,
+  /// came to in its checks on this PC (S885): a status of that commit alone,
+  /// named as the job its branch's protection asks for ([gateJob]), [passed]
+  /// or failed, with [words]. Told again, it says the same.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> tellChecked(
+    String cwd,
+    String commit, {
+    required bool passed,
+    required String words,
+  }) async {
+    final told = await _gh(cwd, [
+      'api',
+      'repos/{owner}/{repo}/statuses/$commit',
+      '-f',
+      'state=${passed ? 'success' : 'failure'}',
+      '-f',
+      'context=$gateJob',
+      '-f',
+      'description=$words',
+    ]);
+    if (told.exitCode != 0) throw LandException(_words(told));
+  }
+
+  /// Whether the protection of the branch that pull request [number] of
+  /// [cwd]'s repository goes to keeps it from merging now, as GitHub says
+  /// (S885).
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<bool> isBlocked(String cwd, int number) async {
+    final read = await _gh(cwd, [
+      'pr',
+      'view',
+      '$number',
+      '--json',
+      'mergeStateStatus',
+    ]);
+    if (read.exitCode != 0) throw LandException(_words(read));
+    try {
+      if (jsonDecode('${read.stdout}') case {
+        'mergeStateStatus': final String state,
+      }) {
+        return state == 'BLOCKED';
+      }
+    } on FormatException {
+      // Told below.
+    }
+    throw LandException('GitHub doesn\'t tell whether #$number may merge');
   }
 
   /// Merges pull request [number] of [cwd]'s repository squashed, its

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'land_record.dart';
 import 'package:io/io.dart' show shellSplit;
 
 import '../shell_word.dart';
@@ -264,6 +265,12 @@ const outputDrain = 30;
 ///   with their exit, 1 when that was 0. With no list, as when their files
 ///   line fails or their part gives none, none passed whole, as it says.
 ///
+/// With [record], as a check GitHub is told of (S885), it writes what ran as
+/// its last act, once every step passed ([LandRecord]), and says what it's to
+/// run in a line of its own ([landPlanOf]). Each part's files line runs before
+/// its tests then, whether or not they run again, and a rerun's files are
+/// among the rest of them until a report shows them passing whole.
+///
 /// It's written for the bash of macOS too, 3.2, as a checker there runs
 /// it (S281).
 String landStepsScript(
@@ -271,6 +278,7 @@ String landStepsScript(
   List<LandStep> steps, {
   int grace = stopGrace,
   bool alone = false,
+  LandRecordTo? record,
   String? memoryEvents,
 }) {
   String words(List<String> each) => each.map(shellWord).join(' ');
@@ -282,6 +290,11 @@ String landStepsScript(
   ].join(', ');
   return [
     '# ruddr-land: $said',
+    if (record != null)
+      landPlanLine([
+        for (final step in steps)
+          (part: step.part, tests: step.tests, lists: step.files != null),
+      ]),
     '_key=${shellWord(key)}',
     '_parts=(${words([for (final step in steps) step.part ?? '-'])})',
     '_kinds=(${words([for (final step in steps) step.tests ? 'tests' : 'check'])})',
@@ -295,6 +308,9 @@ String landStepsScript(
     '_most=$mostRerunFiles',
     '_grace=$grace',
     '_alone=${alone ? 1 : 0}',
+    '_record=${shellWord(record?.path ?? '')}',
+    '_recordOf=${shellWord(record?.of ?? '')}',
+    '_elsewhere=(${words(record?.elsewhere ?? const [])})',
     '_drain=$outputDrain',
     '_events=${shellWord(memoryEvents ?? '')}',
     testsReportShell,
@@ -609,7 +625,8 @@ _endRun() {
 # Runs line $1 of step _i, given the words after it, under the step's
 # guard when it has one (_jobOf), its output to the check's and to file
 # $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT,
-# and the files it shows passing whole join $_scratch/done (S487, S473).
+# and the files it shows passing whole join $_scratch/done (S487, S473),
+# and what each of its files ran, $_scratch/counts (S885).
 # With _stop, it runs in a process group of its own, ended once its output
 # names a failing test (_watched, _ender), its exit then 1. Once its line
 # ends, noted in $_scratch/ran, it waits for _ender to see so, and
@@ -629,7 +646,8 @@ _run() {
     _jobOf "$_i" "$_line" "$@"
     "${_job[@]}" 2>&1 | tee "$_out"
     _status=${PIPESTATUS[0]}
-    _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
+    _reportCounts=$_scratch/counts \
+      _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
     return 0
   fi
   mkfifo "$_scratch/pipe" || exit 70
@@ -684,7 +702,8 @@ _run() {
   if [ -e "$_scratch/stopped" ]; then
     _status=1
   fi
-  _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
+  _reportCounts=$_scratch/counts \
+    _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
   return 0
 }
 # Runs step $1's files line, the paths it prints into $_scratch/all, and
@@ -867,11 +886,60 @@ _whole() {
   done < "$_scratch/whole"
   [ "$_missing" = 0 ] && [ "$_of" -gt 0 ]
 }
+# Adds what step $1 ran to the record, once it passed (S885; land_record.dart):
+# nothing with none to write. For tests, each file their files line gave,
+# those a report shows passing whole and those that run elsewhere alone,
+# as the server said (_elsewhere), or why no list tells them; then how many
+# tests were green, red and skipped, by each file's one report that stands:
+# its last that shows it whole, else its last.
+_recorded() {
+  [ -n "$_record" ] || return 0
+  {
+    printf 'part %s %s\n' "${_kinds[$1]}" "${_parts[$1]}"
+    [ "${_kinds[$1]}" = tests ] || return 0
+    if [ "$_listing" = 1 ]; then
+      printf 'in %s\n' "$_folder"
+    else
+      : > "$_scratch/all"
+      printf 'unlisted %s\n' "$_unlisted"
+    fi
+    for _each in "${_elsewhere[@]}"; do
+      printf '%s/%s\n' "$_root" "$_each"
+    done > "$_scratch/elsewhere"
+    awk -v folder="$_folder" -v listing="$_listing" "$_reportAwk"'
+      FILENAME == ARGV[1] { apart[$0] = 1; next }
+      FILENAME == ARGV[2] {
+        split($0, at, "\t")
+        file = substr($0, length(at[1] at[2] at[3] at[4]) + 5)
+        if (at[1] != 1 && (file in whole)) next
+        if (at[1] == 1) whole[file] = 1
+        green[file] = at[2]; red[file] = at[3]; skipped[file] = at[4]
+        next
+      }
+      {
+        file = rel($0)
+        if (file == "" || (file in given)) next
+        given[file] = 1
+        print "given " file
+        if (file in whole) print "ended " file
+        else if ((folder "/" file) in apart) print "elsewhere " file
+      }
+      END {
+        for (file in green) {
+          if (listing == 1 && !(file in given)) continue
+          g += green[file]; r += red[file]; s += skipped[file]
+        }
+        print "tests " g + 0 " " r + 0 " " s + 0
+      }
+    ' "$_scratch/elsewhere" "$_scratch/counts" "$_scratch/all"
+  } >> "$_scratch/record"
+}
 _root=$PWD
 _pid=
 trap '_endRun; exit 129' HUP
 trap '_endRun; exit 130' INT
 trap '_endRun; exit 143' TERM
+: > "$_scratch/record"
 for _i in "${!_commands[@]}"; do
   cd "$_root" || exit 70
   _snapped=0
@@ -880,7 +948,7 @@ for _i in "${!_commands[@]}"; do
   _unlisted=
   _listing=0
   if [ "${_kinds[$_i]}" = tests ] &&
-      { [ -n "${_reruns[$_i]}" ] || [ "$_alone" = 1 ]; }; then
+      { [ -n "${_reruns[$_i]}" ] || [ "$_alone" = 1 ] || [ -n "$_record" ]; }; then
     if [ -n "${_lists[$_i]}" ]; then
       if _list "$_i"; then
         _listing=1
@@ -889,14 +957,17 @@ for _i in "${!_commands[@]}"; do
         [ "$_alone" = 1 ] || _mark "no stop: $_unlisted"
       fi
     fi
-    _snapshot && _snapped=1
-    if [ "$_snapped" = 1 ] && [ "$_listing" = 1 ] && [ "$_alone" != 1 ]; then
-      _stop=1
+    if [ -n "${_reruns[$_i]}" ] || [ "$_alone" = 1 ]; then
+      _snapshot && _snapped=1
+      if [ "$_snapped" = 1 ] && [ "$_listing" = 1 ] && [ "$_alone" != 1 ]; then
+        _stop=1
+      fi
     fi
   fi
   _mark "step $_i starts ${_parts[$_i]} ${_kinds[$_i]}"
   if [ "${_kinds[$_i]}" = tests ]; then
     : > "$_scratch/done"
+    : > "$_scratch/counts"
     _out=$_scratch/out
     _name=${_names[$_i]}
     _run "${_commands[$_i]}"
@@ -913,6 +984,7 @@ for _i in "${!_commands[@]}"; do
     _status=$?
   fi
   _mark "step $_i exit $_status"
+  [ "$_status" = 0 ] && _recorded "$_i"
   if [ "$_alone" = 1 ] && [ "${_kinds[$_i]}" = tests ]; then
     _ended=$_status
     _aloneTests "$_i" "$_ended" && continue
@@ -946,16 +1018,23 @@ for _i in "${!_commands[@]}"; do
       [ "$_status" = 255 ] && _ended255 "$_i"
       exit "$_status"
     fi
-    [ "$_stop" = 1 ] || break
+    if [ "$_stop" != 1 ]; then
+      _recorded "$_i"
+      break
+    fi
     # The rest of them: the files their files line listed that no run of
-    # theirs passed whole (S487).
-    printf '%s\n' "${_files[@]}" >> "$_scratch/done"
+    # theirs passed whole (S487); with a record to write, by their reports
+    # alone, so one its rerun left out is among them (S885).
+    [ -n "$_record" ] || printf '%s\n' "${_files[@]}" >> "$_scratch/done"
     if ! _restore; then
       _mark "no rest: the worktree couldn't be put back as they found it"
       exit 70
     fi
     _rest
-    [ -s "$_scratch/rest" ] || break
+    if [ ! -s "$_scratch/rest" ]; then
+      _recorded "$_i"
+      break
+    fi
     _left=()
     while IFS= read -r _file; do
       _left[${#_left[@]}]=$_file
@@ -972,9 +1051,21 @@ for _i in "${!_commands[@]}"; do
       _status=0
     fi
     _mark "rest $_i exit $_status"
-    [ "$_status" = 0 ] && break
+    if [ "$_status" = 0 ]; then
+      _recorded "$_i"
+      break
+    fi
   done
 done
+# The record, put in place whole, is its last act: a check that ends before
+# leaves none, and one that can't write it neither.
+if [ -n "$_record" ]; then
+  {
+    printf 'ruddr-land-record 1\nof %s\n' "$_recordOf"
+    cat -- "$_scratch/record"
+    echo end
+  } > "$_record.new" && mv -f -- "$_record.new" "$_record"
+fi
 exit 0
 ''';
 
@@ -1243,6 +1334,14 @@ final class LandStepsRan {
   final ({int passed, int listed})? whole;
   final List<({String file, bool failing})> notWhole;
   final String? noList;
+
+  /// The tests that failed it, as its last run of them named them: those that
+  /// failed again, else those that never ran again (S885); none for a step
+  /// that failed on something else.
+  List<LandTest> get failedTests => switch (rerunOfFailed) {
+    final rerun? => rerun.again,
+    null => failed == null ? const [] : failing,
+  };
 
   /// Whether tests run alone passed whole (S473; the ruling on S473's
   /// round 3): their list held files, and each passed whole in a report

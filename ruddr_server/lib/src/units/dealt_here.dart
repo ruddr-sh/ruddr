@@ -16,6 +16,19 @@ Future<TryDeal> dealtHere(
   required Set<String> held,
 }) => Isolate.run(() => tryDeal(folder, asked, read: readHere, held: held));
 
+/// Those of [files], paths from [folder], whose tests don't run on this
+/// machine ([runsHere]), for the record of a check here (S885), read apart
+/// from the server's own isolate too.
+Future<List<String>> elsewhereOf(String folder, List<String> files) =>
+    files.isEmpty
+    ? Future.value(const [])
+    : Isolate.run(
+        () => [
+          for (final file in files)
+            if (!runsHere('$folder/$file')) file,
+        ],
+      );
+
 /// What test files say of where they run ([TestFilesRead]), read in place.
 ({Map<String, String> notRun, List<String> hc}) readHere(
   String root,

@@ -6,12 +6,14 @@ import 'part_paths.dart' show partHas;
 /// with [project], its project's check; then each part one of them is in,
 /// in the settings' order, of [only] alone when given, as a check again
 /// takes the parts it checks again: its check, then its tests. A part's
-/// steps take its guard words, when it names some (S537).
+/// steps take its guard words, when it names some (S537). With [every], each
+/// part, whatever [paths] touch, as a line of units takes them (S806).
 List<LandStep> landStepsOf(
   LandPlace place,
   List<String> paths, {
   Set<String>? only,
   bool project = true,
+  bool every = false,
 }) => [
   if (project && (place.check?.trim().isNotEmpty ?? false))
     (
@@ -25,7 +27,7 @@ List<LandStep> landStepsOf(
     ),
   for (final part in place.parts ?? const <LandPart>[])
     if ((only == null || only.contains(part.name)) &&
-        paths.any((path) => partHas(part.paths, path))) ...[
+        (every || paths.any((path) => partHas(part.paths, path)))) ...[
       if (part.check?.trim().isNotEmpty ?? false)
         (
           part: part.name,
