@@ -1464,6 +1464,7 @@ final class FakeGh {
 
   static const _script = r'''#!/bin/sh
 here=$(dirname "$0")
+echo "$PPID" >> "$here/parents"
 if [ "$*" = "config get user --host github.com" ]; then
   if [ ! -f "$here/login" ]; then
     echo 'could not find key "user"' >&2
@@ -1502,6 +1503,12 @@ cat "$here/token"
   /// Names gh's login [login].
   Future<void> setLogin(String login) =>
       File('$_folder/login').writeAsString('$login\n');
+
+  /// The processes that started gh, one for each time, in order.
+  List<int> get startedBy => [
+    for (final line in File('$_folder/parents').readAsLinesSync())
+      int.parse(line),
+  ];
 
   /// How many times gh was asked for the token.
   int get asked {
