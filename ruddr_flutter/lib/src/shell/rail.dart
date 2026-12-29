@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show ValueListenable, precisionErrorTolerance;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,6 +17,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthIn;
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -225,11 +228,21 @@ class _Lockup extends StatelessWidget {
 /// that fits, and under it only on a phone too narrow for it, as one 320
 /// wide (L513).
 class ViewLinks extends ConsumerWidget {
-  const ViewLinks({super.key, this.toProjects});
+  const ViewLinks({super.key, this.toProjects, this.spacing});
 
-  /// How far a finger has moved from Chats to Projects, from 0 to 1; null
-  /// while none does.
-  final double? toProjects;
+  static const _chats = 'Chats';
+  static const _projects = 'Projects';
+
+  /// Where a finger is between Chats and Projects, from 0 to 1; null
+  /// while none is moving between them.
+  final ValueListenable<double?>? toProjects;
+
+  /// The room between the two links, when their head has less than usual.
+  final double? spacing;
+
+  /// The room the two labels take at the phone's requested text size.
+  static double wordsWidth(BuildContext context) =>
+      _wordsWidth(context, MediaQuery.textScalerOf(context));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -237,59 +250,81 @@ class ViewLinks extends ConsumerWidget {
     final view = ref.watch(railProvider.select((rail) => rail.view));
     final views = ref.read(railProvider.notifier);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final gap = Sizes.of(context).viewLinksGap;
-    final links = Row(
+    final gap = spacing ?? Sizes.of(context).viewLinksGap;
+    Widget row(double? at) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         RailViewLink(
-          label: 'Chats',
+          label: _chats,
           shown: view == RailView.chats,
-          held: toProjects == null ? null : 1 - toProjects,
+          held: at == null ? null : 1 - at,
           onTap: views.showChats,
         ),
         SizedBox(width: gap),
         RailViewLink(
-          label: 'Projects',
+          label: _projects,
           shown: view == RailView.projects,
-          held: toProjects,
+          held: at,
           onTap: () => views.showProjects(overview: !phone),
         ),
       ],
     );
+    final links = toProjects == null
+        ? row(null)
+        : ValueListenableBuilder(
+            valueListenable: toProjects,
+            builder: (context, at, _) => row(at),
+          );
     return LayoutBuilder(
       builder: (context, room) {
         if (!room.hasBoundedWidth) return links;
-        // Their words' width at 100 %, which grows as their size does.
-        final words = [
-          'Chats',
-          'Projects',
-        ].fold(0.0, (width, label) => width + _widthAt100(context, label));
+        final width = math.max(0.0, room.maxWidth - gap);
+        final scaler = MediaQuery.textScalerOf(context);
+        if (phone &&
+            _wordsWidth(context, scaler) <= width + precisionErrorTolerance) {
+          return links;
+        }
         return MediaQuery.withClampedTextScaling(
-          maxScaleFactor: math.max(0, (room.maxWidth - gap) / words),
+          maxScaleFactor: phone
+              ? _scaleThatFits(context, scaler, width)
+              : width / _wordsWidth(context, TextScaler.noScaling),
           child: links,
         );
       },
     );
   }
 
-  /// How wide [label] is drawn at 100 %, under [context].
-  static double _widthAt100(BuildContext context, String label) {
+  /// The two labels keep one size. Measure them at that size, since
+  /// glyph advances can round differently as the text grows.
+  static double _scaleThatFits(
+    BuildContext context,
+    TextScaler scaler,
+    double width,
+  ) {
+    final fontSize = RailViewLink.styleOf(context).fontSize!;
+    var low = 0.0;
+    var high = scaler.scale(fontSize) / fontSize;
+    while (high - low > .0001) {
+      final middle = (low + high) / 2;
+      if (_wordsWidth(context, scaler.clamp(maxScaleFactor: middle)) <= width) {
+        low = middle;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  }
+
+  static double _wordsWidth(BuildContext context, TextScaler scaler) {
     var style = DefaultTextStyle.of(
       context,
     ).style.merge(RailViewLink.styleOf(context));
     if (MediaQuery.boldTextOf(context)) {
       style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
     }
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: Directionality.of(context),
-      maxLines: 1,
-    )..layout();
-    try {
-      return painter.width;
-    } finally {
-      painter.dispose();
-    }
+    final direction = Directionality.of(context);
+    return lineWidthIn(_chats, style, scaler: scaler, direction: direction) +
+        lineWidthIn(_projects, style, scaler: scaler, direction: direction);
   }
 }
 

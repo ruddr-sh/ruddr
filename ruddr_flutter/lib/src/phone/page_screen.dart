@@ -218,6 +218,7 @@ class FindBesideTitle extends HookWidget {
     required this.title,
     required this.find,
     this.keepsWidth = false,
+    this.spacing = PhoneAppBar.gap,
   });
 
   final Widget title;
@@ -228,7 +229,7 @@ class FindBesideTitle extends HookWidget {
   final bool keepsWidth;
 
   /// What stands between the title and [find].
-  static const _gap = 8.0;
+  final double spacing;
 
   /// The glass Find stands as beside a title that [keepsWidth]: the bar's
   /// icon button, as its filter is.
@@ -274,7 +275,7 @@ class FindBesideTitle extends HookWidget {
         final whole = room.maxWidth;
         final resting = keepsWidth
             ? glassSide
-            : FindField.besideTitle(whole - _gap);
+            : FindField.besideTitle(whole - spacing);
         return TweenAnimationBuilder<double>(
           tween: Tween(end: widens ? 1 : 0),
           duration: motion.medium,
@@ -283,10 +284,17 @@ class FindBesideTitle extends HookWidget {
             // The title at rest, as wide as it is, or as Find's half leaves
             // it; going, it narrows from its end as it fades.
             final title = ClipRect(
+              clipBehavior: t == 0 ? Clip.none : Clip.hardEdge,
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 widthFactor: 1 - t,
-                child: Opacity(opacity: 1 - t, child: this.title),
+                child: Opacity(
+                  opacity: 1 - t,
+                  child: HeadTitleGap(
+                    gap: t == 0 ? spacing : 0,
+                    child: this.title,
+                  ),
+                ),
               ),
             );
             // Find stands as its glass while it rests beside a title that
@@ -297,11 +305,11 @@ class FindBesideTitle extends HookWidget {
               children: [
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: math.max(0, whole - resting - _gap),
+                    maxWidth: math.max(0, whole - resting - spacing),
                   ),
                   child: title,
                 ),
-                SizedBox(width: _gap * (1 - t)),
+                SizedBox(width: spacing * (1 - t)),
                 // Find at its end, as wide as it is, or as the title leaves.
                 Expanded(
                   child: Align(

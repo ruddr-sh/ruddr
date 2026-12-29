@@ -22,6 +22,7 @@ import '../widgets/coming_picture.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/least_height.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/glide_column.dart';
 import '../widgets/flash.dart';
 import '../widgets/glyph.dart';
@@ -1231,23 +1232,39 @@ class DecisionHead {
 /// its code lands (motion.md), and is cut short where it has less room than
 /// it takes.
 class DecisionHeadMarks extends StatelessWidget {
-  const DecisionHeadMarks(this.head, {super.key});
+  const DecisionHeadMarks(this.head, {super.key, this.showBuiltIn = true});
 
   final DecisionHead head;
+  final bool showBuiltIn;
 
   /// The room between one and the next.
   static const gap = 8.0;
 
+  static TextStyle _style(BuildContext context) => TextStyle(
+    fontFamily: Fonts.mono,
+    fontSize: FontSizes.xs,
+    fontWeight: FontWeight.w500,
+    height: 1,
+    color: Palette.of(context).ink3,
+  );
+
+  /// The room these marks take before adding the gap between them.
+  static double widthWithoutGap(BuildContext context, DecisionHead head) {
+    final style = _style(context);
+    final measuringStyle = MediaQuery.boldTextOf(context)
+        ? style.copyWith(fontWeight: FontWeight.bold)
+        : style;
+    return lineWidthOf(context, head.version, style: measuringStyle) +
+        switch (head.builtIn) {
+          final built? => lineWidthOf(context, built, style: measuringStyle),
+          null => 0,
+        };
+  }
+
   @override
   Widget build(BuildContext context) {
     final DecisionHead(:version, :builtIn, :onVersion, :onBuiltIn) = head;
-    final style = TextStyle(
-      fontFamily: Fonts.mono,
-      fontSize: 11,
-      fontWeight: FontWeight.w500,
-      height: 1,
-      color: Palette.of(context).ink3,
-    );
+    final style = _style(context);
     Widget mark(String words, {required String goes, VoidCallback? go}) {
       final text = Text(
         words,
@@ -1270,21 +1287,22 @@ class DecisionHeadMarks extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         mark(version, goes: 'Its history', go: onVersion),
-        Flexible(
-          child: Fold(
-            axis: Axis.horizontal,
-            fades: true,
-            // Its ground under the pointer reaches past it.
-            cutsOpen: false,
-            child: builtIn == null
-                ? null
-                : Padding(
-                    // Room for its dots as it opens.
-                    padding: const EdgeInsets.fromLTRB(gap, 3, 0, 3),
-                    child: mark(builtIn, goes: 'Its commits', go: onBuiltIn),
-                  ),
+        if (showBuiltIn)
+          Flexible(
+            child: Fold(
+              axis: Axis.horizontal,
+              fades: true,
+              // Its ground under the pointer reaches past it.
+              cutsOpen: false,
+              child: builtIn == null
+                  ? null
+                  : Padding(
+                      // Room for its dots as it opens.
+                      padding: const EdgeInsets.fromLTRB(gap, 3, 0, 3),
+                      child: mark(builtIn, goes: 'Its commits', go: onBuiltIn),
+                    ),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -3793,6 +3811,8 @@ class _CommitRow extends HookConsumerWidget {
     );
     final grown =
         MediaQuery.textScalerOf(context).scale(FontSizes.s) / FontSizes.s;
+    final needsSubjectRoom =
+        FormFactor.of(context) == FormFactor.phone && TextSize.larger(context);
     return SizedBox(
       height: 26 * grown,
       child: Row(
@@ -3803,7 +3823,7 @@ class _CommitRow extends HookConsumerWidget {
             child: Glyph(Glyphs.commit, size: 13, color: palette.ink3),
           ),
           SizedBox(
-            width: 64 * grown,
+            width: needsSubjectRoom ? null : 64 * grown,
             child: Text(
               commit.short,
               style: TextStyle(

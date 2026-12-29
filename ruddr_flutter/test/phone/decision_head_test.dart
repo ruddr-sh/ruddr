@@ -12,7 +12,9 @@ import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
+import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
 
 // A decision's head on the phone says its version and what it was built in,
 // as the panel's does, and they go where the panel's go (A503;
@@ -62,6 +64,114 @@ Future<void> showP8On(
 }
 
 void main() {
+  readsSemantics();
+
+  testWidgets(
+    'Given P8 built by two commits on a phone 360 points wide at the text cap, with its commits below the fold, '
+    'when you choose Built in 51f0b7d from More, '
+    'then it shows the decision’s commits and the version stays in the head (A596).',
+    (tester) async {
+      setTextScale(tester, largestText);
+      await showP8On(
+        tester,
+        const Size(360, 420),
+        builtBy(DecisionsPage.rowsCommits.sublist(0, 2)),
+      );
+      final builtIn = find.text('Built in 51f0b7d');
+      final commits = onDecision(find.text('COMMITS')).hitTestable();
+      final inlineBefore = inHead(builtIn).evaluate().length;
+      final shownBefore = commits.evaluate().length;
+
+      await openDecisionMenu(tester);
+      await chooseInSheet(tester, 'Built in 51f0b7d');
+
+      expect(inlineBefore, 0);
+      expect(shownBefore, 0);
+      expect(commits, findsOneWidget);
+      expect(inHead(find.text('v2')).hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given P8 built by two commits on a phone 360 points wide at the text cap, '
+    'when the screen widens enough to hold its code, version and Built in together, '
+    'then Built in comes back to the head as a whole link (A596).',
+    (tester) async {
+      setTextScale(tester, largestText);
+      await showP8On(
+        tester,
+        narrowPhone,
+        builtBy(DecisionsPage.rowsCommits.sublist(0, 2)),
+      );
+      const builtIn = 'Built in 51f0b7d';
+      final inTheHead = inHead(find.text(builtIn));
+      final inlineBefore = inTheHead.evaluate().length;
+
+      setWindowSize(tester, const Size(550, 852));
+      await settle(tester);
+
+      expect(inlineBefore, 0);
+      expect(inTheHead.hitTestable(), findsOneWidget);
+      expect(cut(tester, builtIn), isFalse);
+    },
+  );
+
+  testWidgets(
+    'Given P8 built by two commits with its head at the text cap, '
+    'when the phone narrows from 550 to 440 points, '
+    'then the version and Built in stay as far apart as they were in the wider head (A596).',
+    (tester) async {
+      setTextScale(tester, largestText);
+      await showP8On(
+        tester,
+        const Size(550, 852),
+        builtBy(DecisionsPage.rowsCommits.sublist(0, 2)),
+      );
+      final version = inHead(find.text('v2'));
+      final builtIn = inHead(find.text('Built in 51f0b7d'));
+      double gap() =>
+          tester.getRect(builtIn).left - tester.getRect(version).right;
+      final wideGap = gap();
+
+      setWindowSize(tester, const Size(440, 852));
+      await settle(tester);
+
+      expect(builtIn.hitTestable(), findsOneWidget);
+      expect(cut(tester, 'Built in 51f0b7d'), isFalse);
+      expect(gap(), moreOrLessEquals(wideGap));
+    },
+  );
+
+  testWidgets(
+    'Given P8 built by two commits on a phone 360 points wide at the text cap, '
+    'when you open its commits from More, '
+    'then the subject starts after the hash without unused room inside its column (A596).',
+    (tester) async {
+      setTextScale(tester, largestText);
+      await showP8On(
+        tester,
+        const Size(360, 420),
+        builtBy(DecisionsPage.rowsCommits.sublist(0, 2)),
+      );
+      final hash = onDecision(find.text('51f0b7d'));
+      final subject = onDecision(find.text('One line of context per result'));
+
+      await openDecisionMenu(tester);
+      await chooseInSheet(tester, 'Built in 51f0b7d');
+
+      final painted = tester.renderObject<RenderParagraph>(
+        find.descendant(of: hash, matching: find.byType(RichText)),
+      );
+      final letters = painted.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: '51f0b7d'.length),
+      );
+      final unused = painted.size.width - letters.single.right;
+      final gap = tester.getRect(subject).left - tester.getRect(hash).right;
+      expect(subject, findsOneWidget);
+      expect(unused, lessThan(gap));
+    },
+  );
+
   group(
     'Given P8 built by two commits, 51f0b7d the newest, on a low phone, its commits under what shows,',
     () {
