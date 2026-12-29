@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart' show onPhoneProvider;
+import '../widgets/lent_keys.dart';
 import '../widgets/popover.dart' show Popover;
 import 'margin.dart' show CardGround;
 import 'on_show.dart';
@@ -22,10 +24,11 @@ import 'window_keys.dart' show boxHasCursor;
 /// - A code that opens, a review's or a file's, has them, unless you're
 ///   writing.
 /// - What opens over the window, as a menu, a sheet or a dialog, borrows
-///   them, and gives them back itself to what had them ([KeysPlace._borrows]).
+///   them, and gives them back as it closes to what had them ([LentKeys]),
+///   the press that opened it included.
 ///
-/// A click away from a box leaves them where you clicked. On the phone
-/// nothing takes them by itself, as that would raise the keyboard.
+/// A click away from a box or a terminal leaves them where you clicked. On
+/// the phone nothing takes them by itself, as that would raise the keyboard.
 final keysPlaceProvider = Provider<KeysPlace>((ref) {
   final place = KeysPlace(gives: !ref.watch(onPhoneProvider));
   ref.onDispose(place.dispose);
@@ -62,6 +65,8 @@ class KeysPlace {
     if (!gives) return;
     _manager.addListener(_moved);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pressed);
+    HardwareKeyboard.instance.addHandler(_typed);
+    LentKeys.lenderGone.addListener(closed);
   }
 
   /// Whether it gives the keys by itself: the desktop's, never the phone's.
@@ -95,6 +100,8 @@ class KeysPlace {
     if (!gives) return;
     _manager.removeListener(_moved);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pressed);
+    HardwareKeyboard.instance.removeHandler(_typed);
+    LentKeys.lenderGone.removeListener(closed);
   }
 
   /// Whether the window changed as you wrote in the box whose words are kept
@@ -166,18 +173,17 @@ class KeysPlace {
     final context = node.context;
     return context == null ||
         !context.mounted ||
-        !node.canRequestFocus ||
+        !(node is TakenFocusNode ? node.mayTake : node.canRequestFocus) ||
         !OnShow.now(context);
   }
 
   /// Whether [node] is of what opened over the window, a popover's panel or
-  /// a dialog: which lent it the keys has them back from it as it closes, by
-  /// its own rule (the owner on A394, round 4), so it never counts as what
-  /// had them.
+  /// a dialog: which lent it the keys has them back from it as it closes
+  /// ([LentKeys]), so it never counts as what had them.
   static bool _borrows(FocusNode node) {
     final context = node.context;
     if (context == null || !context.mounted) return false;
-    return Popover.holds(context) || ModalRoute.of(context) is PopupRoute;
+    return Popover.holds(context) || LentKeys.holds(node);
   }
 
   /// Whether [node] is text you read, a chat's or a page's, which you select
@@ -219,10 +225,35 @@ class KeysPlace {
     }
   }
 
+  /// What the press under way gave the keys back to as it closed what had
+  /// borrowed them, and where it is.
+  ({FocusNode to, Offset at})? _closing;
+
   void _pressed(PointerEvent event) {
+    if (_closing case (:final to, :final at)? when event is PointerUpEvent) {
+      _closing = null;
+      // A drag selected what it went over, which keeps the keys to copy it.
+      if ((event.position - at).distance > computePanSlop(event.kind, null)) {
+        return;
+      }
+      // Once the click did what it does where it landed.
+      scheduleMicrotask(() {
+        _manager.applyFocusChangesIfNeeded();
+        final now = _now;
+        if (now == null || _onlyReads(now)) LentKeys.closedByPress(to);
+      });
+    }
     if (event is! PointerDownEvent) return;
+    // Before what the press took them from lets go of them.
+    final back = LentKeys.pressed();
+    _closing = back == null ? null : (to: back, at: event.position);
     _waits = false;
     if (_changing == 0) _carried = null;
+  }
+
+  bool _typed(KeyEvent event) {
+    if (event is KeyDownEvent) LentKeys.typed();
+    return false;
   }
 
   KeysStand? _opened;

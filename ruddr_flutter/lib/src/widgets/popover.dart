@@ -18,6 +18,7 @@ import 'escape_order.dart';
 import 'floating.dart';
 import 'glyph.dart';
 import 'hover_rest.dart';
+import 'lent_keys.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'tip.dart';
@@ -233,16 +234,6 @@ class Popover extends StatefulWidget {
   static bool holds(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_Within>() != null;
 
-  /// What the open popovers give the focus back to as they close, each
-  /// once for each that will.
-  static final _givingBack = <FocusNode>[];
-
-  /// Whether an open popover gives [node] the focus back as it closes, as
-  /// it had it when it opened: what lent the popover its keys keeps its
-  /// claim to them meanwhile, as a terminal does, which takes them back
-  /// from nothing else but a click.
-  static bool givesBackTo(FocusNode node) => _givingBack.contains(node);
-
   @override
   State<Popover> createState() => _PopoverState();
 }
@@ -308,17 +299,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// The phone's sheet while it shows: rising, risen, or going back down.
   _SheetRoute? _sheet;
 
-  /// What had the focus when it opened, which has it back if the popover
-  /// took it, as a field in it does ([Popover.givesBackTo]).
-  FocusNode? _returnToNode;
-
-  FocusNode? get _returnTo => _returnToNode;
-
-  set _returnTo(FocusNode? node) {
-    if (_returnToNode case final was?) Popover._givingBack.remove(was);
-    if (node != null) Popover._givingBack.add(node);
-    _returnToNode = node;
-  }
+  /// The keys, lent to it while it's open by what had them as it opened.
+  late final _lent = LentKeys(within: () => _keys);
 
   /// Leaves [EscapeOrder], which it joins while it is open; null while it
   /// isn't in it.
@@ -344,7 +326,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   late final _rests = HoverRest<Object>(
     onRest: (_) {
       if (_open) return;
-      _show();
+      _show(rested: true);
       _rested = true;
     },
     onLeave: _close,
@@ -394,7 +376,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         });
       } else {
         // At its end as it first shows: nothing to build here but that.
-        _returnTo = FocusManager.instance.primaryFocus;
+        _lent.borrow();
         _growth.value = 1;
         _float();
         _joinEscapes();
@@ -593,7 +575,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   @override
   void dispose() {
     widget.asks?.removeListener(_asked);
-    _returnTo = null;
+    _lent.leave();
     _leaveEscapeOrder();
     _rests.dispose();
     _sheet?.leave();
@@ -621,8 +603,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _show();
   }
 
-  void _show() {
-    _returnTo = FocusManager.instance.primaryFocus;
+  void _show({bool rested = false}) {
+    _lent.borrow(rested: rested);
     if (_asSheet) {
       // One going back down rises again from where it is.
       final from = _sheet?.handOver() ?? 0.0;
@@ -665,13 +647,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _take(false);
     _tell(false);
     _leaveEscapeOrder();
-    final back = _returnTo;
-    _returnTo = null;
-    if (back != null &&
-        back.context != null &&
-        FocusManager.instance.primaryFocus != back) {
-      back.requestFocus();
-    }
+    _lent.giveBack();
     if (_sheet case final sheet? when sheet.open) {
       sheet.fall();
       return;

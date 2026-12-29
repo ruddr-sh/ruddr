@@ -35,7 +35,7 @@ import 'keys_sheet_test.dart' show pressShowKeys;
 import 'window_keys_test.dart' show openDesignPages, withAllDoors;
 
 /// Where you write in the chat, and on its decision.
-final _chatField = find.descendant(
+final chatField = find.descendant(
   of: find.byType(ChatComposer),
   matching: find.byType(EditableText),
 );
@@ -56,7 +56,7 @@ Future<void> _showP8Beside(WidgetTester tester, FakeBackend backend) async {
 }
 
 /// Starts a terminal of yours beside Design pages, in a window 1280 wide.
-Future<void> _startTerminal(WidgetTester tester, FakeBackend backend) async {
+Future<void> startTerminal(WidgetTester tester, FakeBackend backend) async {
   backend.startedName = 'zsh';
   await openDesignPages(tester, backend);
   await resizeTo(tester, besideWindow);
@@ -127,7 +127,7 @@ void main() {
           await resizeTo(tester, besideWindow);
 
           expect(find.byType(DecisionScreen), findsNothing);
-          expect(_chatField.hitTestable(), findsOneWidget);
+          expect(chatField.hitTestable(), findsOneWidget);
           expect(boxWithKeys(tester), (
             of: BoxOf.decision,
             words: 'Keep the thumb',
@@ -144,7 +144,7 @@ void main() {
 
           await resizeTo(tester, halfWindow);
 
-          expect(_chatField.hitTestable(), findsNothing);
+          expect(chatField.hitTestable(), findsNothing);
           expect(boxWithKeys(tester), (
             of: BoxOf.decision,
             words: 'Keep the thumb',
@@ -164,7 +164,7 @@ void main() {
 
       Future<void> begin(WidgetTester tester) async {
         await _showP8Beside(tester, backend);
-        await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+        await writeIn(tester, chatField, 'Draw the rail', cursor: 4);
       }
 
       testWidgets(
@@ -210,7 +210,7 @@ void main() {
           await resizeTo(tester, halfWindow);
 
           expect(find.byType(DecisionPane), findsNothing);
-          expect(_chatField.hitTestable(), findsOneWidget);
+          expect(chatField.hitTestable(), findsOneWidget);
           expect(boxWithKeys(tester), (
             of: BoxOf.chat,
             words: 'Draw the rail',
@@ -293,7 +293,7 @@ void main() {
           .open(DecisionsPage.designPages.id, fromRail: true);
       await tester.pump();
       await settle(tester);
-      await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+      await writeIn(tester, chatField, 'Draw the rail', cursor: 4);
 
       await resizeTo(tester, narrowWindow);
 
@@ -334,7 +334,7 @@ void main() {
         await resizeTo(tester, besideWindow);
 
         expect(find.byType(DecisionPane), findsNothing);
-        expect(_chatField.hitTestable(), findsOneWidget);
+        expect(chatField.hitTestable(), findsOneWidget);
       },
     );
   });
@@ -347,8 +347,8 @@ void main() {
       setUp(() => backend = withAllDoors());
 
       Future<void> begin(WidgetTester tester) async {
-        await _startTerminal(tester, backend);
-        await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+        await startTerminal(tester, backend);
+        await writeIn(tester, chatField, 'Draw the rail', cursor: 4);
         await clickIntoTerminal(
           tester,
           yourTerminal,
@@ -396,7 +396,7 @@ void main() {
       setWindowSize(tester, halfWindow);
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await showChat(tester, DecisionsPage.designPages.id);
-      await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+      await writeIn(tester, chatField, 'Draw the rail', cursor: 4);
       containerOf(
         tester,
       ).read(openScreenProvider.notifier).open(DecisionsPage.designPages.id);
@@ -420,11 +420,11 @@ void main() {
     'when the window narrows to half a screen and widens back, '
     'then the terminal stands beside the chat again, the keys in your message.',
     (tester) async {
-      await _startTerminal(tester, withAllDoors());
+      await startTerminal(tester, withAllDoors());
       containerOf(tester).read(sideWidthsProvider.notifier).leavePanel(640);
       await settle(tester);
-      await tester.tap(_chatField);
-      await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+      await tester.tap(chatField);
+      await writeIn(tester, chatField, 'Draw the rail', cursor: 4);
 
       await resizeTo(tester, halfWindow);
       await resizeTo(tester, besideWindow);
@@ -592,7 +592,7 @@ void main() {
       );
       await goThrough(tester, PanelKind.threads);
       await settle(tester);
-      await writeIn(tester, _chatField, 'Draw the rail', cursor: 4);
+      await writeIn(tester, chatField, 'Draw the rail', cursor: 4);
 
       await resizeTo(tester, narrowWindow);
 
@@ -675,7 +675,7 @@ void main() {
       );
       await readDecisions(tester);
       await showChat(tester, DecisionsPage.designPages.id);
-      await tester.enterText(_chatField, 'Draw the rail');
+      await tester.enterText(chatField, 'Draw the rail');
     }
 
     Future<void> clickThread(WidgetTester tester) async {

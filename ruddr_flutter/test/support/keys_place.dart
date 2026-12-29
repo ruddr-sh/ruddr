@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/chat_composer.dart' show ChatComposer;
@@ -8,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 
+import 'app.dart' show deliver;
 import 'motion.dart';
 
 /// A window with room for a chat and its side panel, one with room for one
@@ -61,6 +63,27 @@ enum BoxOf { chat, decision, thread, newThread, review, page, another }
     words: value.text,
     cursor: value.selection.extentOffset,
   );
+}
+
+/// Types [word], its letters small, where the keys are: a box takes it at your
+/// cursor, and a terminal each of its keys.
+Future<void> typeWord(WidgetTester tester, String word) async {
+  final context = FocusManager.instance.primaryFocus?.context;
+  final field = context?.findAncestorStateOfType<EditableTextState>();
+  if (field != null) {
+    final value = field.textEditingValue;
+    tester.testTextInput.updateEditingValue(
+      value.replaced(value.selection, word),
+    );
+  } else {
+    for (final letter in word.split('')) {
+      await tester.sendKeyEvent(
+        LogicalKeyboardKey.findKeyByKeyId(letter.codeUnitAt(0))!,
+        character: letter,
+      );
+    }
+  }
+  await deliver(tester);
 }
 
 /// Writes [words] in the field [box] finds, as you'd type them, your cursor

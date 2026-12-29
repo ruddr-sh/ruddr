@@ -19,6 +19,7 @@ import '../widgets/chips.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
+import '../widgets/lent_keys.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/toast.dart';
@@ -421,8 +422,8 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   /// Asks the box for the keys, at each opening.
   var _typeIn = Object();
 
-  /// What had the keys as the dialog opened.
-  FocusNode? _returnTo;
+  /// The keys, lent to the dialog while it's open by what had them.
+  late final _lent = LentKeys(within: () => _focus.within);
 
   /// Leaves [EscapeOrder], which it joins while the dialog is open.
   VoidCallback? _leaveEscapes;
@@ -456,6 +457,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    _lent.leave();
     _leaveEscapes?.call();
     _growing.dispose();
     _growth.dispose();
@@ -491,7 +493,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   void _heard(QuickNote? was, QuickNote now) {
     final wasOpen = was?.open ?? false;
     if (now.open && !wasOpen) {
-      _returnTo = FocusManager.instance.primaryFocus;
+      _lent.borrow();
       setState(() {
         _holds = _Holds.dialog;
         _typeIn = Object();
@@ -503,7 +505,10 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     } else if (!now.open && wasOpen) {
       _leaveEscapes?.call();
       _leaveEscapes = null;
-      _giveBackKeys();
+      // On the phone, only those the dialog has still: given back once its
+      // keyboard went down, they'd bring it up again.
+      final up = _focus.within?.hasFocus ?? false;
+      ref.read(onPhoneProvider) && !up ? _lent.leave() : _lent.giveBack();
       if (now.kept case final kept?) {
         // It folds into its notification where it stood.
         setState(() {
@@ -531,19 +536,6 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
       ref.read(quickNoteProvider.notifier).close();
       return true;
     });
-  }
-
-  /// Gives the keys back to what had them as the dialog opened, while they
-  /// are still the dialog's.
-  void _giveBackKeys() {
-    final back = _returnTo;
-    _returnTo = null;
-    if (!(_focus.within?.hasFocus ?? false)) return;
-    if (back != null && back.context != null) {
-      back.requestFocus();
-    } else {
-      FocusManager.instance.primaryFocus?.unfocus();
-    }
   }
 
   void _hide() {
