@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/feature_reads.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_folders.dart';
@@ -11,9 +12,11 @@ import '../chats/support/relaunch_fixtures.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/subscriptions.dart';
+import '../support/scratch_files.dart';
 import '../team/support/team_support.dart' show runOf;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/codex_homes.dart';
+import 'support/stand_in_codex.dart';
 
 /// Chats on Codex's subscriptions (S572; subscriptions.md, *Codex's
 /// subscriptions*): a chat on one launches in its own home, `CODEX_HOME`,
@@ -23,7 +26,8 @@ import 'support/codex_homes.dart';
 /// hooks have Main's state. Every Codex launch keeps
 /// `cli_resume_account_check` off once Codex has had a login besides Main;
 /// until then Main's launches as before, to the byte (the coordinator's
-/// answer 1).
+/// answer 1). An installed Codex that doesn't know that name, and refuses
+/// to start on it, is launched without it, and nothing is said (L661).
 void main() {
   const session = 'c0ffee00-0000-4000-8000-000000000572';
   const resumeCheckOff = ['-c', 'features.cli_resume_account_check=false'];
@@ -359,6 +363,145 @@ void main() {
                   'enabled': false,
                 },
               });
+            },
+          );
+        },
+      );
+
+      /// A server with Codex's Second kept, new chats starting on it, that
+      /// asks [codex] for its features.
+      Future<PauseWorld> onSecond(StandInCodex codex) async {
+        final made = await homes();
+        final home = await made.folders.make(AgentKind.codex);
+        final subscriptions = await keptSubscriptions(builder);
+        final second = (await subscriptions.addLogin(
+          AgentKind.codex,
+          'Second',
+          '$home/auth.json',
+        )).id!;
+        final world = await PauseWorld.start(
+          builder,
+          subscriptions: subscriptions,
+          credentials: '${(await scratchFolder()).path}/credentials',
+          startsOn: () async => second,
+          homes: {AgentKind.codex: made.main},
+        );
+        world.agents.features = FeatureReads(
+          programs: {AgentKind.codex: codex.path},
+          shell: const ['/usr/bin/env'],
+        );
+        return world;
+      }
+
+      /// The features chat [chatId]'s last launch turned off.
+      List<String> turnedOff(PauseWorld world, int chatId) => [
+        for (final word in argvOf(runOf(world.core, chatId)))
+          if (word.startsWith('features.')) word,
+      ];
+
+      /// What chat [chatId]'s thread says of features, as a device that
+      /// opens it reads it.
+      Future<List<String?>> saidOf(PauseWorld world, int chatId) async => [
+        for (final item in (await world.transcripts.page(chatId)).items)
+          if (item.text?.contains('feature') ?? false) item.text,
+      ];
+
+      group(
+        'Given Codex\'s Second kept, new chats starting on it, and a Codex that no longer knows cli_resume_account_check,',
+        () {
+          late PauseWorld world;
+
+          setUp(() async {
+            world = await onSecond(
+              StandInCodex(await newScratch('codex'))..having(['plugins']),
+            );
+          });
+
+          test(
+            'when a Codex chat launches, '
+            'then it starts without that name, and its thread says nothing of it.',
+            () async {
+              final launched = await codexIn(
+                world,
+                session: session,
+                state: 'idle',
+              );
+              final said = await saidOf(world, launched.chatId);
+
+              expect(
+                [turnedOff(world, launched.chatId), said],
+                [isEmpty, isEmpty],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex\'s Second kept, and a Codex chat launched on it, reporting session c0ffee00-0000-4000-8000-000000000572, by a Codex that knows cli_resume_account_check, and paused,',
+        () {
+          late StandInCodex codex;
+          late PauseWorld world;
+          late AgentView paused;
+          late List<String> launchedWith;
+
+          setUp(() async {
+            codex = StandInCodex(await newScratch('codex'))
+              ..having(['cli_resume_account_check']);
+            world = await onSecond(codex);
+            paused = await codexIn(world, session: session, state: 'idle');
+            launchedWith = turnedOff(world, paused.chatId);
+            await world.pauses.pause(paused.chatId);
+            await until(
+              () => world.stateOf(paused.chatId).pausedAt != null,
+              what: 'its pause',
+            );
+          });
+
+          test(
+            'when you resume it, '
+            'then its session comes back with cli_resume_account_check off, as it launched.',
+            () async {
+              await world.agents.resume(paused.chatId);
+
+              expect(
+                [
+                  launchedWith,
+                  turnedOff(world, paused.chatId),
+                  argvOf(runOf(world.core, paused.chatId)).last,
+                ],
+                [
+                  ['features.cli_resume_account_check=false'],
+                  ['features.cli_resume_account_check=false'],
+                  session,
+                ],
+              );
+            },
+          );
+
+          test(
+            'when Codex is updated to one that no longer knows that name, and you resume it, '
+            'then its session comes back without it, and its thread says nothing of it.',
+            () async {
+              codex.having(['plugins']);
+              await world.agents.resume(paused.chatId);
+              await world.readyResumed(paused);
+              final said = await saidOf(world, paused.chatId);
+
+              expect(
+                [
+                  launchedWith,
+                  turnedOff(world, paused.chatId),
+                  argvOf(runOf(world.core, paused.chatId)).last,
+                  said,
+                ],
+                [
+                  ['features.cli_resume_account_check=false'],
+                  isEmpty,
+                  session,
+                  isEmpty,
+                ],
+              );
             },
           );
         },

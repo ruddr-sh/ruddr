@@ -709,7 +709,7 @@ final class AgentService {
   /// (LaunchRecipe.cliLabel). None without it.
   String? Function(AgentKind kind)? installedVersion;
 
-  /// Which of the features a role turns off each agent's program has
+  /// Which of the features a launch turns off each agent's program has
   /// (S631; [_leavingOut]); without it, each launch turns off all of them.
   FeatureReads? features;
 
@@ -7882,7 +7882,6 @@ final class AgentService {
       credential: credential?.given,
       mainHome: homes[request.kind],
       loginFlags: credential?.flags ?? const [],
-      acrossLogins: subscriptions?.hadBesidesMain(request.kind) ?? false,
       paths: launchPaths,
       model: kept.model,
       effort: kept.effort,
@@ -8721,7 +8720,6 @@ final class AgentService {
       credential: credential?.given,
       mainHome: homes[chat.agentKind],
       loginFlags: credential?.flags ?? const [],
-      acrossLogins: subscriptions?.hadBesidesMain(chat.agentKind) ?? false,
       paths: launchPaths,
       model: kept.launchKept ? kept.model : _given(request.model),
       effort: kept.launchKept ? kept.effort : _given(request.effort),
@@ -11194,15 +11192,21 @@ final class AgentService {
   /// did and a launch once the file reads again takes the rest
   /// (leftOutChanged). The features its installed program doesn't have are
   /// known in it ([LeftOut.unknown]; S631), but for a [quiet] one, which
-  /// launches nothing: they change no hash.
+  /// launches nothing: they change no hash. Those Ruddr turns off itself
+  /// are in it too, as many as that program has ([LeftOut.byRuddr]; L661).
   Future<_Leaving> _leavingOut(
     AgentKind kind,
     AgentRole? role, {
     bool quiet = false,
   }) async {
-    final named = LeftOut.of(role, kind);
-    final leftOut = quiet ? named : await features?.known(kind, named) ?? named;
     final program = programOf(kind);
+    final named = LeftOut.of(role, kind).withRuddrs(
+      program?.features?.byRuddr(
+            acrossLogins: subscriptions?.hadBesidesMain(kind) ?? false,
+          ) ??
+          const [],
+    );
+    final leftOut = quiet ? named : await features?.known(kind, named) ?? named;
     final file = program?.leftOutSettingsIn(hooksDirectory, homes[kind]);
     if (file == null || !program!.leftOutChangesSettings(leftOut)) {
       return (leftOut: leftOut, settings: null);
@@ -15413,7 +15417,6 @@ final class AgentService {
       credential: credential?.given,
       mainHome: homes[chat.agentKind],
       loginFlags: credential?.flags ?? const [],
-      acrossLogins: subscriptions?.hadBesidesMain(chat.agentKind) ?? false,
       paths: launchPaths,
       model: model,
       effort: effort,

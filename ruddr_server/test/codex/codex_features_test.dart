@@ -110,6 +110,28 @@ void main() {
     );
 
     test(
+      'when a role turns off telepathy and plugins, and Ruddr itself cli_resume_account_check, as Codex has a second login, '
+      'then its launch turns off plugins alone, with telepathy unknown, the one its role names.',
+      () async {
+        final leftOut = await readsOf(codex).known(
+          AgentKind.codex,
+          LeftOut.of(
+            reviewer(['telepathy', 'plugins']),
+            AgentKind.codex,
+          ).withRuddrs(['cli_resume_account_check']),
+        );
+
+        expect(
+          [leftOut.codexFlags, leftOut.unknown],
+          [
+            ['-c', 'features.plugins=false'],
+            ['telepathy'],
+          ],
+        );
+      },
+    );
+
+    test(
       'when three agents launch at once in a role that turns off plugins, and a fourth after them, '
       'then Codex is asked once.',
       () async {

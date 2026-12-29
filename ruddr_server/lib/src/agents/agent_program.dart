@@ -230,9 +230,10 @@ abstract base class AgentProgram {
   /// for leaves out nothing, and its descriptor says it can't ([can]).
   LeftOut leftOutOf(AgentRole role);
 
-  /// How it's asked which of the features a role turns off it has (S631;
-  /// FeatureReads), for one that refuses to start on a name it doesn't
-  /// know, as Codex does; null for an agent that starts on any.
+  /// How it's asked which of the features a launch turns off it has (S631;
+  /// FeatureReads), a role's and Ruddr's own (L661), for one that refuses
+  /// to start on a name it doesn't know, as Codex does; null for an agent
+  /// that starts on any.
   FeaturePart? get features => null;
 
   /// The settings file its launch passes merged with what its role leaves
@@ -1154,11 +1155,8 @@ typedef PickStep = ({String command, bool modelAlone, bool unlessNamed});
 /// what its role leaves out, the [settings] its launch passes merged with
 /// it, as read from their file (AgentProgram.leftOutSettingsIn), and the
 /// folder Ruddr wrote its rules in for an agent that reads them
-/// there ([rulesFolder]; AgentProgram.rulesFiles), else null; whether its
-/// session may have been made on another of its agent's subscriptions
-/// than the one it launches on ([acrossLogins]; S572): true once its
-/// agent has, or has had, one besides Main; and the flags its
-/// subscription's own login adds ([loginFlags];
+/// there ([rulesFolder]; AgentProgram.rulesFiles), else null; and the
+/// flags its subscription's own login adds ([loginFlags];
 /// AgentProgram.readyLogin), none on Main.
 typedef LaunchAsked = ({
   String hooksDirectory,
@@ -1175,6 +1173,5 @@ typedef LaunchAsked = ({
   LeftOut leftOut,
   Map<String, Object?>? settings,
   String? rulesFolder,
-  bool acrossLogins,
   List<String> loginFlags,
 });

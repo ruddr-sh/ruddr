@@ -701,7 +701,7 @@ Future<Serverpod> _start(
     repositories: projects.repositories,
     log: (message) => stderr.writeln('projects: $message'),
   );
-  // Which of the features a role turns off each agent has, as its program,
+  // Which of the features a launch turns off each agent has, as its program,
   // run as a launch runs it, says (S631).
   final features = FeatureReads(
     programs: {

@@ -84,7 +84,6 @@ final class ClaudeProgram extends AgentProgram {
       :leftOut,
       :settings,
       rulesFolder: _,
-      acrossLogins: _,
       loginFlags: _,
     ) = asked;
     return [
