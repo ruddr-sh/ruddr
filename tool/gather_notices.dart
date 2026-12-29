@@ -16,6 +16,12 @@
 ///   on a copy of the locked iroh_quic's `rust/`:
 ///   `cargo-about generate -m rust/Cargo.toml -c tool/about.toml --locked
 ///   --fail --format json -o about.json`.
+///   It takes what a build links, not the lock whole: the crates each target
+///   of tool/about.toml compiles in, and none that only builds, tests or
+///   another system need, as nothing of theirs is handed out. For each
+///   target, `cargo tree --locked -e normal --target <target>` lists none
+///   that it lacks, but the two whose Dart package's LICENSE a build has:
+///   iroh_quic's own and flutter_rust_bridge.
 /// - `packages`: what the app's packages carry from others, and the drawings
 ///   the app copies.
 /// - `android <classpath.txt>`: the libraries on Android's release classpath,
@@ -347,8 +353,17 @@ Future<List<_Held>> _packages() async => [
     // Shiki's and the web view's have files of their own, and what our own
     // copy is below, or ships beside its notice.
     if (!{_shikiPackage, _webView}.contains(package.name) &&
-        !package.name.startsWith('ruddr_'))
+        !package.name.startsWith('ruddr_')) ...[
       ...package.carried,
+      // Its LICENSE a build has already.
+      if (package.source case final source?)
+        (
+          name: package.name,
+          version: package.version,
+          text: '${source[0].toUpperCase()}${source.substring(1)}',
+        ),
+    ],
+  await _zlibJs('ruddr_flutter'),
   _lobeHub,
   (
     name: 'Boring Avatars',
@@ -359,27 +374,61 @@ Future<List<_Held>> _packages() async => [
       'LICENSE',
     ),
   ),
-  await _simpleIcons,
+  ...await _simpleIcons,
   _materialIcons,
+  _dartsRoots,
 ];
 
+/// The root certificates in Dart's runtime, whose licence, which a build has
+/// already, has whoever hands them out say where their source is.
+_Held get _dartsRoots {
+  final dart = File(
+    '${_flutterCache.path}/dart-sdk/version',
+  ).readAsStringSync().trim();
+  return (
+    name: 'fallback_root_certificates',
+    version: 'in Dart $dart',
+    text:
+        'Under the Mozilla Public License, version 2.0. Its source, at the '
+        'version carried here, is at https://github.com/dart-lang/sdk/tree/'
+        '$dart/third_party/fallback_root_certificates.',
+  );
+}
+
+/// zlib.js, which archive's inflate is derived from: archive names its
+/// licence and who holds its copyright, and leaves out the permission. It
+/// doesn't say from which version, so the words are the last one's.
+Future<_Held> _zlibJs(String app) async {
+  final licence = await _github('imaya/zlib.js', '0.3.1', 'LICENSE');
+  return (
+    name: 'zlib.js',
+    version: 'in archive ${_locked(app, 'archive').version}',
+    text: _unmarked(licence).replaceFirst(RegExp(r'^\s*@license\n'), ''),
+  );
+}
+
 /// Material Icons, which Flutter puts in an app that `uses-material-design`,
-/// under the licence it keeps beside the font.
+/// under the licence it keeps beside the font, which has whoever shares them
+/// say whose they are and where they're from.
 _Held get _materialIcons => (
   name: 'Material Icons',
-  version: 'in Flutter',
+  version:
+      'in Flutter, by Google, https://github.com/google/material-design-icons',
   text: File(
     '${_flutterCache.path}/artifacts/material_fonts/MaterialIcons_LICENSE.txt',
   ).readAsStringSync(),
 );
 
-/// Simple Icons, whose Claude's and Codex's marks the server and the app
-/// draw.
-Future<_Held> get _simpleIcons async => (
-  name: 'Simple Icons',
-  version: '13.21.0',
-  text: await _github('simple-icons/simple-icons', '13.21.0', 'LICENSE.md'),
-);
+/// Simple Icons, whose marks the server and the app draw, at each version
+/// they draw one of.
+Future<List<_Held>> get _simpleIcons async => [
+  for (final version in simpleIconsDrawn('.'))
+    (
+      name: 'Simple Icons',
+      version: version,
+      text: await _github('simple-icons/simple-icons', version, 'LICENSE.md'),
+    ),
+];
 
 /// Boring Avatars as the app's beam draws it
 /// (ruddr_flutter/lib/src/widgets/beam.dart).
@@ -645,6 +694,19 @@ Future<List<_Held>> _apple(String platform) async {
     for (final text in files.values.nonNulls) {
       held.add((name: name, version: version, text: utf8.decode(text)));
     }
+    // Its root certificates' own licence, which Firebase's notices hold, has
+    // whoever hands them out say where their source is.
+    if (name == 'grpc-binary') {
+      held.add((
+        name: name,
+        version: version,
+        text:
+            'Its root certificates, etc/roots.pem, are under the Mozilla '
+            'Public License, version 2.0. Their source, at the version '
+            'carried here, is at https://github.com/grpc/grpc/blob/v$version/'
+            'etc/roots.pem.',
+      ));
+    }
     if (name == 'swift-sodium') {
       held.add((
         name: 'libsodium',
@@ -778,12 +840,16 @@ String _set(String cmake, String name) =>
 String _head(String path, {required String from, String? to}) {
   final lines = File(path).readAsStringSync().replaceAll('\r\n', '\n');
   final code = lines.indexOf('\n#');
-  final said = lines
-      .substring(0, code)
-      .replaceAll(RegExp(r'^(//|/\*|\*/| \*) ?', multiLine: true), '');
+  final said = _unmarked(lines.substring(0, code));
   final start = said.indexOf(from);
   return said.substring(start, to == null ? null : said.indexOf(to, start));
 }
+
+/// [comment] without what marks each line of it as one.
+String _unmarked(String comment) => comment.replaceAll(
+  RegExp(r'^(//|/\*\*?|\*/| \*/?) ?', multiLine: true),
+  '',
+);
 
 /// The texts of [notices], each under its name set between two rules of `=`.
 Map<String, String> _headed(String notices) {
@@ -843,8 +909,10 @@ Future<List<_Held>> _server() async {
       version: '$inSqlite, in ${sqlite.name} ${sqlite.version}',
       text: await _github('sqlite/sqlite', 'version-$inSqlite', 'LICENSE.md'),
     ),
+    await _zlibJs('ruddr_server'),
     _lobeHub,
-    await _simpleIcons,
+    ...await _simpleIcons,
+    _dartsRoots,
   ];
 }
 

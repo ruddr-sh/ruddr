@@ -54,7 +54,7 @@ final class AntigravityProgram extends AgentProgram {
   @override
   String get productName => 'Antigravity CLI';
 
-  /// Simple Icons 16.39's Google Gemini mark (CC0), which has none of
+  /// Simple Icons 16.39.0's Google Gemini mark (CC0), which has none of
   /// Antigravity's own.
   @override
   String get mark => _mark;

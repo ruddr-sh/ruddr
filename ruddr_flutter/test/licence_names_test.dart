@@ -77,6 +77,13 @@ void main() {
         },
       );
 
+      test('then Material Icons is under the CC BY 4.0.', () {
+        expect(
+          parts.singleWhere((part) => part.name == 'Material Icons').licences,
+          ['CC BY 4.0'],
+        );
+      });
+
       test(
         'then positioned_sliver_list has the three texts of its LICENSE.',
         () {

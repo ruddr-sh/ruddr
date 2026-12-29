@@ -3669,6 +3669,12 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
+grpc-binary
+
+Of grpc-binary 1.83.1:
+
+Its root certificates, etc/roots.pem, are under the Mozilla Public License, version 2.0. Their source, at the version carried here, is at https://github.com/grpc/grpc/blob/v1.83.1/etc/roots.pem.
+--------------------------------------------------------------------------------
 leveldb
 
 Of leveldb 1.22.5:
