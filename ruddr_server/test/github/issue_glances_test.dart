@@ -604,6 +604,38 @@ void main() {
           },
         );
 
+        group(
+          'when you write a reply, "First thought.", a comment after it, "Last thought.", and the comment comes again, its answer lost,',
+          () {
+            late IssueGlance last;
+
+            setUp(() async {
+              final reviews = harbor.world.reviews;
+              await reviews.replyToIssue(harbor.projectId, 7, 'First thought.');
+              for (var sent = 0; sent < 2; sent++) {
+                await reviews.replyToIssue(
+                  harbor.projectId,
+                  7,
+                  'Last thought.',
+                  joins: true,
+                );
+              }
+              last = (await harbor.watchIssue(7)).last;
+            });
+
+            test(
+              'then one reply waits, the comment once under the first, a blank line between (A620).',
+              () {
+                expect(last.reply?.words, 'First thought.\n\nLast thought.');
+              },
+            );
+
+            test('then GitHub got no write.', () {
+              expect(harbor.github.writes, isEmpty);
+            });
+          },
+        );
+
         test(
           'when you write a reply, discard it and open Post\'s sheet, '
           'then the glance reads no reply, the sheet is refused as none waits, and GitHub got no write.',

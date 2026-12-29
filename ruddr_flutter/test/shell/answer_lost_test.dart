@@ -2579,7 +2579,7 @@ void main() {
 
       testWidgets(
         'when "It keeps nothing." is sent from its box as the server is out of reach, its stream telling nothing, the server takes it, "Why keep it?" is commented in the thread from another device, the server is reached again, and its stream then tells of both, '
-        "then the Comment goes again under its id, taking nothing, and your reply reads Why keep it?, the other device's.",
+        "then the Comment goes again under its id, taking nothing, and your reply reads each once, the other device's under it (A620).",
         (tester) async {
           await show(tester);
           final told = Completer<void>();
@@ -2608,7 +2608,7 @@ void main() {
                 find.textContaining('It keeps nothing.', findRichText: true),
               ).evaluate().length,
             ),
-            (newer: 1, yours: 0),
+            (newer: 1, yours: 1),
           );
           expect(backend.reviewComments, [
             (ReviewPage.id, 501, 'It keeps nothing.'),

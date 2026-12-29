@@ -119,7 +119,7 @@ void main() {
   test(
     "Given the server answering with your reply drafted in tvaldez's thread on PR #212's review, "
     'when "It keeps nothing." is sent on Comment in thread 501 under send id w1-7, '
-    'then reviews.commentOnGitHub is called with thread 501, its words and that id.',
+    'then reviews.commentOnGitHub is called with thread 501, its words and that id, to join any draft there (A620).',
     () async {
       final client = RecordingClient(
         wire.PageEntry(
@@ -146,8 +146,9 @@ void main() {
           call.args['thread'],
           call.args['text'],
           call.args['sendId'],
+          call.args['joins'],
         ),
-        ('reviews', 'commentOnGitHub', 501, 'It keeps nothing.', 'w1-7'),
+        ('reviews', 'commentOnGitHub', 501, 'It keeps nothing.', 'w1-7', true),
       );
     },
   );

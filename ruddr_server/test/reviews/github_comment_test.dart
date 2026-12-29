@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
+import '../team/support/team_support.dart' show agentError, failureOf;
 import 'support/pull_on_github.dart';
 
 /// Comment in a GitHub thread's box (S492; gh-reply/p1 A; review.md, A
@@ -335,6 +336,92 @@ void main() {
                 ),
               );
             });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, and your Comment "Thanks, fixed." waiting in rider\'s thread "Why 2?" on lib/sled.dart:2, which held no note of yours (A620),',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await brakesPull();
+          pull.threadOn(id: 101, who: 'rider', body: 'Why 2?', line: 2);
+          await pull.open();
+          await pull.readByDevice();
+          await pull.world.reviews.commentOnGitHub(
+            pull.pageId,
+            101,
+            'Thanks, fixed.',
+          );
+        });
+
+        /// The words of the reply Post\'s sheet holds in rider\'s thread.
+        Future<List<String>> replying() async => [
+          for (final reply in (await pull.world.reviews.postSheet(
+            pull.pageId,
+          )).replies)
+            reply.body,
+        ];
+
+        Future<Object?> agentDrafts() => failureOf(
+          () => pull.world.pages.draft(
+            pull.first.token,
+            '$topic/n1',
+            'For the hill.',
+          ),
+        );
+
+        test(
+          'when you Comment "Softer pads." in it too, '
+          'then the one reply there holds both, a blank line between.',
+          () async {
+            await pull.world.reviews.commentOnGitHub(
+              pull.pageId,
+              101,
+              'Softer pads.',
+              joins: true,
+            );
+
+            expect(await replying(), ['Thanks, fixed.\n\nSofter pads.']);
+          },
+        );
+
+        test(
+          'when its agent drafts "For the hill." there, '
+          'then the draft is refused, and yours stays.',
+          () async {
+            final refusal = await agentDrafts();
+
+            expect(
+              refusal,
+              agentError(
+                AgentErrorKind.invalid,
+                'the owner\'s own comment on $topic/n1 waits for Post, and no '
+                'draft replaces that: say yours in your chat',
+              ),
+            );
+            expect(await replying(), ['Thanks, fixed.']);
+          },
+        );
+
+        test(
+          'when you ask Draft comment there, "Say why.", and its agent drafts "For the hill.", '
+          'then its draft stands in the place of yours.',
+          () async {
+            await pull.world.reviews.noteOnGitHub(
+              pull.pageId,
+              101,
+              'Say why.',
+              draft: true,
+            );
+
+            final refusal = await agentDrafts();
+
+            expect(refusal, isNull);
+            expect(await replying(), ['For the hill.']);
           },
         );
       },

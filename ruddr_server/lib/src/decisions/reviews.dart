@@ -483,13 +483,21 @@ final class ReviewService {
       _glances.watch(projectId, number, repository: repository);
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
-  /// its one draft, for every device (S569): nothing reaches GitHub.
+  /// its one draft, for every device (S569), in place of the one that waits, or
+  /// with [joins] under it (A620): nothing reaches GitHub.
   Future<void> replyToIssue(
     int projectId,
     int number,
     String words, {
     String? repository,
-  }) => _glances.reply(projectId, number, words, repository: repository);
+    bool joins = false,
+  }) => _glances.reply(
+    projectId,
+    number,
+    words,
+    repository: repository,
+    joins: joins,
+  );
 
   /// The words in project [projectId]'s issue [number]'s box become your
   /// reply to it (S709; [_IssueGlances.replyFromBox]).
@@ -2202,7 +2210,8 @@ final class ReviewService {
   }) => _github.editDraft(pageId, note, text, sendId: sendId);
 
   /// Comment in GitHub's thread [thread] of PR review [pageId]: your
-  /// [text] as the thread's draft, yours, telling its agent nothing (S492;
+  /// [text] as the thread's draft, yours, under one that stands where it
+  /// [joins] that, telling its agent nothing (S492;
   /// [_PullGitHub.commentOnThread]), its [sendId] taken once (S497).
   /// Returns the draft's entry.
   Future<PageEntry> commentOnGitHub(
@@ -2210,7 +2219,14 @@ final class ReviewService {
     int thread,
     String text, {
     String? sendId,
-  }) => _github.commentOnThread(pageId, thread, text, sendId: sendId);
+    bool joins = false,
+  }) => _github.commentOnThread(
+    pageId,
+    thread,
+    text,
+    sendId: sendId,
+    joins: joins,
+  );
 
   /// Start a review, or Add review comment once one waits, on [path]'s
   /// lines of PR review [pageId] at [address] (S516;

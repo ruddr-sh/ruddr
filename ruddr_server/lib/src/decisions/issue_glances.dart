@@ -142,11 +142,13 @@ final class _IssueGlances {
   );
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
-  /// its one draft, in place of one that stands, and tells each watch of
-  /// it. Nothing reaches GitHub. The words that stand already leave it as
-  /// it is: the same draft, written when it was, so one whose Post's
-  /// answer was lost is still the one GitHub took ([_settle]). An edit of
-  /// one an agent drafted makes it yours (S591).
+  /// its one draft, in place of one that stands, as your edit of that, or with
+  /// [joins] under it, as another comment of yours (A620; [joinedWords]), and
+  /// tells each watch of it. Nothing reaches GitHub. The words that stand
+  /// already leave it as it is: the same draft, written when it was, so one
+  /// whose Post's answer was lost is still the one GitHub took ([_settle]). An
+  /// edit of one an agent drafted, or a comment under it, makes it yours
+  /// (S591).
   ///
   /// With its [repository], it's that one's issue, whichever the project
   /// reads now (S709), as every call of an issue here.
@@ -158,6 +160,7 @@ final class _IssueGlances {
     int number,
     String words, {
     String? repository,
+    bool joins = false,
   }) async {
     final kept = words.trim();
     if (kept.isEmpty) {
@@ -167,16 +170,18 @@ final class _IssueGlances {
       await keyOf(projectId, number, repository: repository),
       kept,
       by: null,
+      joins: (_) => joins,
     );
   }
 
   /// The words on the Reply side of project [projectId]'s issue [number]'s
-  /// box become your reply to it, written when they were, in place of one
-  /// that stands, and leave the box, as its own Post reply does (S709).
-  /// With none there and a reply that waits, that one stays, as after the
-  /// same call before.
+  /// box become your reply to it, written when they were, under one that
+  /// stands (A620), or in its place where they're your edit of it, and leave
+  /// the box, as its own Post reply does (S709). With none there and a reply
+  /// that waits, that one stays, as after the same call before.
   ///
-  /// Throws [AgentException] `invalid` with neither, or as [reply] does.
+  /// Throws [AgentException] `invalid` with neither, for a box that holds a
+  /// picture too, which GitHub takes none of (S516), or as [reply] does.
   Future<void> replyFromBox(
     int projectId,
     int number, {
@@ -188,15 +193,57 @@ final class _IssueGlances {
       if (await replyWaiting(key) == null) throw _noReply();
       return;
     }
-    await _keepReply(key, typed.words, by: null, at: typed.at);
+    if (typed.pictures) {
+      throw DecisionService._invalid(wordsAloneOnGitHub);
+    }
+    await _keepReply(
+      key,
+      typed.words,
+      by: null,
+      at: typed.at,
+      joins: (held) =>
+          !(typed.edits?.isAtSameMomentAs(held.writtenAt) ?? false),
+    );
     await _reviews._issueBoxes.posted(key, typed.words);
   }
 
   /// Keeps [words], which chat [by]'s agent drafted (S591), as your reply
-  /// to issue [key], in place of any that stands, yours or its own: there's
-  /// never a second. Nothing reaches GitHub. Returns when it was written.
-  Future<DateTime> drafted(_IssueKey key, String words, {required int by}) =>
-      _keepReply(key, words, by: by);
+  /// to issue [key], in place of one an agent drafted: there's never a second.
+  /// Nothing reaches GitHub. Returns when it was written.
+  ///
+  /// Nothing you wrote gives way to it (A620): neither what you have in the
+  /// issue's box, nor a reply of yours that waits, but where you asked for that
+  /// one to be written again, which reads as it did then, [again].
+  ///
+  /// Throws [AgentException] `invalid` while yours stands.
+  Future<DateTime> drafted(
+    _IssueKey key,
+    String words, {
+    required int by,
+    String? again,
+  }) async {
+    if (await _reviews._issueBoxes.holds(key)) {
+      throw _yours('the owner is writing on #${key.number}');
+    }
+    return _keepReply(
+      key,
+      words,
+      by: by,
+      over: (held) {
+        if (held.byChatId == null && held.words != again) {
+          throw _yours(
+            'the owner\'s own reply to #${key.number} waits for Post',
+          );
+        }
+      },
+    );
+  }
+
+  /// What refuses an agent's draft while the owner's own words stand, [what]
+  /// says where.
+  static AgentException _yours(String what) => DecisionService._invalid(
+    '$what, and no draft replaces that: say yours in your chat',
+  );
 
   /// The words of your reply to issue [key] that waits for Post, yours or
   /// an agent's draft; null for none.
@@ -230,16 +277,23 @@ final class _IssueGlances {
 
   /// Keeps [said], as GitHub gets it ([DecisionService._gitHubWordsOf];
   /// L645), as the one reply to issue [key], drafted by chat [by]'s
-  /// agent, or yours with none, as [reply] says, written now, or [at].
-  /// Returns when it was written.
+  /// agent, or yours with none, as [reply] says, written now, or [at]: in
+  /// place of the one [held], which [over] is asked first, or under it where it
+  /// [joins] that. Returns when it was written.
   Future<DateTime> _keepReply(
     _IssueKey key,
     String said, {
     required int? by,
     DateTime? at,
+    void Function(IssueReplyDraft held)? over,
+    bool Function(IssueReplyDraft held)? joins,
   }) => _turns.run(key, () async {
     final held = await _replyOf(key);
-    final kept = await _decisions._gitHubWordsOf(key.projectId)(said);
+    if (held != null) over?.call(held);
+    final alone = await _decisions._gitHubWordsOf(key.projectId)(said);
+    final kept = held != null && (joins?.call(held) ?? false)
+        ? joinedWords(held.words, alone)
+        : alone;
     if (held != null &&
         held.words == kept &&
         (by == null || held.byChatId == by)) {

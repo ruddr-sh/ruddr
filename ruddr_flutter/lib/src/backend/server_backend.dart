@@ -3728,8 +3728,14 @@ final class ServerBackend implements Backend {
       _watched(() => _api.watchIssue(project.value, number)).map(issueGlanceOf);
 
   @override
-  Future<void> replyToIssue(ProjectId project, int number, String words) =>
-      _refusedIn(() => _api.replyToIssue(project.value, number, words));
+  Future<void> replyToIssue(
+    ProjectId project,
+    int number,
+    String words, {
+    bool joins = false,
+  }) => _refusedIn(
+    () => _api.replyToIssue(project.value, number, words, joins: joins),
+  );
 
   @override
   Future<void> discardIssueReply(ProjectId project, int number) =>
@@ -3801,6 +3807,7 @@ final class ServerBackend implements Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    String? extra,
     DraftTyped? typed,
   }) async => draftOf(
     await _refusedIn(
@@ -3811,6 +3818,7 @@ final class ServerBackend implements Backend {
         note: note,
         images: wireDraftImagesOf(images),
         chips: wireChipsOf(chips) ?? const [],
+        extra: extra,
         typedAgo: typed?.ago,
         typedOver: typed?.over,
       ),

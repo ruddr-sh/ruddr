@@ -9,12 +9,18 @@ import 'package:ruddr_flutter/src/model/page.dart' show PageNotes;
 import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
+import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart'
     show StartIssueButton, issueAskOf;
+import 'package:ruddr_flutter/src/shell/composer_images.dart'
+    show AttachButton, ImageChip;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
+import 'package:ruddr_flutter/src/shell/image_marks.dart'
+    show withoutImageMarks;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
     show
         IssueBox,
@@ -39,7 +45,9 @@ import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show WebPagePane;
 import '../support/app.dart' show deliver;
 import '../support/builds.dart' show buildsUnder;
 import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
+import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
+import '../support/images.dart' show GivenImages, searchScreen;
 import '../support/issues.dart';
 import '../support/moment.dart';
 import '../support/motion.dart';
@@ -1127,6 +1135,162 @@ void main() {
       expect(backend.issueDraftsWritten, [
         (MadeUp.harbor.id, number, 'On it.', false),
       ]);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened in the Issues' place as its connection went, "
+    'when the connection is back and a paragraph is Ctrl+clicked, '
+    "then a new note's card opens on it (A620).",
+    (tester) async {
+      final backend = cutOffHarbor();
+      await startOnIssues(
+        tester,
+        backend,
+        overrides: cutOffStart(backend, sends: SendsOnDevice()),
+      );
+      await showIssueTab(tester, IssueTab.community);
+      backend.goAway();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.tap(issueRow(number));
+      await settle(tester);
+
+      backend.comeBack();
+      await deliver(tester);
+      await ctrlClickIssueWords(tester, commentText);
+
+      expect(marginCard, findsOneWidget);
+    },
+  );
+
+  group(
+    "Given harbor's #6150 opened in the Issues' place, your reply First answer. waiting on it (A620),",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = backendReplied('First answer.');
+      });
+
+      /// Presses Enter in its box.
+      Future<void> enter(WidgetTester tester) async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await deliver(tester);
+        await settle(tester);
+      }
+
+      testWidgets(
+        'when Second thought. is written in its box and Enter pressed, '
+        'then one reply waits, Second thought. under First answer., a blank line between.',
+        (tester) async {
+          await openLocalDatabase(tester, backend);
+
+          await writeInBox(tester, 'Second thought.');
+          await enter(tester);
+
+          expect(repliesWaiting(tester), ['First answer.\n\nSecond thought.']);
+        },
+      );
+
+      testWidgets(
+        'when Half a comment is written in its box, ✎ clicked on the reply, it is changed to First answer, shorter. and Enter pressed, '
+        'then one reply waits, as changed, and its box still holds Half a comment (L727).',
+        (tester) async {
+          await openLocalDatabase(tester, backend);
+          await writeInBox(tester, 'Half a comment');
+          await editReply(tester);
+          await writeInDraft(
+            tester,
+            inIssue(find.byType(IssueReplyCard)),
+            'First answer, shorter.',
+          );
+
+          await enter(tester);
+
+          expect(
+            (
+              waits: repliesWaiting(tester).join('|'),
+              box: boxShows(tester).words,
+            ),
+            (waits: 'First answer, shorter.', box: 'Half a comment'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when ✎ is clicked on the reply, its words changed, and the issue left and opened again before Enter is pressed, '
+        'then one reply waits, as changed.',
+        (tester) async {
+          await openLocalDatabase(tester, backend);
+          final card = inIssue(find.byType(IssueReplyCard));
+
+          await editReply(tester);
+          await writeInDraft(tester, card, 'First answer, shorter.');
+          await tester.tap(find.byType(BackButtonGhost));
+          await settle(tester);
+          await tester.tap(issueRow(number));
+          await settle(tester);
+          await tester.showKeyboard(draftFieldIn(card));
+          await enter(tester);
+
+          expect(repliesWaiting(tester), ['First answer, shorter.']);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened in the Issues' place, Release notes on it, and See this with a picture in its box, on Note, "
+    'when its box is turned to Comment, Enter pressed, and it is turned back to Note, '
+    'then none waits, its box having said that GitHub takes words alone, and both are still in it (S516; A620).',
+    (tester) async {
+      await openLocalDatabase(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+        overrides: [
+          GivenImages(
+            files: [
+              YourImage(
+                name: 'gauge.png',
+                bytes: searchScreen(width: 320, height: 160),
+              ),
+            ],
+          ).override,
+        ],
+      );
+      await writeInBox(tester, 'See this');
+      await tester.tap(
+        find.descendant(
+          of: inIssue(find.byType(IssueBox)),
+          matching: find.byType(AttachButton),
+        ),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      await turnBoxTo(tester, BoxSwitch.commentLabel);
+      await tester.showKeyboard(boxField);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await deliver(tester);
+      await settle(tester);
+      final said = inIssue(
+        find.textContaining('a comment on GitHub takes words alone'),
+      ).evaluate().length;
+      // Comment draws no pictures: Note shows whether the box kept its own.
+      await turnBoxTo(tester, BoxSwitch.noteLabel);
+
+      expect(
+        (
+          waiting: repliesWaiting(tester).length,
+          words: withoutImageMarks(boxShows(tester).words).trim(),
+          pictures: tester
+              .widgetList<ImageChip>(inIssue(find.byType(ImageChip)))
+              .map((chip) => chip.image.name)
+              .join(', '),
+          said: said,
+        ),
+        (waiting: 0, words: 'See this', pictures: 'gauge.png', said: 1),
+      );
     },
   );
 

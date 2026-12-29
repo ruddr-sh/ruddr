@@ -2963,14 +2963,18 @@ class EndpointIssues extends _isc.EndpointRef {
       );
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
-  /// its one draft, in place of one that stands, for every device: nothing
-  /// reaches GitHub until Post. Blank words are refused. An agent's
+  /// its one draft, for every device: in place of one that stands, as your edit
+  /// of it, or with [joins] under it, a blank line between, as another comment
+  /// (A620), which adds nothing sent again, as after an answer that was lost.
+  /// An app from before A620 says neither, and its words take the place.
+  /// Nothing reaches GitHub until Post. Blank words are refused. An agent's
   /// process is refused.
   _ida.Future<void> reply(
     int projectId,
     int number,
     String words, {
     String? repository,
+    bool? joins,
   }) => caller.callServerEndpoint<void>(
     'issues',
     'reply',
@@ -2979,6 +2983,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'number': number,
       'words': words,
       'repository': repository,
+      'joins': joins,
     },
   );
 
@@ -5956,8 +5961,9 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// Comment in GitHub's thread [thread] of PR review [pageId], by its
   /// first comment's id (S492; gh-reply/p1 A): your [text] as the thread's
-  /// draft, yours, in place of one that stands, which Post review sends
-  /// with your review. Its agent hears nothing of it. Returns the draft's
+  /// draft, yours, which Post review sends with your review: with [joins]
+  /// under one that stands, a blank line between (A620), or in its place, as
+  /// from an app before that. Its agent hears nothing of it. Returns the draft's
   /// entry. With [sendId], the app's id for it, it's taken once, as
   /// [editDraft]'s is (S497): a call of an id taken before changes
   /// nothing, and is answered with the draft that one made. An agent's
@@ -5969,6 +5975,7 @@ class EndpointReviews extends _isc.EndpointRef {
     String text, {
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    bool? joins,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'commentOnGitHub',
@@ -5978,6 +5985,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'text': text,
       'sendId': sendId,
       'box': box,
+      'joins': joins,
     },
   );
 

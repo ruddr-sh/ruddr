@@ -50,8 +50,11 @@ class IssuesEndpoint extends Endpoint {
   );
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
-  /// its one draft, in place of one that stands, for every device: nothing
-  /// reaches GitHub until Post. Blank words are refused. An agent's
+  /// its one draft, for every device: in place of one that stands, as your edit
+  /// of it, or with [joins] under it, a blank line between, as another comment
+  /// (A620), which adds nothing sent again, as after an answer that was lost.
+  /// An app from before A620 says neither, and its words take the place.
+  /// Nothing reaches GitHub until Post. Blank words are refused. An agent's
   /// process is refused.
   Future<void> reply(
     Session session,
@@ -59,12 +62,14 @@ class IssuesEndpoint extends Endpoint {
     int number,
     String words, {
     String? repository,
+    bool? joins,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.reviews.replyToIssue(
       projectId,
       number,
       words,
       repository: repository,
+      joins: joins ?? false,
     );
   });
 

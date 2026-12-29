@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:ruddr_client/standing.dart' show PageStanding;
+import 'package:ruddr_client/waits_for_post.dart' show joinedWords;
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -13,6 +14,7 @@ import '../model/chat_model.dart' show ChatModel, ChatPageState;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/review.dart' show reviewDraftsOf;
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'decisions_state.dart';
 import 'kept_boxes.dart';
@@ -292,8 +294,9 @@ Touch<AgentPageView> editingOnPage(PageId page, String note, KeptSend kept) =>
 
 /// [page]'s view as your comment for GitHub, or your edit of a draft of
 /// one, [words], sent [at] with [sendId], makes it, as the server will
-/// (S258, S516; A517): the draft at the foot of [note]'s thread, or of
-/// yours in GitHub's [thread], begun with no words where there's none yet.
+/// (S258, S516; A517): the draft at the foot of [note]'s thread, in place of
+/// the one you edit there, or of yours in GitHub's [thread], begun with no
+/// words where there's none yet, under one that stands (A620).
 Touch<AgentPageView> draftingIn(
   PageId page, {
   String? note,
@@ -314,6 +317,7 @@ Touch<AgentPageView> draftingIn(
             .firstOrNull
             ?.id;
     if (standing == null && thread == null) return held;
+    final waiting = note == null ? reviewDraftsOf(held.thread)[standing] : null;
     return held.gainedAll([
       if (standing == null)
         PageEntry(
@@ -330,7 +334,10 @@ Touch<AgentPageView> draftingIn(
         at: at,
         id: '$id:draft',
         note: standing ?? id,
-        words: words,
+        words: switch (waiting?.words) {
+          final waiting? => joinedWords(waiting, words),
+          null => words,
+        },
         byYou: true,
       ),
     ]);

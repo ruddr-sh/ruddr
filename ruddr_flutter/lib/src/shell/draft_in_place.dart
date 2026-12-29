@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/waits_for_post.dart' show editsBeside;
 
 import '../model/chat.dart' show ChatId;
 import '../model/project.dart' show ProjectId;
@@ -25,11 +26,10 @@ import 'page_pane.dart' show BoxPreview, CardFoot, boxPreviewsProvider;
 // words are kept in a box of the draft's own, apart from its thread's, by a
 // box's draft's rules, on every device (A533).
 
-/// What a draft's box keeps beside its words ([BoxBeside]): the draft you're
-/// editing, by its id, while its box stands open; the one you had begun to
-/// edit, once you left it, its words waiting there; and what the draft read as
-/// you began, which tells what you changed.
-const _editsBeside = 'edits';
+/// What a draft's box keeps beside its words ([BoxBeside]), next to the draft
+/// you're editing, by its id, while its box stands open ([editsBeside]): the
+/// one you had begun to edit, once you left it, its words waiting there; and
+/// what the draft read as you began, which tells what you changed.
 const _begunBeside = 'begun';
 const _fromBeside = 'from';
 
@@ -37,7 +37,7 @@ const _fromBeside = 'from';
 /// id it had as you began; null while it shows its words.
 final draftEditedIn = Provider.autoDispose.family<String?, Object>(
   (ref, box) => ref.watch(
-    boxBesideProvider.select((all) => all[box]?[_editsBeside] as String?),
+    boxBesideProvider.select((all) => all[box]?[editsBeside] as String?),
   ),
 );
 
@@ -71,7 +71,7 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
     }
     _beside
       ..put(box, _begunBeside, null)
-      ..put(box, _editsBeside, begun ?? draft);
+      ..put(box, editsBeside, begun ?? draft);
     state = {...state, box: Object()};
   }
 
@@ -90,8 +90,8 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
       return _empty(box);
     }
     _beside
-      ..put(box, _begunBeside, _beside.of(box, _editsBeside))
-      ..put(box, _editsBeside, null);
+      ..put(box, _begunBeside, _beside.of(box, editsBeside))
+      ..put(box, editsBeside, null);
     ref.read(boxPreviewsProvider.notifier).done(box);
   }
 
@@ -99,11 +99,11 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
   /// needs, should they come back.
   DraftBegun saved(KeptBox box) {
     final begun = (
-      draft: _beside.of(box, _editsBeside) as String?,
+      draft: _beside.of(box, editsBeside) as String?,
       from: _beside.of(box, _fromBeside) as String?,
     );
     _beside
-      ..put(box, _editsBeside, null)
+      ..put(box, editsBeside, null)
       ..put(box, _fromBeside, null);
     ref.read(boxPreviewsProvider.notifier).done(box);
     return begun;
@@ -112,7 +112,7 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
   /// Its words came back, as they weren't taken: still the edit you had
   /// [begun].
   void again(KeptBox box, DraftBegun begun) => _beside
-    ..put(box, _editsBeside, begun.draft)
+    ..put(box, editsBeside, begun.draft)
     ..put(box, _fromBeside, begun.from);
 
   /// The draft you were editing went, posted or deleted on another device or
@@ -120,7 +120,7 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
   /// box, over what that holds. Whether any did.
   bool gone(KeptBox box, KeptBox into) {
     final held = _drafts.wordsIn(box);
-    final changed = _beside.of(box, _editsBeside) != null && _changed(box);
+    final changed = _beside.of(box, editsBeside) != null && _changed(box);
     _empty(box);
     if (!changed) return false;
     // Another device that shows it may have put them there already, as
@@ -136,7 +136,7 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
     _beside
       ..put(box, _begunBeside, null)
       ..put(box, _fromBeside, null)
-      ..put(box, _editsBeside, null);
+      ..put(box, editsBeside, null);
     ref.read(composerNotSentProvider.notifier).sent(box);
     ref.read(boxPreviewsProvider.notifier).done(box);
     _drafts.write(box, '');
@@ -158,7 +158,7 @@ bool useDraftEdit(
   final context = useContext();
   final edits = ref.watch(
     boxBesideProvider.select(
-      (all) => box == null ? null : all[box]?[_editsBeside] as String?,
+      (all) => box == null ? null : all[box]?[editsBeside] as String?,
     ),
   );
   final begun = ref.watch(
@@ -173,7 +173,7 @@ bool useDraftEdit(
       if (!context.mounted) return;
       final beside = ref.read(boxBesideProvider.notifier);
       // Another card of the same draft ended it already.
-      if (beside.of(box, edits != null ? _editsBeside : _begunBeside) != was) {
+      if (beside.of(box, edits != null ? editsBeside : _begunBeside) != was) {
         return;
       }
       final all = ref.read(draftEditsProvider.notifier);

@@ -5720,6 +5720,7 @@ class _IssuesEndpoint {
     int number,
     String words, {
     String? repository,
+    bool? joins,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5737,6 +5738,7 @@ class _IssuesEndpoint {
             'number': number,
             'words': words,
             'repository': repository,
+            'joins': joins,
           }),
           serializationManager: _serializationManager,
         );
@@ -11259,6 +11261,7 @@ class _ReviewsEndpoint {
     String text, {
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    bool? joins,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -11277,6 +11280,7 @@ class _ReviewsEndpoint {
             'text': text,
             'sendId': sendId,
             'box': box,
+            'joins': joins,
           }),
           serializationManager: _serializationManager,
         );

@@ -8,10 +8,11 @@ import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart'
-    show IssueComment, IssueGlance;
+    show IssueComment, IssueGlance, IssueReply;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
-import 'package:ruddr_flutter/src/shell/issue_glance.dart' show IssueBox;
+import 'package:ruddr_flutter/src/shell/issue_glance.dart'
+    show IssueBox, IssueReplyCard;
 import 'package:ruddr_flutter/src/shell/issue_view.dart' show IssueBar;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxSwitch, NewNoteCard, PageMargin, issueNoteLabel;
@@ -24,7 +25,7 @@ import 'fixtures.dart';
 import 'issues.dart';
 import 'motion.dart';
 import 'pull_asks.dart' show HarborAsk;
-import 'pull_requests.dart' show inIssue, issueGlance;
+import 'pull_requests.dart' show buttonIn, inIssue, issueGlance;
 import 'selection.dart';
 
 // Your threads on an issue opened (A429): harbor's #6150 opened in the
@@ -101,6 +102,30 @@ Future<void> openLocalDatabase(
 
 /// quayside's comment's words in the issue opened.
 Finder get commentText => inIssue(find.text(comment, findRichText: true));
+
+/// harbor's issues, your reply to #6150 waiting for Post, saying [words].
+FakeBackend backendReplied(String words) => HarborIssues.backend()
+  ..tellIssue(
+    MadeUp.harbor.id,
+    HarborIssues.localDatabaseGlance.replied(
+      IssueReply(words: words, at: HarborIssues.drawnAt),
+    ),
+  );
+
+/// The words of your reply to the issue opened, on its card, each it waits by;
+/// none while none waits.
+List<String> repliesWaiting(WidgetTester tester) => [
+  for (final card in tester.widgetList<IssueReplyCard>(
+    inIssue(find.byType(IssueReplyCard)),
+  ))
+    card.reply.words,
+];
+
+/// Clicks, or taps, ✎ on your reply to the issue opened.
+Future<void> editReply(WidgetTester tester) async {
+  await tester.tap(buttonIn(inIssue(find.byType(IssueReplyCard)), 'Edit'));
+  await settle(tester);
+}
 
 /// Your note's card on [words] in the issue's margin.
 Finder noteCardOn(String words) => find.descendant(

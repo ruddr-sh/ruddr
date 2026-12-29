@@ -292,12 +292,13 @@ final class _IssuePages {
 
   /// The reply for GitHub [caller]'s agent drafted, [markdown], on note [id]
   /// of issue page [row], as `ruddr note draft` puts it: the issue's one reply,
-  /// in place of any before it, which waits for your Post. It's its agent's
-  /// word for you, as a reply is. Returns the note's full id, as
+  /// in place of an agent's before it, which waits for your Post. It's its
+  /// agent's word for you, as a reply is. Returns the note's full id, as
   /// `issue-harbor-5/n3`.
   ///
   /// Throws [AgentException]: `notFound` for no such note; `invalid` for no
-  /// Markdown.
+  /// Markdown, or while words of yours stand there that no Draft reply on this
+  /// note gave it to write again ([_IssueGlances.drafted]; A620).
   Future<String> _drafted(
     _Caller caller,
     Page row,
@@ -308,11 +309,14 @@ final class _IssuePages {
     if (words.isEmpty) {
       throw DecisionService._invalid('draft needs its Markdown');
     }
-    final note = PageService._starterOf(row, await _pages._threadOf(row), id);
+    final thread = await _pages._threadOf(row);
+    final note = PageService._starterOf(row, thread, id);
+    final asked = PageService._draftAskIn(thread, note);
     final at = await _glances.drafted(
       _keyOf(row),
       words,
       by: caller.chatId,
+      again: asked?['again'] as String?,
     );
     unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.reply, at));
     return '${row.topic}/$note';
@@ -610,6 +614,15 @@ final class _IssuePages {
   Future<void> close() => _checks.idle;
 }
 
+/// The words on an issue's box's Reply side ([_IssueBoxes.replyTyped]).
+typedef _ReplyTyped = ({
+  String words,
+  DateTime at,
+  String? extra,
+  DateTime? edits,
+  bool pictures,
+});
+
 /// What's yours in each issue, on every device (S591; github.md, *An
 /// issue, opened*): how far you've read it ([seen]), and the words you left
 /// in its box ([setDraft]), kept as a chat's draft is, by the same piece
@@ -868,24 +881,47 @@ final class _IssueBoxes {
       ),
   ];
 
-  /// The words on issue [key]'s box's Reply side, as a reply takes them, and
-  /// when they were written; null for none, or words for your agent.
-  Future<({String words, DateTime at})?> replyTyped(_IssueKey key) async {
+  /// The words on issue [key]'s box's Reply side, as a reply takes them, when
+  /// they were written, what the app keeps beside them, [extra], when the reply
+  /// they're your edit of was, as that says it ([editsBeside]), and whether
+  /// [pictures] stand among them; null for none, or words for your agent.
+  Future<_ReplyTyped?> replyTyped(_IssueKey key) async {
     final row = await of(key);
     final words = row?.draft?.trim() ?? '';
     return row == null || row.draftNote || words.isEmpty
         ? null
-        : (words: words, at: row.draftAt!);
+        : (
+            words: words,
+            at: row.draftAt!,
+            extra: row.draftExtra,
+            edits: switch (row.draftExtra) {
+              final extra? => switch (jsonDecode(extra)) {
+                {editsBeside: final String at} => DateTime.tryParse(at),
+                _ => null,
+              },
+              null => null,
+            },
+            pictures: row.draftImages?.isNotEmpty ?? false,
+          );
+  }
+
+  /// Whether issue [key]'s box holds anything of yours, on either side.
+  Future<bool> holds(_IssueKey key) async {
+    final row = await of(key);
+    return row?.draft != null || row?.draftImages != null;
   }
 
   /// Puts [typed] back on issue [key]'s box's Reply side, written when it
-  /// was, unless the box holds words again.
-  Future<void> putBack(
-    _IssueKey key,
-    ({String words, DateTime at}) typed,
-  ) async {
+  /// was, still your edit of the reply it was, unless the box holds words again.
+  Future<void> putBack(_IssueKey key, _ReplyTyped typed) async {
     if ((await of(key))?.draft != null) return;
-    await _setDraft(key, typed.words, note: false, at: typed.at);
+    await _setDraft(
+      key,
+      typed.words,
+      note: false,
+      at: typed.at,
+      extra: typed.extra,
+    );
   }
 
   /// Issue [key]'s row with its title and state, for what waits there, as

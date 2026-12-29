@@ -4251,6 +4251,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'joins': _is.ParameterDescription(
+              name: 'joins',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4263,6 +4268,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                     params['words'],
                     repository: params['repository'],
+                    joins: params['joins'],
                   ),
         ),
         'replyFromBox': _is.MethodConnector(
@@ -8737,6 +8743,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'joins': _is.ParameterDescription(
+              name: 'joins',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8750,6 +8761,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    joins: params['joins'],
                   ),
         ),
         'commentOnLines': _is.MethodConnector(

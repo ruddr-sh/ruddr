@@ -1191,6 +1191,122 @@ void main() {
           },
         );
 
+        group('when its agent drafts over words of yours (A620),', () {
+          /// Its agent's draft [words] on n1, and what it's refused with, if it
+          /// is.
+          Future<Object?> drafts(String words) => failureOf(
+            () => harbor.world.pages.draft(
+              coordinator.token,
+              'issue-harbor-5/n1',
+              words,
+            ),
+          );
+
+          /// The words of #5's reply that waits, as a device opens it now.
+          Future<String?> waiting() async =>
+              (await harbor.watchIssue(5)).last.reply?.words;
+
+          test(
+            'and your reply "On it." waits, '
+            'then the draft is refused, and yours stays.',
+            () async {
+              await harbor.world.reviews.replyToIssue(
+                harbor.projectId,
+                5,
+                'On it.',
+              );
+
+              final refusal = await drafts('We dredge in May.');
+
+              expect(
+                refusal,
+                agentError(
+                  AgentErrorKind.invalid,
+                  'the owner\'s own reply to #5 waits for Post, and no draft '
+                  'replaces that: say yours in your chat',
+                ),
+              );
+              expect(await waiting(), 'On it.');
+            },
+          );
+
+          test(
+            'and "Is it May?" stands in #5\'s box, on its Note side, '
+            'then the draft is refused, and none waits.',
+            () async {
+              await harbor.world.reviews.setIssueDraft(
+                harbor.projectId,
+                5,
+                'Is it May?',
+                note: true,
+              );
+
+              final refusal = await drafts('We dredge in May.');
+
+              expect(
+                refusal,
+                agentError(
+                  AgentErrorKind.invalid,
+                  'the owner is writing on #5, and no draft replaces that: say '
+                  'yours in your chat',
+                ),
+              );
+              expect(await waiting(), isNull);
+            },
+          );
+
+          test(
+            'and you asked n1 for a draft with your reply "On it." waiting, '
+            'then its draft stands in that one\'s place.',
+            () async {
+              await harbor.world.reviews.replyToIssue(
+                harbor.projectId,
+                5,
+                'On it.',
+              );
+              await harbor.world.reviews.askIssueDraft(
+                harbor.projectId,
+                5,
+                'n1',
+                'Say which day.',
+              );
+
+              final refusal = await drafts('We dredge on May 4.');
+
+              expect(refusal, isNull);
+              expect(await waiting(), 'We dredge on May 4.');
+            },
+          );
+
+          test(
+            'and you changed your reply since you asked n1 for a draft, to "On it, in May.", '
+            'then the draft is refused, and yours stays.',
+            () async {
+              await harbor.world.reviews.replyToIssue(
+                harbor.projectId,
+                5,
+                'On it.',
+              );
+              await harbor.world.reviews.askIssueDraft(
+                harbor.projectId,
+                5,
+                'n1',
+                'Say which day.',
+              );
+              await harbor.world.reviews.replyToIssue(
+                harbor.projectId,
+                5,
+                'On it, in May.',
+              );
+
+              final refusal = await drafts('We dredge on May 4.');
+
+              expect(refusal, isA<AgentException>());
+              expect(await waiting(), 'On it, in May.');
+            },
+          );
+        });
+
         group('when its agent drafts "We dredge in May." on n1,', () {
           late IssueReply reply;
 
@@ -1619,6 +1735,38 @@ void main() {
         );
 
         test(
+          'when you turn it to Comment and it becomes your reply, for Post, '
+          'then it\'s refused, and the box holds them still (A620).',
+          () async {
+            final reviews = harbor.world.reviews;
+            await reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'Look at ',
+              note: false,
+              images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
+            );
+
+            final refusal = await failureOf(
+              () => reviews.replyToIssueFromBox(harbor.projectId, 5),
+            );
+
+            final glance = (await harbor.watchIssue(5)).last;
+            expect(
+              refusal,
+              agentError(
+                AgentErrorKind.invalid,
+                'a comment on GitHub takes words alone',
+              ),
+            );
+            expect(
+              (glance.reply, glance.draft!.text, glance.draft!.images!.length),
+              (null, 'Look at ', 1),
+            );
+          },
+        );
+
+        test(
           'when the pictures no draft holds are removed, '
           'then its own stays.',
           () async {
@@ -1791,38 +1939,43 @@ void main() {
             expect((after.last.draft?.text, after.last.reply), ('', null));
           },
         );
+      },
+    );
 
-        test(
-          'and #5 worked on by harbor\'s coordinator, whose agent drafted "In spring.", '
-          'when you post its draft, '
-          'then its box keeps your own words, which you didn\'t post.',
-          () async {
-            final coordinator = await harbor.world.coordinatorInRepository(
-              harbor.checkout,
-            );
-            final reviews = harbor.world.reviews;
-            await reviews.noteIssueTo(
-              harbor.projectId,
-              5,
-              coordinator.chatId,
-              const FirstNote(element: 'post', text: 'When?'),
-            );
-            await harbor.world.pages.draft(
-              coordinator.token,
-              'issue-harbor-5/n1',
-              'In spring.',
-            );
-            await reviews.postIssueReply(
-              harbor.projectId,
-              5,
-              words: 'In spring.',
-            );
-
-            final after = await harbor.watchIssue(5);
-
-            expect(after.last.draft?.text, 'We dredge in May.');
-          },
+    test(
+      'Given #5 worked on by harbor\'s coordinator, whose agent drafted "In spring.", and "We dredge in May." left in #5\'s box since, on its Comment side, '
+      'when you post its draft, '
+      'then its box keeps your own words, which you didn\'t post.',
+      () async {
+        final harbor = (await harborWithFive(
+          post: 'Silt fills the north basin.',
+        )).harbor;
+        final coordinator = await harbor.world.coordinatorInRepository(
+          harbor.checkout,
         );
+        final reviews = harbor.world.reviews;
+        await reviews.noteIssueTo(
+          harbor.projectId,
+          5,
+          coordinator.chatId,
+          const FirstNote(element: 'post', text: 'When?'),
+        );
+        await harbor.world.pages.draft(
+          coordinator.token,
+          'issue-harbor-5/n1',
+          'In spring.',
+        );
+        await reviews.setIssueDraft(
+          harbor.projectId,
+          5,
+          'We dredge in May.',
+          note: false,
+        );
+
+        await reviews.postIssueReply(harbor.projectId, 5, words: 'In spring.');
+
+        final after = await harbor.watchIssue(5);
+        expect(after.last.draft?.text, 'We dredge in May.');
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

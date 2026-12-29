@@ -1400,9 +1400,16 @@ abstract interface class Backend {
   Stream<IssueGlance> watchIssue(ProjectId project, int number);
 
   /// Keeps [words] as your reply to project [project]'s issue [number], its
-  /// one draft, in place of one that stands, for every device: nothing
+  /// one draft, for every device: in place of one that stands, as your edit of
+  /// it, or with [joins] under it, a blank line between, as another comment
+  /// (A620), which a server from before that puts in its place too. Nothing
   /// reaches GitHub until Post. Blank words are [Refused].
-  Future<void> replyToIssue(ProjectId project, int number, String words);
+  Future<void> replyToIssue(
+    ProjectId project,
+    int number,
+    String words, {
+    bool joins = false,
+  });
 
   /// Discards your reply to project [project]'s issue [number]: it never
   /// reaches GitHub.
@@ -1488,7 +1495,9 @@ abstract interface class Backend {
   /// Empty [text] clears it. [typed] is as [setDraft] takes it.
   /// [note] says the side it's written on, the box's Note's, sent with
   /// each write and as the side alone changes: words meant for your agent
-  /// never come up on another device ready to post on GitHub.
+  /// never come up on another device ready to post on GitHub. [extra] is what
+  /// the box keeps beside them, as [setDraft] takes it: that they're your edit
+  /// of the reply that waits.
   Future<ChatDraft> setIssueDraft(
     ProjectId project,
     int number,
@@ -1496,6 +1505,7 @@ abstract interface class Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    String? extra,
     DraftTyped? typed,
   });
 
@@ -1792,7 +1802,8 @@ abstract interface class Backend {
   /// Comment, from the box of GitHub's thread [thread] of PR review
   /// [page], by its first comment's id (S492's `reviews.commentOnGitHub`;
   /// gh-reply/p1 A): [words] as your reply on GitHub, into your review, the
-  /// thread's one draft, marked yours, in place of one that stands. Your
+  /// thread's one draft, marked yours, under one that stands, a blank line
+  /// between (A620); your edit of that goes by [editDraft]. Your
   /// note in it is begun with no words when there's none yet; its agent is
   /// told nothing. With [sendId], it's taken once, as [editDraft] is
   /// (S497): sent again with that id, it changes nothing more, a draft

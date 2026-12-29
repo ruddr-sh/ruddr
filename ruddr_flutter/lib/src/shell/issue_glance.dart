@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -754,6 +755,8 @@ class IssueReplyBox extends KeptBox {
       note: note,
       images: draft.images,
       chips: draft.chips,
+      // Empty for none, which takes away what stood there.
+      extra: draft.extra ?? '',
       typed: typed,
     );
   }
@@ -1346,6 +1349,7 @@ class IssueReplyCard extends ConsumerWidget {
   ) async {
     final backend = ref.read(backendProvider);
     final sync = ref.read(draftSyncProvider);
+    final keeps = ref.read(keptSendsProvider);
     final saves = ref.read(_repliesSavingProvider.notifier);
     final issues = issueReplyBoxOf(
       project,
@@ -1355,9 +1359,21 @@ class IssueReplyCard extends ConsumerWidget {
     final held = sync.holds(issues).holds;
     saves.saving(box, over: over, words: words);
     try {
-      final going = sync.sendFrom(
-        issues,
-        () => backend.replyToIssue(project, issue.number, words),
+      final going = keeps.until(
+        // Should the app close on it, its words are back in their box, open
+        // over that reply (A635).
+        keeps.made(
+          ToIssueReply(project, issue.number),
+          from: box,
+          beside: jsonEncode({editsBeside: over}),
+          words: words,
+        ),
+        (_) => sync.sendFrom(
+          issues,
+          () => backend.replyToIssue(project, issue.number, words),
+        ),
+        from: box,
+        draft: sync.asSent(box),
       );
       if (held) sync.typed(issues);
       await going;
@@ -1519,8 +1535,10 @@ void useIssueDraft(WidgetRef ref, IssueReplyBox box, ChatDraft? draft) {
 /// GitHub's colour, writing your reply on GitHub, its foot at rest. It
 /// holds Cancel, which empties it, and Post reply, which keeps your words
 /// as your reply through the box's one send and opens Post's sheet; Enter
-/// keeps them alone, the reply waiting on its card. It isn't drawn while you
-/// edit that reply, where it waits ([DraftInPlace]; L727).
+/// keeps them alone, the reply waiting on its card, under one that waits
+/// already (A620). GitHub takes words alone: a picture put in on Note refuses
+/// them, and all stays in the box. It isn't drawn while you edit that reply,
+/// where it waits ([DraftInPlace]; L727).
 ///
 /// Its switch turns it to Note (A429; design page 106's `draft` and
 /// `glance`), in your agent's colour: your words go to your agent about the
@@ -1685,15 +1703,16 @@ class IssueBox extends HookConsumerWidget {
       onDone?.call();
     }
 
-    // Your words kept as your reply.
+    // Your words kept as your reply, under any that waits.
     Future<void> reply(
       String text,
       List<YourImage> images,
       List<MessageChip> chips,
     ) async {
+      if (images.isNotEmpty) throw const Refused(wordsAloneOnGitHub);
       await sync.sendFrom(
         box,
-        () => backend.replyToIssue(project, number, text),
+        () => backend.replyToIssue(project, number, text, joins: true),
       );
       gone();
       // They're on its card now, waiting for Post: the server, which keeps
