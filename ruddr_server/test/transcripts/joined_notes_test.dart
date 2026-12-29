@@ -169,6 +169,30 @@ void main() {
   );
 
   test(
+    'Given two mails that Claude queued as one message, each a paste, three line breaks between them, '
+    'when its enqueue is read, '
+    'then none of it is yours, and what it types again is each mail whole (L710).',
+    () {
+      const built = '<hc from="t7 builder">done: U1 ready</hc>';
+      const passed = '<hc from="t8 reviewer">passed: U2</hc>';
+
+      final entry =
+          claude.parse(
+                claudeEnqueue(
+                  '<pasted_content id="7a1e">\n$built\n</pasted_content id="7a1e">'
+                  '\n\n\n'
+                  '<pasted_content id="7a1e">\n$passed\n</pasted_content id="7a1e">',
+                  at,
+                ),
+              )
+              as Enqueued;
+
+      expect(entry.yours, isFalse);
+      expect(entry.joined, [built, passed]);
+    },
+  );
+
+  test(
     'Given two of the server\'s typed notes that Claude queued as one message, '
     'when its enqueue is read, '
     'then it isn\'t yours, so it never shows queued.',

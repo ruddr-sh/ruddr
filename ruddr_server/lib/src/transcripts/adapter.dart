@@ -381,12 +381,16 @@ String? hcNoticeIn(String text) => _hcNotice.firstMatch(text)?[1];
 /// own between `<pasted_content id="…">` and its closing tag, which name
 /// the same id, one for every paste of the session. A blank line comes
 /// before the marks, and after them another when words follow, else a line
-/// break; two pastes in a row share the one between them (S697); a message
-/// the agent queued while it worked has neither at its ends.
+/// break; a message the agent queued while it worked has neither at its ends.
+///
+/// The line breaks between two pastes in a row are all Claude's, however many:
+/// two where they share the blank line between them (S697), three where one
+/// message's end meets the next's start (L710). None of them is yours.
 final _paste = RegExp(
-  r'(?:^|\n\n|(?<=</pasted_content id="[^"\n]+">\n\n))'
+  r'(?:^|\n\n|(?<=</pasted_content id="[^"\n]+">\n+))'
   r'<pasted_content id="([^"]+)">\n([\s\S]*?)\n'
-  r'</pasted_content id="\1">(?:\n\n|\n?$)',
+  r'</pasted_content id="\1">'
+  r'(?:\n+(?=<pasted_content id="\1">\n)|\n\n|\n?$)',
 );
 
 /// What [text] holds inside Claude's paste marks, when the whole message is

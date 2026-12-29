@@ -195,6 +195,20 @@ void main() {
   );
 
   test(
+    'Given two mails that Claude queued as one message, each a paste, three line breaks between them, '
+    'when its enqueue is read, '
+    'then they take two lines in Claude\'s box, one a paste (L710).',
+    () {
+      final built = claudePasted('<hc from="t7 builder">U1\nready</hc>');
+      final passed = claudePasted('<hc from="t8 reviewer">U2\npassed</hc>');
+
+      final entry = claude.parse(claudeEnqueue('$built\n\n\n$passed', at));
+
+      expect((entry as Enqueued).boxLines, 2);
+    },
+  );
+
+  test(
     'Given your three lines typed and queued, '
     'when its enqueue is read, '
     'then it takes three lines in Claude\'s box.',
