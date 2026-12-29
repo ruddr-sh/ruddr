@@ -4,6 +4,10 @@
 #include <string>
 #include <vector>
 
+// The flag the app's entry or its package's startup task runs the app with
+// (sign_in_start.dart's SignInStart; package/AppxManifest.xml).
+constexpr char kSignInStart[] = "--sign-in-start";
+
 // The run of the app's entry in Startup apps, or of its package's startup
 // task (platform.md, *The app sets up its own server* and *How people get
 // it*; sign_in_start.dart), when [arguments] start with its flag: it waits
