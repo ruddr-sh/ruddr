@@ -619,6 +619,28 @@ void main() {
   );
 
   testWidgets(
+    "Given kestrel, where Design pages wrote last, and its threads.md, which Optimizer last wrote, "
+    'when its paragraph is changed in Edit and Save pressed, '
+    "then the toast names Optimizer's agent, the one the server tells.",
+    (tester) async {
+      final web = FakePageWeb();
+      final backend = filesBackend([threadsDoc])
+        ..filesWriters[(CodeFiles.kestrel, CodeFiles.threadsDoc)] =
+            CodeWork.optimizer.id;
+      await showFilesOn(tester, backend, web);
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await changeBlock(tester, web, 3, 3, yourParagraph);
+
+      await saveUntilToast(tester);
+
+      expect(
+        find.text("· Optimizer's agent is told what changed"),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     "Given threads.md in kestrel's Files, in a worktree no chat works in, "
     'when its paragraph is changed in Edit and Save pressed, '
     "then the toast says Saved alone (A269's answer 1).",

@@ -3905,6 +3905,36 @@ class Endpoints extends _is.EndpointDispatch {
                     params['words'],
                   ),
         ),
+        'writer': _is.MethodConnector(
+          name: 'writer',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).writer(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+              ),
+        ),
         'note': _is.MethodConnector(
           name: 'note',
           params: {

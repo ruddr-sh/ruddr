@@ -14,7 +14,7 @@ import '../team/support/team_support.dart';
 import 'support/files_world.dart';
 
 /// Files' note on any lines (S132; review.md, Round 3, Files): a thread of
-/// the chat whose agent last wrote in that worktree, or of one you name,
+/// the chat whose agent last wrote that file, or of one you name,
 /// anchored at the worktree, the file and its lines; its agent told your
 /// words, then those lines, as a review's note shows them; in the chat's
 /// threads, and in Files' margin beside that file.
@@ -77,7 +77,7 @@ void main() {
             });
 
             test(
-              'then it\'s a thread of the chat that wrote there, on app\'s lib/sled.sled, lines 4 to 5, titled by your words.',
+              'then it\'s a thread of the chat that wrote it, on app\'s lib/sled.sled, lines 4 to 5, titled by your words.',
               () {
                 expect(
                   [
@@ -157,7 +157,7 @@ void main() {
 
         test(
           'when you note line 2 of lib/sled.sled naming no chat, '
-          'then the note is refused: no chat wrote in app, so you name the one that answers.',
+          'then the note is refused: no chat wrote it, so you name the one that answers.',
           () async {
             expect(
               await failureOf(
@@ -172,7 +172,8 @@ void main() {
               ),
               agentError(
                 AgentErrorKind.invalid,
-                'no chat wrote in $app: name the chat that answers your note',
+                'no chat wrote lib/sled.sled in $app: name the chat that '
+                'answers your note',
               ),
             );
           },

@@ -25,6 +25,7 @@ fields:
   ### started there, or whose agent wrote or worked there, as its
   ### transcripts tell (S130).
   chats: List<int>
-  ### The chat a note on its lines goes to unless you name another: the
-  ### one whose agent last wrote there (S130); null for none.
+  ### The one whose agent last wrote there (S130); null for none. Since
+  ### S792 a note on a file goes to the chat that last wrote that file
+  ### (`files.writer`): an app from before it names this one.
   answers: int?

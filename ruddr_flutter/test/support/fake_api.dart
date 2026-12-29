@@ -3361,6 +3361,18 @@ class FakeApi implements ServerApi {
     return filesWorktreesOf[projectId] ?? const [];
   }
 
+  /// Who last wrote each file (S792), by project, worktree and path; and
+  /// what the next calls for it throw, as a server from before it does.
+  final filesWriters = <(int, String, String), int>{};
+  Object? filesWriterFailure;
+
+  @override
+  Future<int?> filesWriter(int projectId, String worktree, String path) async {
+    calls.add(['filesWriter', projectId, worktree, path]);
+    if (filesWriterFailure case final failure?) throw failure;
+    return filesWriters[(projectId, worktree, path)];
+  }
+
   @override
   Future<List<wire.FilesEntry>> filesTree(
     int projectId,

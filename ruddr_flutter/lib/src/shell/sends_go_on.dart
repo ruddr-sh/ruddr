@@ -247,7 +247,7 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       ),
       final ToNewChat to =>
         ref.read(newChatDraftsProvider.notifier).goOn(kept, to),
-      ToFileLines(chat: final chat?) && final to => threadGoesOn(
+      ToFileLines(drawnIn: final chat?) && final to => threadGoesOn(
         ref.container,
         kept,
         to,

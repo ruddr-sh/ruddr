@@ -136,9 +136,10 @@ String threadStandsOf(ChatThread thread, Thread items) =>
 /// or, not [boxed], whole on the phone's sheet: a chat's thread's
 /// ([ThreadCard]), what it's on under its head and who answers it at its
 /// foot.
-class FileThreadCard extends StatelessWidget {
+class FileThreadCard extends ConsumerWidget {
   const FileThreadCard({
     super.key,
+    required this.project,
     required this.worktree,
     required this.path,
     required this.thread,
@@ -151,6 +152,7 @@ class FileThreadCard extends StatelessWidget {
     this.onResolve,
   });
 
+  final ProjectId project;
   final FilesWorktree worktree;
   final String path;
   final ChatThread thread;
@@ -163,7 +165,7 @@ class FileThreadCard extends StatelessWidget {
   final VoidCallback? onResolve;
 
   @override
-  Widget build(BuildContext context) => MentionsFor(
+  Widget build(BuildContext context, WidgetRef ref) => MentionsFor(
     chat: thread.chat,
     note: true,
     child: ThreadCard(
@@ -183,7 +185,13 @@ class FileThreadCard extends StatelessWidget {
       },
       foot: AnswersLine(
         chat: thread.chat,
-        own: thread.chat == worktree.answers,
+        own: ref.watch(
+          filesWriterProvider((
+            project: project,
+            worktree: worktree.path,
+            path: path,
+          )).select((writer) => writer.value == thread.chat),
+        ),
       ),
     ),
   );
@@ -271,6 +279,7 @@ class _FileThreadRow extends ConsumerWidget {
 class FileThreadInSheet extends StatelessWidget {
   const FileThreadInSheet({
     super.key,
+    required this.project,
     required this.worktree,
     required this.path,
     required this.threads,
@@ -278,6 +287,7 @@ class FileThreadInSheet extends StatelessWidget {
     required this.onShow,
   });
 
+  final ProjectId project;
   final FilesWorktree worktree;
   final String path;
   final List<ChatThread> threads;
@@ -296,6 +306,7 @@ class FileThreadInSheet extends StatelessWidget {
       onThread: (id) => onShow(threads.firstWhere((each) => each.id == id)),
       onBack: () => onShow(null),
       card: FileThreadCard(
+        project: project,
         worktree: worktree,
         path: path,
         thread: thread,
@@ -362,9 +373,11 @@ const _answersBeside = 'answers';
 /// A new note on [lines] of the file at [path], a page's new note
 /// ([NewNoteCard]; A498), in Files' margin or, not [boxed], on the phone's
 /// sheet itself, with what a file's takes besides (A118's answers 1 and 2):
-/// a title you can leave empty, and who answers it, the worktree's own chat
-/// until you pick another; with none, Send waits for your pick. It goes to
-/// the chat it names, a thread of that chat's, on its way in the box's
+/// a title you can leave empty, and who answers it, the chat that last wrote
+/// the file ([filesWriterProvider]) until you pick another; with none, Send
+/// waits for your pick. It goes to the chat you picked, else to the one the
+/// server says last wrote the file as it takes the note, which its card names
+/// as far as it's known, a thread of that chat's, on its way in the box's
 /// place until the server takes it (A499), which then shows in its card.
 /// Its box's @ offers that chat's team first.
 class NewFileNote extends HookConsumerWidget {
@@ -409,7 +422,15 @@ class NewFileNote extends HookConsumerWidget {
         },
       ),
     );
-    final answers = picked ?? worktree.answers;
+    final writer = ref.watch(
+      filesWriterProvider((
+        project: project,
+        worktree: worktree.path,
+        path: path,
+      )),
+    );
+    final answers = picked ?? writer.value;
+    final known = answers != null || writer.hasValue || !writer.isLoading;
     // What its note went with, its title and who answers it, which its card
     // shows until the server takes it: the box has none of it by then, for
     // the next note.
@@ -448,6 +469,7 @@ class NewFileNote extends HookConsumerWidget {
         answers: AnswersLine(
           chat: sent == null ? answers : sent.answers,
           own: sent?.own ?? picked == null,
+          known: sent == null ? known : sent.answers != null,
           chats: chats,
           onPick: sent != null
               ? null
@@ -455,7 +477,7 @@ class NewFileNote extends HookConsumerWidget {
                     .read(boxBesideProvider.notifier)
                     .put(box, _answersBeside, chat.value),
         ),
-        ready: () => answers != null,
+        ready: () => answers != null || !known,
         onSend: (text, images, chips) async {
           final topic = title.text.trim();
           // Who you picked goes with it, for its box to have again where it
@@ -480,9 +502,10 @@ class NewFileNote extends HookConsumerWidget {
                 last: lines.last,
                 words: text,
                 topic: topic.isEmpty ? null : topic,
-                // The chat its card names, though another wrote there since
-                // it opened.
-                chat: answers,
+                // The one its card names by itself is the server's to say:
+                // it may have changed since, as by being archived.
+                chat: picked,
+                named: answers,
                 images: images,
                 chips: chips,
               ),
@@ -502,23 +525,28 @@ class NewFileNote extends HookConsumerWidget {
 }
 
 /// Who answers a note (`.mc .ans`; A118's answers 1 and 2): the chat's
-/// face and name, then "answers, as it works here" for the worktree's own
-/// chat ([own]), or "answers" for one you named. With [onPick], before the
-/// note is sent, a chevron opens a menu of [chats] to pick another; with
-/// no chat yet, it asks you to pick one.
+/// face and name, then "answers, as it works here" for the file's own chat
+/// ([own]), the one that last wrote it, or "answers" for one you named. With
+/// [onPick], before the note is sent, a chevron opens a menu of [chats] to
+/// pick another; with no chat, it asks you to pick one. Its place is held,
+/// empty, until who answers is [known].
 class AnswersLine extends ConsumerWidget {
   const AnswersLine({
     super.key,
     required this.chat,
     required this.own,
+    this.known = true,
     this.chats = const [],
     this.onPick,
   });
 
   final ChatId? chat;
   final bool own;
+  final bool known;
   final List<Chat> chats;
   final ValueChanged<ChatId>? onPick;
+
+  static const _face = 16.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -527,12 +555,21 @@ class AnswersLine extends ConsumerWidget {
     final name = ref.watch(drawnOf(id, (chat) => chat.name));
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final onPick = this.onPick;
+    // As tall as the line that names it.
+    if (!known) {
+      return Row(
+        children: [
+          const SizedBox(height: _face),
+          Text('', style: small),
+        ],
+      );
+    }
     final words = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
         if (id != null && name != null) ...[
-          FaceOf(chat: id, size: 16),
+          FaceOf(chat: id, size: _face),
           Flexible(
             child: Text(
               name,

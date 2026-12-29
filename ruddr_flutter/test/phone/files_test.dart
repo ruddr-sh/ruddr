@@ -167,6 +167,39 @@ void main() {
       );
 
       testWidgets(
+        "when Optimizer has last written socket_path.dart, and its line 4 is long pressed, "
+        'then the sheet holds a new note that Optimizer answers, as it works here.',
+        (tester) async {
+          backend.filesWriters[(CodeFiles.kestrel, CodeFiles.socketPath)] =
+              CodeWork.optimizer.id;
+          await showFilesOnPhone(tester, backend);
+          await openInTree(tester, [
+            'ruddr_server',
+            'lib',
+            'hc',
+            'socket_path.dart',
+          ]);
+
+          await tester.longPress(
+            inFileScreen(
+              lineTextReading(
+                'String hcSocketPath(Map<String, String> environment) {',
+              ),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final text in ['Optimizer', 'answers, as it works here'])
+                inFileSheet(find.text(text)).evaluate().length,
+            ],
+            [1, 1],
+          );
+        },
+      );
+
+      testWidgets(
         "when a note on socket_path.dart's line 4 is written and sent, "
         "then it goes to Design pages, the chat that answers in kestrel, on socket_path.dart 4.",
         (tester) async {

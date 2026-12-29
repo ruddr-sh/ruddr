@@ -91,8 +91,9 @@ abstract class FilesWorktree
   /// transcripts tell (S130).
   List<int> chats;
 
-  /// The chat a note on its lines goes to unless you name another: the
-  /// one whose agent last wrote there (S130); null for none.
+  /// The one whose agent last wrote there (S130); null for none. Since
+  /// S792 a note on a file goes to the chat that last wrote that file
+  /// (`files.writer`): an app from before it names this one.
   int? answers;
 
   /// Returns a shallow copy of this [FilesWorktree]

@@ -143,6 +143,7 @@ files:
   - findWords:
   - findByNameInReview:
   - findWordsInReview:
+  - writer:
   - note:
   - save:
   - page:

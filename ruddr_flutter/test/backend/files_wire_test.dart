@@ -155,6 +155,46 @@ void main() {
   });
 
   group(
+    "Given a server that says chat 8 last wrote kestrel's lib/tide.dart, and nobody its README.md,",
+    () {
+      late FakeApi api;
+
+      setUp(
+        () => api = FakeApi()..filesWriters[(3, kestrel, 'lib/tide.dart')] = 8,
+      );
+
+      test("when each file's writer is asked, "
+          "then lib/tide.dart's is chat 8, and README.md has none.", () async {
+        final backend = backendOver(api);
+        final tide = await backend.filesWriter(
+          const ProjectId(3),
+          kestrel,
+          'lib/tide.dart',
+        );
+        final readme = await backend.filesWriter(
+          const ProjectId(3),
+          kestrel,
+          'README.md',
+        );
+
+        expect([tide, readme], [(chat: const ChatId(8)), (chat: null)]);
+      });
+    },
+  );
+
+  test('Given a server from before it could say who last wrote a file, '
+      "when kestrel's lib/tide.dart's writer is asked, "
+      "then there's no answer, and no failure.", () async {
+    final api = FakeApi()..filesWriterFailure = wire.ServerpodClientNotFound();
+
+    final told = await backendOver(
+      api,
+    ).filesWriter(const ProjectId(3), kestrel, 'lib/tide.dart');
+
+    expect(told, isNull);
+  });
+
+  group(
     "Given the server's Files for project 3: kestrel, where chat 5 works, and Ruddr's review of A117 folded under it,",
     () {
       late FakeApi api;

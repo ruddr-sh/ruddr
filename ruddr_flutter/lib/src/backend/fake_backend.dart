@@ -12296,7 +12296,8 @@ class FakeBackend implements Backend {
 
   /// What Files asked for, in order: each worktree's tree it watched, each
   /// file, each file's tokens, each hover and definition, each Find, each
-  /// note.
+  /// note, with the chat it goes to: the one it named, else the one that last
+  /// wrote the file as it came.
   final filesTreesWatched = <String>[];
   final filesAsked = <(String, String)>[];
   final filesTokensAsked = <(String, String)>[];
@@ -12354,6 +12355,35 @@ class FakeBackend implements Backend {
   /// another chat wrote in one.
   void tellWorktrees(ProjectId project, List<FilesWorktree> worktrees) =>
       _worktrees[project] = List.unmodifiable(worktrees);
+
+  /// Who last wrote each file, by its worktree and path, none for none; one
+  /// not set, the chat that last wrote in its worktree, as if it wrote every
+  /// file there.
+  final filesWriters = <(String, String), ChatId?>{};
+
+  /// Whether the server says who last wrote a file: not one from before
+  /// S792; and what its answer waits for, if anything.
+  var tellsFilesWriters = true;
+  Future<void>? filesWriterAfter;
+
+  @override
+  Future<({ChatId? chat})?> filesWriter(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) async {
+    await filesWriterAfter;
+    if (!tellsFilesWriters) return null;
+    return (chat: _writerOf(project, worktree, path));
+  }
+
+  ChatId? _writerOf(ProjectId project, String worktree, String path) =>
+      filesWriters.containsKey((worktree, path))
+      ? filesWriters[(worktree, path)]
+      : _worktrees[project]
+            ?.where((each) => each.path == worktree)
+            .firstOrNull
+            ?.answers;
 
   /// What [chat]'s box lists, as [shortcuts] holds it, then again as it's
   /// set; none while it holds none for the chat.
@@ -12694,8 +12724,8 @@ class FakeBackend implements Backend {
     );
   }
 
-  /// A thread of [chat], else of the chat whose agent last wrote in
-  /// [worktree]; none there refuses it, as the server does.
+  /// A thread of [chat], else of the chat whose agent last wrote the file at
+  /// [path]; none refuses it, as the server does.
   @override
   Future<ChatThread> filesNote(
     ProjectId project,
@@ -12718,18 +12748,16 @@ class FakeBackend implements Backend {
       last: last,
       text: text,
       topic: topic,
-      chat: chat,
+      chat: chat ?? _writerOf(project, worktree, path),
     ));
     await filesNotedAfter;
     if (threadRefusal case final reason?) throw Refused(reason);
     final answers =
         chat ??
-        _worktrees[project]
-            ?.where((each) => each.path == worktree)
-            .firstOrNull
-            ?.answers ??
+        _writerOf(project, worktree, path) ??
         (throw Refused(
-          'no chat wrote in $worktree: name the chat that answers your note',
+          'no chat wrote $path in $worktree: name the chat that answers your '
+          'note',
         ));
     if (chips.isNotEmpty) chipsSent.add((answers, chips));
     return _startThread(
