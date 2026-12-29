@@ -4,17 +4,20 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import '../process_end.dart' show endProcessWithin;
 import 'frames.dart';
 import 'spawner.dart' show startsArgument;
 
-/// How the server starts its short git runs (S546; L407 §5,
-/// docs/probes/l407-process-starts.md): through its spawner
-/// ([serveStarts]), a small process of its own, started at the first run,
-/// so no run forks the server. dart:io forks the process that starts a
-/// command, and a fork costs the kernel time of copying all that process
-/// holds: a git run from 460 MB took 32 ms of kernel time forked, the
-/// server's and git's, against 3.4 ms through the spawner, the spawner's
-/// too (S546's probe).
+/// How the server starts what it reads (S546, S825; L407 §5,
+/// docs/probes/l407-process-starts.md): its git and gh, the system's own
+/// tools, a login shell's words; through its spawner ([serveStarts]), a
+/// small process of its own, started at the first run, so no run forks the
+/// server. dart:io forks the process that starts a command, and a fork
+/// costs the kernel time of copying all that process holds: a git run from
+/// 460 MB took 32 ms of kernel time forked, the server's and git's, against
+/// 3.4 ms through the spawner, the spawner's too (S546's probe). What the
+/// server still starts by dart:io is named, with why, in
+/// test/machine/starts_by_dart_io_test.dart.
 ///
 /// [run] and [start] take what `Process.run` and `Process.start` take and
 /// give what they give: a command's environment is the server's with
@@ -25,26 +28,43 @@ import 'spawner.dart' show startsArgument;
 /// 4 MiB); a ProcessException of the same text when it can't
 /// start. The spawner starts each at once, in no order but the caller's.
 ///
-/// A spawner that ends, killed or crashed, fails the runs it held as a git
-/// that couldn't start, with a ProcessException, and the next run starts
-/// another. Its stdin closes as the server goes, and it ends then, once
-/// what it runs finishes.
+/// A spawner that ends, killed or crashed, ends what it ran with it, the
+/// same for whoever started it (S825): each is stopped by its own pid, and
+/// once none of it is left, its end is told, [start]'s as dart:io tells one
+/// killed, [run]'s with a ProcessException, as one that couldn't start. So
+/// nothing it wrote goes on under who starts it again. The next run starts
+/// another spawner. Its stdin closes as the server goes, and it ends then,
+/// once what it runs finishes.
+///
+/// A spawner standing keeps its process from ending, where dart:io's own runs
+/// leave nothing behind. So one with nothing to run is let go after a while,
+/// and a small program that reads git ends as its own work does; the server
+/// keeps its own ([keep]).
 final class Starts {
   /// Starts whose spawner is the command [spawner] gives, asked each time
-  /// one starts; [log] says when one couldn't start, or ended.
-  Starts(this._spawner, {void Function(String message)? log})
+  /// one starts; [log] says when one couldn't start, or ended. One with
+  /// nothing to run for [idle] is let go, and the next run starts another;
+  /// with none, it stands until [close].
+  Starts(this._spawner, {void Function(String message)? log, this._idle})
     : _log = log ?? ((_) {});
 
-  /// The server's own (S546), shared by all that start its runs: its
-  /// spawner is [spawnerHere].
+  /// This process's own (S546), shared by all that start its runs: its
+  /// spawner is [spawnerHere]. Only the server keeps it ([keep]).
   static final here = Starts(
     spawnerHere,
     log: (message) => stderr.writeln('starts: $message'),
+    idle: const Duration(seconds: 2),
   );
 
   final Future<List<String>> Function() _spawner;
 
   final void Function(String message) _log;
+
+  /// How long a spawner with nothing to run stands; null for as long as this.
+  Duration? _idle;
+
+  /// Lets the spawner go, once it has had nothing to run for [_idle].
+  Timer? _letGo;
 
   /// The spawner now, or the one starting; none before the first run, nor
   /// once one ended.
@@ -98,7 +118,7 @@ final class Starts {
     Encoding? stdoutEncoding = systemEncoding,
     Encoding? stderrEncoding = systemEncoding,
   }) async {
-    final process = await start(
+    final process = await _start(
       executable,
       arguments,
       workingDirectory: workingDirectory,
@@ -111,6 +131,7 @@ final class Starts {
       _bytesOf(process.stderr),
       process.exitCode,
     ]);
+    if (process.lost case final lost?) throw lost;
     return ProcessResult(
       process.pid,
       code as int,
@@ -123,15 +144,29 @@ final class Starts {
   /// normal mode, through the spawner: what it reads and prints goes
   /// through the spawner as it comes, and its kill too.
   ///
-  /// Throws ProcessException when it couldn't start. Once its spawner
-  /// ended before it did, its output ends and its exit code is that
-  /// ProcessException.
+  /// Throws ProcessException when it couldn't start. One whose spawner
+  /// ended before it did is killed: its stderr ends with why, and its exit
+  /// code is a killed one's, SIGKILL's under 0, never an error.
   Future<Process> start(
     String executable,
     List<String> arguments, {
     String? workingDirectory,
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
+  }) => _start(
+    executable,
+    arguments,
+    workingDirectory: workingDirectory,
+    environment: environment,
+    includeParentEnvironment: includeParentEnvironment,
+  );
+
+  Future<_Run> _start(
+    String executable,
+    List<String> arguments, {
+    required String? workingDirectory,
+    required Map<String, String>? environment,
+    required bool includeParentEnvironment,
   }) async {
     _Spawner spawner;
     try {
@@ -156,9 +191,18 @@ final class Starts {
     });
   }
 
+  /// Keeps the spawner from now on, with nothing to run too, as the server
+  /// does, whose starts then never fork it: this process no longer ends by
+  /// itself once it has run something.
+  void keep() {
+    _idle = null;
+    _letGo?.cancel();
+  }
+
   /// Closes the spawner's stdin, once what it runs ended, and waits for it
   /// to end. The next run starts another.
   Future<void> close() async {
+    _letGo?.cancel();
     final current = _current;
     _current = null;
     _generation++;
@@ -172,6 +216,8 @@ final class Starts {
 
   /// The spawner now, started first when there's none.
   Future<_Spawner> _spawnerNow() {
+    // A run comes: whatever it goes to stands.
+    _letGo?.cancel();
     if (_current case final current?) return current;
     final generation = ++_generation;
     return _current = _open(generation);
@@ -185,10 +231,21 @@ final class Starts {
       if (_generation == generation) _current = null;
     }
 
+    void rests(_Spawner spawner) {
+      if (_generation != generation) return;
+      _letGo?.cancel();
+      final idle = _idle;
+      if (idle == null) return;
+      // One that a run reached meanwhile stands till that ends.
+      _letGo = Timer(idle, () {
+        if (spawner.resting) unawaited(close());
+      });
+    }
+
     try {
       final command = await _spawner();
       final process = await Process.start(command.first, command.sublist(1));
-      return _Spawner(process, log: _log, ended: forget);
+      return _Spawner(process, log: _log, ended: forget, rests: rests);
     } on Object catch (error) {
       forget();
       _log('its spawner couldn\'t start: $error');
@@ -217,7 +274,12 @@ final class Starts {
 
 /// A spawner running, and the commands it runs for the server, by id.
 final class _Spawner {
-  _Spawner(this._process, {required this._log, required this._ended}) {
+  _Spawner(
+    this._process, {
+    required this._log,
+    required this._ended,
+    required this._rests,
+  }) {
     unawaited(_process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
     _process.stderr
         .transform(utf8.decoder)
@@ -232,6 +294,9 @@ final class _Spawner {
 
   final void Function() _ended;
 
+  /// Told as its last run ended, none left.
+  final void Function(_Spawner spawner) _rests;
+
   final _runs = <int, _Run>{};
 
   var _ids = 0;
@@ -241,21 +306,30 @@ final class _Spawner {
   /// Whether it ended: a run then fails at once.
   bool get lost => _lost;
 
+  /// Whether it has nothing to run.
+  bool get resting => _runs.isEmpty;
+
   late final Future<void> _read;
 
-  Future<Process> start(
+  Future<_Run> start(
     String executable,
     List<String> arguments,
     Map<String, Object?> asked,
   ) {
     final run = _Run(this, ++_ids, executable, arguments);
     if (_lost) {
-      run.lose();
+      unawaited(run.lose());
       return run.started;
     }
     _runs[run.id] = run;
     send(FrameKind.start, run.id, utf8.encode(jsonEncode(asked)));
     return run.started;
+  }
+
+  /// Run [id] ended, or never started.
+  void _done(int id) {
+    _runs.remove(id);
+    if (resting) _rests(this);
   }
 
   void send(FrameKind kind, int id, [List<int> payload = const []]) {
@@ -286,7 +360,7 @@ final class _Spawner {
           case FrameKind.started:
             run.begin(intOf(payload));
           case FrameKind.failed:
-            _runs.remove(id);
+            _done(id);
             final failed =
                 jsonDecode(utf8.decode(payload)) as Map<String, Object?>;
             run.refuse(failed['message'] as String, failed['errorCode'] as int);
@@ -295,7 +369,7 @@ final class _Spawner {
           case FrameKind.err:
             run.err(payload);
           case FrameKind.exit:
-            _runs.remove(id);
+            _done(id);
             run.end(intOf(payload));
           case FrameKind.start ||
               FrameKind.input ||
@@ -316,14 +390,12 @@ final class _Spawner {
     _ended();
     final held = [..._runs.values];
     _runs.clear();
-    for (final run in held) {
-      run.lose();
-    }
+    await Future.wait([for (final run in held) run.lose()]);
     final exit = await _process.exitCode;
     if (held.isNotEmpty || exit != 0) {
       _log(
         'its spawner ended, exit $exit: the ${held.length} runs it held '
-        'failed, and the next starts another',
+        'ended with it, and the next starts another',
       );
     }
   }
@@ -331,11 +403,7 @@ final class _Spawner {
 
 /// A command the spawner runs, as dart:io's own Process gives one.
 final class _Run implements Process {
-  _Run(this._spawner, this.id, this._executable, this._arguments) {
-    // A spawner that ended fails it as one that couldn't start; it's the
-    // caller's to hear, whenever it asks.
-    unawaited(_exit.future.then<void>((_) {}, onError: (Object _) {}));
-  }
+  _Run(this._spawner, this.id, this._executable, this._arguments);
 
   final _Spawner _spawner;
 
@@ -345,7 +413,7 @@ final class _Run implements Process {
 
   final List<String> _arguments;
 
-  final _started = Completer<Process>();
+  final _started = Completer<_Run>();
 
   late final _stdout = _Given(this, FrameKind.out);
 
@@ -355,7 +423,10 @@ final class _Run implements Process {
 
   var _pid = 0;
 
-  Future<Process> get started => _started.future;
+  Future<_Run> get started => _started.future;
+
+  /// Why it ended, once its spawner ended before it did; null else.
+  ProcessException? lost;
 
   @override
   int get pid => _pid;
@@ -397,18 +468,23 @@ final class _Run implements Process {
     _exit.complete(code);
   }
 
-  void lose() {
-    final lost = ProcessException(
-      _executable,
-      _arguments,
-      'its spawner ended before it did',
-    );
+  /// Ends it, as its spawner ended before it did, which [lost] keeps: one
+  /// not started yet never starts. One that runs is killed by its pid, and
+  /// told ended once none of it is left, or [endProcessWithin] passed.
+  Future<void> lose() async {
+    const why = 'its spawner ended before it did';
+    final lost = this.lost = ProcessException(_executable, _arguments, why);
     if (!_started.isCompleted) {
       _started.completeError(lost);
       return;
     }
-    _close();
-    _exit.completeError(lost);
+    final killed = Stopwatch()..start();
+    while (Process.killPid(_pid, ProcessSignal.sigkill)) {
+      if (killed.elapsed > endProcessWithin) break;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    _stderr.add(utf8.encode('\n$why\n'));
+    end(-ProcessSignal.sigkill.signalNumber);
   }
 
   void _close() {

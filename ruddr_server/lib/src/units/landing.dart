@@ -259,7 +259,7 @@ final class Landing {
   }) async {
     Future<bool> runs(List<String> command) async {
       try {
-        final ran = await Process.run(
+        final ran = await Starts.here.run(
           command.first,
           command.skip(1).toList(),
           environment: environment,
@@ -2554,17 +2554,8 @@ final class Landing {
       late = true;
       process.kill(ProcessSignal.sigkill);
     });
-    final int exit;
-    try {
-      exit = await process.exitCode;
-    } on ProcessException catch (error) {
-      // Its spawner ended before it did: gh goes on by itself, so it's
-      // stopped by its own pid, and writes nothing under who asks again.
-      Process.killPid(process.pid, ProcessSignal.sigkill);
-      throw LandException('gh didn\'t run: ${error.message}');
-    } finally {
-      waited.cancel();
-    }
+    final exit = await process.exitCode;
+    waited.cancel();
     final (out, err) = await (output, errors).wait;
     if (late) {
       final words =
@@ -2723,11 +2714,22 @@ final class Landing {
     }
   }
 
+  /// [program], `ps` or `kill`, run with [arguments] to its end; asked again
+  /// where its spawner ended first, as either is no harm twice, so a check
+  /// that's stopped never runs on for a look that was lost (S825).
+  Future<ProcessResult> _asked(String program, List<String> arguments) async {
+    try {
+      return await _starts.run(program, arguments);
+    } on ProcessException {
+      return await _starts.run(program, arguments);
+    }
+  }
+
   /// Sends each of [groups] [signal], and returns once none is there, or
   /// [stopWait] passed.
   Future<void> _end(List<String> groups, String signal) async {
     for (final group in groups) {
-      await Process.run('kill', ['-$signal', '--', '-$group']);
+      await _asked('kill', ['-$signal', '--', '-$group']);
     }
     final waited = Stopwatch()..start();
     for (final group in groups) {
@@ -2740,8 +2742,8 @@ final class Landing {
 
   /// Whether a process of [group] still runs: one that ended and waits for
   /// its parent to read so doesn't.
-  static Future<bool> _isThere(String group) async {
-    final all = await Process.run('ps', ['-A', '-o', 'pgid=,stat=']);
+  Future<bool> _isThere(String group) async {
+    final all = await _asked('ps', ['-A', '-o', 'pgid=,stat=']);
     return RegExp(
       '^ *$group +[^Z ]',
       multiLine: true,
@@ -2749,8 +2751,8 @@ final class Landing {
   }
 
   /// The process group of process [pid]; null for none.
-  static Future<String?> _groupOf(String pid) async {
-    final shown = await Process.run('ps', ['-o', 'pgid=', '-p', pid]);
+  Future<String?> _groupOf(String pid) async {
+    final shown = await _asked('ps', ['-o', 'pgid=', '-p', pid]);
     final group = '${shown.stdout}'.trim();
     return group.isEmpty ? null : group;
   }
@@ -2765,7 +2767,7 @@ final class Landing {
       return null;
     }
     if (runner.isEmpty) return null;
-    final shown = await Process.run('ps', [
+    final shown = await _asked('ps', [
       '-ww',
       '-o',
       'command=',

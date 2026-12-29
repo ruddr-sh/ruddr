@@ -237,9 +237,8 @@ final class ReviewGit {
   /// The git to run.
   final String git;
 
-  /// What starts its git runs (S546): the server's own spawner unless
-  /// given. A batch ([GitBatches]), which lives as long as its reads,
-  /// starts on its own.
+  /// What starts its git runs (S546), and its batches ([GitBatches];
+  /// S825): the server's own spawner unless given.
   final Starts _starts;
 
   /// What git's environment adds to the server's, such as a test's scratch
@@ -296,7 +295,7 @@ final class ReviewGit {
     for (final path in (alternates ?? '').split(':')) {
       if (path.isNotEmpty) await Directory(path).create(recursive: true);
     }
-    return Process.start(
+    return _starts.start(
       git,
       ['--git-dir=$common', 'cat-file', '--batch'],
       environment: {
@@ -1330,7 +1329,7 @@ final class ReviewGit {
     }
     // A batch of their own, for these alone, as a review holds none here.
     final own = GitBatch(
-      () => Process.start(
+      () => _starts.start(
         git,
         ['-C', folder, 'cat-file', '--batch'],
         environment: {
@@ -1596,8 +1595,8 @@ final class ReviewGit {
     process.stdin.add(_text.encode('${paths.join('\x00')}\x00'));
     await process.stdin.close();
     final code = await process.exitCode;
-    // 1 when it ignores none of them.
-    if (code > 1) {
+    // 1 when it ignores none of them; under 0 for one killed.
+    if (code < 0 || code > 1) {
       final words = (await said).trim();
       throw ReviewGitException(
         'git check-ignore: ${words.isEmpty ? 'exit $code' : words}',

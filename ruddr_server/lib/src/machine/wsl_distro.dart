@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../starts/starts.dart';
+
 /// The WSL distro the server runs in, found once at its start and given to
 /// every part that needs it (S141): the machine's loop finds WSL's disk
 /// image by it, Files' Open in VS Code on Windows names it
@@ -48,7 +50,7 @@ abstract final class WslDistro {
   /// image holds.
   static Future<String?> pathOf(String windows) async {
     try {
-      final turned = await Process.run('wslpath', ['-u', windows]);
+      final turned = await Starts.here.run('wslpath', ['-u', windows]);
       final path = '${turned.stdout}'.trim();
       return turned.exitCode == 0 && path.startsWith('/') ? path : null;
     } on ProcessException {
@@ -121,7 +123,7 @@ abstract final class WslDistro {
     final powershell = powershellOn(folder);
     if (!File(powershell).existsSync()) return null;
     try {
-      final asked = await Process.run(
+      final asked = await Starts.here.run(
         powershell,
         [
           '-NoProfile',

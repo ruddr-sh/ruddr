@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import '../machine/programs.dart';
 import '../process_end.dart';
+import '../starts/starts.dart';
 import 'grok_sdk.dart';
 
 /// Grok's conversation, read through Cursor's own SDK by a small Node
@@ -127,7 +128,7 @@ final class GrokReader {
     final ended = sdk.reading(at);
     final ProcessResult ran;
     try {
-      ran = await Process.run(
+      ran = await Starts.here.run(
         node,
         _arguments(id, sdk: at, restLines: restLines),
       );

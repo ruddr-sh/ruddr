@@ -11,8 +11,7 @@ import 'support/fake_github.dart';
 
 /// The server's gh starts through its spawner (S867), so none forks the
 /// server, however often a land waiting on GitHub asks; one whose spawner
-/// ends while it runs fails the land's ask as a gh that didn't run, and
-/// goes on no more.
+/// ends while it runs fails the land's ask, told why, and goes on no more.
 void main() {
   test(
     'Given gh logged in as "octo-owner", '
@@ -73,13 +72,13 @@ void main() {
           runsOn = _runs(own);
         });
 
-        test('then the land is told that gh didn\'t run.', () {
+        test('then the land is told that gh ended with its spawner.', () {
           expect(
             told,
             isA<LandException>().having(
               (error) => error.message,
               'its words',
-              'gh didn\'t run: its spawner ended before it did',
+              'its spawner ended before it did',
             ),
           );
         });
@@ -119,13 +118,13 @@ void main() {
           told = await untilDone(downloading.future, 'the try\'s download');
         });
 
-        test('then the try is told that gh didn\'t run.', () {
+        test('then the try is told that gh ended with its spawner.', () {
           expect(
             told,
             isA<LandException>().having(
               (error) => error.message,
               'its words',
-              'gh didn\'t run: its spawner ended before it did',
+              'its spawner ended before it did',
             ),
           );
         });
