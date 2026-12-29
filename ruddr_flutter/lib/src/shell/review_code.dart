@@ -5048,6 +5048,31 @@ String? noLinesOf(ReviewFile file) => switch (file) {
   _ => null,
 };
 
+/// Why [file] shows no lines ([noLinesOf]), in their place, where its head
+/// is a row of its list, as History's: in the look of a lens's head.
+class NoLines extends StatelessWidget {
+  const NoLines(this.file, {super.key});
+
+  final ReviewFile file;
+
+  /// How tall it stands, at [context]'s text size.
+  static double heightOf(BuildContext context) =>
+      TextSize.line(context, FontSizes.s).ceilToDouble();
+
+  /// How a file's head says what stands after its name, in [palette].
+  static TextStyle styleIn(Palette palette) =>
+      TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+
+  @override
+  Widget build(BuildContext context) => Text(
+    noLinesOf(file) ?? '',
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: styleIn(Palette.of(context)),
+  );
+}
+
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
 /// why it shows no lines, for one that shows none ([noLinesOf]), and how
 /// many of its changes show; a unit's file in a team's review, by its path
@@ -5102,7 +5127,7 @@ class ReviewHeadRow extends StatelessWidget {
               changesLabel(head.changes),
               if (head.round case final round?) "round $round's patch",
             ].join(' · '),
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            style: NoLines.styleIn(palette),
           ),
           if (symbol case final symbol? when !head.file.linesComing)
             Flexible(
