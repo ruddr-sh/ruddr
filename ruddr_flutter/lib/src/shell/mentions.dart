@@ -709,7 +709,7 @@ final class PickListed extends Listed {
 /// skills, its commands and the files, each its glyph's row ([PickRow]).
 /// The row Enter picks is on the hover's ground. What doesn't fit scrolls,
 /// under its own edge, with no line at either end.
-class MentionList extends StatelessWidget {
+class MentionList extends StatefulWidget {
   const MentionList({
     super.key,
     required this.found,
@@ -748,13 +748,112 @@ class MentionList extends StatelessWidget {
   static final rowCorner = Radii.inside(Radii.float, room);
 
   @override
+  State<MentionList> createState() => _MentionListState();
+}
+
+typedef _ShownRow = ({Object look, bool selected, _RowMarks marks});
+
+class _MentionListState extends State<MentionList> {
+  List<_ShownRow> _rows = const [];
+  Map<ListHeading, ListSection> _headings = const {};
+
+  List<Widget> _children() {
+    final rows = <_ShownRow>[];
+    final headings = <ListHeading, ListSection>{};
+    final children = <Widget>[];
+    ListHeading? before;
+    for (final (index, row) in widget.found.indexed) {
+      final heading = row.heading;
+      if (heading.title.isNotEmpty && heading != before) {
+        children.add(
+          headings[heading] =
+              _headings[heading] ??
+              ListSection(
+                heading.title,
+                null,
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                note: heading.note,
+              ),
+        );
+      }
+      before = heading;
+
+      final (look, name, about) = switch (row) {
+        AgentListed(found: final found) => (
+          (
+            found.row.mention.name,
+            found.row.about,
+            found.row.stands,
+            found.row.chat.avatarSeed,
+            found.row.chat.palette,
+          ),
+          found.inName,
+          found.inAbout,
+        ),
+        PickListed() => (
+          (
+            row.words,
+            row.about,
+            row.source,
+            row.glyph,
+            row.mono,
+            row.off,
+            row.picks,
+          ),
+          row.bold,
+          TextRange.empty,
+        ),
+      };
+      final selected = index == widget.selected;
+      final old = index < _rows.length ? _rows[index] : null;
+      final _RowMarks marks;
+      if (old != null && old.look == look && old.selected == selected) {
+        // Keep the row in its slot, including its keyboard scroll state.
+        // A query change only updates the labels whose bold ranges changed.
+        marks = old.marks.name == name && old.marks.about == about
+            ? old.marks
+            : _RowMarks(name: name, about: about, child: old.marks.child);
+      } else {
+        // Read the current callbacks even when the row looks the same,
+        // for example when the same path now belongs to another worktree.
+        void pick() => widget.onPick(index);
+        void rest() => widget.onRest(index);
+        marks = _RowMarks(
+          name: name,
+          about: about,
+          child: switch (row) {
+            AgentListed(:final found) => MentionRow(
+              found: found,
+              corner: MentionList.rowCorner,
+              selected: selected,
+              onTap: pick,
+              onRest: rest,
+            ),
+            final PickListed row => PickRow(
+              row: row,
+              corner: MentionList.rowCorner,
+              selected: selected,
+              onTap: pick,
+              onRest: rest,
+            ),
+          },
+        );
+      }
+      rows.add((look: look, selected: selected, marks: marks));
+      children.add(marks);
+    }
+    _rows = rows;
+    _headings = headings;
+    return children;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    const heading = EdgeInsets.fromLTRB(8, 6, 8, 4);
     return Container(
-      width: width,
-      constraints: const BoxConstraints(maxHeight: _tallest),
-      padding: const EdgeInsets.all(room),
+      width: widget.width,
+      constraints: const BoxConstraints(maxHeight: MentionList._tallest),
+      padding: const EdgeInsets.all(MentionList.room),
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(Radii.float),
@@ -770,38 +869,64 @@ class MentionList extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 1,
-            children: [
-              for (final (index, each) in found.indexed) ...[
-                if (each.heading.title.isNotEmpty &&
-                    (index == 0 || each.heading != found[index - 1].heading))
-                  ListSection(
-                    each.heading.title,
-                    null,
-                    padding: heading,
-                    note: each.heading.note,
-                  ),
-                switch (each) {
-                  AgentListed(:final found) => MentionRow(
-                    found: found,
-                    corner: rowCorner,
-                    selected: index == selected,
-                    onTap: () => onPick(index),
-                    onRest: () => onRest(index),
-                  ),
-                  final PickListed row => PickRow(
-                    row: row,
-                    corner: rowCorner,
-                    selected: index == selected,
-                    onTap: () => onPick(index),
-                    onRest: () => onRest(index),
-                  ),
-                },
-              ],
-            ],
+            children: _children(),
           ),
         ),
       ),
     );
+  }
+}
+
+/// The two bold ranges a row can change while the rest of it stays put.
+class _RowMarks extends InheritedModel<bool> {
+  const _RowMarks({
+    required this.name,
+    required this.about,
+    required super.child,
+  });
+
+  final TextRange name;
+  final TextRange about;
+
+  @override
+  bool updateShouldNotify(_RowMarks oldWidget) =>
+      name != oldWidget.name || about != oldWidget.about;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _RowMarks oldWidget,
+    Set<bool> descriptions,
+  ) =>
+      descriptions.contains(false) && name != oldWidget.name ||
+      descriptions.contains(true) && about != oldWidget.about;
+}
+
+class _RowText extends StatelessWidget {
+  const _RowText(
+    this.text,
+    this.bold,
+    this.style, {
+    this.about = false,
+    this.leftCut = false,
+  });
+
+  final String text;
+  final TextRange bold;
+  final TextStyle style;
+  final bool about;
+  final bool leftCut;
+
+  @override
+  Widget build(BuildContext context) {
+    final marks = InheritedModel.inheritFrom<_RowMarks>(context, aspect: about);
+    final range = (about ? marks?.about : marks?.name) ?? bold;
+    return leftCut
+        ? LeftCutText(text, bold: range, style: style)
+        : Text.rich(
+            _boldIn(text, range, style),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
   }
 }
 
@@ -850,19 +975,6 @@ class MentionRow extends StatelessWidget {
     final (:row, :inName, :inAbout) = found;
     // In the phone's sheet, at its sizes (L128), as Send to an agent's.
     final sheet = Popover.inSheet(context);
-    TextSpan marked(String text, TextRange found, TextStyle style) => TextSpan(
-      style: style,
-      children: found.isCollapsed || !found.isValid
-          ? [TextSpan(text: text)]
-          : [
-              TextSpan(text: found.textBefore(text)),
-              TextSpan(
-                text: found.textInside(text),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              TextSpan(text: found.textAfter(text)),
-            ],
-    );
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -901,25 +1013,17 @@ class MentionRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text.rich(
-                        marked(
-                          row.mention.name,
-                          inName,
-                          TextStyle(
-                            fontSize: sheet ? SheetSizes.words : FontSizes.s,
-                            fontWeight: FontWeight.w500,
-                            color: palette.ink,
-                          ),
+                      _RowText(
+                        row.mention.name,
+                        inName,
+                        TextStyle(
+                          fontSize: sheet ? SheetSizes.words : FontSizes.s,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       if (row.about.isNotEmpty)
-                        Text.rich(
-                          marked(row.about, inAbout, small),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        _RowText(row.about, inAbout, small, about: true),
                     ],
                   ),
                 ),
@@ -981,13 +1085,12 @@ class PickRow extends StatelessWidget {
             fontWeight: row.off ? FontWeight.w400 : FontWeight.w500,
             color: row.off ? palette.ink3 : palette.ink,
           );
-    final words = row.mono && phone
-        ? LeftCutText(row.words, bold: row.bold, style: wordsStyle)
-        : Text.rich(
-            _boldIn(row.words, row.bold, wordsStyle),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          );
+    final words = _RowText(
+      row.words,
+      row.bold,
+      wordsStyle,
+      leftCut: row.mono && phone,
+    );
     final glyph = Container(
       width: 22,
       height: 22,
