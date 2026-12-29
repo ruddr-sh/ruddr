@@ -510,12 +510,13 @@ final class ProviderAccounts implements AccountReads {
         !program.credentialIsFile) {
       throw AccountException('$vendor lists no models on a login');
     }
-    return _onLogin(
+    final read = await _onLogin(
       command,
       program,
       file,
       (talk) => part.read(talk, home: homes[vendor]),
     );
+    return read.models;
   }
 
   /// Whether [vendor]'s own login, the one it keeps for itself, is in now

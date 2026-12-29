@@ -7,13 +7,14 @@ import 'package:ruddr_server/src/agents/agent_machine.dart'
 import 'package:ruddr_server/src/agents/agent_programs.dart'
     show keptTranscriptOn;
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/settings_file.dart';
+import 'package:ruddr_server/src/agents/settings_follow.dart';
 import 'package:ruddr_server/src/agents/agent_versions.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/agents/version_moves.dart';
-import 'package:ruddr_server/src/agents/window_follow.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -194,6 +195,7 @@ final class PauseWorld {
     Duration startLimit = AgentMachine.noStatusAfter,
     Duration stopWait = const Duration(seconds: 10),
     String? claudeSettings,
+    Map<AgentKind, AgentSettings> agentSettings = const {},
     Routines Function(TeamService team, WithSession withSession)? routines,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     bool said = false,
@@ -265,10 +267,11 @@ final class PauseWorld {
     );
     serverGateway.sessionStarts.unread = agents.restsUnread;
     agents.subscriptions = subscriptions;
-    // Claude's own settings at [claudeSettings], whose auto-compact
-    // windows each running Claude chat takes at its rest, as the server
-    // reads them (S596).
+    // Each agent's own settings, which say what it starts on (S743), and
+    // Claude's own at [claudeSettings], whose auto-compact windows each
+    // running Claude chat takes at its rest, as the server reads them (S596).
     final settings = {
+      ...agentSettings,
       if (claudeSettings != null)
         AgentKind.claude: ClaudeSettings(claudeSettingsFile(claudeSettings)),
     };
@@ -453,18 +456,18 @@ final class PauseWorld {
     list.start();
     compactor.start();
     addTearDown(world.close);
-    // Its windows followed as its file is written, as the server follows
-    // them (S596), read once it's been still for a moment.
-    if (claudeSettings != null) {
-      final windows = WindowFollow(
+    // Its agents' settings followed as their files are written, as the server
+    // follows them (S596, S743), read once each has been still for a moment.
+    if (settings.isNotEmpty) {
+      final follow = SettingsFollow(
         agents: agents,
         list: list,
         settings: settings,
         settle: const Duration(milliseconds: 20),
         log: logLines.add,
       );
-      await windows.start();
-      addTearDown(windows.stop);
+      await follow.start();
+      addTearDown(follow.stop);
     }
     if (waitForCore) await until(() => gateway.connected);
     if (allMoved != null) {

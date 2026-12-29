@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/installed_programs.dart';
+import '../chats/support/listed_models.dart' show recordedLists;
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
@@ -390,6 +391,75 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given Codex\'s recorded list, kept from when it marked gpt-6.2-astra its default, not gpt-6.3-astra,',
+    () {
+      late ModelReads reads;
+
+      setUp(() async {
+        final kept = '${(await scratchFolder()).path}/models.json';
+        final recorded = await recordedLists([AgentKind.codex]);
+        await recorded.read(AgentKind.codex);
+        File(kept).writeAsStringSync(
+          keptModelsText(
+            {AgentKind.codex: recorded.of(AgentKind.codex)!},
+            defaults: {
+              AgentKind.codex: (
+                model: 'gpt-6.2-astra',
+                efforts: recorded.defaultsOf(AgentKind.codex).efforts,
+              ),
+            },
+          ),
+        );
+        reads = await recordedLists([AgentKind.codex], keptAt: kept);
+      });
+
+      test(
+        'when Codex lists the same models, as recorded, gpt-6.3-astra its default, '
+        'then its reads tell Codex\'s list changed (S743).',
+        () async {
+          final told = <AgentKind>[];
+          final listening = reads.changes.listen(told.add);
+          addTearDown(listening.cancel);
+
+          await reads.read(AgentKind.codex);
+
+          expect(told, [AgentKind.codex]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a server whose folder for the lists it keeps takes no file, as a file stands in its place,',
+    () {
+      late ModelReads reads;
+
+      setUp(() async {
+        final place = '${(await scratchFolder()).path}/lists';
+        await File(place).writeAsString('');
+        reads = await recordedLists(
+          [AgentKind.codex],
+          keptAt: '$place/models.json',
+        );
+      });
+
+      test(
+        'when Codex lists its models, as recorded, '
+        'then its reads tell Codex\'s list changed all the same (S743).',
+        () async {
+          final told = <AgentKind>[];
+          final listening = reads.changes.listen(told.add);
+          addTearDown(listening.cancel);
+
+          await reads.read(AgentKind.codex);
+
+          expect(told, [AgentKind.codex]);
+        },
+      );
+    },
+  );
 
   group('Given Codex\'s list kept from when it listed gpt-6-astra alone,', () {
     late ModelReads reads;

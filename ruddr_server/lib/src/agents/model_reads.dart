@@ -59,7 +59,7 @@ final class ModelReads {
   final void Function(String message) _log;
 
   /// Each agent's last list, by its kind, read from [keptAt] at first use.
-  Map<AgentKind, List<ReadModel>>? _lists;
+  Map<AgentKind, ReadList>? _lists;
 
   /// Each read under way, by its agent.
   final _reading = <AgentKind, Future<List<ReadModel>?>>{};
@@ -91,7 +91,7 @@ final class ModelReads {
   /// id, null for its Main; null while it never did.
   List<ReadModel>? of(AgentKind kind, {int? subscription}) =>
       switch (subscription) {
-        null => _kept[kind],
+        null => _kept[kind]?.models,
         final id => _onAccounts[(kind, id)],
       };
 
@@ -109,9 +109,15 @@ final class ModelReads {
         ]
       : null;
 
-  /// Each agent whose list a read changed, as it keeps it, told before the
-  /// read returns: what names a model against its list, as a chat's row
-  /// its label, names it again (L428).
+  /// What [kind]'s list, as its agent last gave it, says it starts on with
+  /// nothing named (S743); [noDefaults] while it never gave one, and for a
+  /// list kept from before S743, until its next read.
+  ListedDefaults defaultsOf(AgentKind kind) =>
+      _kept[kind]?.defaults ?? noDefaults;
+
+  /// Each agent whose list a read changed, its models or its defaults, as
+  /// it keeps it, told before the read returns: what names a model against
+  /// its list, as a chat's row its label, names it again (L428).
   Stream<AgentKind> get changes => _changes.stream;
   final _changes = StreamController<AgentKind>.broadcast(sync: true);
 
@@ -175,10 +181,15 @@ final class ModelReads {
       if (login == null || _closed || !_asked.add((kind, id))) continue;
       try {
         final models = await accounts.read(kind, login);
-        final changed = !_same(_onAccounts[(kind, id)], models);
+        final was = _onAccounts[(kind, id)];
+        final changed =
+            was == null ||
+            !_same(
+              (models: was, defaults: noDefaults),
+              (models: models, defaults: noDefaults),
+            );
         _onAccounts[(kind, id)] = models;
-        await _keep();
-        if (changed && !_changes.isClosed) _changes.add(kind);
+        await _keepThenTell(kind, changed: changed);
       } on AccountException catch (error) {
         _log('an account\'s models: ${error.message}');
       } on FileSystemException catch (error) {
@@ -187,11 +198,12 @@ final class ModelReads {
     }
   }
 
-  /// Ends the reads under way and removes the reads' folder; a read after
-  /// it reads nothing.
+  /// Ends the reads under way, their lists on disk, and removes the reads'
+  /// folder; a read after it reads nothing.
   Future<void> close() async {
     _closed = true;
     await Future.wait([..._reading.values, ..._next.values]);
+    await _keeping.idle;
     await _changes.close();
     final made = _folder;
     _folder = null;
@@ -213,18 +225,17 @@ final class ModelReads {
     }
     try {
       final folder = await (_folder ??= under.createTemp('ruddr-models.'));
-      final models = await talkWith(
+      final read = await talkWith(
         [...command, ...part.flags],
         program.name,
         (talk) => part.read(talk, home: homes[kind]),
         folder: folder.path,
         wait: wait,
       );
-      final changed = !_same(_kept[kind], models);
-      _kept[kind] = models;
-      await _keep();
-      if (changed && !_changes.isClosed) _changes.add(kind);
-      return models;
+      final changed = !_same(_kept[kind], read);
+      _kept[kind] = read;
+      await _keepThenTell(kind, changed: changed);
+      return read.models;
     } on AccountException catch (error) {
       _log('${program.name}\'s models: ${error.message}');
     } on FileSystemException catch (error) {
@@ -235,22 +246,18 @@ final class ModelReads {
   }
 
   /// Whether [kept] and [read] list the same models, each with the same
-  /// name and efforts, in the same order.
-  static bool _same(List<ReadModel>? kept, List<ReadModel> read) =>
+  /// name and efforts, in the same order, and the same defaults: whether
+  /// they are kept alike.
+  static bool _same(ReadList? kept, ReadList read) =>
       kept != null &&
-      kept.length == read.length &&
-      [
-        for (final (index, model) in kept.indexed)
-          model.id == read[index].id &&
-              model.name == read[index].name &&
-              model.efforts.join('\n') == read[index].efforts.join('\n'),
-      ].every((same) => same);
+      jsonEncode(_modelsKept(kept.models, kept.defaults)) ==
+          jsonEncode(_modelsKept(read.models, read.defaults));
 
   /// The lists kept, read from [keptAt] at first use: a file that is
   /// missing or isn't the lists gives none, logged.
-  Map<AgentKind, List<ReadModel>> get _kept => _lists ??= _load();
+  Map<AgentKind, ReadList> get _kept => _lists ??= _load();
 
-  Map<AgentKind, List<ReadModel>> _load() {
+  Map<AgentKind, ReadList> _load() {
     final path = keptAt;
     if (path == null) return {};
     final file = File(path);
@@ -277,6 +284,17 @@ final class ModelReads {
     }
   }
 
+  /// Keeps the lists ([_keep]), then tells of [kind]'s where it [changed]:
+  /// who acts on the word finds it on disk too. One that couldn't be written
+  /// is told all the same, as it's the list from here on.
+  Future<void> _keepThenTell(AgentKind kind, {required bool changed}) async {
+    try {
+      await _keep();
+    } finally {
+      if (changed && !_changes.isClosed) _changes.add(kind);
+    }
+  }
+
   /// Writes the lists kept to [keptAt], whole, through a file beside it,
   /// so a read of it never finds half.
   Future<void> _keep() => _keeping.run(() async {
@@ -284,7 +302,19 @@ final class ModelReads {
     if (path == null) return;
     final beside = File('$path.new');
     await beside.parent.create(recursive: true);
-    await beside.writeAsString(keptModelsText(_kept, onAccounts: _onAccounts));
+    await beside.writeAsString(
+      keptModelsText(
+        {
+          for (final MapEntry(key: kind, value: list) in _kept.entries)
+            kind: list.models,
+        },
+        defaults: {
+          for (final MapEntry(key: kind, value: list) in _kept.entries)
+            kind: list.defaults,
+        },
+        onAccounts: _onAccounts,
+      ),
+    );
     await beside.rename(path);
   });
 }
@@ -294,35 +324,47 @@ final class ModelReads {
 typedef ReadOnLogin =
     Future<List<ReadModel>> Function(AgentKind kind, String login);
 
-/// [lists] as [ModelReads.keptAt] keeps them: JSON, per agent by its name,
-/// each model's id, name and efforts, in order; and those [onAccounts], each
+/// [lists] as [ModelReads.keptAt] keeps them, with what each says of its
+/// [defaults]: JSON, per agent by its name, each model's id, name and
+/// efforts, in order, the one it marks its default marked so, and the
+/// effort a model starts at beside its efforts; and those [onAccounts], each
 /// by its agent's name and its subscription's id, `codex@3`, which a server
 /// from before S534 leaves.
 String keptModelsText(
   Map<AgentKind, List<ReadModel>> lists, {
+  Map<AgentKind, ListedDefaults> defaults = const {},
   Map<(AgentKind, int), List<ReadModel>> onAccounts = const {},
-}) {
-  List<Object?> written(List<ReadModel> models) => [
-    for (final (:id, :name, :efforts) in models)
-      {'id': id, 'name': name, 'efforts': efforts},
-  ];
-  return const JsonEncoder.withIndent('  ').convert({
-    for (final MapEntry(key: kind, value: models) in lists.entries)
-      kind.name: written(models),
-    for (final MapEntry(key: (kind, id), value: models) in onAccounts.entries)
-      '${kind.name}@$id': written(models),
-  });
-}
+}) => const JsonEncoder.withIndent('  ').convert({
+  for (final MapEntry(key: kind, value: models) in lists.entries)
+    kind.name: _modelsKept(models, defaults[kind] ?? noDefaults),
+  for (final MapEntry(key: (kind, id), value: models) in onAccounts.entries)
+    '${kind.name}@$id': _modelsKept(models, noDefaults),
+});
+
+/// [models] and their [defaults] as [keptModelsText] keeps them.
+List<Map<String, Object>> _modelsKept(
+  List<ReadModel> models,
+  ListedDefaults defaults,
+) => [
+  for (final (:id, :name, :efforts) in models)
+    {
+      'id': id,
+      'name': name,
+      'efforts': efforts,
+      if (id == defaults.model) 'default': true,
+      'defaultEffort': ?defaults.efforts[id],
+    },
+];
 
 /// The lists [text] keeps ([keptModelsText]); an agent or a model it can't
-/// read left out.
+/// read left out. One kept from before S743 says no defaults.
 ///
 /// Throws [FormatException] for a text that isn't JSON.
-Map<AgentKind, List<ReadModel>> keptModelsOf(String text) => {
+Map<AgentKind, ReadList> keptModelsOf(String text) => {
   if (jsonDecode(text) case final Map<String, Object?> kept)
     for (final MapEntry(:key, :value) in kept.entries)
       if (programNamed(key)?.kind case final kind?)
-        if (value is List) kind: _modelsIn(value),
+        if (value is List) kind: _listKept(value),
 };
 
 /// The lists of the accounts besides each agent's Main [text] keeps
@@ -337,16 +379,30 @@ Map<(AgentKind, int), List<ReadModel>> keptAccountModelsOf(String text) => {
           final kind?,
           final id?,
         ))
-          if (value is List) (kind, id): _modelsIn(value),
+          if (value is List) (kind, id): _listKept(value).models,
 };
 
-/// The models of a kept list, [value]; one it can't read left out.
-List<ReadModel> _modelsIn(List<Object?> value) => [
-  for (final model in value)
+/// One agent's list as [_modelsKept] keeps it, [kept].
+ReadList _listKept(List<Object?> kept) {
+  final models = <ReadModel>[];
+  final efforts = <String, String>{};
+  String? byDefault;
+  for (final model in kept) {
     if (model case {
       'id': final String id,
       'name': final String name,
-      'efforts': final List<Object?> efforts,
-    })
-      (id: id, name: name, efforts: efforts.whereType<String>().toList()),
-];
+      'efforts': final List<Object?> takes,
+    }) {
+      models.add((
+        id: id,
+        name: name,
+        efforts: takes.whereType<String>().toList(),
+      ));
+      if (model['default'] == true) byDefault ??= id;
+      if (model['defaultEffort'] case final String effort) {
+        efforts[id] = effort;
+      }
+    }
+  }
+  return (models: models, defaults: (model: byDefault, efforts: efforts));
+}

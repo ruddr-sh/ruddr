@@ -8,7 +8,9 @@ import 'codex_usage.dart';
 /// starts no thread, answers `model/list` with each model by its `model`,
 /// else its `id`, and its `displayName`, with the efforts its
 /// `supportedReasoningEfforts` name, `max` and `ultra` where it takes them.
-/// A list longer than a page names the next by its `nextCursor`.
+/// The one whose `isDefault` is true is the model it starts on with none
+/// named, and each one's `defaultReasoningEffort` the effort it starts at
+/// (S743). A list longer than a page names the next by its `nextCursor`.
 final class CodexModels extends ModelPart {
   const CodexModels();
 
@@ -16,9 +18,11 @@ final class CodexModels extends ModelPart {
   List<String> get flags => CodexAccount.readFlags;
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
+  Future<ReadList> read(AccountTalk talk, {String? home}) async {
     await CodexAccount.initialize(talk);
     final models = <ReadModel>[];
+    final efforts = <String, String>{};
+    String? byDefault;
     String? cursor;
     do {
       final page = await talk.call('model/list', {'cursor': ?cursor});
@@ -38,10 +42,17 @@ final class CodexModels extends ModelPart {
                 ?textIn(effort['reasoningEffort']),
             ],
           ));
+          if (model['isDefault'] == true) byDefault ??= id;
+          if (textIn(model['defaultReasoningEffort']) case final effort?) {
+            efforts[id] ??= effort;
+          }
         }
       }
       cursor = textIn(page['nextCursor']);
     } while (cursor != null);
-    return eachModelOnce(models);
+    return (
+      models: eachModelOnce(models),
+      defaults: (model: byDefault, efforts: efforts),
+    );
   }
 }

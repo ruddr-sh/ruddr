@@ -31,6 +31,8 @@ abstract class AgentModels
     required this.efforts,
     this.listed,
     this.own,
+    this.ownModel,
+    this.ownModelId,
   });
 
   factory AgentModels({
@@ -40,6 +42,8 @@ abstract class AgentModels
     required List<String> efforts,
     List<_i16fh2sw.ListedAgentModel>? listed,
     _iqoq7scq.RunsOn? own,
+    String? ownModel,
+    String? ownModelId,
   }) = _AgentModelsImpl;
 
   factory AgentModels.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -68,6 +72,8 @@ abstract class AgentModels
           : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
               jsonSerialization['own'],
             ),
+      ownModel: jsonSerialization['ownModel'] as String?,
+      ownModelId: jsonSerialization['ownModelId'] as String?,
     );
   }
 
@@ -94,8 +100,19 @@ abstract class AgentModels
   /// session started with no model or effort named runs on, its model by
   /// its name as the card shows it. Each of the two is what the agent's
   /// own settings name, else what the latest such session first named, as
-  /// its own words told the server; null while either is unknown.
+  /// its own words told the server, else what the agent's list says
+  /// (S743); null while either is unknown.
   _iqoq7scq.RunsOn? own;
+
+  /// The model of its own default, by its name as the card shows it and by
+  /// its id (S743), also while nothing says its effort there, [own] then
+  /// null, as Claude's and Grok's lists name their default model alone: the
+  /// card marks it, and no effort. Null while it's unknown, and for a model
+  /// no card marks as a default: one models.yaml hides, or one the agent's
+  /// plan is known to leave out.
+  String? ownModel;
+
+  String? ownModelId;
 
   /// Returns a shallow copy of this [AgentModels]
   /// with some or all fields replaced by the given arguments.
@@ -108,6 +125,8 @@ abstract class AgentModels
     List<_i16fh2sw.ListedAgentModel>? listed =
         const _is.$UndefinedList<_i16fh2sw.ListedAgentModel>(),
     _iqoq7scq.RunsOn? own = const _UndefinedAgentModels$own(),
+    String? ownModel,
+    String? ownModelId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -120,6 +139,8 @@ abstract class AgentModels
       if (listed != null)
         'listed': listed?.toJson(valueToJson: (v) => v.toJson()),
       if (own != null) 'own': own?.toJson(),
+      if (ownModel != null) 'ownModel': ownModel,
+      if (ownModelId != null) 'ownModelId': ownModelId,
     };
   }
 
@@ -134,6 +155,8 @@ abstract class AgentModels
       if (listed != null)
         'listed': listed?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (own != null) 'own': own?.toJsonForProtocol(),
+      if (ownModel != null) 'ownModel': ownModel,
+      if (ownModelId != null) 'ownModelId': ownModelId,
     };
   }
 
@@ -142,6 +165,8 @@ abstract class AgentModels
     return _is.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _UndefinedAgentModels$own extends _is.UndefinedSentinel
     implements _iqoq7scq.RunsOn {
@@ -156,6 +181,8 @@ class _AgentModelsImpl extends AgentModels {
     required List<String> efforts,
     List<_i16fh2sw.ListedAgentModel>? listed,
     _iqoq7scq.RunsOn? own,
+    String? ownModel,
+    String? ownModelId,
   }) : super._(
          agent: agent,
          models: models,
@@ -163,6 +190,8 @@ class _AgentModelsImpl extends AgentModels {
          efforts: efforts,
          listed: listed,
          own: own,
+         ownModel: ownModel,
+         ownModelId: ownModelId,
        );
 
   /// Returns a shallow copy of this [AgentModels]
@@ -177,6 +206,8 @@ class _AgentModelsImpl extends AgentModels {
     List<_i16fh2sw.ListedAgentModel>? listed =
         const _is.$UndefinedList<_i16fh2sw.ListedAgentModel>(),
     _iqoq7scq.RunsOn? own = const _UndefinedAgentModels$own(),
+    Object? ownModel = _Undefined,
+    Object? ownModelId = _Undefined,
   }) {
     return AgentModels(
       agent: agent ?? this.agent,
@@ -189,6 +220,8 @@ class _AgentModelsImpl extends AgentModels {
           ? this.listed?.map((e0) => e0.copyWith()).toList()
           : listed,
       own: own is _is.UndefinedSentinel ? this.own?.copyWith() : own,
+      ownModel: ownModel is String? ? ownModel : this.ownModel,
+      ownModelId: ownModelId is String? ? ownModelId : this.ownModelId,
     );
   }
 }

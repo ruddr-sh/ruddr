@@ -33,6 +33,7 @@ import 'start_reads.dart';
 import 'row_reads.dart';
 import '../agents/agent_programs.dart';
 import '../agents/hc_word.dart';
+import '../agents/model_lists.dart';
 import '../agents/settings_file.dart';
 import '../decisions/decision_service.dart' show DecisionService;
 
@@ -478,6 +479,11 @@ final class ChatList {
   StreamSubscription<TeamUnit>? _unitSteps;
   StreamSubscription<AgentMovedEvent>? _moved;
   StreamSubscription<AgentKind>? _models;
+  StreamSubscription<AgentKind>? _toldOwn;
+
+  /// What each agent starts on with nothing named, as the devices were last
+  /// told to read it ([startsOnMoved]).
+  final _startsOn = <AgentKind, StartsOn?>{};
 
   /// Each chat whose sends a start types again, as it starts and ends
   /// (S307; [caughtUp]).
@@ -760,6 +766,10 @@ final class ChatList {
     _linesGone = agents.linesGone.listen((gone) => _onHeld(gone.chatId));
     _asked = asks?.changes.listen(_onAsk);
     _models = agents.models?.reads?.changes.listen(_onModels);
+    for (final AgentProgram(:kind) in agentPrograms) {
+      _startsOn[kind] = agents.models?.startsOnOf(kind);
+    }
+    _toldOwn = agents.models?.own?.changes.listen(startsOnMoved);
     for (final kind in AgentKind.values) {
       if (titles?.indexOf(kind) case final index?) {
         _titleChanges.add(index.titled.listen(_onTitled));
@@ -771,9 +781,12 @@ final class ChatList {
   /// what it runs on, and the pick that waits, again from their ids
   /// against that list, as a model is its id (L428), the rows that changed
   /// told. A chat on gpt-6.1-astra reads gpt-6.1-astra, not astra, once
-  /// Codex lists gpt-6.2-astra, astra's now. What the agent can do may have
-  /// changed with them, as whether its goal is set (S534): each device's told.
+  /// Codex lists gpt-6.2-astra, astra's now. So does each chat that [kind]
+  /// is picked to take over, by what it would start on (S743). What the agent
+  /// can do may have changed with them, as whether its goal is set (S534), or
+  /// what it starts on: each device's told.
   void _onModels(AgentKind kind) {
+    _startsOn[kind] = agents.models?.startsOnOf(kind);
     _tell(
       ChatListEvent(
         kind: ChatListEventKind.agents,
@@ -781,15 +794,25 @@ final class ChatList {
       ),
     );
     for (final MapEntry(key: chatId, value: row) in [..._rows.entries]) {
-      if (row.agentKind != kind) continue;
+      if (row.agentKind != kind && row.nextAgent?.agentKind != kind) continue;
       _update(
         chatId,
         row.copyWith(
           runsOn: agents.runsOnOf(chatId),
           pick: agents.pickOf(chatId),
+          nextAgent: agents.nextAgentOf(chatId),
         ),
       );
     }
+  }
+
+  /// What [kind]'s agent starts on with nothing named may have changed (S743;
+  /// [ModelLists.startsOnOf]), as its settings were written, by a pick it
+  /// saved too, a session told it, or its plan was found to leave a model
+  /// out. Each device is told, and the rows of the chats it's picked to take
+  /// over name it, only where it did: once a change, whatever told it.
+  void startsOnMoved(AgentKind kind) {
+    if (_startsOn[kind] != agents.models?.startsOnOf(kind)) _onModels(kind);
   }
 
   /// Reads every chat's record once for its artifacts (S113;
@@ -846,6 +869,7 @@ final class ChatList {
     await _chatChanges?.cancel();
     await _moved?.cancel();
     await _models?.cancel();
+    await _toldOwn?.cancel();
     await _retypes?.cancel();
     await _headlines?.cancel();
     await _routines?.cancel();
@@ -1636,6 +1660,11 @@ final class ChatList {
     final chatId = event.chatId;
     final row = _rows[chatId];
     if (row == null) return;
+    // A model its plan is found to leave out, or no more, is one its agent's
+    // card marks no more, or again, a waiting move's too (S743).
+    if (event.before.onModelNotInPlan != event.moved.record.onModelNotInPlan) {
+      startsOnMoved(row.agentKind);
+    }
     _readToError(chatId, event.moved.record.liveTerminal);
     _readSignIn(chatId, event.moved.record.liveTerminal);
     final atWork = agents.atWorkOf(chatId);

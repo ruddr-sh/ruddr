@@ -66,6 +66,10 @@ final class SettingsFile<T> {
 /// of its own default, and the context window they give a model, as its
 /// program reads its file (AgentProgram.settingsIn).
 abstract interface class AgentSettings {
+  /// The file they're read from, which a follow watches as it's written
+  /// (SettingsFollow); null for none.
+  String? get path;
+
   /// The model its settings name, by its id as the agent names it; null
   /// when they name none.
   String? get model;
@@ -84,10 +88,6 @@ abstract interface class AgentSettings {
 /// compact at, which a running session takes only by its own command
 /// (S596; AgentProgram.windowCommand): Claude's.
 abstract interface class WindowSettings implements AgentSettings {
-  /// The file they're read from, which a follow watches as it's written
-  /// (WindowFollow); null for none.
-  String? get path;
-
   /// The windows they save now, in tokens: each model's own by its id, its
   /// agent's own default as the tokens it stands for, and the one for every
   /// model, null for that default or none; null while their file can't be

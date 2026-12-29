@@ -7,7 +7,7 @@ import '../machine/provider_accounts.dart';
 /// models...` on its error output. Each model's efforts are in its slugs'
 /// suffixes, one slug for each, as `gemini-4-hydrogen-high`
 /// ([modelsOfSlugs]); its model is the slug without them, as its launch
-/// puts its effort after it.
+/// puts its effort after it. It marks no default of its own (S743).
 final class AntigravityModels extends ModelPart {
   const AntigravityModels();
 
@@ -21,7 +21,7 @@ final class AntigravityModels extends ModelPart {
   static final _line = RegExp(r'^(\S+)\t\S');
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
+  Future<ReadList> read(AccountTalk talk, {String? home}) async {
     final slugs = [
       for (final line in await talk.printed())
         if (_line.firstMatch(line) case final match?) match[1]!,
@@ -29,6 +29,6 @@ final class AntigravityModels extends ModelPart {
     if (slugs.isEmpty) {
       throw AccountException('Antigravity\'s agy models listed no model');
     }
-    return modelsOfSlugs(slugs);
+    return (models: modelsOfSlugs(slugs), defaults: noDefaults);
   }
 }

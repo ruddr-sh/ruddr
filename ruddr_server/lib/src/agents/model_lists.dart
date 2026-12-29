@@ -25,6 +25,11 @@ typedef AgentList = ({
   Set<String> hide,
 });
 
+/// What an agent starts on with nothing named, as its card marks it: its
+/// model by its name and its id, and its effort there, null while nothing
+/// says it (S743).
+typedef StartsOn = ({String model, String id, String? effort});
+
 /// The models and efforts a chat's card lists to pick (S85; picker.md, The
 /// lists; L274, other-agents.md, *Models from the agent*). Each agent lists
 /// its own models, each with its own efforts ([reads]); the server's
@@ -50,7 +55,8 @@ typedef AgentList = ({
 /// Read again whenever the file changed, so an edit counts with no restart.
 /// A file that is missing or isn't the lists gives none, logged. After an
 /// agent's own, any model a role's file names ([roles]) that none of them
-/// is, by its id. Each agent's list says its own default ([own], S98).
+/// is, by its id. Each agent's list says its own default ([startsOnOf],
+/// S98).
 final class ModelLists {
   ModelLists({
     required this.path,
@@ -70,9 +76,16 @@ final class ModelLists {
   /// The roles, whose models the lists take too; none without.
   final Roles? roles;
 
-  /// What each agent runs on when nothing names it (S98); none known
-  /// without.
+  /// What each agent runs on when nothing names it (S98), as its settings
+  /// and its sessions say; as its own list alone says without (S743).
   final OwnDefaults? own;
+
+  /// The models an agent's plan is known to leave out (S506), by the names
+  /// the agent gives them, which no card marks as its default (S743): those
+  /// its chats stand refused on, once the agents' service tells them
+  /// (AgentService); none until then.
+  Set<String> Function(AgentKind agent) notInPlan = (_) => const {};
+
   final void Function(String message) _log;
 
   Map<AgentKind, AgentList> _lists = const {};
@@ -147,6 +160,8 @@ final class ModelLists {
               null => null,
             },
             own: ownOf(agent),
+            ownModel: startsOnOf(agent)?.model,
+            ownModelId: startsOnOf(agent)?.id,
           ),
     ];
   }
@@ -336,26 +351,70 @@ final class ModelLists {
       ) ??
       false;
 
-  /// [agent]'s own default ([own]), its model by its name; null while its
-  /// model or its effort is unknown.
-  RunsOn? ownOf(AgentKind agent) => switch (own?.of(
-    agent,
-    idOf: (model) => modelIdOf(agent, model),
-  )) {
-    (model: final model?, effort: final effort?) => RunsOn(
-      model: nameOf(agent, model),
+  /// [agent]'s own default, its model by its name; null while its model or
+  /// its effort is unknown ([startsOnOf]).
+  RunsOn? ownOf(AgentKind agent) => switch (startsOnOf(agent)) {
+    (:final model, :final id, effort: final effort?) => RunsOn(
+      model: model,
       effort: effort,
-      id: modelIdOf(agent, model),
+      id: id,
     ),
     _ => null,
   };
 
+  /// What [agent] starts on with nothing named, as far as it's known, as
+  /// its card marks it (S743; picker.md, *A new chat*): its own default's
+  /// model and its effort there ([_ownOf]), none ([noEffort]) for a model
+  /// that takes none. Null while its model is unknown, and for one its card
+  /// never marks: one models.yaml hides, or one its plan is known to leave
+  /// out ([notInPlan]).
+  StartsOn? startsOnOf(AgentKind agent) {
+    final (:model, :effort) = _ownOf(agent);
+    if (model == null) return null;
+    final id = modelIdOf(agent, model);
+    final hidden = current[agent]?.hide ?? const <String>{};
+    if (hidden.any((hide) => _hides(hide, id))) return null;
+    if (notInPlan(agent).any((name) => _isNamed(agent, name, id))) return null;
+    final name = nameOf(agent, model);
+    return (
+      model: name,
+      id: id,
+      effort: effort ?? (takesNoEffort(agent, name) ? noEffort : null),
+    );
+  }
+
+  /// Whether [name], a model as [agent] says it in its refusal, is the one
+  /// with [id]: by the name its own list gives it, else, for one it doesn't
+  /// list, by its id's words, as "GPT-6 Luna" is `gpt-6-luna`.
+  bool _isNamed(AgentKind agent, String name, String id) {
+    final listed = reads?.of(agent)?.where((each) => each.id == id).firstOrNull;
+    return name == listed?.name ||
+        name.toLowerCase().replaceAll(' ', '-') ==
+            id.toLowerCase().split('[').first;
+  }
+
+  /// What [agent] runs on when nothing names it, each of the two as far as
+  /// it's known: as its settings, else its sessions, else its own list say
+  /// ([OwnDefaults.of]).
+  OwnDefault _ownOf(AgentKind agent) => (own ?? _listsAlone).of(
+    agent,
+    idOf: (model) => modelIdOf(agent, model),
+    listed: reads?.defaultsOf(agent) ?? noDefaults,
+  );
+
+  /// The own defaults of lists given none ([own]): no settings, no sessions.
+  static final _listsAlone = OwnDefaults(settings: const {});
+
   /// Whether [model], by its id or its name, is the one [agent] starts on
-  /// with none named ([own]), whatever its effort there (S716).
+  /// with none named, whatever its effort there (S716), as its settings or
+  /// its sessions say ([OwnDefaults.of]). Never as its list alone does
+  /// (S743): a launch that names the list's default would keep it as the
+  /// agent's own once the list names another.
   bool isOwnModel(AgentKind agent, String model) {
-    String idOf(String model) => modelIdOf(agent, model);
-    final own = this.own?.of(agent, idOf: idOf).model;
-    return own != null && idOf(own) == idOf(model);
+    final own = (this.own ?? _listsAlone)
+        .of(agent, idOf: (model) => modelIdOf(agent, model))
+        .model;
+    return own != null && modelIdOf(agent, own) == modelIdOf(agent, model);
   }
 
   /// [role] as the app gets it (S98): its model by its name as a chat's
@@ -510,9 +569,9 @@ final class ModelLists {
   }
 
   /// The tab [agent]'s own default stands for as its card shows it
-  /// (S568; [tabOf]): none while its model or its effort is unknown, as the
-  /// card then shows no own default ([ownOf]), and a card that showed no
-  /// tab promised none.
+  /// (S568; [tabOf]): none while its model or its effort is unknown
+  /// ([ownOf]). A chat started then names neither, so its session tells what
+  /// its agent starts on by itself, both of them (S98), for those after it.
   String? ownTabOf(AgentKind agent) => switch (ownOf(agent)) {
     final own? => tabOf(agent, own.id ?? own.model),
     null => null,
@@ -597,9 +656,9 @@ final class ModelLists {
   /// The model, by its id, and the effort [agent] starts on where [model],
   /// by its id or its name, or [effort] is named, each as far as it's known
   /// (A526): what neither names is [unsaid]'s, what the agent kept or its
-  /// role's, else its own default's ([ownOf]), an effort as [model] takes it
-  /// ([effortNear]). None known, it stays null, and the agent starts on its
-  /// own; but one whose launch names both in one word
+  /// role's, else its own default's ([startsOnOf]), an effort as [model]
+  /// takes it ([effortNear]). None known, it stays null, and the agent
+  /// starts on its own; but one whose launch names both in one word
   /// (AgentProgram.namesBothInOne) starts on neither alone: a model goes at
   /// its lowest effort, as a pick with no effort to compare does (picker.md,
   /// *Effort*), and an effort with the first main model that takes it. All
@@ -613,13 +672,12 @@ final class ModelLists {
     final at = model ?? unsaid.model;
     final to = effort ?? unsaid.effort;
     if (at == null && to == null) return (model: null, effort: null);
-    final own = ownOf(agent);
+    final own = startsOnOf(agent);
     final both = programOf(agent)?.namesBothInOne ?? false;
     if (at == null) {
       return (
         model:
             own?.id ??
-            own?.model ??
             (both
                 ? mainOf(agent)
                       .where((tab) => effortsOf(agent, tab.name).contains(to))

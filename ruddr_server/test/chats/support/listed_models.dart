@@ -5,7 +5,33 @@ import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../../contract/support/kit.dart';
+import '../../contract/support/player.dart';
+import '../../grok/support/grok_kit.dart' show grokModelsHome;
 import '../../transcripts/support/fixtures.dart';
+
+/// The reads of [agents]' own lists, each one's program playing its kit's
+/// recording of it, Grok's home holding the model cache it wrote, and the
+/// lists kept at [keptAt] when given: each is read once it's asked for
+/// (mechanics only).
+Future<ModelReads> recordedLists(
+  List<AgentKind> agents, {
+  String? keptAt,
+}) async {
+  final reads = ModelReads(
+    programs: {
+      for (final agent in agents)
+        agent: Player(Kit.named(agent.name)).programTaking('models.jsonl'),
+    },
+    homes: {
+      if (agents.contains(AgentKind.grok))
+        AgentKind.grok: await grokModelsHome(),
+    },
+    keptAt: keptAt,
+  );
+  addTearDown(reads.close);
+  return reads;
+}
 
 /// A model Claude's list names: its id, its name and its efforts.
 typedef ListedClaude = ({String id, String name, List<String> efforts});
@@ -29,10 +55,7 @@ final class ClaudeListing {
   static Future<ClaudeListing> start() async {
     final recording = '${(await scratchFolder()).path}/models.jsonl';
     await _kit.copy(recording);
-    final reads = ModelReads(
-      programs: {AgentKind.claude: _replaying(recording)},
-    );
-    addTearDown(reads.close);
+    final reads = replayedClaude(recording);
     await reads.read(AgentKind.claude);
     return ClaudeListing._(recording, reads);
   }
@@ -73,16 +96,25 @@ final class ClaudeListing {
     }
     return answer;
   }
+}
 
-  /// The player's program (play_process.dart) replaying [recording], as
-  /// the start of a command line the reads add their flags to, played for
-  /// the flags it was recorded with, as Player.programTaking plays a kit's.
-  static List<String> _replaying(String recording) => [
-    '/bin/sh',
-    '-c',
-    "exec '${Platform.resolvedExecutable}' "
-        "'${Directory.current.path}/test/contract/support/play_process.dart' "
-        "'$recording' --argv \"\$@\"",
-    'replaying',
-  ];
+/// The reads of Claude's list from [recording], its kit's rewritten: the
+/// player's program (play_process.dart) replays it, the start of a command
+/// line the reads add their flags to, played for the flags it was recorded
+/// with, as Player.programTaking plays a kit's (mechanics only).
+ModelReads replayedClaude(String recording) {
+  final reads = ModelReads(
+    programs: {
+      AgentKind.claude: [
+        '/bin/sh',
+        '-c',
+        "exec '${Platform.resolvedExecutable}' "
+            "'${Directory.current.path}/test/contract/support/play_process.dart' "
+            "'$recording' --argv \"\$@\"",
+        'replaying',
+      ],
+    },
+  );
+  addTearDown(reads.close);
+  return reads;
 }
