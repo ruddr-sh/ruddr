@@ -301,6 +301,75 @@ void main() {
     );
 
     group(
+      'Given Claude, played from its recorded launch, at rest in a folder "atlas-fix-login" you removed, on a scratch core,',
+      () {
+        late AgentService agents;
+        late AgentView launched;
+        late Directory folder;
+
+        setUp(() async {
+          final ScratchCore core;
+          (core, agents) = await scratchAgents(
+            sessionBuilder,
+            (core) => claude.onPath(core, 'claude', launch),
+          );
+          folder = Directory('${core.home}/atlas-fix-login');
+          await folder.create();
+          launched = await agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: folder.path),
+          );
+          await hcHolds(
+            agents.gateway,
+            address: launched.id,
+            shows: (terminal) => terminal.labels.containsKey('ruddr.session'),
+          );
+          await until(
+            () => agents.agents[launched.id]?.status?.state == AgentState.idle,
+            what: 'Claude at rest',
+          );
+          await folder.delete(recursive: true);
+        });
+
+        test(
+          'when it\'s started fresh, '
+          'then it\'s refused, naming the folder, and its terminal runs on.',
+          () async {
+            await expectLater(
+              agents.startFresh(launched.chatId),
+              throwsA(
+                isA<AgentException>().having(
+                  (error) => error.message,
+                  'message',
+                  'its folder is gone: ${folder.path}',
+                ),
+              ),
+            );
+
+            expect(agents.gateway.terminals[launched.id]!.live, isTrue);
+          },
+        );
+
+        test(
+          'when it\'s started fresh once the folder is back, '
+          'then hc runs its new terminal.',
+          () async {
+            await folder.create();
+
+            final fresh = await agents.startFresh(launched.chatId);
+
+            expect(
+              (
+                fresh.id == launched.id,
+                agents.gateway.terminals[fresh.id]!.live,
+              ),
+              (false, true),
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a scratch core whose login shell finds Codex, played from its recorded launch,',
       () {
         late ScratchCore core;

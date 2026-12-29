@@ -251,7 +251,15 @@ final class FoundAgents {
     // at a time, once each; then the project holding each folder, from
     // those (S174).
     final folders = {for (final session in sessions) session.folder}.toList();
-    final repositoryOf = await _atOnce(folders, repositories.of);
+    final projects = this.projects;
+    final repositoryOf = await _atOnce(
+      folders,
+      // A folder in your home stands apart from your home's own (S831).
+      projects == null
+          ? repositories.of
+          : (String folder) =>
+                projects.repositoryFor(folder, read: repositories.of),
+    );
     final readAt = <String, String>{};
     for (final folder in folders) {
       if (repositoryOf[folder] case final repository?) {

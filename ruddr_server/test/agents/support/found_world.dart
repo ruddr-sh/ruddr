@@ -16,13 +16,14 @@ import 'outside_homes.dart';
 /// The scratch homes, the projects, the chats, and the sessions found in
 /// them, as Bring in's list and New project's folders read them (S126,
 /// S174), with git's answers on remotes held while a test says; git is
-/// [git], the executable.
+/// [git], the executable, and your home, for the projects, [home].
 final class FoundWorld {
   FoundWorld._(this.homes, this.projects, this.chats, this.git, this.found);
 
   static Future<FoundWorld> start(
     TestSessionBuilder sessionBuilder, {
     String git = 'git',
+    String? home,
   }) async {
     final proc = await FakeProc.create();
     final homes = await OutsideHomes.create();
@@ -33,6 +34,7 @@ final class FoundWorld {
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
       git: git,
+      home: home,
       environment: scratchGit,
     );
     final chats = await ChatWorld.start(

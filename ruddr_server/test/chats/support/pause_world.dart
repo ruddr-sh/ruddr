@@ -654,7 +654,8 @@ final class PauseWorld {
     return release;
   }
 
-  /// Launches [kind] in a scratch folder, with [task] as its first message
+  /// Launches [kind] in [cwd], else a scratch folder, with [task] as its
+  /// first message
   /// if given, on [model] when given, as its card names it, and waits for
   /// it in the fleet.
   Future<AgentView> launch({
@@ -662,13 +663,17 @@ final class PauseWorld {
     String? task,
     List<MessageChip>? chips,
     String? model,
+    String? cwd,
   }) async {
-    final folder = await Directory.systemTemp.createTemp('work.');
-    addTearDown(() => folder.delete(recursive: true));
+    if (cwd == null) {
+      final folder = await Directory.systemTemp.createTemp('work.');
+      addTearDown(() => folder.delete(recursive: true));
+      cwd = folder.path;
+    }
     final agent = await agents.launch(
       LaunchRequest(
         kind: kind,
-        cwd: folder.path,
+        cwd: cwd,
         task: task,
         chips: chips,
         model: model,
@@ -778,9 +783,10 @@ final class PauseWorld {
 
   /// Launches Claude reporting [session], with a transcript of one turn
   /// that ended 5 seconds ago, idle, and pauses it (SPEC §21). Returns its
-  /// agent as it was before the pause, and its transcript's path.
-  Future<(AgentView, String)> pausedChat(String session) async {
-    final agent = await launch();
+  /// agent as it was before the pause, and its transcript's path. It runs in
+  /// [cwd], else in a folder of its own.
+  Future<(AgentView, String)> pausedChat(String session, {String? cwd}) async {
+    final agent = await launch(cwd: cwd);
     final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
     final path = '${(await scratchFolder()).path}/$session.jsonl';
     await writeLines(path, [
@@ -795,19 +801,21 @@ final class PauseWorld {
 
   /// Starts [name], a member of [coordinator]'s team, reporting [session]
   /// with a transcript of one turn, idle, and pauses it (SPEC §21), its
-  /// session titled [title] when given. Returns its chat as it was before
-  /// the pause.
+  /// session titled [title] when given, in [worktree]'s when given. Returns
+  /// its chat as it was before the pause.
   Future<Chat> pausedMember(
     AgentView coordinator, {
     required String name,
     required String session,
     String? title,
+    String? worktree,
   }) async {
     final started = await team.start(
       tokenOf(core, coordinator.chatId),
       role: 'implementer',
       name: name,
       task: 'Review the change',
+      worktree: worktree,
     );
     final member = agents.chats.values.singleWhere(
       (chat) =>

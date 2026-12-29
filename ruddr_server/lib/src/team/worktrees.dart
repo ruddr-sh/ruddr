@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../reviews/review_git.dart' show ListedWorktree, ReviewGit;
 import '../serial.dart';
 import '../starts/starts.dart';
 import '../worktree_turns.dart';
@@ -34,7 +35,8 @@ final class Worktrees {
   /// The worktree of [branch] for the repository [cwd] is in, made when
   /// there's none: `<repository's parent>/<repository>-<branch>`, a `/` in
   /// the branch as `-`, on that branch when it exists, else on a new one
-  /// from [cwd]'s HEAD. Returns its absolute path. The repository is the
+  /// from [cwd]'s HEAD. One whose folder you deleted by hand is made again
+  /// so (S831). Returns its absolute path. The repository is the
   /// main one, also when [cwd] is in another of its worktrees. It's found
   /// or made in one turn of the repository's, its files laid out after
   /// (S703; [WorktreeTurns]).
@@ -103,12 +105,12 @@ final class Worktrees {
     final repository = Directory(
       (common.stdout as String).trim(),
     ).parent.path;
-    final existing = await _worktreeOf(repository, branch);
-    if (existing != null) {
+    final listed = await _worktreeOf(repository, branch);
+    if (listed != null && !listed.gone) {
       return (
         repository: repository,
-        path: existing,
-        made: await _notLaidOut(existing),
+        path: listed.path,
+        made: await _notLaidOut(listed.path),
       );
     }
     final name = repository.substring(repository.lastIndexOf('/') + 1);
@@ -120,6 +122,16 @@ final class Worktrees {
         kind: AgentErrorKind.invalid,
         message: '$path is there already, and is no worktree of $branch',
       );
+    }
+    // Its folder deleted by hand, git still holds its branch by its record,
+    // which goes alone: its branch stays (S831).
+    if (listed != null) {
+      final removed = await _git(repository, [
+        'worktree',
+        'remove',
+        listed.path,
+      ]);
+      if (removed.exitCode != 0) throw _failed('remove', removed);
     }
     final exists =
         (await _git(repository, [
@@ -171,19 +183,17 @@ final class Worktrees {
             .every((entry) => entry.path == '$path/.git');
   }
 
-  /// The path of [repository]'s worktree on [branch], if it has one.
-  Future<String?> _worktreeOf(String repository, String branch) async {
-    final listed = await _git(repository, ['worktree', 'list', '--porcelain']);
+  /// [repository]'s worktree on [branch], if git lists one, one whose
+  /// folder is gone too.
+  Future<ListedWorktree?> _worktreeOf(
+    String repository,
+    String branch,
+  ) async {
+    final listed = await _git(repository, ReviewGit.listsWorktrees);
     if (listed.exitCode != 0) throw _failed('list', listed);
-    String? path;
-    for (final line in (listed.stdout as String).split('\n')) {
-      if (line.startsWith('worktree ')) {
-        path = line.substring('worktree '.length);
-      } else if (line == 'branch refs/heads/$branch') {
-        return path;
-      }
-    }
-    return null;
+    return ReviewGit.worktreesListed(
+      listed.stdout as String,
+    ).where((worktree) => worktree.branch == branch).firstOrNull;
   }
 
   Future<ProcessResult> _git(String cwd, List<String> args) =>

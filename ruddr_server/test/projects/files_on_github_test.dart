@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
-import '../team/support/team_support.dart' show gitRepository;
+import '../team/support/team_support.dart' show gitInit, gitRepository;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/github_projects.dart';
 
@@ -139,5 +139,44 @@ void main() {
         );
       });
     });
+
+    group(
+      'Given your home folder a project, a repository for your dotfiles, with project Notes in its folder "~/notes" and project atlas, a repository, in it,',
+      () {
+        late String home;
+        late ProjectService projects;
+        late int atlasId;
+
+        setUpAll(() async {
+          home = (await scratchFolder()).path;
+          await gitInit(home);
+          projects = await projectsOn(sessionBuilder, home: home);
+          await projects.make(home, name: 'Home');
+          await projects.make('~/notes', name: 'Notes', makeFolder: true);
+          final atlas = await gitRepository(name: 'atlas', within: home);
+          atlasId = (await projects.make(atlas, name: 'atlas')).id;
+        });
+
+        test('when a file of Notes is picked in atlas, '
+            'then it reads by its path in Notes, after that name.', () async {
+          final said = await projects.gitHubWords(
+            atlasId,
+            'See #$home/notes/plan.md.',
+          );
+
+          expect(said, 'See `Notes/plan.md`.');
+        });
+
+        test('when a file of a folder with no project of its own is picked, '
+            'then it reads by its path in your home\'s.', () async {
+          final said = await projects.gitHubWords(
+            atlasId,
+            'See #$home/drafts/plan.md.',
+          );
+
+          expect(said, 'See `Home/drafts/plan.md`.');
+        });
+      },
+    );
   });
 }

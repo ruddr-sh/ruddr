@@ -213,6 +213,17 @@ typedef GitBlame = ({
 /// index, and its object folder.
 typedef GitPaths = ({String common, String index, String objects});
 
+/// A worktree as git lists it: where it stands, its branch and its commit,
+/// null for one detached and one with none; whether it's a [bare]
+/// repository, and whether its folder is [gone], as git would prune it.
+typedef ListedWorktree = ({
+  String path,
+  String? branch,
+  String? head,
+  bool bare,
+  bool gone,
+});
+
 /// The git a review reads (S115): a chat's branch in its own folder, where
 /// nothing is written (no optional locks either), or a PR's code in the
 /// server's clone. Every read takes its text as UTF-8, a malformed byte
@@ -1638,22 +1649,44 @@ final class ReviewGit {
   Future<List<({String path, String? branch, String? head})>> worktreesOf(
     String folder,
   ) async {
-    const list = ['worktree', 'list', '--porcelain', '-z'];
     final out = _said(
-      list,
-      await WorktreeTurns.here.list(folder, () => _run(folder, list)),
+      listsWorktrees,
+      await WorktreeTurns.here.list(
+        folder,
+        () => _run(folder, listsWorktrees),
+      ),
     );
-    final worktrees = <({String path, String? branch, String? head})>[];
+    return [
+      for (final worktree in worktreesListed(out))
+        if (!worktree.bare && !worktree.gone)
+          (path: worktree.path, branch: worktree.branch, head: worktree.head),
+    ];
+  }
+
+  /// git's list of a repository's worktrees, as [worktreesListed] reads it.
+  static const listsWorktrees = ['worktree', 'list', '--porcelain', '-z'];
+
+  /// Every worktree [out] lists, what git printed for [listsWorktrees], in
+  /// its order.
+  static List<ListedWorktree> worktreesListed(String out) {
+    final worktrees = <ListedWorktree>[];
     String? path;
     String? branch;
     String? head;
-    var left = false;
+    var bare = false;
+    var gone = false;
     void take() {
-      if (path case final path? when !left) {
-        worktrees.add((path: path, branch: branch, head: head));
+      if (path case final path?) {
+        worktrees.add((
+          path: path,
+          branch: branch,
+          head: head,
+          bare: bare,
+          gone: gone,
+        ));
       }
       path = branch = head = null;
-      left = false;
+      bare = gone = false;
     }
 
     for (final field in out.split('\x00')) {
@@ -1669,8 +1702,10 @@ final class ReviewGit {
         branch = ref.startsWith('refs/heads/')
             ? ref.substring('refs/heads/'.length)
             : ref;
-      } else if (field == 'bare' || field.startsWith('prunable')) {
-        left = true;
+      } else if (field == 'bare') {
+        bare = true;
+      } else if (field.startsWith('prunable')) {
+        gone = true;
       }
     }
     take();

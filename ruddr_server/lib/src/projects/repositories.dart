@@ -209,6 +209,16 @@ interface class Repositories {
     return base == '/' && rest.isNotEmpty ? rest : '$base$rest';
   }
 
+  /// [folder], an absolute one, as you'd write it: from `~` where it's the
+  /// server's [home] or in it, as [withHome] reads it back.
+  static String fromHome(String folder, String? home) {
+    final base = home == null ? '/' : trimmed(home);
+    if (base == '/') return folder;
+    return folder == base || folder.startsWith('$base/')
+        ? '~${folder.substring(base.length)}'
+        : folder;
+  }
+
   /// [folder] without a trailing slash.
   static String trimmed(String folder) =>
       folder.length > 1 && folder.endsWith('/')
