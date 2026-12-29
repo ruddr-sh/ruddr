@@ -399,8 +399,9 @@ class BoxSliver extends StatelessWidget {
 /// The muted notes at [terminal]'s top right, right-aligned, taking no
 /// click: first the narrow line while it's narrow (n21, n32), standing at
 /// once as the terminal's first size tells it and fading as that changes
-/// later, then what stands of its keys, one line in another's place
-/// ([KeysNote]; A627):
+/// later, but never over the terminal's only row, as a phone's keyboard can
+/// leave it with its text large (A649); then what stands of its keys, one
+/// line in another's place ([KeysNote]; A627):
 /// - while your [keys] go to it, that they do, and how they come back,
 ///   [giveBack], where something gives them back;
 /// - while it takes none, its screen not drawn again since a drop, that it
@@ -434,9 +435,15 @@ class TerminalNotes extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (narrow, end) = ref.watch(
-      liveTerminalProvider(
-        terminal,
-      ).select((screen) => (screen.narrow, screen.end)),
+      liveTerminalProvider(terminal).select(
+        (screen) => (
+          switch (screen.narrow) {
+            final narrow? => narrow && screen.rows > 1,
+            null => null,
+          },
+          screen.end,
+        ),
+      ),
     );
     final away = useTerminalAway(ref, terminal);
     // One of yours as the server lists it, which says when it ended.

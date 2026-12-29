@@ -132,8 +132,8 @@ class ListScreen extends HookWidget {
   final Widget? find;
 
   /// Whether its [find] stands as its glass beside its title until a tap
-  /// opens it, as Issues', whose detail names a repository (design page
-  /// 120; [FindBesideTitle.keepsWidth]).
+  /// opens it, whatever room they have, as Issues', whose detail names a
+  /// repository (design page 120; [FindBesideTitle.keepsWidth]).
   final bool findAsGlass;
 
   final List<Widget> actions;
@@ -211,7 +211,9 @@ class ListScreen extends HookWidget {
 /// leaves it, which it shrinks to fit where it must (L513). A tap on the glass opens
 /// the field across the bar, with the focus and the keyboard; empty, it
 /// gives way to its glass again as the keyboard goes down or the focus
-/// leaves. Any other title gives way to Find's half.
+/// leaves. Any other title gives way to Find's half, and has the glass too
+/// where that half is too little to read what Find looks for, as on a narrow
+/// phone with its text large (A649; [FindField.readsBesideTitle]).
 class FindBesideTitle extends HookWidget {
   const FindBesideTitle({
     super.key,
@@ -225,7 +227,7 @@ class FindBesideTitle extends HookWidget {
   final Widget find;
 
   /// Whether [title] keeps its own width at rest, Find standing beside it
-  /// as its glass until it's tapped.
+  /// as its glass until it's tapped, whatever room they have.
   final bool keepsWidth;
 
   /// What stands between the title and [find].
@@ -254,10 +256,13 @@ class FindBesideTitle extends HookWidget {
     }, const []);
     return LayoutBuilder(
       builder: (context, room) {
+        final whole = room.maxWidth;
+        final asGlass =
+            keepsWidth || !FindField.readsBesideTitle(context, whole - spacing);
         // Whether the keyboard is up reads here, where it widens Find, so
         // that its steps build the title's row alone.
         final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-        if (keepsWidth && focused.value) {
+        if (asGlass && focused.value) {
           if (keyboard) {
             keyboardCame.value = true;
           } else if (keyboardCame.value) {
@@ -271,9 +276,8 @@ class FindBesideTitle extends HookWidget {
         }
         final widens =
             written.value ||
-            (keepsWidth ? focused.value : focused.value && keyboard);
-        final whole = room.maxWidth;
-        final resting = keepsWidth
+            (asGlass ? focused.value : focused.value && keyboard);
+        final resting = asGlass
             ? glassSide
             : FindField.besideTitle(whole - spacing);
         return TweenAnimationBuilder<double>(
@@ -300,7 +304,7 @@ class FindBesideTitle extends HookWidget {
             // Find stands as its glass while it rests beside a title that
             // keeps its width, the field kept out of sight under it, with
             // its words and its nodes.
-            final glass = keepsWidth && !widens && t == 0;
+            final glass = asGlass && !widens && t == 0;
             return Row(
               children: [
                 ConstrainedBox(
@@ -340,7 +344,7 @@ class FindBesideTitle extends HookWidget {
           },
           child: FindHolder(
             holds: holds,
-            opens: keepsWidth,
+            opens: asGlass,
             child: Focus(
               focusNode: field,
               onFocusChange: (now) {

@@ -771,6 +771,8 @@ class FoundRow extends HookConsumerWidget {
   /// The session it is a member of, under which it hangs.
   final FoundAgent? coordinator;
 
+  static const _bringIn = 'Bring in';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -816,13 +818,31 @@ class FoundRow extends HookConsumerWidget {
       return () => focus.removeListener(moved);
     }, [focus]);
 
+    const faceSize = 32.0;
+    final gap = phone ? 10.0 : 12.0;
     final nameStyle = TextStyle(
       fontSize: FontSizes.m,
       fontWeight: FontWeight.w500,
       color: palette.ink,
     );
     final renames = !phone && !settled;
-    final Widget named = editing.value
+    // On the phone, where its Bring in would leave its name under half the
+    // row, as with the phone's text large, what stands at its end stands under
+    // its words instead, and its name takes two lines at the most (A649). Each
+    // of what stands there does, so that the row stays as it comes in.
+    bool standsUnder(double across) =>
+        phone &&
+        across -
+                faceSize -
+                2 * gap -
+                Button.widthOf(
+                  context,
+                  _bringIn,
+                  small: true,
+                  glyph: Glyphs.bringIn,
+                ) <
+            across / 2;
+    Widget named({required bool under}) => editing.value
         ? Transform.translate(
             // Its words stay where they stood (`.nm.ed > span`'s margin).
             offset: const Offset(-7, 0),
@@ -857,8 +877,8 @@ class FoundRow extends HookConsumerWidget {
                         : null,
                     child: Text(
                       name,
-                      maxLines: 1,
-                      softWrap: false,
+                      maxLines: under ? 2 : 1,
+                      softWrap: under,
                       overflow: TextOverflow.ellipsis,
                       style: nameStyle,
                     ),
@@ -920,15 +940,13 @@ class FoundRow extends HookConsumerWidget {
       ),
       (null, false, _) => Button(
         key: const ValueKey('bring'),
-        label: 'Bring in',
+        label: _bringIn,
         glyph: Glyphs.bringIn,
         small: true,
         onPressed: () => bringIn.bringIn(session),
       ),
     };
-    const faceSize = 32.0;
     final face = Avatar(seed: agent.seed, colors: colors, size: faceSize);
-    final gap = phone ? 10.0 : 12.0;
     // How tall it is with nothing under it, and the room over and under it.
     final least = phone ? 58.0 : 52.0;
     const room = 6.0;
@@ -965,32 +983,51 @@ class FoundRow extends HookConsumerWidget {
               ConstrainedBox(
                 constraints: BoxConstraints(minHeight: least - 2 * room),
                 child: LayoutBuilder(
-                  builder: (context, across) => Row(
-                    spacing: gap,
-                    children: [
-                      face,
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [named, const SizedBox(height: 3), meta],
-                        ),
+                  builder: (context, across) {
+                    final under = standsUnder(across.maxWidth);
+                    final comes = AnimatedSwitcher(
+                      duration: Motion.of(context).short,
+                      switchInCurve: Motion.curve,
+                      switchOutCurve: Motion.reverseCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: under
+                            ? AlignmentDirectional.centerStart
+                            : Alignment.center,
+                        children: [...previous, ?current],
                       ),
-                      // At its end, its words cut short where they would take
-                      // more than half the row.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: across.maxWidth / 2,
+                      child: action,
+                    );
+                    return Row(
+                      spacing: gap,
+                      children: [
+                        face,
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              named(under: under),
+                              const SizedBox(height: 3),
+                              meta,
+                              if (under) ...[
+                                const SizedBox(height: room),
+                                comes,
+                              ],
+                            ],
+                          ),
                         ),
-                        child: AnimatedSwitcher(
-                          duration: Motion.of(context).short,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          child: action,
-                        ),
-                      ),
-                    ],
-                  ),
+                        // At its end, its words cut short where they would
+                        // take more than half the row.
+                        if (!under)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: across.maxWidth / 2,
+                            ),
+                            child: comes,
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
               // Why the server refused it, under its words, its Bring in

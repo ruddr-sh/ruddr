@@ -1159,6 +1159,7 @@ class _ModelRow extends StatefulWidget {
           if (picked != null) onChosen(picked);
         },
         fill: true,
+        keepsChosen: true,
         wraps: Popover.sheetSized(context),
         height: tabs,
         // ⋯, More models, as the card's other icons are (`.tabs .mo`).

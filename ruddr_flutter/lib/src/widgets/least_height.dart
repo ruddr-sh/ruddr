@@ -58,7 +58,18 @@ class RenderLeastHeight extends RenderAligningShiftedBox {
     required super.alignment,
     this._keeps,
     this._under = 0,
+    this._leaves = 0,
   }) : super(textDirection: null);
+
+  /// How much of its room it leaves to what stands over it, once [child] has
+  /// its [least].
+  double get leaves => _leaves;
+  double _leaves;
+  set leaves(double value) {
+    if (value == _leaves) return;
+    _leaves = value;
+    markNeedsLayout();
+  }
 
   double? _keeps;
   set keeps(double? value) {
@@ -89,10 +100,11 @@ class RenderLeastHeight extends RenderAligningShiftedBox {
   @protected
   double get measured => _least;
 
-  /// The room [child] is given: what this is given, or [least] when that is
-  /// less.
-  BoxConstraints _inner(BoxConstraints constraints) =>
-      constraints.copyWith(maxHeight: math.max(constraints.maxHeight, least));
+  /// The room [child] is given: what this is given, less what it [leaves], or
+  /// [least] when that is less.
+  BoxConstraints _inner(BoxConstraints constraints) => constraints.copyWith(
+    maxHeight: math.max(constraints.maxHeight - leaves, least),
+  );
 
   @override
   Size computeDryLayout(BoxConstraints constraints) =>

@@ -83,7 +83,7 @@ import 'open_chat.dart' show typeInProvider;
 import 'send_to.dart';
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
-import 'thread_view.dart' show ThreadNote;
+import 'thread_view.dart' show BubbleView, ThreadNote;
 import 'chat_name.dart' show NameInPlace, foldedName;
 import 'kept_boxes.dart';
 import 'warm_chat.dart' show WarmScope;
@@ -3305,8 +3305,9 @@ class ThreadWhole extends HookConsumerWidget {
   final ChatThread thread;
   final bool bar;
 
-  /// How far apart its messages stand.
+  /// How far apart its messages stand, and the room around them all.
   static const _gap = 10.0;
+  static const _padding = EdgeInsets.fromLTRB(16, 14, 16, 12);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3420,12 +3421,7 @@ class ThreadWhole extends HookConsumerWidget {
                                 box: threadDraft(thread.id),
                                 times: items.sends,
                               ),
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                14,
-                                16,
-                                12,
-                              ),
+                              padding: _padding,
                               onAway: (stands) => away.value = stands,
                               // It rests on its newest message as the chat
                               // does, so that what comes at its foot opens
@@ -3477,6 +3473,12 @@ class ThreadWhole extends HookConsumerWidget {
                     id: ComposerPart.composer,
                     child: BoxAtFoot(
                       under: 12,
+                      // What you answer keeps its last line in sight over
+                      // the box, as a chat's does.
+                      leaves: BubbleView.lastLineIn(
+                        context,
+                        under: _padding.bottom,
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                         child: ThreadBox(

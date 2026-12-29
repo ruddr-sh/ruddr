@@ -31,6 +31,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/centred_column.dart';
@@ -50,6 +51,7 @@ import '../widgets/system_bars.dart' show StatusBarScroll;
 import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/zoom.dart' show inShortWindow;
 import 'attention.dart';
 import 'chat_draws.dart';
 import 'chat_find_state.dart' show chatFindProvider;
@@ -2913,6 +2915,29 @@ class BubbleView extends StatefulWidget {
   /// ([WaitLine]).
   final Widget? line;
 
+  /// How tall a thread's last line stands over its foot under [context], the
+  /// room under it in its bubble and [under] it in its thread with it, a
+  /// chat's own unless given: what a box at that foot leaves in sight on a
+  /// phone, whatever the keyboard leaves (A649). None on the desktop, nor on
+  /// a phone turned sideways, where the thread gives way to its box down to
+  /// nothing, and what stands over them, as its Resolve, stays (L647).
+  static double lastLineIn(BuildContext context, {double? under}) {
+    if (FormFactor.of(context) != FormFactor.phone || inShortWindow(context)) {
+      return 0;
+    }
+    final sizes = Sizes.of(context);
+    return TextSize.line(context, sizes.bubbleText, height: _lineHeight) +
+        _yourRoom.bottom +
+        (under ?? sizes.threadPadding.bottom);
+  }
+
+  /// How tall a line of its words is, of their size.
+  static const _lineHeight = 1.5;
+
+  /// The room round your words in their bubble: more under their last line
+  /// than over their first.
+  static const _yourRoom = EdgeInsets.fromLTRB(12, 8, 12, 11);
+
   @override
   State<BubbleView> createState() => _BubbleViewState();
 }
@@ -2936,7 +2961,7 @@ class _BubbleViewState extends State<BubbleView> {
     final sizes = Sizes.of(context);
     final text = TextStyle(
       fontSize: sizes.bubbleText,
-      height: 1.5,
+      height: BubbleView._lineHeight,
       color: palette.ink,
     );
     final column = MessageWords(
@@ -3027,9 +3052,7 @@ class _BubbleViewState extends State<BubbleView> {
                           borderRadius: _yourCorners,
                         ),
                         child: Padding(
-                          // More room under its last line than over its
-                          // first.
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
+                          padding: BubbleView._yourRoom,
                           // As wide as what it holds is, which a code block
                           // or a rule then spans, as app.css's blocks do.
                           child: IntrinsicWidth(child: words),
