@@ -2530,14 +2530,19 @@ class MessageBox extends HookConsumerWidget {
         );
       }
 
+      if (ref.read(onPhoneProvider)) {
+        return phoneFieldToolbar(
+          context,
+          field,
+          ownMenuItems(
+            items,
+            last: [?searchItem(selected: selected, onSearch: search)],
+          ),
+        );
+      }
       return AdaptiveTextSelectionToolbar.buttonItems(
         anchors: field.contextMenuAnchors,
-        buttonItems: ref.read(onPhoneProvider)
-            ? ownMenuItems(
-                items,
-                last: [?searchItem(selected: selected, onSearch: search)],
-              )
-            : withSearch(items, selected: selected, onSearch: search),
+        buttonItems: withSearch(items, selected: selected, onSearch: search),
       );
     };
     // Its place's clip asks it to pick: each new ask once, never the one it

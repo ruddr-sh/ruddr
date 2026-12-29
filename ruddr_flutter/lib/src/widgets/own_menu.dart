@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart' show onPhoneProvider;
+import 'zoom.dart' show Zoom;
 
 /// The items of a selection's menu on the phone ([onPhoneProvider]), the
 /// app's own actions alone (docs.md, *In a chat*; the owner, 2026-12-20:
@@ -39,9 +40,10 @@ const _flutters = {
 /// ([ownMenuItems]); on the desktop, the menu Flutter gives a field.
 Widget fieldMenu(BuildContext context, EditableTextState field) {
   if (ProviderScope.containerOf(context, listen: false).read(onPhoneProvider)) {
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: field.contextMenuAnchors,
-      buttonItems: ownMenuItems(field.contextMenuButtonItems),
+    return phoneFieldToolbar(
+      context,
+      field,
+      ownMenuItems(field.contextMenuButtonItems),
     );
   }
   // Flutter's own field's, as `TextField` builds it.
@@ -49,4 +51,102 @@ Widget fieldMenu(BuildContext context, EditableTextState field) {
     return SystemContextMenu.editableText(editableTextState: field);
   }
   return AdaptiveTextSelectionToolbar.editableText(editableTextState: field);
+}
+
+/// The phone's menu for a text field, with the actions that field offers.
+Widget phoneFieldToolbar(
+  BuildContext context,
+  EditableTextState field,
+  List<ContextMenuButtonItem> items,
+) {
+  final anchors = field.contextMenuAnchors;
+  final glyphs = anchors.secondaryAnchor == null
+      ? (startGlyphHeight: 0.0, endGlyphHeight: 0.0)
+      : field.getGlyphHeights();
+  return _phoneSelectionToolbar(
+    context,
+    source: field.context,
+    selectionBox: field.renderEditable,
+    anchors: anchors,
+    endpoints: anchors.secondaryAnchor == null
+        ? const []
+        : field.renderEditable.getEndpointsForSelection(
+            field.textEditingValue.selection,
+          ),
+    startGlyphHeight: glyphs.startGlyphHeight,
+    endGlyphHeight: glyphs.endGlyphHeight,
+    items: items,
+  );
+}
+
+/// The phone's menu for words in a selection area.
+Widget phoneReadingToolbar(
+  BuildContext context,
+  SelectableRegionState area,
+  List<ContextMenuButtonItem> items,
+) {
+  final anchors = area.contextMenuAnchors;
+  return _phoneSelectionToolbar(
+    context,
+    source: area.context,
+    selectionBox: area.context.findRenderObject()! as RenderBox,
+    anchors: anchors,
+    endpoints: anchors.secondaryAnchor == null
+        ? const []
+        : area.selectionEndpoints,
+    startGlyphHeight: anchors.secondaryAnchor == null
+        ? 0
+        : area.startGlyphHeight,
+    endGlyphHeight: anchors.secondaryAnchor == null ? 0 : area.endGlyphHeight,
+    items: items,
+  );
+}
+
+/// Flutter sizes the toolbar in the root overlay, but paints it through a
+/// follower that inherits the selection's zoom. Lay out and paint it in the
+/// same screen coordinates, so the platform toolbar can keep its row in view.
+Widget _phoneSelectionToolbar(
+  BuildContext context, {
+  required BuildContext source,
+  required RenderBox selectionBox,
+  required TextSelectionToolbarAnchors anchors,
+  required List<TextSelectionPoint> endpoints,
+  required double startGlyphHeight,
+  required double endGlyphHeight,
+  required List<ContextMenuButtonItem> items,
+}) {
+  final scale = Zoom.factorOf(source) / Zoom.factorOf(context);
+  if (scale == 1) {
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: anchors,
+      buttonItems: items,
+    );
+  }
+
+  // Flutter's placement already accounts for the screen size of the region,
+  // so only the local endpoints and glyph heights need scaling. A single
+  // anchor from a secondary click is already in screen coordinates.
+  final screenAnchors = anchors.secondaryAnchor == null
+      ? anchors
+      : TextSelectionToolbarAnchors.fromSelection(
+          renderBox: selectionBox,
+          startGlyphHeight: startGlyphHeight * scale,
+          endGlyphHeight: endGlyphHeight * scale,
+          selectionEndpoints: [
+            for (final endpoint in endpoints)
+              TextSelectionPoint(endpoint.point * scale, endpoint.direction),
+          ],
+        );
+  final toolbarOrigin = (source.findRenderObject()! as RenderBox).localToGlobal(
+    Offset.zero,
+  );
+  return Transform.scale(
+    scale: 1 / scale,
+    alignment: Alignment.topLeft,
+    origin: toolbarOrigin,
+    child: AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: screenAnchors,
+      buttonItems: items,
+    ),
+  );
 }

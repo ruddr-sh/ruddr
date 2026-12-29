@@ -23,6 +23,7 @@ import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show MenuDivider, MenuItem, MenuPanel, Popover;
 import '../widgets/primary_key.dart';
+import '../widgets/selection_lens.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/whole_pixels.dart';
@@ -211,6 +212,7 @@ class ReadSelection extends HookConsumerWidget {
         child: SelectionArea(
           key: selectionKey,
           focusNode: focus,
+          magnifierConfiguration: onPhone ? phoneReadingLens : null,
           onSelectionChanged: (content) =>
               selected.value = content?.plainText ?? '',
           contextMenuBuilder: (context, area) {
@@ -223,27 +225,32 @@ class ReadSelection extends HookConsumerWidget {
                 ),
                 null => null,
               };
+              if (onPhone) {
+                return phoneReadingToolbar(
+                  context,
+                  area,
+                  ownMenuItems(
+                    area.contextMenuButtonItems,
+                    first: [?thread],
+                    last: [
+                      ?searchItem(
+                        selected: selected.value,
+                        onSearch: () => search(area),
+                      ),
+                    ],
+                  ),
+                );
+              }
               return AdaptiveTextSelectionToolbar.buttonItems(
                 anchors: area.contextMenuAnchors,
-                buttonItems: onPhone
-                    ? ownMenuItems(
-                        area.contextMenuButtonItems,
-                        first: [?thread],
-                        last: [
-                          ?searchItem(
-                            selected: selected.value,
-                            onSearch: () => search(area),
-                          ),
-                        ],
-                      )
-                    : [
-                        ...withSearch(
-                          area.contextMenuButtonItems,
-                          selected: selected.value,
-                          onSearch: () => search(area),
-                        ),
-                        ?thread,
-                      ],
+                buttonItems: [
+                  ...withSearch(
+                    area.contextMenuButtonItems,
+                    selected: selected.value,
+                    onSearch: () => search(area),
+                  ),
+                  ?thread,
+                ],
               );
             }
             return _MenuAsked(
