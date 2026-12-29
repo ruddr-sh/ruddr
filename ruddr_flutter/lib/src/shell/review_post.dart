@@ -301,6 +301,7 @@ class PostReviewSheet extends HookConsumerWidget {
     final palette = Palette.of(context);
     final phone = Popover.inSheet(context);
     final backend = ref.read(backendProvider);
+    final sync = ref.read(draftSyncProvider);
     final verdict = useState(ReviewVerdict.comment);
     // Your summary, written in the one message box (A70), kept by its key as
     // every box's is once you change it; until then it's as drafted when the
@@ -358,17 +359,20 @@ class PostReviewSheet extends HookConsumerWidget {
         for (final reply in sheet.replies) reply.body,
         summary,
       ].join('\n'),
-      post: (sheet) => ref.read(draftSyncProvider).sending(summaryKey)(
-        (box) => backend.postReview(
-          page,
-          verdict: chosenIn(sheet),
-          summary: summary.trim(),
-          stamp: sheet.stamp,
-          box: box,
-        ),
-      ),
-      onPosted: () =>
-          ref.read(composerDraftsProvider.notifier).write(summaryKey, ''),
+      // The box takes your words while GitHub answers, and the answer empties
+      // it of the summary that went alone (A613).
+      post: (sheet) async {
+        await sync.sending(summaryKey)(
+          (box) => backend.postReview(
+            page,
+            verdict: chosenIn(sheet),
+            summary: summary.trim(),
+            stamp: sheet.stamp,
+            box: box,
+          ),
+        );
+        sync.empties(summaryKey, summary);
+      },
       close: close,
       body: (sheet, room) {
         final yours = yoursIn(sheet);
@@ -480,11 +484,10 @@ String postedAsLabel(String login, String repository, List<String> notifies) =>
 /// the sheet read [sends].
 ///
 /// Each read is told [onRead] as it comes. [postLabel] sends it once,
-/// [post], and closes it once GitHub has it, [onPosted] told first. One
-/// refused, or lost on its way, stays open, the line under what it lists
-/// saying why, in GitHub's words or the server's, and reads the sheet
-/// again, which renews what it lists; it stands as it was until the new
-/// read comes.
+/// [post], and closes it once GitHub has it. One refused, or lost on its way,
+/// stays open, the line under what it lists saying why, in GitHub's words or
+/// the server's, and reads the sheet again, which renews what it lists; it
+/// stands as it was until the new read comes.
 class PostSheet<T extends Object> extends HookWidget {
   const PostSheet({
     super.key,
@@ -498,7 +501,6 @@ class PostSheet<T extends Object> extends HookWidget {
     required this.countOf,
     required this.wordsOf,
     required this.post,
-    this.onPosted,
     required this.close,
     required this.body,
   });
@@ -513,7 +515,6 @@ class PostSheet<T extends Object> extends HookWidget {
   final int? Function(T sheet) countOf;
   final String Function(T sheet) wordsOf;
   final Future<void> Function(T sheet) post;
-  final VoidCallback? onPosted;
   final VoidCallback close;
 
   /// What it lists of the sheet read, in a view [room] tall, no box in it
@@ -562,7 +563,6 @@ class PostSheet<T extends Object> extends HookWidget {
         return;
       }
       if (!context.mounted) return;
-      onPosted?.call();
       close();
     }
 
