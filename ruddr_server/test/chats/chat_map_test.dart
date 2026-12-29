@@ -1259,6 +1259,173 @@ void main() {
       );
 
       group(
+        'Given a Claude chat of the 14th and the 15th, on a server that keeps maps in a folder, its map read once,',
+        () {
+          late Directory folder;
+          late ChatWorld world;
+          late AgentView agent;
+          late String session;
+          late File kept;
+          late String keptBefore;
+
+          setUp(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            world = await worldOf(maps: MapKeeper(directory: folder.path));
+            final List<String> paths;
+            (agent, paths) = await chatOf(world, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+            ]);
+            session = paths.last;
+            await world.streams.map(agent.chatId);
+            kept = File('${folder.path}/${agent.chatId}.json');
+            await until(kept.existsSync, what: 'its map kept');
+            keptBefore = await kept.readAsString();
+          });
+
+          /// Your question [n] on the 16th and its answer, a page.
+          List<String> asked(int n) => [
+            claudePrompt(
+              'ask-$n',
+              'Is step $n done?',
+              DateTime.utc(2026, 11, 16, 12, n),
+            ),
+            claudeReply(
+              'answer-$n',
+              'Step $n is done.',
+              DateTime.utc(2026, 11, 16, 12, n, 30),
+              tokens: 42000,
+            ),
+          ];
+
+          /// Closes [world] and starts a server on the maps it kept, whose
+          /// map of the chat it reads, and how many pages for it.
+          Future<({ChatMap map, int pagesRead})> restarted() async {
+            await world.close();
+            var pagesRead = 0;
+            final after = await worldOf(
+              before: world,
+              maps: MapKeeper(directory: folder.path),
+              counted: (pager) {
+                pagesRead++;
+                return pager;
+              },
+            );
+            world = after;
+            await until(
+              () => after.agents.chat(agent.chatId) != null,
+              what: 'the chat after the restart',
+            );
+            pagesRead = 0;
+            final map = await after.streams.map(agent.chatId);
+            return (map: map, pagesRead: pagesRead);
+          }
+
+          group(
+            'when you ask one thing more, its map is read again and the server restarts,',
+            () {
+              late ChatMap before;
+              late String keptAfter;
+              late ({ChatMap map, int pagesRead}) again;
+
+              setUp(() async {
+                await appendLines(session, asked(1));
+                before = await world.streams.map(agent.chatId);
+                again = await restarted();
+                keptAfter = await kept.readAsString();
+              });
+
+              test(
+                'then its file holds what it held, and after it a line with the new stretch alone.',
+                () {
+                  expect(keptAfter, startsWith('$keptBefore\n'));
+                  final added =
+                      jsonDecode(keptAfter.substring(keptBefore.length))
+                          as Map<String, Object?>;
+                  expect(added['stretches'], hasLength(1));
+                },
+              );
+
+              test('then its map is the one read before the restart.', () {
+                expect(again.map.toJson(), before.toJson());
+              });
+
+              test('then no page of the history is read for it.', () {
+                expect(again.pagesRead, 0);
+              });
+            },
+          );
+
+          group(
+            'when you ask one thing more, and the server stops halfway through keeping it and starts again,',
+            () {
+              late ChatMap before;
+              late ({ChatMap map, int pagesRead}) again;
+              late List<String> linesKept;
+
+              setUp(() async {
+                await appendLines(session, asked(1));
+                before = await world.streams.map(agent.chatId);
+                await world.close();
+                final whole = await kept.readAsString();
+                await kept.writeAsString(
+                  whole.substring(0, (keptBefore.length + whole.length) ~/ 2),
+                );
+                again = await restarted();
+                await world.close();
+                linesKept = await kept.readAsLines();
+              });
+
+              test('then its map is the one read before the stop.', () {
+                expect(again.map.toJson(), before.toJson());
+              });
+
+              test('then its file holds whole lines alone again.', () {
+                expect(
+                  linesKept.map(jsonDecode),
+                  everyElement(isA<Map<String, Object?>>()),
+                );
+              });
+            },
+          );
+
+          group(
+            'when you ask thirty things more, its map read after each, and the server restarts,',
+            () {
+              late ChatMap before;
+              late List<String> linesKept;
+              late ({ChatMap map, int pagesRead}) again;
+
+              setUp(() async {
+                for (var n = 1; n <= 30; n++) {
+                  await appendLines(session, asked(n));
+                  before = await world.streams.map(agent.chatId);
+                }
+                again = await restarted();
+                linesKept = await kept.readAsLines();
+              });
+
+              test(
+                'then its file was written whole on the way: it holds fewer lines than you asked things.',
+                () {
+                  expect(linesKept, hasLength(lessThan(30)));
+                },
+              );
+
+              test('then its map is the one read before the restart.', () {
+                expect(again.map.toJson(), before.toJson());
+              });
+
+              test('then no page of the history is read for it.', () {
+                expect(again.pagesRead, 0);
+              });
+            },
+          );
+        },
+      );
+
+      group(
         "Given a Claude chat whose session holds your message, Ruddr's resume and the agent's reply, on a server that keeps maps in a folder, its map kept as the fold before team/p29 A left it: the reply in the resume's run, one bubble,",
         () {
           late ChatWorld before;

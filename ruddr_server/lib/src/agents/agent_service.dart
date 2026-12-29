@@ -94,6 +94,7 @@ import 'compaction_log.dart';
 import 'credential_files.dart';
 import 'enter_pressed.dart';
 import 'feature_reads.dart';
+import 'fleet_views.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'limit_lines.dart';
@@ -494,7 +495,7 @@ final class AgentService {
   final _random = Random();
   final _secure = Random.secure();
   final _chats = ChatRows();
-  final _views = <String, AgentView>{};
+  final _views = FleetViews();
 
   /// Each terminal's approvals as its view last had them, which its next go
   /// on from ([goingOnFrom]), across hc's snapshots and, by
@@ -7119,7 +7120,7 @@ final class AgentService {
   /// record names none, as its launch waits for hc's answer, the one that
   /// runs, else the one that ended last. Null when it has none now.
   AgentView? agentOf(int chatId) {
-    final views = _views.values.where((view) => view.chatId == chatId);
+    final views = _views.ofChat(chatId);
     if (views.isEmpty) return null;
     if (_stateOf(chatId).hcAddress case final own?) {
       return views.where((view) => view.id == own).firstOrNull;

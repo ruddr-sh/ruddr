@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../generated/protocol.dart' show ChatItem, MapDay, MapStretch;
 import '../machine/disk_writes.dart';
@@ -402,6 +403,10 @@ final class KeptPiece {
 /// starts in, and its first item.
 typedef KeptDay = ({String day, int stretch, String itemId, DateTime at});
 
+/// How much of a chat's map its file holds that no later cut changes
+/// (S789): how many of its stretches, days, recorded lines and pieces.
+typedef KeptUpTo = ({int stretches, int days, int recorded, int pieces});
+
 /// A chat's map as it is kept (S119): its stretches, cut once each, the
 /// oldest first; where its days start; how far each of its transcripts is
 /// cut, by session; and the fold as the newest stretch cut leaves it, with
@@ -494,14 +499,39 @@ final class KeptMap {
   /// is cut anew.
   String runs = '';
 
-  /// Its text as its file keeps it, a JSON object, handed to [write]
-  /// [chunk] characters or so at a time, each encoded in a turn of the
-  /// loop of its own, and written before the next is (S598): a map of
-  /// thousands of pieces takes tens of milliseconds to encode whole, and a
-  /// copy of it to encode elsewhere as long, which the server's every
-  /// stream would wait for.
+  /// What its file holds of it, as this server wrote or read it (S789):
+  /// up to where, the size of its first line, the map whole as it was then,
+  /// and the file's. Null until it does, and what's cut is then written
+  /// whole.
+  ({KeptUpTo upTo, int whole, int size})? file;
+
+  /// How much of it no later cut changes: all of it but its last piece,
+  /// which the next lines may join, and those before it that still wait for
+  /// their place.
+  KeptUpTo get settled {
+    final pieces = this.pieces ?? const [];
+    var last = pieces.isEmpty ? 0 : pieces.length - 1;
+    while (last > 0 && pieces[last - 1].place == null) {
+      last--;
+    }
+    return (
+      stretches: stretches.length,
+      days: days.length,
+      recorded: recorded.length,
+      pieces: last,
+    );
+  }
+
+  /// Its text as a line of its file keeps it, a JSON object: whole, or what
+  /// it holds past [from] alone (S789), and the rest of what it keeps. It's
+  /// handed to [write] [chunk] characters or so at a time, each encoded in
+  /// a turn of the loop of its own, and written before the next is (S598):
+  /// a map of thousands of pieces takes tens of milliseconds to encode
+  /// whole, and a copy of it to encode elsewhere as long, which the
+  /// server's every stream would wait for.
   Future<void> writeTo(
     Future<void> Function(String text) write, {
+    KeptUpTo from = (stretches: 0, days: 0, recorded: 0, pieces: 0),
     int chunk = 32 * 1024,
   }) async {
     final out = StringBuffer();
@@ -514,19 +544,25 @@ final class KeptMap {
     }
 
     await add('{"stretches":[');
-    for (final (index, stretch) in stretches.indexed) {
-      await add('${index > 0 ? ',' : ''}${jsonEncode(stretch.toJson())}');
+    for (var at = from.stretches; at < stretches.length; at++) {
+      await add(
+        '${at > from.stretches ? ',' : ''}'
+        '${jsonEncode(stretches[at].toJson())}',
+      );
     }
     await add(']');
-    for (final MapEntry(:key, :value) in _headJson().entries) {
+    for (final MapEntry(:key, :value) in _headJson(from).entries) {
       await add(',${jsonEncode(key)}:${jsonEncode(value)}');
     }
     if (pieces case final pieces?) {
       final sessions = <String, int>{};
-      await add(',"pieceRules":$pieceRules,"pieces":[');
-      for (final (index, piece) in pieces.indexed) {
+      await add(
+        ',"pieceRules":$pieceRules,"piecesFrom":${from.pieces},"pieces":[',
+      );
+      for (var at = from.pieces; at < pieces.length; at++) {
         await add(
-          '${index > 0 ? ',' : ''}${jsonEncode(piece.toJson(sessions))}',
+          '${at > from.pieces ? ',' : ''}'
+          '${jsonEncode(pieces[at].toJson(sessions))}',
         );
       }
       await add('],"pieceSessions":${jsonEncode([...sessions.keys])}');
@@ -535,10 +571,11 @@ final class KeptMap {
     await write(out.toString());
   }
 
-  /// What it keeps but its stretches and pieces.
-  Map<String, Object?> _headJson() => {
+  /// What it keeps but its stretches and pieces, its days and recorded
+  /// lines those past [from].
+  Map<String, Object?> _headJson(KeptUpTo from) => {
     'days': [
-      for (final day in days)
+      for (final day in days.skip(from.days))
         {
           'day': day.day,
           'stretch': day.stretch,
@@ -553,16 +590,39 @@ final class KeptMap {
     'fold': fold.toJson(),
     'run': [run.at, ?run.id],
     'foldRules': ThreadFold.rules,
-    'recorded': [...recorded],
+    'recorded': [...recorded.skip(from.recorded)],
     'leftOut': leftOut,
     'runs': runs,
   };
 
-  /// [json]'s map, as [writeTo] wrote it, for a chat made at [createdAt];
-  /// null for what it didn't write, and for one folded by other rules of
-  /// whose turn it is ([ThreadFold.rules]), whose stretches count otherwise,
-  /// as one kept before they were named.
-  static KeptMap? fromJson(Object? json, {DateTime? createdAt}) {
+  /// The map the [lines] of its file tell, as [writeTo] wrote each: whole
+  /// in the first, and what each cut added in one of its own (S789), up to
+  /// one a stop left unwritten, whose cut is made again. It's for a chat
+  /// made at [createdAt]; null for what [writeTo] didn't write, and for one
+  /// folded by other rules of whose turn it is ([ThreadFold.rules]), whose
+  /// stretches count otherwise, as one kept before they were named.
+  static KeptMap? fromLines(List<Uint8List> lines, {DateTime? createdAt}) {
+    final decoder = utf8.decoder.fuse(json.decoder);
+    final map = KeptMap(fold: ThreadFold(createdAt: createdAt));
+    var size = 0;
+    for (final (index, line) in lines.indexed) {
+      final Object? told;
+      try {
+        told = decoder.convert(line);
+      } on FormatException {
+        if (index == 0) rethrow;
+        break;
+      }
+      if (!map._take(told, createdAt: createdAt)) return null;
+      size += line.length + (index > 0 ? 1 : 0);
+    }
+    return map
+      ..file = (upTo: map.settled, whole: lines.first.length, size: size);
+  }
+
+  /// Takes what [json], a line of its file, tells onto what the lines
+  /// before it told; false for what [writeTo] didn't write.
+  bool _take(Object? json, {DateTime? createdAt}) {
     if (json case {
       'stretches': final List<Object?> stretches,
       'days': final List<Object?> days,
@@ -573,15 +633,16 @@ final class KeptMap {
       'leftOut': final String leftOut,
     }) {
       final folded = ThreadFold.fromJson(fold, createdAt: createdAt);
-      if (folded == null) return null;
-      final OpenRun run = switch (json['run']) {
-        [final int at] => (id: null, at: at),
-        [final int at, final String id] => (id: id, at: at),
-        // One kept before its run (A171) keeps no leads either, and is cut
-        // anew.
-        _ => noRun,
-      };
-      final map = KeptMap(fold: folded, run: run)
+      if (folded == null) return false;
+      this
+        ..fold = folded
+        ..run = switch (json['run']) {
+          [final int at] => (id: null, at: at),
+          [final int at, final String id] => (id: id, at: at),
+          // One kept before its run (A171) keeps no leads either, and is
+          // cut anew.
+          _ => noRun,
+        }
         ..leftOut = leftOut
         // One kept before runs were (S244) holds none.
         ..runs = switch (json['runs']) {
@@ -590,8 +651,8 @@ final class KeptMap {
         };
       for (final json in stretches) {
         final stretch = KeptStretch.fromJson(json);
-        if (stretch == null) return null;
-        map.stretches.add(stretch);
+        if (stretch == null) return false;
+        this.stretches.add(stretch);
       }
       for (final day in days) {
         if (day case {
@@ -599,15 +660,15 @@ final class KeptMap {
           'stretch': final int stretch,
           'item': final String itemId,
           'at': final int at,
-        } when stretch >= 0 && stretch < map.stretches.length) {
-          map.days.add((
+        } when stretch >= 0 && stretch < this.stretches.length) {
+          this.days.add((
             day: name,
             stretch: stretch,
             itemId: itemId,
             at: _time(at)!,
           ));
         } else {
-          return null;
+          return false;
         }
       }
       for (final MapEntry(key: session, :value) in cutTo.entries) {
@@ -615,30 +676,43 @@ final class KeptMap {
           'path': final String path,
           'offset': final int offset,
         }) {
-          map.cutTo[session] = (path: path, offset: offset);
+          this.cutTo[session] = (path: path, offset: offset);
         } else {
-          return null;
+          return false;
         }
       }
-      map.recorded.addAll(recorded.whereType<String>());
-      // One kept before its pieces (S598), or by other rules, keeps none,
-      // and is cut anew.
-      map.pieces = null;
-      if (json case {
-        'pieceRules': pieceRules,
-        'pieceSessions': final List<Object?> sessions,
-        'pieces': final List<Object?> pieces,
-      } when sessions.every((session) => session is String)) {
-        final named = sessions.cast<String>();
-        final read = <KeptPiece>[];
-        for (final json in pieces) {
-          final piece = KeptPiece.fromJson(json, named);
-          if (piece == null) break;
-          read.add(piece);
-        }
-        if (read.length == pieces.length) map.pieces = read;
+      this.recorded.addAll(recorded.whereType<String>());
+      pieces = _piecesOf(json);
+      return true;
+    }
+    return false;
+  }
+
+  /// Its pieces, with those [json], a line of its file, tells; null for one
+  /// kept before its pieces were (S598), or by other rules, which is cut
+  /// anew.
+  List<KeptPiece>? _piecesOf(Map<Object?, Object?> json) {
+    final before = pieces;
+    if (json case {
+      'pieceRules': pieceRules,
+      'pieceSessions': final List<Object?> sessions,
+      'pieces': final List<Object?> told,
+    } when before != null && sessions.every((session) => session is String)) {
+      final from = switch (json['piecesFrom']) {
+        final int from => from,
+        // A whole one, kept before a line told what a cut added.
+        _ => 0,
+      };
+      if (from > before.length) return null;
+      final named = sessions.cast<String>();
+      // What that cut's first lines joined, or gave a place, is told anew.
+      before.length = from;
+      for (final json in told) {
+        final piece = KeptPiece.fromJson(json, named);
+        if (piece == null) return null;
+        before.add(piece);
       }
-      return map;
+      return before;
     }
     return null;
   }
@@ -660,7 +734,9 @@ enum MapRead {
 }
 
 /// Where each chat's map is kept (S119), one file each, `<chat>.json`, as
-/// a chat's links are (S103); with no folder, in memory alone.
+/// a chat's links are (S103); with no folder, in memory alone. A file's
+/// first line is the map whole, and each line after it what one cut added
+/// (S789): a chat's cut costs what's new, however long the chat.
 final class MapKeeper {
   MapKeeper({
     this.directory,
@@ -711,45 +787,79 @@ final class MapKeeper {
     String path,
     DateTime? createdAt,
   ) async {
-    final String text;
+    final Uint8List bytes;
     try {
-      text = await File(path).readAsString();
+      bytes = await File(path).readAsBytes();
     } on PathNotFoundException {
       return (there: false, map: null);
     }
-    return (
-      there: true,
-      map: KeptMap.fromJson(jsonDecode(text), createdAt: createdAt),
-    );
+    final lines = <Uint8List>[];
+    for (var from = 0; from <= bytes.length;) {
+      final end = bytes.indexOf(_newline, from);
+      final to = end < 0 ? bytes.length : end;
+      lines.add(Uint8List.sublistView(bytes, from, to));
+      from = to + 1;
+    }
+    return (there: true, map: KeptMap.fromLines(lines, createdAt: createdAt));
   }
 
-  /// Keeps chat [chatId]'s [map], written whole and then put in its place,
-  /// so a stop midway leaves the last whole one, encoded a slice at a time
-  /// ([KeptMap.writeTo]). Nobody waits for it but the chat's map's next cut,
-  /// which alone changes what it writes ([written]; S820). A stop before it
-  /// leaves the map as it was kept before, and what came since is cut
-  /// again. One that fails is logged: memory keeps it.
+  static const _newline = 0x0a;
+
+  /// Keeps chat [chatId]'s [map]: what was cut since its file was written,
+  /// as a line of its own (S789), or the map whole ([_keepWhole]) where the
+  /// file isn't what this map was last kept as, or its lines together are
+  /// as long as its first. Nobody waits for it but the chat's map's next
+  /// cut, which alone changes what it writes ([written]; S820). A stop
+  /// before it, or midway, leaves the map as it was kept before, and what
+  /// came since is cut again. One that fails is logged: memory keeps it.
   Future<void> keep(int chatId, KeptMap map) =>
       _files.run(chatId, () => _keep(chatId, map));
 
   Future<void> _keep(int chatId, KeptMap map) async {
     final file = _fileOf(chatId);
     if (file == null) return;
-    final written = File('${file.path}.new');
+    final before = map.file;
+    map.file = null;
     try {
-      await file.parent.create(recursive: true);
-      final raf = await written.open(mode: FileMode.write);
-      try {
-        await map.writeTo(raf.writeString);
-        await raf.flush();
-      } finally {
-        await raf.close();
+      if (before != null &&
+          before.size < 2 * before.whole &&
+          (await file.stat()).size == before.size) {
+        final raf = await file.open(mode: FileMode.append);
+        final int size;
+        try {
+          await raf.writeString('\n');
+          await map.writeTo(raf.writeString, from: before.upTo);
+          await raf.flush();
+          size = await raf.length();
+        } finally {
+          await raf.close();
+        }
+        map.file = (upTo: map.settled, whole: before.whole, size: size);
+      } else {
+        await _keepWhole(file, map);
       }
-      await written.rename(file.path);
     } on Object catch (error) {
       DiskWrites.heard(error);
       _log('could not keep chat $chatId\'s map: $error');
     }
+  }
+
+  /// Keeps [map] in [file] whole, written beside it and then put in its
+  /// place, encoded a slice at a time ([KeptMap.writeTo]).
+  static Future<void> _keepWhole(File file, KeptMap map) async {
+    final written = File('${file.path}.new');
+    await file.parent.create(recursive: true);
+    final raf = await written.open(mode: FileMode.write);
+    final int size;
+    try {
+      await map.writeTo(raf.writeString);
+      await raf.flush();
+      size = await raf.length();
+    } finally {
+      await raf.close();
+    }
+    await written.rename(file.path);
+    map.file = (upTo: map.settled, whole: size, size: size);
   }
 
   /// Forgets chat [chatId]'s kept map.
