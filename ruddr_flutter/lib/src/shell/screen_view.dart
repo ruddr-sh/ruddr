@@ -147,7 +147,6 @@ class ScreenView extends HookConsumerWidget {
     final down = useListenableSelector(risen, () => risen.value == 0);
     final margin = Sizes.of(context).composerMargin;
 
-    final word = chat.word;
     // No key or click reaches its agent once it leaves: back to its chat, to
     // another chat or a new one, each of which closes the screen, as its chat
     // goes from the list, or as its chat's view takes its new chat's key.
@@ -189,11 +188,7 @@ class ScreenView extends HookConsumerWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      [
-                        chat.name,
-                        if (chat.project.isNotEmpty) chat.project,
-                        ?word,
-                      ].join(' · '),
+                      screenLineOf(chat),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -333,6 +328,15 @@ class ScreenView extends HookConsumerWidget {
     );
   }
 }
+
+/// What stands by the agent's name over its screen, the desktop's and the
+/// phone's: its [chat], its project, and hc's word for it, or resuming, as
+/// its team's strip says it, until a terminal joins, when hc has one.
+String screenLineOf(Chat chat) => [
+  chat.name,
+  if (chat.project.isNotEmpty) chat.project,
+  ?(chat.resuming ? 'resuming' : chat.word),
+].join(' · ');
 
 /// The chat's box docked at the screen view's foot (`.sliver`): a sliver on
 /// the status bar, as wide as the box, with its grab, which a click slides

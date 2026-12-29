@@ -982,6 +982,7 @@ class Chat {
     this.autoCompact = false,
     this.compactsAt,
     this.pausedAt,
+    this.asleep = false,
     this.pausing = false,
     this.stopping = false,
     this.compactAsked = false,
@@ -1258,8 +1259,17 @@ class Chat {
   final DateTime? compactsAt;
 
   /// When its agent paused (SPEC §21): its terminal gone and its session
-  /// kept, to resume. Null while it runs, and once it ended.
+  /// kept, to resume. Null while it runs, once it ended, and while it's
+  /// [asleep].
   final DateTime? pausedAt;
+
+  /// Whether its agent is at rest with no process (S783; startup.md, *The
+  /// agents after a restart*): Pause all or a restart ended it with nothing
+  /// under way, its session kept. It reads as any chat at rest, never
+  /// [paused], and starts with your message, as work comes for it, or as you
+  /// open its terminal, [resuming] until that joins. False from a server
+  /// before it, whose rows say paused.
+  final bool asleep;
 
   /// Whether its agent is pausing, from the request until it paused: its
   /// turn ending, its compaction, then its terminal's end.
@@ -1298,8 +1308,8 @@ class Chat {
     _ => null,
   };
 
-  /// Whether its paused agent is resuming, from Resume's mark until a
-  /// terminal joins its chat, when it is paused no more.
+  /// Whether its paused agent, or one [asleep], is resuming, from Resume's
+  /// mark until a terminal joins its chat, when it is neither any more.
   final bool resuming;
 
   /// Whether Pause all holds it (S95; shell.md, *A handbrake, not a
@@ -1600,8 +1610,9 @@ class Chat {
   /// its machine tells it ([atWork]); and the one you picked for it, while
   /// it rests, hc and its machine alike telling it at rest (shell.md, *At
   /// work*), through the relaunch its rest takes there (S221; A166), until
-  /// it runs there. Null otherwise, and for an archived chat.
-  String? get switchingTo => archived || paused || atWork
+  /// it runs there. Null otherwise, for an archived chat, and for one with
+  /// no process to move, which starts there ([toResume]).
+  String? get switchingTo => archived || toResume || atWork
       ? null
       : interruption?.switchingTo ??
             (state == AgentState.idle && !pausing && !inPauseAll
@@ -1613,6 +1624,10 @@ class Chat {
 
   /// Whether its agent is paused, resuming or not.
   bool get paused => pausedAt != null;
+
+  /// Whether its agent has no process, its session kept, so that a resume
+  /// brings it back: [paused], or at rest all the same ([asleep]).
+  bool get toResume => paused || asleep;
 
   /// Whether its agent's stop needs you on its own: it stopped, and not at
   /// Claude's own dialog, whose Allow? stands for the stop it caused.
@@ -1746,6 +1761,7 @@ class Chat {
     Object? agentId = _same,
     bool? hadTerminal,
     Object? pausedAt = _same,
+    bool? asleep,
     bool? pausing,
     bool? stopping,
     bool? compactAsked,
@@ -1837,6 +1853,7 @@ class Chat {
     pausedAt: identical(pausedAt, _same)
         ? this.pausedAt
         : pausedAt as DateTime?,
+    asleep: asleep ?? this.asleep,
     pausing: pausing ?? this.pausing,
     stopping: stopping ?? this.stopping,
     compactAsked: compactAsked ?? this.compactAsked,

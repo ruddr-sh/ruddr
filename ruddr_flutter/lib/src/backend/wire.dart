@@ -80,6 +80,8 @@ Chat chatOf(
     _ => false,
   };
   final interruption = interruptionOf(row.interruption);
+  // At rest with no process (S783): never from a server before it.
+  final asleep = row.asleep ?? false;
   // A usage limit that holds it, in a wait or a move, owns hc's block: its
   // question is the limit's, which Ruddr answers, never a dialog of the
   // agent's (S219; subscriptions.md, *The switch, at the limit*). So does a
@@ -214,8 +216,11 @@ Chat chatOf(
     // no copy of the rule.
     compactsAt: row.compactsAt,
     // Its pause, from the request until it paused, and since, and its
-    // resume, from its mark until a terminal joins (SPEC §21).
-    pausedAt: row.pausedAt,
+    // resume, from its mark until a terminal joins (SPEC §21). One at rest
+    // with no process is no paused one: its row says when it paused for an
+    // app from before S783 alone.
+    pausedAt: asleep ? null : row.pausedAt,
+    asleep: asleep,
     pausing: row.pausing ?? false,
     // A compaction the server typed, from when it went in until it's done,
     // which with pausing tells a pause's steps apart (S50).

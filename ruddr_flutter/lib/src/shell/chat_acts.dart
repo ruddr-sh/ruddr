@@ -75,13 +75,14 @@ List<Chat> pausedWith(ChatId chat, List<Chat>? chats) => [
 bool _runs(Chat row) =>
     row.agentId != null && !row.paused && !row.pausing && !row.archived;
 
-/// [chat]'s paused agent asked to resume (SPEC §21): resuming from the
-/// frame you ask, until its row says it resumes or is up.
+/// [chat]'s paused agent, or one at rest with no process ([Chat.asleep]),
+/// asked to resume (SPEC §21): resuming from the frame you ask, until its row
+/// says it resumes or is up.
 Touch<Chat> resuming(ChatId chat) => Touch(
   chatActs,
   chat,
   makes: (row) => row.copyWith(resuming: true, pausing: false),
-  shows: (row) => row.resuming || (!row.paused && !row.pausing),
+  shows: (row) => row.resuming || (!row.toResume && !row.pausing),
 );
 
 /// [chat]'s agent's stop key pressed in the turn it's at since [since]
@@ -297,6 +298,7 @@ List<Touch<Chat>> archiving(
       makes: (row) => row.copyWith(
         archivedAt: row.archivedAt ?? at,
         pausedAt: row.pausedAt ?? at,
+        asleep: false,
         pausing: false,
         resuming: false,
       ),
