@@ -123,14 +123,26 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
+/// Tells what's around a scroll that you take its thumb, [held], or let it
+/// go, its [depth] counted as a scroll's own notifications count theirs: 0
+/// from the scroll itself, more from one inside it.
+class ThumbHoldNotification extends Notification
+    with ViewportNotificationMixin {
+  ThumbHoldNotification({required this.held});
+
+  final bool held;
+}
+
 /// [child], a scroll on [controller], with the app's one scrollbar at its
 /// end, or its foot across (scroll.md). By default it measures what the
 /// scroll holds, and follows it at once; [measure] can measure more, as a
 /// chat's thread measures the whole chat from its map ([toPixels] going
 /// back the other way), and a change to what it measures under a still
 /// view then glides, as an estimate that was off does. As you drag its
-/// thumb, [label] rides beside it, and [onHold] and [onLetGo] tell the
-/// scroll's owner, as a chat's thread opens where its scroll can't stand.
+/// thumb, [label] rides beside it, a [ThumbHoldNotification] tells what's
+/// around it, and [onLetGo] tells the scroll's owner where, as a chat's
+/// thread opens where its scroll can't stand: while it's [going] there, the
+/// thumb and its label stay where you let go.
 /// [over] stands over the scroll and its thumb, and under the label.
 class QuietScrollbar extends StatefulWidget {
   const QuietScrollbar({
@@ -141,8 +153,8 @@ class QuietScrollbar extends StatefulWidget {
     this.measure,
     this.toPixels,
     this.label,
-    this.onHold,
     this.onLetGo,
+    this.going,
     this.over,
     this.follows = false,
     this.thumbAlone = false,
@@ -164,18 +176,21 @@ class QuietScrollbar extends StatefulWidget {
   /// while it gives none.
   final Widget? Function(BuildContext context, double at)? label;
 
-  /// Told that you take the thumb, true, and let it go, false.
-  final ValueChanged<bool>? onHold;
-
-  /// Told, after [onHold], where in what it measures the view's top stands
-  /// as you let go of the thumb: where its scroll can't stand there, as a
-  /// chat's thread above what it has read, its owner can open there.
+  /// Told, after [ThumbHoldNotification], where in what it measures the view's
+  /// top stands as you let go of the thumb: where its scroll can't stand
+  /// there, as a chat's thread above what it has read, its owner can open
+  /// there.
   final ValueChanged<double>? onLetGo;
 
-  /// What stands over the scroll and its thumb, a [Positioned], as a
-  /// thread's buttons to the latest: a touch on it, or in the touch it
-  /// takes on the phone around what it draws, is its own, though it stand
-  /// where the phone's thumb would take one.
+  /// Whether its owner is still on its way to where you let go of the thumb
+  /// ([onLetGo]), as a chat's thread is while it reads the part of the chat
+  /// there: until it isn't, the thumb stands where you let it go, and its
+  /// label beside it says where you're going.
+  final ValueListenable<bool>? going;
+
+  /// What stands over the scroll, under the label, a [Positioned], as a
+  /// thread's buttons to the latest: on the phone clear of the thumb, which
+  /// takes a touch within [phoneReach] of the edge.
   final Widget? over;
 
   /// Whether its scroll follows another that you scroll, as the page's bar
@@ -227,7 +242,8 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   late final _holding = Motion.curved(_held);
 
   /// How far the label beside the thumb has faded in: in as you take the
-  /// thumb, out as you let it go, as the thumb itself fades.
+  /// thumb, out as you let it go, or once what scrolls gets there
+  /// ([QuietScrollbar.going]), as the thumb itself fades.
   late final _labelIn = AnimationController(vsync: this);
   late final _labelShowing = CurvedAnimation(
     parent: _labelIn,
@@ -263,13 +279,18 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   var _reaching = false;
   var _dragging = false;
 
+  /// Whether you let go of the thumb where its owner is still going
+  /// ([QuietScrollbar.going]).
+  var _waits = false;
+
   /// Where on the thumb you took it, along it.
   double _grab = 0;
 
-  /// While you drag the thumb, how far through its track you hold it: it
-  /// stays under your pointer however what it measures changes meanwhile,
-  /// as a thread lays out what it scrolls to, or where its scroll can't
-  /// follow, above what a thread has read.
+  /// While you drag the thumb, and while its owner goes where you let it
+  /// go, how far through its track it stands: under your pointer, however
+  /// what it measures changes meanwhile, as a thread lays out what it
+  /// scrolls to, or where its scroll can't follow, above what a thread has
+  /// read.
   double? _dragThrough;
 
   /// What the label beside the thumb says as you drag it, which fades out
@@ -280,7 +301,8 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   var _saying = false;
 
   /// Where the view stands as the thumb is drawn: gliding as a correction
-  /// does, and where you hold it as you drag it.
+  /// does, and where you hold it as you drag it, or let it go while its
+  /// owner goes there.
   ScrollPlace get _shownPlace {
     final place = (_target ?? ScrollPlace.none).shifted(
       _off,
@@ -296,7 +318,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   }
 
   /// Whether the thumb shows, or is held.
-  bool get _seen => _show.value > 0 || _dragging;
+  bool get _seen => _show.value > 0 || _dragging || _waits;
 
   @override
   void initState() {
@@ -305,6 +327,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     _labelIn.addStatusListener((status) {
       if (status.isDismissed) _words.value = null;
     });
+    widget.going?.addListener(_got);
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
@@ -326,6 +349,10 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   @override
   void didUpdateWidget(QuietScrollbar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.going != widget.going) {
+      oldWidget.going?.removeListener(_got);
+      widget.going?.addListener(_got);
+    }
     // What it measures may have changed with it, as a page that came in
     // above: once the scroll is laid out again.
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
@@ -333,6 +360,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
 
   @override
   void dispose() {
+    widget.going?.removeListener(_got);
     _fade?.cancel();
     _placed.dispose();
     _words.dispose();
@@ -365,13 +393,19 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   void _changed() {
     if (!_seen) return;
     _placed.value++;
-    if (!_dragging || widget.label == null || _saying) return;
+    if (_dragging) _say();
+  }
+
+  /// Tells the label where the thumb stands, once this frame has laid out
+  /// what it scrolled to, while the label shows; but where its owner is
+  /// still going, it says that until it gets there.
+  void _say() {
+    if (widget.label == null || _saying) return;
     _saying = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _saying = false;
-      if (mounted && _dragging) {
-        _words.value = widget.label?.call(context, _shownPlace.at);
-      }
+      if (!mounted || _waits || _labelIn.isDismissed) return;
+      _words.value = widget.label?.call(context, _shownPlace.at);
     });
   }
 
@@ -395,22 +429,33 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     final was = _target;
     // Only what measures more than the scroll holds, as a chat's whole
     // history does, glides: what the scroll holds changes as you see it.
-    // Held, the thumb stays under your pointer.
+    // Held, the thumb stays under your pointer, and let go, where you left
+    // it until its owner gets there.
     if (was != null &&
         next != was &&
         widget.measure != null &&
         !scrolled &&
         !_scrolling &&
-        !_dragging &&
+        _dragThrough == null &&
         _seen) {
-      _off = _shownPlace.from(next);
-      _glide.forward(from: 0);
+      final stood = _shownPlace;
+      _target = next;
+      _glideFrom(stood);
     } else if (!_seen && _glide.isAnimating) {
       _glide.value = 1;
     }
     _target = next;
     if (next != was) _changed();
     if (scrolled && (_yours || widget.follows)) _wake();
+  }
+
+  /// Glides the thumb from [stood], where it was drawn, to where the view
+  /// stands now.
+  void _glideFrom(ScrollPlace stood) {
+    final target = _target;
+    if (target == null) return;
+    _off = stood.from(target);
+    _glide.forward(from: 0);
   }
 
   bool _onScroll(ScrollNotification notification) {
@@ -477,9 +522,14 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     if (_dragging == on) return;
     _dragging = on;
     on ? _held.forward() : _held.reverse();
-    on ? _labelIn.forward() : _labelIn.reverse();
     // Held on the phone, it widens as reaching for it does on the desktop.
     if (_phone) on ? _wide.forward() : _wide.reverse();
+  }
+
+  /// Shows what the label says beside the thumb, both staying while it's
+  /// [on].
+  void _tell(bool on) {
+    on ? _labelIn.forward() : _labelIn.reverse();
     _keep(on);
   }
 
@@ -488,14 +538,16 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   /// where you took the thumb, it stays under your pointer, or its middle
   /// does when you took the track beside it.
   void _take(double along, double length) {
-    final place = _target;
-    if (place == null) return;
+    if (_target == null) return;
+    // Where its owner was still going, it stands as you left it.
+    final place = _waits ? _shownPlace : _target!;
     if (_position case final position?) position.jumpTo(position.pixels);
     final (size, start) = _thumbIn(length, place);
     _grab = along >= start && along <= start + size ? along - start : size / 2;
     _dragThrough = place.through;
     _drag(true);
-    widget.onHold?.call(true);
+    _waits ? _waits = false : _tell(true);
+    ThumbHoldNotification(held: true).dispatch(context);
     _changed();
   }
 
@@ -512,15 +564,41 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     _changed();
   }
 
-  /// You let go of the thumb: its scroll's owner is told where.
+  /// You let go of the thumb: its scroll's owner is told where. Where that's
+  /// still to come, the thumb stays there and its label says it; where it's
+  /// there, the label says what stands there as it fades.
   void _letGo() {
     if (!_dragging) return;
     final at = _shownPlace.at;
-    _dragThrough = null;
+    _words.value = widget.label?.call(context, at);
     _drag(false);
-    _changed();
-    widget.onHold?.call(false);
+    ThumbHoldNotification(held: false).dispatch(context);
     widget.onLetGo?.call(at);
+    if (widget.going?.value ?? false) {
+      _waits = true;
+      return;
+    }
+    _dragThrough = null;
+    _tell(false);
+    _changed();
+    _say();
+  }
+
+  /// Its owner got where you let go of the thumb, or gave it up: once the
+  /// frame lays that out, the thumb goes to where the view stands, and its
+  /// label fades.
+  void _got() {
+    if (!_waits || (widget.going?.value ?? false)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_waits || (widget.going?.value ?? false)) return;
+      _waits = false;
+      final stood = _shownPlace;
+      _dragThrough = null;
+      _tell(false);
+      _measure();
+      _glideFrom(stood);
+      _changed();
+    });
   }
 
   void _reach(bool on) {

@@ -2708,6 +2708,10 @@ class ComposerColumn extends StatelessWidget {
   /// How wide the composer is at the most.
   static const _width = 760.0;
 
+  /// How far in from the edge of a room [width] wide its column ends.
+  static double endsIn(BuildContext context, double width) =>
+      math.max(Sizes.of(context).composerMargin.right, (width - _width) / 2);
+
   @override
   Widget build(BuildContext context) {
     final margin = Sizes.of(context).composerMargin;

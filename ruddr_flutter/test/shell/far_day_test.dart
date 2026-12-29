@@ -1,14 +1,11 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
-import '../support/threads.dart' show historyFaceAtTop;
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
@@ -23,11 +20,11 @@ import 'to_the_latest_test.dart' show buttonShown, dotShown, toTheLatest;
 // scroll/p1 A, scroll/p4 A): letting go of the thread's thumb above what
 // it holds, where the label beside it names the day you'd land on, reads
 // the stretch of the chat's map that holds it, by its cursor, and the
-// stretches either side, and none between, the history's line standing
-// while they come, and lands there. Held, the thumb reads no page; let go
-// in what's drawn, the thread stays where it is. From there, scrolling
-// down reads the pages after it, each by its stretch's cursor, up to the
-// foot, and a page that comes in below moves nothing on screen. What
+// stretches either side, and none between, and opens there as they come;
+// what shows on the way is let_go_test.dart's. Held, the thumb reads no
+// page; let go in what's drawn, the thread stays where it is. From there,
+// scrolling down reads the pages after it, each by its stretch's cursor, up
+// to the foot, and a page that comes in below moves nothing on screen. What
 // arrives meanwhile waits below, and the button to the latest opens the
 // foot.
 //
@@ -217,28 +214,6 @@ void main() {
       );
 
       testWidgets(
-        'when you drag its thumb up until it names Oct 29 and let go, its pages taking their time, '
-        "then the history's face stands above what's read while they come.",
-        (tester) async {
-          final backend = longSearch();
-          await openScrolledUp(tester, backend);
-          final held = Completer<void>();
-          backend.threadReadsWait[ChatState.search.id] = held.future;
-
-          final mouse = await dragTheThumbTo(tester, 'Oct 29');
-          await letGo(tester, mouse);
-          await tester.pump(onItsWayAfter);
-          await tester.pump(motionLimit);
-          final waits = historyFaceAtTop.evaluate().length;
-          held.complete();
-          await deliver(tester);
-          await settle(tester);
-
-          expect(waits, 1);
-        },
-      );
-
-      testWidgets(
         'when you drag its thumb up until it names Oct 29 and let go, '
         'then the thread opens there, a message of Oct 29 under its fade.',
         (tester) async {
@@ -251,30 +226,6 @@ void main() {
           await settle(tester);
 
           expect(daysUnderTheFade(tester), ['Oct 29']);
-        },
-      );
-
-      testWidgets(
-        'when you drag its thumb up until it names Oct 29 and let go, and its pages come, '
-        'then midway the thread is gliding from near where it lands to it.',
-        (tester) async {
-          final backend = longSearch();
-          await openScrolledUp(tester, backend);
-
-          final mouse = await dragTheThumbTo(tester, 'Oct 29');
-          await letGo(tester, mouse);
-          await deliver(tester);
-          final near = threadScroll(tester).pixels;
-          await tester.pump(midMotion);
-          final midway = threadScroll(tester).pixels;
-          await tester.pump(motionLimit);
-          final landed = threadScroll(tester).pixels;
-
-          expect((near - landed).abs(), greaterThan(threadFade));
-          expect(
-            midway,
-            inExclusiveRange(math.min(near, landed), math.max(near, landed)),
-          );
         },
       );
 

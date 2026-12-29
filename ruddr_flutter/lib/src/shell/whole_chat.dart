@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../model/chat_map.dart';
 import '../widgets/quiet_scrollbar.dart';
+import 'time.dart' show sameDay;
 
 /// A chat's whole history as its thread's scrollbar measures it (scroll.md,
 /// *It measures the whole chat*; scroll/p1 A): what the thread has read,
@@ -122,10 +123,29 @@ class WholeChat {
     return pixelsAt(metrics, math.max(0, at - unread(read.whole)));
   }
 
-  /// When the message at [at] in the whole chat came, about, by the
-  /// stretches' times, above [read] laid out: in what's read, by its share
-  /// of what's read, and below it, away from the foot, as above.
-  DateTime? timeAt(double at, double read) {
+  /// When the message at [at] in the whole chat came, about, above [read]
+  /// laid out, on a day that holds one.
+  DateTime? timeAt(double at, double read) => switch (_spreadAt(at, read)) {
+    final time? => _held(time),
+    null => null,
+  };
+
+  /// [time], or where the chat's next day starts for one with no message by
+  /// then on its own day, as at night or on a day off: a stretch's time is
+  /// spread evenly over it, its quiet days among it, and the thread lands on
+  /// what comes next (A545).
+  DateTime _held(DateTime time) {
+    final next = map.days.indexWhere((day) => day.at.isAfter(time));
+    if (next < 0 || next > 0 && sameDay(map.days[next - 1].at, time)) {
+      return time;
+    }
+    return map.days[next].at;
+  }
+
+  /// The time at [at] in the whole chat by the stretches' times alone, above
+  /// [read] laid out: in what's read, by its share of what's read, and below
+  /// it, away from the foot, as above.
+  DateTime? _spreadAt(double at, double read) {
     final stretches = map.stretches;
     if (stretches.isEmpty) return null;
     final scale = _scaleFor(read);
