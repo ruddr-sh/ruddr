@@ -10,6 +10,7 @@ import '../agents/send_once.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
+import '../github/github_words.dart';
 import '../github/unanswered.dart';
 import '../server_clock.dart';
 import 'repositories.dart';
@@ -1538,9 +1539,55 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     );
   }
 
+  /// [words], as GitHub gets them in a post for project [projectId] (L645),
+  /// as each post does (`GitHubClient.post`) and as each place that shows
+  /// them before it ([wordsOnGitHub]): every file picked in them by its
+  /// path from the top of its worktree there, so that nobody reads where
+  /// it is on this computer, and every chat mentioned by its name alone,
+  /// so that its @ calls nobody there. A file of another project has that
+  /// project's name before it, and one in no project is its own name
+  /// alone. A path and a login you typed yourself stay.
+  Future<String> gitHubWords(int projectId, String words) async {
+    await _read.future;
+    return wordsOnGitHub(words, (path) => _nameOnGitHub(projectId, path));
+  }
+
+  /// The file or folder at [path] as [gitHubWords] names it for project
+  /// [projectId]; null for a path of nothing on this computer: in no
+  /// project, not in your home folder, and not there. One that's gone, with
+  /// its worktree too, is named from the nearest folder that stands.
+  Future<String?> _nameOnGitHub(int projectId, String path) async {
+    final whole = Repositories.trimmed(path);
+    var folder = whole;
+    while (!await Directory(folder).exists()) {
+      folder = Directory(folder).parent.path;
+    }
+    final holder = await projectHolding(folder);
+    if (holder == null) {
+      final here =
+          (home != null && _holds(home!, whole)) ||
+          await FileSystemEntity.type(whole) != FileSystemEntityType.notFound;
+      return here ? whole.split('/').last : null;
+    }
+    final project = _project(holder);
+    final top =
+        (await repositories.of(folder))?.worktree ??
+        await Repositories.realPath(project.folder);
+    // Where it is as the disk reads it, as [top] is.
+    final real =
+        '${await Repositories.realPath(folder)}'
+        '${whole.substring(folder.length)}';
+    final isTop = real == top;
+    return [
+      if (holder != projectId || isTop) project.name,
+      if (!isTop) real.substring(top.length + 1),
+    ].join('/');
+  }
+
   /// Post as an issue (S150; flags.md; github.md, What Post sends): a new
   /// issue of note [noteId]'s project's repository on GitHub, [title] and
-  /// [body] as you wrote them in Post, by your gh login. Once GitHub has
+  /// [body] as you wrote them in Post, the files in them named as
+  /// [gitHubWords] does, by your gh login. Once GitHub has
   /// it, the note goes as [delete] takes it, a flag's out of its chat's
   /// state too. Returns the issue's number and page. A Post of a note
   /// while one of it is under way answers as that one does, so it makes
@@ -1664,7 +1711,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         message: 'no note $noteId',
       );
     }
-    final named = title.trim();
+    // As GitHub gets them, so that an answer it lost is looked for by them.
+    Future<String> words(String words) => gitHubWords(note.projectId, words);
+    final named = await words(title.trim());
+    final said = await words(body);
     if (named.isEmpty) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -1686,7 +1736,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         ));
     final PostedIssue? took;
     try {
-      took = await _tookBefore(note.uuid, client, title: named, body: body);
+      took = await _tookBefore(note.uuid, client, title: named, body: said);
     } on GitHubException catch (error) {
       throw AgentException(
         kind: AgentErrorKind.failed,
@@ -1702,7 +1752,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           client,
           repository: repository,
           title: named,
-          body: body,
+          body: said,
+          words: words,
         );
     _log('note ${note.uuid} is $repository#${issue.number}');
     try {
@@ -1722,6 +1773,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     required String repository,
     required String title,
     required String body,
+    required GitHubWords words,
   }) async {
     _unanswered.resent(noteId, (_) => true);
     final at = _now();
@@ -1730,7 +1782,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       answer = await client.post('/repos/$repository/issues', {
         'title': title,
         'body': body,
-      });
+      }, words: words);
     } on GitHubException catch (error) {
       if (error.failure == GitHubFailure.unreachable) {
         _unanswered.lost(noteId, (

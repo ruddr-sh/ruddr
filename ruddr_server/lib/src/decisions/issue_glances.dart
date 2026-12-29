@@ -228,16 +228,18 @@ final class _IssueGlances {
     });
   }
 
-  /// Keeps [kept] as the one reply to issue [key], drafted by chat [by]'s
+  /// Keeps [said], as GitHub gets it ([DecisionService._gitHubWordsOf];
+  /// L645), as the one reply to issue [key], drafted by chat [by]'s
   /// agent, or yours with none, as [reply] says, written now, or [at].
   /// Returns when it was written.
   Future<DateTime> _keepReply(
     _IssueKey key,
-    String kept, {
+    String said, {
     required int? by,
     DateTime? at,
   }) => _turns.run(key, () async {
     final held = await _replyOf(key);
+    final kept = await _decisions._gitHubWordsOf(key.projectId)(said);
     if (held != null &&
         held.words == kept &&
         (by == null || held.byChatId == by)) {
@@ -367,6 +369,7 @@ final class _IssueGlances {
         answer = await github.post(
           '/repos/$to/issues/$number/comments',
           {'body': draft.words},
+          words: _decisions._gitHubWordsOf(projectId),
         );
       } on GitHubException catch (error) {
         if (error.failure == GitHubFailure.unreachable) {
@@ -573,6 +576,7 @@ final class _IssueGlances {
   }
 
   /// Your reply to issue [key], read from the database once; null for none.
+  /// Its words are as GitHub gets them, one kept before L645 too.
   ///
   /// One kept before S673 names no repository: it answered the one gh reads
   /// in the project's folder, as every project then did, and is kept with
@@ -602,7 +606,7 @@ final class _IssueGlances {
           _keyOf(key.projectId, draft.repository!, key.number),
         );
       }
-      if (draft.repository == key.repository) reply = draft;
+      if (draft.repository == key.repository) reply = await _worded(draft);
     }
     return _replies[key] = reply;
   }
@@ -640,10 +644,17 @@ final class _IssueGlances {
       ),
     );
     for (final draft in kept) {
-      if (await _answered(draft) == key) return draft;
+      if (await _answered(draft) == key) return _worded(draft);
     }
     return null;
   }
+
+  /// [draft], its words as GitHub gets them
+  /// ([DecisionService._gitHubWordsOf]).
+  Future<IssueReplyDraft> _worded(IssueReplyDraft draft) async =>
+      draft.copyWith(
+        words: await _decisions._gitHubWordsOf(draft.projectId)(draft.words),
+      );
 
   /// The issue [draft] answers: one kept before S673 is of the repository
   /// [_replyOf] names it. Null while the project has none.

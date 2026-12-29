@@ -771,7 +771,10 @@ final class _IssueBoxes {
   /// agent.
   Future<void> posted(_IssueKey key, String words) async {
     final row = await of(key);
-    if (row == null || row.draftNote || row.draft?.trim() != words) return;
+    if (row == null || row.draftNote) return;
+    // As GitHub gets both: the box keeps a file picked in it by where it is.
+    final said = _decisions._gitHubWordsOf(key.projectId);
+    if (await said(row.draft?.trim() ?? '') != await said(words)) return;
     await cleared(key);
   }
 

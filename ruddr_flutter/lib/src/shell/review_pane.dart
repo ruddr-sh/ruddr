@@ -38,6 +38,7 @@ import '../widgets/width_builder.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesTree;
+import 'github_words.dart' show WordsForGitHub;
 import 'list_beside.dart';
 import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift, ThreadCardLook;
@@ -2238,65 +2239,73 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ) =>
             (words, images, chips) => _sendVia(via, words, images, chips);
         final last = comment ? _NewVia.comment : _NewVia.note;
+        final project = ref.watch(
+          agentPageProvider(page).select((row) => row?.project),
+        );
         return SuggestedLines(
           text: lines,
           grammar: grammar,
-          child: NewNoteCard(
-            page: page,
-            // Its own card's, the box on the lines it opened on (A338).
-            going: newNoteGoing(page, _card ?? page as Object),
-            agent: agent,
-            element: element,
-            name: null,
-            focus: _focus,
-            ready: _canSend,
-            onSend: via(last),
-            onClose: _closeComposer,
-            boxed: boxed,
-            hint: comment ? 'Write a comment for GitHub' : null,
-            edge: kindColourOf(kind, palette),
-            actions: [PreviewToggle(box: box)],
-            choice: comments ? BoxSwitch.choiceIn(context, page) : null,
-            preview: previewing ? BoxPreview(box: box) : null,
-            foot: (tools) => CardFoot(
-              tools: tools,
-              // GitHub takes a comment's words alone (S516).
-              pictures: !comment,
-              suggestion: switch (lines) {
-                final lines? => suggestionOf(lines),
-                null => null,
-              },
-              buttons: [
-                Button(
-                  label: cancelLabel,
-                  look: ButtonLook.ghost,
-                  small: true,
-                  onPressed: _closeComposer,
-                ),
-                if (!comment && pull)
-                  DraftCommentChip(
-                    drafted: false,
-                    onAsk: () => tools.send(via(_NewVia.draft), blank: true),
-                  ),
-                if (comment && !waits)
+          child: WordsForGitHub(
+            project: comment ? project : null,
+            child: NewNoteCard(
+              page: page,
+              // Its own card's, the box on the lines it opened on (A338).
+              going: newNoteGoing(page, _card ?? page as Object),
+              agent: agent,
+              element: element,
+              name: null,
+              focus: _focus,
+              ready: _canSend,
+              onSend: via(last),
+              onClose: _closeComposer,
+              boxed: boxed,
+              hint: comment ? 'Write a comment for GitHub' : null,
+              edge: kindColourOf(kind, palette),
+              actions: [PreviewToggle(box: box)],
+              choice: comments ? BoxSwitch.choiceIn(context, page) : null,
+              preview: previewing ? BoxPreview(box: box) : null,
+              foot: (tools) => CardFoot(
+                tools: tools,
+                // GitHub takes a comment's words alone (S516).
+                pictures: !comment,
+                suggestion: switch (lines) {
+                  final lines? => suggestionOf(lines),
+                  null => null,
+                },
+                buttons: [
                   Button(
-                    label: singleLabel,
+                    label: cancelLabel,
+                    look: ButtonLook.ghost,
+                    small: true,
+                    onPressed: _closeComposer,
+                  ),
+                  if (!comment && pull)
+                    DraftCommentChip(
+                      drafted: false,
+                      onAsk: () => tools.send(via(_NewVia.draft), blank: true),
+                    ),
+                  if (comment && !waits)
+                    Button(
+                      label: singleLabel,
+                      small: true,
+                      onPressed: tools.written
+                          ? () => tools.send(via(_NewVia.single))
+                          : null,
+                    ),
+                  Button(
+                    label: switch ((comment, waits)) {
+                      (false, _) => addNoteLabel,
+                      (true, false) => CardFoot.startLabel,
+                      (true, true) => CardFoot.addLabel,
+                    },
+                    look: ButtonLook.ink,
                     small: true,
                     onPressed: tools.written
-                        ? () => tools.send(via(_NewVia.single))
+                        ? () => tools.send(via(last))
                         : null,
                   ),
-                Button(
-                  label: switch ((comment, waits)) {
-                    (false, _) => addNoteLabel,
-                    (true, false) => CardFoot.startLabel,
-                    (true, true) => CardFoot.addLabel,
-                  },
-                  look: ButtonLook.ink,
-                  small: true,
-                  onPressed: tools.written ? () => tools.send(via(last)) : null,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );

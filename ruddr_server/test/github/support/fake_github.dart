@@ -30,6 +30,10 @@ typedef PostedToGitHub = ({
   String body,
 });
 
+/// A post's words as they were written, for what posts them with no
+/// project beside it to name the files in them (L645).
+Future<String> asWritten(String words) async => words;
+
 /// GitHub's REST API on a loopback port of its own, with made-up content in
 /// GitHub's shapes (S60), answering as GitHub did in S60's probe
 /// (`docs/probes/s60-probe.txt`):

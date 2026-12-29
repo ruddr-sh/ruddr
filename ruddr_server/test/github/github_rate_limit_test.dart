@@ -376,7 +376,7 @@ void main() {
         posted = await client.post(issues, {
           'title': 'CI is flaky',
           'body': 'Seen on Monday',
-        });
+        }, words: asWritten);
         read = await client.read(pull7);
       });
 

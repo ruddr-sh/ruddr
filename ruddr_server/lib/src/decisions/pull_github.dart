@@ -1195,6 +1195,7 @@ query($ids: [ID!]!) {
           '/repos/${address.owner}/${address.repository}/pulls/'
           '${address.number}/comments',
           {'commit_id': commit, ..._commentOf(comment)},
+          words: _decisions._gitHubWordsOf(page.projectId),
         ),
       );
     } on GitHubException catch (error) {
@@ -1597,7 +1598,8 @@ query($ids: [ID!]!) {
         );
       }
     }
-    final words = summary.trim();
+    final said = await _wordsOf(pageId);
+    final words = await said(summary.trim());
     final sendsReview =
         review.pendingId != null ||
         review.comments.isNotEmpty ||
@@ -1642,6 +1644,7 @@ query($ids: [ID!]!) {
             final pendingId? => () => github.post(
               '$pull/reviews/$pendingId/events',
               {'event': event, if (words.isNotEmpty) 'body': words},
+              words: said,
             ),
             null => () => github.post('$pull/reviews', {
               'commit_id': review.commit,
@@ -1650,7 +1653,7 @@ query($ids: [ID!]!) {
               'comments': [
                 for (final comment in review.comments) _commentOf(comment),
               ],
-            }),
+            }, words: said),
           },
         );
       } on GitHubException catch (error) {
@@ -1697,7 +1700,7 @@ query($ids: [ID!]!) {
           sent,
           () => github.post('$pull/comments/${reply.to}/replies', {
             'body': reply.body,
-          }),
+          }, words: said),
         );
       } on GitHubException catch (error) {
         throw AgentException(
@@ -1761,6 +1764,12 @@ query($ids: [ID!]!) {
       return null;
     }
   }
+
+  /// Words as GitHub gets them from review [pageId]
+  /// ([DecisionService._gitHubWordsOf]; L645).
+  Future<GitHubWords> _wordsOf(int pageId) async => _decisions._gitHubWordsOf(
+    (await _pages._pageById(pageId)).projectId,
+  );
 
   /// Looks on GitHub, read now, for each write of review [pageId]'s Posts
   /// whose answer was lost ([_send]): the drafts of one GitHub holds leave
@@ -2015,10 +2024,12 @@ query($ids: [ID!]!) {
     String? summaryNote;
     final texts = <String, String>{};
     final drafted = <String, String>{};
+    // A draft kept before L645 reads here as it goes, too.
+    final said = _decisions._gitHubWordsOf(page.projectId);
     for (final MapEntry(key: note, value: draft) in draftsIn(thread).entries) {
       final entry = notes[note];
       if (entry == null) continue;
-      final text = '${draft['text'] ?? ''}';
+      final text = await said('${draft['text'] ?? ''}');
       texts[note] = text;
       drafted[note] = '${draft['id']}';
       switch (draftOf(entry)) {

@@ -277,7 +277,7 @@ final class _Unposted {
       summary: on.contains('summary'),
       begun: begun,
       begunComments: begun ? pull?.pendingComments : null,
-      words: newest == null ? '' : _shown('${newest['text'] ?? ''}'),
+      words: newest == null ? '' : await _shown(key, '${newest['text'] ?? ''}'),
       writtenAt: newest == null ? null : _atOf(newest),
       byChatId: by,
       by: by == null ? null : _decisions.chatName?.call(by),
@@ -288,9 +288,12 @@ final class _Unposted {
   static DateTime _atOf(Map<String, Object?> entry) =>
       DateTime.parse(entry['at']! as String).toUtc();
 
-  /// [words] as a row holds them: their first [_wordsMost] characters.
-  static String _shown(String words) {
-    final kept = words.trim();
+  /// [words] as [key]'s row holds them: their first [_wordsMost]
+  /// characters, as GitHub gets them ([DecisionService._gitHubWordsOf]).
+  Future<String> _shown(_IssueKey key, String words) async {
+    final kept = (await _decisions._gitHubWordsOf(key.projectId)(
+      words,
+    )).trim();
     return kept.length <= _wordsMost
         ? kept
         : String.fromCharCodes(kept.runes.take(_wordsMost));
@@ -334,7 +337,7 @@ final class _Unposted {
       replies: 0,
       summary: false,
       begun: false,
-      words: _shown(inBox ? typed.words : reply!.words),
+      words: await _shown(key, inBox ? typed.words : reply!.words),
       writtenAt: inBox ? typed.at : reply!.writtenAt,
       byChatId: by,
       by: by == null ? null : _decisions.chatName?.call(by),

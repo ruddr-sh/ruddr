@@ -14,6 +14,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
+import 'github_words.dart' show gitHubReadsOtherwise;
 import 'notes_state.dart';
 
 // Post as an issue (github.md, *A note as an issue*; design page 25's
@@ -28,7 +29,8 @@ String issueBodyOf(Note note) => note.text.trim();
 /// phone (design page 25's `.postsh`): Post, then where it goes, "One new
 /// issue, to ruddr, as you. GitHub tells the repository's watchers.", then
 /// its Title and its Text, yours to change, starting as [note]'s
-/// ([issueBodyOf]); then Cancel and Post. Post sends it
+/// ([issueBodyOf]), a file or a chat picked in it as GitHub gets it
+/// ([Backend.gitHubWords]; L645); then Cancel and Post. Post sends it
 /// ([NotesNotifier.post]) and closes it once GitHub has it, the note gone
 /// and its toast naming the issue; one refused stays open, the line under
 /// the Text saying why, until you post again. An empty title posts
@@ -57,13 +59,48 @@ class PostIssueSheet extends HookConsumerWidget {
             ?.gitHubName,
       ),
     );
-    final titleField = useTextEditingController(text: note.title.trim());
-    final body = useTextEditingController(text: issueBodyOf(note));
+    // A note that names a file or a chat starts empty, until the server
+    // said what GitHub gets: an empty title posts nothing.
+    final (title: noteTitle, body: noteBody) = (
+      title: note.title.trim(),
+      body: issueBodyOf(note),
+    );
+    final asks =
+        gitHubReadsOtherwise(noteTitle) || gitHubReadsOtherwise(noteBody);
+    final titleField = useTextEditingController(text: asks ? '' : noteTitle);
+    final body = useTextEditingController(text: asks ? '' : noteBody);
     final titleFocus = useFocusNode(debugLabel: 'Issue title');
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) titleFocus.requestFocus();
       });
+      return null;
+    }, const []);
+    useEffect(() {
+      if (!asks) return null;
+      final backend = ref.read(backendProvider);
+      unawaited(() async {
+        var (named, said) = (noteTitle, noteBody);
+        try {
+          [named, said] = await Future.wait([
+            backend.gitHubWords(note.project, noteTitle),
+            backend.gitHubWords(note.project, noteBody),
+          ]);
+        } on Object catch (error, stack) {
+          // Its own words then: Post sends what GitHub gets all the same.
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription('while reading what an issue says'),
+            ),
+          );
+        }
+        if (!context.mounted) return;
+        titleField.text = named;
+        body.text = said;
+      }());
       return null;
     }, const []);
     final refusal = useState<String?>(null);
