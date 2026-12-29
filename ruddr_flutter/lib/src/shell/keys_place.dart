@@ -6,11 +6,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../model/chat.dart' show ChatId;
+import '../model/live_terminal.dart' show TerminalOf;
 import '../theme/form_factor.dart' show onPhoneProvider;
 import '../widgets/lent_keys.dart';
 import '../widgets/popover.dart' show Popover;
+import 'bring_in.dart' show bringInProvider;
 import 'margin.dart' show CardGround;
+import 'new_chat.dart' show newChatProvider;
 import 'on_show.dart';
+import 'open_chat.dart' show TypeIn, openChatIdProvider, typeInProvider;
+import 'rail_state.dart' show openPageProvider;
+import 'roles_view.dart' show rolesViewProvider;
 import 'window_keys.dart' show boxHasCursor;
 
 /// Who has the keys as things open, close and change size (A543), decided
@@ -21,6 +28,9 @@ import 'window_keys.dart' show boxHasCursor;
 ///   other box takes them by that.
 /// - What had them gone, as a box you sent from or closed, they go to what
 ///   shows now: its code, or its box ([KeysPlace._give]).
+/// - What had them in a chat has them again as the chat comes back from
+///   under a project's view, or whatever else stood in its place, a terminal
+///   too, though it's drawn anew ([useChatsKeys]).
 /// - A code that opens, a review's or a file's, has them, unless you're
 ///   writing.
 /// - What opens over the window, as a menu, a sheet or a dialog, borrows
@@ -35,14 +45,15 @@ final keysPlaceProvider = Provider<KeysPlace>((ref) {
   return place;
 });
 
-/// A place the keys can stand: a message box, by its [draft], or a view's
-/// code, which has none.
+/// A place the keys can stand: a message box, by its [draft], a terminal,
+/// by which it is, or a view's code, which has neither.
 class KeysStand {
   KeysStand({required this.focus, this.draft, this.words});
 
   final FocusNode focus;
 
-  /// What the box's words are kept by, the same in either frame.
+  /// What the box's words are kept by, the same in either frame, or the
+  /// terminal it is: the same place, though it's drawn anew.
   final Object? draft;
 
   /// The box's field, whose cursor goes with the keys.
@@ -50,15 +61,26 @@ class KeysStand {
 
   bool get _isBox => words != null;
 
+  bool get _isCode => draft == null && !_isBox;
+
+  /// Whether it's a terminal, which has the keys as you click in it, or as
+  /// it has them back, never by itself.
+  bool get _isTerminal => draft != null && !_isBox;
+
   /// Whether it can take the keys: it's on show, nothing covers it, and it's
   /// no box of a card you're not in, as of another thread's.
   bool get _takes {
     final context = focus.context;
     if (context == null || !context.mounted) return false;
-    if (!focus.canRequestFocus || !OnShow.now(context)) return false;
+    if (!_mayFocus(focus) || !OnShow.now(context)) return false;
     return context.findAncestorWidgetOfExactType<CardGround>()?.focused ?? true;
   }
 }
+
+/// Whether [node] can have the keys, a terminal's as something gives them to
+/// it.
+bool _mayFocus(FocusNode node) =>
+    node is TakenFocusNode ? node.mayTake : node.canRequestFocus;
 
 class KeysPlace {
   KeysPlace({required this.gives}) {
@@ -113,12 +135,12 @@ class KeysPlace {
   /// if nothing has them, as a code does. Returns what takes it away.
   VoidCallback joins(KeysStand stand) {
     _stands.add(stand);
-    if (gives && (_waits || !stand._isBox || _carried?.draft == stand.draft)) {
-      _look(opens: stand._isBox ? null : stand);
+    if (gives && (_waits || stand._isCode || _carried?.draft == stand.draft)) {
+      _look(opens: stand._isCode ? stand : null);
     }
     return () {
       _stands.remove(stand);
-      if (gives && identical(_had, stand.focus)) _look();
+      if (gives && !stand._isTerminal && identical(_had, stand.focus)) _look();
     };
   }
 
@@ -137,6 +159,44 @@ class KeysPlace {
   /// shows now takes them.
   void closed() {
     if (gives) _look(closes: true);
+  }
+
+  /// What had the keys in [_left]'s chat as something came in its place.
+  _Left? _left;
+
+  /// [_left] as its chat came back, until it's looked who has them, and what
+  /// had them until then.
+  ({_Left left, FocusNode? now})? _back;
+
+  /// Something comes in the place of [chat]'s view, as a project's view does:
+  /// what has the keys in it, its panel's or its terminal's too, has them
+  /// again as the chat [comesBack].
+  void goes(ChatId? chat) {
+    _left = null;
+    if (!gives || chat == null) return;
+    final had = LentKeys.holder;
+    // Nothing had them, or it's gone already, as the item you chose in a
+    // menu, which opened the view. The chat's own may take none by now.
+    if (had == null || !(had.context?.mounted ?? false)) return;
+    if (_borrows(had) || _onlyReads(had)) return;
+    final stand = _standAt(had);
+    _left = (
+      chat: chat,
+      focus: had,
+      draft: stand?.draft,
+      cursor: stand?.words?.selection ?? _noCursor,
+    );
+  }
+
+  /// [chat]'s view shows again: what had the keys in it as it went ([goes])
+  /// has them, though it's drawn anew, unless you [opened] it, which puts
+  /// you in its box.
+  void comesBack(ChatId? chat, {required bool opened}) {
+    final left = _left;
+    _left = null;
+    if (left == null || left.chat != chat || opened) return;
+    _back = (left: left, now: LentKeys.holder);
+    _look();
   }
 
   void _countDown() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -169,11 +229,18 @@ class KeysPlace {
             .where((each) => each._isBox && identical(each.focus, node))
             .lastOrNull;
 
+  /// The box or the terminal [node] is of, if any.
+  KeysStand? _standAt(FocusNode? node) => node == null
+      ? null
+      : _stands
+            .where((each) => !each._isCode && identical(each.focus, node))
+            .lastOrNull;
+
   bool _gone(FocusNode node) {
     final context = node.context;
     return context == null ||
         !context.mounted ||
-        !(node is TakenFocusNode ? node.mayTake : node.canRequestFocus) ||
+        !_mayFocus(node) ||
         !OnShow.now(context);
   }
 
@@ -215,10 +282,10 @@ class KeysPlace {
     _had = now;
     _waits = false;
     if (_carried case final carried?) {
-      if (box != null && box.draft == carried.draft) {
+      if (_standAt(now) case final stand? when stand.draft == carried.draft) {
         // It may have asked for them by itself, its cursor then at its end.
         _carried = null;
-        _putCursor(box, carried.cursor);
+        _putCursor(stand, carried.cursor);
       } else if (_changing == 0 && !identical(now, _given)) {
         _carried = null;
       }
@@ -282,18 +349,34 @@ class KeysPlace {
     final opened = _opened;
     final closes = _closes;
     final byChange = _byChange;
-    _opened = null;
+    final back = _back;
+    _opened = _back = null;
     _closes = _byChange = false;
     if (!_inFront) return;
     _manager.applyFocusChangesIfNeeded();
     final now = _now;
     if (now != null && _borrows(now)) return;
-    if (_carried case final carried? when _boxAt(now)?.draft != carried.draft) {
-      final box = _stands
-          .where((each) => each._isBox && each.draft == carried.draft)
+    // But what had them meanwhile, and still shows, as a review does that has
+    // the whole window, keeps them.
+    if (back != null &&
+        (now == null || !identical(now, back.now) || _gone(now))) {
+      if (back.left case (:final draft?, :final cursor, chat: _, focus: _)) {
+        _carried = (draft: draft, cursor: cursor);
+      } else if (!_gone(back.left.focus)) {
+        LentKeys.give(back.left.focus);
+        return;
+      }
+    }
+    if (_carried case final carried?
+        when _standAt(now)?.draft != carried.draft) {
+      final stand = _stands
+          .where((each) => !each._isCode && each.draft == carried.draft)
           .where((each) => each._takes)
           .lastOrNull;
-      if (box != null) return box.focus.requestFocus();
+      if (stand != null) {
+        LentKeys.give(stand.focus);
+        return;
+      }
     }
     if (boxHasCursor() && (now == null || !_gone(now))) return;
     if (opened != null && opened._takes && _reaches(opened)) {
@@ -309,8 +392,8 @@ class KeysPlace {
   }
 
   void _putCursor(KeysStand box, TextSelection cursor) {
-    final words = box.words!;
-    if (cursor.isValid && cursor.end <= words.text.length) {
+    final words = box.words;
+    if (words != null && cursor.isValid && cursor.end <= words.text.length) {
       words.selection = cursor;
     }
   }
@@ -325,8 +408,11 @@ class KeysPlace {
   /// change of the window took them from, [byChange], leaves them to code
   /// alone, whatever it was, a terminal too: a change puts you in no box.
   void _give({required bool byChange}) {
-    final can = _stands.where((each) => each._takes && _reaches(each)).toList();
-    final code = can.where((each) => !each._isBox).lastOrNull;
+    final can = _stands
+        .where((each) => !each._isTerminal)
+        .where((each) => each._takes && _reaches(each))
+        .toList();
+    final code = can.where((each) => each._isCode).lastOrNull;
     if (byChange) {
       _had = null;
       if (code != null) _giveCode(code);
@@ -345,6 +431,64 @@ class KeysPlace {
     final scope = now is FocusScopeNode ? now : now?.enclosingScope;
     return scope == null || stand.focus.ancestors.contains(scope);
   }
+}
+
+/// What had the keys in [chat] as something came in its place ([KeysPlace.goes]):
+/// a box or a terminal by its [draft], with your [cursor] in it, anything
+/// else by its [focus] alone.
+typedef _Left = ({
+  ChatId chat,
+  FocusNode focus,
+  Object? draft,
+  TextSelection cursor,
+});
+
+const _noCursor = TextSelection.collapsed(offset: -1);
+
+/// The open chat, and whether something stands [over] it in the chat area:
+/// a new chat, a project's view, Roles and teams or Bring in.
+final _chatStandsProvider = Provider<({ChatId? chat, bool over})>(
+  (ref) => (
+    chat: ref.watch(openChatIdProvider),
+    over:
+        ref.watch(newChatProvider) != null ||
+        ref.watch(openPageProvider) != null ||
+        ref.watch(rolesViewProvider) != null ||
+        ref.watch(bringInProvider) != null,
+  ),
+);
+
+/// Has the open chat keep what had the keys in it while something stands in
+/// its place, for the wide window's body, which builds all of it
+/// ([KeysPlace.goes], [KeysPlace.comesBack]).
+void useChatsKeys(WidgetRef ref) {
+  final place = ref.watch(keysPlaceProvider);
+  final asked = useRef<TypeIn?>(null);
+  ref.listen(_chatStandsProvider, (was, now) {
+    final ask = ref.read(typeInProvider);
+    if (now.over) {
+      if (was?.over ?? false) return;
+      asked.value = ask;
+      place.goes(now.chat);
+    } else {
+      place.comesBack(now.chat, opened: !identical(ask, asked.value));
+    }
+  });
+}
+
+/// Has a terminal, [terminal], in [focus], stand among the places the keys
+/// can go back to ([KeysPlace]).
+void useKeysTerminal(
+  WidgetRef ref, {
+  required TerminalOf terminal,
+  required FocusNode focus,
+}) {
+  final place = ref.watch(keysPlaceProvider);
+  useEffect(() => place.joins(KeysStand(focus: focus, draft: terminal)), [
+    place,
+    terminal,
+    focus,
+  ]);
 }
 
 /// Has the message box whose words are kept by [draft], in [focus] and

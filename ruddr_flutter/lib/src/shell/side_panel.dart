@@ -52,7 +52,6 @@ import 'pages_state.dart';
 import 'files_view.dart' show ChatCode;
 import 'review_pane.dart';
 import 'project_decisions.dart';
-import 'open_chat.dart' show TypeIn, typeInProvider;
 import 'rail.dart';
 import 'rail_state.dart' show ProjectPage;
 import 'reopen.dart';
@@ -178,6 +177,9 @@ class WindowBody extends HookConsumerWidget {
     // What the chat area shows, and its panel.
     final viewed = ref.watch(panelOwnerProvider);
     final its = ref.watch(sidePanelProvider);
+    // Back from under a project's view, the chat has the keys where they
+    // were in it, in its panel too.
+    useChatsKeys(ref);
     final frame = ref.watch(windowFrameProvider);
     // The rail's and the panel's alone: a drag of a review's list's line,
     // or of a page's margin's, builds nothing here.
@@ -226,9 +228,8 @@ class WindowBody extends HookConsumerWidget {
     // while its chat is away, hands it to the chat's preview, and shows it
     // again at once, as the window drew it until it paints (L192, L194,
     // L195): a web view stands in one pane at a time.
-    final covered = useRef<_KeptPanel?>(null);
-    final letGo = useRef<_KeptPanel?>(null);
-    final refocus = useRef<FocusNode?>(null);
+    final covered = useRef<_LeftPanel?>(null);
+    final letGo = useRef<_LeftPanel?>(null);
     final wasShowing = useRef(showing);
     final back =
         switched &&
@@ -276,32 +277,12 @@ class WindowBody extends HookConsumerWidget {
       if (viewed case (ProjectId _, ProjectPage _)) {
         if (from is ChatId && stood) {
           letGo.value = covered.value;
-          covered.value = (
-            owner: from,
-            panel: last.value,
-            focus: _focusIn(from),
-            typeIn: ref.read(typeInProvider),
-          );
+          covered.value = (owner: from, panel: last.value);
         }
       } else {
-        // What had the keys in it has them again, unless its chat opened
-        // from the rail since, which puts you in its composer (chat.md,
-        // *Opening a chat puts you in its composer*), or it stands there
-        // already, its review given the window, which has them as it is.
-        FocusNode? keysOf(_KeptPanel was) =>
-            switched && identical(ref.read(typeInProvider), was.typeIn)
-            ? was.focus
-            : null;
-        if (letGo.value case final was? when back && was.owner == owner) {
-          refocus.value = keysOf(was);
-          letGo.value = null;
-        }
+        if (back && letGo.value?.owner == owner) letGo.value = null;
         if (covered.value case final was?) {
-          if (showing && was.owner == owner) {
-            refocus.value = keysOf(was);
-          } else {
-            letGo.value = was;
-          }
+          if (!showing || was.owner != owner) letGo.value = was;
           covered.value = null;
         }
       }
@@ -355,14 +336,6 @@ class WindowBody extends HookConsumerWidget {
         } else {
           comes();
         }
-      }
-      // The kept panel back takes the keys where it left them, once it
-      // stands in the tree again.
-      if (refocus.value case final focus?) {
-        refocus.value = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (focus.context?.mounted ?? false) focus.requestFocus();
-        });
       }
       return null;
     }, [owner]);
@@ -1486,26 +1459,10 @@ class _Covered extends StatelessWidget {
   );
 }
 
-/// The panel the chat area left, by what it belonged to, as it showed.
+/// The panel the chat area left, by what it belonged to, as it showed: one
+/// on its way out, or a chat's kept out of sight while a project's view
+/// shows over the chat (A210).
 typedef _LeftPanel = ({Object? owner, SidePanel panel});
-
-/// A chat's panel kept out of sight while a project's view shows over the
-/// chat (A210), by the chat, as it showed, with what had the keys in it as
-/// it went, and the ask for a composer to take them then, which a later
-/// one overrides ([typeInProvider]).
-typedef _KeptPanel = ({
-  Object? owner,
-  SidePanel panel,
-  FocusNode? focus,
-  TypeIn? typeIn,
-});
-
-/// What has the keys in [owner]'s panel, if anything there has them.
-FocusNode? _focusIn(Object? owner) {
-  final focus = FocusManager.instance.primaryFocus;
-  final view = focus?.context?.findAncestorWidgetOfExactType<SidePanelView>();
-  return view != null && view.owner == owner ? focus : null;
-}
 
 /// What stands in the side panel's place (A60): the panel of what the
 /// chat area shows, [shown], whether it is [leaving] as it slides out, and,
@@ -1540,7 +1497,7 @@ class _PanelPlace extends HookWidget {
 
   /// The panels kept out of sight (A210): the one of the chat a project's
   /// view shows over, and one let go as the switch that lets it go runs.
-  final List<_KeptPanel> kept;
+  final List<_LeftPanel> kept;
   final _LeftPanel? left;
 
   /// The one shown, its page's view [away] with its keeper while it has the

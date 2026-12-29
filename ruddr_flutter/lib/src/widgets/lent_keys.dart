@@ -63,7 +63,7 @@ class LentKeys {
   /// nowhere, or on words you only read: [back] has them, unless the click
   /// opened something else.
   static void closedByPress(FocusNode back) {
-    if (_opened == _openedByPress) _give(back);
+    if (_opened == _openedByPress) give(back);
   }
 
   /// You type: your last press opens nothing any more.
@@ -88,6 +88,13 @@ class LentKeys {
   static bool _isPlace(FocusNode? node) =>
       node != null && node is! FocusScopeNode;
 
+  /// What has the keys now, or had them as the press under way began, though
+  /// the press took them from it; null for nothing.
+  static FocusNode? get holder {
+    final now = FocusManager.instance.primaryFocus;
+    return _isPlace(now) ? now : _pressedFrom;
+  }
+
   /// It opens, by the pointer's rest where it [rested].
   void borrow({bool rested = false}) {
     final manager = FocusManager.instance;
@@ -100,7 +107,7 @@ class LentKeys {
     leave();
     final now = manager.primaryFocus;
     _rested = rested;
-    _from = _isPlace(now) || rested ? now : _pressedFrom ?? now;
+    _from = rested ? now : holder ?? now;
     _open.add(this);
     if (!rested) _opened++;
     _hears = manager..addListener(_moved);
@@ -135,14 +142,16 @@ class LentKeys {
         _back = from;
         scheduleMicrotask(() => _back = null);
       }
-      if (identical(from, now) || _give(from)) return;
+      if (identical(from, now) || give(from)) return;
       if (_isPlace(from)) lenderGone._tell();
     }
     if (inIt) now.unfocus();
   }
 
-  /// Gives [to] the keys, and returns whether it takes them.
-  static bool _give(FocusNode to) {
+  /// Gives [to] the keys, a terminal too, and returns whether it takes them:
+  /// as what opened over the window closes, or as the view it's in, which
+  /// went with them, comes back (L690).
+  static bool give(FocusNode to) {
     final taken = to is TakenFocusNode;
     if (!(to.context?.mounted ?? false)) return false;
     if (!(taken ? to.mayTake : to.canRequestFocus)) return false;

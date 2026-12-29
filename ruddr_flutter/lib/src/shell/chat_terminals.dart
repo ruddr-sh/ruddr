@@ -495,7 +495,7 @@ class YourTerminalView extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final keys = useTerminalKeys();
+    final keys = useTerminalKeys(ref, terminal);
     LiveTerminal live() => ref.read(liveTerminalProvider(terminal).notifier);
     final address = switch (terminal) {
       YourTerminal(:final address) => address,
